@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -215,14 +216,14 @@ func TestChartNamesAnswerTheNamespaceQuestions(t *testing.T) {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
 	// Another registry of the organization asks whether it may reserve the name.
-	found, ok, err := s.handler.FindHostedName(ctx, s.tenantID, []string{"my*"}, s.regB.ID)
+	found, ok, err := s.handler.FindHostedName(ctx, reservations.ScopeTenant, s.tenantID, []string{"my*"}, s.regB.ID)
 	if err != nil || !ok || found.Name != "mychart" || found.RegistryID != s.regA.ID {
 		t.Fatalf("name held elsewhere = %+v %v %v", found, ok, err)
 	}
-	if _, ok, err := s.handler.FindHostedName(ctx, s.tenantID, []string{"my*"}, s.regA.ID); err != nil || ok {
+	if _, ok, err := s.handler.FindHostedName(ctx, reservations.ScopeTenant, s.tenantID, []string{"my*"}, s.regA.ID); err != nil || ok {
 		t.Fatalf("a registry is told its own name is taken: %v %v", ok, err)
 	}
-	if _, ok, _ := s.handler.FindHostedName(ctx, s.tenantID, []string{"other*"}, s.regB.ID); ok {
+	if _, ok, _ := s.handler.FindHostedName(ctx, reservations.ScopeTenant, s.tenantID, []string{"other*"}, s.regB.ID); ok {
 		t.Fatal("an unrelated name is taken")
 	}
 	// A name is purged when no manifest of it is left.

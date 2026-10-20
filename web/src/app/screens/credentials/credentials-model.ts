@@ -222,5 +222,44 @@ export function validateSecret(v: string): FieldProblem {
   return v.length > SECRET_MAX ? "too-long" : null;
 }
 
+export const ALLOWED_UPSTREAMS_MAX = 25;
+
+/** The URL prefixes typed one per line: trimmed, blank lines dropped, repeats kept once in order. */
+export function parseAllowedUpstreams(v: string): string[] {
+  const seen = new Set<string>();
+  for (const line of v.split(/\r?\n/)) {
+    const entry = line.trim();
+    if (entry) seen.add(entry);
+  }
+  return [...seen];
+}
+
+/** The server's early rules: at least one, at most 25, each an http(s) URL with no user info, query or fragment. */
+export function validateAllowedUpstreams(
+  list: readonly string[],
+): "required" | "too-many" | "invalid" | null {
+  if (list.length === 0) return "required";
+  if (list.length > ALLOWED_UPSTREAMS_MAX) return "too-many";
+  for (const entry of list) {
+    let url: URL;
+    try {
+      url = new URL(entry);
+    } catch {
+      return "invalid";
+    }
+    if (
+      (url.protocol !== "http:" && url.protocol !== "https:") ||
+      url.username ||
+      url.password ||
+      url.search ||
+      url.hash ||
+      entry.includes("?") ||
+      entry.includes("#")
+    )
+      return "invalid";
+  }
+  return null;
+}
+
 export const isScheme = (v: string): v is CredentialScheme =>
   (SCHEMES as readonly string[]).includes(v);

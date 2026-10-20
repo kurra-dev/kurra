@@ -27,6 +27,24 @@ updates:
       interval: weekly
 
   - package-ecosystem: github-actions
-    directory: /
+    directories:
+      - /
+      - /.github/actions/*
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7 # do not adopt a release in its first week
+    groups:
+      # Actions that hold publish or secret authority are left out of the
+      # group, so each bump is a separate PR with its own diff to review.
+      actions:
+        patterns: ["*"]
+        exclude-patterns:
+          - "softprops/*"
+          - "docker/login-action"
+          - "sigstore/*"
+          - "webfactory/*"
+          - "actions/attest-*"
+        update-types: [minor, patch]
+    commit-message:
+      prefix: "ci"

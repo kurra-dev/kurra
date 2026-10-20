@@ -393,5 +393,6 @@ type Store interface {
 	// tenant's. A package with nothing but purged versions no longer holds
 	// its name. It backs the rule that a reservation cannot cover a name
 	// another hosted registry already holds.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+	// The scope bounds which tenants are searched (see reservations.NameScope).
+	FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 }

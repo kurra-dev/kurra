@@ -12,6 +12,10 @@ import (
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
 
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the index
+// publish time is set by the registry.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByRegistry }
+
 // ReleaseVersion implements registry.ReleaseTimeAdapter: a .crate download is
 // keyed by its version. Index files and config.json carry none.
 func (a *Adapter) ReleaseVersion(art registry.Artifact) (string, bool) {

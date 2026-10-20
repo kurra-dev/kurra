@@ -356,28 +356,34 @@ type Config struct {
 	// internal/githubauth, kurra's OSS-baseline human login. Left with
 	// GitHubClientID unset (the default) leaves the feature off entirely
 	// — see githubauth.Config.Enabled and internal/app/github_auth.go.
-	// GitHubDefaultTenantID is left unset in the common case too: a
-	// single-tenant (OSS) deployment auto-defaults to its one seeded
-	// tenant (see internal/app/github_auth.go's resolveDefaultTenant) — only
-	// a deployment with more than one tenant, an enterprise-only
-	// capability, needs to set this explicitly. GitHubDefaultRole
-	// defaults to "reader" (the same role a manually-created tenant user
-	// gets).
+	// GitHub login is invite-only unless a join rule below admits a new
+	// account. GitHubDefaultTenantID is the tenant admitted accounts join;
+	// left unset, a single-tenant (OSS) deployment uses its one seeded
+	// tenant once a join rule is set (see internal/app/github_auth.go's
+	// resolveDefaultTenant). GitHubDefaultRole defaults to "reader".
 	//
-	// GitHubAllowSignup opts into the SaaS self-signup path instead: a
-	// GitHub login with no existing kurra account creates its own
-	// Organization + Tenant + admin User rather than joining
-	// GitHubDefaultTenantID — see githubauth.Config.Enabled and
-	// githubauth.Handler.provision. Off by default so an existing
-	// self-hosted deployment's GitHub login keeps only ever joining its
-	// one configured tenant; when both this and GitHubDefaultTenantID
-	// (explicit or auto-resolved) are set, the fixed tenant wins — a
-	// pure self-signup deployment leaves GitHubDefaultTenantID unset.
-	GitHubClientID        string
-	GitHubClientSecret    string
-	GitHubDefaultTenantID string
-	GitHubDefaultRole     string
-	GitHubAllowSignup     bool
+	// GitHubJoinOrgs, GitHubJoinEmailDomains and GitHubJoinUsers admit a
+	// brand-new GitHub account to the default tenant without an invite when
+	// it matches any entry (syntax: githubauth.ParseJoinPolicy).
+	// GitHubJoinAny admits every GitHub account with a verified email and is
+	// exclusive with the lists and limited to the reader role.
+	//
+	// GitHubAllowSignup opts a new GitHub account that no join rule admits
+	// into self-signup: it creates its own Organization + Tenant + admin
+	// User — see githubauth.Handler.provision.
+	GitHubClientID         string
+	GitHubClientSecret     string
+	GitHubDefaultTenantID  string
+	GitHubDefaultRole      string
+	GitHubAllowSignup      bool
+	GitHubJoinOrgs         []string // KURRA_GITHUB_JOIN_ORGS
+	GitHubJoinEmailDomains []string // KURRA_GITHUB_JOIN_EMAIL_DOMAINS
+	GitHubJoinUsers        []string // KURRA_GITHUB_JOIN_USERS
+	GitHubJoinAny          bool     // KURRA_GITHUB_JOIN_ANY
+
+	// githubJoinAnyInvalid records a KURRA_GITHUB_JOIN_ANY value that is not
+	// a boolean, which Validate refuses rather than reading as false.
+	githubJoinAnyInvalid bool
 
 	// SessionIdleTimeout/SessionMaxLifetime bound a browser session
 	// (internal/session). A session stops working after
@@ -464,6 +470,15 @@ func (c Config) Validate() error {
 			continue
 		}
 		errs = append(errs, fmt.Errorf("KURRA_TRUSTED_PROXIES: %q is not an IP address or a CIDR range", p))
+	}
+	if c.githubJoinAnyInvalid {
+		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY must be true or false"))
+	}
+	if c.GitHubJoinAny && len(c.GitHubJoinOrgs)+len(c.GitHubJoinEmailDomains)+len(c.GitHubJoinUsers) > 0 {
+		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY cannot be combined with KURRA_GITHUB_JOIN_ORGS, KURRA_GITHUB_JOIN_EMAIL_DOMAINS or KURRA_GITHUB_JOIN_USERS: it admits every GitHub account, so the lists would restrict nothing"))
+	}
+	if c.GitHubJoinAny && c.GitHubDefaultRole != "reader" {
+		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY requires KURRA_GITHUB_DEFAULT_ROLE=reader: a role above reader must not be given to every GitHub account"))
 	}
 	return errors.Join(errs...)
 }
@@ -684,6 +699,12 @@ func Load() Config {
 		GitHubDefaultRole:     getEnv("KURRA_GITHUB_DEFAULT_ROLE", "reader"),
 		GitHubAllowSignup:     getEnvBool("KURRA_GITHUB_ALLOW_SIGNUP"),
 
+		GitHubJoinOrgs:         getEnvList("KURRA_GITHUB_JOIN_ORGS"),
+		GitHubJoinEmailDomains: getEnvList("KURRA_GITHUB_JOIN_EMAIL_DOMAINS"),
+		GitHubJoinUsers:        getEnvList("KURRA_GITHUB_JOIN_USERS"),
+		GitHubJoinAny:          getEnvBool("KURRA_GITHUB_JOIN_ANY"),
+		githubJoinAnyInvalid:   !envBoolValid("KURRA_GITHUB_JOIN_ANY"),
+
 		// Defaults: a work-day's worth of inactivity signs a session
 		// out; 30 days is the outside bound regardless, matching a
 		// fairly ordinary "remember me" posture. A tenant or
@@ -777,6 +798,16 @@ func getEnvBool(key string) bool {
 		return false
 	}
 	return b
+}
+
+// envBoolValid reports whether key is unset, empty or a parseable boolean.
+func envBoolValid(key string) bool {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return true
+	}
+	_, err := strconv.ParseBool(v)
+	return err == nil
 }
 
 // getEnvDurationChecked is getEnvDuration, but an unparseable value is -1

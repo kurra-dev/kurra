@@ -32,6 +32,10 @@ type releaseTimeAdapter struct {
 	calls   int
 }
 
+func (a *releaseTimeAdapter) ReleaseTimeAuthority() registry.TimeAuthority {
+	return registry.TimeByPublisher
+}
+
 func (a *releaseTimeAdapter) ReleaseVersion(registry.Artifact) (string, bool) {
 	return a.version, a.version != ""
 }
@@ -73,6 +77,27 @@ func TestGatewayAge_ReleaseTimer_UsesTheRequestsAdapter(t *testing.T) {
 	}
 	if adapter.calls != 1 {
 		t.Fatalf("adapter asked %d times, want 1", adapter.calls)
+	}
+}
+
+func TestGatewayAge_ReleaseTimer_ReportsAuthority(t *testing.T) {
+	adapter := &releaseTimeAdapter{fakeAdapter: &fakeAdapter{name: "go", body: "x"}, version: "1.0.0"}
+	gw, principal, art := ageGateway(adapter.fakeAdapter, memstore.New())
+	capture := &capturingAgeChecker{}
+	gw.Age = capture
+	if err := gw.checkAge(context.Background(), principal, art, adapter); err != nil {
+		t.Fatal(err)
+	}
+	if got := capture.timer.Authority(); got != registry.TimeByPublisher {
+		t.Fatalf("Authority() = %v, want the adapter's declaration", got)
+	}
+
+	plain := &fakeAdapter{name: "npm", body: "x"}
+	if err := gw.checkAge(context.Background(), principal, art, plain); err != nil {
+		t.Fatal(err)
+	}
+	if got := capture.timer.Authority(); !got.Asserted() {
+		t.Fatalf("Authority() of an adapter with no release times = %v, want the stricter unspecified class", got)
 	}
 }
 

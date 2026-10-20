@@ -7,7 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/netguard"
 )
 
 func upstreamTransport(t *testing.T, c *http.Client) *http.Transport {
@@ -121,6 +124,115 @@ func TestSafeCheckRedirect(t *testing.T) {
 			t.Fatal("want the too-many-redirects error, got nil")
 		}
 	})
+}
+
+func TestSafeCheckRedirect_StripsCredentialAcrossOrigins(t *testing.T) {
+	newReq := func(rawURL string, auth bool) *http.Request {
+		r, err := http.NewRequest(http.MethodGet, rawURL, nil)
+		if err != nil {
+			t.Fatalf("build request: %v", err)
+		}
+		if auth {
+			r.Header.Set("Authorization", "Bearer secret")
+		}
+		return r
+	}
+	for _, tc := range []struct {
+		name, from, to string
+		keep           bool
+	}{
+		{"other host", "https://1.2.3.4/a", "https://5.6.7.8/b", false},
+		{"subdomain", "https://registry.example.com/a", "https://cdn.registry.example.com/b", false},
+		{"other port", "https://registry.example.com/a", "https://registry.example.com:8443/b", false},
+		{"https to http downgrade", "https://registry.example.com/a", "http://registry.example.com/b", false},
+		{"same origin", "https://registry.example.com/a", "https://registry.example.com/b", true},
+		{"same origin, explicit default port", "https://registry.example.com/a", "https://registry.example.com:443/b", true},
+		{"http to https upgrade", "http://registry.example.com/a", "https://registry.example.com/b", true},
+		{"http to https on custom port", "http://registry.example.com:8080/a", "https://registry.example.com/b", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			next := newReq(tc.to, true)
+			if err := safeCheckRedirect(next, []*http.Request{newReq(tc.from, true)}); err != nil {
+				t.Fatal(err)
+			}
+			if got := next.Header.Get("Authorization") != ""; got != tc.keep {
+				t.Fatalf("Authorization kept = %v, want %v", got, tc.keep)
+			}
+		})
+	}
+
+	t.Run("no Authorization header is a no-op", func(t *testing.T) {
+		next := newReq("https://5.6.7.8/b", false)
+		if err := safeCheckRedirect(next, []*http.Request{newReq("https://1.2.3.4/a", false)}); err != nil {
+			t.Fatal(err)
+		}
+		if next.Header.Get("Authorization") != "" {
+			t.Fatal("an Authorization header appeared")
+		}
+	})
+
+	t.Run("a nil first hop does not panic", func(t *testing.T) {
+		next := newReq("https://5.6.7.8/b", true)
+		if err := safeCheckRedirect(next, []*http.Request{nil}); err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func TestSafeCheckRedirect_CredentialNotForwardedToAnotherPort(t *testing.T) {
+	var gotAuth string
+	b := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAuth = r.Header.Get("Authorization")
+	}))
+	defer b.Close()
+	a := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, b.URL+"/x", http.StatusFound)
+	}))
+	defer a.Close()
+
+	netguard.SetAllowPrivate(true)
+	t.Cleanup(func() { netguard.SetAllowPrivate(false) })
+
+	req, _ := http.NewRequest(http.MethodGet, a.URL, nil)
+	req.Header.Set("Authorization", "Bearer secret")
+	resp, err := NewUpstreamHTTPClient().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if gotAuth != "" {
+		t.Fatalf("redirect target received Authorization %q", gotAuth)
+	}
+}
+
+func TestSafeDialContext_MetadataIsNeverDialed(t *testing.T) {
+	sentinel := errors.New("base dialer invoked")
+	dial := safeDialContext(func(context.Context, string, string) (net.Conn, error) { return nil, sentinel })
+
+	for _, allowPrivate := range []bool{false, true} {
+		netguard.SetAllowPrivate(allowPrivate)
+		for _, addr := range []string{
+			"168.63.129.16:80", "[fd00:ec2::254]:80", "169.254.169.254:80", "metadata.google.internal:80",
+		} {
+			if _, err := dial(context.Background(), "tcp", addr); err == nil || errors.Is(err, sentinel) {
+				t.Errorf("allowPrivate=%v dial %s: want a blocked-target error, got %v", allowPrivate, addr, err)
+			}
+		}
+	}
+	netguard.SetAllowPrivate(false)
+}
+
+func TestPrivateAwareClientRefusesMetadata(t *testing.T) {
+	tr, ok := NewPrivateAwareHTTPClient().Transport.(*http.Transport)
+	if !ok {
+		t.Fatal("transport is not an *http.Transport")
+	}
+	for _, addr := range []string{"168.63.129.16:80", "[fd00:ec2::254]:80", "169.254.169.254:80", "127.0.0.1:80"} {
+		_, err := tr.DialContext(context.Background(), "tcp", addr)
+		if err == nil || !strings.Contains(err.Error(), "never allowed") {
+			t.Errorf("dial %s: want the never-allowed error, got %v", addr, err)
+		}
+	}
 }
 
 func TestSafeDialContext(t *testing.T) {

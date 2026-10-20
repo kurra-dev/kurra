@@ -96,9 +96,10 @@ the mirror registry references:
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
-  -d '{"name":"vendor","scheme":"basic","username":"deploy","secret":"vendor-token"}' \
+  -d '{"name":"vendor","scheme":"basic","username":"deploy","secret":"vendor-token","allowed_upstreams":["https://rpm.vendor.example"]}' \
   https://localhost:8080/api/v1/tenants/<tenant-id>/upstream-credentials
-# -> 201, note the "id"; then create the mirror with "upstream_credential_id":"<id>"
+# -> 201, note the "id"; then create the mirror (its upstream_url at or below an allowed_upstreams entry)
+#    with "upstream_credential_id":"<id>"
 ```
 
 ## dnf `.repo` for a mirror with GPG checking

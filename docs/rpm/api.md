@@ -5,7 +5,8 @@
 Under `/api/v1/tenants/{tenantID}`, Bearer auth + RBAC. Registries are
 created through the shared registry API (`POST /registries`, ecosystem
 `rpm`, kind `hosted` or `mirror`, optional `settings`); upstream
-credentials through `/upstream-credentials`.
+credentials through `/upstream-credentials` (each carries `allowed_upstreams`, the URL prefixes it may be sent to; a
+mirror's `upstream_url` must lie at or below one).
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|

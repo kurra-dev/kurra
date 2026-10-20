@@ -15,6 +15,7 @@ import {
   SelectItem,
   SelectTrigger,
 } from "@/components/select";
+import { Textarea } from "@/components/textarea";
 import { TextInput } from "@/components/text-input";
 
 import { APIError } from "../../lib/api";
@@ -29,6 +30,7 @@ import type {
   UpstreamCredential,
 } from "../../lib/types-registries";
 import {
+  ALLOWED_UPSTREAMS_MAX,
   DESCRIPTION_MAX,
   NAME_MAX,
   SCHEMES,
@@ -36,6 +38,8 @@ import {
   SECRET_MAX,
   USERNAME_MAX,
   isScheme,
+  parseAllowedUpstreams,
+  validateAllowedUpstreams,
   validateDescription,
   validateName,
   validateSecret,
@@ -99,6 +103,13 @@ function serverError(
         case "secret":
           fields.secret = long ? t.secretTooLong(SECRET_MAX) : t.secretRequired;
           break;
+        case "allowed_upstreams":
+          fields.allowed_upstreams = /required/i.test(d.message)
+            ? t.allowedUpstreamsRequired
+            : /at most/i.test(d.message)
+              ? t.allowedUpstreamsTooMany(ALLOWED_UPSTREAMS_MAX)
+              : t.allowedUpstreamsInvalid;
+          break;
       }
     }
     return {
@@ -116,6 +127,12 @@ const problemText = (t: CredentialsMessages) => ({
     p === "required" ? t.usernameRequired : t.usernameTooLong(USERNAME_MAX),
   secret: (p: "required" | "too-long") =>
     p === "required" ? t.secretRequired : t.secretTooLong(SECRET_MAX),
+  allowedUpstreams: (p: "required" | "too-many" | "invalid") =>
+    p === "required"
+      ? t.allowedUpstreamsRequired
+      : p === "too-many"
+        ? t.allowedUpstreamsTooMany(ALLOWED_UPSTREAMS_MAX)
+        : t.allowedUpstreamsInvalid,
 });
 
 function SchemeSelect({
@@ -185,6 +202,10 @@ export function CreateCredentialDialog({
     if (username) errors.username = problem.username(username);
     const secret = validateSecret(text(values.get("secret")));
     if (secret) errors.secret = problem.secret(secret);
+    const allowed = validateAllowedUpstreams(
+      parseAllowedUpstreams(text(values.get("allowed_upstreams"))),
+    );
+    if (allowed) errors.allowed_upstreams = problem.allowedUpstreams(allowed);
     return errors;
   };
 
@@ -196,6 +217,9 @@ export function CreateCredentialDialog({
         name,
         scheme,
         secret: text(values.get("secret")),
+        allowed_upstreams: parseAllowedUpstreams(
+          text(values.get("allowed_upstreams")),
+        ),
         ...(description ? { description } : {}),
         ...(scheme === "basic"
           ? { username: text(values.get("username")).trim() }
@@ -221,7 +245,7 @@ export function CreateCredentialDialog({
       title={t.addTitle}
       description={t.addDescription}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
-      fieldCount={5}
+      fieldCount={6}
       submitLabel={t.addSubmit}
       validate={validate}
       onSubmit={onSubmit}
@@ -262,6 +286,12 @@ export function CreateCredentialDialog({
         <SecretInput name="secret" />
         <FieldDescription>{t.secretHelp}</FieldDescription>
       </CreateEditField>
+
+      <CreateEditField name="allowed_upstreams" required>
+        <FieldLabel>{t.allowedUpstreamsLabel}</FieldLabel>
+        <Textarea name="allowed_upstreams" spellCheck={false} />
+        <FieldDescription>{t.allowedUpstreamsHelp}</FieldDescription>
+      </CreateEditField>
     </CreateEditDialog>
   );
 }
@@ -274,7 +304,10 @@ export interface EditCredentialDialogProps {
   onSaved: (credential: UpstreamCredential) => void;
 }
 
-/** Edit: name, description, scheme and username (four controls). Only changed fields are sent; the secret is not here. */
+/**
+ * Edit: name, description, scheme, username and allowed upstreams, plus an optional secret that must accompany adding
+ * or changing an allowed upstream. Only changed fields are sent.
+ */
 export function EditCredentialDialog({
   credential,
   tenantId,
@@ -300,11 +333,30 @@ export function EditCredentialDialog({
       errors.description = t.descriptionTooLong(DESCRIPTION_MAX);
     const username = validateUsername(scheme, text(values.get("username")));
     if (username) errors.username = problem.username(username);
+    const allowed = validateAllowedUpstreams(
+      parseAllowedUpstreams(text(values.get("allowed_upstreams"))),
+    );
+    if (allowed) errors.allowed_upstreams = problem.allowedUpstreams(allowed);
+    const secret = text(values.get("secret"));
+    if (secret) {
+      const found = validateSecret(secret);
+      if (found) errors.secret = problem.secret(found);
+    }
     return errors;
   };
 
   const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
     const input: UpdateUpstreamCredentialInput = {};
+    const allowed = parseAllowedUpstreams(
+      text(values.get("allowed_upstreams")),
+    );
+    if (
+      [...allowed].sort().join("\n") !==
+      [...credential.allowed_upstreams].sort().join("\n")
+    )
+      input.allowed_upstreams = allowed;
+    const secret = text(values.get("secret"));
+    if (secret) input.secret = secret;
     const name = text(values.get("name")).trim();
     if (name !== credential.name) input.name = name;
     const description = text(values.get("description")).trim();
@@ -338,7 +390,7 @@ export function EditCredentialDialog({
       title={t.editTitle(credential.name)}
       description={t.editDescription}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
-      fieldCount={4}
+      fieldCount={6}
       submitLabel={t.editSubmit}
       validate={validate}
       onSubmit={onSubmit}
@@ -384,6 +436,22 @@ export function EditCredentialDialog({
           <FieldDescription>{t.usernameHelp}</FieldDescription>
         </CreateEditField>
       ) : null}
+
+      <CreateEditField name="allowed_upstreams" required>
+        <FieldLabel>{t.allowedUpstreamsLabel}</FieldLabel>
+        <Textarea
+          name="allowed_upstreams"
+          spellCheck={false}
+          defaultValue={credential.allowed_upstreams.join("\n")}
+        />
+        <FieldDescription>{t.allowedUpstreamsHelp}</FieldDescription>
+      </CreateEditField>
+
+      <CreateEditField name="secret">
+        <FieldLabel>{t.allowedUpstreamsSecretLabel}</FieldLabel>
+        <SecretInput name="secret" />
+        <FieldDescription>{t.allowedUpstreamsSecretHelp}</FieldDescription>
+      </CreateEditField>
     </CreateEditDialog>
   );
 }

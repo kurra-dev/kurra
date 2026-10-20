@@ -12,6 +12,10 @@ import (
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
 
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the compact
+// index creation time is set by the registry.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByRegistry }
+
 // ReleaseVersion implements registry.ReleaseTimeAdapter. A gem's publish time
 // is keyed by its version with any platform suffix, as it appears in the file
 // name ("nokogiri-1.16.0-x86_64-linux.gem" is "1.16.0-x86_64-linux").

@@ -29,6 +29,7 @@ const t = {
   createFailedTitle: "Couldn't create the organization",
   createAnother: "Create a new organization",
   createFirst: "Create your organization",
+  noInvite: "No invitation found for this GitHub account",
   seatLimit:
     "This organization has no free seats. Ask an administrator there to make room, then try again.",
 };
@@ -130,6 +131,21 @@ afterEach(() => {
   Object.defineProperty(window, "location", {
     configurable: true,
     value: realLocation,
+  });
+});
+
+describe("Onboarding token transport", () => {
+  it("reads who the token is with a header, never a URL", async () => {
+    const fn = stubApi();
+    renderOnboarding("tok-1");
+    expect(await screen.findByText(t.signedInAs)).toBeInTheDocument();
+    const [url, init] = fn.mock.calls.find(
+      ([, i]) => (i as RequestInit | undefined)?.method === "GET",
+    )!;
+    expect(String(url)).toBe("/oauth/github/onboarding");
+    expect((init as RequestInit).headers).toMatchObject({
+      "X-Kurra-Token": "tok-1",
+    });
   });
 });
 
@@ -360,6 +376,51 @@ describe("Onboarding without an invitation", () => {
     stubApi();
     const { container } = renderOnboarding();
     await screen.findByLabelText(t.orgLabel);
+    expect(await axe(container)).toHaveNoViolations();
+  });
+});
+
+describe("Onboarding on an invite-only deployment", () => {
+  const noCreate = { ...base, can_create_organization: false };
+
+  it("shows a notice and no create form when there is no invitation", async () => {
+    stubApi({ info: noCreate });
+    renderOnboarding();
+    expect(
+      await screen.findByRole("heading", { level: 1, name: t.noInvite }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText(t.orgLabel)).toBeNull();
+    expect(screen.queryByRole("button", { name: t.createSubmit })).toBeNull();
+  });
+
+  it("offers only the invitation when there is one", async () => {
+    stubApi({ info: { ...noCreate, pending_invite: invite } });
+    renderOnboarding();
+    expect(
+      await screen.findByRole("button", { name: t.accept }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: t.createInstead })).toBeNull();
+    expect(screen.queryByLabelText(t.orgLabel)).toBeNull();
+  });
+
+  it("does not offer the create form once the invitation is gone", async () => {
+    stubApi({
+      info: { ...noCreate, pending_invite: invite },
+      accept: () => apiError(404, "not_found", "gone"),
+    });
+    const { user } = renderOnboarding();
+    await user.click(await screen.findByRole("button", { name: t.accept }));
+    expect(await screen.findByText(t.inviteGoneTitle)).toBeInTheDocument();
+    expect(screen.queryByLabelText(t.orgLabel)).toBeNull();
+    expect(
+      screen.getByRole("heading", { name: t.noInvite }),
+    ).toBeInTheDocument();
+  });
+
+  it("has no axe violations", async () => {
+    stubApi({ info: noCreate });
+    const { container } = renderOnboarding();
+    await screen.findByText(t.noInvite);
     expect(await axe(container)).toHaveNoViolations();
   });
 });

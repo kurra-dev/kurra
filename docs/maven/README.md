@@ -463,7 +463,8 @@ when, and is audited when set and removed.
 
 **Cross-registry rule.** A reservation is refused (409, naming the artifact and
 the registry) when it covers a groupId that another hosted registry of the
-organisation holds an artifact in; an artifact whose versions are all purged no
+tenant holds an artifact in (an organization-wide reservation also checks the
+other tenants, and its refusal names neither tenant, registry nor artifact); an artifact whose versions are all purged no
 longer holds it. The same artifact may be deployed to two hosted registries of a
 tenant: the record holds it once, against the registry that deployed it first.
 

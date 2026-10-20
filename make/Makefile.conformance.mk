@@ -13,15 +13,17 @@
 
 CONFORMANCE_DIR := tests/conformance
 
+# Values are never make-expanded ($(value)) and reach the shell as quoted
+# environment variables ("$$E"), so selection text is data, not code.
 # With nothing selected the whole matrix runs.
-CONFORMANCE_SELECT = $(if $(or $(E),$(V),$(S),$(CAT)),,--all)
+CONFORMANCE_SELECT = $(if $(or $(value E),$(value V),$(value S),$(value CAT)),,--all)
 
 CONFORMANCE_FLAGS = $(CONFORMANCE_SELECT) \
-	$(if $(E),--ecosystem $(E)) $(if $(V),--version $(V)) \
-	$(if $(S),--scenario $(S)) $(if $(CAT),--category $(CAT)) \
-	$(if $(KEEP),--keep-containers) $(if $(VERBOSE),--verbose) \
-	$(if $(FORMAT),--format $(FORMAT)) $(if $(OUT),--output $(OUT)) \
-	$(if $(PAR),--parallel $(PAR)) $(if $(MATRIX),--matrix)
+	$(if $(value E),--ecosystem "$$E") $(if $(value V),--version "$$V") \
+	$(if $(value S),--scenario "$$S") $(if $(value CAT),--category "$$CAT") \
+	$(if $(value KEEP),--keep-containers) $(if $(value VERBOSE),--verbose) \
+	$(if $(value FORMAT),--format "$$FORMAT") $(if $(value OUT),--output "$$OUT") \
+	$(if $(value PAR),--parallel "$$PAR") $(if $(value MATRIX),--matrix)
 
 .PHONY: test-conformance
 test-conformance: ## Run the ecosystem conformance suite against the working tree (all cells, or narrow with E=npm V=11 S=cache-hit CAT=cache; KEEP=1, VERBOSE=1, FORMAT=junit OUT=file)

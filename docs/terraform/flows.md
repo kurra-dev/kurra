@@ -234,7 +234,8 @@ sequenceDiagram
     Browser->>CLI: loopback redirect
 
     CLI->>CG: POST /oauth/terraform/token (code, redirect_uri, client_id, code_verifier)
-    CG->>CG: verify signature/expiry/nonce, redirect_uri, client id equal to the one in the code, PKCE
+    CG->>CG: verify signature/expiry, redirect_uri, client id equal to the one in the code, PKCE
+    CG->>CG: record the nonce in the shared store (once, only after every check passed: a failed attempt never burns the code)
     CG-->>CLI: {"access_token": "kurra_...", "token_type": "bearer"}
     Note over CLI: stores the token under the registry hostname given to terraform login
 ```

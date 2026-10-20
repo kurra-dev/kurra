@@ -133,8 +133,8 @@ func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, na
 }
 
 // FindHostedName implements reservations.HostedNameFinder.
-func (h *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
-	return h.oci.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	return h.oci.FindHostedName(ctx, scope, tenantID, globs, excludeRegistryID)
 }
 
 // licensed reports whether the organization may publish to hosted registries.

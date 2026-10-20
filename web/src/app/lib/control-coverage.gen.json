@@ -194,7 +194,8 @@
         {
           "control": "minimum_age",
           "name": "Minimum release age",
-          "level": "covered"
+          "level": "covered",
+          "detail": "The commit time in the module's .info. A publisher can backdate it, so a version is also held for the age after this registry first saw it; a version cached before the policy was enabled counts from when it was cached."
         },
         {
           "control": "advisory",
@@ -331,7 +332,8 @@
         {
           "control": "minimum_age",
           "name": "Minimum release age",
-          "level": "covered"
+          "level": "covered",
+          "detail": "The later of the commit time in the package's metadata and Packagist's published-time. The commit time is the publisher's to choose, so a version is also held for the age after this registry first saw it. A dist the repository gives no reference for is outside the check."
         },
         {
           "control": "advisory",
@@ -494,7 +496,7 @@
           "control": "license",
           "name": "License policy",
           "level": "covered",
-          "detail": "The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as \"GPLv2+\", which is not evaluated."
+          "detail": "The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as \"GPLv2+\", which is unknown and follows the policy's unknown_action (refused by default)."
         },
         {
           "control": "registry_signature",
@@ -534,7 +536,7 @@
           "control": "minimum_age",
           "name": "Minimum release age",
           "level": "covered",
-          "detail": "The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version."
+          "detail": "The build time in the repository's APKINDEX, which lists only each package's current version. The builder writes it, so a package is also held for the age after this registry first saw it. A new security update is refused like any other new version."
         },
         {
           "control": "advisory",
@@ -637,7 +639,7 @@
           "name": "Minimum release age",
           "level": "partial",
           "cause": "ecosystem",
-          "detail": "Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."
+          "detail": "Classic chart repositories, by the created time in their index, which whoever runs the index tool writes, so a chart is also held for the age after this registry first saw it. OCI charts are images and have no publish time."
         },
         {
           "control": "advisory",

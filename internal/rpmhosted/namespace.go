@@ -38,8 +38,8 @@ var (
 const maxCapabilityWarnings = 20
 
 // FindHostedName implements reservations.HostedNameFinder for RPM.
-func (h *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
-	return h.Store.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	return h.Store.FindHostedName(ctx, scope, tenantID, globs, excludeRegistryID)
 }
 
 var (
@@ -149,7 +149,7 @@ type reservedCapability struct {
 	capability string
 	pattern    string
 	// registry is the slug of the registry holding the reservation, empty when
-	// it belongs to another tenant of the organisation, which is not
+	// it is an organization-wide reservation of another tenant, which is not
 	// disclosed.
 	registry string
 }
@@ -161,7 +161,7 @@ func (r reservedCapability) message(nevra string) string {
 	}
 	lead := r.capability + " " + verb + " by " + nevra + " matches "
 	if r.registry == "" {
-		return lead + "a reservation of a registry of another tenant of the organization"
+		return lead + "an organization-wide reservation"
 	}
 	return lead + "reservation " + r.pattern + " of registry " + r.registry
 }

@@ -27,10 +27,12 @@ import (
 // fakeUpstreamCredStore is an in-memory upstreamcred.Store that applies the
 // same validation and tenant scoping as the real one.
 type fakeUpstreamCredStore struct {
-	mu     sync.Mutex
-	rows   map[string]upstreamcred.Resolved // by id
-	refs   map[string][]string              // credential id -> registry ids
-	nextID int
+	mu   sync.Mutex
+	rows map[string]upstreamcred.Resolved // by id
+	refs map[string][]string              // credential id -> registry ids
+	// regURLs maps a registry id to its upstream url, for the narrowing check.
+	regURLs map[string]string
+	nextID  int
 	// failWith, if set, is returned by every method (to exercise 500s).
 	failWith error
 	// lastFilter is the filter of the latest List call.
@@ -38,7 +40,7 @@ type fakeUpstreamCredStore struct {
 }
 
 func newFakeUpstreamCredStore() *fakeUpstreamCredStore {
-	return &fakeUpstreamCredStore{rows: map[string]upstreamcred.Resolved{}, refs: map[string][]string{}}
+	return &fakeUpstreamCredStore{rows: map[string]upstreamcred.Resolved{}, refs: map[string][]string{}, regURLs: map[string]string{}}
 }
 
 func (f *fakeUpstreamCredStore) nameTaken(tenantID, name, exceptID string) bool {
@@ -62,6 +64,10 @@ func (f *fakeUpstreamCredStore) Create(_ context.Context, tenantID string, in up
 	if err := upstreamcred.ValidateSecret(in.Secret); err != nil {
 		return upstreamcred.Credential{}, err
 	}
+	allowed, err := upstreamcred.NormalizeAllowed(in.AllowedUpstreams)
+	if err != nil {
+		return upstreamcred.Credential{}, err
+	}
 	if f.nameTaken(tenantID, in.Name, "") {
 		return upstreamcred.Credential{}, upstreamcred.ErrNameTaken
 	}
@@ -70,7 +76,7 @@ func (f *fakeUpstreamCredStore) Create(_ context.Context, tenantID string, in up
 	c := upstreamcred.Credential{
 		ID: fmt.Sprintf("cred-%d", f.nextID), TenantID: tenantID, Name: in.Name, Description: in.Description,
 		Scheme: in.Scheme, Username: in.Username, CreatedAt: now, UpdatedAt: now,
-		SecretRotatedAt: now, Registries: []upstreamcred.RegistryRef{},
+		SecretRotatedAt: now, Registries: []upstreamcred.RegistryRef{}, AllowedUpstreams: allowed,
 	}
 	f.rows[c.ID] = upstreamcred.Resolved{Credential: c, Secret: in.Secret}
 	return c, nil
@@ -168,6 +174,27 @@ func (f *fakeUpstreamCredStore) Update(_ context.Context, tenantID, id string, u
 	if u.Username != nil {
 		r.Username = *u.Username
 	}
+	if u.AllowedUpstreams != nil {
+		next, err := upstreamcred.NormalizeAllowed(*u.AllowedUpstreams)
+		if err != nil {
+			return upstreamcred.Credential{}, err
+		}
+		if !upstreamcred.SameAllowed(next, r.AllowedUpstreams) {
+			if upstreamcred.Widens(r.AllowedUpstreams, next) && u.Secret == nil {
+				return upstreamcred.Credential{}, &upstreamcred.InvalidError{Field: "secret", Message: "is required when allowed_upstreams is widened"}
+			}
+			var outside []string
+			for _, regID := range f.refs[id] {
+				if reg, ok := f.regURLs[regID]; ok && !upstreamcred.BoundTo(next, reg) {
+					outside = append(outside, regID)
+				}
+			}
+			if len(outside) > 0 {
+				return upstreamcred.Credential{}, &upstreamcred.BindingInUseError{RegistryIDs: outside}
+			}
+			r.AllowedUpstreams = next
+		}
+	}
 	if u.Secret != nil {
 		if err := upstreamcred.ValidateSecret(*u.Secret); err != nil {
 			return upstreamcred.Credential{}, err
@@ -258,8 +285,21 @@ func newUpstreamCredEnv(t *testing.T) *upstreamCredEnv {
 	return &upstreamCredEnv{router: NewRouter(deps), store: store, regs: regs, audit: auditStore, logs: logs}
 }
 
+// testAllowedUpstream is the binding a credential created through do gets
+// unless its body names allowed_upstreams itself (null included).
+const testAllowedUpstream = "https://registry.example.com"
+
 func (e *upstreamCredEnv) do(method, path, token string, body any) *httptest.ResponseRecorder {
 	var buf bytes.Buffer
+	if m, ok := body.(map[string]any); ok && method == http.MethodPost && path == credsPath {
+		if _, set := m["allowed_upstreams"]; !set {
+			withBinding := map[string]any{"allowed_upstreams": []string{testAllowedUpstream}}
+			for k, v := range m {
+				withBinding[k] = v
+			}
+			body = withBinding
+		}
+	}
 	if body != nil {
 		if err := json.NewEncoder(&buf).Encode(body); err != nil {
 			panic(err)
@@ -277,7 +317,13 @@ const credsPath = "/api/v1/tenants/t1/upstream-credentials"
 
 func (e *upstreamCredEnv) mustCreate(t *testing.T, name string) upstreamcred.Credential {
 	t.Helper()
-	rec := e.do(http.MethodPost, credsPath, "tok-admin", map[string]any{"name": name, "scheme": "bearer", "secret": testSecret})
+	return e.mustCreateBound(t, name, testAllowedUpstream)
+}
+
+// mustCreateBound creates a bearer credential bound to the given prefixes.
+func (e *upstreamCredEnv) mustCreateBound(t *testing.T, name string, allowed ...string) upstreamcred.Credential {
+	t.Helper()
+	rec := e.do(http.MethodPost, credsPath, "tok-admin", map[string]any{"name": name, "scheme": "bearer", "secret": testSecret, "allowed_upstreams": allowed})
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create %s: status %d: %s", name, rec.Code, rec.Body.String())
 	}

@@ -47,13 +47,32 @@ type HostedName struct {
 	Name       string
 }
 
-// HostedNameFinder searches an ecosystem's hosted package rows across the
-// organisation of the tenant, for the cross-registry reservation rule.
+// NameScope is how far a hosted-name search reaches. A tenant's package names
+// are its own data, so a search reaches other tenants only on behalf of an
+// organization-wide decision.
+type NameScope int
+
+const (
+	// ScopeTenant searches the given tenant's hosted registries only. It is
+	// the zero value, so a caller that sets no scope gets the narrow one.
+	ScopeTenant NameScope = iota
+	// ScopeOrganization searches every tenant of the given tenant's
+	// organization.
+	ScopeOrganization
+)
+
+// OrgWide reports whether the search reaches the whole organization. A finder
+// binds it as the first operand of "(? OR t.id = ?)" next to the organization
+// predicate, so the query text stays constant.
+func (s NameScope) OrgWide() bool { return s == ScopeOrganization }
+
+// HostedNameFinder searches an ecosystem's hosted package rows, within the
+// reach of a NameScope, for the cross-registry reservation rule.
 type HostedNameFinder interface {
 	// FindHostedName returns a package whose name matches any of globs ("*"
-	// matches any run of characters) in a hosted registry of the tenant's
-	// organisation other than excludeRegistryID.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (HostedName, bool, error)
+	// matches any run of characters) in a hosted registry other than
+	// excludeRegistryID, among the tenants scope reaches from tenantID.
+	FindHostedName(ctx context.Context, scope NameScope, tenantID string, globs []string, excludeRegistryID string) (HostedName, bool, error)
 }
 
 // HostedNameFinders routes the search to the ecosystem's own finder. An
@@ -61,7 +80,7 @@ type HostedNameFinder interface {
 type HostedNameFinders map[string]HostedNameFinder
 
 // FindForPattern finds a package covered by the reservation pattern.
-func (m HostedNameFinders) FindForPattern(ctx context.Context, tenantID, ecosystem, pattern, excludeRegistryID string) (HostedName, bool, error) {
+func (m HostedNameFinders) FindForPattern(ctx context.Context, scope NameScope, tenantID, ecosystem, pattern, excludeRegistryID string) (HostedName, bool, error) {
 	f, ok := m[ecosystem]
 	if !ok {
 		return HostedName{}, false, nil
@@ -70,5 +89,5 @@ func (m HostedNameFinders) FindForPattern(ctx context.Context, tenantID, ecosyst
 	if err != nil {
 		return HostedName{}, false, err
 	}
-	return f.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+	return f.FindHostedName(ctx, scope, tenantID, globs, excludeRegistryID)
 }

@@ -108,6 +108,10 @@ type Artifact struct {
 	// policy check needs to tell a mirror of a public registry from a
 	// private one. Not part of CacheKey.
 	UpstreamURL string
+	// Hosted is set when the file belongs to a hosted registry, not a mirror
+	// of a public one: a check that looks a package up by name in a public
+	// source has nothing true to say about it. Not part of CacheKey.
+	Hosted bool
 }
 
 // CacheKey returns the storage key an Artifact should be cached under. A

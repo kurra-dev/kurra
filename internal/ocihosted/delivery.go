@@ -1,7 +1,6 @@
 package ocihosted
 
 import (
-	"errors"
 	"log/slog"
 	"net/http"
 
@@ -39,13 +38,7 @@ func (h *Handler) readAllowed(c *gin.Context, reg registries.Registry, principal
 		}
 	}
 	art := registry.Artifact{Ecosystem: reg.Ecosystem, Name: h.nameOf(target.Name), Version: target.Ref}
-	var blocked *cache.ErrArtifactBlocked
-	if err := gw.CheckBlocklist(ctx, principal, art); errors.As(err, &blocked) {
-		slog.WarnContext(ctx, "hosted artifact blocked by policy", "ecosystem", reg.Ecosystem, "name", art.Name, "decision", blocked.Verdict.Decision)
-		api.WriteBlockedRefusal(c, art, blocked.Verdict)
-		return false
-	}
-	return true
+	return !api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
 }
 
 // redirect is the wire handler's delivery hook: a blob GET on a registry

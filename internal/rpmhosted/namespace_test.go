@@ -542,7 +542,7 @@ func TestReservations_ProvidesAndObsoletesOfReservedNamesWarn(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(cross.Warnings) != 1 || cross.Warnings[0]["registry"] != nil || cross.Warnings[0]["reservation"] != nil ||
-		!strings.Contains(cross.Warnings[0]["message"].(string), "another tenant") {
+		!strings.Contains(cross.Warnings[0]["message"].(string), "organization-wide reservation") {
 		t.Fatalf("cross-tenant warnings = %+v", cross.Warnings)
 	}
 

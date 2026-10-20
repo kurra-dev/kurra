@@ -242,7 +242,7 @@ func (f *fakeStore) AllVersionsPurged(_ context.Context, tenantID, id string) (b
 }
 
 // FindHostedName treats every tenant of the fake as one organisation.
-func (f *fakeStore) FindHostedName(_ context.Context, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+func (f *fakeStore) FindHostedName(_ context.Context, _ reservations.NameScope, _ string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for k, p := range f.packages {

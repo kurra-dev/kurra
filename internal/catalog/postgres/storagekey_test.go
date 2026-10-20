@@ -42,6 +42,40 @@ func TestGet_TwoMirrorsOfOneEcosystemAreAmbiguous(t *testing.T) {
 	}
 }
 
+// A Go module's catalog row is named by its own spelling: caching the object
+// again renames a row an older replica wrote under the escaped one. Another
+// ecosystem's row keeps its name.
+func TestRecordCache_RenamesAGoRowToTheModulesOwnSpelling(t *testing.T) {
+	store, orgStore, tenancyStore := connectAndMigrate(t)
+	ctx := context.Background()
+	tenant := newTenant(t, orgStore, tenancyStore)
+
+	goKey := uniqueSlug("reg") + "/go/github.com/!azure/x/v1.0.0-!r!c1/zip"
+	escaped := registry.Artifact{Ecosystem: "go", Name: "github.com/!azure/x", Version: "v1.0.0-!r!c1", Path: "zip"}
+	own := registry.Artifact{Ecosystem: "go", Name: "github.com/Azure/x", Version: "v1.0.0-RC1", Path: "zip"}
+	if err := store.RecordCache(ctx, tenant, goKey, escaped, 10, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordCache(ctx, tenant, goKey, own, 10, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := store.GetByKey(ctx, tenant, goKey)
+	if err != nil || rec.Name != own.Name || rec.Version != own.Version {
+		t.Fatalf("go row = %+v, %v; want %q %q", rec, err, own.Name, own.Version)
+	}
+
+	npmKey := uniqueSlug("reg") + "/npm/a/a-1.0.0.tgz"
+	if err := store.RecordCache(ctx, tenant, npmKey, registry.Artifact{Ecosystem: "npm", Name: "a", Version: "1.0.0", Path: "a-1.0.0.tgz"}, 10, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	if err := store.RecordCache(ctx, tenant, npmKey, registry.Artifact{Ecosystem: "npm", Name: "other", Version: "9.9.9", Path: "a-1.0.0.tgz"}, 10, "a", "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	if rec, err := store.GetByKey(ctx, tenant, npmKey); err != nil || rec.Name != "a" || rec.Version != "1.0.0" {
+		t.Fatalf("npm row = %+v, %v; want it unchanged", rec, err)
+	}
+}
+
 func TestHasAny_PerTenant(t *testing.T) {
 	store, orgStore, tenancyStore := connectAndMigrate(t)
 	ctx := context.Background()

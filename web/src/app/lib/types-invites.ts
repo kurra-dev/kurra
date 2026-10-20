@@ -12,7 +12,7 @@ export type AcceptedInvite = Schema<"AcceptMyInviteResponse">;
 export type PendingInvite = Schema<"PendingInviteInfo">;
 
 /**
- * GET /oauth/github/onboarding?token=T. The spec describes the body as an inline object, so it has no schema of its own;
+ * GET /oauth/github/onboarding, the token in the X-Kurra-Token header. The spec describes the body as an inline object, so it has no schema of its own;
  * only `pending_invite` is a named one.
  */
 export interface OnboardingInfo {
@@ -20,5 +20,7 @@ export interface OnboardingInfo {
   name: string;
   avatar_url: string;
   has_existing_membership: boolean;
+  /** False on an invite-only deployment; absent from older servers, which allowed it. */
+  can_create_organization?: boolean;
   pending_invite?: PendingInvite;
 }

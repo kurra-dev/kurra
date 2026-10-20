@@ -50,11 +50,14 @@ env:
 jobs:
   fast-checks:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         # Deliberately no `submodules:` option — enterprise/ stays an
         # empty, uninitialized directory here, exactly like an external
         # contributor's plain `git clone`.
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-go@v7
         with:
@@ -79,7 +82,13 @@ jobs:
   web:
     needs: fast-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: read # paths-filter lists a PR's files through the API
     steps:
+      # Keeps the persisted credential: paths-filter fetches the base commit
+      # with it on push and schedule runs. The token is read-only.
       - uses: actions/checkout@v7
 
       - uses: dorny/paths-filter@v3
@@ -105,6 +114,7 @@ jobs:
   unit-tests:
     needs: fast-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     # Fixed image/port/credentials so test-full (make/Makefile.ci.mk)
     # finds Postgres/rustfs with zero env overrides — see the root
     # Makefile's DEV_DATABASE_URL/DEV_S3_*, the same values
@@ -141,6 +151,8 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
@@ -158,8 +170,11 @@ jobs:
   security:
     needs: fast-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: golang/govulncheck-action@v1
         with:
@@ -213,8 +228,11 @@ jobs:
   build-image:
     needs: fast-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v4
 
       - name: Build (load locally — no push here, no registry auth needed, safe on a fork PR)
@@ -270,8 +288,11 @@ jobs:
       github.event_name != 'pull_request' ||
       !contains(github.event.pull_request.labels.*.name, 'skip-functional-tests')
     runs-on: ubuntu-latest
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@v8
         with:
@@ -304,12 +325,15 @@ jobs:
     needs: [web, unit-tests, security, functional]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write # push to GHCR
       id-token: write # cosign keyless signing (OIDC)
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - uses: actions/download-artifact@v8
         with:
@@ -318,13 +342,6 @@ jobs:
 
       - name: Load the already-built, already-scanned image
         run: docker load -i /tmp/artifact/kurra-image.tar
-
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Derive tags
         id: meta
@@ -335,19 +352,31 @@ jobs:
             type=sha,prefix=sha-,format=short
             type=raw,value=latest
 
+      - uses: sigstore/cosign-installer@v4
+
+      # Registry credentials only exist from here on, after the third-party
+      # actions that do not need them have run.
+      - name: Log in to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
       - name: Tag & push (no rebuild — the exact image build-image scanned)
         id: push
+        env:
+          TAGS: ${{ steps.meta.outputs.tags }}
+          SHA: ${{ github.sha }}
         run: |
           digest=""
           while IFS= read -r tag; do
             [ -z "$tag" ] && continue
-            docker tag "kurra:ci-${{ github.sha }}" "$tag"
+            docker tag "kurra:ci-${SHA}" "$tag"
             docker push "$tag"
             digest="$(docker inspect --format='{{index .RepoDigests 0}}' "$tag" | cut -d'@' -f2)"
-          done <<<"${{ steps.meta.outputs.tags }}"
+          done <<<"$TAGS"
           echo "digest=${digest}" >>"$GITHUB_OUTPUT"
-
-      - uses: sigstore/cosign-installer@v4
 
       - name: Sign image (cosign, keyless OIDC)
         run: cosign sign --yes "${IMAGE_NAME}@${DIGEST}"

@@ -30,7 +30,8 @@ func (a *Adapter) ReleaseVersion(art registry.Artifact) (string, bool) {
 //
 // The proxy's Time is the tagged commit's timestamp, which a publisher can
 // backdate; the proxy exposes no time of its own for when it first saw a
-// module version.
+// module version. The minimum release age policy therefore also holds a
+// version for the age after this registry first saw it.
 func (a *Adapter) ReleaseTimes(ctx context.Context, art registry.Artifact, cred *registry.Credential) (map[string]time.Time, error) {
 	info := art
 	info.Path = "info"
@@ -53,3 +54,7 @@ func (a *Adapter) ReleaseTimes(ctx context.Context, art registry.Artifact, cred 
 }
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
+
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the time is the
+// tagged commit's, which the publisher chooses.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByPublisher }

@@ -29,9 +29,10 @@ imply.
 
 A mirror's `upstream_credential_id` names a shared upstream credential of the
 tenant (`/api/v1/tenants/{tenant_id}/upstream-credentials`) that authenticates
-its fetches to its own upstream. It is attached to the cached
-`.info`/`.mod`/`.zip` requests and the live-proxied `@latest`/`@v/list`
-requests of that mirror only, and to the upstream's host only (a redirect to
+its fetches to its own upstream (its `allowed_upstreams` must cover the mirror's
+`upstream_url`). It is attached to the cached
+`.info`/`.mod`/`.zip` requests and the live-proxied `@latest`/`@v/list` and
+version-query `.info` requests of that mirror only, and to the upstream's host only (a redirect to
 another host is followed without it). A mirror with no reference fetches
 anonymously, with no `Authorization` header at all. A reference that is missing,
 belongs to another tenant or cannot be decrypted fails the request with `502`
@@ -39,4 +40,5 @@ and no upstream request, rather than falling back to anonymous. The checksum
 database is public and is fetched without any credential.
 
 A cached `.info`/`.mod`/`.zip` is served without resolving the credential,
-since serving it makes no upstream request.
+since serving it makes no upstream request. The `.info` of a version query
+(`@v/master.info`) is never cached and is credentialed like `@latest`.

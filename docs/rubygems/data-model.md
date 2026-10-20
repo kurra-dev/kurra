@@ -38,6 +38,7 @@ erDiagram
         uuid package_id FK
         text version
         text platform "ruby for pure-ruby gems"
+        text filename "name-version[-platform].gem; UNIQUE with registry_id, lowercased"
         text version_key "canonical version/platform; UNIQUE with package_id"
         jsonb dependencies "runtime deps only: [{name, requirements}]"
         text ruby_version "required_ruby_version, empty if unconstrained"
@@ -56,6 +57,14 @@ erDiagram
   unique. `version_key` is `tombstones.CanonicalVersion` of the version and
   platform, so `1.0` and `1.0.0` are one version while `1.0.0` and `1.0.0-java`
   are two.
+- `filename` is the name the `.gem` is downloaded under, and the download route
+  carries nothing else. `(registry_id, lower(filename))` is unique over rows in
+  every state, so two versions never share a download name (`foo-1` 2.0 and
+  `foo` 1-2.0 are both `foo-1-2.0.gem`), and a yanked or purged version keeps its
+  name. A claim that would repeat one is refused (`ErrFilenameTaken`, 409). The
+  migration that added the column stops with the offending names if a registry
+  already holds a duplicate; delete all but one row of each set, then migrate
+  again.
 - `state` is `pending` while a push is in flight (the row is the claim on the
   version), `ready` once published; `removed` and `purged` are the states of a
   version taken out of service, by `gem yank` or an administrator. A removal also
@@ -86,7 +95,8 @@ the lowercase name. `rubygemspackage.Store` answers the two RubyGems questions
 those need: `AllVersionsPurged(tenant, name)` (true when no version of the gem in
 any of the tenant's registries is in a state other than `purged`, or there is no
 row) and `FindHostedName` (a gem whose name key matches reservation globs in
-another hosted registry of the organisation that still has a non-purged
+another hosted registry (of the tenant, or of the organisation for an
+organization-wide reservation) that still has a non-purged
 version). Both are registered per ecosystem in `cmd/kurra`
 (`reservations.PurgeCheckers`, `reservations.HostedNameFinders`). The RubyGems
 prober (`internal/rubygemshosted.Prober`) and `catalog.PrefixChecker` (is

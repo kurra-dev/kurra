@@ -63,9 +63,10 @@ func TestStores_FindHostedName(t *testing.T) {
 	provider(t2.ID, reg2, "snake_case", "random")
 	module(foreign, regForeign, "foreign", "only")
 
+	scope := reservations.ScopeOrganization
 	findModule := func(tenant, exclude string, globs ...string) (reservations.HostedName, bool) {
 		t.Helper()
-		got, found, err := f.store.FindHostedName(ctx, tenant, globs, exclude)
+		got, found, err := f.store.FindHostedName(ctx, scope, tenant, globs, exclude)
 		if err != nil {
 			t.Fatalf("modules FindHostedName(%v): %v", globs, err)
 		}
@@ -73,7 +74,7 @@ func TestStores_FindHostedName(t *testing.T) {
 	}
 	findProvider := func(tenant, exclude string, globs ...string) (reservations.HostedName, bool) {
 		t.Helper()
-		got, found, err := f.providers.FindHostedName(ctx, tenant, globs, exclude)
+		got, found, err := f.providers.FindHostedName(ctx, scope, tenant, globs, exclude)
 		if err != nil {
 			t.Fatalf("providers FindHostedName(%v): %v", globs, err)
 		}
@@ -85,6 +86,21 @@ func TestStores_FindHostedName(t *testing.T) {
 	if got, found := findModule(t2.ID, reg2, "acme"); !found || got.Name != "acme/vpc/aws" || got.RegistryID != reg1 || got.TenantID != t1.ID {
 		t.Fatalf("module across tenants of the organisation: %+v, %v", got, found)
 	}
+	// A tenant-scoped search reaches the caller's own tenant only.
+	scope = reservations.ScopeTenant
+	if _, found := findModule(t2.ID, "", "acme"); found {
+		t.Fatal("a tenant-scoped search found a sibling tenant's module")
+	}
+	if got, found := findModule(t1.ID, "", "acme"); !found || got.TenantID != t1.ID {
+		t.Fatalf("a tenant-scoped search missed the tenant's own module: %+v, %v", got, found)
+	}
+	if _, found := findProvider(t1.ID, "", "snake_case"); found {
+		t.Fatal("a tenant-scoped search found a sibling tenant's provider")
+	}
+	if got, found := findProvider(t2.ID, "", "snake_case"); !found || got.TenantID != t2.ID {
+		t.Fatalf("a tenant-scoped search missed the tenant's own provider: %+v, %v", got, found)
+	}
+	scope = reservations.ScopeOrganization
 	if _, found := findModule(t1.ID, reg1, "acme"); found {
 		t.Fatal("the registry's own module must not conflict with itself")
 	}

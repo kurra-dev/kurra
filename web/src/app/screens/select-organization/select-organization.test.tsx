@@ -282,7 +282,7 @@ describe("Select organization, a new organization", () => {
     await user.click(await screen.findByRole("button", { name: t.createNew }));
     await waitFor(() =>
       expect(assign).toHaveBeenCalledWith(
-        "/dashboard/onboarding?token=a%2Bb%2Fc%3Dd%26e",
+        "/dashboard/onboarding#token=a%2Bb%2Fc%3Dd%26e",
       ),
     );
     const sent = posts(fn, `${BASE}/new-organization`);
@@ -343,6 +343,19 @@ describe("Select organization token handling", () => {
     expect(document.body.textContent).not.toContain(TOKEN);
     expect(container.innerHTML).not.toContain(TOKEN);
     expect(document.title).not.toContain(TOKEN);
+  });
+
+  it("reads who the token is with a header, never a URL", async () => {
+    const fn = stubApi();
+    renderPage();
+    await screen.findByRole("button", { name: /Acme Corp/ });
+    const [url, init] = fn.mock.calls.find(
+      ([, i]) => (i as RequestInit | undefined)?.method === "GET",
+    )!;
+    expect(String(url)).toBe(BASE);
+    expect((init as RequestInit).headers).toMatchObject({
+      "X-Kurra-Token": TOKEN,
+    });
   });
 
   it("sends the token only to the select-organization endpoints", async () => {

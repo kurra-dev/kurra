@@ -27,6 +27,12 @@ type AgeVerdict struct {
 	// AvailableAt is when the artifact clears the policy; zero when that
 	// can't be known (unknown release time).
 	AvailableAt time.Time
+	// FirstSeenAt is when this registry first saw the version, set when
+	// Floored.
+	FirstSeenAt time.Time
+	// Floored is true when the policy counted from FirstSeenAt because the
+	// upstream's publish time is one a publisher can choose.
+	Floored bool
 }
 
 // ReleaseTimer looks up an artifact's upstream publish time through the
@@ -34,6 +40,9 @@ type AgeVerdict struct {
 type ReleaseTimer interface {
 	// Covered reports whether the adapter states release times at all.
 	Covered() bool
+	// Authority says who states the publish times; meaningful only when
+	// Covered.
+	Authority() registry.TimeAuthority
 	// Version names the package version the artifact refers to. ok is false
 	// when the adapter has no release times, or the artifact is not a
 	// versioned package file: the policy does not cover it.
@@ -99,6 +108,9 @@ type AgeExplanation struct {
 	PolicyAge   time.Duration
 	ReleasedAt  time.Time
 	AvailableAt time.Time
+	// FirstSeenAt and Floored are as on AgeVerdict.
+	FirstSeenAt time.Time
+	Floored     bool
 	// Waived says why a too-new artifact is allowed anyway.
 	Waived string
 }
@@ -279,6 +291,14 @@ type adapterReleaseTimer struct {
 func (t *adapterReleaseTimer) Covered() bool {
 	_, ok := t.adapter.(registry.ReleaseTimeAdapter)
 	return ok
+}
+
+func (t *adapterReleaseTimer) Authority() registry.TimeAuthority {
+	ra, ok := t.adapter.(registry.ReleaseTimeAdapter)
+	if !ok {
+		return registry.TimeUnspecified
+	}
+	return ra.ReleaseTimeAuthority()
 }
 
 func (t *adapterReleaseTimer) Version() (string, bool) {

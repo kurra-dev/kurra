@@ -27,18 +27,27 @@ import (
 
 const pypiPublicBase = "https://kurra.example.com"
 
+// pypiExtraFile is a file the fake upstream's index lists beyond its fixed
+// ones. url is the full file url; gpg marks the entry gpg-sig.
+type pypiExtraFile struct {
+	project, name, url string
+	gpg                bool
+}
+
 // fakePyPIUpstream is a PyPI-like upstream with its index on one host and its
 // files on another, as pypi.org and files.pythonhosted.org are. It serves the
-// projects "foo" and "bar", tags file bytes with its name, and records what it
-// saw on each host.
+// projects "foo", "bar", "django" and "django-2fa", tags file bytes with its
+// name, and records what it saw on each host.
 type fakePyPIUpstream struct {
 	name         string
 	index, files *httptest.Server
 	html         bool        // answer indexes in PEP 503 HTML only
 	corrupt      atomic.Bool // serve files with other bytes than the index's hashes state
 	noHashes     bool        // list files without a hash
+	conflate     atomic.Bool // also list the django-2fa sdist under django
 
 	mu         sync.Mutex
+	extra      []pypiExtraFile
 	indexAuths []string
 	fileAuths  []string
 	filePaths  []string
@@ -78,7 +87,7 @@ func newFakePyPIUpstream(t *testing.T, name string) *fakePyPIUpstream {
 			u.mu.Unlock()
 		}
 		switch r.URL.Path {
-		case "/simple/foo/", "/simple/bar/":
+		case "/simple/foo/", "/simple/bar/", "/simple/django/", "/simple/django-2fa/":
 			project := strings.Trim(strings.TrimPrefix(r.URL.Path, "/simple/"), "/")
 			u.serveIndex(w, project)
 		case "/local/foo-0.8.tar.gz":
@@ -93,6 +102,13 @@ func newFakePyPIUpstream(t *testing.T, name string) *fakePyPIUpstream {
 	return u
 }
 
+// addFile makes the index list one more file.
+func (u *fakePyPIUpstream) addFile(f pypiExtraFile) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.extra = append(u.extra, f)
+}
+
 // fileBody is what the upstream serves at path: a package file under
 // /packages/, a PEP 658 metadata file beside one, or the one file its index
 // host serves under /local/.
@@ -100,7 +116,7 @@ func (u *fakePyPIUpstream) fileBody(path string) (string, bool) {
 	switch {
 	case strings.HasSuffix(path, ".metadata"):
 		return "metadata-from-" + u.name, true
-	case strings.HasPrefix(path, "/packages/"):
+	case strings.HasPrefix(path, "/packages/"), strings.HasPrefix(path, "//packages/"):
 		return "file-from-" + u.name + ":" + path, true
 	case path == "/local/foo-0.8.tar.gz":
 		return "local-file-from-" + u.name, true
@@ -121,7 +137,7 @@ func (u *fakePyPIUpstream) metadataSum(path string) string { return u.sum(path +
 func (u *fakePyPIUpstream) serveIndex(w http.ResponseWriter, project string) {
 	type file struct {
 		name, url, sha, metadataSha, requires, yanked string
-		metadata                                      bool
+		metadata, gpg                                 bool
 	}
 	var files []file
 	switch project {
@@ -133,7 +149,21 @@ func (u *fakePyPIUpstream) serveIndex(w http.ResponseWriter, project string) {
 		}
 	case "bar":
 		files = []file{{name: "bar-1.0.tar.gz", url: u.files.URL + "/packages/aa/bar-1.0.tar.gz"}}
+	case "django":
+		files = []file{{name: "django-4.0.tar.gz", url: u.files.URL + "/packages/aa/django-4.0.tar.gz"}}
+		if u.conflate.Load() {
+			files = append(files, file{name: "django-2fa-1.0.tar.gz", url: u.files.URL + "/packages/aa/django-2fa-1.0.tar.gz"})
+		}
+	case "django-2fa":
+		files = []file{{name: "django-2fa-1.0.tar.gz", url: u.files.URL + "/packages/aa/django-2fa-1.0.tar.gz"}}
 	}
+	u.mu.Lock()
+	for _, f := range u.extra {
+		if f.project == project {
+			files = append(files, file{name: f.name, url: f.url, gpg: f.gpg})
+		}
+	}
+	u.mu.Unlock()
 	for i := range files {
 		parsed, _ := url.Parse(files[i].url)
 		if !u.noHashes {
@@ -155,6 +185,9 @@ func (u *fakePyPIUpstream) serveIndex(w http.ResponseWriter, project string) {
 			if f.yanked != "" {
 				b.WriteString(` data-yanked="` + f.yanked + `"`)
 			}
+			if f.gpg {
+				b.WriteString(` data-gpg-sig="true"`)
+			}
 			b.WriteString(">" + f.name + "</a><br/>\n")
 		}
 		b.WriteString("</body></html>")
@@ -172,6 +205,9 @@ func (u *fakePyPIUpstream) serveIndex(w http.ResponseWriter, project string) {
 		}
 		if f.yanked != "" {
 			e["yanked"] = f.yanked
+		}
+		if f.gpg {
+			e["gpg-sig"] = true
 		}
 		out = append(out, e)
 	}

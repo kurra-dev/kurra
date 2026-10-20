@@ -29,8 +29,8 @@ type addReservationRequest struct {
 
 // writeReservationError maps the reservation store's errors to the admin
 // API's shared error shapes. A conflict names the other reservation only
-// when it belongs to the caller's own tenant; one held by another tenant of
-// the organisation is reported without identifying it.
+// when it belongs to the caller's own tenant; any other can only be an
+// organization-wide one, reported without identifying it.
 func writeReservationError(c *gin.Context, tenantID string, err error, what string) {
 	var conflict *reservations.ConflictError
 	switch {
@@ -42,7 +42,7 @@ func writeReservationError(c *gin.Context, tenantID string, err error, what stri
 			return
 		}
 		WriteError(c, http.StatusConflict, CodeConflict,
-			"pattern overlaps a reservation held by another tenant of your organization",
+			"pattern overlaps an organization-wide reservation",
 			FieldError{Field: "pattern", Message: "overlaps an existing reservation in your organization"})
 	case errors.Is(err, reservations.ErrOverlap):
 		WriteError(c, http.StatusConflict, CodeConflict, "pattern overlaps an existing reservation in your organization")
@@ -84,8 +84,10 @@ func recordReservationAudit(c *gin.Context, deps Deps, action string, reg regist
 // @Description	example `@acme` and `@acme/foo`, or `com.acme` and
 // @Description	`com.acme.billing`, but not `com.acme` and `com.acmecorp`). The 409 names the
 // @Description	conflicting reservation only when it belongs to this tenant. Only hosted registries
-// @Description	have reservations. A pattern that covers a package another hosted registry of the
-// @Description	organization already holds is a 409 as well. A reservation of one exact name is
+// @Description	have reservations. A pattern that covers a package another hosted registry of this
+// @Description	tenant already holds is a 409 as well. For an organization-wide reservation the check
+// @Description	also covers the other tenants of the organization, and that 409 does not say which
+// @Description	tenant, registry or package. A reservation of one exact name is
 // @Description	checked against the public names the tenant's mirrors serve: when a mirror's upstream has
 // @Description	the name the request is a 409 naming the mirror, unless `shadow_public_override` is true
 // @Description	(which records the override). A scope, a vendor or namespace, or a glob only produces a
@@ -138,7 +140,12 @@ func addReservationHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "shadow_public_override", "applies to a reservation of one exact package name")
 			return
 		}
-		if !checkHostedElsewhere(c, deps, tenantID, reg, normalized) {
+		// Every mirror of the organization refuses what an organization-wide
+		// reservation covers, so only someone who sets the organization's
+		// policy makes one; anyone else's binds only this tenant's mirrors.
+		principal := PrincipalFrom(c)
+		orgWide := principal.OrganizationID != "" && HasPermission(principal, rbac.PermissionOrgSettingsWrite)
+		if !checkHostedElsewhere(c, deps, tenantID, reg, normalized, orgWide) {
 			return
 		}
 		var warnings []reservations.Warning
@@ -154,14 +161,11 @@ func addReservationHandler(deps Deps) gin.HandlerFunc {
 			}
 			warnings = verdict.Warnings
 		}
-		// Every mirror of the organization refuses what an organization-wide
-		// reservation covers, so only someone who sets the organization's
-		// policy makes one; anyone else's binds only this tenant's mirrors.
 		add := deps.Reservations.AddForTenant
-		if principal := PrincipalFrom(c); principal.OrganizationID != "" && HasPermission(principal, rbac.PermissionOrgSettingsWrite) {
+		if orgWide {
 			add = deps.Reservations.Add
 		}
-		r, err := add(ctx, tenantID, reg.ID, req.Pattern, PrincipalFrom(c).UserID)
+		r, err := add(ctx, tenantID, reg.ID, req.Pattern, principal.UserID)
 		if err != nil {
 			writeReservationError(c, tenantID, err, "add reservation")
 			return
@@ -182,22 +186,29 @@ func addReservationHandler(deps Deps) gin.HandlerFunc {
 }
 
 // checkHostedElsewhere refuses (409) a reservation that covers a package
-// another hosted registry of the organization already holds, and reports
-// whether the reservation may go ahead. Names of another tenant's registries
-// are not disclosed.
-func checkHostedElsewhere(c *gin.Context, deps Deps, tenantID string, reg registries.Registry, pattern string) bool {
+// another hosted registry already holds, and reports whether the reservation
+// may go ahead. A tenant's package names are its own data: the search reaches
+// other tenants only for an organization-wide reservation, and what it finds
+// there is never named.
+func checkHostedElsewhere(c *gin.Context, deps Deps, tenantID string, reg registries.Registry, pattern string, orgWide bool) bool {
 	if deps.HostedNameFinders == nil {
 		return true
 	}
-	found, ok, err := deps.HostedNameFinders.FindForPattern(c.Request.Context(), tenantID, reg.Ecosystem, pattern, reg.ID)
+	scope := reservations.ScopeTenant
+	if orgWide {
+		scope = reservations.ScopeOrganization
+	}
+	found, ok, err := deps.HostedNameFinders.FindForPattern(c.Request.Context(), scope, tenantID, reg.Ecosystem, pattern, reg.ID)
 	if err != nil {
 		WriteInternalError(c, err, "check hosted names")
 		return false
 	}
-	if !ok {
+	// A finder that ignores its scope still cannot reveal another tenant's
+	// names to a caller without organization authority.
+	if !ok || (!orgWide && found.TenantID != tenantID) {
 		return true
 	}
-	msg := "a package this pattern covers already exists in another hosted registry of your organization"
+	msg := "a package this pattern covers already exists in another hosted registry"
 	if found.TenantID == tenantID {
 		msg = "the package " + strconv.Quote(found.Name) + " already exists in hosted registry " + found.RegistryID + ", which this pattern covers; remove and purge it there first"
 	}

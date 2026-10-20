@@ -555,7 +555,8 @@ type Store interface {
 	// another tenant's. A package with nothing but purged versions no longer
 	// holds its id. It backs the rule that a reservation cannot cover an id
 	// another hosted registry already holds.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+	// The scope bounds which tenants are searched (see reservations.NameScope).
+	FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every package and version row of the
 	// registry, for a purged registry. It is idempotent.

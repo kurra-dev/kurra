@@ -724,6 +724,64 @@ export function useCredentialsMessages() {
         message: "Enter the secret.",
         comment: "Validation message for an empty secret.",
       }),
+      allowedUpstreamsLabel: t({
+        id: "credentials.allowed-upstreams-label",
+        message: "Allowed upstreams",
+        comment:
+          "Form label for the list of upstream URL prefixes an upstream credential may be sent to, one per line.",
+      }),
+      allowedUpstreamsHelp: t({
+        id: "credentials.allowed-upstreams-help",
+        message:
+          "One URL per line. A mirror can use this credential only when its upstream URL is one of these or lies below one, and the secret is sent nowhere else.",
+        comment:
+          "Helper text under the allowed upstreams field. Upstream URL is the address of the registry a mirror caches.",
+      }),
+      allowedUpstreamsRequired: t({
+        id: "credentials.allowed-upstreams-required",
+        message: "Enter at least one upstream URL.",
+        comment: "Validation message for an empty list of allowed upstreams.",
+      }),
+      allowedUpstreamsInvalid: t({
+        id: "credentials.allowed-upstreams-invalid",
+        message:
+          "Each line must be an http or https URL without a username, query or fragment.",
+        comment:
+          "Validation message for an allowed upstream that is not a plain http or https URL.",
+      }),
+      allowedUpstreamsTooMany: (max: number) =>
+        t({
+          id: "credentials.allowed-upstreams-too-many",
+          message: `Use ${{ max: format.number(max) }} upstream URLs or fewer.`,
+          comment:
+            "Validation message for too many allowed upstreams. The placeholder is the limit.",
+        }),
+      allowedUpstreamsSecretLabel: t({
+        id: "credentials.allowed-upstreams-secret-label",
+        message: "Secret (only to add or change an upstream)",
+        comment:
+          "Form label for the optional secret that must accompany adding or changing an allowed upstream.",
+      }),
+      allowedUpstreamsSecretHelp: t({
+        id: "credentials.allowed-upstreams-secret-help",
+        message:
+          "Removing an upstream needs no secret. To add or change one, paste the secret again: it replaces the stored one.",
+        comment:
+          "Helper text under the optional secret in the edit form. It refers to the upstream credential's secret.",
+      }),
+      factAllowedUpstreams: t({
+        id: "credentials.fact-allowed-upstreams",
+        message: "Allowed upstreams",
+        comment:
+          "Details label for the list of upstream URL prefixes the credential may be sent to.",
+      }),
+      allowedUpstreamsNone: t({
+        id: "credentials.allowed-upstreams-none",
+        message:
+          "None. Add one, with the secret, before a mirror can use this credential.",
+        comment:
+          "Shown when an upstream credential has no allowed upstreams, so no mirror can use it yet.",
+      }),
       secretTooLong: (max: number) =>
         t({
           id: "credentials.secret-too-long",

@@ -128,8 +128,9 @@ func ServeHostedFile(c *gin.Context, gw *cache.Gateway, f HostedFile, h HostedHo
 }
 
 // hostedReadAllowed applies the tenant's disabled ecosystems and, unless the
-// ecosystem has its own policy, the manual governance overrides, to a hosted
-// read, writing the refusal and returning false.
+// ecosystem has its own policy, the blocklist, to a hosted read, writing the
+// refusal and returning false. A blocklist that cannot answer refuses too when
+// the tenant asked for that.
 func hostedReadAllowed(c *gin.Context, gw *cache.Gateway, principal auth.Principal, f HostedFile, h HostedHooks) bool {
 	ctx := c.Request.Context()
 	eco := f.Registry.Ecosystem
@@ -142,15 +143,8 @@ func hostedReadAllowed(c *gin.Context, gw *cache.Gateway, principal auth.Princip
 	if h.OwnBlocklistPolicy {
 		return true
 	}
-	art := registry.Artifact{Ecosystem: eco, Name: f.Name, Version: f.Version, Path: f.Artifact.Path}
-	var blocked *cache.ErrArtifactBlocked
-	if err := gw.CheckBlocklist(ctx, principal, art); errors.As(err, &blocked) {
-		slog.WarnContext(ctx, "hosted artifact blocked by policy", "ecosystem", eco, "name", f.Name, "version", f.Version, "decision", blocked.Verdict.Decision)
-		writeRefused(c, art, blockedMessage(ctx, nil, art, blocked.Verdict))
-		c.Abort()
-		return false
-	}
-	return true
+	art := registry.Artifact{Ecosystem: eco, Name: f.Name, Version: f.Version, Path: f.Artifact.Path, Hosted: true}
+	return !WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
 }
 
 // hostedWantsRedirect reports whether a GET for f, from the client that sent

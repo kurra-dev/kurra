@@ -33,6 +33,15 @@ CI_EXTRA_enterprise += check-no-devlogin
 CI_EXTRA_saas       += check-no-devlogin
 CI_CHECKS     = fmt-check vet lint $(CI_EXTRA_$(EDITION))
 
+.PHONY: check-workflows
+check-workflows: ## Fail if a workflow uses an action without a full commit SHA; lint workflows with actionlint when installed
+	@bad="$$(grep -rnE '^[[:space:]]*-?[[:space:]]*uses:[[:space:]]' .github --include='*.yml' --include='*.yaml' \
+		| grep -vE 'uses:[[:space:]]+\./' \
+		| grep -vE 'uses:[[:space:]]+[^@ ]+@[0-9a-f]{40}([[:space:]]|$$)' || true)"; \
+	if [ -n "$$bad" ]; then echo "actions not pinned to a full commit SHA:"; echo "$$bad"; exit 1; fi
+	@if command -v actionlint >/dev/null 2>&1; then actionlint .github/workflows/*.yml; \
+	else echo "actionlint not installed, skipped"; fi
+
 .PHONY: ci
 ci: $(CI_CHECKS) test ## Run the checks CI runs. EDITION=enterprise adds openapi-check (needs the enterprise/ submodule)
 

@@ -29,6 +29,7 @@ import (
 // @Description	required. An API token that isn't tied to a specific user account (for
 // @Description	example, the initial bootstrap admin token) has no memberships to
 // @Description	enumerate, so this returns just its own organization instead of an empty list.
+// @Description	Organization `settings` are never included: read them with `org_settings:read`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -49,7 +50,7 @@ func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "organization lookup")
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"data": []org.Organization{organization}, "meta": paginationMeta{}})
+			c.JSON(http.StatusOK, gin.H{"data": []org.Organization{organizationWithoutSettings(organization)}, "meta": paginationMeta{}})
 			return
 		}
 
@@ -65,7 +66,7 @@ func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
+			"data": organizationsWithoutSettings(page.Records),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
@@ -76,6 +77,7 @@ func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Get an organization
 // @Description	Requires the `organizations:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+// @Description	`settings` is included only for a caller holding `org_settings:read`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -101,7 +103,7 @@ func getOrganizationHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "organization lookup")
 			return
 		}
-		c.JSON(http.StatusOK, organization)
+		c.JSON(http.StatusOK, organizationFor(PrincipalFrom(c), organization))
 	}
 }
 
@@ -117,6 +119,7 @@ type updateOrganizationRequest struct {
 // @Summary		Rename an organization
 // @Description	Requires the `organizations:write` permission on `org_id`, held by the owner organization role.
 // @Description	The name is trimmed and must be 1 to 80 characters. The change is audited with the old and new name.
+// @Description	`settings` is included only for a caller holding `org_settings:read`.
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -178,6 +181,6 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
-		c.JSON(http.StatusOK, organization)
+		c.JSON(http.StatusOK, organizationFor(PrincipalFrom(c), organization))
 	}
 }

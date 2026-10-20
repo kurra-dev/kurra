@@ -175,6 +175,7 @@ func TestListFiltersAndKeysetPaging(t *testing.T) {
 		t.Helper()
 		if _, err := e.cred.Create(ctx, tenantID, upstreamcred.New{
 			Name: name, Description: desc, Scheme: scheme, Username: user, Secret: "s",
+			AllowedUpstreams: []string{"https://registry.example.com"},
 		}); err != nil {
 			t.Fatalf("Create(%s): %v", name, err)
 		}

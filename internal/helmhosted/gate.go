@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"path"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -30,6 +31,11 @@ type gate struct {
 	tagged *Version
 }
 
+var (
+	_ ociregistry.ManifestGate     = (*gate)(nil)
+	_ ociregistry.ManifestReadGate = (*gate)(nil)
+)
+
 type descJSON struct {
 	MediaType string `json:"mediaType"`
 	Digest    string `json:"digest"`
@@ -37,9 +43,34 @@ type descJSON struct {
 }
 
 type manifestJSON struct {
-	Config  *descJSON  `json:"config"`
-	Layers  []descJSON `json:"layers"`
-	Subject *descJSON  `json:"subject"`
+	ArtifactType string     `json:"artifactType"`
+	Config       *descJSON  `json:"config"`
+	Layers       []descJSON `json:"layers"`
+	Subject      *descJSON  `json:"subject"`
+}
+
+// isMediaType reports whether got names want, ignoring case, surrounding space
+// and parameters.
+func isMediaType(got, want string) bool {
+	got, _, _ = strings.Cut(got, ";")
+	return strings.EqualFold(strings.TrimSpace(got), want)
+}
+
+// chartShaped reports whether the manifest declares itself, in its artifact
+// type, config or layers, to be Helm content.
+func (m manifestJSON) chartShaped() bool {
+	if isMediaType(m.ArtifactType, MediaTypeConfig) {
+		return true
+	}
+	if m.Config != nil && isMediaType(m.Config.MediaType, MediaTypeConfig) {
+		return true
+	}
+	for _, l := range m.Layers {
+		if isMediaType(l.MediaType, MediaTypeChart) || isMediaType(l.MediaType, MediaTypeProv) {
+			return true
+		}
+	}
+	return false
 }
 
 func refuse(status int, code, format string, args ...any) error {
@@ -72,9 +103,9 @@ func readBounded(ctx context.Context, p ociregistry.ManifestPush, digest string,
 	return body, nil
 }
 
-// CheckManifest applies Helm's rules to a manifest push. Pushing a manifest
-// that is an artifact attached to another (it has a subject, as a signature
-// does) is left to the engine; anything else must be a Helm chart.
+// CheckManifest applies Helm's rules to a manifest push. A manifest with a
+// subject is an artifact attached to another (a signature, say) and is held to
+// checkReferrer; anything else must be a Helm chart.
 func (g *gate) CheckManifest(ctx context.Context, p ociregistry.ManifestPush) error {
 	g.pending = nil
 	var m manifestJSON
@@ -82,21 +113,7 @@ func (g *gate) CheckManifest(ctx context.Context, p ociregistry.ManifestPush) er
 		return invalidManifest("the manifest is not valid JSON")
 	}
 	if m.Subject != nil {
-		// A referrer (a signature, SBOM or other artifact attached to a
-		// chart) is pushed by digest and carries no chart of its own, so the
-		// chart rules below do not apply and the engine stores it as-is. But a
-		// subject manifest pushed under a TAG is instead occupying a chart
-		// version tag while skipping every rule below — chart binding, the
-		// version tombstone, immutability and provenance — which lets a
-		// helm:publish token overwrite or resurrect a chart version that
-		// index.yaml never lists and admin removal cannot take down. Refuse
-		// it: a referrer belongs at a digest. See
-		// the 2026-10-18 security audit Finding 4.
-		if p.Tag != "" {
-			return refuse(http.StatusBadRequest, ociregistry.CodeManifestInvalid,
-				"a manifest with a subject is a referrer and must be pushed by digest, not under the tag %q", p.Tag)
-		}
-		return nil
+		return g.checkReferrer(ctx, p, m)
 	}
 	if m.Config == nil || m.Config.MediaType != MediaTypeConfig {
 		return invalidManifest("a Helm registry holds Helm charts: the manifest's config media type must be %s", MediaTypeConfig)
@@ -173,6 +190,50 @@ func (g *gate) CheckManifest(ctx context.Context, p ociregistry.ManifestPush) er
 		push.ProvDigest = prov.Digest
 	}
 	g.pending = &push
+	return nil
+}
+
+// checkReferrer applies the rules for an artifact attached to another one (a
+// signature, SBOM or attestation): it is stored as-is, but it can never be, or
+// pose as, a chart. A chart rule is never skipped because a subject is present.
+func (g *gate) checkReferrer(ctx context.Context, p ociregistry.ManifestPush, m manifestJSON) error {
+	switch {
+	case p.Tag != "":
+		return invalidManifest("a manifest with a subject is a referrer and must be pushed by digest, not under the tag %q", p.Tag)
+	case p.MediaType != ociregistry.MediaTypeOCIManifest:
+		return invalidManifest("a referrer must be an OCI image manifest")
+	case m.chartShaped():
+		return invalidManifest("a Helm chart cannot be a referrer: a manifest with a subject must not use the Helm config, chart or provenance media types")
+	}
+	scope := ociregistry.Scope{TenantID: g.reg.TenantID, RegistryID: g.reg.ID}
+	if _, err := g.h.cfg.Meta.FindManifest(ctx, scope, p.Repo, m.Subject.Digest); err != nil {
+		if errors.Is(err, ociregistry.ErrNotFound) {
+			return invalidManifest("the subject %s is not a manifest of the repository %q", m.Subject.Digest, p.Repo)
+		}
+		return err
+	}
+	return nil
+}
+
+// CheckManifestRead serves a chart manifest by digest only once the version it
+// carries is recorded, so a push that never got its tag, or that was pushed
+// beside a version before the version was removed, is not a way around the
+// version's removal. Referrers carry no version and are served unless they
+// declare themselves to be Helm content.
+func (g *gate) CheckManifestRead(ctx context.Context, repo string, m ociregistry.Manifest) error {
+	if m.SubjectDigest != "" {
+		if isMediaType(m.ArtifactType, MediaTypeConfig) {
+			return ociregistry.ErrNotFound
+		}
+		return nil
+	}
+	_, recorded, err := g.h.cfg.Charts.ByManifest(ctx, g.reg.TenantID, g.reg.ID, repo, m.Digest)
+	if err != nil {
+		return err
+	}
+	if !recorded {
+		return ociregistry.ErrNotFound
+	}
 	return nil
 }
 

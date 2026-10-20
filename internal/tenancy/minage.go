@@ -27,6 +27,11 @@ const (
 	// MinAgeSecurityFixBypassKey lets a version that fixes a known
 	// advisory skip the age check: "off" (default) or "auto".
 	MinAgeSecurityFixBypassKey = settings.KeyMinAgeSecurityFixBypass
+	// MinAgeFirstSeenKey is an organization-only setting: "enforce"
+	// (default) or "off". Enforced, a version whose publish time the
+	// publisher states is also held for the minimum age after the registry
+	// first saw it; off still records when versions are first seen.
+	MinAgeFirstSeenKey = settings.KeyMinAgeFirstSeen
 )
 
 const (
@@ -35,6 +40,9 @@ const (
 
 	MinAgeBypassOff  = "off"
 	MinAgeBypassAuto = "auto"
+
+	MinAgeFirstSeenEnforce = "enforce"
+	MinAgeFirstSeenOff     = "off"
 )
 
 // MinAgePolicy is the resolved minimum-age policy for one ecosystem.
@@ -46,6 +54,10 @@ type MinAgePolicy struct {
 	// SecurityFixBypass is true when a version that fixes an advisory
 	// skips the age check.
 	SecurityFixBypass bool
+	// FirstSeenFloor is true unless the organization turned it off: a
+	// version whose publish time a publisher states is held until the age
+	// has passed since the registry first saw it.
+	FirstSeenFloor bool
 }
 
 // MinAge resolves the policy for ecosystem from effective settings.
@@ -60,6 +72,7 @@ func MinAge(settings map[string]any, ecosystem string) MinAgePolicy {
 		Age:               time.Duration(days * float64(24*time.Hour)),
 		BlockUnknown:      settings[MinAgeUnknownActionKey] != MinAgeActionAllow,
 		SecurityFixBypass: settings[MinAgeSecurityFixBypassKey] == MinAgeBypassAuto,
+		FirstSeenFloor:    settings[MinAgeFirstSeenKey] != MinAgeFirstSeenOff,
 	}
 }
 

@@ -14,6 +14,7 @@ import (
 	"log/slog"
 	"mime"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -665,7 +667,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		// look these up under the split ecosystem the wire serve path uses —
 		// otherwise a blocklisted or advisory-affected hosted file is reported
 		// as Allow / no vulnerabilities.
-		pullEcosystem, _ := catalog.SplitEcosystem(ecosystem)
+		pullEcosystem, hostedFile := catalog.SplitEcosystem(ecosystem)
 
 		vulnerabilities := func() vulnerabilityStatus {
 			if advisory.IsDistro(pullEcosystem) {
@@ -684,7 +686,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 		detail.Integrity = helmIntegrityForDetail(ctx, deps, tenantID, rec)
 		principal := PrincipalFrom(c)
 		if deps.Blocklist != nil {
-			art := registry.Artifact{Ecosystem: pullEcosystem, Name: name, Version: version, Path: path}
+			art := registry.Artifact{Ecosystem: pullEcosystem, Name: name, Version: version, Path: path, Hosted: hostedFile}
 			verdict, err := deps.Blocklist.Check(ctx, principal, art)
 			if err != nil {
 				WriteInternalError(c, err, "governance check")
@@ -792,7 +794,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		// The catalogued storage key is the object's real key: a mirror's
 		// key carries its registry, which the ecosystem/name/path alone
 		// can't reconstruct.
-		art := registry.Artifact{Ecosystem: ecosystem, Name: name, Version: version, Path: path, UpstreamID: rec.UpstreamID, StorageKey: rec.StorageKey}
+		art := registry.Artifact{Ecosystem: ecosystem, Name: rec.Name, Version: version, Path: path, UpstreamID: rec.UpstreamID, StorageKey: rec.StorageKey}
 
 		// A URL to the cached bytes is a download, so the console runs the same
 		// gates the wire read runs. The verifying adapter judges the cached
@@ -828,6 +830,12 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			case denied:
 				c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reservedMessage("this artifact, or a name it provides,")})
 				return
+			}
+			if reg.Ecosystem == registries.PyPI {
+				if reason, refused := pypiRecordRefused(ctx, deps, principal, reg, rec); refused {
+					c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reason})
+					return
+				}
 			}
 		}
 
@@ -951,12 +959,16 @@ func hostedFileRefused(ctx context.Context, deps Deps, principal auth.Principal,
 	if ecosystemFlagsNotBlocks(eco) {
 		return "", false
 	}
-	art := registry.Artifact{Ecosystem: eco, Name: rec.Name, Version: rec.Version, Path: rec.Path}
+	art := registry.Artifact{Ecosystem: eco, Name: rec.Name, Version: rec.Version, Path: rec.Path, Hosted: true}
 	var blocked *cache.ErrArtifactBlocked
-	if err := gw.CheckBlocklist(ctx, principal, art); errors.As(err, &blocked) {
+	switch err := gw.CheckBlocklist(ctx, principal, art); {
+	case err == nil:
+		return "", false
+	case errors.As(err, &blocked):
 		return blockedMessage(ctx, nil, art, blocked.Verdict), true
+	default:
+		return governanceUnavailableMessage(art), true
 	}
-	return "", false
 }
 
 // mirrorReservationDenied reports whether the organisation's hosted registries
@@ -975,6 +987,8 @@ func mirrorReservationDenied(c *gin.Context, deps Deps, principal auth.Principal
 		names = mavenDenyNames(rec.Path)
 	case registries.RPM:
 		names = rpmFilenameNames(rec.Path)
+	case registries.PyPI:
+		names = pypiRecordNames(rec)
 	default:
 		names = []string{rec.Name}
 	}
@@ -1057,6 +1071,15 @@ func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, ecosystem, name, v
 		rec catalog.Record
 		err error
 	)
+	// A Go module is catalogued under its own spelling; the escaped one an
+	// older link or row carries is tried second.
+	type spelling struct{ name, version string }
+	spellings := []spelling{{name, version}}
+	if base, _ := catalog.SplitEcosystem(ecosystem); base == registries.Go {
+		if cn, cv := gomodpath.Canonical(name), gomodpath.Canonical(version); cn != name || cv != version {
+			spellings = []spelling{{cn, cv}, {name, version}}
+		}
+	}
 	if key := c.Query("storage_key"); key != "" {
 		kr, ok := deps.Catalog.(catalog.KeyReader)
 		if !ok {
@@ -1064,11 +1087,15 @@ func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, ecosystem, name, v
 			return catalog.Record{}, false
 		}
 		rec, err = kr.GetByKey(ctx, tenantID, key)
-		if err == nil && (rec.Ecosystem != ecosystem || rec.Name != name || rec.Version != version || rec.Path != path) {
+		if err == nil && (rec.Ecosystem != ecosystem || rec.Path != path || !slices.ContainsFunc(spellings, func(s spelling) bool { return rec.Name == s.name && rec.Version == s.version })) {
 			err = catalog.ErrNotFound
 		}
 	} else {
-		rec, err = deps.Catalog.Get(ctx, tenantID, ecosystem, name, version, path)
+		for _, s := range spellings {
+			if rec, err = deps.Catalog.Get(ctx, tenantID, ecosystem, s.name, s.version, path); !errors.Is(err, catalog.ErrNotFound) {
+				break
+			}
+		}
 	}
 	switch {
 	case errors.Is(err, catalog.ErrNotFound):
@@ -1093,6 +1120,10 @@ func governanceRefusal(err error) (string, bool) {
 			return strings.Join(blocked.Verdict.Reasons, "; "), true
 		}
 		return "this artifact has been isolated or denylisted", true
+	}
+	var unavailable *cache.ErrBlocklistUnavailable
+	if errors.As(err, &unavailable) {
+		return governanceUnavailableMessage(unavailable.Artifact), true
 	}
 	var reputation *cache.ErrReputationBlocked
 	if errors.As(err, &reputation) {

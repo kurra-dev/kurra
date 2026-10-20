@@ -166,7 +166,8 @@ cannot be bypassed by a tenant's own repodata.
   rpm names are: `acme-*` covers `acme-tools` but neither `acme` nor
   `Acme-tools`. Reservations are unique across the organization's hosted
   registries: a pattern that covers, or is covered by, another registry's is a
-  409, and so is one that covers a package name another registry holds (live
+  409, and so is one that covers a package name another registry of the tenant
+  holds (the whole organization, for an organization-wide reservation; live
   or removed; a name whose packages are all purged holds nothing).
 - **Ever-hosted record.** Every package name uploaded to a hosted registry
   is recorded for the tenant, once the package is stored (not inside the
@@ -569,7 +570,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Name reputation | — Not offered |  | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
 | Minimum release age | ● Covered |  | The file time in the repository's primary metadata. A new security update is refused like any other new version. |
 | Advisory blocking | ● Covered |  |  |
-| License policy | ● Covered |  | The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as "GPLv2+", which is not evaluated. |
+| License policy | ● Covered |  | The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as "GPLv2+", which is unknown and follows the policy's unknown_action (refused by default). |
 | Registry signature | ● Covered | Keys you register | Registry and package signature: the signature on each package, and on the repomd.xml that lists it, against keys registered on the mirror. |
 | Build attestation | — Not offered |  | The registry publishes no build attestations. |
 | Digest check | ● Covered |  | A checksum-named repodata file carries its hash. An .rpm is held to the SHA-256 or SHA-512 in primary.xml, which repomd.xml lists. |

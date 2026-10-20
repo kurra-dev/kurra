@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // validateDeliveryModeSetting rejects a tenant or organization settings write
@@ -83,6 +84,12 @@ func settingsAuditDetail(settings map[string]any) string {
 	detail := "keys=" + strings.Join(keys, ",")
 	if m, ok := registries.DeliveryMode(settings); ok {
 		detail += " " + registries.SettingDeliveryMode + "=" + m
+	}
+	if v, ok := settings[tenancy.FloorExceptionsKey].(string); ok {
+		detail += " " + tenancy.FloorExceptionsKey + "=" + v
+	}
+	if v, ok := settings[tenancy.MinAgeFirstSeenKey].(string); ok {
+		detail += " " + tenancy.MinAgeFirstSeenKey + "=" + v
 	}
 	return detail
 }

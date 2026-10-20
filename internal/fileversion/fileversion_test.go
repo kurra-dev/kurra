@@ -54,6 +54,11 @@ func TestPyPI(t *testing.T) {
 		{"requests", "requests-2.31.0.tar.gz", "2.31.0"},
 		{"requests", "requests-2.31.0.tar.bz2", "2.31.0"},
 		{"requests", "requests-2.31.0.zip", "2.31.0"},
+		{"requests", "requests-2.31.0.tar.xz", "2.31.0"},
+		{"requests", "requests-2.31.0.tgz", "2.31.0"},
+		{"requests", "requests-2.31.0.egg", "2.31.0"},
+		{"requests", "requests-2.31.0.tar.xz.metadata", "2.31.0"},
+		{"requests", "requests-2.31.0.egg.asc", "2.31.0"},
 		{"foo", "foo-1.0rc1.dev3+local.tar.gz", "1.0rc1.dev3+local"},
 		{"Django", "Django-4.2.1-py3-none-any.whl", "4.2.1"},
 		{"name", "name-1.0-1-py3-none-any.whl", "1.0"}, // a wheel's build tag
@@ -79,8 +84,9 @@ func TestPyPI(t *testing.T) {
 		{"requests", "https/files.pythonhosted.org/packages/aa/requests-2.31.0-py3-none-any.whl.metadata", "2.31.0"},
 		// Not a distribution of this project.
 		{"requests", "urllib3-2.0.0.tar.gz", ""},
-		{"requests", "requests-2.31.0.egg", ""},
 		{"somepkg", "somepkg-1.0.0.exe", ""},
+		{"somepkg", "somepkg-1.0.0.msi", ""},
+		{"somepkg", "somepkg-1.0.0.rpm", ""},
 		{"requests", "requests-2.31.0", ""},
 		{"requests", "requests-.tar.gz", ""},
 		{"requests", "requests.tar.gz", ""},
@@ -120,6 +126,27 @@ func TestRubyGemsRelease(t *testing.T) {
 		got, ok := fileversion.RubyGemsRelease(r.name, r.path)
 		if (r.want == "") == ok || got != r.want {
 			t.Errorf("RubyGemsRelease(%q, %q) = (%q, %v), want %q", r.name, r.path, got, ok, r.want)
+		}
+	}
+}
+
+func TestPyPIStem(t *testing.T) {
+	for _, tc := range []struct {
+		file, stem string
+		wheel, ok  bool
+	}{
+		{"foo-1.0-py3-none-any.whl", "foo-1.0-py3-none-any", true, true},
+		{"foo-1.0-py3-none-any.whl.metadata", "foo-1.0-py3-none-any", true, true},
+		{"foo-1.0.tar.gz.asc", "foo-1.0", false, true},
+		{"foo-1.0.tgz", "foo-1.0", false, true},
+		{"foo-1.0.exe", "", false, false},
+		{"foo-1.0.rpm", "", false, false},
+		{".whl", "", false, false},
+		{"", "", false, false},
+	} {
+		stem, wheel, ok := fileversion.PyPIStem(tc.file)
+		if stem != tc.stem || wheel != tc.wheel || ok != tc.ok {
+			t.Errorf("PyPIStem(%q) = (%q, %v, %v), want (%q, %v, %v)", tc.file, stem, wheel, ok, tc.stem, tc.wheel, tc.ok)
 		}
 	}
 }

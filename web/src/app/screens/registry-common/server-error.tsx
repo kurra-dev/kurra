@@ -10,6 +10,9 @@ import { settingName } from "./form-fields";
 
 const SETTINGS_PREFIX = "settings.";
 
+/** The server's refusal of a credential that is not bound to the upstream URL names its allowed upstreams or says "bound". */
+const NOT_BOUND = /allowed_upstreams|not bound/i;
+
 export interface ServerErrorCopy {
   m: CreateMessages;
   /** Why a failure happened and what to do, from `useApiErrorCopy()`. */
@@ -43,6 +46,10 @@ export function serverError(
       }
       switch (d.field) {
         case "upstream_url":
+          if (NOT_BOUND.test(d.message)) {
+            fields[d.field] = m.credentialNotBound;
+            break;
+          }
           fields[d.field] = isPrivateNetworkRefusal(d.message) ? (
             <>
               {m.privateNetwork}{" "}
@@ -57,7 +64,9 @@ export function serverError(
           );
           break;
         case "upstream_credential_id":
-          fields[d.field] = m.credentialGone;
+          fields[d.field] = NOT_BOUND.test(d.message)
+            ? m.credentialNotBound
+            : m.credentialGone;
           break;
         case "retention_days":
           fields[d.field] = m.retentionInvalid;

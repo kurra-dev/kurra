@@ -3,6 +3,8 @@ package pypiindex
 import (
 	"regexp"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/fileversion"
 )
 
 var nonAlnum = regexp.MustCompile(`[-_.]+`)
@@ -12,8 +14,6 @@ func NormalizeName(name string) string {
 	return nonAlnum.ReplaceAllString(strings.ToLower(name), "-")
 }
 
-var sdistExtensions = []string{".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".zip", ".egg", ".exe", ".msi", ".rpm"}
-
 // FilenameProjects returns the normalized project names a distribution file
 // (or its .metadata or .asc sibling) can belong to. A wheel names its
 // project in its first dash-separated field. An sdist's name is whatever
@@ -22,33 +22,19 @@ var sdistExtensions = []string{".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".zip",
 // so every split is returned. ok is false for a name that is not a
 // distribution filename.
 func FilenameProjects(filename string) (projects []string, ok bool) {
-	for _, suffix := range []string{".metadata", ".asc"} {
-		if trimmed, found := strings.CutSuffix(filename, suffix); found {
-			filename = trimmed
-			break
-		}
-	}
-	if filename == "" || strings.ContainsAny(filename, "/\\\x00") {
+	if strings.ContainsAny(filename, "/\\\x00") {
 		return nil, false
 	}
-
-	if base, found := strings.CutSuffix(filename, ".whl"); found {
+	base, wheel, ok := fileversion.PyPIStem(filename)
+	if !ok {
+		return nil, false
+	}
+	if wheel {
 		parts := strings.Split(base, "-")
 		if (len(parts) != 5 && len(parts) != 6) || parts[0] == "" {
 			return nil, false
 		}
 		return []string{NormalizeName(parts[0])}, true
-	}
-
-	base := ""
-	for _, ext := range sdistExtensions {
-		if trimmed, found := strings.CutSuffix(filename, ext); found {
-			base = trimmed
-			break
-		}
-	}
-	if base == "" {
-		return nil, false
 	}
 	for i := 1; i < len(base)-1; i++ {
 		if base[i] == '-' && startsVersion(base[i+1:]) {

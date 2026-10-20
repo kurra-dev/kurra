@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -41,14 +42,14 @@ func newInviteTestDeps() (Deps, *inviteTenancyStore, *fakeSwitchSessionStore) {
 	}}
 	sessions := newFakeSwitchSessionStore()
 	gh := &githubauth.Handler{Store: &fakeGithubIdentityStore{}, Tenancy: ts, Org: newOnboardingOrgStore(), Sessions: sessions}
-	return Deps{GitHubAuth: gh, Tenancy: ts}, ts, sessions
+	return Deps{GitHubAuth: gh, Tenancy: ts, OAuthCodes: oauthcode.NewMemory()}, ts, sessions
 }
 
 func TestGithubOnboardingInfoHandler_SurfacesPendingInvite(t *testing.T) {
 	deps, _, _ := newInviteTestDeps()
 	token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42", Email: "p@example.com", Login: "OctoCat"})
 
-	rec := doJSONRequest(githubOnboardingInfoHandler(deps), http.MethodGet, "/oauth/github/onboarding?token="+token, nil)
+	rec := doTokenLookup(githubOnboardingInfoHandler(deps), "/oauth/github/onboarding", token)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d (body: %s)", rec.Code, rec.Body.String())
 	}
@@ -64,7 +65,7 @@ func TestGithubOnboardingInfoHandler_SurfacesPendingInvite(t *testing.T) {
 
 	// No invite for a different login.
 	other := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "43", Login: "someone"})
-	rec = doJSONRequest(githubOnboardingInfoHandler(deps), http.MethodGet, "/oauth/github/onboarding?token="+other, nil)
+	rec = doTokenLookup(githubOnboardingInfoHandler(deps), "/oauth/github/onboarding", other)
 	if strings.Contains(rec.Body.String(), "pending_invite") {
 		t.Fatalf("unexpected pending_invite for another login: %s", rec.Body.String())
 	}
@@ -114,7 +115,7 @@ func TestGithubAcceptInviteHandler(t *testing.T) {
 		deps, ts, sessions := newInviteTestDeps()
 		token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "99", Email: "squatter@example.com", Login: "octocat"})
 
-		info := doJSONRequest(githubOnboardingInfoHandler(deps), http.MethodGet, "/oauth/github/onboarding?token="+token, nil)
+		info := doTokenLookup(githubOnboardingInfoHandler(deps), "/oauth/github/onboarding", token)
 		if strings.Contains(info.Body.String(), "pending_invite") {
 			t.Fatalf("the invite is offered to another account: %s", info.Body.String())
 		}
@@ -151,6 +152,38 @@ func TestGithubAcceptInviteHandler(t *testing.T) {
 		}
 		if ts.consumed != "" {
 			t.Fatalf("consumed = %q, want none", ts.consumed)
+		}
+	})
+
+	t.Run("a token spent on another replica is refused", func(t *testing.T) {
+		deps, ts, sessions := newInviteTestDeps()
+		token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42", Email: "p@example.com", Login: "octocat"})
+		if _, err := githubauth.ParseAndConsumeOnboardingToken(context.Background(), deps.OAuthCodes, token); err != nil {
+			t.Fatal(err)
+		}
+
+		rec := doJSONRequest(githubAcceptInviteHandler(deps), http.MethodPost, "/oauth/github/onboarding/accept-invite",
+			acceptInviteBody{Token: token, InviteID: "inv-1"})
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if ts.consumed != "" || len(sessions.created) != 0 {
+			t.Fatalf("consumed=%q sessions=%d, want nothing", ts.consumed, len(sessions.created))
+		}
+	})
+
+	t.Run("a failing single-use store is a 500 and joins no one", func(t *testing.T) {
+		deps, ts, sessions := newInviteTestDeps()
+		deps.OAuthCodes = failingOAuthCodes{}
+		token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42", Email: "p@example.com", Login: "octocat"})
+
+		rec := doJSONRequest(githubAcceptInviteHandler(deps), http.MethodPost, "/oauth/github/onboarding/accept-invite",
+			acceptInviteBody{Token: token, InviteID: "inv-1"})
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if ts.consumed != "" || len(sessions.created) != 0 {
+			t.Fatalf("consumed=%q sessions=%d, want nothing", ts.consumed, len(sessions.created))
 		}
 	})
 

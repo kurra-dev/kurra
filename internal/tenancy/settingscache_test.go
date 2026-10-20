@@ -101,6 +101,90 @@ func TestCachedEffectiveSettings_AnInvalidationDuringALookupIsNotUndone(t *testi
 	}
 }
 
+func TestCachedEffectiveSettings_OrgSettingsReturnsOnlyTheOrganizationsKeys(t *testing.T) {
+	stores := &liveStores{
+		tenant: map[string]any{"tenant_key": "t", "fetch_mode": "direct"},
+		orgSet: map[string]any{"fetch_mode": "cache_first"},
+	}
+	cache := newLiveCache(stores)
+	ctx := context.Background()
+
+	got, err := cache.OrgSettings(ctx, "t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got["fetch_mode"] != "cache_first" {
+		t.Fatalf("OrgSettings = %v, want only the organization's keys", got)
+	}
+
+	// An organization with no settings yields an empty map, never nil.
+	stores.set(map[string]any{"a": 1}, nil)
+	cache.InvalidateAll()
+	if got, _ = cache.OrgSettings(ctx, "t1"); got == nil || len(got) != 0 {
+		t.Fatalf("OrgSettings = %#v, want an empty non-nil map", got)
+	}
+}
+
+func TestCachedEffectiveSettings_AccessorsShareOneEntry(t *testing.T) {
+	stores := &liveStores{tenant: map[string]any{"k": "old"}, orgSet: map[string]any{"o": "old"}}
+	cache := newLiveCache(stores)
+	ctx := context.Background()
+
+	if _, err := cache.EffectiveSettings(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	stores.set(map[string]any{"k": "new"}, map[string]any{"o": "new"})
+	if got, _ := cache.OrgSettings(ctx, "t1"); got["o"] != "old" {
+		t.Fatalf("OrgSettings = %v, want the cached entry EffectiveSettings filled", got)
+	}
+
+	cache.Invalidate("t1")
+	if got, _ := cache.OrgSettings(ctx, "t1"); got["o"] != "new" {
+		t.Fatalf("after Invalidate: %v", got)
+	}
+	stores.set(map[string]any{"k": "newer"}, map[string]any{"o": "newer"})
+	cache.InvalidateAll()
+	if got, _ := cache.OrgSettings(ctx, "t1"); got["o"] != "newer" {
+		t.Fatalf("after InvalidateAll: %v", got)
+	}
+}
+
+func TestCachedEffectiveSettings_LastKnown(t *testing.T) {
+	stores := &liveStores{tenant: map[string]any{"k": "v"}}
+	cache := newLiveCache(stores)
+	ctx := context.Background()
+
+	if _, ok := cache.LastKnown("t1"); ok {
+		t.Fatal("LastKnown for a tenant never read reported a value")
+	}
+	if _, err := cache.EffectiveSettings(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+
+	// An entry past its TTL is still the last thing read.
+	cache.mu.Lock()
+	e := cache.entries["t1"]
+	e.expiresAt = time.Now().Add(-24 * time.Hour)
+	cache.entries["t1"] = e
+	cache.mu.Unlock()
+	if got, ok := cache.LastKnown("t1"); !ok || got["k"] != "v" {
+		t.Fatalf("LastKnown = %v, %v; want the value however old", got, ok)
+	}
+
+	cache.Invalidate("t1")
+	if _, ok := cache.LastKnown("t1"); ok {
+		t.Fatal("LastKnown survived Invalidate")
+	}
+
+	if _, err := cache.EffectiveSettings(ctx, "t1"); err != nil {
+		t.Fatal(err)
+	}
+	cache.InvalidateAll()
+	if _, ok := cache.LastKnown("t1"); ok {
+		t.Fatal("LastKnown survived InvalidateAll")
+	}
+}
+
 func TestSetSettingsCacheTTL(t *testing.T) {
 	t.Cleanup(func() { SetSettingsCacheTTL(0) })
 

@@ -33,6 +33,24 @@ describe("api wrapper", () => {
     );
   });
 
+  it("sends extra headers but never lets them override its own", async () => {
+    const fn = mockFetch(json({}));
+    await request(
+      "POST",
+      "/x",
+      { a: 1 },
+      {
+        headers: { "X-Kurra-Token": "t", "Content-Type": "text/plain" },
+      },
+    );
+    const headers = (fn.mock.calls[0]![1] as RequestInit).headers as Record<
+      string,
+      string
+    >;
+    expect(headers["X-Kurra-Token"]).toBe("t");
+    expect(headers["Content-Type"]).toBe("application/json");
+  });
+
   it("maps 401 to an unauthorized APIError", async () => {
     mockFetch(new Response(null, { status: 401 }));
     const err = await api.me().catch((e: unknown) => e);

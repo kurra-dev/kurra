@@ -41,11 +41,11 @@ var (
 // FindHostedName implements reservations.HostedNameFinder: it looks for a
 // repository the globs match in another hosted Docker registry of the
 // organization.
-func (h *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
 	if h.Names == nil {
 		return reservations.HostedName{}, false, nil
 	}
-	return h.Names.FindHostedRepo(ctx, tenantID, globs, excludeRegistryID)
+	return h.Names.FindHostedRepo(ctx, scope, tenantID, globs, excludeRegistryID)
 }
 
 // AllVersionsPurged implements reservations.PurgeChecker: true when no hosted

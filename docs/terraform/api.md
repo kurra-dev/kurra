@@ -67,7 +67,7 @@ ever-hosted record are `namespace/name/system` for a module and
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves a namespace. `409` when it is already reserved in the organisation or covers a namespace another hosted registry holds content in; `422` for an invalid namespace, or for `shadow_public_override` (which needs an exact name, and a namespace is never exact). The `201` body carries a `public_prefix` warning that the tenant's mirrors will refuse everything the namespace covers. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a namespace. `409` when it is already reserved in the organisation or covers a namespace another hosted registry of the tenant holds content in (of any tenant, for an organization-wide reservation); `422` for an invalid namespace, or for `shadow_public_override` (which needs an exact name, and a namespace is never exact). The `201` body carries a `public_prefix` warning that the tenant's mirrors will refuse everything the namespace covers. Needs the license. |
 | `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
 | `PUT` | `/shadow-overrides` | `{"ecosystem": "terraform", "name": "acme/vpc/aws"}`: records and audits the override (who and when), idempotent. Uploads are not probed, so nothing reads it. Needs the license. |
 | `GET` | `/shadow-overrides?ecosystem=terraform` | Lists the tenant's overrides. |

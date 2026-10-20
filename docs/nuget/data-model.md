@@ -80,7 +80,8 @@ reservation is a lowercase prefix. `nugetpackage.Store` answers the two NuGet
 questions those need: `AllVersionsPurged(tenant, id)` (true when no version of the
 package in any of the tenant's registries is in a state other than `purged`, or
 there is no row) and `FindHostedName` (a package whose `package_key` matches
-reservation globs in another hosted registry of the organisation that still has a
+reservation globs in another hosted registry (of the tenant, or of the
+organisation for an organization-wide reservation) that still has a
 non-purged version). Both are registered per ecosystem in `cmd/kurra`
 (`reservations.PurgeCheckers`, `reservations.HostedNameFinders`). The NuGet prober
 (`internal/nugethosted.Prober`) and `catalog.PrefixChecker` (is anything cached

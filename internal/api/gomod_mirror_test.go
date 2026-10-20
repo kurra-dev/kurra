@@ -27,11 +27,11 @@ import (
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
-var fakeGoPath = regexp.MustCompile(`^/(.+)/(?:@latest|@v/list|@v/(v1\.0\.0)\.(info|mod|zip))$`)
+var fakeGoPath = regexp.MustCompile(`^/(.+)/(?:@latest|@v/list|@v/([^/]+)\.(info|mod|zip))$`)
 
-// fakeGoUpstream is a Go module proxy that serves v1.0.0 of every module
-// except missing.example/m (404) and gone.example/m (410). It tags file bytes
-// with its name and records what it saw.
+// fakeGoUpstream is a Go module proxy that serves every version of every
+// module except missing.example/m (404) and gone.example/m (410). It tags
+// file bytes with its name and records what it saw.
 type fakeGoUpstream struct {
 	name string
 	srv  *httptest.Server
@@ -81,7 +81,10 @@ func newFakeGoUpstream(t *testing.T, name string) *fakeGoUpstream {
 		case strings.HasSuffix(r.URL.Path, "/@v/list"):
 			_, _ = w.Write([]byte("v1.0.0\n"))
 		default:
-			_, _ = w.Write(goFileBytes(u.name, m[1], "v1.0.0."+m[3]))
+			if m[3] == "info" {
+				w.Header().Set("Content-Type", "application/json")
+			}
+			_, _ = w.Write(goFileBytes(u.name, m[1], m[2]+"."+m[3]))
 		}
 	}))
 	t.Cleanup(u.srv.Close)

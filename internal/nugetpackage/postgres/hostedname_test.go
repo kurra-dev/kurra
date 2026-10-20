@@ -57,9 +57,10 @@ func TestStore_FindHostedName(t *testing.T) {
 	publish(t2.ID, reg2, "Snake_Case")
 	publish(foreign, regForeign, "Foreign.Only")
 
+	scope := reservations.ScopeOrganization
 	find := func(tenant, exclude string, globs ...string) (reservations.HostedName, bool) {
 		t.Helper()
-		got, ok, err := f.store.FindHostedName(ctx, tenant, globs, exclude)
+		got, ok, err := f.store.FindHostedName(ctx, scope, tenant, globs, exclude)
 		if err != nil {
 			t.Fatalf("FindHostedName(%v): %v", globs, err)
 		}
@@ -71,6 +72,15 @@ func TestStore_FindHostedName(t *testing.T) {
 	if got, ok := find(t2.ID, reg2, "acme.widgets", "acme.widgets.*"); !ok || got.Name != "acme.widgets.core" || got.RegistryID != reg1 || got.TenantID != t1.ID {
 		t.Fatalf("prefix across tenants of the organisation: %+v, %v", got, ok)
 	}
+	// A tenant-scoped search reaches the caller's own tenant only.
+	scope = reservations.ScopeTenant
+	if _, ok := find(t2.ID, "", "acme.widgets", "acme.widgets.*"); ok {
+		t.Fatal("a tenant-scoped search found a sibling tenant's package")
+	}
+	if got, ok := find(t1.ID, "", "acme.widgets", "acme.widgets.*"); !ok || got.TenantID != t1.ID {
+		t.Fatalf("a tenant-scoped search missed the tenant's own package: %+v, %v", got, ok)
+	}
+	scope = reservations.ScopeOrganization
 	if _, ok := find(t1.ID, reg1, "acme.widgets", "acme.widgets.*"); ok {
 		t.Fatal("the registry's own package must not conflict with itself")
 	}

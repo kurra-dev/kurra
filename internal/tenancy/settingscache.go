@@ -51,8 +51,12 @@ type CachedEffectiveSettings struct {
 	gen uint64
 }
 
+// cachedSettings is one tenant's cached lookup. Every accessor is served from
+// the same entry, so they agree with each other and share one DB read.
 type cachedSettings struct {
-	settings  map[string]any
+	settings  map[string]any // effective
+	org       map[string]any // the organization's own keys
+	floors    Floors
 	expiresAt time.Time
 }
 
@@ -64,29 +68,76 @@ func NewCachedEffectiveSettings(tenants Store, orgs org.Store) *CachedEffectiveS
 
 // EffectiveSettings returns tenantID's effective settings (see
 // EffectiveSettings, the uncached function this wraps), serving a cached
-// value when one hasn't expired yet.
+// value when one hasn't expired yet. Callers must not mutate the result.
 func (c *CachedEffectiveSettings) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
+	e, err := c.lookup(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return e.settings, nil
+}
+
+// OrgSettings returns what tenantID's organization itself sets, before any
+// tenant value is merged in. It reads through the same cache entry as
+// EffectiveSettings. Callers must not mutate the result.
+func (c *CachedEffectiveSettings) OrgSettings(ctx context.Context, tenantID string) (map[string]any, error) {
+	e, err := c.lookup(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	return e.org, nil
+}
+
+// Floors returns what tenantID's organization requires of it. It is read
+// through the same cache entry as EffectiveSettings and never served stale: a
+// failed lookup is an error, not the last value read.
+func (c *CachedEffectiveSettings) Floors(ctx context.Context, tenantID string) (Floors, error) {
+	e, err := c.lookup(ctx, tenantID)
+	if err != nil {
+		return Floors{}, err
+	}
+	return e.floors, nil
+}
+
+// lookup is the one read-through path: the TTL check, the DB read and the
+// generation guard. Every accessor goes through it.
+func (c *CachedEffectiveSettings) lookup(ctx context.Context, tenantID string) (cachedSettings, error) {
 	c.mu.Lock()
 	entry, ok := c.entries[tenantID]
 	gen := c.gen
 	c.mu.Unlock()
 	if ok && time.Now().Before(entry.expiresAt) {
-		return entry.settings, nil
+		return entry, nil
 	}
 
-	settings, err := EffectiveSettings(ctx, c.tenants, c.orgs, tenantID)
+	effective, orgSettings, err := resolveSettings(ctx, c.tenants, c.orgs, tenantID)
 	if err != nil {
 		slog.ErrorContext(ctx, "effective settings lookup failed", "tenant_id", tenantID, "err", err)
-		return nil, err
+		return cachedSettings{}, err
 	}
 
+	fresh := cachedSettings{settings: effective, org: orgSettings, floors: FloorsOf(orgSettings), expiresAt: time.Now().Add(currentSettingsCacheTTL())}
 	c.mu.Lock()
 	if c.gen == gen {
-		c.entries[tenantID] = cachedSettings{settings: settings, expiresAt: time.Now().Add(currentSettingsCacheTTL())}
+		c.entries[tenantID] = fresh
 	}
 	c.mu.Unlock()
 
-	return settings, nil
+	return fresh, nil
+}
+
+// LastKnown returns the effective settings last read for tenantID, however old,
+// unless an invalidation has removed them since. It is for a decision that must
+// keep holding while the settings store is unreachable. Callers must not mutate
+// the result.
+func (c *CachedEffectiveSettings) LastKnown(tenantID string) (map[string]any, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry, ok := c.entries[tenantID]
+	if !ok {
+		return nil, false
+	}
+	return entry.settings, true
 }
 
 // Invalidate drops tenantID's cached settings, so the next lookup reads what

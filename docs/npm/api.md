@@ -72,7 +72,7 @@ with the other ecosystems; see the swagger for the full schemas):
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves a scope, name or glob. `409` when it overlaps an existing reservation of the organisation, covers a package another hosted registry holds, or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a scope, name or glob. `409` when it overlaps an existing reservation of the organisation, covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation), or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
 | `PUT` | `/shadow-overrides` | `{"ecosystem": "npm", "name": "left-pad"}`: records the override (who and when), idempotent. Needs the license. |
 | `GET` | `/shadow-overrides?ecosystem=npm` | Lists the tenant's overrides. |
 | `DELETE` | `/shadow-overrides?ecosystem=npm&name=left-pad` | Removes one; `404` if there is none. |
@@ -108,8 +108,10 @@ A mirror's upstream and credential are fields of its registry:
   organisation's private-network allowlist).
 - Credential: `upstream_credential_id` of that registry, naming a credential
   created with `/api/v1/tenants/{tenant_id}/upstream-credentials` (`basic`,
-  `bearer` or `raw` scheme; the secret is never returned). One credential can
-  be shared by several mirrors. A mirror with no credential fetches
+  `bearer` or `raw` scheme; the secret is never returned). A credential is
+  created with `allowed_upstreams`, the URL prefixes it may be sent to, and a
+  mirror can reference it only when its `upstream_url` is at or below one.
+  One credential can be shared by several mirrors. A mirror with no credential fetches
   anonymously, which only suits a public upstream.
 - Advisory-driven blocking (enterprise-only, opt-in): the same generic
   tenant/org settings endpoints set `advisory_block_enabled` /

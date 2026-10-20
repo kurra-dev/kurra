@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 const (
@@ -124,7 +125,7 @@ func verifyClient(deps Deps) *http.Client {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: credential or registry"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: registry_id missing, or not a mirror with an http(s) upstream_url"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: registry_id missing, not a mirror with an http(s) upstream_url, or an upstream_url outside the credential's allowed_upstreams (nothing is sent)"
 // @Failure		429	{object}	ErrorEnvelope	"rate_limited: verified too recently; carries Retry-After"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstream-credentials/{upstream_credential_id}/verify [post]
@@ -173,6 +174,16 @@ func verifyUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			(target.Scheme != "http" && target.Scheme != "https") || target.Hostname() == "" {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "registry_id must name a mirror with an http(s) upstream_url",
 				FieldError{Field: "registry_id", Message: "must name a mirror with an http(s) upstream_url"})
+			return
+		}
+
+		// The probe sends the secret to the mirror's upstream: only where the
+		// credential is bound to go. Nothing is sent and no cooldown is used.
+		if !upstreamcred.BoundTo(resolved.AllowedUpstreams, reg.UpstreamURL) {
+			recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialVerify, tenantID,
+				fmt.Sprintf("credential_id=%s registry_id=%s refused=not_bound", credID, reg.ID))
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "the mirror's upstream_url is not covered by the credential's allowed_upstreams",
+				FieldError{Field: "registry_id", Message: "is not covered by the credential's allowed_upstreams"})
 			return
 		}
 

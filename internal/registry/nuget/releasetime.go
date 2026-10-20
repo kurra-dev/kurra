@@ -68,3 +68,7 @@ func normalizeVersion(v string) string {
 }
 
 var _ registry.ReleaseTimeAdapter = (*Adapter)(nil)
+
+// ReleaseTimeAuthority implements registry.ReleaseTimeAdapter: the
+// registration's published time is set by the registry.
+func (a *Adapter) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByRegistry }

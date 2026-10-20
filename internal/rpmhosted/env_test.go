@@ -230,7 +230,10 @@ func newEnv(t *testing.T) *env {
 	regStore := registriespg.New(database, "")
 	off := false
 	credentials := upstreamcredpg.New(database)
-	cred, err := credentials.Create(ctx, tenant.ID, upstreamcred.New{Name: "mirror " + suffix, Scheme: upstreamcred.SchemeBasic, Username: "mirror-user", Secret: "mirror-secret"})
+	cred, err := credentials.Create(ctx, tenant.ID, upstreamcred.New{
+		Name: "mirror " + suffix, Scheme: upstreamcred.SchemeBasic, Username: "mirror-user", Secret: "mirror-secret",
+		AllowedUpstreams: []string{upstream.URL},
+	})
 	if err != nil {
 		t.Fatalf("create credential: %v", err)
 	}

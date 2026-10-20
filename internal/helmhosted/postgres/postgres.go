@@ -254,9 +254,9 @@ const held = `EXISTS (SELECT 1 FROM oci_repo_manifests rm JOIN oci_repos r ON r.
 	WHERE r.registry_id = hv.registry_id AND r.name = hv.repo AND rm.digest = hv.manifest_digest)`
 
 // FindHostedRepo implements ociregistry.HostedNames: it finds a chart name the
-// globs match in another hosted registry of the tenant's organization that
-// still holds one of its manifests.
-func (st *Store) FindHostedRepo(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+// globs match in another hosted registry, among the tenants scope reaches,
+// that still holds one of its manifests.
+func (st *Store) FindHostedRepo(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
 	if len(globs) == 0 {
 		return reservations.HostedName{}, false, nil
 	}
@@ -271,8 +271,9 @@ func (st *Store) FindHostedRepo(ctx context.Context, tenantID string, globs []st
 	err := st.db.NewRaw(`SELECT hv.tenant_id, hv.registry_id, hv.chart_name FROM helm_chart_versions hv
 			JOIN tenants t ON t.id = hv.tenant_id
 			WHERE t.organization_id = (SELECT organization_id FROM tenants WHERE id = ?)
+			AND (? OR t.id = ?)
 			AND hv.registry_id <> ? AND lower(hv.chart_name) LIKE ANY (?) AND `+held+`
-			ORDER BY hv.pushed_at LIMIT 1`, tenantID, excludeRegistryID, pgdialect.Array(patterns)).
+			ORDER BY hv.pushed_at LIMIT 1`, tenantID, scope.OrgWide(), tenantID, excludeRegistryID, pgdialect.Array(patterns)).
 		Scan(ctx, &found.TenantID, &found.RegistryID, &found.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reservations.HostedName{}, false, nil

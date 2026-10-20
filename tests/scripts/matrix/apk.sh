@@ -147,7 +147,7 @@ create_registry() { # BODY -> id
   mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/registries/${id}"
   echo "$id"
 }
-CRED="$(mx_api -X POST -d "{\"name\":\"mx-apk-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"matrix\",\"secret\":\"matrix-upstream-secret\"}" "${T}/upstream-credentials" | jq -r '.id // empty')"
+CRED="$(mx_api -X POST -d "{\"name\":\"mx-apk-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"matrix\",\"secret\":\"matrix-upstream-secret\",\"allowed_upstreams\":[\"${UPSTREAM_URL}\"]}" "${T}/upstream-credentials" | jq -r '.id // empty')"
 [ -n "$CRED" ] || fail_setup "could not create the upstream credential"
 mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/upstream-credentials/${CRED}"
 ARCHS='"architectures":["x86_64","aarch64"]'

@@ -61,6 +61,11 @@ type Credential struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 
+	// AllowedUpstreams are the upstream URL prefixes the credential may be
+	// sent to: a registry's upstream_url must equal one or lie below it.
+	// Never nil in a response.
+	AllowedUpstreams []string `json:"allowed_upstreams"`
+
 	// SecretRotatedAt is when the secret was last set: creation, or the
 	// last update that carried a secret. A rename or any other edit leaves
 	// it alone. Credentials that predate the column carry their created_at.
@@ -111,16 +116,21 @@ type New struct {
 	Scheme      string
 	Username    string
 	Secret      string
+	// AllowedUpstreams is required: 1..MaxAllowedUpstreams URL prefixes.
+	AllowedUpstreams []string
 }
 
 // Update changes a credential; nil leaves a field as is. A non-nil Secret
-// rotates it.
+// rotates it. A non-nil AllowedUpstreams that adds or widens a destination
+// must come with a Secret, so a principal that never held the secret cannot
+// aim it at a new host; one that only narrows needs none.
 type Update struct {
-	Name        *string
-	Description *string
-	Scheme      *string
-	Username    *string
-	Secret      *string
+	Name             *string
+	Description      *string
+	Scheme           *string
+	Username         *string
+	Secret           *string
+	AllowedUpstreams *[]string
 }
 
 // AllCap bounds a List with All set: the unpaged compatibility mode returns

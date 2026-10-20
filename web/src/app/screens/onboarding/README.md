@@ -1,18 +1,20 @@
-# Onboarding page (`/onboarding?token=...`)
+# Onboarding page (`/onboarding#token=...`)
 
-Where the GitHub sign-in sends a browser that has no session yet. Route: `routes/onboarding.tsx` (search param `token`), a child
-of the root route and deliberately not of `_authenticated`: there is no session to guard and no app frame to show. The signed,
-single-use token in the address is the page's only authority. Old console equivalent: `web/src/screens/onboarding.tsx`.
+Where the GitHub sign-in sends a browser that has no session yet. Route: `routes/onboarding.tsx` (address fragment `token`, read
+by `lib/fragment-token.ts` and removed from the address once read), a child of the root route and deliberately not of
+`_authenticated`: there is no session to guard and no app frame to show. The signed, single-use token in the address is the page's
+only authority; the lookup sends it in the `X-Kurra-Token` header, never in a URL. Old console equivalent: `web/src/screens/onboarding.tsx`.
 
 ## What the person can do
 
 | State                          | Shows                                                                                                  | API                                                    |
 | ------------------------------ | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------ |
-| Loading                        | A spinner in the centered card                                                                         | `GET /oauth/github/onboarding?token=T`                 |
+| Loading                        | A spinner in the centered card                                                                         | `GET /oauth/github/onboarding` (header `X-Kurra-Token`) |
 | Missing, invalid, expired link | "This sign-in link can't be used" and Sign in again (goes to `SIGN_IN_PATH`)                           | the same call answering 400, or no token in the URL    |
 | Pending invitation             | Who is signing in, "<inviter> invited you to join <tenant> as <role>", expiry, Accept invitation       | `POST /oauth/github/onboarding/accept-invite`          |
 | ...and a secondary action      | "Create your own organization instead" reveals the create form under the invitation                    | `POST /oauth/github/onboarding`                        |
 | No invitation                  | The create form (organization name, first tenant name defaulting to Production), with the "already a member" wording variant | `POST /oauth/github/onboarding`        |
+| Invite-only deployment (`can_create_organization: false`) | No create form, and no "create instead" action under an invitation. Without an invitation: "No invitation found for this GitHub account" and Sign in again | none |
 
 Success (either POST) is a full navigation to `${APP_BASE}/` (the index route redirects to Search), because the cookie was just set
 and nothing cached is valid.

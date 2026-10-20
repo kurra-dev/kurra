@@ -796,6 +796,37 @@ describe("Mirrors: add", () => {
     ).toBeInTheDocument();
   });
 
+  it("says a credential isn't allowed to go to the chosen upstream, not that it is gone", async () => {
+    stubRegistriesApi(
+      world({
+        postError: () =>
+          failure(
+            422,
+            "validation_error",
+            "upstream_credential_id is not bound",
+            [
+              {
+                field: "upstream_credential_id",
+                message: "is not covered by the credential's allowed_upstreams",
+              },
+            ],
+          ),
+      }),
+    );
+    const { user } = renderPage();
+    const dialog = await openAdd(user);
+    await fill(user, dialog, "quay", "https://quay.io");
+    await submit(user, dialog);
+    expect(
+      await within(dialog).findByText(
+        /isn't allowed to be sent to this upstream/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).queryByText(/That upstream credential doesn't exist/),
+    ).toBeNull();
+  });
+
   it("disables the credential choice, with the reason, without credentials:read", async () => {
     stubRegistriesApi(world());
     const { user } = renderPage({

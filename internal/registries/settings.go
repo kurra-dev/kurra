@@ -177,7 +177,8 @@ func ModulePassthrough(settings map[string]any) string {
 }
 
 // SettingBlobFetchMode is how a Docker mirror fetches a layer it does not have
-// yet.
+// yet. It overrides the tenant's fetch_mode, but not one the organization sets
+// (fetch_mode, or fetch_mode_overrides for docker): that applies instead.
 const SettingBlobFetchMode = "blob_fetch_mode"
 
 // Blob fetch modes.

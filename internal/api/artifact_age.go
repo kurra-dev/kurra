@@ -32,6 +32,12 @@ type releaseAgeStatus struct {
 	// PolicyDays is the effective minimum age; omitted without a policy.
 	PolicyDays  *float64   `json:"policy_days,omitempty"`
 	AvailableAt *time.Time `json:"available_at,omitempty"`
+	// FirstSeenAt is when this registry first saw the version; set when
+	// Floored.
+	FirstSeenAt *time.Time `json:"first_seen_at,omitempty"`
+	// Floored is true when the age counts from FirstSeenAt because the
+	// upstream's publish time is one a publisher can choose.
+	Floored bool `json:"floored,omitempty"`
 	// Blocked is true when the policy stops the download.
 	Blocked bool `json:"blocked"`
 	// Waived says why a too-new version is allowed anyway.
@@ -217,6 +223,10 @@ func explanationStatus(ex cache.AgeExplanation) *releaseAgeStatus {
 	if !ex.AvailableAt.IsZero() && ex.State == cache.AgeBlocked {
 		at := ex.AvailableAt
 		s.AvailableAt = &at
+	}
+	if ex.Floored && !ex.FirstSeenAt.IsZero() {
+		at := ex.FirstSeenAt
+		s.FirstSeenAt, s.Floored = &at, true
 	}
 	return s
 }

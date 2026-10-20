@@ -24,6 +24,9 @@ type dbSession struct {
 	ExpiresAt     time.Time  `bun:"expires_at,notnull"`
 	IdleTimeoutMS int64      `bun:"idle_timeout_ms,notnull"`
 	RevokedAt     *time.Time `bun:"revoked_at"`
+	// RootUserID is the user whose sign-in a session derived across users
+	// descends from; nil means the session is its own root.
+	RootUserID *string `bun:"root_user_id,type:uuid"`
 }
 
 // dbSessionRevocation is a row of the revocation fence. A zero tenant_id

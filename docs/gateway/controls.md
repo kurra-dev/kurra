@@ -128,7 +128,7 @@ Every control decides what happens when it cannot decide. The choices differ on 
 
 | Control | Why it fails open, and what bounds it |
 | --- | --- |
-| Blocklist lookup | A governance-store hiccup degrades to "ungated", not "every fetch fails", but only for an artifact with no verdict on record: a lookup that fails keeps enforcing the last verdict this instance held for it, for up to 15 minutes past its 30-second life. A tenant can have the whole lookup fail closed with `governance_fail_closed`. Separately, an advisory first-pull lookup that errors or times out, or a distro package that cannot be read, can fail closed with `advisory_fail_closed`; a failed read of the stored verdict or of the settings still allows |
+| Blocklist lookup | A governance-store hiccup degrades to "ungated", not "every fetch fails", but only for an artifact with no block on record: a lookup that fails keeps enforcing the last **block** this instance held for it, for up to 24 hours past its 30-second life. An allow it held is not used while the lookup fails, so a default tenant is served and a `governance_fail_closed` tenant is refused. A block returned by any checker always outranks another checker's failure. A tenant can have the whole lookup fail closed with `governance_fail_closed`, which covers every hosted read too (a hosted file, chart, image layer or PyPI sidecar); hosted apt and apk packages only flag a blocked package and are served regardless. Separately, an advisory first-pull lookup that errors or times out, or a distro package that cannot be read, can fail closed with `advisory_fail_closed`; a failed read of the stored verdict or of the settings still allows |
 | Scan and policy | An error from the scanner or the policy fails the fetch (`502`) and discards the staged file; nothing is served and nothing is stored under the real name |
 | Ecosystem disabled | A settings lookup error must not start blocking an ecosystem nobody disabled |
 | Fetch mode | An unreadable setting resolves to `cache_first`, the safer mode |
@@ -229,14 +229,21 @@ an internal one.
   before it was blocked: the object stays in storage and the request is refused.
 - **Precedence.** A manual override wins in either direction. Among automatic checkers the most severe decision wins,
   with reasons from that tier. An allow limited to one gate waives only that gate. See
-  [Block decisions](flows.md#block-decisions).
+  [Block decisions](flows.md#block-decisions). Across a failure the order is block, then failure, then allow: every
+  automatic checker is asked even after one fails, a block any of them returns is the result (a failure of another is
+  logged and dropped), and only when nothing blocks does the failure reach the gateway, which applies the tenant's
+  posture. A failure is never waived by a scoped allow. If the manual override cannot be read, an automatic block still
+  stands, even over a manual allow that exists, until the override is readable and the cached verdict (30 seconds)
+  expires.
 - **Gates recorded** (`internal/policy`): `governance` (manual), `advisory`, `advisory_unavailable` (fail-closed advisory
   check), `license`, `reputation`, `min_age`, `signature`, `attestation`.
 - **On error** allows (fails open) by default, with a trace attribute recording the fallback, after the last-known
-  verdict has been tried (see [freshness](#blocklist-governance-advisory-license) below). A tenant or organization can
+  block has been tried (see [freshness](#blocklist-governance-advisory-license) below). A tenant or organization can
   set `governance_fail_closed: true` to refuse instead: the request then gets a `503` with `Retry-After`
-  (`ErrBlocklistUnavailable`) and nothing is recorded or fetched. A settings lookup that itself fails counts as not
-  set. The advisory checker has its own per-tenant switch (`advisory_fail_closed`) for its source lookup. The switch is
+  (`ErrBlocklistUnavailable`) and nothing is recorded or fetched. This applies to hosted reads as it does to mirrors,
+  and the console download reports it as `not_available`. When the settings lookup itself fails (an outage of the
+  shared database does both), the setting this instance last read for the tenant applies, however old, until a settings
+  write evicts it; a tenant it never read counts as not set. The advisory checker has its own per-tenant switch (`advisory_fail_closed`) for its source lookup. The switch is
   settable through the settings API; there is no control for it in the console yet.
 - **Client sees** `451` with the reasons joined.
 - **Freshness.** Decisions are cached for 30 seconds, evicted on verdict change, manual override and settings write, on
@@ -264,34 +271,83 @@ Settings (tenant or organization): `advisory_block_enabled`, `advisory_block_sev
 ### License checking in detail
 
 A tenant sets an SPDX allow-list or deny-list; the check (`enterprise/licensecompliance`) resolves the license of the
-exact version being pulled and refuses it under the `license` gate when the list says so. A version whose license cannot
-be read, or is not a valid SPDX expression, is **allowed** with the reason "license unknown or unparseable", never refused.
-A package that states several licenses to choose between (a Composer `license` list, a dual-licensed crate) is judged as
-the expression joining them with `OR`.
+exact version being pulled and refuses it under the `license` gate when the list says so. The license a package declares
+is read as an SPDX expression and each license in it is judged against the list:
+
+- `AND` needs every license to be acceptable, `OR` only one (the consumer chooses), and `WITH` binds tighter than `AND`,
+  which binds tighter than `OR`. Operators are case-insensitive and any white space separates tokens, so `mit and gpl-3.0-only`
+  is read like `MIT AND GPL-3.0-only`. A deny-list of `GPL-3.0-only` therefore refuses `MIT AND GPL-3.0-only` and allows
+  `MIT OR GPL-3.0-only`.
+- Versions follow the SPDX ranges: `GPL-3.0`, `GPL-3.0+` and `GPL-3.0-or-later` all reach a `GPL-3.0-only` entry (and so does
+  `GPL-2.0-or-later`, which may be used under version 3). Deprecated ids that carry an exception in their name
+  (`GPL-2.0-with-classpath-exception`) are read as the license with that exception.
+- A deny entry without an exception matches the license whether or not the package adds one (an exception never cures a
+  denied license). An entry that names an exception (`GPL-2.0-only WITH Classpath-exception-2.0`) matches only that exception.
+  An allow entry without an exception accepts the license with any valid exception.
+- A `LicenseRef-` license is judged only by an entry of the same name: under a deny-list it cannot be told apart from a
+  denied license, under an allow-list it is not on the list.
+- Each list entry is one license (optionally with an exception); `AND`/`OR` in an entry is refused with a 422. At most 200
+  entries of 128 bytes; entries are trimmed and de-duplicated. A declared license over 1 KiB, nested deeper than 16
+  levels or naming more than 32 licenses is not read.
+
+A license the check cannot read is **unknown**: a missing license, a free-text one (`GPLv3`, `SEE LICENSE IN ...`,
+`UNLICENSED`), an id that is not SPDX, an expression it cannot parse, a registry that could not be reached, or an apk or
+RPM file that could not be opened. What happens is the policy's `unknown_action`: `block` (the default, also when the field
+is absent or unrecognised) refuses it, with the reason "license unknown or unparseable; the tenant's policy refuses
+packages whose license cannot be read"; `allow` lets it through with the reason "license unknown or unparseable, not
+evaluated". It applies to both modes. With `allow`, a deny-list can be evaded by declaring a license kurra cannot read.
+Expect refusals under the default for free-text licenses (PyPI, older RPMs such as `GPLv2+`, npm `BSD`), for packages with no
+license, and for releases deps.dev has not indexed yet; a per-package license-scoped exception or `unknown_action: allow`
+is the way out.
+
+A source that answers 404 or 410 has no record of the version; any other failure (429, 5xx, a timeout) is a failure to
+answer, never "no license". "No record" is remembered for 5 minutes and a failure for 30 seconds, so a lag in deps.dev or an
+outage clears quickly; a license that was stated is kept for 24 hours.
+
+Several licenses deps.dev lists for one version are joined with `AND` (it gives no operator, and `AND` never under-reports a
+license that applies); a deps.dev `non-standard` entry stays in the expression as a license that cannot be judged. A
+Composer `license` list (alternatives, by Composer's own definition) and npm's legacy `licenses` array are joined with `OR`.
 
 | Ecosystem | Where the license is read from |
 | --- | --- |
-| npm | the registry's version manifest |
-| PyPI, Cargo, Maven, NuGet, Go | [deps.dev](https://docs.deps.dev/api/v3/), which resolves the license to SPDX |
+| npm | the registry's version manifest (the publisher's `license` field) |
+| PyPI, Cargo, Maven, NuGet, Go | [deps.dev](https://docs.deps.dev/api/v3/), which resolves the license to SPDX. Go has no license metadata: deps.dev detects it from the module's license files. A Go request that names no version (`@latest`, the version list) is not evaluated; each `.info`, `.mod` and `.zip` request is |
 | RubyGems | deps.dev: a gemspec's licenses are free text ("Apache 2.0"), which deps.dev normalizes |
 | Composer | Packagist's own package document (`p2/<vendor>/<package>.json`), where Composer requires SPDX identifiers; a version's entry inherits the license of the one before it when the document is minified |
 | apk | the `license` in the package's own `.PKGINFO`, an SPDX expression |
-| RPM | the License tag of the package's header. Fedora states SPDX; older RPMs state free text such as `GPLv2+`, which is not an SPDX expression and so is not evaluated |
+| RPM | the License tag of the package's header. Fedora states SPDX; older RPMs state free text such as `GPLv2+`, which is not an SPDX expression and so is unknown |
 | apt, Docker, Helm, Terraform | not read (see below) |
 
+Every license is what the publisher declares, not something kurra verifies: a package that declares MIT for GPL code
+passes any list.
+
 For every ecosystem but apk and RPM the source is the public registry, read anonymously: the answer is cached and shared
-by every tenant, so a package that exists only on a private upstream has no license to read and is not evaluated. A Debian
-control file has no license field (the license is in `/usr/share/doc/<package>/copyright`, free text); a container image
-or a Terraform provider or module has no license of its own to read.
+by every tenant. A package that exists only on a private upstream has no license there, so it would be unknown. A private
+**npm** upstream is therefore not evaluated (the reason "license not evaluated: private upstream"); for the other
+ecosystems a package that exists only on a private upstream is unknown and follows `unknown_action`, and a private package
+whose name also exists publicly is judged by the public package's license. **Hosted** registries are not evaluated at all:
+a hosted file is not a mirror of a public package, so a public registry has nothing true to say about it, and it is allowed
+without a reason. A Debian control file has no license field (the license is in `/usr/share/doc/<package>/copyright`, free
+text); a container image or a Terraform provider or module has no license of its own to read.
+
+A request that names no single version (a package listing or metadata request, or a PyPI or npm file name kurra cannot
+read a version from, such as a legacy PyPI `.egg` or `.exe`) has nothing to evaluate and is never refused by this check. An
+unlicensed organization, or a tenant with no policy, never triggers a lookup. A lookup that fails is not returned as an
+error to the gateway: it is an unknown license, so a source outage refuses cold packages under the default
+`unknown_action` instead of serving them unchecked.
 
 **apk and RPM** are judged from the file itself, so they are judged when the file is first read, by the
 [package-facts re-check](#package-facts-re-check): a refused package is not served or kept. The pull before that can only
-name the package and is allowed. What the file stated is remembered **for the tenant** (`license_observations`), so a
-pull that can only name the package, such as a cached file, is judged by it, and a license policy tightened after the
-file was cached still reaches it. It is per tenant on purpose: what a file states is only as trustworthy as the mirror it
-came from, and one tenant's mirror must not set the license another tenant's check sees for the same name and version.
-A package whose file was cached before this existed has no remembered license and is judged the next time its file is
-read (after it is evicted, or the mirror's cache is rebuilt).
+name the package and is allowed (a package never seen is pending, not unknown). A file that states no license, or one that
+is not SPDX, is unknown once it has been read; a file that could not be opened is unknown too, and is refused under the
+default (a very large RPM, over 1 GiB, or a full spool, is refused this way). What the file stated, including that it stated
+nothing, is remembered **for the tenant** (`license_observations`), so a pull that can only name the package, such as a
+cached file, is judged by it, and a license policy tightened after the file was cached still reaches it. A replaced file is
+judged by its own license, never its predecessor's. It is per tenant on purpose: what a file states is only as trustworthy
+as the mirror it came from, and one tenant's mirror must not set the license another tenant's check sees for the same name
+and version. A file that was cached and read while the tenant had no policy (or before this was remembered) has nothing
+remembered, so it is allowed by name and judged the next time its file is read (after it is evicted, or the mirror's cache
+is rebuilt).
 
 ## Package-facts re-check
 
@@ -304,9 +360,11 @@ written only in the file ([license checking](#license-checking-in-detail)).
   header); [`described`](../../internal/cache/contentverify.go) calls it on the spooled copy.
 - **What happens.** The blocklist is asked again with the source package, exact version and license the file states. The result
   replaces any verdict the name-only check stored. A refusal discards the staged file and writes no catalog row.
-- **If the file cannot be read** the check is made anyway, marked `FactsUnreadable`. The checker allows unless the tenant
-  enabled first-pull checking *and* `advisory_fail_closed`, in which case it refuses. Nothing is recorded either way.
-- **Not run** in `direct` mode and on hits (a hit was checked when it was fetched).
+- **If the file cannot be read** the check is made anyway, marked `FactsUnreadable`. The advisory checker allows unless the
+  tenant enabled first-pull checking *and* `advisory_fail_closed`, in which case it refuses. The license checker refuses
+  an apk or RPM it cannot read unless the tenant's policy sets `unknown_action` to `allow`. Nothing is recorded either way.
+- **Not run** on hits (a hit was checked when it was fetched). In `direct` mode it runs as the stream ends, so a refusal
+  fails the transfer and nothing is kept.
 - **Client sees** `451`.
 
 ## Minimum release age
@@ -321,12 +379,20 @@ written only in the file ([license checking](#license-checking-in-detail)).
 - **Listings.** The same decision ([`AgeRule`](../../internal/cache/agegate.go)) marks a too-new version in the
   listing of npm and PyPI with the reason, so a resolver that supports it prefers another version. No listing removes
   the version. [Which ecosystems](#listing-markers-by-ecosystem) can be marked is below.
-- **On error, or with no known publish time while the policy blocks unknown,** refuses (fails secure).
+- **Publisher-stated times.** For Go, apk, Helm and Composer the publish time is chosen by the publisher or builder, so the
+  checker also records when this registry first saw each version (`minage_release_times.first_seen_at`, written once with the
+  database clock) and counts the age from the later of the two. The adapter says which kind it reports with
+  `ReleaseTimeAuthority()`; one that says nothing is treated as publisher-stated. The organization setting
+  `min_age_first_seen` (`enforce` or `off`) switches the floor without stopping the recording, and a catalog lookup lets a
+  version cached earlier keep that earlier time. Changing a mirror's upstream URL or credential forgets the registry's rows.
+- **On error, or with no known publish time while the policy blocks unknown,** refuses (fails secure). That includes a
+  first-seen time that cannot be read for a publisher-stated ecosystem.
 - **Client sees** `451` with the reason. The refusal records when the version clears the policy, so the entry resolves
   then.
 - **Covered ecosystems:** those whose adapters implement `ReleaseTimeAdapter`: npm, PyPI, Maven, NuGet, Cargo,
   RubyGems, Composer, Go, Terraform, classic Helm repositories, apt, Alpine and RPM. Where each publish time comes from,
   and how far to trust it, is in [minimum release age](../minimum-release-age/README.md#where-the-publish-time-comes-from).
+  A Composer version whose dist has no `reference` is served through a token download and is not checked.
 - **Not covered:** Docker and other OCI images (and charts kept in an OCI registry), whose protocol states no push time,
   and any file that is not a versioned release. The policy neither refuses nor hides anything there.
 
@@ -580,11 +646,29 @@ steerable at its own network.
   ([ssrf_guard.go](../../internal/api/ssrf_guard.go), [netguard](../../internal/netguard/netguard.go)) before it is stored.
   Loopback, link-local, private, unspecified and multicast targets are refused by default. An organization's
   private-network allowlist (enterprise) can except specific prefixes.
+- **Cloud control-plane addresses are reachable by no setting.** All of `169.254.0.0/16` (instance metadata, ECS and
+  EKS credential endpoints, VPC DNS and time), `168.63.129.16` (Azure WireServer), `100.100.100.200`, `192.0.0.192`,
+  `fd00:ec2::/32` and `fd20:ce::254`, in every spelling (IPv4-mapped, translated, NAT64, 6to4, IPv4-compatible,
+  trailing dots), plus the metadata host names (`metadata.google.internal`, `metadata.goog`, ...). Neither
+  `KURRA_ALLOW_PRIVATE_UPSTREAMS`, an organization allowlist nor a private bucket endpoint can approve one. A host name
+  made of numbers alone (`2130706433`, `0x7f.1`, `127.1`) is refused without DNS.
 - **At dial time.** The shared upstream client ([transport.go](../../internal/registry/transport.go)) resolves the host
   itself, validates **every** resolved address, then dials the exact validated address. A name re-pointed at an internal
   address after configuration, or resolved differently between a check and a connect, is refused.
 - **On every redirect.** A redirect target is revalidated and capped at 10 hops, because following redirects blindly to
-  any host is a classic SSRF route.
+  any host is a classic SSRF route. A request that carries a credential keeps its `Authorization` header only to the
+  same origin (or an `http` to `https` upgrade of the same host on the default ports); a redirect to a subdomain,
+  another port or an `https` to `http` downgrade drops it.
+- **A credential is bound to its destinations.** An upstream credential carries `allowed_upstreams`, a list of URL
+  prefixes. A mirror can use it only when its `upstream_url` equals one or lies below it on a path-segment boundary;
+  create and update of a registry, and the credential verify probe, refuse anything else (422). A prefix is canonical
+  (`http` or `https`, no user info, query or fragment; no dot, empty or percent-encoded segments, no `;` path
+  parameters), so `…/repo-a/..;/repo-b` is not below `…/repo-a`. Removing destinations needs no secret, adding or
+  replacing one needs the secret in the same request, and narrowing is refused (409) while a registry in any state would
+  fall outside.
+- **The PyPI mirror sends its credential only below the index path.** A file on the index's own host but outside the
+  upstream URL's path is fetched without the credential, and only if the index names that origin. A private index that
+  serves files outside its own path needs the `upstream_url` set to the common prefix.
 - **Limitation: an egress proxy.** The client honours the standard `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`
   variables. When one applies to a request, the dial-time guard validates the proxy's address, not the upstream's, so it
   no longer protects against a name that resolves to an internal address; the proxy resolves and connects. The
@@ -662,12 +746,15 @@ control.
 
 1. **`direct` fetch mode skips the content-keyed controls** (scan and policy, signature records, the facts re-check) and
    writes no catalog row. It is a per-tenant, per-ecosystem choice; the default is `cache_first`.
-2. **The blocklist lookup fails open for an artifact with no verdict on record.** An outage of the governance store
-   ungates an artifact this instance has not decided about in the last 15 minutes. One it has decided about keeps its
-   last verdict. A tenant can choose the other posture for the whole lookup with `governance_fail_closed`, at the price
+2. **The blocklist lookup fails open for an artifact with no block on record.** An outage of the governance store
+   ungates an artifact this instance has not blocked in the last 24 hours. One it has blocked keeps its last block;
+   an earlier allow is not reused. A tenant can choose the other posture for the whole lookup with `governance_fail_closed`, at the price
    of a `503` for everything not yet decided while the governance store is down; the default stays open because that
    outage would otherwise stop a registry whose cached content is still safe to serve. An advisory first-pull lookup
-   can also fail closed on its own (`advisory_fail_closed`).
+   can also fail closed on its own (`advisory_fail_closed`). Under the default posture a failure of the second check,
+   made once a file's own facts have been read, promotes the file without that better-informed verdict, and hosted
+   Terraform checksum files are not blocklist-checked. The console's artifact detail page returns an error, not a
+   stale decision, while the governance store is down and its 30-second entry has expired.
 3. **Block decisions are cached for 30 seconds per instance.** Evictions on a verdict or settings change reach every
    instance only when Valkey is configured; otherwise other instances serve their copy until it expires.
 4. **A refused first pull of a distro package is downloaded first.** Its source package is only known once the file is

@@ -47,7 +47,7 @@ lapsed organization.
 
 | Method | Path | Body / params | Success | Errors |
 |---|---|---|---|---|
-| POST | `/rubygems/{slug}/api/v1/gems` | raw `.gem` bytes (real `gem push --host`) | 200 `Successfully registered gem: <name> (<version>)` | 400 invalid gem, 403 not licensed or strict mode is on and no reservation covers the name, 409 `Repushing of gem versions is not allowed.`, or the version was removed or is being pushed (`Retry-After`), or a mirror of the tenant already serves the gem and no override exists (the message names the mirror), 413 over `KURRA_RUBYGEMS_MAX_PUSH_BYTES`, 424 no storage bucket, 502 storage failure |
+| POST | `/rubygems/{slug}/api/v1/gems` | raw `.gem` bytes (real `gem push --host`) | 200 `Successfully registered gem: <name> (<version>)` | 400 invalid gem, 403 not licensed or strict mode is on and no reservation covers the name, 409 `Repushing of gem versions is not allowed.`, or the version was removed or is being pushed (`Retry-After`), or the version would download under a file name (`<name>-<version>[-<platform>].gem`) another version of the registry already uses, or a mirror of the tenant already serves the gem and no override exists (the message names the mirror), 413 over `KURRA_RUBYGEMS_MAX_PUSH_BYTES`, 424 no storage bucket, 502 storage failure |
 | DELETE | `/rubygems/{slug}/api/v1/gems/yank` | form params `gem_name`, `version`, optional `platform` | 200 `Successfully yanked gem: <name> (<version>)` | 400 missing params, 404 no such gem or version, 422 `The version <v> has already been yanked.` |
 | POST, DELETE | `/rubygems/{slug}/api/v1/gems/{name}/owners` | `gem owner --add` / `--remove` | none | 501, nothing changed |
 | GET | `/rubygems/{slug}/api/v1/gems/{name}/owners.yaml`, `owners.json` | `gem owner --list` | none | 404 unknown gem, 501 otherwise |
@@ -70,7 +70,7 @@ Registries: `/api/v1/tenants/{tenantID}/registries` with
 `{"ecosystem":"rubygems","kind":"hosted"|"mirror","slug":"..."}`. Outbound
 credentials: a shared upstream credential,
 `/api/v1/tenants/{tenantID}/upstream-credentials` with
-`{"name":"...","scheme":"raw","secret":"<token>"}`, that a mirror references by
+`{"name":"...","scheme":"raw","secret":"<token>","allowed_upstreams":["<mirror upstream url>"]}`, that a mirror references by
 `upstream_credential_id`: see `internal/upstreamcred`. Purging a removed registry deletes its gem rows and its
 content under the registry's storage prefix; the tombstones stay.
 
@@ -99,7 +99,7 @@ compare case-insensitively; `-` and `_` are different characters.
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves an exact gem name or a glob (`acme-*`). `409` when it overlaps an existing reservation of the organisation, covers a gem another hosted registry holds, or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves an exact gem name or a glob (`acme-*`). `409` when it overlaps an existing reservation of the organisation, covers a gem another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation), or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
 | `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
 | `PUT` | `/shadow-overrides` | `{"ecosystem": "rubygems", "name": "rake"}`: records the override (who and when), idempotent. Needs the license. |
 | `GET` | `/shadow-overrides?ecosystem=rubygems` | Lists the tenant's overrides. |

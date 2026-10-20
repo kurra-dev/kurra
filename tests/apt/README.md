@@ -107,8 +107,10 @@ curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
 ```
 
 A private upstream needing auth references a shared upstream credential
-(`POST .../upstream-credentials`) through `upstream_credential_id` on the
-registry; the secret is never returned by the API.
+(`POST .../upstream-credentials`, with `allowed_upstreams` naming the URL
+prefixes it may be sent to) through `upstream_credential_id` on the registry,
+whose `upstream_url` must lie at or below one of them; the secret is never
+returned by the API.
 
 Removing the registry stops pull-through at once:
 

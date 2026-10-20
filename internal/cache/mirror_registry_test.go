@@ -97,9 +97,9 @@ func TestUpstreamRateKey_PerCredentialForMirrorRegistries(t *testing.T) {
 	}
 }
 
-// The fetch mode a caller passes wins over the tenant's settings: direct mode
-// streams a layer without the scanning and policy gate, the default holds it.
-func TestFetchWithAdapterMode_DirectSkipsTheGateAndCacheFirstKeepsIt(t *testing.T) {
+// Direct mode streams a layer without the scanning and policy gate, the
+// default holds it.
+func TestFetchMode_DirectSkipsTheGateAndCacheFirstKeepsIt(t *testing.T) {
 	adapter := &fakeAdapter{name: "docker", body: "layer"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
@@ -109,10 +109,10 @@ func TestFetchWithAdapterMode_DirectSkipsTheGateAndCacheFirstKeepsIt(t *testing.
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aa"}
 
-	if _, _, err := gw.FetchWithAdapterMode(context.Background(), principal, art, adapter, FetchModeCacheFirst); err == nil {
+	if _, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeCacheFirst); err == nil {
 		t.Fatal("cache-first mode served a layer the policy blocks")
 	}
-	rc, hit, err := gw.FetchWithAdapterMode(context.Background(), principal, art, adapter, FetchModeDirect)
+	rc, hit, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
 	if err != nil || hit {
 		t.Fatalf("direct mode: hit = %v, err = %v", hit, err)
 	}

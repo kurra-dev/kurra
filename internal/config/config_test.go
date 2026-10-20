@@ -44,6 +44,59 @@ func TestLoad_GitHubDefaultRoleIsReader(t *testing.T) {
 	}
 }
 
+func TestLoad_GitHubJoinSettings(t *testing.T) {
+	for _, k := range []string{"KURRA_GITHUB_JOIN_ORGS", "KURRA_GITHUB_JOIN_EMAIL_DOMAINS", "KURRA_GITHUB_JOIN_USERS", "KURRA_GITHUB_JOIN_ANY"} {
+		t.Setenv(k, "")
+	}
+	c := Load()
+	if len(c.GitHubJoinOrgs)+len(c.GitHubJoinEmailDomains)+len(c.GitHubJoinUsers) != 0 || c.GitHubJoinAny {
+		t.Fatalf("defaults admit someone: %+v", c)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+
+	t.Setenv("KURRA_GITHUB_JOIN_ORGS", " acme , id:7,,")
+	t.Setenv("KURRA_GITHUB_JOIN_EMAIL_DOMAINS", "acme.com")
+	t.Setenv("KURRA_GITHUB_JOIN_USERS", ",")
+	c = Load()
+	if !slices.Equal(c.GitHubJoinOrgs, []string{"acme", "id:7"}) || !slices.Equal(c.GitHubJoinEmailDomains, []string{"acme.com"}) || len(c.GitHubJoinUsers) != 0 {
+		t.Fatalf("lists = %v %v %v", c.GitHubJoinOrgs, c.GitHubJoinEmailDomains, c.GitHubJoinUsers)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+}
+
+func TestValidate_GitHubJoinAny(t *testing.T) {
+	cases := map[string]struct {
+		env     map[string]string
+		wantErr string
+	}{
+		"alone with the reader role": {map[string]string{"KURRA_GITHUB_JOIN_ANY": "true"}, ""},
+		"with a list": {map[string]string{"KURRA_GITHUB_JOIN_ANY": "true", "KURRA_GITHUB_JOIN_USERS": "octocat"},
+			"cannot be combined"},
+		"with a non-reader role": {map[string]string{"KURRA_GITHUB_JOIN_ANY": "true", "KURRA_GITHUB_DEFAULT_ROLE": "publisher"},
+			"KURRA_GITHUB_DEFAULT_ROLE=reader"},
+		"unparseable":  {map[string]string{"KURRA_GITHUB_JOIN_ANY": "yes"}, "must be true or false"},
+		"explicit off": {map[string]string{"KURRA_GITHUB_JOIN_ANY": "false", "KURRA_GITHUB_DEFAULT_ROLE": "publisher"}, ""},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			for _, k := range []string{"KURRA_GITHUB_JOIN_ORGS", "KURRA_GITHUB_JOIN_EMAIL_DOMAINS", "KURRA_GITHUB_JOIN_USERS", "KURRA_GITHUB_JOIN_ANY", "KURRA_GITHUB_DEFAULT_ROLE"} {
+				t.Setenv(k, tc.env[k])
+			}
+			err := Load().Validate()
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("Validate() = %v, want an error containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestLoad_SettingsCacheTTL(t *testing.T) {
 	t.Setenv("KURRA_SETTINGS_CACHE_TTL", "")
 	if c := Load(); c.SettingsCacheTTL != DefaultSettingsCacheTTL || c.Validate() != nil {

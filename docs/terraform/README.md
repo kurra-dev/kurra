@@ -430,7 +430,7 @@ it is cached and served stale); an upstream with no discovery document (`404`) i
 taken to use `/v1/providers` and `/v1/modules` under its base URL, which is what
 `registry.terraform.io` uses. A request that needs a service the upstream does not
 offer is a `502`. `upstream_credential_id` names a shared upstream credential of
-the tenant. With none, every upstream request is anonymous: no `Authorization`
+the tenant, whose `allowed_upstreams` must cover the mirror's `upstream_url`. With none, every upstream request is anonymous: no `Authorization`
 header at all, not even the client's own token. With one, a credential that cannot
 be resolved (deleted, another tenant's, a store error) fails the request with a
 `502` before anything is sent upstream. The credential is attached only to

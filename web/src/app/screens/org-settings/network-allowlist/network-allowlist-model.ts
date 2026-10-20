@@ -120,7 +120,6 @@ const BLOCKED: readonly Range[] = [
   range(addr6("fc00::"), 7, V6),
   range(addr4("100.64.0.0"), 10, V4),
   range(addr6("64:ff9b:1::"), 48, V6),
-  range(addr4("169.254.0.0"), 16, V4),
   range(addr6("fe80::"), 10, V6),
   range(addr4("224.0.0.0"), 4, V4),
   range(addr6("ff00::"), 8, V6),
@@ -128,12 +127,33 @@ const BLOCKED: readonly Range[] = [
   range(addr6("::"), 128, V6),
 ];
 
-/** Cloud instance metadata addresses: never allowlistable, not even inside a larger range. */
+/** Cloud control-plane ranges (the server's netguard set): never allowlistable, not even inside a larger range. */
 const METADATA: readonly Range[] = [
-  range(addr4("169.254.169.254"), 32, V4),
-  range(addr6("fd00:ec2::254"), 128, V6),
+  range(addr4("169.254.0.0"), 16, V4),
   range(addr4("100.100.100.200"), 32, V4),
+  range(addr4("168.63.129.16"), 32, V4),
+  range(addr4("192.0.0.192"), 32, V4),
+  range(addr6("fd00:ec2::"), 32, V6),
+  range(addr6("fd20:ce::254"), 128, V6),
 ];
+
+/** Names no setting may approve: cloud metadata services and the local aliases. */
+function neverAllowlistableName(host: string): boolean {
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (
+    host === "host.docker.internal" ||
+    host === "gateway.docker.internal" ||
+    host === "kubernetes.docker.internal"
+  )
+    return true;
+  if (host === "metadata.goog" || host === "metadata.tencentyun.com")
+    return true;
+  for (const name of ["metadata.google.internal", "instance-data.ec2.internal"])
+    if (host === name || host.endsWith(`.${name}`)) return true;
+  return (
+    host.startsWith("instance-data.") && host.endsWith(".compute.internal")
+  );
+}
 
 /** The local host: loopback and the unspecified address, which connects to it. Never allowlistable. */
 const LOCALHOST: readonly Range[] = [
@@ -162,8 +182,7 @@ function checkHost(raw: string): PrefixCheck {
     return { ok: false, problem: "invalid" };
   if (!host.split(".").every(hostLabel))
     return { ok: false, problem: "invalid" };
-  if (host === "localhost" || host === "host.docker.internal")
-    return { ok: false, problem: "reserved" };
+  if (neverAllowlistableName(host)) return { ok: false, problem: "reserved" };
   const stored = raw.endsWith(".") ? raw.slice(0, -1) : raw;
   return { ok: true, prefix: stored.toLowerCase(), kind: "host" };
 }
@@ -191,7 +210,10 @@ export function checkPrefix(input: string): PrefixCheck {
   if (address === null || !maskOk || ones > bits) return checkHost(raw);
 
   const candidate = range(address, ones, bits);
-  // Too broad first: a range that includes public addresses is the more useful thing to say than that it also happens to
+  // Inside a control-plane range it is never too broad, only refused as metadata.
+  if (METADATA.some((m) => contains(m, candidate)))
+    return { ok: false, problem: "metadata" };
+  // Too broad next: a range that includes public addresses is the more useful thing to say than that it also happens to
   // include a metadata address (the server refuses both).
   if (!BLOCKED.some((r) => contains(r, candidate)))
     return { ok: false, problem: "too-broad" };

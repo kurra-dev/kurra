@@ -12,10 +12,20 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
+
+// sessionRoot is the user whose sign-in p's session descends from: its own
+// user unless the session was derived from another's.
+func sessionRoot(p auth.Principal) string {
+	if p.SessionRootUserID != "" {
+		return p.SessionRootUserID
+	}
+	return p.UserID
+}
 
 // canMatchAcrossOrgs reports whether me's email may identify the same
 // person in another organization. Rule: the email must be non-empty and
@@ -65,6 +75,7 @@ func canMatchAcrossOrgs(ctx context.Context, deps Deps, me tenancy.User, session
 // @Description	Returns every tenant of `org_id` (any organization, not only the caller's
 // @Description	current one) where the caller's own email has an account: the set they
 // @Description	can switch their session into via POST /api/v1/tenants/{tenant_id}/sessions.
+// @Description	Tenant `settings` are never included: read them with `settings:read`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -94,7 +105,7 @@ func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 				WriteInternalError(c, err, "tenant lookup")
 				return
 			}
-			c.JSON(http.StatusOK, gin.H{"data": []tenancy.Tenant{tenant}, "meta": paginationMeta{}})
+			c.JSON(http.StatusOK, gin.H{"data": []tenancy.Tenant{tenantWithoutSettings(tenant)}, "meta": paginationMeta{}})
 			return
 		}
 
@@ -137,7 +148,7 @@ func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{
-			"data": page.Records,
+			"data": tenantsWithoutSettings(page.Records),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
 		})
 	}
@@ -284,8 +295,11 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 			maxLifetime = min(maxLifetime, remaining)
 		}
 
-		plaintext, sess, err := deps.Sessions.Create(ctx, targetUserID, targetTenantID,
-			c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout, current.SessionAuthTime)
+		// The new session descends from the same sign-in, so a revoke of the
+		// user who signed in reaches it even across organizations.
+		plaintext, sess, err := session.CreateFrom(ctx, deps.Sessions, targetUserID, targetTenantID,
+			c.Request.UserAgent(), c.ClientIP(), maxLifetime, idleTimeout,
+			session.Origin{AuthTime: current.SessionAuthTime, RootUserID: sessionRoot(current)})
 		if err != nil {
 			WriteInternalError(c, err, "create session")
 			return

@@ -86,6 +86,19 @@ var _ session.Revocations = (*Revocations)(nil)
 const maxUserAgentLen = 512
 
 func (s *Store) Create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time) (string, session.Session, error) {
+	return s.create(ctx, userID, tenantID, userAgent, ip, maxLifetime, idleTimeout, authTime, nil)
+}
+
+// CreateDerived implements session.DerivedCreator.
+func (s *Store) CreateDerived(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, origin session.Origin) (string, session.Session, error) {
+	var root *string
+	if origin.RootUserID != "" && origin.RootUserID != userID {
+		root = &origin.RootUserID
+	}
+	return s.create(ctx, userID, tenantID, userAgent, ip, maxLifetime, idleTimeout, origin.AuthTime, root)
+}
+
+func (s *Store) create(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, authTime time.Time, root *string) (string, session.Session, error) {
 	plaintext, hash, err := session.GenerateSessionID()
 	if err != nil {
 		return "", session.Session{}, err
@@ -109,6 +122,7 @@ func (s *Store) Create(ctx context.Context, userID, tenantID, userAgent, ip stri
 		AuthTime:      authTime,
 		ExpiresAt:     time.Now().Add(maxLifetime),
 		IdleTimeoutMS: idleTimeout.Milliseconds(),
+		RootUserID:    root,
 	}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return "", session.Session{}, err
@@ -175,6 +189,20 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 		return auth.Principal{}, session.ErrInvalidSession
 	}
 
+	// A session derived across users is also fenced by a user-wide revoke of
+	// the user whose sign-in it descends from.
+	rootUserID := row.UserID
+	if row.RootUserID != nil && *row.RootUserID != row.UserID {
+		rootUserID = *row.RootUserID
+		rootStamp, _, err := s.rev.RevokedAfter(ctx, rootUserID, session.ZeroTenant)
+		if err != nil {
+			return auth.Principal{}, err
+		}
+		if !rootStamp.Before(row.AuthTime) {
+			return auth.Principal{}, session.ErrInvalidSession
+		}
+	}
+
 	// Resolved live, not cached on the session row — see
 	// session.Store.Verify's doc for why. A removed membership (no row
 	// at all) invalidates the session the same as an expired one. Joined
@@ -230,6 +258,8 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 		SessionID:        row.ID,
 		SessionExpiresAt: row.ExpiresAt,
 		SessionAuthTime:  row.AuthTime,
+
+		SessionRootUserID: rootUserID,
 	}, nil
 }
 
@@ -246,7 +276,7 @@ func (s *Store) Revoke(ctx context.Context, plaintext string) error {
 func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
 	_, err := s.db.NewUpdate().Model((*dbSession)(nil)).
 		Set("revoked_at = now()").
-		Where("user_id = ?", userID).
+		Where("(user_id = ? OR root_user_id = ?)", userID, userID).
 		Where("revoked_at IS NULL").
 		Exec(ctx)
 	if err != nil {
@@ -310,7 +340,7 @@ func (s *Store) RevokeByID(ctx context.Context, id string) error {
 func (s *Store) RevokeAllForUserExcept(ctx context.Context, userID, exceptID string) error {
 	q := s.db.NewUpdate().Model((*dbSession)(nil)).
 		Set("revoked_at = now()").
-		Where("user_id = ?", userID).
+		Where("(user_id = ? OR root_user_id = ?)", userID, userID).
 		Where("revoked_at IS NULL")
 	if exceptID != "" {
 		q = q.Where("id != ?", exceptID)
@@ -348,3 +378,4 @@ func (s *Store) SessionsInTable() bool { return true }
 
 var _ session.Store = (*Store)(nil)
 var _ session.TableBacked = (*Store)(nil)
+var _ session.DerivedCreator = (*Store)(nil)

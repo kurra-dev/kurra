@@ -14,7 +14,7 @@ import (
 const zeroUUID = "00000000-0000-0000-0000-000000000000"
 
 // FindHostedName implements cargopackage.Store.
-func (s *Store) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+func (s *Store) FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
 	if len(globs) == 0 {
 		return reservations.HostedName{}, false, nil
 	}
@@ -29,9 +29,10 @@ func (s *Store) FindHostedName(ctx context.Context, tenantID string, globs []str
 	err := s.db.NewRaw(`SELECT p.tenant_id, p.registry_id, p.name_key FROM cargo_packages p
 			JOIN tenants t ON t.id = p.tenant_id
 			WHERE t.organization_id = (SELECT organization_id FROM tenants WHERE id = ?)
+			AND (? OR t.id = ?)
 			AND p.registry_id <> ? AND p.name_key LIKE ANY (?)
 			AND EXISTS (SELECT 1 FROM cargo_package_versions v WHERE v.package_id = p.id AND v.state <> 'purged')
-			ORDER BY p.created_at LIMIT 1`, tenantID, excludeRegistryID, pgdialect.Array(patterns)).
+			ORDER BY p.created_at LIMIT 1`, tenantID, scope.OrgWide(), tenantID, excludeRegistryID, pgdialect.Array(patterns)).
 		Scan(ctx, &found.TenantID, &found.RegistryID, &found.Name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reservations.HostedName{}, false, nil

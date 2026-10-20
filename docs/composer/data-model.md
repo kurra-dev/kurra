@@ -104,7 +104,8 @@ and is matched against the part of a name before the `/`.
 `AllVersionsPurged(tenant, name)` (true when no version of the package in any of
 the tenant's registries is in a state other than `purged`, or there is no row)
 and `FindHostedName` (a package whose vendor matches the reservation's globs in
-another hosted registry of the organisation that still has a version that is
+another hosted registry (of the tenant, or of the organisation for an
+organization-wide reservation) that still has a version that is
 neither purged nor pending). Both are registered per ecosystem in `cmd/kurra`
 (`reservations.PurgeCheckers`, `reservations.HostedNameFinders`). The Composer
 prober (`internal/composerhosted.Prober`) and `catalog.PrefixChecker` (is

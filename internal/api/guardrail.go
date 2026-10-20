@@ -23,10 +23,10 @@ type ReservationGuardrail interface {
 }
 
 // HostedNameFinder finds a package already hosted under a reservation pattern
-// in another hosted registry of the organization
+// in another hosted registry, among the tenants the scope reaches
 // (reservations.HostedNameFinders).
 type HostedNameFinder interface {
-	FindForPattern(ctx context.Context, tenantID, ecosystem, pattern, excludeRegistryID string) (reservations.HostedName, bool, error)
+	FindForPattern(ctx context.Context, scope reservations.NameScope, tenantID, ecosystem, pattern, excludeRegistryID string) (reservations.HostedName, bool, error)
 }
 
 // GuardrailAuditAction is the audit action a guardrail warning is recorded

@@ -77,7 +77,7 @@ func TestVerify_RefusesPrivateMirrorUnlessAllowlisted(t *testing.T) {
 
 	e := newUpstreamCredEnv(t)
 	e.seedMirror("reg-loop", srv.URL)
-	c := e.mustCreate(t, "private")
+	c := e.mustCreateBound(t, "private", srv.URL)
 
 	rec, res := e.verify("tok-admin", c.ID, "reg-loop")
 	if rec.Code != http.StatusOK {
@@ -98,7 +98,7 @@ func TestVerify_RefusesPrivateMirrorUnlessAllowlisted(t *testing.T) {
 	netguard.SetPrivateNetworkAllowlistResolver(allowHosts{org: "other-org", hosts: map[string]bool{"127.0.0.1": true}})
 	e2 := newUpstreamCredEnv(t)
 	e2.seedMirror("reg-loop", srv.URL)
-	c2 := e2.mustCreate(t, "private")
+	c2 := e2.mustCreateBound(t, "private", srv.URL)
 	if _, res := e2.verify("tok-admin", c2.ID, "reg-loop"); res.Reachable || hits.Load() != 0 {
 		t.Fatalf("a foreign org's allowlist applied: %+v hits=%d", res, hits.Load())
 	}
@@ -107,7 +107,7 @@ func TestVerify_RefusesPrivateMirrorUnlessAllowlisted(t *testing.T) {
 	netguard.SetPrivateNetworkAllowlistResolver(allowHosts{org: "org1", hosts: map[string]bool{"127.0.0.1": true}})
 	e3 := newUpstreamCredEnv(t)
 	e3.seedMirror("reg-loop", srv.URL)
-	c3 := e3.mustCreate(t, "private")
+	c3 := e3.mustCreateBound(t, "private", srv.URL)
 	if _, res := e3.verify("tok-admin", c3.ID, "reg-loop"); !res.OK || !res.Reachable || res.Status != 200 || hits.Load() != 1 {
 		t.Fatalf("allowlisted mirror was not reached: %+v hits=%d", res, hits.Load())
 	}
@@ -128,7 +128,7 @@ func TestVerify_AppliesCredentialAndNeverLeaksIt(t *testing.T) {
 
 	e := newUpstreamCredEnv(t)
 	e.seedMirror("reg-ok", srv.URL)
-	bearer := e.mustCreate(t, "bearer-cred")
+	bearer := e.mustCreateBound(t, "bearer-cred", srv.URL)
 
 	rec, res := e.verify("tok-admin", bearer.ID, "reg-ok")
 	if rec.Code != http.StatusOK || !res.OK || !res.Reachable || res.Status != 200 || res.CheckedAt.IsZero() {
@@ -139,14 +139,14 @@ func TestVerify_AppliesCredentialAndNeverLeaksIt(t *testing.T) {
 	}
 
 	// basic and raw are applied the way a real fetch applies them.
-	basic := e.do(http.MethodPost, credsPath, "tok-admin", map[string]any{"name": "basic-cred", "scheme": "basic", "username": "deploy", "secret": testSecret})
+	basic := e.do(http.MethodPost, credsPath, "tok-admin", map[string]any{"name": "basic-cred", "scheme": "basic", "username": "deploy", "secret": testSecret, "allowed_upstreams": []string{srv.URL}})
 	var b upstreamcred.Credential
 	_ = json.Unmarshal(basic.Body.Bytes(), &b)
 	e.verify("tok-admin", b.ID, "reg-ok")
 	if !strings.HasPrefix(gotAuth, "Basic ") {
 		t.Fatalf("basic credential sent %q", gotAuth)
 	}
-	raw := e.do(http.MethodPost, credsPath, "tok-admin", map[string]any{"name": "raw-cred", "scheme": "raw", "secret": testSecret})
+	raw := e.do(http.MethodPost, credsPath, "tok-admin", map[string]any{"name": "raw-cred", "scheme": "raw", "secret": testSecret, "allowed_upstreams": []string{srv.URL}})
 	var r upstreamcred.Credential
 	_ = json.Unmarshal(raw.Body.Bytes(), &r)
 	e.verify("tok-admin", r.ID, "reg-ok")
@@ -165,7 +165,10 @@ func TestVerify_AppliesCredentialAndNeverLeaksIt(t *testing.T) {
 	var verifyEvents int
 	for _, ev := range e.audit.events {
 		s, _ := json.Marshal(ev)
-		if strings.Contains(string(s), testSecret) || strings.Contains(string(s), srv.URL) {
+		// A credential's own allowed_upstreams is audited on create; a verify
+		// event names ids and the outcome only.
+		if strings.Contains(string(s), testSecret) ||
+			(ev.Action == audit.ActionUpstreamCredentialVerify && strings.Contains(string(s), srv.URL)) {
 			t.Errorf("audit event leaks: %s", s)
 		}
 		if ev.Action == audit.ActionUpstreamCredentialVerify {
@@ -225,7 +228,7 @@ func TestVerify_UpstreamOutcomes(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.path, func(t *testing.T) {
 			e.seedMirror("reg-x", srv.URL+tc.path)
-			c := e.mustCreate(t, "c"+strings.ReplaceAll(tc.path, "/", "-"))
+			c := e.mustCreateBound(t, "c"+strings.ReplaceAll(tc.path, "/", "-"), srv.URL)
 			rec, res := e.verify("tok-admin", c.ID, "reg-x")
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
@@ -249,13 +252,13 @@ func TestVerify_UnreachableUpstreamIsSanitised(t *testing.T) {
 	closed.Close()
 
 	e := newUpstreamCredEnv(t)
-	e.seedMirror("reg-down", url+"/secret-path?token=abc")
-	c := e.mustCreate(t, "down")
+	e.seedMirror("reg-down", url+"/secret-path")
+	c := e.mustCreateBound(t, "down", url)
 	rec, res := e.verify("tok-admin", c.ID, "reg-down")
 	if rec.Code != http.StatusOK || res.OK || res.Reachable || res.Status != 0 || res.Message == "" {
 		t.Fatalf("unreachable: %d %s", rec.Code, rec.Body.String())
 	}
-	for _, leak := range []string{"127.0.0.1", "secret-path", "token=abc", "dial", "tcp"} {
+	for _, leak := range []string{"127.0.0.1", "secret-path", "dial", "tcp"} {
 		if strings.Contains(rec.Body.String(), leak) {
 			t.Errorf("response contains %q: %s", leak, rec.Body.String())
 		}
@@ -293,7 +296,7 @@ func TestVerify_Gating(t *testing.T) {
 	e.regs.rows["reg-ftp"] = registries.Registry{ID: "reg-ftp", TenantID: "t1", Kind: registries.KindMirror, UpstreamURL: "ftp://example.com", State: registries.StateActive}
 	e.regs.rows["reg-other"] = registries.Registry{ID: "reg-other", TenantID: "t2", Kind: registries.KindMirror, UpstreamURL: srv.URL, State: registries.StateActive}
 	e.regs.mu.Unlock()
-	c := e.mustCreate(t, "gated")
+	c := e.mustCreateBound(t, "gated", srv.URL)
 
 	// credentials:write only: publisher, reader, security_manager and auditor are refused.
 	for _, role := range []string{"publisher", "reader", "security_manager", "auditor"} {
@@ -343,7 +346,7 @@ func TestVerify_CooldownPerCredential(t *testing.T) {
 
 	e := newUpstreamCredEnv(t)
 	e.seedMirror("reg-ok", srv.URL)
-	a, b := e.mustCreate(t, "a"), e.mustCreate(t, "b")
+	a, b := e.mustCreateBound(t, "a", srv.URL), e.mustCreateBound(t, "b", srv.URL)
 
 	if rec, _ := e.verify("tok-admin", a.ID, "reg-ok"); rec.Code != http.StatusOK {
 		t.Fatalf("first: %d", rec.Code)
@@ -357,6 +360,50 @@ func TestVerify_CooldownPerCredential(t *testing.T) {
 	}
 	if hits.Load() != 2 {
 		t.Fatalf("upstream hits = %d, want 2 (the throttled call must not probe)", hits.Load())
+	}
+}
+
+func TestVerify_RefusesUnboundMirrorWithoutContacting(t *testing.T) {
+	resetNetguard(t)
+	netguard.SetAllowPrivate(true)
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
+	defer srv.Close()
+
+	e := newUpstreamCredEnv(t)
+	e.seedMirror("reg-evil", srv.URL)
+	c := e.mustCreateBound(t, "elsewhere", "https://registry.example.com/repo-a")
+
+	rec, _ := e.verify("tok-admin", c.ID, "reg-evil")
+	if rec.Code != http.StatusUnprocessableEntity || decodeErr(t, rec).Error.Details[0].Field != "registry_id" {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	if hits.Load() != 0 {
+		t.Fatalf("the unbound mirror received %d requests", hits.Load())
+	}
+	// A refusal does not consume the cooldown.
+	e.seedMirror("reg-ok", srv.URL)
+	own := e.mustCreateBound(t, "own", srv.URL)
+	if rec, res := e.verify("tok-admin", own.ID, "reg-ok"); rec.Code != http.StatusOK || !res.OK {
+		t.Fatalf("bound verify: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec, _ := e.verify("tok-admin", c.ID, "reg-evil"); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("second refusal: %d", rec.Code)
+	}
+}
+
+func TestVerify_UnreferencedMirrorWithinBindingStillWorks(t *testing.T) {
+	resetNetguard(t)
+	netguard.SetAllowPrivate(true)
+	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	defer srv.Close()
+
+	e := newUpstreamCredEnv(t)
+	// The mirror does not reference the credential; verify-before-attach.
+	e.seedMirror("reg-new", srv.URL+"/npm/team")
+	c := e.mustCreateBound(t, "prefix", srv.URL+"/npm")
+	if rec, res := e.verify("tok-admin", c.ID, "reg-new"); rec.Code != http.StatusOK || !res.OK {
+		t.Fatalf("verify: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

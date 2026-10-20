@@ -17,6 +17,11 @@ func TestIsSafeUpstreamHost(t *testing.T) {
 		{"127.0.0.53", false},
 		{"::1", false},
 		{"169.254.169.254", false}, // cloud metadata endpoint
+		{"168.63.129.16", false},   // Azure WireServer
+		{"fd00:ec2::254", false},   // AWS IMDS over IPv6
+		{"[fd00:ec2::254]", false},
+		{"metadata.google.internal", false},
+		{"2130706433", false}, // 127.0.0.1 as one number
 		{"10.0.0.5", false},
 		{"172.16.0.5", false},
 		{"192.168.1.1", false},
@@ -44,6 +49,8 @@ func TestIsSafeUpstreamHostPort(t *testing.T) {
 		{"127.0.0.1:8899", false},
 		{"host.docker.internal:5001", false},
 		{"169.254.169.254:80", false},
+		{"[fd00:ec2::254]:80", false},
+		{"[::1]", false},
 	}
 	for _, c := range cases {
 		if got := IsSafeUpstreamHostPort(ctx, "", c.hostport); got != c.want {
@@ -61,6 +68,7 @@ func TestIsSafeUpstreamURL(t *testing.T) {
 		{"https://deb.debian.org/debian", true},
 		{"http://127.0.0.1:8899", false},
 		{"http://169.254.169.254/latest/meta-data/", false},
+		{"http://168.63.129.16/metadata/", false},
 		{"http://10.0.0.5/", false},
 		{"not-a-url-at-all-%zz", false},
 	}

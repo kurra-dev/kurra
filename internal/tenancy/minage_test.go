@@ -100,6 +100,42 @@ func TestMinAge(t *testing.T) {
 	}
 }
 
+func TestMinAge_FirstSeenFloorDefaultsOn(t *testing.T) {
+	if !MinAge(map[string]any{}, "go").FirstSeenFloor {
+		t.Fatal("the first-seen floor must be on unless the organization turns it off")
+	}
+	if !MinAge(map[string]any{MinAgeFirstSeenKey: MinAgeFirstSeenEnforce}, "go").FirstSeenFloor {
+		t.Fatal("enforce must keep the floor on")
+	}
+	if MinAge(map[string]any{MinAgeFirstSeenKey: MinAgeFirstSeenOff}, "go").FirstSeenFloor {
+		t.Fatal("off must turn the floor off")
+	}
+	if !MinAge(map[string]any{MinAgeFirstSeenKey: "bogus"}, "go").FirstSeenFloor {
+		t.Fatal("an unrecognised value must not turn the floor off")
+	}
+}
+
+func TestEffectiveSettings_MinAgeFirstSeenIsOrganizationOnly(t *testing.T) {
+	k := MinAgeFirstSeenKey
+	cases := []struct {
+		name        string
+		tenant, org map[string]any
+		want        any
+	}{
+		{"tenant cannot turn it off", map[string]any{k: "off"}, nil, nil},
+		{"tenant cannot turn it off over an org enforce", map[string]any{k: "off"}, map[string]any{k: "enforce"}, "enforce"},
+		{"org turns it off", nil, map[string]any{k: "off"}, "off"},
+		{"org off is not lifted by a tenant enforce", map[string]any{k: "enforce"}, map[string]any{k: "off"}, "off"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := effectiveSettingsFor(t, tc.tenant, tc.org)[k]; got != tc.want {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestValidateMinAgeSettings(t *testing.T) {
 	if got := ValidateMinAgeSettings(map[string]any{
 		MinAgeDaysKey:              7.0,

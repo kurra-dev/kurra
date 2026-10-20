@@ -261,6 +261,12 @@ func TestAdapter_VerifyContentUnescapesTheModulePath(t *testing.T) {
 	if v := a.VerifyContent(t.Context(), art, registry.ContentFile{Path: zipPath}); v.State != registry.VerificationVerified {
 		t.Fatalf("verify = %+v", v)
 	}
+	// The module's own mixed-case spelling is the same module as its escaped
+	// one: the database is asked, not refused as an invalid path.
+	art.Name = "example.com/M"
+	if v := a.VerifyContent(t.Context(), art, registry.ContentFile{Path: zipPath}); v.State != registry.VerificationUnverifiable || v.Reason == "the module path is not valid" {
+		t.Fatalf("verify = %+v: example.com/M is a valid path the log does not know", v)
+	}
 	art.Name = "example.com/!!bad"
 	if v := a.VerifyContent(t.Context(), art, registry.ContentFile{Path: zipPath}); v.State != registry.VerificationUnverifiable {
 		t.Fatalf("verify = %+v, want an unusable path to be unverifiable", v)

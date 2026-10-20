@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -69,6 +70,41 @@ func TestCreateMyOrganizationOnboardingTokenHandler(t *testing.T) {
 		}
 		if decoded.Login != "jchen" {
 			t.Fatalf("Login = %q, want jchen", decoded.Login)
+		}
+	})
+
+	// The session that redeems the token descends from the caller's sign-in, so
+	// the token names the user whose revocation must end it.
+	t.Run("carries the sign-in the caller's session descends from", func(t *testing.T) {
+		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
+			"u1": {ID: "u1", OrganizationID: "org1", Email: "jchen@example.com"},
+		}}
+		deps := Deps{Tenancy: tenancyStore, GitHubAuth: &githubauth.Handler{Store: &fakeGithubIdentityStore{}, Config: githubauth.Config{AllowSignup: true}}}
+		authTime := time.Now().Add(-time.Hour).Truncate(time.Second)
+
+		for name, tc := range map[string]struct {
+			principal auth.Principal
+			wantRoot  string
+		}{
+			"a fresh sign-in is its own root":         {auth.Principal{UserID: "u1", SessionAuthTime: authTime, SessionRootUserID: "u1"}, "u1"},
+			"a derived session keeps its root":        {auth.Principal{UserID: "u1", SessionAuthTime: authTime, SessionRootUserID: "root-user"}, "root-user"},
+			"no recorded root falls back to the user": {auth.Principal{UserID: "u1", SessionAuthTime: authTime}, "u1"},
+		} {
+			c, rec := newMyOrgTokenRequest(tc.principal)
+			createMyOrganizationOnboardingTokenHandler(deps)(c)
+			var got struct {
+				OnboardingToken string `json:"onboarding_token"`
+			}
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK {
+				t.Fatalf("%s: status %d, %v (body: %s)", name, rec.Code, err, rec.Body.String())
+			}
+			decoded, err := githubauth.PeekOnboardingToken(got.OnboardingToken)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			if decoded.RootUserID != tc.wantRoot || !decoded.AuthTime.Equal(authTime) {
+				t.Errorf("%s: root %q, auth time %v; want %q, %v", name, decoded.RootUserID, decoded.AuthTime, tc.wantRoot, authTime)
+			}
 		}
 	})
 

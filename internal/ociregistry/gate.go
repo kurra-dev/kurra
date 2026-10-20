@@ -42,6 +42,24 @@ type ManifestGate interface {
 	ManifestRemoved(ctx context.Context, repo, digest string)
 }
 
+// ManifestReadGate is implemented by a ManifestGate that also decides which
+// stored manifests a read may see.
+type ManifestReadGate interface {
+	// CheckManifestRead runs for a manifest read by digest and for each manifest
+	// a referrers listing would return. ErrNotFound hides the manifest; any
+	// other error fails the request.
+	CheckManifestRead(ctx context.Context, repo string, m Manifest) error
+}
+
+// readable asks the gate, when it has a say over reads, whether m may be seen.
+func (e *Engine) readable(ctx context.Context, repo string, m Manifest) error {
+	rg, ok := e.cfg.Gate.(ManifestReadGate)
+	if !ok {
+		return nil
+	}
+	return rg.CheckManifestRead(ctx, repo, m)
+}
+
 // NewError returns a registry error with the given status and spec code, for
 // a ManifestGate that refuses a push.
 func NewError(status int, code, format string, args ...any) *Error {

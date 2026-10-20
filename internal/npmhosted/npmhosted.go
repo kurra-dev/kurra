@@ -152,8 +152,8 @@ func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, na
 }
 
 // FindHostedName implements reservations.HostedNameFinder for npm.
-func (e *Handler) FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
-	return e.Store.FindHostedName(ctx, tenantID, globs, excludeRegistryID)
+func (e *Handler) FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
+	return e.Store.FindHostedName(ctx, scope, tenantID, globs, excludeRegistryID)
 }
 
 var (

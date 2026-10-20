@@ -71,10 +71,14 @@ func uniq(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
+// testUpstream is what e.create binds credentials to and e.mirror points at.
+const testUpstream = "https://registry.example.com"
+
 func (e env) create(t *testing.T, tenantID, name string) upstreamcred.Credential {
 	t.Helper()
 	c, err := e.cred.Create(context.Background(), tenantID, upstreamcred.New{
 		Name: name, Scheme: upstreamcred.SchemeBearer, Secret: "s3cret-" + name,
+		AllowedUpstreams: []string{testUpstream},
 	})
 	if err != nil {
 		t.Fatalf("Create(%s): %v", name, err)
@@ -85,7 +89,7 @@ func (e env) create(t *testing.T, tenantID, name string) upstreamcred.Credential
 func (e env) mirror(tenantID, slug, credentialID string) (registries.Registry, error) {
 	return e.regs.Create(context.Background(), registries.Registry{
 		TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror,
-		Slug: slug, DisplayName: slug, UpstreamURL: "https://registry.example.com",
+		Slug: slug, DisplayName: slug, UpstreamURL: testUpstream,
 		UpstreamCredentialID: credentialID,
 	})
 }
@@ -97,6 +101,7 @@ func TestCreateGetResolveAndSealing(t *testing.T) {
 
 	c, err := e.cred.Create(ctx, tenantID, upstreamcred.New{
 		Name: "npm-ci", Description: "ci token", Scheme: upstreamcred.SchemeBasic, Username: "deploy", Secret: "hunter2",
+		AllowedUpstreams: []string{testUpstream},
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
@@ -129,11 +134,14 @@ func TestCreateValidationAndNameUniqueness(t *testing.T) {
 	ctx := context.Background()
 	tenantID := e.tenant(t)
 
+	allowed := []string{testUpstream}
 	bad := []upstreamcred.New{
-		{Name: "", Scheme: "bearer", Secret: "x"},
-		{Name: "n", Scheme: "oauth", Secret: "x"},
-		{Name: "n", Scheme: "basic", Secret: "x"},
-		{Name: "n", Scheme: "bearer", Secret: ""},
+		{Name: "", Scheme: "bearer", Secret: "x", AllowedUpstreams: allowed},
+		{Name: "n", Scheme: "oauth", Secret: "x", AllowedUpstreams: allowed},
+		{Name: "n", Scheme: "basic", Secret: "x", AllowedUpstreams: allowed},
+		{Name: "n", Scheme: "bearer", Secret: "", AllowedUpstreams: allowed},
+		{Name: "n", Scheme: "bearer", Secret: "x"},
+		{Name: "n", Scheme: "bearer", Secret: "x", AllowedUpstreams: []string{"https://h.example.com/a?b"}},
 	}
 	for _, in := range bad {
 		if _, err := e.cred.Create(ctx, tenantID, in); !errors.Is(err, upstreamcred.ErrInvalid) {
@@ -142,7 +150,7 @@ func TestCreateValidationAndNameUniqueness(t *testing.T) {
 	}
 
 	e.create(t, tenantID, "dup")
-	if _, err := e.cred.Create(ctx, tenantID, upstreamcred.New{Name: "dup", Scheme: "bearer", Secret: "x"}); !errors.Is(err, upstreamcred.ErrNameTaken) {
+	if _, err := e.cred.Create(ctx, tenantID, upstreamcred.New{Name: "dup", Scheme: "bearer", Secret: "x", AllowedUpstreams: allowed}); !errors.Is(err, upstreamcred.ErrNameTaken) {
 		t.Fatalf("duplicate name = %v, want ErrNameTaken", err)
 	}
 	// Same name in another tenant is fine.

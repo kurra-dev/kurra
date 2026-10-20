@@ -44,6 +44,8 @@ func (c toggledAge) CheckAge(_ context.Context, _ auth.Principal, _ registry.Art
 // releaseTimed makes an adapter state release times, so the age gate covers it.
 type releaseTimed struct{ registry.Adapter }
 
+func (releaseTimed) ReleaseTimeAuthority() registry.TimeAuthority { return registry.TimeByRegistry }
+
 func (releaseTimed) ReleaseVersion(a registry.Artifact) (string, bool) { return a.Version, true }
 
 func (releaseTimed) ReleaseTimes(context.Context, registry.Artifact, *registry.Credential) (map[string]time.Time, error) {

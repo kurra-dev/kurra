@@ -118,6 +118,13 @@ export function useOnboardingMessages() {
         comment:
           "Explains that the invitation can't be accepted and what to do next.",
       }),
+      inviteGoneBodyNoCreate: t({
+        id: "onboarding.invite-gone-body-no-create",
+        message:
+          "It may have been withdrawn or may have expired. Ask an administrator to invite you again.",
+        comment:
+          "Explains that the invitation can't be accepted and what to do next, on a deployment where people can't create their own organization.",
+      }),
       acceptFailedTitle: t({
         id: "onboarding.accept-failed-title",
         message: "Couldn't accept the invitation",
@@ -130,6 +137,21 @@ export function useOnboardingMessages() {
           "This organization has no free seats. Ask an administrator there to make room, then try again.",
         comment:
           "Shown when accepting an invitation fails because the organization reached its plan limit on members.",
+      }),
+
+      // No invitation, and creating an organization is not allowed here.
+      noInviteTitle: t({
+        id: "onboarding.no-invite-title",
+        message: "No invitation found for this GitHub account",
+        comment:
+          "Heading shown when the signed in GitHub account has no invitation and this kurra deployment does not let people create their own organization.",
+      }),
+      noInviteBody: t({
+        id: "onboarding.no-invite-body",
+        message:
+          "Ask an administrator to invite your GitHub username, then sign in again.",
+        comment:
+          "Tells the person what to do when they have no invitation. The username is their GitHub account name.",
       }),
 
       // Create an organization.

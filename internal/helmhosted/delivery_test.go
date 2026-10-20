@@ -3,10 +3,12 @@ package helmhosted_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -23,6 +25,38 @@ type blockAll struct{}
 
 func (blockAll) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
 	return policy.Verdict{Decision: policy.Block, Reasons: []string{"isolated by an admin"}}, nil
+}
+
+type blocklistDown struct{}
+
+func (blocklistDown) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
+	return policy.Verdict{}, errors.New("governance store down")
+}
+
+// A blocklist that cannot answer refuses a chart read for a tenant that asked
+// for that, over both protocols, and serves it otherwise.
+func TestHostedChart_UnavailableBlocklistFollowsThePosture(t *testing.T) {
+	s := newStack(t)
+	c := newChart(t, "mychart", "1.0.0", "a")
+	if rec := s.push(s.regA.Hostname, "member", "mychart", c, "2026-01-01T00:00:00Z"); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	url := "/helm/" + s.regA.Slug + "/charts/mychart/mychart-1.0.0.tgz"
+	s.gateway.Blocklist = blocklistDown{}
+
+	s.tenantSettings = map[string]any{cache.GovernanceFailClosedKey: true}
+	rec := s.classic(http.MethodGet, url, "member", nil)
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("classic chart, fail-closed = %d (Retry-After %q), want 503", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if rec := s.do(s.regA.Hostname, http.MethodGet, "/v2/mychart/blobs/"+sum(c.archive), "member", nil); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("OCI chart layer, fail-closed = %d, want 503", rec.Code)
+	}
+
+	s.tenantSettings = map[string]any{}
+	if rec := s.classic(http.MethodGet, url, "member", nil); rec.Code != http.StatusOK {
+		t.Fatalf("classic chart, default posture = %d, want 200", rec.Code)
+	}
 }
 
 // A chart pulled over OCI may redirect; the same chart from the classic

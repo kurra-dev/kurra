@@ -2,8 +2,10 @@ package app
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -145,14 +147,132 @@ func TestBootstrap_FreshDatabase_FallsBackWithoutTokenExpirer(t *testing.T) {
 	}
 }
 
-func TestBootstrap_TokenFileWriteFailure(t *testing.T) {
-	orgStore := stubOrgStore{created: org.Organization{ID: "org1"}}
-	tenancyStore := stubBootstrapTenancy{tenantCount: 0, created: tenancy.Tenant{ID: "tenant1", Slug: seededTenantSlug}}
-	tokenStore := &stubExpiringTokenStore{}
-	// A path under a nonexistent directory can never be written.
-	tokenFile := filepath.Join(t.TempDir(), "no-such-dir", "token")
+// bootstrapCalls counts the rows bootstrap tried to create.
+type bootstrapCalls struct{ orgs, tenants, tokens int }
 
-	if err := bootstrap(context.Background(), orgStore, tenancyStore, tokenStore, tokenFile, time.Hour); err == nil {
-		t.Fatalf("bootstrap: got nil error, want one — the token file write should have failed")
+type countingOrgStore struct {
+	stubOrgStore
+	c *bootstrapCalls
+}
+
+func (s countingOrgStore) CreateOrganization(ctx context.Context, name string) (org.Organization, error) {
+	s.c.orgs++
+	return s.stubOrgStore.CreateOrganization(ctx, name)
+}
+
+type countingTenancy struct {
+	stubBootstrapTenancy
+	c *bootstrapCalls
+}
+
+func (s countingTenancy) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
+	s.c.tenants++
+	return s.stubBootstrapTenancy.CreateTenant(ctx, organizationID, name, slug)
+}
+
+type countingTokenStore struct {
+	stubExpiringTokenStore
+	c   *bootstrapCalls
+	err error
+}
+
+func (s *countingTokenStore) CreateTokenWithExpiry(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string, expiresAt time.Time) (auth.Token, error) {
+	s.c.tokens++
+	if s.err != nil {
+		return auth.Token{}, s.err
 	}
+	return s.stubExpiringTokenStore.CreateTokenWithExpiry(ctx, tenantID, name, role, createdBy, expiresAt)
+}
+
+func newCountingStores() (*bootstrapCalls, org.Store, tenancy.Store, *countingTokenStore) {
+	c := &bootstrapCalls{}
+	return c,
+		countingOrgStore{stubOrgStore{created: org.Organization{ID: "org1"}}, c},
+		countingTenancy{stubBootstrapTenancy{created: tenancy.Tenant{ID: "tenant1", Slug: seededTenantSlug}}, c},
+		&countingTokenStore{c: c}
+}
+
+// An unwritable token path fails before anything is created, so the next
+// start can bootstrap cleanly.
+func TestBootstrap_TokenFileWriteFailure(t *testing.T) {
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	readOnly := t.TempDir()
+	if err := os.Chmod(readOnly, 0o500); err != nil { //nolint:gosec // read-only directory fixture
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(readOnly, 0o700) }) //nolint:gosec // let TempDir cleanup remove it
+
+	paths := map[string]string{"parent is a file": filepath.Join(blocker, "token")}
+	if os.Geteuid() != 0 {
+		paths["read-only directory"] = filepath.Join(readOnly, "token")
+	}
+	for name, tokenFile := range paths {
+		t.Run(name, func(t *testing.T) {
+			c, orgStore, tenancyStore, tokenStore := newCountingStores()
+			err := bootstrap(context.Background(), orgStore, tenancyStore, tokenStore, tokenFile, time.Hour)
+			if err == nil || !strings.Contains(err.Error(), "KURRA_BOOTSTRAP_TOKEN_FILE") {
+				t.Fatalf("err = %v, want one naming KURRA_BOOTSTRAP_TOKEN_FILE", err)
+			}
+			if *c != (bootstrapCalls{}) {
+				t.Fatalf("created rows before failing: %+v", *c)
+			}
+		})
+	}
+}
+
+func TestBootstrap_CreatesMissingTokenDirectory(t *testing.T) {
+	_, orgStore, tenancyStore, tokenStore := newCountingStores()
+	dir := filepath.Join(t.TempDir(), "a", "b")
+	tokenFile := filepath.Join(dir, "token")
+	if err := bootstrap(context.Background(), orgStore, tenancyStore, tokenStore, tokenFile, time.Hour); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+	info, err := os.Stat(tokenFile)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("token file: %v, %v; want mode 0600", info, err)
+	}
+	if d, err := os.Stat(dir); err != nil || d.Mode().Perm() != 0o700 {
+		t.Fatalf("token directory: %v, %v; want mode 0700", d, err)
+	}
+}
+
+// A file left at a wider mode is narrowed before the token is written to it.
+func TestBootstrap_ExistingTokenFileEndsUp0600(t *testing.T) {
+	_, orgStore, tenancyStore, tokenStore := newCountingStores()
+	tokenFile := filepath.Join(t.TempDir(), "token")
+	if err := os.WriteFile(tokenFile, []byte("stale"), 0o644); err != nil { //nolint:gosec // exercising a too-wide existing file
+		t.Fatal(err)
+	}
+	if err := bootstrap(context.Background(), orgStore, tenancyStore, tokenStore, tokenFile, time.Hour); err != nil {
+		t.Fatalf("bootstrap: %v", err)
+	}
+	info, _ := os.Stat(tokenFile)
+	if info.Mode().Perm() != 0o600 {
+		t.Fatalf("token file mode = %o, want 0600", info.Mode().Perm())
+	}
+	if got, _ := os.ReadFile(tokenFile); string(got) != "plain-with-expiry" { //nolint:gosec // test path
+		t.Fatalf("token file contents = %q, want the minted token", got)
+	}
+}
+
+func TestBootstrap_PartialFailuresPointToRecovery(t *testing.T) {
+	t.Run("tenant", func(t *testing.T) {
+		c, orgStore, _, tokenStore := newCountingStores()
+		tenancyStore := countingTenancy{stubBootstrapTenancy{createErr: errors.New("db down")}, c}
+		err := bootstrap(context.Background(), orgStore, tenancyStore, tokenStore, filepath.Join(t.TempDir(), "token"), time.Hour)
+		if err == nil || !strings.Contains(err.Error(), "bootstrapreset") {
+			t.Fatalf("err = %v, want a recovery hint", err)
+		}
+	})
+	t.Run("token", func(t *testing.T) {
+		_, orgStore, tenancyStore, tokenStore := newCountingStores()
+		tokenStore.err = errors.New("db down")
+		err := bootstrap(context.Background(), orgStore, tenancyStore, tokenStore, filepath.Join(t.TempDir(), "token"), time.Hour)
+		if err == nil || !strings.Contains(err.Error(), "bootstrapreset") {
+			t.Fatalf("err = %v, want a recovery hint", err)
+		}
+	})
 }

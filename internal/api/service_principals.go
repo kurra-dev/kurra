@@ -543,7 +543,7 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 			writeServicePrincipalError(c, auth.ErrServicePrincipalDisabled, "")
 			return
 		}
-		if fe := servicePrincipalTokenName(req.Name); fe != nil {
+		if fe := tokenNameProblem(req.Name); fe != nil {
 			refused("invalid_request", "field="+fe.Field)
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, fe.Field+" "+fe.Message, *fe)
 			return
@@ -606,17 +606,6 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 		// token.Plaintext is only ever returned here, once.
 		c.JSON(http.StatusCreated, token)
 	}
-}
-
-// servicePrincipalTokenName checks a mint request's token name.
-func servicePrincipalTokenName(name string) *FieldError {
-	switch strings.TrimSpace(name) {
-	case "":
-		return &FieldError{Field: "name", Message: "is required"}
-	case auth.BootstrapTokenName:
-		return &FieldError{Field: "name", Message: "is reserved"}
-	}
-	return nil
 }
 
 // listServicePrincipalTokensHandler lists a service principal's live tokens.

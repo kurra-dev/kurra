@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -41,14 +42,42 @@ func New(database *bun.DB, rbacStore rbac.Store) *Store {
 }
 
 func (s *Store) CreateTenant(ctx context.Context, organizationID, name, slug string) (tenancy.Tenant, error) {
+	return insertTenant(ctx, s.db, organizationID, name, slug)
+}
+
+func (s *Store) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, maxTenants int) (tenancy.Tenant, error) {
+	var out tenancy.Tenant
+	err := planlimit.Insert(ctx, s.db,
+		planlimit.Claim{Resource: planlimit.Tenants, Scope: organizationID, Limit: maxTenants},
+		func(ctx context.Context, q bun.IDB) (int, error) { return countLiveTenants(ctx, q, organizationID) },
+		func(ctx context.Context, tx bun.Tx) error {
+			var err error
+			out, err = insertTenant(ctx, tx, organizationID, name, slug)
+			return err
+		})
+	if err != nil {
+		return tenancy.Tenant{}, err
+	}
+	return out, nil
+}
+
+func insertTenant(ctx context.Context, idb bun.IDB, organizationID, name, slug string) (tenancy.Tenant, error) {
 	row := &dbTenant{OrganizationID: organizationID, Name: name, Slug: slug}
-	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+	if _, err := idb.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		if isUniqueViolation(err) {
 			return tenancy.Tenant{}, tenancy.ErrSlugTaken
 		}
 		return tenancy.Tenant{}, err
 	}
 	return row.toDomain(), nil
+}
+
+// countLiveTenants is the count the tenant ceiling applies to; restore
+// changes exactly this predicate, so it takes the same lock.
+func countLiveTenants(ctx context.Context, q bun.IDB, organizationID string) (int, error) {
+	return q.NewSelect().Model((*dbTenant)(nil)).
+		Where("organization_id = ? AND deleted_at IS NULL", organizationID).
+		Count(ctx)
 }
 
 func (s *Store) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error) {
@@ -80,9 +109,7 @@ func (s *Store) CountTenants(ctx context.Context) (int, error) {
 }
 
 func (s *Store) CountTenantsForOrg(ctx context.Context, organizationID string) (int, error) {
-	return s.db.NewSelect().Model((*dbTenant)(nil)).
-		Where("organization_id = ? AND deleted_at IS NULL", organizationID).
-		Count(ctx)
+	return countLiveTenants(ctx, s.db, organizationID)
 }
 
 // ListTenantsForOrg returns every live tenant in organizationID — no
@@ -512,17 +539,26 @@ func (s *Store) DeleteUser(ctx context.Context, id string) error {
 // means pending_invites_tenant_login_pending_idx already has a live row
 // for this (tenant_id, lower(github_login)) pair.
 func (s *Store) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
-	return s.insertInvite(ctx, s.db, tenantID, githubLogin, role, invitedBy, tenancy.NewInviteSpec(opts))
+	resolved, err := s.resolveInviteRole(ctx, tenantID, role)
+	if err != nil {
+		return tenancy.Invite{}, err
+	}
+	return insertInviteRow(ctx, s.db, tenantID, githubLogin, role, resolved, invitedBy, tenancy.NewInviteSpec(opts))
 }
 
-// insertInvite is CreateInvite on any db handle, so
-// CreateInviteWithinLimit can run it inside its transaction.
-func (s *Store) insertInvite(ctx context.Context, idb bun.IDB, tenantID, githubLogin string, role tenancy.Role, invitedBy string, spec tenancy.InviteSpec) (tenancy.Invite, error) {
+// resolveInviteRole uses the store's own connections, so it runs before a
+// transaction opens, never inside one.
+func (s *Store) resolveInviteRole(ctx context.Context, tenantID string, role tenancy.Role) (rbac.Role, error) {
 	resolved, err := s.rbac.ResolveRoleForTenant(ctx, tenantID, string(role))
 	if err != nil {
-		return tenancy.Invite{}, fmt.Errorf("resolve role %q for tenant %q: %w", role, tenantID, err)
+		return rbac.Role{}, fmt.Errorf("resolve role %q for tenant %q: %w", role, tenantID, err)
 	}
+	return resolved, nil
+}
 
+// insertInviteRow is the insert half of CreateInvite on any db handle, so
+// CreateInviteWithinLimit can run it inside its transaction.
+func insertInviteRow(ctx context.Context, idb bun.IDB, tenantID, githubLogin string, role tenancy.Role, resolved rbac.Role, invitedBy string, spec tenancy.InviteSpec) (tenancy.Invite, error) {
 	row := &dbPendingInvite{
 		TenantID:     tenantID,
 		GitHubLogin:  strings.ToLower(githubLogin),
@@ -533,8 +569,7 @@ func (s *Store) insertInvite(ctx context.Context, idb bun.IDB, tenantID, githubL
 	if invitedBy != "" {
 		row.InvitedBy = &invitedBy
 	}
-	_, err = idb.NewInsert().Model(row).Returning("*").Exec(ctx)
-	if err != nil {
+	if _, err := idb.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		if isUniqueViolation(err) {
 			return tenancy.Invite{}, tenancy.ErrInviteAlreadyPending
 		}

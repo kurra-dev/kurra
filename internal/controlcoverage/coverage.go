@@ -216,7 +216,7 @@ var table = map[string]map[Control]Entry{
 	registries.Composer: {
 		DigestCheck:       ecosystemLacks("The dist.shasum in Packagist's metadata is empty for its GitHub archives, so there is nothing to hold a file to."),
 		Reputation:        covered(""),
-		MinimumAge:        covered(""),
+		MinimumAge:        covered("The later of the commit time in the package's metadata and Packagist's published-time. The commit time is the publisher's to choose, so a version is also held for the age after this registry first saw it. A dist the repository gives no reference for is outside the check."),
 		Advisory:          covered(""),
 		License:           covered("From Packagist's package document, where the license is an SPDX identifier."),
 		RegistrySignature: ecosystemLacks("Packagist publishes nothing to verify a package against."),
@@ -225,7 +225,7 @@ var table = map[string]map[Control]Entry{
 	registries.Go: {
 		DigestCheck:       partial("The upstream publishes no digest per file. A module's zip and go.mod are held to the hash the Go checksum database records for them, and a mismatch is refused before the file is stored, whatever the tenant's policies. A module the database has no hash for, a mirror of a private upstream (not asked, so as not to send module names to a third party) and the .info file are not held."),
 		Reputation:        covered(""),
-		MinimumAge:        covered(""),
+		MinimumAge:        covered("The commit time in the module's .info. A publisher can backdate it, so a version is also held for the age after this registry first saw it; a version cached before the policy was enabled counts from when it was cached."),
 		Advisory:          covered(""),
 		License:           covered(""),
 		RegistrySignature: covered("Registry signature: the Go checksum database, a signed transparency log of module hashes. Go modules have no publisher signature."),
@@ -261,7 +261,7 @@ var table = map[string]map[Control]Entry{
 	registries.Apk: {
 		DigestCheck:       kurraLacks("APKINDEX lists a SHA-1 of each package's control segment, which kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy."),
 		Reputation:        ecosystemLacks(distroNames),
-		MinimumAge:        covered("The build time in the repository's APKINDEX, which lists only each package's current version. A new security update is refused like any other new version."),
+		MinimumAge:        covered("The build time in the repository's APKINDEX, which lists only each package's current version. The builder writes it, so a package is also held for the age after this registry first saw it. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
 		License:           covered("The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant."),
 		RegistrySignature: covered("Registry and package signature: the signature on each package, and on the APKINDEX that lists it" + byMirrorKeys).with(NeedsKeys),
@@ -272,7 +272,7 @@ var table = map[string]map[Control]Entry{
 		Reputation:        ecosystemLacks(distroNames),
 		MinimumAge:        covered("The file time in the repository's primary metadata. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
-		License:           covered("The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as \"GPLv2+\", which is not evaluated."),
+		License:           covered("The license in the package's header, judged when the file is first read and remembered for the tenant. Only an SPDX expression is read: older RPMs state free text such as \"GPLv2+\", which is unknown and follows the policy's unknown_action (refused by default)."),
 		RegistrySignature: covered("Registry and package signature: the signature on each package, and on the repomd.xml that lists it" + byMirrorKeys).with(NeedsKeys),
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
@@ -288,7 +288,7 @@ var table = map[string]map[Control]Entry{
 	registries.Helm: {
 		DigestCheck:       partial("Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."),
 		Reputation:        covered(""),
-		MinimumAge:        partialEcosystem("Classic chart repositories, by the created time in their index. OCI charts are images and have no publish time."),
+		MinimumAge:        partialEcosystem("Classic chart repositories, by the created time in their index, which whoever runs the index tool writes, so a chart is also held for the age after this registry first saw it. OCI charts are images and have no publish time."),
 		Advisory:          kurraLacks("Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."),
 		License:           ecosystemLacks("A chart has no per-artifact license source."),
 		RegistrySignature: covered("Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy.").with(NeedsKeys),

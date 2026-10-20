@@ -33,7 +33,7 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
 - **Reservations** (`GET/POST/DELETE /registries/{id}/reservations`, `registries:admin`; adding needs the plan): a name pattern in the ecosystem's unit (npm
   scope `@acme` or a name or glob, Maven groupId prefix, NuGet id prefix, Composer vendor, Terraform namespace, Go module path prefix, Docker repository prefix,
   Helm chart name prefix, a name or glob for apt, rpm, apk, PyPI, Cargo and RubyGems). Reservations are unique across the organization: an overlap is `409` naming the
-  other reservation only when it is the tenant's own. A pattern that covers a package another hosted registry holds is `409`. For one exact name a public mirror
+  other reservation only when it is the tenant's own. A pattern that covers a package another hosted registry of the tenant holds is `409`; the other tenants' registries count only for an organization-wide reservation, whose `409` names nothing. For one exact name a public mirror
   already serves the server answers `409` unless `shadow_public_override: true` (recorded in the audit log); a scope, vendor, namespace or glob only returns
   `warnings` in the `201`. The list response carries `strict_mode`.
 - **Settings** per ecosystem (hosted): `attestations` (`ignore`, `accept` default, `require-valid`) for PyPI, npm and Maven (shown as the PEP 740 attestations for PyPI and as Provenance for npm and Maven), and `attestation_publishers` for the same three (a list of signer patterns, shown as Allowed publishers right after the policy); Maven `version_policy` (`release`, `snapshot`, `mixed` default)

@@ -68,7 +68,7 @@ are id prefixes of whole dot-separated segments, compared case-insensitively
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves an id prefix. `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry holds; `422` for an invalid prefix, or for `shadow_public_override` (which needs an exact name). The `201` body carries a `public_prefix` warning, since a prefix is not checked against the mirrors' upstreams. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves an id prefix. `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation); `422` for an invalid prefix, or for `shadow_public_override` (which needs an exact name). The `201` body carries a `public_prefix` warning, since a prefix is not checked against the mirrors' upstreams. Needs the license. |
 | `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
 | `PUT` | `/shadow-overrides` | `{"ecosystem": "nuget", "name": "Newtonsoft.Json"}`: records the override for the exact id (who and when), idempotent. Needs the license. |
 | `GET` | `/shadow-overrides?ecosystem=nuget` | Lists the tenant's overrides. |

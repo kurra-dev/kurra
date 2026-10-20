@@ -285,6 +285,12 @@ flowchart TD
 
 - **An explicit override always wins**, in either direction. An explicit allow silences an automatic block just as an
   explicit block overrides an automatic allow. An allow limited to one gate waives only that gate's refusals.
+- **A block outranks a failure, which outranks an allow.** Every automatic checker is asked even after another fails.
+  If any returns a block, that block is the verdict and the failure is only logged. If none does, the failure goes to
+  `Gateway.checkBlocklist`, which refuses with a `503` when the tenant set `governance_fail_closed` and otherwise serves.
+  The cache in front helps only in the strict direction: while the lookup fails it keeps enforcing a block it held, up
+  to 24 hours past its life, and never an allow. If the manual override cannot be read, an automatic block is still
+  returned, over a manual allow that may exist, for as long as the cached verdict lives.
 - **The advisory checker** reads the verdict the sweep stored. With no stored verdict, and only if the tenant enabled
   first-pull checking, it computes one inline against the synced OSV data and stores it. A lookup that errors or times
   out allows, unless the tenant set `advisory_fail_closed`.
@@ -338,7 +344,8 @@ size. The presigned URL is a bearer credential, so only the host that signed it 
 A tenant (or organization) chooses what a cache miss does with `fetch_mode`, with an optional `fetch_mode_overrides`
 entry per ecosystem. The default is `cache_first`. A setting that is missing or unreadable resolves to `cache_first`.
 Docker and Helm OCI mirrors can also carry their own `blob_fetch_mode` on the registry, which wins over the tenant's
-setting in both directions for that registry's layers.
+setting in both directions for that registry's layers, but never over a `fetch_mode` or `fetch_mode_overrides` entry
+the organization sets for the ecosystem: the organization's pin applies instead.
 
 | | `cache_first` | `direct` |
 | --- | --- | --- |

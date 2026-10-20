@@ -24,6 +24,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/gomodhosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	gomodreg "github.com/kurra-dev/kurra/internal/registry/gomod"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
@@ -368,12 +369,8 @@ func (e *env) govEvents(action string) []string {
 func (e *env) recordCachedModule(t *testing.T, modulePath string) {
 	t.Helper()
 	n := e.namespace
-	escaped, err := module.EscapePath(modulePath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	art := registry.Artifact{Ecosystem: "go", Name: escaped, Version: "v1.0.0", Path: "zip", RegistryID: n.mirror.ID}
-	key := registries.MirrorPrefix(n.mirror) + art.CacheKey()
+	art := registry.Artifact{Ecosystem: "go", Name: modulePath, Version: "v1.0.0", Path: "zip", RegistryID: n.mirror.ID}
+	key := registries.MirrorPrefix(n.mirror) + gomodreg.ObjectKey(n.mirror.ID, modulePath, "v1.0.0", "zip")
 	if e.database != nil {
 		if err := catalogpg.New(e.database).RecordCache(t.Context(), e.tenant, key, art, 1, "a", "b", "c"); err != nil {
 			t.Fatal(err)

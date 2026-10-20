@@ -56,7 +56,7 @@ async function theme(page: Page, value: "light" | "dark") {
 }
 
 const h1 = (page: Page) => page.getByRole("heading", { level: 1 });
-const open = (page: Page) => page.goto(`${PATH}?token=${TOKEN}`);
+const open = (page: Page) => page.goto(`${PATH}#token=${TOKEN}`);
 
 async function axeClean(page: Page) {
   const results = await new AxeBuilder({ page }).analyze();
@@ -166,7 +166,7 @@ test.describe("the token", () => {
 
   for (const [name, answer] of [
     ["missing", ""],
-    ["rejected", `?token=${TOKEN}`],
+    ["rejected", `#token=${TOKEN}`],
   ] as const) {
     test(`a ${name} token shows the unusable link state with Sign in again`, async ({
       page,
@@ -264,9 +264,17 @@ test.describe("the actions", () => {
     const posted = page.waitForRequest((r) =>
       r.url().endsWith(`${BASE}/new-organization`),
     );
+    // The onboarding page reads the new token from the fragment and looks it up with a header.
+    const lookedUp = page.waitForRequest(
+      (r) =>
+        new URL(r.url()).pathname === "/oauth/github/onboarding" &&
+        r.method() === "GET",
+    );
     await page.getByRole("button", { name: "Create an organization" }).click();
     expect((await posted).postDataJSON()).toEqual({ token: TOKEN });
-    await page.waitForURL("**/dashboard/onboarding?token=onb.token");
+    const lookup = await lookedUp;
+    expect(lookup.headers()["x-kurra-token"]).toBe("onb.token");
+    expect(lookup.url()).not.toContain("onb.token");
   });
 
   test("a double click sends one request", async ({ page }) => {

@@ -52,14 +52,33 @@ func NPM(name, filePath string) (string, bool) {
 	return version, true
 }
 
-// pypiExtensions are the distribution file types: a wheel (PEP 427) and the
-// sdist archives (PEP 625 settled on ".tar.gz"; ".tar.bz2" and ".zip" exist
-// from before it).
-var pypiExtensions = []string{".whl", ".tar.gz", ".tar.bz2", ".zip"}
+// pypiExtensions are the distribution file types whose version a name states:
+// a wheel (PEP 427), the sdist archives (PEP 625 settled on ".tar.gz"; the
+// others exist from before it or come from other indexes) and an egg.
+var pypiExtensions = []string{".whl", ".tar.gz", ".tar.bz2", ".tar.xz", ".tgz", ".zip", ".egg"}
 
 // pypiSiblings are the files that describe a distribution and belong to its
 // version: its PEP 658 core metadata and a detached signature.
 var pypiSiblings = []string{".metadata", ".asc"}
+
+// PyPIStem is filename without a ".metadata" or ".asc" sibling suffix and
+// without its distribution extension. wheel reports a ".whl". ok is false for
+// a name that is not a distribution file of a type PyPI can read a version
+// from.
+func PyPIStem(filename string) (stem string, wheel, ok bool) {
+	for _, sibling := range pypiSiblings {
+		if s, found := strings.CutSuffix(filename, sibling); found {
+			filename = s
+			break
+		}
+	}
+	for _, ext := range pypiExtensions {
+		if s, found := strings.CutSuffix(filename, ext); found && s != "" {
+			return s, ext == ".whl", true
+		}
+	}
+	return "", false, false
+}
 
 // PyPI is the version of a distribution, "<name>-<version>[-<tags>].<ext>", or
 // of a sibling file that carries its name plus ".metadata" or ".asc". name is
@@ -72,21 +91,8 @@ func PyPI(name, filePath string) (string, bool) {
 	if name == "" {
 		return "", false
 	}
-	file := path.Base(filePath)
-	for _, sibling := range pypiSiblings {
-		if s, found := strings.CutSuffix(file, sibling); found {
-			file = s
-			break
-		}
-	}
-	stem := ""
-	for _, ext := range pypiExtensions {
-		if s, found := strings.CutSuffix(file, ext); found {
-			stem = s
-			break
-		}
-	}
-	if stem == "" {
+	stem, _, ok := PyPIStem(path.Base(filePath))
+	if !ok {
 		return "", false
 	}
 	re, err := regexp.Compile("(?i)^" + pypiNamePattern(name) + "[-_.]+(.+)$")

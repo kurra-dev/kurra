@@ -67,10 +67,41 @@ func (s *Store) RecordCache(ctx context.Context, tenantID, storageKey string, ar
 		Set("platform = EXCLUDED.platform").
 		Set("registry_id = EXCLUDED.registry_id").
 		Set("source_name = EXCLUDED.source_name").
+		// A Go module's row is named by its own spelling; one an older
+		// replica wrote under the escaped spelling is renamed when the
+		// object is cached again.
+		Set("name = CASE WHEN EXCLUDED.ecosystem IN ('go', 'go-published') THEN EXCLUDED.name ELSE c.name END").
+		Set("version = CASE WHEN EXCLUDED.ecosystem IN ('go', 'go-published') THEN EXCLUDED.version ELSE c.version END").
 		Set("last_accessed_at = now()").
 		Set("download_count = c.download_count + 1").
 		Exec(ctx)
 	return err
+}
+
+var _ catalog.FirstCachedReader = (*Store)(nil)
+
+// FirstCachedAt implements catalog.FirstCachedReader.
+func (s *Store) FirstCachedAt(ctx context.Context, tenantID string, q catalog.FirstCachedQuery) (time.Time, bool, error) {
+	var at sql.NullTime
+	sel := s.db.NewSelect().
+		Model((*dbCachedArtifact)(nil)).
+		ColumnExpr("min(c.cached_at)").
+		Where("c.tenant_id = ?", tenantID).
+		Where("c.ecosystem = ?", q.Ecosystem).
+		Where("c.name = ?", q.Name).
+		Where("c.version = ?", q.Version)
+	if q.RegistryID == "" {
+		sel = sel.Where("c.registry_id IS NULL")
+	} else {
+		sel = sel.Where("c.registry_id = ?", q.RegistryID)
+	}
+	if q.PathPrefix != "" {
+		sel = sel.Where("starts_with(c.path, ?)", q.PathPrefix)
+	}
+	if err := sel.Scan(ctx, &at); err != nil {
+		return time.Time{}, false, err
+	}
+	return at.Time, at.Valid, nil
 }
 
 func (s *Store) RecordAccess(ctx context.Context, storageKey string) error {

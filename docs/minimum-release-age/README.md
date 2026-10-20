@@ -18,6 +18,7 @@ Set under **Compliance → Policies** (organization level and tenant level), or 
 | `min_age_overrides`           | `{ "<ecosystem>": days }`                  | A longer minimum for one ecosystem. The effective value is the larger of this and `min_age_days`.    |
 | `min_age_unknown_action`      | `block` (default) or `allow`               | What to do with a version whose publish time the upstream does not state.                            |
 | `min_age_security_fix_bypass` | `off` (default) or `auto`                  | With `auto`, a version that an advisory names as its fix skips the age check. See below.             |
+| `min_age_first_seen`          | `enforce` (default) or `off`               | Organization only. Whether a version whose publish time the publisher states is also held for the age after this registry first saw it. See [Publish times a publisher states](#publish-times-a-publisher-states). |
 
 ### How organization and tenant settings combine
 
@@ -26,9 +27,25 @@ The organization sets a **floor**; a tenant may match it or be stricter, never l
 - Days: the larger of the organization's and the tenant's value wins. An ecosystem override only ever tightens the base.
 - Unknown age: `block` on either side wins.
 - Security-fix bypass: `off` on either side wins.
+- `min_age_first_seen` is not merged: only the organization can set it, a tenant write that includes it is rejected with a 422, and
+  a value stored on a tenant is ignored. Changing it is recorded in the audit trail with its value.
 
 A tenant write that is looser than the organization's is rejected with a 422 that names the field. If the organization raises its
 floor later, tenants below it are simply raised to it.
+
+### Exceptions and the organization's floor
+
+A tenant administrator can allow a package despite a refusal (a governance exception, scoped to `min_age` or to every check). When
+the organization requires a minimum age, that exception does not lift the age check unless the organization allows it: the
+organization setting `floor_exceptions` is `forbid` when unset, and only an organization owner can set it to `allow`. The same rule
+covers the other organization requirements: a required registry signature or build attestation, and advisory blocking (including
+the refusal made when the advisory source cannot be reached). Under `forbid`:
+
+- Writing an exception that covers a required check is refused with a 422 that names the check, on the single and the batch
+  endpoint alike. An exception scoped to a check the organization does not require (for example `license`) is unaffected.
+- An exception that is already stored, or restored with a tenant, stays listed with `status: ineffective` and waives nothing for the
+  required check. An unscoped exception still waives the checks that are not required.
+- Setting `floor_exceptions` is recorded in the audit trail with its value. It is organization-only: a tenant cannot set it.
 
 ### The security-fix bypass
 
@@ -64,16 +81,16 @@ The package detail screen shows a waived version as allowed, with the reason.
 | --------- | --------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------- |
 | npm       | `time` in the package document                            | the registry                  | `deprecated` on the version; `latest` moves off it         |
 | PyPI      | `upload-time` of each file (PEP 700)                      | the registry                  | `yanked` on the file, in the JSON and HTML index           |
-| Go        | `Time` of the module's `.info`                            | **the publisher** (commit time) | not marked; refused at download                          |
+| Go        | `Time` of the module's `.info`                            | **the publisher** (commit time), so also counted from first seen | not marked; refused at download |
 | NuGet     | `published` of the registration entry                     | the registry                  | not marked; refused at download                            |
-| Composer  | the later of `time` and `published-time`                  | the registry, where it states one | not marked; refused at download                        |
+| Composer  | the later of `time` and `published-time`                  | **the publisher** (`time`) and the registry, where it states one, so also counted from first seen | not marked; refused at download |
 | Cargo     | `pubtime` of the sparse-index line                        | the registry                  | not marked; refused at download                            |
 | RubyGems  | `created_at` of the compact-index line                    | the registry                  | not marked; refused at download                            |
 | Maven     | `Last-Modified` of the version's `.pom`                   | the repository                | not marked; refused at download                            |
 | Terraform | `published_at` of the provider or module version document | the registry (the public Terraform Registry) | not marked; refused at download        |
-| Helm      | `created` of the chart's entry in the repository index    | the repository's index tool   | not marked; refused at download                            |
+| Helm      | `created` of the chart's entry in the repository index    | the repository's index tool, so also counted from first seen | not marked; refused at download |
 | apt       | `Last-Modified` of the `.deb` in the pool                 | the repository                | not marked; refused at download                            |
-| apk       | `t:` (build time) of the package in `APKINDEX`            | the package's builder         | not marked; refused at download                            |
+| apk       | `t:` (build time) of the package in `APKINDEX`            | the package's builder, so also counted from first seen | not marked; refused at download   |
 | rpm       | `file` time of the package in `primary.xml` (its `build` time when there is no file time) | the repository | not marked; refused at download |
 
 Not covered:
@@ -85,6 +102,59 @@ Not covered:
 
 The package detail screen of a mirror in one of those ecosystems says the check does not apply. Hosted registries are not covered
 either, since they hold your own code, and their package pages show nothing about it.
+
+## Publish times a publisher states
+
+For npm, PyPI, Cargo, RubyGems, NuGet and Terraform the registry assigns the time when it accepts a version, so a publisher cannot
+choose it. For Go, apk, Helm and Composer the time is stated by the publisher or builder (a commit date, a build time, an index
+field), and a publisher can set it years in the past to make a brand new version look old.
+
+For those four ecosystems kurra also records when **this registry first saw each version**, and counts the minimum age from the
+later of the two times:
+
+- A version seen for the first time is refused for the full minimum age, however old the upstream says it is. The refusal is the
+  same `451` as any other, with the reason "first seen here 2 hours ago (the upstream states 400 days ago, which this ecosystem lets a
+  publisher choose); policy requires 7 days (available ...)". Nothing is fetched from the upstream while it is refused.
+- The first-seen time is stored per tenant and registry, written once, and never moved later. It is stamped by the database clock,
+  so replicas agree, and it survives restarts, cache purges and idle pruning. It is taken the first time kurra looks up the age of
+  a version (a download, or the package detail screen). For Helm, apk and Composer that lookup reads the whole index, so every
+  version the index lists is first seen at that moment, not only the one asked for.
+- The package detail screen and the audit trail show the first-seen time for a refusal that rests on it
+  (`first_seen_at`, `floored`).
+- A governance exception scoped to `min_age`, and the security-fix bypass, waive it like any other age refusal. An exempt version is
+  not recorded.
+- Listings are not marked for these ecosystems (they were not before: only npm and PyPI mark them). The download is refused.
+
+First-seen times are discarded for a mirror when its upstream URL or its upstream credential is changed, so a different upstream
+cannot inherit what the old one earned; every version then counts as new. Other replicas stop using the old values within ten
+minutes.
+
+If the database holding first-seen times cannot be read, a request for these ecosystems is refused ("release age check failed")
+rather than treated as old.
+
+### Turning it on
+
+Enabling the policy on a registry that has been serving versions would otherwise hold every version first cached in the last
+minimum-age period, including ones already in use. Two things limit that:
+
+- A version the registry cached before the policy recorded it counts from when it was first cached (the cache catalog is
+  consulted for a version that would otherwise be held). Versions whose cached copies were since deleted lose this, and are held
+  once.
+- **Observe first.** Set the organization's `min_age_first_seen` to `off`: first-seen times are still recorded but the upstream's
+  time alone decides. Wait for the minimum age, then set it to `enforce` (or unset it). Versions pulled during the wait are then
+  already old enough.
+
+Even so, on a fresh mirror every new-to-you version of a Go module, an Alpine package, a chart or a Composer package waits one
+minimum age on its first use. There is no grace period: any grace shorter than the minimum age is a window for the attack.
+
+### Not covered by this
+
+- The version string, not the bytes: if a publisher moves a tag or republishes a different file under the same version, kurra does
+  not notice. Go modules are held to the checksum database's hash for that.
+- A version cached while the policy was off (or observed) is trusted, backdated or not, from then on.
+- The Composer repositories that give a version no commit reference are outside minimum age altogether (see Limitations).
+- maven, apt and rpm times are the repository's file times. They are trusted where the repository is a public one; a repository run
+  by the publisher can preserve old file times.
 
 ## Distribution repositories (apt, apk, rpm)
 
@@ -111,14 +181,23 @@ are stored, so an outage affects only versions kurra has not seen.
 
 ## Limitations
 
-- **Go and Composer times can be backdated.** For Go, kurra can only use the time the module proxy reports, which is the tagged
-  commit's timestamp. A publisher who backdates a commit can make a new version look old. A Composer repository that does not provide
-  `published-time` (Packagist does) reports the VCS time, with the same weakness. The minimum age guards against fresh publishes by
-  ordinary maintainers, not against a deliberately backdated one.
+- **Go and Composer times can be backdated, so they are also counted from first seen.** For Go, the module proxy reports the tagged
+  commit's timestamp, and a Composer repository's `time` is the VCS time (Packagist adds a `published-time`, which old versions
+  lack). A publisher who backdates either can make a new version look old, which is why these versions are also held for the age
+  after the registry first saw them (see above). A Composer version that is old on Packagist but new to your registry pays one
+  minimum age on first use.
+- **Composer versions without a dist reference are outside minimum age.** A version whose `dist.reference` is missing or malformed
+  is served through a token download URL, which carries no version key; the age check does not run for it. Packagist always states a
+  reference, so this concerns other Composer repositories, where a publisher can omit it.
+- **`min_age_unknown_action=allow` waves through a version with no stated time.** A publisher who omits the time, or an upstream
+  that fails the lookup, is allowed under `allow`, and first-seen has nothing to floor. The default `block` does not have this gap.
+- **Every time is what the configured upstream says.** First-seen only backs the four ecosystems whose publisher states the time. A
+  mirror of a private or self-run npm, PyPI, Cargo, RubyGems, NuGet, Terraform, Maven, apt or rpm upstream is trusted to state
+  accurate times, so whoever runs that upstream controls them.
 - **Helm times come from the repository's index tool.** `created` is written when a chart version is added and kept when the index
   is merged, so it states when the repository recorded the version. A repository that rebuilds its index from scratch gives every
   version the time of the rebuild, which makes old versions look new (and refused until they age), not the reverse. Whoever runs the
-  repository controls the field.
+  repository controls the field, so a chart is also counted from first seen.
 - **Terraform times need the public registry's version document.** Only the public Terraform Registry states `published_at`; a
   registry that does not (OpenTofu's, a private one) gives an unknown age, which `min_age_unknown_action` then decides.
 - **Maven times come from the repository.** On Maven Central `Last-Modified` is the deploy time. Another repository manager may

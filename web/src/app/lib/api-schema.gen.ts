@@ -282,13 +282,21 @@ export interface components {
             url?: string;
         };
         ArtifactGovernanceBatchEntry: {
+            accepted_advisory_ids?: string[];
             /** @description "set" or "clear" */
             action: string;
             /** @description set only */
             decision?: string;
             ecosystem: string;
+            expires_at?: string;
             name: string;
             reason?: string;
+            /**
+             * @description Scope, AcceptedAdvisoryIDs and ExpiresAt are those of the single POST
+             *     and apply to a set of an allow only.
+             * @enum {string}
+             */
+            scope?: "all" | "advisory" | "license" | "min_age" | "reputation" | "signature" | "attestation";
             version?: string;
         };
         ArtifactGovernanceBatchRequest: {
@@ -320,6 +328,11 @@ export interface components {
             decision: string;
             ecosystem: string;
             expires_at?: string;
+            /**
+             * @description FloorGates are the gates this exception covers that the organization
+             *     requires; absent when there are none.
+             */
+            floor_gates?: string[];
             name: string;
             reason?: string;
             /**
@@ -340,6 +353,12 @@ export interface components {
              *     automated, when the user no longer exists, and on a POST response.
              */
             set_by_name?: string;
+            /**
+             * @description Status is "ineffective" when the organization's floors bar this exception
+             *     from waiving a gate it covers (it waives nothing there), otherwise "active".
+             * @enum {string}
+             */
+            status?: "active" | "ineffective";
             version?: string;
         };
         ArtifactSummary: {
@@ -654,6 +673,7 @@ export interface components {
             max_upstreams: number;
             name: string;
             organization_id: string;
+            /** @description Settings is present in a response only when the caller may read settings. */
             settings?: {
                 [key: string]: unknown;
             };
@@ -838,6 +858,11 @@ export interface components {
             role?: string;
         };
         CreateUpstreamCredentialRequest: {
+            /**
+             * @description AllowedUpstreams are the upstream URL prefixes the credential may be
+             *     sent to (1 to 25, http or https, no user info, query or fragment).
+             */
+            allowed_upstreams: string[];
             description?: string;
             name: string;
             /** @description "basic" | "bearer" | "raw" */
@@ -1321,6 +1346,12 @@ export interface components {
         LicensePolicy: {
             expressions: string[];
             mode: string;
+            /**
+             * @description UnknownAction is what happens to a package whose license cannot be read
+             *     or is not a license kurra understands, either block (the default) or allow.
+             * @enum {string}
+             */
+            unknown_action: "block" | "allow";
             updated_at: string;
             /** @description ID of the user who last set this policy; empty if not attributed */
             updated_by?: string;
@@ -1630,6 +1661,10 @@ export interface components {
             max_members: number;
             max_tenants: number;
             name: string;
+            /**
+             * @description Settings is present in a response only when the caller may read
+             *     organization settings.
+             */
             settings?: {
                 [key: string]: unknown;
             };
@@ -1674,6 +1709,7 @@ export interface components {
             purge_started_at?: string;
             /** @description RegistryCount is the number of registries that are not removed. */
             registry_count: number;
+            /** @description Settings is present in a response only when the caller may read settings. */
             settings?: {
                 [key: string]: unknown;
             };
@@ -1991,6 +2027,16 @@ export interface components {
             available_at?: string;
             /** @description Blocked is true when the policy stops the download. */
             blocked: boolean;
+            /**
+             * @description FirstSeenAt is when this registry first saw the version; set when
+             *     Floored.
+             */
+            first_seen_at?: string;
+            /**
+             * @description Floored is true when the age counts from FirstSeenAt because the
+             *     upstream's publish time is one a publisher can choose.
+             */
+            floored?: boolean;
             /** @description PolicyDays is the effective minimum age; omitted without a policy. */
             policy_days?: number;
             reason?: string;
@@ -2287,8 +2333,14 @@ export interface components {
             secret_access_key?: string;
         };
         SetLicensePolicyRequest: {
+            /** @description Expressions lists one license per item (no AND/OR); matching ignores letter case. */
             expressions: string[];
             mode: string;
+            /**
+             * @description UnknownAction is what to do with a package whose license cannot be read, either block (the default) or allow.
+             * @enum {string}
+             */
+            unknown_action: "block" | "allow";
         };
         SetShadowOverrideRequest: {
             /** @description Ecosystem is the package ecosystem, for example npm. */
@@ -2445,6 +2497,7 @@ export interface components {
             max_upstreams: number;
             name: string;
             organization_id: string;
+            /** @description Settings is present in a response only when the caller may read settings. */
             settings?: {
                 [key: string]: unknown;
             };
@@ -2684,6 +2737,7 @@ export interface components {
             name: string;
         };
         UpdateUpstreamCredentialRequest: {
+            allowed_upstreams?: string[];
             description?: string;
             name?: string;
             scheme?: string;
@@ -2717,6 +2771,12 @@ export interface components {
             upstream_id: string;
         };
         UpstreamCredential: {
+            /**
+             * @description AllowedUpstreams are the upstream URL prefixes the credential may be
+             *     sent to: a registry's upstream_url must equal one or lie below it.
+             *     Never nil in a response.
+             */
+            allowed_upstreams: string[];
             created_at: string;
             description?: string;
             id: string;

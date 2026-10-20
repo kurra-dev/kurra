@@ -14,6 +14,7 @@ import (
 
 	orgaccesspg "github.com/kurra-dev/kurra/internal/orgaccess/postgres"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -322,7 +323,22 @@ func (s *Store) ListMembers(ctx context.Context, tenantID string, filter tenancy
 // lockOrgMembers serializes seat-affecting writes for one organization
 // until the transaction ends.
 func lockOrgMembers(ctx context.Context, tx bun.Tx, organizationID string) error {
-	_, err := tx.NewRaw("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "kurra.members:"+organizationID).Exec(ctx)
+	return planlimit.Lock(ctx, tx, planlimit.Members, organizationID)
+}
+
+// countSeatsTotal is the count the seat ceiling applies to.
+func countSeatsTotal(ctx context.Context, q bun.IDB, organizationID string) (int, error) {
+	members, invites, err := countSeats(ctx, q, organizationID)
+	return members + invites, err
+}
+
+// seatLimitError converts the shared limit error to the seat error callers
+// already match on.
+func seatLimitError(err error) error {
+	var le *planlimit.Error
+	if errors.As(err, &le) {
+		return &tenancy.SeatLimitError{Limit: le.Limit, Used: le.Used}
+	}
 	return err
 }
 
@@ -388,13 +404,12 @@ WHERE m.user_id = ? AND t.organization_id = ? AND t.deleted_at IS NULL)`, row.ID
 			newSeat = !inOrg
 		}
 
-		if p.MaxMembers > 0 && newSeat {
-			members, invites, err := countSeats(ctx, tx, p.OrganizationID)
-			if err != nil {
-				return err
-			}
-			if members+invites >= p.MaxMembers {
-				return &tenancy.SeatLimitError{Limit: p.MaxMembers, Used: members + invites}
+		if newSeat {
+			claim := planlimit.Claim{Resource: planlimit.Members, Scope: p.OrganizationID, Limit: p.MaxMembers}
+			if err := planlimit.Check(ctx, tx, claim, func(ctx context.Context, q bun.IDB) (int, error) {
+				return countSeatsTotal(ctx, q, p.OrganizationID)
+			}); err != nil {
+				return seatLimitError(err)
 			}
 		}
 
@@ -417,28 +432,28 @@ WHERE m.user_id = ? AND t.organization_id = ? AND t.deleted_at IS NULL)`, row.ID
 }
 
 func (s *Store) CreateInviteWithinLimit(ctx context.Context, organizationID, tenantID, githubLogin string, role tenancy.Role, invitedBy string, maxMembers int, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
+	// Role resolution uses the store's own connections, so it happens
+	// before the transaction and its lock wait.
+	resolved, err := s.resolveInviteRole(ctx, tenantID, role)
+	if err != nil {
+		return tenancy.Invite{}, err
+	}
 	var out tenancy.Invite
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		if err := lockOrgMembers(ctx, tx, organizationID); err != nil {
-			return err
-		}
-		if maxMembers > 0 {
-			members, invites, err := countSeats(ctx, tx, organizationID)
+	err = planlimit.Insert(ctx, s.db,
+		planlimit.Claim{Resource: planlimit.Members, Scope: organizationID, Limit: maxMembers},
+		func(ctx context.Context, q bun.IDB) (int, error) { return countSeatsTotal(ctx, q, organizationID) },
+		func(ctx context.Context, tx bun.Tx) error {
+			inv, err := insertInviteRow(ctx, tx, tenantID, githubLogin, role, resolved, invitedBy, tenancy.NewInviteSpec(opts))
 			if err != nil {
 				return err
 			}
-			if members+invites >= maxMembers {
-				return &tenancy.SeatLimitError{Limit: maxMembers, Used: members + invites}
-			}
-		}
-		inv, err := s.insertInvite(ctx, tx, tenantID, githubLogin, role, invitedBy, tenancy.NewInviteSpec(opts))
-		if err != nil {
-			return err
-		}
-		out = inv
-		return nil
-	})
-	return out, err
+			out = inv
+			return nil
+		})
+	if err != nil {
+		return tenancy.Invite{}, seatLimitError(err)
+	}
+	return out, nil
 }
 
 // isInvalidUUID reports Postgres's invalid_text_representation error: an

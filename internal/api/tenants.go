@@ -28,6 +28,7 @@ import (
 //
 // @Summary		Get a tenant
 // @Description	Requires the `tenants:read` permission on `tenant_id`.
+// @Description	`settings` is included only for a caller holding `settings:read`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -52,7 +53,7 @@ func getTenantHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "tenant lookup")
 			return
 		}
-		c.JSON(http.StatusOK, tenant)
+		c.JSON(http.StatusOK, tenantFor(PrincipalFrom(c), tenant))
 	}
 }
 
@@ -65,6 +66,7 @@ type updateTenantRequest struct {
 //
 // @Summary		Rename a tenant
 // @Description	Requires the `admin` role.
+// @Description	`settings` is included only for a caller holding `settings:read`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -112,7 +114,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
-		c.JSON(http.StatusOK, tenant)
+		c.JSON(http.StatusOK, tenantFor(PrincipalFrom(c), tenant))
 	}
 }
 
@@ -125,6 +127,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Rename a tenant within an organization
 // @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
+// @Description	`settings` is included only for a caller holding `org_settings:read`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -186,7 +189,7 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
-		c.JSON(http.StatusOK, updated)
+		c.JSON(http.StatusOK, orgTenantFor(PrincipalFrom(c), updated))
 	}
 }
 
@@ -549,6 +552,7 @@ type restoreTenantRequest struct {
 // @Description	Requires the `org_tenants:write` permission on `org_id`, held by the owner organization role.
 // @Description	Brings a soft-deleted tenant back with its registries, artifacts and settings. Deleted tenants are kept until they are purged, however long that is, and a deleted tenant keeps its slug, so a restore never fails on it.
 // @Description	Access is not restored: every token and session of the tenant is revoked and every membership and pending invite removed, so access must be granted again (optionally to the caller with `grant_creator`, which follows the create rules; on failure the tenant stays deleted).
+// @Description	The tenant's `settings` are included only for a caller holding `org_settings:read`.
 // @Description	Restoring counts against the organization's tenant limit (403 quota_exceeded). 404 for a tenant that does not exist, belongs to another organization or is not deleted; 409 conflict when a purge of the tenant has started: it can no longer be restored, repeat the purge to finish it.
 // @Tags			tenants
 // @Accept			json
@@ -563,6 +567,7 @@ type restoreTenantRequest struct {
 // @Failure		409	{object}	ErrorEnvelope	"conflict: a purge of the tenant has started"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown grant_creator role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Failure		503	{object}	ErrorEnvelope	"internal_error: other tenant changes in the organization held it too long; retry after the Retry-After delay"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/restore [post]
 func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -594,7 +599,12 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 		creatorRole, ok := validateCreatorGrant(c, deps, req.GrantCreator)
-		if !ok || !tenantLimitAllows(c, deps, orgID) {
+		if !ok {
+			return
+		}
+		maxTenants, err := effectiveMaxTenants(ctx, deps, orgID)
+		if err != nil {
+			WriteInternalError(c, err, "tenant limit")
 			return
 		}
 
@@ -608,8 +618,10 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 		}
-		tenant, err := store.RestoreTenant(ctx, orgID, tenantID)
+		tenant, err := store.RestoreTenantWithinLimit(ctx, orgID, tenantID, maxTenants)
 		switch {
+		case WriteLimitError(c, err):
+			return
 		case errors.Is(err, tenancy.ErrNotFound):
 			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
 			return
@@ -653,7 +665,7 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
-		c.JSON(http.StatusOK, createdTenantResponse{Tenant: tenant, CreatorRole: string(creatorRole)})
+		c.JSON(http.StatusOK, createdTenantResponse{Tenant: orgTenantFor(PrincipalFrom(c), tenant), CreatorRole: string(creatorRole)})
 	}
 }
 

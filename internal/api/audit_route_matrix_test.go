@@ -82,8 +82,11 @@ func (e *matrixEnv) call(method, path, token string) (int, string) {
 	return rec.Code, strings.TrimSpace(rec.Body.String())
 }
 
+// deniedForPermission reports a refusal for lack of a permission, or of the
+// browser session a route requires of any bearer token.
 func deniedForPermission(code int, body string) bool {
-	return code == http.StatusForbidden && strings.Contains(body, "insufficient permission")
+	return code == http.StatusForbidden &&
+		(strings.Contains(body, "insufficient permission") || strings.Contains(body, "requires a browser session"))
 }
 
 func isMutating(method string) bool {

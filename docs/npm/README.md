@@ -548,7 +548,8 @@ mirrors:
   (`@acme`, which covers every `@acme/x`), an exact name (`left-pad`,
   `@acme/widget`) or an unscoped glob (`acme-*`). With strict mode off every
   name is accepted. Reservations are explicit (publishing never reserves) and
-  unique across the organisation. The check runs before the body is
+  unique across the organisation for an organization-wide reservation (a tenant
+  admin's binds only its own tenant). The check runs before the body is
   inspected and needs the hosted-registry license like the rest of publish.
 - **Ever-hosted record.** Every published name enters the tenant's
   ever-hosted record (see the admin API), and the tenant's npm mirrors answer
@@ -606,7 +607,8 @@ mirrors:
   A reservation that still covers the name keeps denying it. It works during
   a license lapse.
 - **Cross-registry rules.** A reservation is refused (`409`) when it covers a
-  package another hosted registry of the organisation already holds (a
+  package another hosted registry of the tenant already holds (an
+  organization-wide reservation also checks the other tenants; a
   package whose versions are all purged no longer holds its name); the
   message names the registry only when it belongs to the same tenant.
 - **License lapse.** Publish, reservation edits, strict mode changes and

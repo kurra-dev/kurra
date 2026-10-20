@@ -187,6 +187,8 @@ func createTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 	case errors.As(err, &lim):
 		writeSeatLimit(c, lim)
 		return
+	case WriteLimitError(c, err):
+		return
 	case err != nil:
 		WriteInternalError(c, err, "add member")
 		return
@@ -252,6 +254,8 @@ func grantOrgTenantMemberWithMembers(c *gin.Context, deps Deps, ms tenancy.Membe
 	switch {
 	case errors.As(err, &lim):
 		writeSeatLimit(c, lim)
+		return tenancy.User{}, tenancy.Membership{}, false
+	case WriteLimitError(c, err):
 		return tenancy.User{}, tenancy.Membership{}, false
 	case err != nil:
 		WriteInternalError(c, err, "grant membership")
@@ -604,6 +608,8 @@ func createInviteWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, 
 		return
 	case errors.As(err, &lim):
 		writeSeatLimit(c, lim)
+		return
+	case WriteLimitError(c, err):
 		return
 	case err != nil:
 		WriteInternalError(c, err, "create invite")

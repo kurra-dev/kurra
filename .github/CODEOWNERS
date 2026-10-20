@@ -1,0 +1,9 @@
+# Reviewers requested automatically for the files that decide what CI and
+# releases do. Listing an owner here does not make review mandatory; that is
+# the "Require review from Code Owners" branch ruleset option.
+/.github/            @therealgambo
+/deploy/Dockerfile   @therealgambo
+/deploy/helm/        @therealgambo
+/Makefile            @therealgambo
+/make/               @therealgambo
+/.gitmodules         @therealgambo

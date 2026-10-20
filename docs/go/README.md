@@ -239,8 +239,9 @@ non-standard-library path), every element must be valid in a module path, and
 `golang.org/toolchain` and the paths below it cannot be reserved, because the go
 command downloads its toolchains through the proxy. Paths compare
 case-insensitively, since a case-insensitive file system cannot hold two that
-differ only by case. Reservations are unique across the organization: no two
-hosted registries of one organization may reserve overlapping prefixes. They
+differ only by case. Organization-wide reservations are unique across the
+organization: no two hosted registries of one organization may reserve
+overlapping prefixes (a tenant admin's reservation binds only its own tenant). They
 are managed with the shared reservation routes (see
 [api.md](api.md#namespace-admin-api)).
 
@@ -396,15 +397,25 @@ the organization's private-network allowlist permits it.
   fails closed with a `502` and no request to the upstream. The credential goes
   to the upstream's host only: a file the upstream redirects to another host is
   fetched without it.
-- **Metadata.** `@latest` and `@v/list` are live-proxied (credentialed,
-  rate-limited per upstream host, coalesced, reputation-checked) and served
-  stale, with `Warning: 110` and `X-Kurra-Stale`, when the upstream is
-  unreachable or answers `429`/`5xx` and a copy was fetched earlier. They are
-  never stored. A `404` or `410` is never served stale.
-- **Content.** `.info`, `.mod` and `.zip` are cached through the gateway (a
-  version's files never change once published), scoped by tenant and registry,
-  and stored under the registry's own storage prefix, so removing a registry
-  removes its cache. Two mirrors never share an entry.
+- **Metadata.** `@latest`, `@v/list` and the `.info` of a version query (a
+  branch, a commit id, a prefix such as `v1`: anything that is not a canonical
+  version) are live-proxied (credentialed, rate-limited per upstream host,
+  coalesced, reputation-checked, refused when a governance block covers the
+  whole module) and served stale, with `Warning: 110` and `X-Kurra-Stale`, when
+  the upstream is unreachable or answers `429`/`5xx` and a copy was fetched
+  earlier. They are never stored. A `404` or `410` is never served stale.
+- **Content.** The `.info`, `.mod` and `.zip` of a canonical version are cached
+  through the gateway (a version's files never change once published), scoped by
+  tenant and registry, and stored under the registry's own storage prefix, so
+  removing a registry removes its cache. Two mirrors never share an entry.
+- **Names.** A module is named by its path and version as the module spells
+  them (`github.com/Azure/x`, `v1.0.0-RC1`), never by the wire encoding with
+  `!`. Every control, the catalog and the blocked-artifact index use that
+  spelling; the upstream request and the object key keep the escaped one, so
+  modules that differ only in letter case never share a cached object. A
+  governance override is stored and matched under the module's own spelling
+  (one set with the escaped spelling is stored under it); a block also applies to
+  the other letter cases of the path, an allow exception does not.
 - **Statuses.** An upstream `404` or `410` is relayed as that status, so a
   `GOPROXY` list moves on to its next entry. An upstream `401` or `403` (kurra's
   credential refused) and any other failure is a `502`: relaying the refusal
@@ -530,9 +541,14 @@ An Enterprise organization or tenant can require that a version has been publish
 For Go, the publish time is the `Time` of the module's `.info`. `@v/list` and `@latest` answer as the upstream does, so a request
 for a too-new version is refused with `451` and a message that names the policy and the age it requires; the `go` command prints
 that message after its "server response:" line.
-For Go, kurra can only use the time the module proxy reports, which is the tagged commit's timestamp. A publisher who backdates a
-commit can make a new version look old, so the minimum age is a safeguard against fresh publishes by ordinary maintainers, not
-against a deliberately backdated one.
+The time the module proxy reports is the tagged commit's timestamp, which a publisher can backdate. So a module version is also
+held for the minimum age after this registry first saw it: the first request for a version kurra has not served before is refused
+with `451`, however old its commit says it is, until the age has passed since that first request. A version cached before the
+policy was enabled counts from when it was cached. The organization setting `min_age_first_seen` (`enforce` by default, `off` to
+only record the first-seen times) controls it, and is how to roll the policy out without holding versions already in use. The
+first-seen time is kept per tenant and registry, and is dropped if the mirror's upstream URL or credential changes. Every module
+version in `go.sum` that this mirror has not served waits once; the checksum database does not make a moved tag safe, only a
+changed file detectable.
 See [Minimum release age](../minimum-release-age/README.md) for the settings and how organization and tenant values combine.
 
 ## Missing features / known gaps
@@ -544,8 +560,9 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
   (`KURRA_TLS_CERT_FILE`/`_KEY_FILE`), with a certificate the client trusts.
 - kurra has no checksum database of its own: a hosted module is not in any
   database, so a client lists its path in `GONOSUMDB` and relies on `go.sum`.
-- A mirror serves branch and commit queries (`@v/master.info`) from the
-  cache like any version, so the answer for a moving name can be out of date.
+- A mirror proxies branch and commit queries (`@v/master.info`) live and never
+  stores them; when the upstream is down a stale copy of the last answer may be
+  served, marked `X-Kurra-Stale`. Every such query is a request to the upstream.
 - The `.info` `Time` of a hosted module is the upload time unless the uploader
   gave a commit time, and `@latest` is the approximation described above.
 - A hosted registry answers no branch or commit queries (see above).
@@ -567,7 +584,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | Control | Coverage | Needs | Detail |
 | --- | --- | --- | --- |
 | Name reputation | ● Covered |  |  |
-| Minimum release age | ● Covered |  |  |
+| Minimum release age | ● Covered |  | The commit time in the module's .info. A publisher can backdate it, so a version is also held for the age after this registry first saw it; a version cached before the policy was enabled counts from when it was cached. |
 | Advisory blocking | ● Covered |  |  |
 | License policy | ● Covered |  |  |
 | Registry signature | ● Covered |  | Registry signature: the Go checksum database, a signed transparency log of module hashes. Go modules have no publisher signature. |

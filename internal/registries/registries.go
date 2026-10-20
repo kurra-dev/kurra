@@ -257,6 +257,10 @@ var ErrConflict = errors.New("registries: slug already in use")
 // rule (unknown ecosystem or kind, mirror without an upstream URL, ...).
 var ErrInvalid = errors.New("registries: invalid registry")
 
+// ErrCredentialNotBound is returned by Create and Update when the upstream
+// credential is not bound to the registry's upstream url.
+var ErrCredentialNotBound = errors.New("registries: the upstream credential is not bound to this upstream url")
+
 // ErrAddressingChange is returned by Update when new settings would change
 // how the registry is addressed.
 var ErrAddressingChange = errors.New("registries: settings would change the registry's addressing")
@@ -309,8 +313,16 @@ type Store interface {
 	// timestamps and State are filled in) and returns the stored row.
 	// Concurrent creates of the same slug are safe: one wins, the rest get
 	// ErrConflict. A hostname-addressed registry without a configured base
-	// domain gets ErrBaseDomainNotConfigured.
+	// domain gets ErrBaseDomainNotConfigured. It applies no plan limit: it
+	// is for the seed set and tests. Request handlers use CreateWithinLimit.
 	Create(ctx context.Context, r Registry) (Registry, error)
+
+	// CreateWithinLimit is Create that, for a mirror, refuses with
+	// *planlimit.Error when the tenant already holds maxMirrors active
+	// mirrors (0 = unlimited), serialised per tenant. maxMirrors does not
+	// apply to a hosted registry. It returns planlimit.ErrBusy when the
+	// tenant's lock stays contended.
+	CreateWithinLimit(ctx context.Context, r Registry, maxMirrors int) (Registry, error)
 
 	// Get and GetBySlug find live (not removed) registries only, which is
 	// what request resolution needs. GetAny also finds removed ones, for
@@ -349,7 +361,15 @@ type Store interface {
 
 	// Restore makes a removed registry active again. ErrState if it is not
 	// removed; ErrRetentionExpired if now is past its retention period.
+	// It applies no plan limit; request handlers use RestoreWithinLimit.
 	Restore(ctx context.Context, tenantID, id string, now time.Time) (Registry, error)
+
+	// RestoreWithinLimit is Restore that, for a mirror, refuses with
+	// *planlimit.Error when restoring would pass maxMirrors active mirrors
+	// (0 = unlimited). The limit is checked after the state and retention
+	// checks, so a restore past retention is ErrRetentionExpired even when
+	// the tenant is full.
+	RestoreWithinLimit(ctx context.Context, tenantID, id string, now time.Time, maxMirrors int) (Registry, error)
 
 	// MarkPurged records that a registry's content is being deleted for
 	// good: removed becomes purged, which also blocks Restore. It is

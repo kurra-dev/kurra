@@ -24,7 +24,7 @@ import (
 // so that package — and the static credential it hardcodes — is entirely
 // absent from a normal build, not merely disabled within one.
 //
-// Resolves the same way resolveDefaultTenant (github_auth.go)
+// Resolves the tenant the way resolveDefaultTenant (github_auth.go)
 // does: the single tenant bootstrap()/cmd/devseed seeds, by its known
 // "default" slug. Stays nil (logged, not fatal — same posture as
 // newGitHubAuthExtension) if that tenant or its seeded dev user

@@ -404,7 +404,8 @@ type Store interface {
 	// tenant's. A purged package no longer holds its name; a removed one
 	// does, since it can be restored. It backs the rule that a reservation cannot cover a name
 	// another hosted registry already holds.
-	FindHostedName(ctx context.Context, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
+	// The scope bounds which tenants are searched (see reservations.NameScope).
+	FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error)
 
 	// DeleteRegistryRows deletes every package, suite and snapshot row of the
 	// registry, for a purged registry. It is idempotent.

@@ -62,7 +62,13 @@ type OrgTenantStore interface {
 	// pending invite the tenant held is revoked or removed, so nobody has
 	// access until it is granted again. Returns ErrNotFound when the tenant
 	// is not removed and ErrPurging when its purge has started.
+	// It applies no plan limit; request handlers use RestoreTenantWithinLimit.
 	RestoreTenant(ctx context.Context, organizationID, id string) (Tenant, error)
+	// RestoreTenantWithinLimit is RestoreTenant that refuses with
+	// *planlimit.Error when restoring would pass maxTenants live tenants
+	// (0 = unlimited), serialised per organization with CreateTenantWithinLimit.
+	// The limit is checked before the tenant is looked up.
+	RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, maxTenants int) (Tenant, error)
 	// DeletedTenantMemberIDs lists the users holding a membership in the
 	// removed tenant id of organizationID: the ones RestoreTenant drops, whose
 	// sessions held outside the database must be ended too.

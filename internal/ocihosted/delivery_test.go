@@ -3,10 +3,12 @@ package ocihosted_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -24,6 +26,42 @@ type blockAll struct{}
 
 func (blockAll) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
 	return policy.Verdict{Decision: policy.Block, Reasons: []string{"isolated by an admin"}}, nil
+}
+
+type blocklistDown struct{}
+
+func (blocklistDown) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
+	return policy.Verdict{}, errors.New("governance store down")
+}
+
+// A blocklist that cannot answer refuses a manifest or blob read for a tenant
+// that asked for that, in both delivery modes, and serves it otherwise.
+func TestHostedReads_UnavailableBlocklistFollowsThePosture(t *testing.T) {
+	s := newStack(t)
+	img := newImage("v1")
+	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	s.gateway.Blocklist = blocklistDown{}
+	paths := []string{"/v2/team/app/blobs/" + sum(img.layer), "/v2/team/app/manifests/v1"}
+
+	for _, mode := range []string{registries.DeliveryProxy, registries.DeliveryRedirect} {
+		s.tenantSettings = map[string]any{registries.SettingDeliveryMode: mode, cache.GovernanceFailClosedKey: true}
+		for _, path := range paths {
+			rec := s.do(s.hostA, http.MethodGet, path, "member", nil)
+			if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+				t.Fatalf("%s %s fail-closed = %d (Retry-After %q), want 503", mode, path, rec.Code, rec.Header().Get("Retry-After"))
+			}
+		}
+	}
+	if n := len(s.bucket.Presigns()); n != 0 {
+		t.Fatalf("presigns for a read that could not be checked = %d", n)
+	}
+
+	s.tenantSettings = map[string]any{}
+	if rec := s.do(s.hostA, http.MethodGet, paths[1], "member", nil); rec.Code != http.StatusOK {
+		t.Fatalf("manifest, default posture = %d, want 200", rec.Code)
+	}
 }
 
 func TestHostedBlob_DeliveryModes(t *testing.T) {

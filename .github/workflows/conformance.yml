@@ -37,6 +37,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: tests/conformance/go.mod
@@ -50,16 +52,30 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@v7
         with:
           go-version-file: tests/conformance/go.mod
           cache-dependency-path: tests/conformance/go.sum
+      - name: Validate inputs
+        env:
+          E: ${{ inputs.ecosystem }}
+          V: ${{ inputs.versions }}
+          S: ${{ inputs.scenario }}
+        run: |
+          for v in "$E" "$V" "$S"; do
+            if ! [[ "$v" =~ ^[A-Za-z0-9_.,-]*$ ]]; then
+              echo "::error::inputs may only contain letters, digits and _ . , -"
+              exit 1
+            fi
+          done
       - name: Run the conformance matrix
         env:
           E: ${{ inputs.ecosystem }}
           V: ${{ inputs.versions }}
           S: ${{ inputs.scenario }}
-        run: make test-conformance FORMAT=junit OUT=${{ github.workspace }}/conformance-results.xml MATRIX=1
+        run: make test-conformance FORMAT=junit OUT="$GITHUB_WORKSPACE/conformance-results.xml" MATRIX=1
       - name: Upload results
         if: always()
         uses: actions/upload-artifact@v7

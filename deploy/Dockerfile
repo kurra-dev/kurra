@@ -39,7 +39,8 @@ ARG GO_LDFLAGS=""
 ARG MAIN_PKG="./cmd/kurra"
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=1 go build -tags "${GO_BUILD_TAGS}" -ldflags "${GO_LDFLAGS}" -o /out/kurra "${MAIN_PKG}"
+    CGO_ENABLED=1 go build -tags "${GO_BUILD_TAGS}" -ldflags "${GO_LDFLAGS}" -o /out/kurra "${MAIN_PKG}" && \
+    CGO_ENABLED=1 go build -o /out/bootstrapreset ./cmd/bootstrapreset
 
 # FROM gcr.io/distroless/static-debian12
 FROM alpine
@@ -49,8 +50,9 @@ FROM alpine
 # freeze, so a stale base image doesn't fail grype's high/critical gate
 # in ci.yml/release.yml on CVEs Alpine has already patched upstream.
 RUN apk upgrade --no-cache
-# kurra writes nothing to the local filesystem (all state is Postgres/
-# S3-compatible storage — internal/storage has no local-disk backend),
+# kurra keeps no state on the local filesystem (all state is Postgres/
+# S3-compatible storage — internal/storage has no local-disk backend); the
+# only file it writes is the first-run admin token, below. It
 # reads no path it doesn't already need world-readable access to
 # (KURRA_TLS_CERT_FILE/KEY_FILE, KURRA_LICENSE_FILE — always bind-
 # mounted read-only), and binds only unprivileged ports (:8080, and
@@ -60,7 +62,13 @@ RUN apk upgrade --no-cache
 # runAsUser/runAsGroup to the same value the image already uses,
 # rather than guessing — see the Helm chart design.
 RUN addgroup -g 10001 kurra && adduser -D -u 10001 -G kurra kurra
+# The one-time admin token written by the first-run bootstrap (mode 0600).
+# Owned by the runtime user so a fresh container can write it without a mount.
+RUN mkdir -p /var/lib/kurra && chown kurra:kurra /var/lib/kurra && chmod 0700 /var/lib/kurra
+ENV KURRA_BOOTSTRAP_TOKEN_FILE=/var/lib/kurra/bootstrap-admin-token
 COPY --from=build /out/kurra /kurra
+# Recovery when the first-run token is lost: `/bootstrapreset`.
+COPY --from=build /out/bootstrapreset /bootstrapreset
 USER kurra:kurra
 EXPOSE 8080
 ENTRYPOINT ["/kurra"]

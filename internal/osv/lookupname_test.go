@@ -5,6 +5,7 @@ import "testing"
 func TestLookupName_OneFormForTheAdvisoryAndTheRequest(t *testing.T) {
 	for _, tc := range []struct{ ecosystem, advisory, request string }{
 		{"go", "github.com/Azure/azure-sdk-for-go/sdk/azidentity", "github.com/!azure/azure-sdk-for-go/sdk/azidentity"},
+		{"go", "github.com/Azure/azure-sdk-for-go/sdk/azidentity", "github.com/Azure/azure-sdk-for-go/sdk/azidentity"},
 		{"nuget", "Newtonsoft.Json", "newtonsoft.json"},
 		{"pypi", "PyYAML", "pyyaml"},
 		{"pypi", "zope.interface", "zope-interface"},

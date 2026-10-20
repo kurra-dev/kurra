@@ -107,7 +107,8 @@ curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
 ```
 
 A private repository needing auth references a shared upstream credential
-(`upstream_credential_id` when creating the registry, or by updating it); the
+(`upstream_credential_id` when creating the registry, or by updating it; the
+credential's `allowed_upstreams` must cover the registry's `upstream_url`); the
 credential applies to the `packages.json`/`p2` fetch and to dist downloads on the
 repository's own origin, never to a dist on another host. Removing the registry makes its slug a 404 at once:
 

@@ -24,21 +24,22 @@ import (
 // new<Feature>Extension in this file, this one is core behavior in every
 // edition, not an enterprise-only capability —
 // it's nil only when it isn't configured (KURRA_GITHUB_CLIENT_ID/
-// KURRA_GITHUB_CLIENT_SECRET unset, the default for a fresh deployment;
-// KURRA_GITHUB_DEFAULT_TENANT_ID is optional — see resolveDefaultTenant),
+// KURRA_GITHUB_CLIENT_SECRET unset, the default for a fresh deployment),
 // misconfigured (KURRA_GITHUB_DEFAULT_ROLE not a recognized role,
 // KURRA_GITHUB_DEFAULT_TENANT_ID not an existing tenant — see the
-// GetTenant check below), or sessions is nil — a login can no longer
-// complete without somewhere to create one.
+// GetTenant check below, or an invalid KURRA_GITHUB_JOIN_* entry), or
+// sessions is nil — a login can no longer complete without somewhere to
+// create one. With no join rule the login is invite-only.
 func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger, tp trace.TracerProvider) *githubauth.Handler {
+	policy, err := githubauth.ParseJoinPolicy(cfg.GitHubJoinAny, cfg.GitHubJoinOrgs, cfg.GitHubJoinEmailDomains, cfg.GitHubJoinUsers)
+	if err != nil {
+		slog.Error("invalid KURRA_GITHUB_JOIN_* setting — GitHub login stays disabled", "error", err)
+		return nil
+	}
 	defaultTenantID := cfg.GitHubDefaultTenantID
-	// resolveDefaultTenant's "exactly one tenant exists" heuristic is an
-	// OSS single-tenant-deployment convenience — skip it when
-	// GitHubAllowSignup is explicitly set, or a fresh SaaS deployment's
-	// very first self-signup would otherwise get silently hijacked into
-	// bootstrap()'s own seeded "Default" tenant (the one tenant that
-	// exists at that point) instead of creating its own organization.
-	if defaultTenantID == "" && !cfg.GitHubAllowSignup {
+	// The single-tenant convenience only picks WHICH tenant admitted accounts
+	// join; it never admits anyone, so it runs only when a join rule exists.
+	if defaultTenantID == "" && policy.Configured() {
 		defaultTenantID = resolveDefaultTenant(ctx, tenancyStore)
 	}
 	ghConfig := githubauth.Config{
@@ -46,6 +47,7 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 		ClientSecret:       cfg.GitHubClientSecret,
 		DefaultTenantID:    defaultTenantID,
 		DefaultRole:        tenancy.Role(cfg.GitHubDefaultRole),
+		Join:               policy,
 		AllowSignup:        cfg.GitHubAllowSignup,
 		BaseURL:            baseURL,
 		SessionMaxLifetime: cfg.SessionMaxLifetime,
@@ -88,6 +90,7 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 			return nil
 		}
 	}
+	warnGitHubJoinPosture(ghConfig)
 	slog.Info("GitHub login enabled", "default_tenant_id", ghConfig.DefaultTenantID, "default_role", ghConfig.DefaultRole, "allow_signup", ghConfig.AllowSignup)
 	return &githubauth.Handler{
 		Store:    githubauthpg.New(database),
@@ -100,17 +103,42 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 	}
 }
 
-// resolveDefaultTenant fills in KURRA_GITHUB_DEFAULT_TENANT_ID when an
-// operator leaves it unset. More than one tenant is an enterprise-only
-// capability (Organization.MaxTenants, internal/entitlement — see
-// the architecture doc): the open-source edition only ever has the one
-// tenant bootstrap seeds on first run, so there's nothing for
-// an operator to configure in that case — this looks that tenant up by
-// its known slug and uses it. Once a second tenant exists (only possible
-// under an enterprise license), which tenant new GitHub logins should
-// land in stops being unambiguous, so this backs off and returns "",
-// leaving KURRA_GITHUB_DEFAULT_TENANT_ID required, same as before this
-// existed.
+// warnGitHubJoinPosture logs, at startup, who can join through GitHub login
+// and the join settings that deserve a second look.
+func warnGitHubJoinPosture(cfg githubauth.Config) {
+	p := cfg.Join
+	switch {
+	case p.Any:
+		slog.Warn("GitHub login admits EVERY GitHub account with a verified email as a member of the default tenant (KURRA_GITHUB_JOIN_ANY)",
+			"default_tenant_id", cfg.DefaultTenantID, "default_role", cfg.DefaultRole)
+	case !p.Configured():
+		slog.Warn("GitHub login is invite-only: set KURRA_GITHUB_JOIN_ORGS, KURRA_GITHUB_JOIN_EMAIL_DOMAINS or KURRA_GITHUB_JOIN_USERS to admit accounts without an invite, or KURRA_GITHUB_JOIN_ANY=true to admit every GitHub account")
+		if cfg.DefaultTenantID != "" {
+			slog.Warn("KURRA_GITHUB_DEFAULT_TENANT_ID is set but no KURRA_GITHUB_JOIN_* rule admits accounts into it; only invited and returning accounts can sign in")
+		}
+	case cfg.DefaultTenantID == "":
+		slog.Warn("KURRA_GITHUB_JOIN_* rules are set but no default tenant could be resolved, so they admit nobody; set KURRA_GITHUB_DEFAULT_TENANT_ID")
+	}
+	if cfg.AllowSignup && cfg.DefaultTenantID != "" && !p.Any {
+		slog.Warn("KURRA_GITHUB_ALLOW_SIGNUP is set: GitHub accounts that no join rule admits are offered self-signup in their own organization, not the default tenant")
+	}
+	orgs, users := p.LoginEntries()
+	for _, login := range orgs {
+		slog.Warn("KURRA_GITHUB_JOIN_ORGS names an organization by login; GitHub lets anyone claim a released name, so prefer id:<number>", "org", login)
+	}
+	for _, login := range users {
+		slog.Warn("KURRA_GITHUB_JOIN_USERS names a user by login; GitHub lets anyone claim a released name, so prefer id:<number>", "login", login)
+	}
+}
+
+// resolveDefaultTenant picks the tenant that GitHub accounts admitted by a
+// join rule join when KURRA_GITHUB_DEFAULT_TENANT_ID is unset. More than one
+// tenant is an enterprise-only capability (Organization.MaxTenants,
+// internal/entitlement — see the architecture doc): the open-source edition
+// only ever has the one tenant bootstrap seeds on first run, so this looks
+// that tenant up by its known slug. Once a second tenant exists, which tenant
+// admitted accounts should land in stops being unambiguous, so this backs off
+// and returns "", leaving KURRA_GITHUB_DEFAULT_TENANT_ID required.
 func resolveDefaultTenant(ctx context.Context, tenancyStore tenancy.Store) string {
 	if count, err := tenancyStore.CountTenants(ctx); err != nil || count != 1 {
 		return ""
@@ -119,7 +147,7 @@ func resolveDefaultTenant(ctx context.Context, tenancyStore tenancy.Store) strin
 	if err != nil {
 		return ""
 	}
-	slog.Info("KURRA_GITHUB_DEFAULT_TENANT_ID not set — defaulting GitHub login to the seeded tenant of this single-tenant deployment",
+	slog.Info("KURRA_GITHUB_DEFAULT_TENANT_ID not set — admitted GitHub accounts join the seeded tenant of this single-tenant deployment",
 		"tenant_id", tenant.ID)
 	return tenant.ID
 }

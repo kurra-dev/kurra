@@ -72,6 +72,9 @@ func TestAdapter_RefusesInvalidNamesAndPaths(t *testing.T) {
 	for _, art := range []registry.Artifact{
 		{Name: "example.com/m", Path: "@v/v1.0.0.zip"},
 		{Name: "example.com/m", Path: "@latest/x"},
+		{Name: "example.com/m", Path: "@v/a/b.info"},
+		{Name: "example.com/m", Path: "@v/..info"},
+		{Name: "example.com/m", Path: "@v/.info"},
 		{Name: "", Path: "@latest"},
 		{Name: "example.com/../m", Path: "@latest"},
 	} {

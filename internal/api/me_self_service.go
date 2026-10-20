@@ -22,8 +22,9 @@ import (
 // This file is the self-service counterpart to admin.go's tenant-wide
 // token/session admin routes: a principal manages their OWN personal
 // tokens and OWN sessions without tokens:write/sessions:revoke, which only
-// admin holds. Minting a personal token needs tokens:self; listing and
-// revoking one's own tokens and sessions needs no permission.
+// admin holds. Minting a personal token needs tokens:self. Listing and
+// revoking one's own tokens is open to a browser session of any role and to
+// a bearer token holding tokens:self; sessions are browser-session only.
 
 // createMyTokenRequest has no role field: a personal token always
 // inherits the caller's own current role, so there's no picker here.
@@ -71,6 +72,7 @@ type createMyTokenRequest struct {
 // @Description	90 days, or the effective token_max_lifetime_days when that is shorter;
 // @Description	expires_in_days sets it, up to that maximum when one is set (422 above it);
 // @Description	never_expires gives a token that does not expire, only while no maximum is set.
+// @Description	`name` is required and may not be `bootstrap-admin`, which is reserved (any case).
 // @Tags			me
 // @Accept			json
 // @Produce		json
@@ -79,7 +81,7 @@ type createMyTokenRequest struct {
 // @Success		201	{object}	auth.Token
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"permission_escalation: a permission or registry the caller does not hold; forbidden: no tokens:self, or a bearer token without tokens:write"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing name or permissions, unknown registry, tenant-wide permission with registry_ids, or an invalid lifetime"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: missing or reserved name, missing permissions, unknown registry, tenant-wide permission with registry_ids, or an invalid lifetime"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens [post]
 func createMyTokenHandler(deps Deps) gin.HandlerFunc {
@@ -89,11 +91,14 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if req.Name == "" {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "name is required",
-				FieldError{Field: "name", Message: "is required"})
+		if fe := tokenNameProblem(req.Name); fe != nil {
+			if fe.Message == "is reserved" {
+				recordTokenCreateRefused(c, "reserved_name", "")
+			}
+			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, fe.Field+" "+fe.Message, *fe)
 			return
 		}
+		name := strings.TrimSpace(req.Name)
 
 		life, ok := lifetimeFromRequest(c, req.ExpiresInDays, req.NeverExpires)
 		if !ok {
@@ -109,7 +114,7 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
-		token, err := issueUserTokenWithLifetime(ctx, deps, principal.TenantID, req.Name, principal.Role, principal.UserID, life, &scope)
+		token, err := issueUserTokenWithLifetime(ctx, deps, principal.TenantID, name, principal.Role, principal.UserID, life, &scope)
 		if writeLifetimeError(c, err) {
 			return
 		}
@@ -120,7 +125,7 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTokenCreate)
-			event.Detail = fmt.Sprintf("name=%q role=%s permissions=%s registries=%s", req.Name, principal.Role, strings.Join(scope.Permissions, ","), registriesForAudit(scope))
+			event.Detail = fmt.Sprintf("name=%q role=%s permissions=%s registries=%s", name, principal.Role, strings.Join(scope.Permissions, ","), registriesForAudit(scope))
 			if token.ExpiresAt != nil {
 				event.Detail += " expires_at=" + token.ExpiresAt.UTC().Format(time.RFC3339)
 			}
@@ -200,7 +205,8 @@ type myTokenResponse struct {
 // still a hard boundary.
 //
 // @Summary		List my personal API tokens
-// @Description	Available to any authenticated principal, any role: never any other
+// @Description	A browser session of any role, or a bearer token holding
+// @Description	`tokens:self` (403 otherwise): never any other
 // @Description	user's tokens, whatever the caller's role. Aggregates across
 // @Description	every tenant of the caller's own organization where they have an
 // @Description	account, not just their current tenant.
@@ -208,6 +214,7 @@ type myTokenResponse struct {
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]myTokenResponse}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token without tokens:self"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens [get]
 func listMyTokensHandler(deps Deps) gin.HandlerFunc {
@@ -256,7 +263,9 @@ func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 // actual boundary, this loop just finds which tenant to pass it.
 //
 // @Summary		Revoke one of my personal API tokens
-// @Description	Available to any authenticated principal, any role: 404s for a
+// @Description	A browser session of any role, or a bearer token holding
+// @Description	`tokens:self`; any bearer token may revoke the token it is
+// @Description	using (403 otherwise). 404s for a
 // @Description	`token_id` that isn't one of the caller's own, in any tenant of their
 // @Description	own organization.
 // @Tags			me
@@ -264,6 +273,7 @@ func listMyTokensHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			token_id	path	string	true	"Token ID"
 // @Success		204	"no body"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token without tokens:self revoking another token"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/tokens/{token_id} [delete]
@@ -332,17 +342,16 @@ type meSessionResponse struct {
 
 // listMySessionsHandler lists every live session belonging to the
 // calling principal — the web console's "Active sessions" card.
-// IsCurrent compares against auth.Principal.SessionID, empty (so never
-// true) for a bearer-token-authenticated caller, which has no session
-// to mark as current in the first place.
+// IsCurrent compares against auth.Principal.SessionID. A browser session
+// is required: a bearer token is refused before this handler runs.
 //
 // @Summary		List my active sessions
-// @Description	Available to any authenticated principal, any role.
+// @Description	Browser session only, any role (403 for a bearer token).
 // @Tags			me
 // @Produce		json
 // @Security		BearerAuth
 // @Success		200	{object}	object{data=[]meSessionResponse}
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller is not a user (a service principal or unattributed token)"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions [get]
 func listMySessionsHandler(deps Deps) gin.HandlerFunc {
@@ -379,14 +388,14 @@ func listMySessionsHandler(deps Deps) gin.HandlerFunc {
 // call whose success the current page can't act on the same way.
 //
 // @Summary		Log out one of my other sessions
-// @Description	Available to any authenticated principal, any role. 403s for the
+// @Description	Browser session only, any role (403 for a bearer token). 403s for the
 // @Description	caller's own current session. Use the ordinary sign-out flow for that.
 // @Tags			me
 // @Produce		json
 // @Security		BearerAuth
 // @Param			session_id	path	string	true	"Session ID"
 // @Success		204	"no body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: can't log out your own current session here, or the caller is not a user"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token, or can't log out your own current session here"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions/{session_id} [delete]
@@ -439,19 +448,17 @@ func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 // revokeMyOtherSessionsHandler is the bulk "log out of my other
 // sessions" action — RevokeAllForUserExcept leaves the caller's own
 // current session live, so this never signs the calling browser tab
-// out of itself. A bearer-token caller has an empty SessionID, which
-// RevokeAllForUserExcept treats the same as RevokeAllForUser (nothing
-// to except) — harmless: a machine token has no "current session" to
-// preserve in the first place.
+// out of itself. A bearer token is refused before this handler runs, so
+// the caller always has a current session to preserve.
 //
 // @Summary		Log out my other sessions
-// @Description	Available to any authenticated principal, any role. Never ends the
+// @Description	Browser session only, any role (403 for a bearer token). Never ends the
 // @Description	session making this very request.
 // @Tags			me
 // @Produce		json
 // @Security		BearerAuth
 // @Success		204	"no body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: the caller is not a user (a service principal or unattributed token)"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/sessions [delete]
 func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
@@ -464,6 +471,14 @@ func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 		if err := deps.Sessions.RevokeAllForUserExcept(ctx, principal.UserID, principal.SessionID); err != nil {
 			WriteInternalError(c, err, "revoke other sessions")
 			return
+		}
+		// From a session derived in another organization, the sign-in it
+		// descends from and that user's other sessions are the same person's.
+		if root := principal.SessionRootUserID; root != "" && root != principal.UserID {
+			if err := deps.Sessions.RevokeAllForUserExcept(ctx, root, principal.SessionID); err != nil {
+				WriteInternalError(c, err, "revoke other sessions")
+				return
+			}
 		}
 
 		if deps.Audit != nil {
@@ -478,7 +493,7 @@ func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // myActivityRow is one entry in the caller's own recent activity, not
-// gated by any permission — the actor is omitted, since every row is
+// gated by a permission key — the actor is omitted, since every row is
 // already known to be the caller's own, and the tenant name is included
 // directly so callers never need to resolve a tenant ID to a name
 // themselves.
@@ -501,8 +516,8 @@ type myActivityMeta struct {
 } //@name MyActivityMeta
 
 // listMyActivityHandler lists the caller's own recent audit-trail
-// activity — the Account screen's Activity tab, open to every role
-// unlike GET /tenants/{tenant_id}/audit-events (audit_events.go),
+// activity — the Account screen's Activity tab, open to every role's
+// browser session (never a bearer token) unlike GET /tenants/{tenant_id}/audit-events (audit_events.go),
 // which is gated by audit:read and held only by
 // admin/security_manager/auditor. Filters audit.Store.ListForTenant by
 // the caller's own actor identity instead of checking that permission,
@@ -523,7 +538,7 @@ type myActivityMeta struct {
 // for an identity that isn't one.
 //
 // @Summary		List my own recent activity
-// @Description	Available to any authenticated principal, any role: never anyone
+// @Description	Browser session only, any role (403 for a bearer token): never anyone
 // @Description	else's activity, regardless of whether the caller separately holds the
 // @Description	`audit:read` permission. Aggregates across every tenant of the caller's
 // @Description	own organization where they have an account. Newest first. Events carry no
@@ -538,6 +553,7 @@ type myActivityMeta struct {
 // @Param			to		query	string	false	"RFC3339 upper bound (inclusive) on created_at"
 // @Success		200	{object}	object{data=[]myActivityRow,meta=myActivityMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor, or a malformed from/to"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/me/activity [get]
 func listMyActivityHandler(deps Deps) gin.HandlerFunc {

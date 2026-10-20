@@ -4,13 +4,16 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -90,6 +93,9 @@ func (s *onboardingTenancyStore) CreateTenant(ctx context.Context, organizationI
 	t := tenancy.Tenant{ID: id, OrganizationID: organizationID, Name: name, Slug: slug}
 	s.tenants[id] = t
 	return t, nil
+}
+func (s *onboardingTenancyStore) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, _ int) (tenancy.Tenant, error) {
+	return s.CreateTenant(ctx, organizationID, name, slug)
 }
 func (s *onboardingTenancyStore) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error) {
 	t, ok := s.tenants[id]
@@ -246,6 +252,24 @@ func doJSONRequest(handler gin.HandlerFunc, method, target string, body any) *ht
 	return rec
 }
 
+// doTokenLookup GETs target with token in the X-Kurra-Token header, the only
+// place the lookup endpoints read it from.
+func doTokenLookup(handler gin.HandlerFunc, target, token string) *httptest.ResponseRecorder {
+	rec := httptest.NewRecorder()
+	req := httptest.NewRequest(http.MethodGet, target, nil)
+	req.Header.Set(onboardingTokenHeader, token)
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = req
+	handler(c)
+	return rec
+}
+
+// onboardingTestDeps is Deps over gh with a process-local single-use store,
+// standing in for the shared Postgres one.
+func onboardingTestDeps(gh *githubauth.Handler) Deps {
+	return Deps{GitHubAuth: gh, OAuthCodes: oauthcode.NewMemory()}
+}
+
 func newOnboardingTestHandler() (*githubauth.Handler, *onboardingOrgStore, *onboardingTenancyStore, *fakeSwitchSessionStore, *fakeGithubIdentityStore) {
 	orgStore := newOnboardingOrgStore()
 	tenancyStore := newOnboardingTenancyStore()
@@ -265,7 +289,7 @@ func newOnboardingTestHandler() (*githubauth.Handler, *onboardingOrgStore, *onbo
 func TestGithubCompleteOnboardingHandler_SignupDisabled(t *testing.T) {
 	gh, orgStore, _, _, _ := newOnboardingTestHandler()
 	gh.Config.AllowSignup = false
-	deps := Deps{GitHubAuth: gh}
+	deps := onboardingTestDeps(gh)
 
 	for name, tok := range map[string]githubauth.OnboardingToken{
 		"fresh signup":   {Subject: "42", Email: "person@example.com", Login: "octocat"},
@@ -329,19 +353,38 @@ func TestGithubOnboardingInfoHandler(t *testing.T) {
 	gh, _, _, _, _ := newOnboardingTestHandler()
 	infoHandler := githubOnboardingInfoHandler(Deps{GitHubAuth: gh})
 
+	// The query form is not accepted: a token never travels in a URL.
 	rec := doJSONRequest(infoHandler, http.MethodGet, "/oauth/github/onboarding?token="+token, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("query-form status = %d, want 400", rec.Code)
+	}
+
+	rec = doTokenLookup(infoHandler, "/oauth/github/onboarding", token)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store", got)
 	}
 	var got map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if got["login"] != "octocat" || got["has_existing_membership"] != false {
-		t.Fatalf("got %+v, want login=octocat has_existing_membership=false", got)
+	if got["login"] != "octocat" || got["has_existing_membership"] != false || got["can_create_organization"] != true {
+		t.Fatalf("got %+v, want login=octocat has_existing_membership=false can_create_organization=true", got)
 	}
 
-	rec = doJSONRequest(infoHandler, http.MethodGet, "/oauth/github/onboarding?token=garbage", nil)
+	gh.Config.AllowSignup = false
+	rec = doTokenLookup(infoHandler, "/oauth/github/onboarding", token)
+	got = nil
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if got["can_create_organization"] != false {
+		t.Fatalf("got %+v, want can_create_organization=false without self-signup", got)
+	}
+
+	rec = doTokenLookup(infoHandler, "/oauth/github/onboarding", "garbage")
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400 for a garbage token", rec.Code)
 	}
@@ -349,7 +392,7 @@ func TestGithubOnboardingInfoHandler(t *testing.T) {
 
 func TestGithubCompleteOnboardingHandler_FreshSignup(t *testing.T) {
 	gh, orgStore, tenancyStore, sessions, _ := newOnboardingTestHandler()
-	deps := Deps{GitHubAuth: gh}
+	deps := onboardingTestDeps(gh)
 
 	token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42", Email: "person@example.com", Login: "octocat"})
 
@@ -386,7 +429,7 @@ func TestGithubCompleteOnboardingHandler_FreshSignup(t *testing.T) {
 
 func TestGithubCompleteOnboardingHandler_ValidatesNames(t *testing.T) {
 	gh, _, _, _, _ := newOnboardingTestHandler()
-	deps := Deps{GitHubAuth: gh}
+	deps := onboardingTestDeps(gh)
 	token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42"})
 
 	rec := doJSONRequest(githubCompleteOnboardingHandler(deps), http.MethodPost, "/oauth/github/onboarding",
@@ -404,7 +447,7 @@ func TestGithubCompleteOnboardingHandler_ValidatesNames(t *testing.T) {
 // old behavior reused the same user_id across organizations).
 func TestGithubCompleteOnboardingHandler_AdditionalOrg(t *testing.T) {
 	gh, orgStore, tenancyStore, _, _ := newOnboardingTestHandler()
-	deps := Deps{GitHubAuth: gh}
+	deps := onboardingTestDeps(gh)
 
 	token := githubauth.SignOnboardingToken(githubauth.OnboardingToken{
 		Subject: "42", Email: "person@example.com", Login: "octocat", IsAdditionalOrganization: true,
@@ -445,7 +488,8 @@ func TestGithubCompleteOnboardingHandler_AdditionalOrg(t *testing.T) {
 // not one shared user_id switching contexts.
 func TestGithubSelectOrganizationFlow(t *testing.T) {
 	gh, orgStore, tenancyStore, sessions, identityStore := newOnboardingTestHandler()
-	deps := Deps{GitHubAuth: gh, Tenancy: tenancyStore, Org: orgStore}
+	deps := onboardingTestDeps(gh)
+	deps.Tenancy, deps.Org = tenancyStore, orgStore
 
 	orgStore.organizations["org-a"] = org.Organization{ID: "org-a", Name: "Acme"}
 	orgStore.organizations["org-b"] = org.Organization{ID: "org-b", Name: "Widget Co"}
@@ -466,6 +510,10 @@ func TestGithubSelectOrganizationFlow(t *testing.T) {
 
 	// GET lists both organizations.
 	rec := doJSONRequest(githubSelectOrganizationInfoHandler(deps), http.MethodGet, "/oauth/github/select-organization?token="+token, nil)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("query-form status = %d, want 400", rec.Code)
+	}
+	rec = doTokenLookup(githubSelectOrganizationInfoHandler(deps), "/oauth/github/select-organization", token)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
@@ -507,8 +555,9 @@ func TestGithubSelectOrganizationNewOrgHandler(t *testing.T) {
 	token := githubauth.SignSelectOrganizationToken(githubauth.SelectOrganizationToken{
 		Subject: "42", Login: "octocat", Email: "octocat@example.com",
 	})
+	deps := Deps{OAuthCodes: oauthcode.NewMemory()}
 
-	rec := doJSONRequest(githubSelectOrganizationNewOrgHandler, http.MethodPost, "/oauth/github/select-organization/new-organization",
+	rec := doJSONRequest(githubSelectOrganizationNewOrgHandler(deps), http.MethodPost, "/oauth/github/select-organization/new-organization",
 		selectOrganizationNewOrgBody{Token: token})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
@@ -528,7 +577,92 @@ func TestGithubSelectOrganizationNewOrgHandler(t *testing.T) {
 	}
 
 	// The select-organization token was consumed — can't be reused.
-	if _, err := githubauth.ParseAndConsumeSelectOrganizationToken(token); err == nil {
-		t.Fatal("select-organization token was still usable after new-organization consumed it")
+	if _, err := githubauth.ParseAndConsumeSelectOrganizationToken(context.Background(), deps.OAuthCodes, token); !errors.Is(err, githubauth.ErrTokenUsed) {
+		t.Fatalf("select-organization token reuse = %v, want ErrTokenUsed after new-organization consumed it", err)
+	}
+}
+
+// failingOAuthCodes is a single-use store that is down.
+type failingOAuthCodes struct{}
+
+func (failingOAuthCodes) Consume(context.Context, string, time.Time) (bool, error) {
+	return false, errors.New("store down")
+}
+
+// A token redeems once across replicas: a second Deps sharing the store (the
+// database in production) refuses a token the first already spent, on every
+// endpoint that spends one.
+func TestGithubOnboardingTokens_RedeemOnceAcrossReplicas(t *testing.T) {
+	shared := oauthcode.NewMemory()
+	replica := func() (Deps, *onboardingTenancyStore, *onboardingOrgStore, *githubauth.Handler) {
+		gh, orgStore, tenancyStore, _, identityStore := newOnboardingTestHandler()
+		orgStore.organizations["org-a"] = org.Organization{ID: "org-a", Name: "Acme"}
+		tenancyStore.tenants["t1"] = tenancy.Tenant{ID: "t1", OrganizationID: "org-a"}
+		tenancyStore.users["u-a"] = tenancy.User{ID: "u-a", OrganizationID: "org-a", Email: "o@example.com"}
+		tenancyStore.memberships = []tenancy.Membership{{UserID: "u-a", TenantID: "t1", Role: tenancy.RoleAdmin}}
+		identityStore.identities = []githubauth.Identity{{ExternalSubject: "42", TenancyUserID: "u-a", OrganizationID: "org-a"}}
+		return Deps{GitHubAuth: gh, Tenancy: tenancyStore, Org: orgStore, OAuthCodes: shared}, tenancyStore, orgStore, gh
+	}
+	a, _, _, _ := replica()
+	b, _, _, _ := replica()
+
+	sel := githubauth.SignSelectOrganizationToken(githubauth.SelectOrganizationToken{Subject: "42", Login: "octocat"})
+	body := completeSelectOrganizationBody{Token: sel, OrganizationID: "org-a"}
+	if rec := doJSONRequest(githubCompleteSelectOrganizationHandler(a), http.MethodPost, "/oauth/github/select-organization", body); rec.Code != http.StatusOK {
+		t.Fatalf("select-organization on replica A = %d (body: %s)", rec.Code, rec.Body.String())
+	}
+	rec := doJSONRequest(githubCompleteSelectOrganizationHandler(b), http.MethodPost, "/oauth/github/select-organization", body)
+	if rec.Code != http.StatusUnprocessableEntity || rec.Header().Get("Set-Cookie") != "" {
+		t.Fatalf("select-organization replay on replica B = %d, cookie %q; want 422 and no session", rec.Code, rec.Header().Get("Set-Cookie"))
+	}
+	if rec := doJSONRequest(githubSelectOrganizationNewOrgHandler(b), http.MethodPost, "/oauth/github/select-organization/new-organization",
+		selectOrganizationNewOrgBody{Token: sel}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("new-organization replay on replica B = %d, want 422", rec.Code)
+	}
+
+	onb := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42", Email: "o@example.com", Login: "octocat"})
+	create := completeOnboardingBody{Token: onb, OrgName: "Acme", TenantName: "Prod"}
+	if rec := doJSONRequest(githubCompleteOnboardingHandler(a), http.MethodPost, "/oauth/github/onboarding", create); rec.Code != http.StatusOK {
+		t.Fatalf("onboarding on replica A = %d (body: %s)", rec.Code, rec.Body.String())
+	}
+	if rec := doJSONRequest(githubCompleteOnboardingHandler(b), http.MethodPost, "/oauth/github/onboarding", create); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("onboarding replay on replica B = %d, want 422", rec.Code)
+	}
+}
+
+// A single-use store that is missing or down refuses every spend of a token
+// with a 500 and no session, never a silent allow.
+func TestGithubOnboardingTokens_FailClosedWithoutStore(t *testing.T) {
+	sel := githubauth.SignSelectOrganizationToken(githubauth.SelectOrganizationToken{Subject: "42"})
+	onb := githubauth.SignOnboardingToken(githubauth.OnboardingToken{Subject: "42", Email: "o@example.com"})
+
+	for name, codes := range map[string]oauthcode.Store{"nil": nil, "failing": failingOAuthCodes{}} {
+		t.Run(name, func(t *testing.T) {
+			gh, _, _, sessions, _ := newOnboardingTestHandler()
+			deps := Deps{GitHubAuth: gh, OAuthCodes: codes}
+
+			for what, rec := range map[string]*httptest.ResponseRecorder{
+				"select-organization": doJSONRequest(githubCompleteSelectOrganizationHandler(deps), http.MethodPost, "/oauth/github/select-organization",
+					completeSelectOrganizationBody{Token: sel, OrganizationID: "org-a"}),
+				"new-organization": doJSONRequest(githubSelectOrganizationNewOrgHandler(deps), http.MethodPost, "/oauth/github/select-organization/new-organization",
+					selectOrganizationNewOrgBody{Token: sel}),
+				"onboarding": doJSONRequest(githubCompleteOnboardingHandler(deps), http.MethodPost, "/oauth/github/onboarding",
+					completeOnboardingBody{Token: onb, OrgName: "Acme", TenantName: "Prod"}),
+				"accept-invite": doJSONRequest(githubAcceptInviteHandler(deps), http.MethodPost, "/oauth/github/onboarding/accept-invite",
+					acceptInviteBody{Token: onb, InviteID: "inv-1"}),
+			} {
+				// accept-invite checks the invite first, so a store fault there
+				// shows as the missing invite; it never reaches a session.
+				if what != "accept-invite" && rec.Code != http.StatusInternalServerError {
+					t.Errorf("%s with a %s store = %d, want 500", what, name, rec.Code)
+				}
+				if rec.Header().Get("Set-Cookie") != "" {
+					t.Errorf("%s with a %s store set a session cookie", what, name)
+				}
+			}
+			if len(sessions.created) != 0 {
+				t.Errorf("sessions created = %d, want none", len(sessions.created))
+			}
+		})
 	}
 }

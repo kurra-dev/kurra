@@ -21,6 +21,15 @@ type DigestAdapter interface {
 	ExpectedDigests(art Artifact, body []byte) (sha256Hex, sha512Hex string)
 }
 
+// ListingDigestAdapter is a DigestAdapter whose metadata document also says
+// which files exist. A file the document does not list is refused instead of
+// being fetched without a digest.
+type ListingDigestAdapter interface {
+	DigestAdapter
+	// ListedDigests is ExpectedDigests plus whether body lists art at all.
+	ListedDigests(art Artifact, body []byte) (sha256Hex, sha512Hex string, listed bool)
+}
+
 // DigestLookupAdapter is implemented by adapters whose registry publishes a
 // package's digest where the request alone cannot name the document: NuGet's
 // hash is in a catalog entry that a registration page links to, a second hop

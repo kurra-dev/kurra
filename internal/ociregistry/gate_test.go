@@ -52,6 +52,23 @@ func (g *recordingGate) ManifestRemoved(_ context.Context, repo, digest string) 
 	g.removed = append(g.removed, repo+"@"+digest)
 }
 
+// hidingGate also decides reads: it hides the digests it is told to.
+type hidingGate struct {
+	recordingGate
+	hide  map[string]bool
+	fails error
+}
+
+func (g *hidingGate) CheckManifestRead(_ context.Context, _ string, m ociregistry.Manifest) error {
+	if g.fails != nil {
+		return g.fails
+	}
+	if g.hide[m.Digest] {
+		return ociregistry.ErrNotFound
+	}
+	return nil
+}
+
 // manifestBody is the manifest pushImage builds from a config and a layer.
 func manifestBody(cfg, layer []byte) []byte {
 	return fmt.Appendf(nil, `{"schemaVersion":2,"mediaType":%q,"config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":%q,"size":%d},"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar","digest":%q,"size":%d}]}`,
@@ -152,6 +169,68 @@ func TestGateReservesBeforeStoring(t *testing.T) {
 	}
 	if len(gate.stored) != 1 {
 		t.Fatalf("stored hook ran for a refused reservation: %v", gate.stored)
+	}
+}
+
+// A gate that decides reads hides a manifest from reads by digest and from
+// referrers listings, but not from a tag it already vouched for, and leaves
+// administrative removal alone. A gate without the method changes nothing.
+func TestReadGateHidesManifestsFromDigestReadsAndReferrers(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture()
+	gate := &hidingGate{hide: map[string]bool{}}
+	e := f.engine(t, func(c *ociregistry.Config) { c.Gate = gate })
+
+	subject := pushImage(t, e, "app", "v1", "a")
+	cfg, layer := pushLayers(t, e, "app", "r")
+	referrer := fmt.Appendf(nil, `{"schemaVersion":2,"mediaType":%q,"artifactType":"application/vnd.example.sig","config":{"mediaType":"application/vnd.oci.image.config.v1+json","digest":%q,"size":%d},"layers":[{"mediaType":"application/vnd.oci.image.layer.v1.tar","digest":%q,"size":%d}],"subject":{"mediaType":%q,"digest":%q,"size":1}}`,
+		ociregistry.MediaTypeOCIManifest, digestOf(cfg), len(cfg), digestOf(layer), len(layer), ociregistry.MediaTypeOCIManifest, subject)
+	rd := digestOf(referrer)
+	if _, err := e.PutManifest(ctx, "app", rd, "", referrer); err != nil {
+		t.Fatal(err)
+	}
+
+	list := func() int {
+		t.Helper()
+		got, err := e.Referrers(ctx, "app", subject, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(got)
+	}
+	if _, err := e.StatManifest(ctx, "app", rd); err != nil || list() != 1 {
+		t.Fatalf("visible referrer: stat %v, listed %d", err, list())
+	}
+
+	gate.hide[rd], gate.hide[subject] = true, true
+	_, err := e.StatManifest(ctx, "app", rd)
+	wantError(t, err, http.StatusNotFound, "MANIFEST_UNKNOWN")
+	if n := list(); n != 0 {
+		t.Fatalf("a hidden referrer is listed (%d)", n)
+	}
+	// Reads by tag are not asked.
+	if _, err := e.StatManifest(ctx, "app", "v1"); err != nil {
+		t.Fatalf("tag read: %v", err)
+	}
+	// Any other error fails the read.
+	gate.fails = errors.New("lookup failed")
+	if _, err := e.StatManifest(ctx, "app", rd); err == nil || errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("stat with a failing gate: %v", err)
+	}
+	if _, err := e.Referrers(ctx, "app", subject, ""); err == nil {
+		t.Fatal("referrers with a failing gate succeeded")
+	}
+	gate.fails = nil
+
+	// A hidden manifest can still be deleted.
+	if err := e.DeleteManifest(ctx, "app", rd); err != nil {
+		t.Fatalf("delete of a hidden manifest: %v", err)
+	}
+
+	// A gate that does not implement the interface hides nothing.
+	plain := f.engine(t, func(c *ociregistry.Config) { c.Gate = &recordingGate{} })
+	if _, err := plain.StatManifest(ctx, "app", subject); err != nil {
+		t.Fatalf("plain gate: %v", err)
 	}
 }
 

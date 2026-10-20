@@ -49,6 +49,10 @@ func (s *Store) Create(ctx context.Context, tenantID string, in upstreamcred.New
 	if err := upstreamcred.ValidateSecret(in.Secret); err != nil {
 		return upstreamcred.Credential{}, err
 	}
+	allowed, err := upstreamcred.NormalizeAllowed(in.AllowedUpstreams)
+	if err != nil {
+		return upstreamcred.Credential{}, err
+	}
 	ciphertext, err := credential.Seal(in.Secret)
 	if err != nil {
 		return upstreamcred.Credential{}, err
@@ -61,6 +65,7 @@ func (s *Store) Create(ctx context.Context, tenantID string, in upstreamcred.New
 		Scheme:           in.Scheme,
 		Username:         in.Username,
 		SecretCiphertext: ciphertext,
+		AllowedUpstreams: allowed,
 	}
 	if _, err := s.db.NewInsert().Model(row).Returning(strings.Join(metaColumns, ", ")).Exec(ctx); err != nil {
 		if isPgError(err, "23505") {
@@ -267,6 +272,25 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u upstreamcred.
 		row.UpdatedAt = now
 
 		cols := []string{"name", "description", "scheme", "username", "updated_at"}
+		if u.AllowedUpstreams != nil {
+			next, err := upstreamcred.NormalizeAllowed(*u.AllowedUpstreams)
+			if err != nil {
+				return err
+			}
+			if !upstreamcred.SameAllowed(next, row.AllowedUpstreams) {
+				// Only removing destinations needs no secret: it cannot send
+				// the secret anywhere new. Adding or replacing one does, so a
+				// principal that never held the secret cannot aim it elsewhere.
+				if upstreamcred.Widens(row.AllowedUpstreams, next) && u.Secret == nil {
+					return &upstreamcred.InvalidError{Field: "secret", Message: "is required when allowed_upstreams is widened"}
+				}
+				if err := requireRegistriesWithin(ctx, tx, tenantID, id, next); err != nil {
+					return err
+				}
+				row.AllowedUpstreams = next
+				cols = append(cols, "allowed_upstreams")
+			}
+		}
 		if u.Secret != nil {
 			ciphertext, err := credential.Seal(*u.Secret)
 			if err != nil {
@@ -292,6 +316,31 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u upstreamcred.
 		return upstreamcred.Credential{}, err
 	}
 	return out, nil
+}
+
+// requireRegistriesWithin returns *BindingInUseError when a registry in any
+// state (removed ones come back on restore) references the credential from
+// an upstream outside allowed. The credential row is locked by the caller.
+func requireRegistriesWithin(ctx context.Context, tx bun.Tx, tenantID, id string, allowed []string) error {
+	var regs []struct {
+		ID          string  `bun:"id"`
+		UpstreamURL *string `bun:"upstream_url"`
+	}
+	if err := tx.NewSelect().Table("registries").Column("id", "upstream_url").
+		Where("tenant_id = ? AND upstream_credential_id = ?", tenantID, id).
+		OrderExpr("created_at, id").Scan(ctx, &regs); err != nil {
+		return err
+	}
+	var outside []string
+	for _, r := range regs {
+		if r.UpstreamURL == nil || !upstreamcred.BoundTo(allowed, *r.UpstreamURL) {
+			outside = append(outside, r.ID)
+		}
+	}
+	if len(outside) > 0 {
+		return &upstreamcred.BindingInUseError{RegistryIDs: outside}
+	}
+	return nil
 }
 
 func (s *Store) Delete(ctx context.Context, tenantID, id string) error {

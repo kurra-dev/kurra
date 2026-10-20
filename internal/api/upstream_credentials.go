@@ -21,16 +21,22 @@ type createUpstreamCredentialRequest struct {
 	Scheme      string `json:"scheme"` // "basic" | "bearer" | "raw"
 	Username    string `json:"username,omitempty"`
 	Secret      string `json:"secret"`
+	// AllowedUpstreams are the upstream URL prefixes the credential may be
+	// sent to (1 to 25, http or https, no user info, query or fragment).
+	AllowedUpstreams []string `json:"allowed_upstreams"`
 } //@name CreateUpstreamCredentialRequest
 
 // updateUpstreamCredentialRequest changes only the fields present. The
 // secret is write-only, so a rotation is a PATCH that carries a new one.
+// Adding or replacing an allowed upstream needs the secret in the same
+// request; removing one does not.
 type updateUpstreamCredentialRequest struct {
-	Name        *string `json:"name,omitempty"`
-	Description *string `json:"description,omitempty"`
-	Scheme      *string `json:"scheme,omitempty"`
-	Username    *string `json:"username,omitempty"`
-	Secret      *string `json:"secret,omitempty"`
+	Name             *string   `json:"name,omitempty"`
+	Description      *string   `json:"description,omitempty"`
+	Scheme           *string   `json:"scheme,omitempty"`
+	Username         *string   `json:"username,omitempty"`
+	Secret           *string   `json:"secret,omitempty"`
+	AllowedUpstreams *[]string `json:"allowed_upstreams,omitempty"`
 } //@name UpdateUpstreamCredentialRequest
 
 // writeUpstreamCredentialError maps the store's sentinel errors to the
@@ -38,7 +44,15 @@ type updateUpstreamCredentialRequest struct {
 func writeUpstreamCredentialError(c *gin.Context, err error, what string) {
 	var invalid *upstreamcred.InvalidError
 	var inUse *upstreamcred.InUseError
+	var bindingInUse *upstreamcred.BindingInUseError
 	switch {
+	case errors.As(err, &bindingInUse):
+		details := make([]FieldError, len(bindingInUse.RegistryIDs))
+		for i, id := range bindingInUse.RegistryIDs {
+			details[i] = FieldError{Field: "registry_id", Message: id}
+		}
+		WriteError(c, http.StatusConflict, CodeConflict,
+			"registries still use an upstream outside the new allowed_upstreams; repoint or detach them first", details...)
 	case errors.As(err, &invalid):
 		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, invalid.Field+" "+invalid.Message,
 			FieldError{Field: invalid.Field, Message: invalid.Message})
@@ -76,7 +90,9 @@ func recordUpstreamCredentialAudit(c *gin.Context, deps Deps, action, tenantID, 
 //
 // @Summary		Create an upstream credential
 // @Description	Requires the `credentials:write` permission on `tenant_id`. The secret is
-// @Description	write-only: never echoed back, here or by any other endpoint.
+// @Description	write-only: never echoed back, here or by any other endpoint. `allowed_upstreams` is
+// @Description	required: the URL prefixes (1 to 25) the credential may be sent to. A registry can use the
+// @Description	credential only when its `upstream_url` equals one or lies below it on a path-segment boundary.
 // @Tags			upstream-credentials
 // @Accept			json
 // @Produce		json
@@ -87,7 +103,7 @@ func recordUpstreamCredentialAudit(c *gin.Context, deps Deps, action, tenantID, 
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: name already in use"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad name/scheme, or missing username/secret"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad name/scheme, missing username/secret, or missing or invalid allowed_upstreams"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstream-credentials [post]
 func createUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
@@ -102,17 +118,23 @@ func createUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		req.Name = strings.TrimSpace(req.Name)
+		allowed, err := upstreamcred.NormalizeAllowed(req.AllowedUpstreams)
+		if err != nil {
+			writeUpstreamCredentialError(c, err, "create upstream credential")
+			return
+		}
 
 		cred, err := deps.UpstreamCredentials.Create(c.Request.Context(), tenantID, upstreamcred.New{
 			Name: req.Name, Description: req.Description, Scheme: req.Scheme,
-			Username: req.Username, Secret: req.Secret,
+			Username: req.Username, Secret: req.Secret, AllowedUpstreams: allowed,
 		})
 		if err != nil {
 			writeUpstreamCredentialError(c, err, "create upstream credential")
 			return
 		}
 		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialCreate, tenantID,
-			"credential_id="+cred.ID+" name="+strconv.Quote(cred.Name)+" scheme="+cred.Scheme)
+			"credential_id="+cred.ID+" name="+strconv.Quote(cred.Name)+" scheme="+cred.Scheme+
+				" allowed_upstreams="+strings.Join(cred.AllowedUpstreams, ","))
 		c.JSON(http.StatusCreated, cred)
 	}
 }
@@ -239,7 +261,10 @@ func getUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 // @Description	Requires the `credentials:write` permission on `tenant_id`. Only the fields present
 // @Description	change; send `secret` to rotate it, which sets `secret_rotated_at` (a rename or any other
 // @Description	edit does not). Registries referencing the credential pick up the new secret on their
-// @Description	next upstream fetch.
+// @Description	next upstream fetch. `allowed_upstreams` replaces the list of URL prefixes the credential
+// @Description	may be sent to: removing entries needs nothing more, but adding or replacing one requires
+// @Description	`secret` in the same request (422 otherwise), and it is refused with 409 while a registry
+// @Description	in any state would be left outside the new list.
 // @Tags			upstream-credentials
 // @Accept			json
 // @Produce		json
@@ -251,8 +276,8 @@ func getUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: name already in use"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: no fields given, or an invalid value"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: name already in use, or registries still use an upstream outside the new allowed_upstreams"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: no fields given, an invalid value, or allowed_upstreams widened without secret"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstream-credentials/{upstream_credential_id} [patch]
 func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
@@ -266,7 +291,7 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}
-		if req.Name == nil && req.Description == nil && req.Scheme == nil && req.Username == nil && req.Secret == nil {
+		if req.Name == nil && req.Description == nil && req.Scheme == nil && req.Username == nil && req.Secret == nil && req.AllowedUpstreams == nil {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "no fields to update",
 				FieldError{Field: "body", Message: "must contain at least one field to change"})
 			return
@@ -275,11 +300,20 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			trimmed := strings.TrimSpace(*req.Name)
 			req.Name = &trimmed
 		}
+		var allowed *[]string
+		if req.AllowedUpstreams != nil {
+			list, err := upstreamcred.NormalizeAllowed(*req.AllowedUpstreams)
+			if err != nil {
+				writeUpstreamCredentialError(c, err, "update upstream credential")
+				return
+			}
+			allowed = &list
+		}
 
 		id := c.Param("upstream_credential_id")
 		cred, err := deps.UpstreamCredentials.Update(c.Request.Context(), tenantID, id, upstreamcred.Update{
 			Name: req.Name, Description: req.Description, Scheme: req.Scheme,
-			Username: req.Username, Secret: req.Secret,
+			Username: req.Username, Secret: req.Secret, AllowedUpstreams: allowed,
 		})
 		if err != nil {
 			writeUpstreamCredentialError(c, err, "update upstream credential")
@@ -288,6 +322,9 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 		detail := "credential_id=" + cred.ID + " name=" + strconv.Quote(cred.Name) + " scheme=" + cred.Scheme
 		if req.Secret != nil {
 			detail += " secret_rotated=true"
+		}
+		if allowed != nil {
+			detail += " allowed_upstreams=" + strings.Join(cred.AllowedUpstreams, ",")
 		}
 		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialUpdate, tenantID, detail)
 		c.JSON(http.StatusOK, cred)

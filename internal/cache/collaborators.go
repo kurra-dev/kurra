@@ -44,6 +44,13 @@ type ReputationCoverage interface {
 // still work in a build with no Scanner/Policy configured at all. A
 // Verdict of policy.Allow (the default when nothing is configured) means
 // no override is in effect.
+//
+// A non-nil error means the checker could not decide. The gateway turns it
+// into the tenant's posture (refuse, or serve) and never reads it as an
+// Allow. An implementation that combines several checkers must return the
+// strongest Block it obtained as a verdict with a nil error, in preference
+// to an error from another of them, and must not let a failed checker stop
+// the others from being asked.
 type BlocklistChecker interface {
 	Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
 }

@@ -111,6 +111,7 @@ type Core struct {
 	RBAC         rbac.Store
 	Sessions     session.Store
 	Settings     tenancy.EffectiveSettingsResolver
+	Floors       tenancy.FloorResolver // what a tenant's organization requires of it
 	Advisory     *advisory.Resolver
 	OSV          osv.Store
 	Invalidation *invalidation.Hub
@@ -163,6 +164,11 @@ type Extensions struct {
 	// TenantRestoreHooks clean up grants an edition keeps outside the core
 	// schema after a tenant is restored (trust policies, SSO mappings).
 	TenantRestoreHooks []tenancy.TenantRestoreHook
+
+	// MirrorUpstreamChanged is told, before the registry is updated, that a
+	// mirror is being pointed at another upstream or given another
+	// credential; see api.Deps.MirrorUpstreamChanged.
+	MirrorUpstreamChanged func(ctx context.Context, r registries.Registry) error
 
 	// ProfileResolvers are chained after the GitHub one.
 	ProfileResolvers []api.ProfileResolver

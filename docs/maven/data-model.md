@@ -131,14 +131,16 @@ registry's files live under its own prefix at
 
 Three more tables are not Maven-specific and are shared with the other
 ecosystems (`internal/reservations`): `registry_reserved_names` (per-registry
-reservations, unique across the organisation), `ever_hosted_names` (primary key
+reservations, unique across the organisation, or within the tenant for a
+tenant-only one), `ever_hosted_names` (primary key
 tenant, ecosystem, name; the first registry that deployed it) and
 `shadow_public_overrides` (primary key tenant, ecosystem, name; `override_by`,
 `override_at`). The Maven name in the last two is the lowercase
 `groupId:artifactId`, and a reservation is a lowercase groupId prefix.
 `mavenpackage.Store` answers the two Maven questions those need:
 `AllVersionsPurged(tenant, name)` and `FindHostedName` (an artifact whose
-lowercase `group_id` matches reservation globs in another hosted registry of the
-organisation that still has a non-purged version). Both are registered per
+lowercase `group_id` matches reservation globs in another hosted registry (of the
+tenant, or of the organisation for an organization-wide reservation) that still
+has a non-purged version). Both are registered per
 ecosystem in `cmd/kurra` (`reservations.PurgeCheckers`,
 `reservations.HostedNameFinders`), next to `mavenhosted.Prober`.

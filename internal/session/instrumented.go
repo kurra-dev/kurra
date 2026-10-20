@@ -30,7 +30,10 @@ type instrumentedStore struct {
 	tracer trace.Tracer
 }
 
-var _ Store = (*instrumentedStore)(nil)
+var (
+	_ Store          = (*instrumentedStore)(nil)
+	_ DerivedCreator = (*instrumentedStore)(nil)
+)
 
 // SessionsInTable forwards TableBacked to the wrapped store.
 func (s *instrumentedStore) SessionsInTable() bool { return InTable(s.next) }
@@ -40,6 +43,23 @@ func (s *instrumentedStore) Create(ctx context.Context, userID, tenantID, userAg
 	defer span.End()
 
 	plaintext, sess, err := s.next.Create(ctx, userID, tenantID, userAgent, ip, maxLifetime, idleTimeout, authTime)
+	if err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+	}
+	return plaintext, sess, err
+}
+
+// CreateDerived forwards DerivedCreator to the wrapped store.
+func (s *instrumentedStore) CreateDerived(ctx context.Context, userID, tenantID, userAgent, ip string, maxLifetime, idleTimeout time.Duration, origin Origin) (string, Session, error) {
+	dc, ok := s.next.(DerivedCreator)
+	if !ok {
+		return "", Session{}, ErrLineageUnsupported
+	}
+	ctx, span := s.tracer.Start(ctx, "session.create_derived", trace.WithAttributes(attribute.String("tenant_id", tenantID)))
+	defer span.End()
+
+	plaintext, sess, err := dc.CreateDerived(ctx, userID, tenantID, userAgent, ip, maxLifetime, idleTimeout, origin)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())

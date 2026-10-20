@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -189,8 +190,9 @@ var rules = map[string]rule{
 	// Go module paths: whole "/"-separated elements, and the first element
 	// must be a domain-like name. Paths are case-sensitive, but a
 	// case-insensitive file system cannot hold two that differ by case,
-	// so they are folded.
-	registries.Go: {norm: lower, key: identity,
+	// so they are folded. A GOPROXY-escaped name ("!azure") is unescaped
+	// first, so both spellings of a module are the same name.
+	registries.Go: {norm: func(s string) string { return strings.ToLower(gomodpath.Canonical(s)) }, key: identity,
 		globs: segmentPrefix("/", matches(reGoSeg), func(p string) error {
 			first, _, _ := strings.Cut(p, "/")
 			if !strings.Contains(first, ".") {

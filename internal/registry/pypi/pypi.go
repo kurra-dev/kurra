@@ -113,6 +113,20 @@ func splitFilePath(p string) (scheme, host, rest string, ok bool) {
 	return scheme, host, rest, true
 }
 
+// credentialPath reports whether the file path rest ("a/b/c", no leading
+// slash) lies at or below indexBase on a segment boundary and has no
+// spelling a server could read as another path: a percent escape, a
+// backslash, or a path parameter (";" makes "..;" a dot segment on
+// Tomcat-based servers). Case-sensitive on purpose: a server that folds case
+// simply gets no credential. A root upstream covers every path.
+func credentialPath(rest, indexBase string) bool {
+	if strings.ContainsAny(rest, "%;\\") {
+		return false
+	}
+	p, base := "/"+rest, strings.TrimRight(indexBase, "/")
+	return base == "" || p == base || strings.HasPrefix(p, base+"/")
+}
+
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
 	scheme, host, rest, ok := splitFilePath(art.Path)
 	if !ok {
@@ -124,6 +138,13 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		return nil, err
 	}
 	sameHost := strings.EqualFold(scheme, upstream.Scheme) && strings.EqualFold(host, upstream.Host)
+	// The credential belongs to the index it authenticates: on the
+	// upstream's own host it goes only to files below the upstream's path (a
+	// shared Artifactory or Nexus serves other repositories next to it).
+	// Anything else on that host is treated like a file host the index names.
+	if sameHost && cred != nil && !credentialPath(rest, upstream.Path) {
+		sameHost = false
+	}
 	if !sameHost {
 		allowed := false
 		if a.AllowFileHost != nil {

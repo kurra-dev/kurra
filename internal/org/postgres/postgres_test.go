@@ -50,6 +50,12 @@ func TestOrganizationCRUD(t *testing.T) {
 	if _, err := store.GetOrganization(ctx, unknownID); !errors.Is(err, org.ErrNotFound) {
 		t.Fatalf("GetOrganization (unknown): got %v, want org.ErrNotFound", err)
 	}
+	// An id that is not a UUID names no organization either.
+	for _, malformed := range []string{"org1", "", "not-a-uuid"} {
+		if _, err := store.GetOrganization(ctx, malformed); !errors.Is(err, org.ErrNotFound) {
+			t.Fatalf("GetOrganization (%q): got %v, want org.ErrNotFound", malformed, err)
+		}
+	}
 	if _, err := store.UpdateOrganization(ctx, unknownID, "New Name"); !errors.Is(err, org.ErrNotFound) {
 		t.Fatalf("UpdateOrganization (unknown): got %v, want org.ErrNotFound", err)
 	}

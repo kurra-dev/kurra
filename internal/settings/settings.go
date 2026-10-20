@@ -43,6 +43,7 @@ const (
 	KeyMinAgeOverrides         = "min_age_overrides"
 	KeyMinAgeUnknownAction     = "min_age_unknown_action"
 	KeyMinAgeSecurityFixBypass = "min_age_security_fix_bypass"
+	KeyMinAgeFirstSeen         = "min_age_first_seen"
 
 	KeySignaturePolicy            = "signature_policy"
 	KeySignaturePolicyOverrides   = "signature_policy_overrides"
@@ -56,6 +57,8 @@ const (
 
 	KeyWorkloadIdentityTTLSeconds = "workload_identity_token_ttl_seconds"
 	KeyProvenanceTrustRoot        = "provenance_trust_root"
+
+	KeyFloorExceptions = "floor_exceptions"
 )
 
 // Kind is the JSON type a setting's value must have.
@@ -101,6 +104,11 @@ type Definition struct {
 // defeat the floor. See the 2026-10-18 security audit Finding 2.
 var orgOnly = map[string]bool{
 	KeyProvenanceTrustRoot: true,
+	// Whether a tenant's exceptions may waive the organization's floors.
+	KeyFloorExceptions: true,
+	// Whether the minimum release age also counts from when a registry first
+	// saw a version a publisher states the time of.
+	KeyMinAgeFirstSeen: true,
 }
 
 // IsOrgOnly reports whether key may be set only at the organization level, not
@@ -129,6 +137,7 @@ var definitions = []Definition{
 	{KeyMinAgeOverrides, KindObject, nil, "Minimum age in days per ecosystem."},
 	{KeyMinAgeUnknownAction, KindEnum, []string{"block", "allow"}, "What happens to a version with no known publish time."},
 	{KeyMinAgeSecurityFixBypass, KindEnum, []string{"off", "auto"}, "Whether a version that fixes a known advisory skips the age check."},
+	{KeyMinAgeFirstSeen, KindEnum, []string{"enforce", "off"}, "Whether a version whose publish time the publisher states is also held for the minimum age after a registry first saw it. Off still records when versions are first seen. Unset means enforce."},
 
 	{KeySignaturePolicy, KindEnum, []string{"off", "warn", "require"}, "Registry signature policy for every ecosystem that publishes signatures."},
 	{KeySignaturePolicyOverrides, KindObject, nil, "Registry signature policy per ecosystem."},
@@ -142,6 +151,7 @@ var definitions = []Definition{
 
 	{KeyWorkloadIdentityTTLSeconds, KindNumber, nil, "Lifetime of a workload identity exchange token, in seconds (60 to 3600)."},
 	{KeyProvenanceTrustRoot, KindObject, nil, "Trust root used to verify build provenance."},
+	{KeyFloorExceptions, KindEnum, []string{"forbid", "allow"}, "Whether a tenant's governance exceptions may waive the checks this organization requires (minimum release age, registry signatures, build attestations, advisory blocking). Unset means forbid."},
 }
 
 var byKey = func() map[string]Definition {

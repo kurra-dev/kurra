@@ -3920,6 +3920,54 @@ msgstr "Add upstream credential"
 msgid "credentials.added"
 msgstr "Upstream credential {name} added"
 
+#. Helper text under the allowed upstreams field. Upstream URL is the address of the registry a mirror caches.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-help"
+msgstr "One URL per line. A mirror can use this credential only when its upstream URL is one of these or lies below one, and the secret is sent nowhere else."
+
+#. Validation message for an allowed upstream that is not a plain http or https URL.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-invalid"
+msgstr "Each line must be an http or https URL without a username, query or fragment."
+
+#. Form label for the list of upstream URL prefixes an upstream credential may be sent to, one per line.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-label"
+msgstr "Allowed upstreams"
+
+#. Shown when an upstream credential has no allowed upstreams, so no mirror can use it yet.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-none"
+msgstr "None. Add one, with the secret, before a mirror can use this credential."
+
+#. Validation message for an empty list of allowed upstreams.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-required"
+msgstr "Enter at least one upstream URL."
+
+#. Helper text under the optional secret in the edit form. It refers to the upstream credential's secret.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-secret-help"
+msgstr "Removing an upstream needs no secret. To add or change one, paste the secret again: it replaces the stored one."
+
+#. Form label for the optional secret that must accompany adding or changing an allowed upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-secret-label"
+msgstr "Secret (only to add or change an upstream)"
+
+#. Validation message for too many allowed upstreams. The placeholder is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.allowed-upstreams-too-many"
+msgstr "Use {max} upstream URLs or fewer."
+
 #. Note in the rotate dialog. The audit log is the record of events behind Activity.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -4207,6 +4255,12 @@ msgstr "A mirror without an upstream credential fetches anonymously, which priva
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.empty-title"
 msgstr "No upstream credentials yet"
+
+#. Details label for the list of upstream URL prefixes the credential may be sent to.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-allowed-upstreams"
+msgstr "Allowed upstreams"
 
 #. Details label: when the upstream credential was created.
 #. js-lingui-explicit-id
@@ -9443,6 +9497,12 @@ msgstr "Expires"
 msgid "onboarding.invite-gone-body"
 msgstr "It may have been withdrawn or may have expired. Ask an administrator to invite you again, or create your own organization below."
 
+#. Explains that the invitation can't be accepted and what to do next, on a deployment where people can't create their own organization.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.invite-gone-body-no-create"
+msgstr "It may have been withdrawn or may have expired. Ask an administrator to invite you again."
+
 #. Heading of the notice shown when the invitation was withdrawn or has expired before it was accepted.
 #. js-lingui-explicit-id
 #: src/app/screens/onboarding/onboarding.messages.ts
@@ -9478,6 +9538,18 @@ msgstr "Joining an existing organization instead? Ask an administrator there to 
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.loading"
 msgstr "Checking your sign-in"
+
+#. Tells the person what to do when they have no invitation. The username is their GitHub account name.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.no-invite-body"
+msgstr "Ask an administrator to invite your GitHub username, then sign in again."
+
+#. Heading shown when the signed in GitHub account has no invitation and this kurra deployment does not let people create their own organization.
+#. js-lingui-explicit-id
+#: src/app/screens/onboarding/onboarding.messages.ts
+msgid "onboarding.no-invite-title"
+msgstr "No invitation found for this GitHub account"
 
 #. Label of the field for the new organization's name.
 #. js-lingui-explicit-id
@@ -16345,6 +16417,12 @@ msgstr "Upstream credential"
 msgid "registry-common.create.credential-none"
 msgstr "None (anonymous)"
 
+#. Validation error when the chosen upstream credential's allowed upstreams don't cover the mirror's upstream URL.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.credential-not-bound"
+msgstr "That upstream credential isn't allowed to be sent to this upstream URL. Add the URL to its allowed upstreams, or choose another credential."
+
 #. Link to the page where upstream credentials are managed.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
@@ -17333,7 +17411,7 @@ msgstr "Direct (skips scanning and policy)"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.fetch-mode-help"
-msgstr "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, and skips scanning and policy for that pull. Changes to this setting are recorded in the audit log."
+msgstr "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, and skips scanning and policy for that pull. If the organization sets a fetch mode, that applies instead. Changes to this setting are recorded in the audit log."
 
 #. Label of the setting that decides how a Docker mirror gets image layers from its upstream.
 #. js-lingui-explicit-id

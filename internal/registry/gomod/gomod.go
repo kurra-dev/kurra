@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -72,9 +73,23 @@ func (a *Adapter) metadataLimit() int64 {
 	return defaultMaxMetadataBytes
 }
 
-// Fetch implements registry.Adapter. art.Name is the module path, already
-// escaped by the go tool (uppercase letters as "!"+lowercase) — passed
-// through as-is, never re-escaped. art.Path is one of "info", "mod", "zip".
+// ObjectKey is the key, below a mirror's storage prefix, of a module file. It
+// is built from the escaped spelling, so a file cached earlier is still found
+// and two modules that differ only in letter case never share a key.
+func ObjectKey(registryID, modulePath, version, path string) string {
+	return registry.Artifact{
+		Ecosystem:  "go",
+		RegistryID: registryID,
+		Name:       gomodpath.Escape(modulePath),
+		Version:    gomodpath.Escape(version),
+		Path:       path,
+	}.CacheKey()
+}
+
+// Fetch implements registry.Adapter. art.Name and art.Version are the
+// module's own spelling ("github.com/Azure/x"); the adapter writes them in the
+// wire spelling, and leaves an already-escaped value as it is. art.Path is one
+// of "info", "mod", "zip".
 func (a *Adapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	return a.fetch(ctx, art, nil)
 }
@@ -85,21 +100,37 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 	return a.fetch(ctx, art, &cred)
 }
 
+// validMetadataPath reports whether p names a live-proxied document: the
+// module's "@latest", its "@v/list", or the ".info" of a version query
+// ("@v/master.info").
+func validMetadataPath(p string) bool {
+	if p == "@latest" || p == "@v/list" {
+		return true
+	}
+	q, ok := strings.CutPrefix(p, "@v/")
+	if !ok {
+		return false
+	}
+	q, ok = strings.CutSuffix(q, ".info")
+	return ok && q != "" && q != "." && !strings.Contains(q, "/") && !strings.Contains(q, "..")
+}
+
 // FetchMetadata implements registry.MetadataAdapter, live-proxying
-// art.Name's @latest or @v/list document. Unlike Fetch (a specific
-// version's .info/.mod/.zip, always under @v/), @latest and @v/list
+// art.Name's @latest or @v/list document, or the .info of a version query.
+// Unlike Fetch (a release's .info/.mod/.zip, always under @v/), these
 // aren't distinguishable from Name/Version alone — art.Path carries which
-// one this call is for ("@latest" or "@v/list", matching goModHandler's
-// own suffix check that routes here in the first place). Same upstream
-// host as versioned-content downloads (a.Upstream).
+// one this call is for ("@latest", "@v/list" or "@v/<query>.info", matching
+// goModHandler's own suffix check that routes here in the first place). Same
+// upstream host as versioned-content downloads (a.Upstream).
 func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred *registry.Credential, etag string) (registry.MetadataResult, error) {
-	if art.Path != "@latest" && art.Path != "@v/list" {
+	if !validMetadataPath(art.Path) {
 		return registry.MetadataResult{}, fmt.Errorf("gomod: invalid metadata path %q", art.Path)
 	}
-	if !validName(art.Name) {
+	name := gomodpath.Escape(art.Name)
+	if !validName(name) {
 		return registry.MetadataResult{}, fmt.Errorf("gomod: invalid module path %q", art.Name)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Name+"/"+art.Path), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(name+"/"+gomodpath.Escape(art.Path)), nil)
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
@@ -132,15 +163,16 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 const existsBodyLimit = 32 << 10
 
 // Exists implements registry.ExistenceAdapter with the module's version list
-// request (GET {upstream}/{module}/@v/list). art.Name is the escaped module
-// path. 200 is found, an empty list included: the proxy knows the module but
-// has no tagged version. 404 and 410, which the go command reads as "no such
-// module", are not found; any other status is a *registry.ErrUpstreamStatus.
+// request (GET {upstream}/{module}/@v/list). 200 is found, an empty list
+// included: the proxy knows the module but has no tagged version. 404 and 410,
+// which the go command reads as "no such module", are not found; any other
+// status is a *registry.ErrUpstreamStatus.
 func (a *Adapter) Exists(ctx context.Context, art registry.Artifact, cred *registry.Credential) (bool, error) {
-	if !validName(art.Name) {
+	name := gomodpath.Escape(art.Name)
+	if !validName(name) {
 		return false, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Name+"/@v/list"), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(name+"/@v/list"), nil)
 	if err != nil {
 		return false, err
 	}
@@ -169,10 +201,11 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 	default:
 		return nil, fmt.Errorf("gomod: invalid file type %q", art.Path)
 	}
-	if !validName(art.Name) || art.Version == "" || strings.Contains(art.Version, "/") || strings.Contains(art.Version, "..") {
+	name, version := gomodpath.Escape(art.Name), gomodpath.Escape(art.Version)
+	if !validName(name) || version == "" || strings.Contains(version, "/") || strings.Contains(version, "..") {
 		return nil, fmt.Errorf("gomod: invalid module %q or version %q", art.Name, art.Version)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(art.Name+"/@v/"+art.Version+"."+art.Path), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, a.upstreamURL(name+"/@v/"+version+"."+art.Path), nil)
 	if err != nil {
 		return nil, err
 	}

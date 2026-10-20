@@ -37,12 +37,43 @@ func (g *Gateway) withExpectedDigest(ctx context.Context, principal auth.Princip
 		return art, nil
 	}
 
+	if ld, ok := adapter.(registry.ListingDigestAdapter); ok {
+		return g.withListedDigest(ctx, principal, art, metaArt, adapter, ld)
+	}
 	body, err := g.metadataBody(ctx, principal, metaArt, adapter)
 	if err != nil {
 		return art, fmt.Errorf("cache: look up expected digest: %w", err)
 	}
 
 	art.ExpectedSHA256, art.ExpectedSHA512 = da.ExpectedDigests(art, body)
+	return art, nil
+}
+
+// withListedDigest is withExpectedDigest for an adapter whose metadata also
+// says which files exist: a file the document does not list is refused (404)
+// instead of being fetched without a digest. An in-memory copy that does not
+// list the file may predate it, so it is revalidated once before the refusal.
+func (g *Gateway) withListedDigest(ctx context.Context, principal auth.Principal, art, metaArt registry.Artifact, adapter registry.Adapter, ld registry.ListingDigestAdapter) (registry.Artifact, error) {
+	notListed := &registry.ErrUpstreamStatus{Artifact: art, StatusCode: http.StatusNotFound}
+	if body, fromMemory := g.cachedMetadataBody(principal, metaArt); fromMemory {
+		if s256, s512, listed := ld.ListedDigests(art, body); listed {
+			art.ExpectedSHA256, art.ExpectedSHA512 = s256, s512
+			return art, nil
+		}
+	}
+	body, err := g.liveMetadataBody(ctx, principal, metaArt, adapter)
+	if err != nil {
+		var status *metadataStatusError
+		if errors.As(err, &status) && (status.status == http.StatusNotFound || status.status == http.StatusGone) {
+			return art, notListed
+		}
+		return art, fmt.Errorf("cache: look up expected digest: %w", err)
+	}
+	s256, s512, listed := ld.ListedDigests(art, body)
+	if !listed {
+		return art, notListed
+	}
+	art.ExpectedSHA256, art.ExpectedSHA512 = s256, s512
 	return art, nil
 }
 
@@ -85,17 +116,39 @@ func (g *Gateway) withLookedUpDigest(ctx context.Context, principal auth.Princip
 // copy the client's own metadata request left in memory when there is one,
 // else a live fetch.
 func (g *Gateway) metadataBody(ctx context.Context, principal auth.Principal, metaArt registry.Artifact, adapter registry.Adapter) ([]byte, error) {
-	if cached, found := g.metaCache.get(principal.TenantID + ":" + metaArt.CacheKey()); found {
-		return cached.body, nil
+	if body, found := g.cachedMetadataBody(principal, metaArt); found {
+		return body, nil
 	}
-	// Throttled: the digest is read just before the fetch it guards, so it
-	// stays away from an upstream that has asked to be left alone.
+	return g.liveMetadataBody(ctx, principal, metaArt, adapter)
+}
+
+func (g *Gateway) cachedMetadataBody(principal auth.Principal, metaArt registry.Artifact) ([]byte, bool) {
+	cached, found := g.metaCache.get(principal.TenantID + ":" + metaArt.CacheKey())
+	return cached.body, found
+}
+
+// metadataStatusError is a metadata document the upstream answered with a
+// status other than 200.
+type metadataStatusError struct {
+	name   string
+	status int
+}
+
+func (e *metadataStatusError) Error() string {
+	return fmt.Sprintf("metadata for %s answered %d", e.name, e.status)
+}
+
+// liveMetadataBody revalidates the document with the upstream (a conditional
+// request when a copy is held) and returns its body. Throttled: the digest is
+// read just before the fetch it guards, so it stays away from an upstream that
+// has asked to be left alone.
+func (g *Gateway) liveMetadataBody(ctx context.Context, principal auth.Principal, metaArt registry.Artifact, adapter registry.Adapter) ([]byte, error) {
 	res, err := g.FetchMetadataLiveThrottled(ctx, principal, metaArt, adapter)
 	if err != nil {
 		return nil, err
 	}
 	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("metadata for %s answered %d", metaArt.Name, res.StatusCode)
+		return nil, &metadataStatusError{name: metaArt.Name, status: res.StatusCode}
 	}
 	return res.Body, nil
 }

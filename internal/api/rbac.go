@@ -43,12 +43,10 @@ func RequireOrgPermission(c *gin.Context, organizationID string, perm rbac.Permi
 // RequireUpstreamAccess is a nil-checked middleware wrapping
 // deps.UpstreamAccess — see UpstreamAccessChecker's doc. nil (the OSS
 // default) is a no-op; a real implementation is an enterprise-only
-// capability. Reads the connecting client's address from
-// r.RemoteAddr, not any client-supplied header (X-Forwarded-For and
-// similar are trivially spoofable) — a deployment behind a reverse
-// proxy that needs the real origin IP must have that proxy overwrite
-// RemoteAddr itself (e.g. via PROXY protocol or an equivalent trusted
-// rewrite), which is outside kurra's own concern here. Run this after
+// capability. The client address is c.ClientIP(): the connection's own
+// address, unless it belongs to one of the proxies in KURRA_TRUSTED_PROXIES,
+// in which case the forwarded header is believed for that hop only. A
+// header from any other peer is ignored. Run this after
 // the tenant check (ociSameTenant), so a principal has already been
 // confirmed to belong to the resource's own tenant before this asks
 // whether they specifically may reach it.
@@ -74,11 +72,9 @@ func checkUpstreamAccess(c *gin.Context, access UpstreamAccessChecker, upstreamI
 	if access == nil {
 		return 0, ""
 	}
-	host, _, err := net.SplitHostPort(c.Request.RemoteAddr)
-	if err != nil {
-		host = c.Request.RemoteAddr // no port present — use as-is
-	}
-	ok, err := access.Allowed(c.Request.Context(), upstreamID, PrincipalFrom(c), net.ParseIP(host))
+	// The trusted-proxy-aware client address (see newEngine). An empty one
+	// parses to nil, which a checker that has entries refuses.
+	ok, err := access.Allowed(c.Request.Context(), upstreamID, PrincipalFrom(c), net.ParseIP(c.ClientIP()))
 	if err != nil {
 		slog.ErrorContext(c.Request.Context(), "upstream access check", "error", err)
 		return http.StatusInternalServerError, "upstream access check failed"
