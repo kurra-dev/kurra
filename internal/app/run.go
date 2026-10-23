@@ -151,12 +151,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	advisorypg "github.com/kurra-dev/kurra/internal/advisory/postgres"
 	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/apkhosted"
 	"github.com/kurra-dev/kurra/internal/apkpackage"
-	apkpackagepg "github.com/kurra-dev/kurra/internal/apkpackage/postgres"
-	"github.com/kurra-dev/kurra/internal/apthosted"
 	"github.com/kurra-dev/kurra/internal/aptpackage"
-	aptpackagepg "github.com/kurra-dev/kurra/internal/aptpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/audit"
 	auditpg "github.com/kurra-dev/kurra/internal/audit/postgres"
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -166,51 +162,32 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	bucketpg "github.com/kurra-dev/kurra/internal/bucket/postgres"
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/cargohosted"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
-	cargopackagepg "github.com/kurra-dev/kurra/internal/cargopackage/postgres"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
-	"github.com/kurra-dev/kurra/internal/composerhosted"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
-	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/githubauth"
-	"github.com/kurra-dev/kurra/internal/gomodhosted"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
-	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
-	helmhostedpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
-	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/invalidation"
 	"github.com/kurra-dev/kurra/internal/jobadmin"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
-	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
-	mavenpackagepg "github.com/kurra-dev/kurra/internal/mavenpackage/postgres"
-	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
-	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
-	"github.com/kurra-dev/kurra/internal/nugethosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
-	nugetpackagepg "github.com/kurra-dev/kurra/internal/nugetpackage/postgres"
 	oauthcodepg "github.com/kurra-dev/kurra/internal/oauthcode/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
-	"github.com/kurra-dev/kurra/internal/ocihosted"
 	ociimagehostedpg "github.com/kurra-dev/kurra/internal/ociimage/hostedpg"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
-	ociregistrypg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	orgaccesspg "github.com/kurra-dev/kurra/internal/orgaccess/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
-	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
-	pypipackagepg "github.com/kurra-dev/kurra/internal/pypipackage/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -228,12 +205,8 @@ import (
 	terraformpg "github.com/kurra-dev/kurra/internal/registry/terraform/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
-	"github.com/kurra-dev/kurra/internal/rpmhosted"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
-	rpmpackagepg "github.com/kurra-dev/kurra/internal/rpmpackage/postgres"
-	"github.com/kurra-dev/kurra/internal/rubygemshosted"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
-	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
 	"github.com/kurra-dev/kurra/internal/safego"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/signature"
@@ -243,9 +216,7 @@ import (
 	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
-	"github.com/kurra-dev/kurra/internal/terraformhosted"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
-	terraformpackagepg "github.com/kurra-dev/kurra/internal/terraformpackage/postgres"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
@@ -792,30 +763,16 @@ func run(version string, ed Edition) int {
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
 	// Purging a registry also deletes its hosted package rows (hooks).
-	npmPackages := npmpackagepg.New(database)
-	pypiPackages := pypipackagepg.New(database)
-	cargoPackages := cargopackagepg.New(database)
-	rubygemsPackages := rubygemspackagepg.New(database)
-	gomodPackages := gomodpackagepg.New(database)
-	composerPackages := composerpackagepg.New(database)
-	nugetPackages := nugetpackagepg.New(database)
-	mavenPackages := mavenpackagepg.New(database)
-	rpmPackages := rpmpackagepg.New(database)
-	aptPackages := aptpackagepg.New(database)
-	apkPackages := apkpackagepg.New(database)
-	terraformModules := terraformpackagepg.New(database)
-	terraformProviders := terraformpackagepg.NewProviders(database)
-	ociMeta := ociregistrypg.New(database)
-	helmCharts := helmhostedpg.New(database)
+	stores := newHostedStores(database)
 	registryPurgeHooks := []registries.PurgeHook{
-		ociregistry.NewPurgeHook(ociMeta, catalogStore), helmhosted.NewPurgeHook(helmCharts, ociMeta, catalogStore),
-		npmpackage.NewPurgeHook(npmPackages), pypipackage.NewPurgeHook(pypiPackages),
-		cargopackage.NewPurgeHook(cargoPackages), rubygemspackage.NewPurgeHook(rubygemsPackages),
-		gomodpackage.NewPurgeHook(gomodPackages), composerpackage.NewPurgeHook(composerPackages),
-		nugetpackage.NewPurgeHook(nugetPackages), mavenpackage.NewPurgeHook(mavenPackages),
-		rpmpackage.NewPurgeHook(rpmPackages), aptpackage.NewPurgeHook(aptPackages),
-		apkpackage.NewPurgeHook(apkPackages),
-		terraformpackage.NewPurgeHook(terraformModules, terraformProviders),
+		ociregistry.NewPurgeHook(stores.OCIMeta, catalogStore), helmhosted.NewPurgeHook(stores.HelmCharts, stores.OCIMeta, catalogStore),
+		npmpackage.NewPurgeHook(stores.NPM), pypipackage.NewPurgeHook(stores.PyPI),
+		cargopackage.NewPurgeHook(stores.Cargo), rubygemspackage.NewPurgeHook(stores.RubyGems),
+		gomodpackage.NewPurgeHook(stores.Go), composerpackage.NewPurgeHook(stores.Composer),
+		nugetpackage.NewPurgeHook(stores.NuGet), mavenpackage.NewPurgeHook(stores.Maven),
+		rpmpackage.NewPurgeHook(stores.RPM), aptpackage.NewPurgeHook(stores.Apt),
+		apkpackage.NewPurgeHook(stores.Apk),
+		terraformpackage.NewPurgeHook(stores.TerraformModules, stores.TerraformProviders),
 	}
 	newRegistryRetentionExtension(jobRegistry, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.MeterProvider)
 
@@ -834,398 +791,34 @@ func run(version string, ed Edition) int {
 	newMirrorCachePruneExtension(jobRegistry, catalogStore, gateway.TenantStorage,
 		append(aptCachePruneRules(cfg.AptByHashIdle, cfg.AptCacheIdle), apkCachePruneRules(cfg.ApkIndexCacheIdle, cfg.ApkPackageCacheIdle)...), cfg.MirrorCachePruneInterval, providers.MeterProvider)
 
-	// Removes pending hosted-npm versions that crashed publishes left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, npmReaperArgs{}, npmReaperSpec, []pendingreaper.Source{npmReaperSource(npmPackages)},
-		gateway.TenantStorage, auditLogger, cfg.NpmPendingGrace, cfg.NpmReaperInterval, providers.MeterProvider)
-
-	// Removes pending hosted-PyPI file rows that crashed uploads left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, pypiReaperArgs{}, pypiReaperSpec, []pendingreaper.Source{pypiReaperSource(pypiPackages)},
-		gateway.TenantStorage, auditLogger, cfg.PyPIPendingGrace, cfg.PyPIReaperInterval, providers.MeterProvider)
-
-	// Removes pending hosted-Cargo version rows that crashed publishes left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, cargoReaperArgs{}, cargoReaperSpec, []pendingreaper.Source{cargoReaperSource(cargoPackages)},
-		gateway.TenantStorage, auditLogger, cfg.CargoPendingGrace, cfg.CargoReaperInterval, providers.MeterProvider)
-
 	// The public base URL generated registry URLs are built on.
 	publicBaseURL, _ := resolveBaseURL(cfg.BaseURL)
 
-	// Hosted npm registries. Writes check the hosted-registry
-	// entitlement per request; provenance recognition is skipped when no
-	// ingester is wired.
-	//
-	// The guardrail asks the tenant's mirrors' upstreams whether a name is
-	// already public before it is published or reserved; each ecosystem
-	// adds its own prober here.
-	shadowOverrideStore := reservationspg.NewOverrides(database)
-	guardrail := &reservations.Guardrail{
-		Probers: map[string]reservations.Prober{
-			registries.NPM:      &npmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.PyPI:     &pypihosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.Cargo:    &cargohosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.RubyGems: &rubygemshosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.Go:       &gomodhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.Composer: &composerhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.NuGet:    &nugethosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.Maven:    &mavenhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient, Cache: catalogStore},
-			registries.RPM:      &rpmhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
-			registries.Apt:      &apthosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
-			registries.Apk:      &apkhosted.Prober{Registries: registryStore, Gateway: gateway, Client: upstreamHTTPClient},
-			// A Terraform address carries its registry's host, so there is no
-			// name to ask a mirror about; reserving a namespace still warns.
-			registries.Terraform: reservations.NoProbe{},
-			// An image reference carries its registry's host too, and so does a
-			// chart's OCI reference; a classic repository is addressed by its
-			// repository URL, so there is no name to ask a mirror about either.
-			registries.Docker: reservations.NoProbe{},
-			registries.Helm:   reservations.NoProbe{},
-		},
-		Overrides:  shadowOverrideStore,
-		EverHosted: everHostedStore,
-	}
-	npmHosted := &npmhosted.Handler{
-		BaseURL:         publicBaseURL,
-		Store:           npmPackages,
-		Gateway:         gateway,
-		Usage:           usageStore,
-		Entitlement:     entitlementChecker,
-		Governance:      hosted.NewDefault(auditLogger, usageStore, nil),
-		Reservations:    reservationStore,
-		EverHosted:      mirrorDenier,
-		Guardrail:       guardrail,
-		Provenance:      ext.NPMProvenance,
-		MaxPublishBytes: cfg.PublishLimits.Npm,
-	}
-	// Each ecosystem with hosted content registers how it answers "is every
-	// version of this name purged" and "does this name exist in another
-	// hosted registry".
-	hostedReg := newHostedRegistry()
-	hostedReg.add(registries.NPM, npmHosted)
-
-	// A tenant's own deployed Maven artifacts. Deploys check the
-	// hosted-registry entitlement per request; the provenance ingester is
-	// threaded through so a real Maven Central .sigstore.json sibling is
-	// recognized inline, and the registry's signing keys verify .asc files.
-	// The admin-API version removal, restore, purge and promotion are
-	// registered unconditionally.
-	mavenHosted := &mavenhosted.Handler{
-		Store:          mavenPackages,
+	// The handler, background jobs and guardrail prober of every hosted
+	// ecosystem. Its Deps fields are filled below, from hostedDeps.
+	wired, err := wireEcosystems(hostedEnv{
+		Cfg:            &cfg,
+		Database:       database,
 		Gateway:        gateway,
-		Usage:          usageStore,
-		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
-		Entitlement:    entitlementChecker,
-		SigningKeys:    signingkeyspg.New(database),
-		Reservations:   reservationStore,
-		EverHosted:     mirrorDenier,
-		Guardrail:      guardrail,
-		Provenance:     ext.MavenProvenance,
-		MaxDeployBytes: cfg.PublishLimits.Maven,
-	}
-	hostedReg.add(registries.Maven, mavenHosted)
-
-	// Removes pending hosted-Maven file claims that crashed deploys left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, mavenReaperArgs{}, mavenReaperSpec, []pendingreaper.Source{mavenReaperSource(mavenPackages)},
-		gateway.TenantStorage, auditLogger, cfg.MavenPendingGrace, cfg.MavenReaperInterval, providers.MeterProvider)
-	extendMavenRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		mavenHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// Removes pending hosted-RubyGems version rows that crashed pushes left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, rubygemsReaperArgs{}, rubygemsReaperSpec, []pendingreaper.Source{rubygemsReaperSource(rubygemsPackages)},
-		gateway.TenantStorage, auditLogger, cfg.RubyGemsPendingGrace, cfg.RubyGemsReaperInterval, providers.MeterProvider)
-
-	// A tenant's own pushed NuGet packages. Pushes check the
-	// hosted-registry entitlement per request; NuGet's wire protocol unlists
-	// but does not remove; deprecation, removal, restore and purge have admin
-	// routes.
-	nugetHosted := &nugethosted.Handler{
-		Store:        nugetPackages,
-		Gateway:      gateway,
-		Usage:        usageStore,
-		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
-		Entitlement:  entitlementChecker,
-		Reservations: reservationStore,
-		EverHosted:   mirrorDenier,
-		Guardrail:    guardrail,
-		MaxPushBytes: cfg.PublishLimits.NuGet,
-	}
-	hostedReg.add(registries.NuGet, nugetHosted)
-
-	// Removes pending hosted-NuGet version rows that crashed pushes left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, nugetReaperArgs{}, nugetReaperSpec, []pendingreaper.Source{nugetReaperSource(nugetPackages)},
-		gateway.TenantStorage, auditLogger, cfg.NuGetPendingGrace, cfg.NuGetReaperInterval, providers.MeterProvider)
-	extendNuGetRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		nugetHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// A tenant's own published Cargo crates. Publishing checks the
-	// hosted-registry entitlement per request.
-	cargoHosted := &cargohosted.Handler{
-		Store:           cargoPackages,
-		Gateway:         gateway,
-		Usage:           usageStore,
-		Entitlement:     entitlementChecker,
-		Governance:      hosted.NewDefault(auditLogger, usageStore, nil),
-		Reservations:    reservationStore,
-		EverHosted:      mirrorDenier,
-		MirrorDenier:    mirrorDenier,
-		Guardrail:       guardrail,
-		MaxPublishBytes: cfg.PublishLimits.Cargo,
-	}
-	hostedReg.add(registries.Cargo, cargoHosted)
-	extendCargoRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		cargoHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// A tenant's own uploaded PyPI releases. Uploads check the
-	// hosted-registry entitlement per request; the provenance verifier is
-	// threaded through so a registry's attestation policy can be enforced
-	// (nil in the OSS build). The admin-API release delete, yank and unyank
-	// are registered unconditionally.
-	pypiHosted := &pypihosted.Handler{
-		Store:          pypiPackages,
-		Gateway:        gateway,
+		Registries:     registryStore,
+		Catalog:        catalogStore,
 		Usage:          usageStore,
 		Entitlement:    entitlementChecker,
-		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
+		Audit:          auditLogger,
 		Reservations:   reservationStore,
-		EverHosted:     mirrorDenier,
-		Guardrail:      guardrail,
-		Provenance:     ext.PyPIProvenance,
-		MaxUploadBytes: cfg.PublishLimits.PyPI,
-		BaseURL:        publicBaseURL,
-	}
-	hostedReg.add(registries.PyPI, pypiHosted)
-	extendPyPIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		pypiHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// A tenant's own uploaded Go modules. Uploads check the
-	// hosted-registry entitlement per request. GOPROXY has no public write
-	// protocol, so the write side is an admin-API route.
-	goModuleHosted := &gomodhosted.Handler{
-		Store:          gomodPackages,
-		Gateway:        gateway,
-		Usage:          usageStore,
-		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
-		Entitlement:    entitlementChecker,
-		Reservations:   reservationStore,
-		EverHosted:     mirrorDenier,
-		Guardrail:      guardrail,
-		MaxUploadBytes: cfg.PublishLimits.Go,
-	}
-	hostedReg.add(registries.Go, goModuleHosted)
-	extendGoModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		goModuleHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// Removes pending hosted-Go version rows that crashed uploads left behind.
-	// No entitlement check.
-	registerPendingReaper(jobRegistry, goReaperArgs{}, goReaperSpec, []pendingreaper.Source{goReaperSource(gomodPackages)},
-		gateway.TenantStorage, auditLogger, cfg.GoPendingGrace, cfg.GoReaperInterval, providers.MeterProvider)
-
-	// The modules and providers of hosted Terraform registries. Uploads check
-	// the hosted-registry entitlement per request. The registry protocols have
-	// no public write API, so the write side is admin-API routes.
-	terraformHosted := &terraformhosted.Handler{
-		Store:                   terraformModules,
-		Providers:               terraformProviders,
-		SigningKeys:             signingkeyspg.New(database),
-		Gateway:                 gateway,
-		Usage:                   usageStore,
-		Governance:              hosted.NewDefault(auditLogger, usageStore, nil),
-		Entitlement:             entitlementChecker,
-		Reservations:            reservationStore,
-		EverHosted:              mirrorDenier,
-		MaxUploadBytes:          cfg.PublishLimits.TerraformModule,
-		MaxProviderPackageBytes: cfg.PublishLimits.TerraformProvider,
-	}
-	// The Docker registries of kind hosted. Pushes check the hosted-registry
-	// entitlement per request; reads never do.
-	ociHosted := ocihosted.New(ocihosted.Handler{
-		Meta:         ociMeta,
-		Storage:      gateway.TenantStorage,
-		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
-		Entitlement:  entitlementChecker,
-		Reservations: reservationStore,
-		EverHosted:   mirrorDenier,
-		Names:        ociMeta,
-		MaxBlobBytes: cfg.PublishLimits.OCIBlob,
-		Gateway:      gateway,
-		Published:    ext.HostedOCIPublished,
+		EverHosted:     everHostedStore,
+		MirrorDenier:   mirrorDenier,
+		UpstreamClient: upstreamHTTPClient,
+		Jobs:           jobRegistry,
+		Meter:          providers.MeterProvider,
+		PublicBaseURL:  publicBaseURL,
+		Ext:            ext,
+		Stores:         stores,
 	})
-	hostedReg.add(registries.Docker, ociHosted)
-
-	// The Helm registries of kind hosted: charts as OCI artifacts in the same
-	// engine, listed by a classic chart repository under /helm/<slug>/.
-	// Pushes and uploads check the hosted-registry entitlement per request;
-	// reads, removals, restores and purges never do.
-	helmHosted := helmhosted.New(helmhosted.Config{
-		Meta:          ociMeta,
-		Charts:        helmCharts,
-		Tombstones:    tombstonespg.New(database),
-		Storage:       gateway.TenantStorage,
-		Governance:    hosted.NewDefault(auditLogger, usageStore, nil),
-		Entitlement:   entitlementChecker,
-		Reservations:  reservationStore,
-		EverHosted:    mirrorDenier,
-		Registries:    registryStore,
-		MaxChartBytes: cfg.PublishLimits.HelmChart,
-		Gateway:       gateway,
-		Published:     ext.HostedOCIPublished,
-		SigningKeys:   signingkeyspg.New(database),
-	})
-	hostedReg.add(registries.Helm, helmHosted)
-	extendHelmRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
-		helmHosted.RegisterRoutes(admin)
-	}
-	hostedReg.add(registries.Terraform, terraformHosted)
-
-	// Housekeeping of hosted Docker registries: upload sessions, retention
-	// purges, untagged cleanup and blob collection. No entitlement check.
-	newOCIGarbageCollectionExtension(jobRegistry, ociMeta, ociMeta, gateway.TenantStorage, auditLogger, helmHosted.Purged,
-		cfg.OCIGCInterval, providers.MeterProvider)
-	extendOCIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		ociHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// Removes pending hosted-Terraform version rows that crashed uploads left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, terraformReaperArgs{}, terraformReaperSpec,
-		[]pendingreaper.Source{terraformReaperSource("module", terraformModules), terraformReaperSource("provider", terraformProviders)},
-		gateway.TenantStorage, auditLogger, cfg.TerraformPendingGrace, cfg.TerraformReaperInterval, providers.MeterProvider)
-	extendTerraformRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		terraformHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// A tenant's own published Composer packages. The admin upload checks
-	// the hosted-registry entitlement per request. Composer has no public
-	// write protocol, so the write side is an admin-API route.
-	composerHosted := &composerhosted.Handler{
-		Store:          composerPackages,
-		Gateway:        gateway,
-		Usage:          usageStore,
-		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
-		Entitlement:    entitlementChecker,
-		Reservations:   reservationStore,
-		EverHosted:     mirrorDenier,
-		Guardrail:      guardrail,
-		MaxUploadBytes: cfg.PublishLimits.Composer,
-		BaseURL:        publicBaseURL,
-	}
-	hostedReg.add(registries.Composer, composerHosted)
-	extendComposerRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		composerHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// Removes pending hosted-Composer version rows that crashed uploads left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, composerReaperArgs{}, composerReaperSpec, []pendingreaper.Source{composerReaperSource(composerPackages)},
-		gateway.TenantStorage, auditLogger, cfg.ComposerPendingGrace, cfg.ComposerReaperInterval, providers.MeterProvider)
-
-	// A tenant's own hosted RPM registries. Uploads and signature
-	// activation check the hosted-registry entitlement per request; reads
-	// never do. yum and dnf have no public write protocol, so the write side
-	// is an admin-API route.
-	rpmHosted := &rpmhosted.Handler{
-		Store:          rpmPackages,
-		Gateway:        gateway,
-		Usage:          usageStore,
-		Keys:           signingkeyspg.New(database),
-		Entitlement:    entitlementChecker,
-		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
-		Reservations:   reservationStore,
-		EverHosted:     mirrorDenier,
-		Guardrail:      guardrail,
-		MaxUploadBytes: cfg.PublishLimits.RPM,
-	}
-	hostedReg.add(registries.RPM, rpmHosted)
-
-	// Removes pending hosted-RPM package rows that crashed uploads left
-	// behind. No entitlement check.
-	registerPendingReaper(jobRegistry, rpmReaperArgs{}, rpmReaperSpec, []pendingreaper.Source{rpmReaperSource(rpmPackages)},
-		gateway.TenantStorage, auditLogger, cfg.RPMPendingGrace, cfg.RPMReaperInterval, providers.MeterProvider)
-	extendRPMRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		rpmHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// A tenant's own hosted apt registries. Uploads and signature activation
-	// check the hosted-registry entitlement per request; reads never do. apt
-	// has no push protocol, so the write side is an admin-API route.
-	aptHosted := &apthosted.Handler{
-		Store:          aptPackages,
-		Gateway:        gateway,
-		Usage:          usageStore,
-		Keys:           signingkeyspg.New(database),
-		Entitlement:    entitlementChecker,
-		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
-		Reservations:   reservationStore,
-		EverHosted:     mirrorDenier,
-		Guardrail:      guardrail,
-		MaxUploadBytes: cfg.PublishLimits.Apt,
-	}
-	hostedReg.add(registries.Apt, aptHosted)
-
-	// Deletes the .deb files of hosted apt registries that no package
-	// references. No entitlement check.
-	newAptReaperExtension(jobRegistry, aptPackages, gateway.TenantStorage, auditLogger, cfg.AptPoolGrace, cfg.AptReaperInterval, providers.MeterProvider)
-	extendAptRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		aptHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// A tenant's own hosted apk registries. Uploads and signature activation
-	// check the hosted-registry entitlement per request; reads never do. apk
-	// has no push protocol, so the write side is an admin-API route.
-	apkHosted := &apkhosted.Handler{
-		Store:          apkPackages,
-		Gateway:        gateway,
-		Usage:          usageStore,
-		Keys:           signingkeyspg.New(database),
-		Entitlement:    entitlementChecker,
-		Governance:     hosted.NewDefault(auditLogger, usageStore, nil),
-		Reservations:   reservationStore,
-		EverHosted:     mirrorDenier,
-		Guardrail:      guardrail,
-		MaxUploadBytes: cfg.PublishLimits.Apk,
-	}
-	hostedReg.add(registries.Apk, apkHosted)
-
-	// Deletes the .apk files of hosted apk registries that no package
-	// references. No entitlement check.
-	newApkReaperExtension(jobRegistry, apkPackages, gateway.TenantStorage, auditLogger, cfg.ApkPoolGrace, cfg.ApkReaperInterval, providers.MeterProvider)
-	extendApkRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		apkHosted.RegisterRoutes(admin, d.Registries)
-	}
-
-	// A tenant's own pushed gems. Pushes check the hosted-registry
-	// entitlement per request. `gem push` is a real client protocol, so
-	// there are no admin routes to extend.
-	rubygemsHosted := &rubygemshosted.Handler{
-		Store:        rubygemsPackages,
-		Gateway:      gateway,
-		Usage:        usageStore,
-		Entitlement:  entitlementChecker,
-		Governance:   hosted.NewDefault(auditLogger, usageStore, nil),
-		Reservations: reservationStore,
-		EverHosted:   mirrorDenier,
-		Guardrail:    guardrail,
-		MaxPushBytes: cfg.PublishLimits.RubyGems,
-	}
-	hostedReg.add(registries.RubyGems, rubygemsHosted)
-
-	// A hosted ecosystem left out of the lookups or the guardrail would be
-	// silently skipped by both; refuse to serve instead.
-	if err := verifyHosted(hostedReg, guardrail); err != nil {
+	if err != nil {
 		log.Fatalf("%v", err)
 	}
-	extendRubyGemsRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
-		rubygemsHosted.RegisterRoutes(admin, d.Registries)
-	}
+	hostedDeps := wired.HostedDeps()
 
 	// entitlementChecker (what this deployment is actually licensed for)
 	// was already resolved and verified at the very top of Run — see the
@@ -1384,24 +977,11 @@ func run(version string, ed Edition) int {
 			api.RegisterBillingNotAvailable(admin, d)
 		}
 	}
-	extendRoutes := []RouteFunc{
-		extendHelmRoutes,
-		extendMavenRoutes,
-		extendPyPIRoutes,
-		extendCargoRoutes,
-		extendNuGetRoutes,
-		extendRubyGemsRoutes,
-		extendGoModuleRoutes,
-		extendTerraformRoutes,
-		extendOCIRoutes,
-		extendComposerRoutes,
-		extendRPMRoutes,
-		extendAptRoutes,
-		extendApkRoutes,
+	extendRoutes := append(wired.RouteFuncs(),
 		extendArtifactGovernanceRoutes,
 		billingRoutes,
 		ext.TelemetryIngest,
-	}
+	)
 	extendRoutes = append(extendRoutes, ext.Routes...)
 
 	// ready backs GET /readyz; the shutdown branch below flips it first.
@@ -1422,10 +1002,10 @@ func run(version string, ed Edition) int {
 		BaseURL:               publicBaseURL,
 		Reservations:          reservationStore,
 		EverHosted:            everHostedStore,
-		EverHostedPurgeCheck:  hostedReg.purge,
-		ShadowOverrides:       shadowOverrideStore,
-		Guardrail:             guardrail,
-		HostedNameFinders:     hostedReg.names,
+		EverHostedPurgeCheck:  wired.Hosted.purge,
+		ShadowOverrides:       wired.ShadowOverrides,
+		Guardrail:             wired.Guardrail,
+		HostedNameFinders:     wired.Hosted.names,
 		DenyInvalidator:       mirrorDenier,
 		MirrorDenier:          mirrorDenier,
 		OAuthCodes:            oauthcodepg.New(database),
@@ -1460,20 +1040,20 @@ func run(version string, ed Edition) int {
 		// written, here and on every other instance.
 		SettingsInvalidator: invalidationHub,
 
-		HelmHosted:       helmHosted,
-		NpmHosted:        npmHosted,
-		MavenHosted:      mavenHosted,
-		NuGetHosted:      nugetHosted,
-		CargoHosted:      cargoHosted,
-		PyPIHosted:       pypiHosted,
-		GoModuleHosted:   goModuleHosted,
-		TerraformHosted:  terraformHosted,
-		OCIHosted:        ociHosted,
-		ComposerHosted:   composerHosted,
-		RPMHosted:        rpmHosted,
-		AptHosted:        aptHosted,
-		ApkHosted:        apkHosted,
-		RubyGemsHosted:   rubygemsHosted,
+		HelmHosted:       hostedDeps.HelmHosted,
+		NpmHosted:        hostedDeps.NpmHosted,
+		MavenHosted:      hostedDeps.MavenHosted,
+		NuGetHosted:      hostedDeps.NuGetHosted,
+		CargoHosted:      hostedDeps.CargoHosted,
+		PyPIHosted:       hostedDeps.PyPIHosted,
+		GoModuleHosted:   hostedDeps.GoModuleHosted,
+		TerraformHosted:  hostedDeps.TerraformHosted,
+		OCIHosted:        hostedDeps.OCIHosted,
+		ComposerHosted:   hostedDeps.ComposerHosted,
+		RPMHosted:        hostedDeps.RPMHosted,
+		AptHosted:        hostedDeps.AptHosted,
+		ApkHosted:        hostedDeps.ApkHosted,
+		RubyGemsHosted:   hostedDeps.RubyGemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,
 		Sessions:         sessionStore,
