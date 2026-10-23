@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/controlcoverage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/settings"
 )
 
@@ -49,7 +50,9 @@ func warnUncoveredSettings(c *gin.Context, set map[string]any) {
 	for key, control := range overrideControls {
 		overrides, _ := set[key].(map[string]any)
 		for eco, v := range overrides {
-			if overrideDoesSomething(v) && !controlcoverage.Applies(eco, control) {
+			// A key that names no ecosystem is covered by nothing.
+			known, ok := ecosystem.Parse(eco)
+			if overrideDoesSomething(v) && (!ok || !controlcoverage.Applies(known, control)) {
 				uncovered = append(uncovered, key+"."+eco)
 			}
 		}

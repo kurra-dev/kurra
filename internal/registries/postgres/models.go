@@ -12,26 +12,26 @@ import (
 type dbRegistry struct {
 	bun.BaseModel `bun:"table:registries,alias:r"`
 
-	ID                   string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID             string         `bun:"tenant_id,notnull"`
-	Ecosystem            string         `bun:"ecosystem,notnull"`
-	Kind                 string         `bun:"kind,notnull"`
-	Addressing           string         `bun:"addressing,notnull"`
-	Slug                 string         `bun:"slug,notnull"`
-	DisplayName          string         `bun:"display_name,notnull"`
-	Hostname             *string        `bun:"hostname"`
-	Settings             map[string]any `bun:"settings,type:jsonb,notnull"`
-	UpstreamURL          *string        `bun:"upstream_url"`
-	UpstreamCredentialID *string        `bun:"upstream_credential_id,type:uuid"`
-	RetentionDays        int            `bun:"retention_days,notnull,default:30"`
-	StrictMode           *bool          `bun:"strict_mode"`
-	SeedKey              *string        `bun:"seed_key"`
-	State                string         `bun:"state,notnull,default:'active'"`
-	CreatedAt            time.Time      `bun:"created_at,notnull,default:now()"`
-	UpdatedAt            time.Time      `bun:"updated_at,notnull,default:now()"`
-	DeletedAt            *time.Time     `bun:"deleted_at"`
-	PurgedAt             *time.Time     `bun:"purged_at"`
-	ContentDeletedAt     *time.Time     `bun:"content_deleted_at"`
+	ID                   string              `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID             string              `bun:"tenant_id,notnull"`
+	Ecosystem            ecosystem.Ecosystem `bun:"ecosystem,notnull"`
+	Kind                 string              `bun:"kind,notnull"`
+	Addressing           string              `bun:"addressing,notnull"`
+	Slug                 string              `bun:"slug,notnull"`
+	DisplayName          string              `bun:"display_name,notnull"`
+	Hostname             *string             `bun:"hostname"`
+	Settings             map[string]any      `bun:"settings,type:jsonb,notnull"`
+	UpstreamURL          *string             `bun:"upstream_url"`
+	UpstreamCredentialID *string             `bun:"upstream_credential_id,type:uuid"`
+	RetentionDays        int                 `bun:"retention_days,notnull,default:30"`
+	StrictMode           *bool               `bun:"strict_mode"`
+	SeedKey              *string             `bun:"seed_key"`
+	State                string              `bun:"state,notnull,default:'active'"`
+	CreatedAt            time.Time           `bun:"created_at,notnull,default:now()"`
+	UpdatedAt            time.Time           `bun:"updated_at,notnull,default:now()"`
+	DeletedAt            *time.Time          `bun:"deleted_at"`
+	PurgedAt             *time.Time          `bun:"purged_at"`
+	ContentDeletedAt     *time.Time          `bun:"content_deleted_at"`
 	// TenantRemoved is read with the row, never written.
 	TenantRemoved bool `bun:"tenant_removed,scanonly"`
 }
@@ -40,7 +40,7 @@ func (r dbRegistry) toDomain() registries.Registry {
 	return registries.Registry{
 		ID:                   r.ID,
 		TenantID:             r.TenantID,
-		Ecosystem:            ecosystem.Ecosystem(r.Ecosystem),
+		Ecosystem:            r.Ecosystem,
 		Kind:                 registries.Kind(r.Kind),
 		Addressing:           registries.Addressing(r.Addressing),
 		Slug:                 r.Slug,

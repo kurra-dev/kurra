@@ -15,16 +15,16 @@ import (
 type dbOverride struct {
 	bun.BaseModel `bun:"table:shadow_public_overrides,alias:so"`
 
-	TenantID   string    `bun:"tenant_id,type:uuid,pk"`
-	Ecosystem  string    `bun:"ecosystem,pk"`
-	NameKey    string    `bun:"name_key,pk"`
-	OverrideBy string    `bun:"override_by,notnull"`
-	OverrideAt time.Time `bun:"override_at,notnull,default:now()"`
+	TenantID   string              `bun:"tenant_id,type:uuid,pk"`
+	Ecosystem  ecosystem.Ecosystem `bun:"ecosystem,pk"`
+	NameKey    string              `bun:"name_key,pk"`
+	OverrideBy string              `bun:"override_by,notnull"`
+	OverrideAt time.Time           `bun:"override_at,notnull,default:now()"`
 }
 
 func (r dbOverride) toDomain() reservations.Override {
 	return reservations.Override{
-		TenantID: r.TenantID, Ecosystem: ecosystem.Ecosystem(r.Ecosystem), Name: r.NameKey,
+		TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.NameKey,
 		OverrideBy: r.OverrideBy, OverrideAt: r.OverrideAt,
 	}
 }
@@ -42,7 +42,7 @@ func (s *OverrideStore) Set(ctx context.Context, tenantID string, ecosystem ecos
 	if err != nil {
 		return reservations.Override{}, err
 	}
-	row := &dbOverride{TenantID: tenantID, Ecosystem: string(ecosystem), NameKey: key, OverrideBy: by}
+	row := &dbOverride{TenantID: tenantID, Ecosystem: ecosystem, NameKey: key, OverrideBy: by}
 	res, err := s.db.NewInsert().Model(row).On("CONFLICT (tenant_id, ecosystem, name_key) DO NOTHING").Returning("*").Exec(ctx)
 	if err != nil {
 		return reservations.Override{}, err

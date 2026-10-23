@@ -374,12 +374,12 @@ func (st *Store) ForgetDeletes(ctx context.Context, s ociregistry.Scope, keys []
 // ecosystem, retention and settings are filled in.
 func (st *Store) HostedRegistries(ctx context.Context, afterID string, limit int) ([]registries.Registry, error) {
 	var rows []struct {
-		ID            string `bun:"id"`
-		TenantID      string `bun:"tenant_id"`
-		Ecosystem     string `bun:"ecosystem"`
-		Slug          string `bun:"slug"`
-		RetentionDays int    `bun:"retention_days"`
-		Settings      string `bun:"settings"`
+		ID            string              `bun:"id"`
+		TenantID      string              `bun:"tenant_id"`
+		Ecosystem     ecosystem.Ecosystem `bun:"ecosystem"`
+		Slug          string              `bun:"slug"`
+		RetentionDays int                 `bun:"retention_days"`
+		Settings      string              `bun:"settings"`
 	}
 	after := afterID
 	if after == "" {
@@ -394,7 +394,7 @@ func (st *Store) HostedRegistries(ctx context.Context, afterID string, limit int
 	out := make([]registries.Registry, len(rows))
 	for i, r := range rows {
 		out[i] = registries.Registry{ID: r.ID, TenantID: r.TenantID, Slug: r.Slug, RetentionDays: r.RetentionDays,
-			Ecosystem: ecosystem.Ecosystem(r.Ecosystem), Kind: registries.KindHosted}
+			Ecosystem: r.Ecosystem, Kind: registries.KindHosted}
 		if err := json.Unmarshal([]byte(r.Settings), &out[i].Settings); err != nil {
 			return nil, err
 		}

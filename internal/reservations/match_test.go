@@ -322,8 +322,8 @@ func TestNormalizePatternAndName(t *testing.T) {
 }
 
 func TestEveryEcosystemHasARule(t *testing.T) {
-	for _, e := range ecosystem.Names() {
-		if !ValidPatternEcosystem(ecosystem.Ecosystem(e)) {
+	for _, e := range ecosystem.All {
+		if !ValidPatternEcosystem(e) {
 			t.Errorf("ecosystem %q has no matching rule", e)
 		}
 	}

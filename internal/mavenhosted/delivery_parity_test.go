@@ -26,7 +26,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(ecosystem.Maven),
+		Ecosystem: ecosystem.Maven,
 		Do: hostedparity.Sender(router, hostedURL, func(r *http.Request) {
 			r.SetBasicAuth("ci", tokenA)
 		}),

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/controlcoverage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -69,7 +70,7 @@ func TestControlCoverageEndpoint(t *testing.T) {
 			t.Fatalf("%s has %d controls, want %d", row.Ecosystem, len(row.Controls), len(controlcoverage.Controls))
 		}
 		for j, c := range row.Controls {
-			want := controlcoverage.For(row.Ecosystem, controlcoverage.Controls[j])
+			want := controlcoverage.For(ecosystem.Ecosystem(row.Ecosystem), controlcoverage.Controls[j])
 			if c.Control != string(controlcoverage.Controls[j]) || c.Name == "" || c.Level != string(want.Level) || c.Detail != want.Detail {
 				t.Errorf("%s %d = %+v, want the table's %+v", row.Ecosystem, j, c, want)
 			}

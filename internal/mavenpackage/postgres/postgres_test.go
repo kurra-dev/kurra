@@ -598,7 +598,7 @@ func TestStore_PurgeHookDeletesRegistryRows(t *testing.T) {
 	}
 
 	hook := mavenpackage.NewPurgeHook(f.store)
-	if hook.Ecosystem() != string(ecosystem.Maven) {
+	if hook.Ecosystem() != ecosystem.Maven {
 		t.Fatalf("the hook is for %q, want maven", hook.Ecosystem())
 	}
 	purged := registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: ecosystem.Maven}

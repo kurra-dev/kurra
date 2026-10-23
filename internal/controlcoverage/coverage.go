@@ -376,8 +376,8 @@ var hostedTable = map[ecosystem.Ecosystem]map[Control]Entry{
 
 // ForHosted returns c's coverage of ecosystem's hosted registries. A control
 // or ecosystem the table does not list is not covered.
-func ForHosted(eco string, c Control) Entry {
-	if e, ok := hostedTable[ecosystem.Ecosystem(eco)][c]; ok {
+func ForHosted(eco ecosystem.Ecosystem, c Control) Entry {
+	if e, ok := hostedTable[eco][c]; ok {
 		return e
 	}
 	return Entry{Level: NotCovered, Detail: "This control does not run on a hosted registry."}
@@ -385,23 +385,23 @@ func ForHosted(eco string, c Control) Entry {
 
 // For returns c's coverage of ecosystem. An ecosystem the table does not
 // list is not covered.
-func For(eco string, c Control) Entry {
-	if e, ok := table[ecosystem.Ecosystem(eco)][c]; ok {
+func For(eco ecosystem.Ecosystem, c Control) Entry {
+	if e, ok := table[eco][c]; ok {
 		return e
 	}
 	return Entry{Level: NotCovered, Detail: "This ecosystem is not known."}
 }
 
 // Applies reports whether c does anything for ecosystem, wholly or in part.
-func Applies(ecosystem string, c Control) bool { return For(ecosystem, c).Level != NotCovered }
+func Applies(eco ecosystem.Ecosystem, c Control) bool { return For(eco, c).Level != NotCovered }
 
 // CoveredBy lists the ecosystems c covers wholly or in part, in the order of
-// registries.Ecosystems.
-func CoveredBy(c Control) []string {
-	var out []string
-	for _, name := range ecosystem.Names() {
-		if Applies(name, c) {
-			out = append(out, name)
+// ecosystem.All.
+func CoveredBy(c Control) []ecosystem.Ecosystem {
+	var out []ecosystem.Ecosystem
+	for _, eco := range ecosystem.All {
+		if Applies(eco, c) {
+			out = append(out, eco)
 		}
 	}
 	return out

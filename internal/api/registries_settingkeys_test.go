@@ -16,10 +16,10 @@ const legacyKey = "legacy_flag"
 
 // seedDirty stores a registry holding legacyKey straight through the store,
 // the way a row written before the key was refused looks.
-func (e *registryEnv) seedDirty(t *testing.T, eco, kind, slug string) registries.Registry {
+func (e *registryEnv) seedDirty(t *testing.T, eco ecosystem.Ecosystem, kind, slug string) registries.Registry {
 	t.Helper()
 	reg := registries.Registry{
-		TenantID: "t1", Ecosystem: ecosystem.Ecosystem(eco), Kind: registries.Kind(kind), Slug: slug, DisplayName: slug,
+		TenantID: "t1", Ecosystem: eco, Kind: registries.Kind(kind), Slug: slug, DisplayName: slug,
 		Settings: map[string]any{legacyKey: true},
 	}
 	if kind == "mirror" {
@@ -117,7 +117,7 @@ func TestRegistries_StoredKeysOfNPMPyPIMavenMirrorsAreGrandfathered(t *testing.T
 	for _, eco := range keyCheckedMirrors {
 		t.Run(string(eco), func(t *testing.T) {
 			e := newRegistryEnv(t)
-			r := e.seedDirty(t, string(eco), "mirror", "dirty")
+			r := e.seedDirty(t, eco, "mirror", "dirty")
 			path := registriesPath + "/" + r.ID
 
 			if rec := e.do(http.MethodPatch, path, "tok-admin", map[string]any{"display_name": "renamed"}); rec.Code != http.StatusOK {

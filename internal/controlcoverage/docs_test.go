@@ -71,8 +71,8 @@ func check(t *testing.T, path, text string, appendIfMissing bool) {
 // says: they are written from the same table.
 func TestDocsMatchTable(t *testing.T) {
 	check(t, filepath.Join(docsDir, "gateway", "controls.md"), controlcoverage.Matrix(), false)
-	for _, eco := range ecosystem.Names() {
-		check(t, filepath.Join(docsDir, eco, "README.md"), controlcoverage.ForEcosystem(eco), true)
+	for _, eco := range ecosystem.All {
+		check(t, filepath.Join(docsDir, string(eco), "README.md"), controlcoverage.ForEcosystem(eco), true)
 	}
 }
 

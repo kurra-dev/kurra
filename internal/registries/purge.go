@@ -28,7 +28,7 @@ type PurgeStore interface {
 // repeated.
 type PurgeHook interface {
 	// Ecosystem is the ecosystem whose registries the hook is called for.
-	Ecosystem() string
+	Ecosystem() ecosystem.Ecosystem
 	PurgeRegistry(ctx context.Context, r Registry) error
 }
 
@@ -37,7 +37,7 @@ type purgeHookFunc struct {
 	fn        func(ctx context.Context, r Registry) error
 }
 
-func (h purgeHookFunc) Ecosystem() string                                   { return string(h.ecosystem) }
+func (h purgeHookFunc) Ecosystem() ecosystem.Ecosystem                      { return h.ecosystem }
 func (h purgeHookFunc) PurgeRegistry(ctx context.Context, r Registry) error { return h.fn(ctx, r) }
 
 // NewPurgeHook adapts fn to a PurgeHook for the ecosystem.
@@ -85,7 +85,7 @@ func (p Purger) Purge(ctx context.Context, r Registry) (Registry, int, error) {
 		return purged, 0, fmt.Errorf("registries: delete content of %s: %w", purged.ID, err)
 	}
 	for _, hook := range p.Hooks {
-		if hook.Ecosystem() != string(purged.Ecosystem) {
+		if hook.Ecosystem() != purged.Ecosystem {
 			continue
 		}
 		if err := hook.PurgeRegistry(ctx, purged); err != nil {

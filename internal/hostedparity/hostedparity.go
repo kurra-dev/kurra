@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -121,7 +122,7 @@ func (f *Fixture) Governance() hosted.Governance { return hosted.NewDefault(f.Au
 type Rig struct {
 	*Fixture
 	// Ecosystem is the registry's ecosystem: what a read is metered under.
-	Ecosystem string
+	Ecosystem ecosystem.Ecosystem
 	// Do sends a request to the registry.
 	Do func(method, path string, header http.Header) *httptest.ResponseRecorder
 	// Artifact is a route of the redirectable class. Body is exactly what it
@@ -213,7 +214,7 @@ func (r *Rig) expectStream(t *testing.T, rec *httptest.ResponseRecorder) {
 		t.Fatalf("a streamed answer carries Location %q", loc)
 	}
 	r.noPresigns(t, "for a streamed answer")
-	r.expectMetered(t, Metered{Ecosystem: r.Ecosystem, Bytes: int64(len(r.Body))})
+	r.expectMetered(t, Metered{Ecosystem: string(r.Ecosystem), Bytes: int64(len(r.Body))})
 }
 
 func (r *Rig) expectRedirect(t *testing.T, rec *httptest.ResponseRecorder) {
@@ -233,7 +234,7 @@ func (r *Rig) expectRedirect(t *testing.T, rec *httptest.ResponseRecorder) {
 	if calls := r.presigns(); len(calls) != 1 || calls[0].Key != r.Key {
 		t.Fatalf("presigns = %v, want exactly one for %s", calls, r.Key)
 	}
-	r.expectMetered(t, Metered{Ecosystem: r.Ecosystem, Bytes: int64(len(r.Body)), Redirected: true})
+	r.expectMetered(t, Metered{Ecosystem: string(r.Ecosystem), Bytes: int64(len(r.Body)), Redirected: true})
 }
 
 func (r *Rig) expectMetered(t *testing.T, want Metered) {

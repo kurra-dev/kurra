@@ -24,7 +24,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(ecosystem.PyPI),
+		Ecosystem: ecosystem.PyPI,
 		Do: hostedparity.Sender(router, "/pypi/"+hostedSlug, func(r *http.Request) {
 			r.SetBasicAuth("__token__", "kurra_test")
 		}),

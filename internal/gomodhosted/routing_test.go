@@ -223,7 +223,7 @@ func TestPurgeHook_DeletesRegistryRows(t *testing.T) {
 		requireStatus(t, e.upload(t, router, e.second, testModule, "v1.0.0", buildModuleZip(t, testModule, "v1.0.0")), http.StatusCreated)
 
 		hook := gomodpackage.NewPurgeHook(e.packages)
-		if hook.Ecosystem() != string(ecosystem.Go) {
+		if hook.Ecosystem() != ecosystem.Go {
 			t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 		}
 		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.Go}

@@ -25,7 +25,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(ecosystem.Apt),
+		Ecosystem: ecosystem.Apt,
 		Do: hostedparity.Sender(e.router, "/apt/"+hostedSlug, func(r *http.Request) {
 			r.SetBasicAuth("token", tokenMember)
 		}),

@@ -38,12 +38,12 @@ func TestHostedSignedFile(t *testing.T) {
 // A hosted file the detail page reports a signature for belongs to an ecosystem
 // the coverage table says checks signatures at publish.
 func TestHostedSignedFileIsInTheCoverageTable(t *testing.T) {
-	for label, eco := range map[ecosystem.Ecosystem]string{
-		"maven-published":               string(ecosystem.Maven),
-		"rpm-published":                 string(ecosystem.RPM),
-		"apk-published":                 string(ecosystem.Apk),
-		"helm-published":                string(ecosystem.Helm),
-		"terraform-providers-published": string(ecosystem.Terraform),
+	for label, eco := range map[ecosystem.Ecosystem]ecosystem.Ecosystem{
+		"maven-published":               ecosystem.Maven,
+		"rpm-published":                 ecosystem.RPM,
+		"apk-published":                 ecosystem.Apk,
+		"helm-published":                ecosystem.Helm,
+		"terraform-providers-published": ecosystem.Terraform,
 	} {
 		if !hostedSignedFile(catalog.Record{Ecosystem: string(label), Path: "f", Platform: "linux_amd64"}) {
 			t.Errorf("%s: no signature is reported for it", label)

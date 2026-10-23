@@ -8,6 +8,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/registries/cacheprune"
 )
@@ -35,8 +36,8 @@ func newMirrorCachePruneExtension(
 // go quickly, packages after a long idle period.
 func apkCachePruneRules(indexIdle, packagesIdle time.Duration) []cacheprune.Rule {
 	return []cacheprune.Rule{
-		{Name: "apk-index", Ecosystem: "apk", PathContains: "/APKINDEX.tar.gz", IdleAfter: indexIdle},
-		{Name: "apk-packages", Ecosystem: "apk", PathExcludes: "/APKINDEX.tar.gz", IdleAfter: packagesIdle},
+		{Name: "apk-index", Ecosystem: ecosystem.Apk, PathContains: "/APKINDEX.tar.gz", IdleAfter: indexIdle},
+		{Name: "apk-packages", Ecosystem: ecosystem.Apk, PathExcludes: "/APKINDEX.tar.gz", IdleAfter: packagesIdle},
 	}
 }
 
@@ -44,7 +45,7 @@ func apkCachePruneRules(indexIdle, packagesIdle time.Duration) []cacheprune.Rule
 // index files go quickly, packages and source files after a long idle period.
 func aptCachePruneRules(byHashIdle, filesIdle time.Duration) []cacheprune.Rule {
 	return []cacheprune.Rule{
-		{Name: "apt-by-hash", Ecosystem: "apt", PathContains: "/by-hash/", IdleAfter: byHashIdle},
-		{Name: "apt-files", Ecosystem: "apt", PathExcludes: "/by-hash/", IdleAfter: filesIdle},
+		{Name: "apt-by-hash", Ecosystem: ecosystem.Apt, PathContains: "/by-hash/", IdleAfter: byHashIdle},
+		{Name: "apt-files", Ecosystem: ecosystem.Apt, PathExcludes: "/by-hash/", IdleAfter: filesIdle},
 	}
 }

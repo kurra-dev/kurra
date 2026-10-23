@@ -512,8 +512,8 @@ func TestRemoval_ConcurrentUnpublishAndPublish(t *testing.T) {
 }
 
 // registryRow is a hosted registry row of the tenant, for the fake store.
-func registryRow(tenantID, slug, eco string) registries.Registry {
-	return registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.Ecosystem(eco), Kind: registries.KindHosted, Slug: slug, DisplayName: slug}
+func registryRow(tenantID, slug string, eco ecosystem.Ecosystem) registries.Registry {
+	return registries.Registry{TenantID: tenantID, Ecosystem: eco, Kind: registries.KindHosted, Slug: slug, DisplayName: slug}
 }
 
 // backdateRemoval moves a removed version's removal time into the past, to

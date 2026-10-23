@@ -247,7 +247,7 @@ func TestPurgingARegistryDeletesItsRows(t *testing.T) {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
 	hook := helmhosted.NewPurgeHook(s.charts, s.meta, nil)
-	if hook.Ecosystem() != string(ecosystem.Helm) {
+	if hook.Ecosystem() != ecosystem.Helm {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}
 	for range 2 { // a purge that is repeated deletes nothing more

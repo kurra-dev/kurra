@@ -103,12 +103,12 @@ func (m *memEverHosted) remove(tenantID string, ecosystem ecosystem.Ecosystem, n
 }
 
 func TestDeniedStatus(t *testing.T) {
-	for _, e := range ecosystem.Names() {
+	for _, e := range ecosystem.All {
 		want := http.StatusForbidden
-		if e == string(ecosystem.NuGet) {
+		if e == ecosystem.NuGet {
 			want = http.StatusNotFound
 		}
-		if got := DeniedStatus(ecosystem.Ecosystem(e)); got != want {
+		if got := DeniedStatus(e); got != want {
 			t.Errorf("DeniedStatus(%s) = %d, want %d", e, got, want)
 		}
 	}

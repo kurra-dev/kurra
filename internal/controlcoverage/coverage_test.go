@@ -117,7 +117,7 @@ func TestAdapterCapabilitiesMatchTheTable(t *testing.T) {
 	} {
 		for eco, as := range adapters() {
 			want := levelOf(as, tc.has)
-			got := controlcoverage.For(string(eco), tc.control).Level
+			got := controlcoverage.For(eco, tc.control).Level
 			if _, partial := formsNotYetChecked[string(eco)+"/"+string(tc.control)]; partial && want == controlcoverage.Covered && got == controlcoverage.Partial {
 				continue
 			}
@@ -151,7 +151,7 @@ func TestDigestAdaptersMatchTheTable(t *testing.T) {
 	setByHandler := []ecosystem.Ecosystem{ecosystem.Cargo, ecosystem.RubyGems, ecosystem.Docker, ecosystem.Helm, ecosystem.Go}
 	for eco, as := range adapters() {
 		held := levelOf(as, holdsToDigest) != controlcoverage.NotCovered
-		listed := controlcoverage.Applies(string(eco), controlcoverage.DigestCheck)
+		listed := controlcoverage.Applies(eco, controlcoverage.DigestCheck)
 		switch {
 		case held && !listed:
 			t.Errorf("%s: an adapter publishes digests to the gateway, but the table says no digest check covers it", eco)
@@ -166,16 +166,16 @@ func TestDigestAdaptersMatchTheTable(t *testing.T) {
 func TestAdvisoryCoverageIsNPMAndTheOSVIndex(t *testing.T) {
 	want := slices.Clone(advisory.OSVIndexedEcosystems)
 	want = append(want, string(ecosystem.NPM))
-	for _, eco := range ecosystem.Names() {
-		if got := controlcoverage.Applies(eco, controlcoverage.Advisory); got != slices.Contains(want, eco) {
+	for _, eco := range ecosystem.All {
+		if got := controlcoverage.Applies(eco, controlcoverage.Advisory); got != slices.Contains(want, string(eco)) {
 			t.Errorf("%s: advisory coverage is %v, but the OSV index and npm say %v", eco, got, !got)
 		}
 	}
 }
 
 func TestTableIsComplete(t *testing.T) {
-	for _, eco := range ecosystem.Names() {
-		if !controlcoverage.Known(eco) {
+	for _, eco := range ecosystem.All {
+		if !controlcoverage.Known(string(eco)) {
 			t.Fatalf("%s is not known", eco)
 		}
 		for _, c := range controlcoverage.Controls {
@@ -189,7 +189,7 @@ func TestTableIsComplete(t *testing.T) {
 			default:
 				t.Errorf("%s %s has no coverage", eco, c)
 			}
-			requireCause(t, eco+" "+string(c), e)
+			requireCause(t, string(eco)+" "+string(c), e)
 		}
 	}
 	if controlcoverage.Known("cobol") || controlcoverage.Applies("cobol", controlcoverage.Advisory) {
@@ -203,7 +203,7 @@ func TestTableIsComplete(t *testing.T) {
 }
 
 func TestHostedTableIsComplete(t *testing.T) {
-	for _, eco := range ecosystem.Names() {
+	for _, eco := range ecosystem.All {
 		for _, c := range controlcoverage.HostedControls {
 			e := controlcoverage.ForHosted(eco, c)
 			switch e.Level {
@@ -214,7 +214,7 @@ func TestHostedTableIsComplete(t *testing.T) {
 			if e.Detail == "" {
 				t.Errorf("%s %s: say what a hosted registry checks, or why not", eco, c)
 			}
-			requireCause(t, "hosted "+eco+" "+string(c), e)
+			requireCause(t, "hosted "+string(eco)+" "+string(c), e)
 		}
 	}
 	for _, c := range controlcoverage.HostedControls {
@@ -263,12 +263,12 @@ func TestNeedsAreOnlyOnEntriesThatRun(t *testing.T) {
 			}
 		}
 	}
-	for _, eco := range ecosystem.Names() {
+	for _, eco := range ecosystem.All {
 		for _, c := range controlcoverage.Controls {
-			check(eco+" "+string(c), controlcoverage.For(eco, c))
+			check(string(eco)+" "+string(c), controlcoverage.For(eco, c))
 		}
 		for _, c := range controlcoverage.HostedControls {
-			check("hosted "+eco+" "+string(c), controlcoverage.ForHosted(eco, c))
+			check("hosted "+string(eco)+" "+string(c), controlcoverage.ForHosted(eco, c))
 		}
 	}
 }
@@ -300,9 +300,9 @@ func TestNeedsOfSignatureAndAttestationEntries(t *testing.T) {
 		{true, ecosystem.Maven, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
 		{true, ecosystem.Terraform, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
 	} {
-		got := controlcoverage.For(string(tc.ecosystem), tc.control)
+		got := controlcoverage.For(tc.ecosystem, tc.control)
 		if tc.hosted {
-			got = controlcoverage.ForHosted(string(tc.ecosystem), tc.control)
+			got = controlcoverage.ForHosted(tc.ecosystem, tc.control)
 		}
 		if !slices.Equal(got.Needs, tc.want) {
 			t.Errorf("hosted=%v %s %s: needs %v, want %v", tc.hosted, tc.ecosystem, tc.control, got.Needs, tc.want)
@@ -342,10 +342,10 @@ func TestCausesOfSignatureAndAttestationEntries(t *testing.T) {
 		{true, ecosystem.Docker, controlcoverage.BuildAttestation, kurra, "attestations pushed with an image are not judged"},
 		{true, ecosystem.Cargo, controlcoverage.RegistrySignature, eco, "a crate is published without a signature"},
 	} {
-		got := controlcoverage.For(string(tc.ecosystem), tc.control)
+		got := controlcoverage.For(tc.ecosystem, tc.control)
 		where := "mirror"
 		if tc.hosted {
-			got = controlcoverage.ForHosted(string(tc.ecosystem), tc.control)
+			got = controlcoverage.ForHosted(tc.ecosystem, tc.control)
 			where = "hosted"
 		}
 		if got.Cause != tc.want {
@@ -379,7 +379,7 @@ func TestSnapshotCarriesTheCause(t *testing.T) {
 
 func TestCoveredBy(t *testing.T) {
 	got := controlcoverage.CoveredBy(controlcoverage.MinimumAge)
-	want := []string{"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "terraform", "apt", "rpm", "apk", "helm"}
+	want := []ecosystem.Ecosystem{"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "terraform", "apt", "rpm", "apk", "helm"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("minimum age covers %v, want %v", got, want)
 	}
