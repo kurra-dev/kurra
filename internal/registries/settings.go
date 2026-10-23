@@ -808,7 +808,8 @@ func (e *SettingsError) Error() string { return fmt.Sprintf("settings.%s %s", e.
 // ValidateSettings checks the settings of a registry of the given ecosystem
 // and kind. delivery_mode is checked first, the same way for every
 // ecosystem, and is not seen by the ecosystem's own validator. Ecosystems
-// with no settings of their own accept any other object.
+// with no settings of their own accept any other object. An ecosystem the
+// package does not know is an error that is not a *SettingsError.
 func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) error {
 	if value, set := settings[SettingDeliveryMode]; set {
 		addressing, _ := AddressingFor(ecosystem, settings)
@@ -841,8 +842,10 @@ func validateEcosystemSettings(ecosystem string, kind Kind, settings map[string]
 		return validateAttestationSettings("PyPI", kind, settings)
 	case NPM:
 		return validateAttestationSettings("npm", kind, settings)
-	default:
+	case Cargo, NuGet, Go, Composer, RubyGems:
 		return nil
+	default:
+		return fmt.Errorf("registries: no settings rules for ecosystem %q", ecosystem)
 	}
 }
 
