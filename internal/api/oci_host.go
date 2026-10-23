@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -52,7 +53,7 @@ func NewOCIHostHandler(deps Deps) http.Handler {
 // Docker or Helm registry.
 func ociHostRegistry(c *gin.Context) {
 	reg, ok := registries.FromContext(c.Request.Context())
-	if !ok || (reg.Ecosystem != registries.Docker && reg.Ecosystem != registries.Helm) {
+	if !ok || (reg.Ecosystem != ecosystem.Docker && reg.Ecosystem != ecosystem.Helm) {
 		ociError(c, http.StatusNotFound, "NAME_UNKNOWN", "registry not found")
 		return
 	}
@@ -105,9 +106,9 @@ func ociByKind(deps Deps) gin.HandlerFunc {
 		if reg.Kind == registries.KindHosted {
 			var hostedHandler OCIHosted
 			switch {
-			case reg.Ecosystem == registries.Helm && deps.HelmHosted != nil:
+			case reg.Ecosystem == ecosystem.Helm && deps.HelmHosted != nil:
 				hostedHandler = deps.HelmHosted
-			case reg.Ecosystem == registries.Docker && deps.OCIHosted != nil:
+			case reg.Ecosystem == ecosystem.Docker && deps.OCIHosted != nil:
 				hostedHandler = deps.OCIHosted
 			default:
 				ociError(c, http.StatusNotFound, "NAME_UNKNOWN", "registry not found")
@@ -132,7 +133,7 @@ func ociByKind(deps Deps) gin.HandlerFunc {
 // dockerBlobFetchSetting is a Docker mirror's own blob_fetch_mode, empty when
 // it sets none.
 func dockerBlobFetchSetting(reg registries.Registry) string {
-	if reg.Ecosystem != registries.Docker {
+	if reg.Ecosystem != ecosystem.Docker {
 		return ""
 	}
 	m, _ := reg.Settings[registries.SettingBlobFetchMode].(string)

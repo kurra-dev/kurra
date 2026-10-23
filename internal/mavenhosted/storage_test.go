@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -382,7 +383,7 @@ func TestPurgeHook_DeletesTheRegistrysRows(t *testing.T) {
 		requireStatus(t, put(router, second+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0")), http.StatusCreated)
 
 		hook := mavenpackage.NewPurgeHook(e.packages)
-		if err := hook.PurgeRegistry(context.Background(), registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.Maven}); err != nil {
+		if err := hook.PurgeRegistry(context.Background(), registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.Maven}); err != nil {
 			t.Fatalf("PurgeRegistry: %v", err)
 		}
 		if _, err := e.packages.GetPackage(context.Background(), e.tenant, e.hosted, groupID, artifact); !errors.Is(err, mavenpackage.ErrNotFound) {

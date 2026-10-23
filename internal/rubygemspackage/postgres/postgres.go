@@ -11,7 +11,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -279,7 +279,7 @@ func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, name string
 		if pkgRow.Name != name {
 			return rubygemspackage.ErrNameTaken
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.RubyGems, name, rubygemspackage.TombstoneVersion(v.Version, v.Platform))
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.RubyGems, name, rubygemspackage.TombstoneVersion(v.Version, v.Platform))
 		if err != nil {
 			return err
 		}

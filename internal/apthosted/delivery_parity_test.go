@@ -6,8 +6,8 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted apt registry serves its .deb files like every hosted ecosystem
@@ -25,7 +25,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.Apt),
+		Ecosystem: string(ecosystem.Apt),
 		Do: hostedparity.Sender(e.router, "/apt/"+hostedSlug, func(r *http.Request) {
 			r.SetBasicAuth("token", tokenMember)
 		}),

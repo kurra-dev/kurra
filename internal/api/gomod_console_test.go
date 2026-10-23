@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
@@ -21,7 +22,7 @@ import (
 // every spelling.
 func TestConsoleDownloadGoNameIsReservationChecked(t *testing.T) {
 	store := newFakeRegistryStore()
-	hosted, err := store.Create(t.Context(), registries.Registry{TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindHosted, Slug: "team"})
+	hosted, err := store.Create(t.Context(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindHosted, Slug: "team"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -30,7 +31,7 @@ func TestConsoleDownloadGoNameIsReservationChecked(t *testing.T) {
 		t.Fatal(err)
 	}
 	deps := Deps{MirrorDenier: reservations.NewDenier(rs, &reservationstest.EverHosted{}, reservations.WithDenyTTL(0))}
-	mirror := registries.Registry{TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "m", Addressing: registries.AddressingPath}
+	mirror := registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindMirror, Slug: "m", Addressing: registries.AddressingPath}
 	principal := auth.Principal{TenantID: "t1"}
 
 	check := func(name string) (denied, failed bool) {
@@ -41,7 +42,7 @@ func TestConsoleDownloadGoNameIsReservationChecked(t *testing.T) {
 	}
 
 	// Control: the form the wire handler checks.
-	den, err := deps.MirrorDenier.MirrorDenied(t.Context(), "t1", registries.Go, "github.com/Azure/x", registries.AddressingPath)
+	den, err := deps.MirrorDenier.MirrorDenied(t.Context(), "t1", ecosystem.Go, "github.com/Azure/x", registries.AddressingPath)
 	if err != nil || !den.Denied {
 		t.Fatalf("control: wire form github.com/Azure/x: denial = %+v, %v, want denied", den, err)
 	}

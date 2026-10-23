@@ -12,8 +12,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
-	"github.com/kurra-dev/kurra/internal/registries"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -437,7 +437,7 @@ func checkNotRemoved(ctx context.Context, tx bun.Tx, s ociregistry.Scope, repoID
 		repoID, digest).Scan(ctx, &removedAt, &tombstoned)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
-		purged, err := tombstonespg.IsTombstoned(ctx, tx, s.TenantID, s.RegistryID, registries.Docker, repo, digest)
+		purged, err := tombstonespg.IsTombstoned(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest)
 		if err != nil {
 			return false, err
 		}

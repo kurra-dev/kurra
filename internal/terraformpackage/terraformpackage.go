@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -92,7 +93,7 @@ func DisplayVersion(version string) string {
 // (tombstones.CanonicalVersion): MAJOR.MINOR.PATCH[-PRERELEASE] without a
 // leading "v" or build metadata.
 func VersionKey(version string) (string, error) {
-	return tombstones.CanonicalVersion(registries.Terraform, DisplayVersion(version))
+	return tombstones.CanonicalVersion(ecosystem.Terraform, DisplayVersion(version))
 }
 
 // ModuleName is the tombstone and reservation name of a module.
@@ -119,7 +120,7 @@ func BlobKey(registryID, sha256Hex string) string {
 // NewPurgeHook is the hook that deletes the rows of a purged Terraform
 // registry; register it with the registries purger.
 func NewPurgeHook(modules Store, providers ProviderStore) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.Terraform, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.Terraform, func(ctx context.Context, r registries.Registry) error {
 		if _, err := modules.DeleteRegistryRows(ctx, r.TenantID, r.ID); err != nil {
 			return err
 		}

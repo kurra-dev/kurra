@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -78,7 +79,7 @@ func withTestPrincipal(c *gin.Context) {
 func withTestMavenMirror(c *gin.Context, upstreamURL, credentialID string) {
 	withTestPrincipal(c)
 	c.Set(registryContextKey, registries.Registry{
-		ID: "mirror-1", TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "maven-central",
+		ID: "mirror-1", TenantID: "t1", Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, Slug: "maven-central",
 		UpstreamURL: upstreamURL, UpstreamCredentialID: credentialID,
 	})
 }

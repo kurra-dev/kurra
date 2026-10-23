@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -55,7 +56,7 @@ func newDetailAgeEnv(t *testing.T) *detailAgeEnv {
 	}))
 	t.Cleanup(up.Close)
 
-	reg, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "npm-age", DisplayName: "npm", UpstreamURL: up.URL})
+	reg, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "npm-age", DisplayName: "npm", UpstreamURL: up.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,7 +156,7 @@ func TestReleaseAgeForDetail_ACheckerErrorIsAnErrorRowNotAFailedPage(t *testing.
 func TestReleaseAgeForDetail_NotAMirrorOrNotCovered(t *testing.T) {
 	env := newDetailAgeEnv(t)
 
-	hosted, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "npm-hosted", DisplayName: "hosted"})
+	hosted, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "npm-hosted", DisplayName: "hosted"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +183,7 @@ func TestReleaseAgeForDetail_NotAMirrorOrNotCovered(t *testing.T) {
 		t.Fatalf("a row naming no mirror still reached an upstream (%d requests)", n)
 	}
 
-	docker, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror, Slug: "docker-age", DisplayName: "docker", UpstreamURL: "https://registry-1.docker.io"})
+	docker, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror, Slug: "docker-age", DisplayName: "docker", UpstreamURL: "https://registry-1.docker.io"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,7 +201,7 @@ func TestReleaseAgeForDetail_AnUpstreamThatCannotAnswerLeavesNoDate(t *testing.T
 	env := newDetailAgeEnv(t)
 	down := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }))
 	t.Cleanup(down.Close)
-	reg, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "npm-down", DisplayName: "down", UpstreamURL: down.URL})
+	reg, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "npm-down", DisplayName: "down", UpstreamURL: down.URL})
 	if err != nil {
 		t.Fatal(err)
 	}

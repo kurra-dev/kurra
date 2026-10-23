@@ -4,8 +4,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -28,7 +28,7 @@ func wireOCI(e *hostedEnv) hostedWiring {
 	})
 
 	return hostedWiring{
-		Eco:     registries.Docker,
+		Eco:     ecosystem.Docker,
 		Handler: h,
 		// An image reference carries its registry's host, so there is no name
 		// to ask a mirror about.

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -160,14 +161,14 @@ func TestNamespace_IsPerTenant(t *testing.T) {
 
 		ctx := t.Context()
 		if e.database == nil {
-			if ok, _ := e.namespace.everHosted.Has(ctx, "t2", registries.Maven, "com.mine:pkg"); ok {
+			if ok, _ := e.namespace.everHosted.Has(ctx, "t2", ecosystem.Maven, "com.mine:pkg"); ok {
 				t.Fatal("another tenant sees the ever-hosted record")
 			}
-			if d, err := e.namespace.denier.MirrorDenied(ctx, "t2", registries.Maven, "com.mine:pkg", registries.AddressingPath); err != nil || d.Denied {
+			if d, err := e.namespace.denier.MirrorDenied(ctx, "t2", ecosystem.Maven, "com.mine:pkg", registries.AddressingPath); err != nil || d.Denied {
 				t.Fatalf("another tenant's mirror is denied %q: %+v %v", "com.mine:pkg", d, err)
 			}
 		}
-		d, err := e.namespace.denier.MirrorDenied(ctx, e.tenant, registries.Maven, "com.mine:pkg", registries.AddressingPath)
+		d, err := e.namespace.denier.MirrorDenied(ctx, e.tenant, ecosystem.Maven, "com.mine:pkg", registries.AddressingPath)
 		if err != nil || !d.Denied || d.Status != http.StatusForbidden {
 			t.Fatalf("the tenant's own mirror is not denied %q with a 403: %+v %v", "com.mine:pkg", d, err)
 		}

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/cargopackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
@@ -166,7 +167,7 @@ func TestPurgeHook_DeletesTheRegistrysCrates(t *testing.T) {
 	mustPublish(t, router, publishSpec{slug: "second", meta: meta("left-pad", "1.0.0")})
 
 	hook := cargopackage.NewPurgeHook(e.packages)
-	if err := hook.PurgeRegistry(context.Background(), registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.Cargo}); err != nil {
+	if err := hook.PurgeRegistry(context.Background(), registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: ecosystem.Cargo}); err != nil {
 		t.Fatal(err)
 	}
 	requireCargoError(t, get(router, hostedURL+"/le/ft/left-pad", "kurra_test"), http.StatusNotFound)

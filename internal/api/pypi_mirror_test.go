@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -256,8 +257,8 @@ func newPyPIMirrorEnv(t *testing.T) *pypiMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.index.URL, UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.index.URL + "/", UpstreamCredentialID: "cred-b"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.index.URL, UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.index.URL + "/", UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: memstore.New()})
@@ -505,7 +506,7 @@ func TestPypiMirror_UnresolvableCredentialFailsClosed(t *testing.T) {
 func TestPypiMirror_NoCredentialIsAnonymous(t *testing.T) {
 	env := newPyPIMirrorEnv(t)
 	up := newFakePyPIUpstream(t, "open")
-	anon := registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "open", DisplayName: "open", UpstreamURL: up.index.URL}
+	anon := registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "open", DisplayName: "open", UpstreamURL: up.index.URL}
 	if _, err := env.store.Create(context.Background(), anon); err != nil {
 		t.Fatal(err)
 	}
@@ -774,7 +775,7 @@ func TestPypiMirror_UnparseableIndexIs502(t *testing.T) {
 		_, _ = w.Write([]byte(`{"files": [`))
 	}))
 	defer bad.Close()
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "bad", DisplayName: "bad", UpstreamURL: bad.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "bad", DisplayName: "bad", UpstreamURL: bad.URL}); err != nil {
 		t.Fatal(err)
 	}
 	rec := env.get("/pypi/bad/simple/foo/")
@@ -797,7 +798,7 @@ func TestPypiMirror_UnroutableFileURLsAreDropped(t *testing.T) {
 		]}`))
 	}))
 	defer odd.Close()
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "odd", DisplayName: "odd", UpstreamURL: odd.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "odd", DisplayName: "odd", UpstreamURL: odd.URL}); err != nil {
 		t.Fatal(err)
 	}
 	rec := env.get("/pypi/odd/simple/foo/")

@@ -3,6 +3,7 @@ package registries_test
 import (
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -38,7 +39,7 @@ func TestValidateSettings_HelmClassicMirror(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := registries.ValidateSettings(registries.Helm, tc.kind, tc.settings)
+			err := registries.ValidateSettings(ecosystem.Helm, tc.kind, tc.settings)
 			if (err == nil) != tc.ok {
 				t.Fatalf("err = %v, want ok = %v", err, tc.ok)
 			}
@@ -49,7 +50,7 @@ func TestValidateSettings_HelmClassicMirror(t *testing.T) {
 	for i := range tooMany {
 		tooMany[i] = "h.example.com"
 	}
-	if err := registries.ValidateSettings(registries.Helm, registries.KindMirror, map[string]any{"chart_hosts": tooMany}); err == nil {
+	if err := registries.ValidateSettings(ecosystem.Helm, registries.KindMirror, map[string]any{"chart_hosts": tooMany}); err == nil {
 		t.Error("a list longer than the bound was accepted")
 	}
 }

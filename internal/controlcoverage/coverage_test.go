@@ -29,20 +29,20 @@ import (
 // chart repositories and OCI charts.
 func adapters() map[ecosystem.Ecosystem][]registry.Adapter {
 	return map[ecosystem.Ecosystem][]registry.Adapter{
-		registries.NPM:       {npm.NewForUpstream("", nil)},
-		registries.PyPI:      {pypi.NewForUpstream("", nil)},
-		registries.Maven:     {maven.NewForUpstream("", nil)},
-		registries.NuGet:     {nuget.NewForUpstream("", nil)},
-		registries.Go:        {gomod.NewForUpstream("", nil)},
-		registries.Cargo:     {cargo.NewForUpstream("", nil)},
-		registries.RubyGems:  {rubygems.NewForUpstream("", nil)},
-		registries.Composer:  {composer.NewForUpstream("", nil)},
-		registries.Terraform: {terraform.NewForUpstream("", nil)},
-		registries.Apt:       {apt.NewForUpstream("", nil)},
-		registries.RPM:       {rpm.NewForUpstream("", nil)},
-		registries.Apk:       {apk.NewForUpstream("", nil)},
-		registries.Docker:    {oci.New(string(registries.Docker), "")},
-		registries.Helm:      {helmrepo.NewForUpstream("", nil), oci.New(string(registries.Helm), "")},
+		ecosystem.NPM:       {npm.NewForUpstream("", nil)},
+		ecosystem.PyPI:      {pypi.NewForUpstream("", nil)},
+		ecosystem.Maven:     {maven.NewForUpstream("", nil)},
+		ecosystem.NuGet:     {nuget.NewForUpstream("", nil)},
+		ecosystem.Go:        {gomod.NewForUpstream("", nil)},
+		ecosystem.Cargo:     {cargo.NewForUpstream("", nil)},
+		ecosystem.RubyGems:  {rubygems.NewForUpstream("", nil)},
+		ecosystem.Composer:  {composer.NewForUpstream("", nil)},
+		ecosystem.Terraform: {terraform.NewForUpstream("", nil)},
+		ecosystem.Apt:       {apt.NewForUpstream("", nil)},
+		ecosystem.RPM:       {rpm.NewForUpstream("", nil)},
+		ecosystem.Apk:       {apk.NewForUpstream("", nil)},
+		ecosystem.Docker:    {oci.New(string(ecosystem.Docker), "")},
+		ecosystem.Helm:      {helmrepo.NewForUpstream("", nil), oci.New(string(ecosystem.Helm), "")},
 	}
 }
 
@@ -148,7 +148,7 @@ func holdsToDigest(a registry.Adapter) bool {
 // its upstream publishes, and refuses a mismatch in its own way
 // (TestMirror_RefusesAModuleTheChecksumDatabaseNamesAnotherHashFor).
 func TestDigestAdaptersMatchTheTable(t *testing.T) {
-	setByHandler := []ecosystem.Ecosystem{registries.Cargo, registries.RubyGems, registries.Docker, registries.Helm, registries.Go}
+	setByHandler := []ecosystem.Ecosystem{ecosystem.Cargo, ecosystem.RubyGems, ecosystem.Docker, ecosystem.Helm, ecosystem.Go}
 	for eco, as := range adapters() {
 		held := levelOf(as, holdsToDigest) != controlcoverage.NotCovered
 		listed := controlcoverage.Applies(string(eco), controlcoverage.DigestCheck)
@@ -165,7 +165,7 @@ func TestDigestAdaptersMatchTheTable(t *testing.T) {
 // ecosystem the OSV index holds.
 func TestAdvisoryCoverageIsNPMAndTheOSVIndex(t *testing.T) {
 	want := slices.Clone(advisory.OSVIndexedEcosystems)
-	want = append(want, string(registries.NPM))
+	want = append(want, string(ecosystem.NPM))
 	for _, eco := range ecosystem.Names() {
 		if got := controlcoverage.Applies(eco, controlcoverage.Advisory); got != slices.Contains(want, eco) {
 			t.Errorf("%s: advisory coverage is %v, but the OSV index and npm say %v", eco, got, !got)
@@ -285,20 +285,20 @@ func TestNeedsOfSignatureAndAttestationEntries(t *testing.T) {
 		control   controlcoverage.Control
 		want      []controlcoverage.Need
 	}{
-		{false, registries.NPM, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
-		{false, registries.PyPI, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
-		{false, registries.RubyGems, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
-		{false, registries.Maven, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
-		{false, registries.Apt, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
-		{false, registries.RPM, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
-		{false, registries.Apk, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
-		{false, registries.Docker, controlcoverage.BuildAttestation, nil},
-		{false, registries.NPM, controlcoverage.RegistrySignature, nil},
-		{true, registries.NPM, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
-		{true, registries.PyPI, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
-		{true, registries.Maven, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
-		{true, registries.Maven, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
-		{true, registries.Terraform, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, ecosystem.NPM, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
+		{false, ecosystem.PyPI, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
+		{false, ecosystem.RubyGems, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsPublicUpstream}},
+		{false, ecosystem.Maven, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, ecosystem.Apt, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, ecosystem.RPM, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, ecosystem.Apk, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{false, ecosystem.Docker, controlcoverage.BuildAttestation, nil},
+		{false, ecosystem.NPM, controlcoverage.RegistrySignature, nil},
+		{true, ecosystem.NPM, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
+		{true, ecosystem.PyPI, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
+		{true, ecosystem.Maven, controlcoverage.BuildAttestation, []controlcoverage.Need{controlcoverage.NeedsEnterprise}},
+		{true, ecosystem.Maven, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
+		{true, ecosystem.Terraform, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
 	} {
 		got := controlcoverage.For(string(tc.ecosystem), tc.control)
 		if tc.hosted {
@@ -323,24 +323,24 @@ func TestCausesOfSignatureAndAttestationEntries(t *testing.T) {
 		want      controlcoverage.Cause
 		why       string
 	}{
-		{false, registries.PyPI, controlcoverage.RegistrySignature, eco, "PyPI removed publisher PGP signatures in 2023 and has not deployed signed metadata (PEP 458)"},
-		{false, registries.RubyGems, controlcoverage.RegistrySignature, kurra, "a gem can carry its author's signature, which kurra does not check"},
-		{false, registries.Maven, controlcoverage.BuildAttestation, "", "a mirror judges the .sigstore.json bundle beside a file"},
-		{false, registries.NuGet, controlcoverage.BuildAttestation, eco, "NuGet's protocol carries no build attestation"},
-		{false, registries.Cargo, controlcoverage.BuildAttestation, eco, "crates.io publishes no attestation"},
-		{false, registries.Composer, controlcoverage.RegistrySignature, eco, "Packagist publishes nothing to verify"},
-		{false, registries.Go, controlcoverage.BuildAttestation, eco, "the module system has no attestation"},
-		{false, registries.Terraform, controlcoverage.BuildAttestation, eco, "the provider and module protocols carry none"},
-		{false, registries.Apt, controlcoverage.BuildAttestation, eco, "apt has no attestation"},
-		{false, registries.Docker, controlcoverage.RegistrySignature, "", "a mirror checks cosign key signatures and Notation signatures"},
-		{false, registries.Helm, controlcoverage.RegistrySignature, "", "a mirror reads a chart's provenance file, classic or OCI"},
-		{false, registries.Helm, controlcoverage.BuildAttestation, eco, "a classic chart repository publishes no attestation"},
-		{true, registries.NPM, controlcoverage.RegistrySignature, eco, "an npm publish carries no publisher signature"},
-		{true, registries.RubyGems, controlcoverage.RegistrySignature, kurra, "a gem's author signature is not checked at publish"},
-		{true, registries.RubyGems, controlcoverage.BuildAttestation, kurra, "gem push --attestation sends bundles a hosted registry does not verify"},
-		{true, registries.NuGet, controlcoverage.RegistrySignature, kurra, "a .nupkg's author signature is not checked at publish"},
-		{true, registries.Docker, controlcoverage.BuildAttestation, kurra, "attestations pushed with an image are not judged"},
-		{true, registries.Cargo, controlcoverage.RegistrySignature, eco, "a crate is published without a signature"},
+		{false, ecosystem.PyPI, controlcoverage.RegistrySignature, eco, "PyPI removed publisher PGP signatures in 2023 and has not deployed signed metadata (PEP 458)"},
+		{false, ecosystem.RubyGems, controlcoverage.RegistrySignature, kurra, "a gem can carry its author's signature, which kurra does not check"},
+		{false, ecosystem.Maven, controlcoverage.BuildAttestation, "", "a mirror judges the .sigstore.json bundle beside a file"},
+		{false, ecosystem.NuGet, controlcoverage.BuildAttestation, eco, "NuGet's protocol carries no build attestation"},
+		{false, ecosystem.Cargo, controlcoverage.BuildAttestation, eco, "crates.io publishes no attestation"},
+		{false, ecosystem.Composer, controlcoverage.RegistrySignature, eco, "Packagist publishes nothing to verify"},
+		{false, ecosystem.Go, controlcoverage.BuildAttestation, eco, "the module system has no attestation"},
+		{false, ecosystem.Terraform, controlcoverage.BuildAttestation, eco, "the provider and module protocols carry none"},
+		{false, ecosystem.Apt, controlcoverage.BuildAttestation, eco, "apt has no attestation"},
+		{false, ecosystem.Docker, controlcoverage.RegistrySignature, "", "a mirror checks cosign key signatures and Notation signatures"},
+		{false, ecosystem.Helm, controlcoverage.RegistrySignature, "", "a mirror reads a chart's provenance file, classic or OCI"},
+		{false, ecosystem.Helm, controlcoverage.BuildAttestation, eco, "a classic chart repository publishes no attestation"},
+		{true, ecosystem.NPM, controlcoverage.RegistrySignature, eco, "an npm publish carries no publisher signature"},
+		{true, ecosystem.RubyGems, controlcoverage.RegistrySignature, kurra, "a gem's author signature is not checked at publish"},
+		{true, ecosystem.RubyGems, controlcoverage.BuildAttestation, kurra, "gem push --attestation sends bundles a hosted registry does not verify"},
+		{true, ecosystem.NuGet, controlcoverage.RegistrySignature, kurra, "a .nupkg's author signature is not checked at publish"},
+		{true, ecosystem.Docker, controlcoverage.BuildAttestation, kurra, "attestations pushed with an image are not judged"},
+		{true, ecosystem.Cargo, controlcoverage.RegistrySignature, eco, "a crate is published without a signature"},
 	} {
 		got := controlcoverage.For(string(tc.ecosystem), tc.control)
 		where := "mirror"
@@ -360,7 +360,7 @@ func TestSnapshotCarriesTheCause(t *testing.T) {
 	doc := controlcoverage.Snapshot()
 	var found bool
 	for _, row := range doc.Data {
-		if row.Ecosystem != registries.Docker {
+		if row.Ecosystem != ecosystem.Docker {
 			continue
 		}
 		for _, c := range row.Controls {

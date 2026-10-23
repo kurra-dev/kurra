@@ -105,7 +105,7 @@ func (m *memEverHosted) remove(tenantID string, ecosystem ecosystem.Ecosystem, n
 func TestDeniedStatus(t *testing.T) {
 	for _, e := range ecosystem.Names() {
 		want := http.StatusForbidden
-		if e == string(registries.NuGet) {
+		if e == string(ecosystem.NuGet) {
 			want = http.StatusNotFound
 		}
 		if got := DeniedStatus(ecosystem.Ecosystem(e)); got != want {
@@ -128,36 +128,36 @@ func TestMirrorDenied(t *testing.T) {
 		want       DenyReason // empty: not denied
 		status     int
 	}{
-		{"npm ever hosted", registries.NPM, "@Acme/web", path, "", "@acme/web", DenyEverHosted, 403},
-		{"npm unrelated", registries.NPM, "@acme/other", path, "", "@acme/web", "", 0},
-		{"npm scope reserved", registries.NPM, "@acme/anything", path, "@acme", "", DenyReserved, 403},
-		{"npm reserved wins the reason", registries.NPM, "@acme/web", path, "@acme", "@acme/web", DenyReserved, 403},
-		{"pypi normalised ever hosted", registries.PyPI, "Friendly.Bard", path, "", "friendly_bard", DenyEverHosted, 403},
-		{"pypi glob reservation", registries.PyPI, "acme-tools", path, "acme-*", "", DenyReserved, 403},
-		{"nuget is a 404", registries.NuGet, "Contoso.Core", path, "", "contoso.core", DenyEverHosted, 404},
-		{"nuget reserved is a 404", registries.NuGet, "Contoso.Core", path, "Contoso", "", DenyReserved, 404},
-		{"maven ever hosted by artifact", registries.Maven, "com.acme:billing", path, "", "com.acme:billing", DenyEverHosted, 403},
-		{"maven sibling artifact is served", registries.Maven, "com.acme:other", path, "", "com.acme:billing", "", 0},
-		{"maven reservation covers by groupId", registries.Maven, "com.acme.x:any", path, "com.acme", "", DenyReserved, 403},
-		{"maven bare groupId only meets reservations", registries.Maven, "com.acme", path, "", "com.acme:billing", "", 0},
-		{"maven bare groupId reserved", registries.Maven, "com.acme.sub", path, "com.acme", "", DenyReserved, 403},
-		{"go prefix", registries.Go, "github.com/acme/tool/v2", path, "github.com/acme", "", DenyReserved, 403},
-		{"cargo ever hosted", registries.Cargo, "serde-json", path, "", "Serde_Json", DenyEverHosted, 403},
-		{"composer vendor reserved", registries.Composer, "Acme/Billing", path, "acme", "", DenyReserved, 403},
-		{"composer other vendor served", registries.Composer, "psr/log", path, "acme", "", "", 0},
-		{"composer ever hosted", registries.Composer, "Acme/Billing", path, "", "acme/billing", DenyEverHosted, 403},
-		{"composer sibling package served", registries.Composer, "acme/other", path, "", "acme/billing", "", 0},
+		{"npm ever hosted", ecosystem.NPM, "@Acme/web", path, "", "@acme/web", DenyEverHosted, 403},
+		{"npm unrelated", ecosystem.NPM, "@acme/other", path, "", "@acme/web", "", 0},
+		{"npm scope reserved", ecosystem.NPM, "@acme/anything", path, "@acme", "", DenyReserved, 403},
+		{"npm reserved wins the reason", ecosystem.NPM, "@acme/web", path, "@acme", "@acme/web", DenyReserved, 403},
+		{"pypi normalised ever hosted", ecosystem.PyPI, "Friendly.Bard", path, "", "friendly_bard", DenyEverHosted, 403},
+		{"pypi glob reservation", ecosystem.PyPI, "acme-tools", path, "acme-*", "", DenyReserved, 403},
+		{"nuget is a 404", ecosystem.NuGet, "Contoso.Core", path, "", "contoso.core", DenyEverHosted, 404},
+		{"nuget reserved is a 404", ecosystem.NuGet, "Contoso.Core", path, "Contoso", "", DenyReserved, 404},
+		{"maven ever hosted by artifact", ecosystem.Maven, "com.acme:billing", path, "", "com.acme:billing", DenyEverHosted, 403},
+		{"maven sibling artifact is served", ecosystem.Maven, "com.acme:other", path, "", "com.acme:billing", "", 0},
+		{"maven reservation covers by groupId", ecosystem.Maven, "com.acme.x:any", path, "com.acme", "", DenyReserved, 403},
+		{"maven bare groupId only meets reservations", ecosystem.Maven, "com.acme", path, "", "com.acme:billing", "", 0},
+		{"maven bare groupId reserved", ecosystem.Maven, "com.acme.sub", path, "com.acme", "", DenyReserved, 403},
+		{"go prefix", ecosystem.Go, "github.com/acme/tool/v2", path, "github.com/acme", "", DenyReserved, 403},
+		{"cargo ever hosted", ecosystem.Cargo, "serde-json", path, "", "Serde_Json", DenyEverHosted, 403},
+		{"composer vendor reserved", ecosystem.Composer, "Acme/Billing", path, "acme", "", DenyReserved, 403},
+		{"composer other vendor served", ecosystem.Composer, "psr/log", path, "acme", "", "", 0},
+		{"composer ever hosted", ecosystem.Composer, "Acme/Billing", path, "", "acme/billing", DenyEverHosted, 403},
+		{"composer sibling package served", ecosystem.Composer, "acme/other", path, "", "acme/billing", "", 0},
 
 		// Hostname-addressed ecosystems and classic Helm ignore the
 		// ever-hosted record; reservations still deny.
-		{"docker ever hosted ignored", registries.Docker, "acme/app", host, "", "acme/app", "", 0},
-		{"docker reservation denies", registries.Docker, "acme/app", host, "acme", "", DenyReserved, 403},
-		{"terraform ever hosted ignored", registries.Terraform, "acme/vpc/aws", host, "", "acme/vpc/aws", "", 0},
-		{"terraform reservation denies", registries.Terraform, "acme/vpc/aws", host, "acme", "", DenyReserved, 403},
-		{"helm oci ever hosted ignored", registries.Helm, "acme-web", host, "", "acme-web", "", 0},
-		{"classic helm ever hosted ignored", registries.Helm, "acme-web", path, "", "acme-web", "", 0},
-		{"classic helm reservation denies", registries.Helm, "acme-web", path, "acme", "", DenyReserved, 403},
-		{"helm oci reservation denies", registries.Helm, "acme-web", host, "acme", "", DenyReserved, 403},
+		{"docker ever hosted ignored", ecosystem.Docker, "acme/app", host, "", "acme/app", "", 0},
+		{"docker reservation denies", ecosystem.Docker, "acme/app", host, "acme", "", DenyReserved, 403},
+		{"terraform ever hosted ignored", ecosystem.Terraform, "acme/vpc/aws", host, "", "acme/vpc/aws", "", 0},
+		{"terraform reservation denies", ecosystem.Terraform, "acme/vpc/aws", host, "acme", "", DenyReserved, 403},
+		{"helm oci ever hosted ignored", ecosystem.Helm, "acme-web", host, "", "acme-web", "", 0},
+		{"classic helm ever hosted ignored", ecosystem.Helm, "acme-web", path, "", "acme-web", "", 0},
+		{"classic helm reservation denies", ecosystem.Helm, "acme-web", path, "acme", "", DenyReserved, 403},
+		{"helm oci reservation denies", ecosystem.Helm, "acme-web", host, "acme", "", DenyReserved, 403},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -187,9 +187,9 @@ func TestMirrorDenied(t *testing.T) {
 // somehow holds it never denies it, while the rest of the prefix is denied.
 func TestMirrorDenied_GoToolchainIsNeverDenied(t *testing.T) {
 	rs, eh := &memReservations{}, &memEverHosted{}
-	rs.add("t1", registries.Go, "golang.org/x")
-	rs.add("t1", registries.Go, "golang.org/toolchain-tools")
-	if _, _, err := eh.RecordPublish(context.Background(), "t1", registries.Go, "golang.org/toolchain", "g1"); err != nil {
+	rs.add("t1", ecosystem.Go, "golang.org/x")
+	rs.add("t1", ecosystem.Go, "golang.org/toolchain-tools")
+	if _, _, err := eh.RecordPublish(context.Background(), "t1", ecosystem.Go, "golang.org/toolchain", "g1"); err != nil {
 		t.Fatal(err)
 	}
 	d := NewDenier(rs, eh)
@@ -200,7 +200,7 @@ func TestMirrorDenied_GoToolchainIsNeverDenied(t *testing.T) {
 		"golang.org/toolchain-tools":           true,
 		"golang.org/toolchain-tools/sub/pkg/z": true,
 	} {
-		den, err := d.MirrorDenied(context.Background(), "t1", registries.Go, name, registries.AddressingPath)
+		den, err := d.MirrorDenied(context.Background(), "t1", ecosystem.Go, name, registries.AddressingPath)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -217,18 +217,18 @@ func TestMirrorDenied_ReservationsAreOrganisationWideButRecordIsPerTenant(t *tes
 	rs, eh := &memReservations{}, &memEverHosted{}
 	// The store resolves the organisation; here t1 sees a reservation and
 	// t2 (another organisation) sees none.
-	rs.add("t1", registries.NPM, "@acme")
-	eh.RecordPublish(context.Background(), "t1", registries.NPM, "left-pad", "g")
+	rs.add("t1", ecosystem.NPM, "@acme")
+	eh.RecordPublish(context.Background(), "t1", ecosystem.NPM, "left-pad", "g")
 	d := NewDenier(rs, eh)
 	ctx := context.Background()
 
-	if den, _ := d.MirrorDenied(ctx, "t1", registries.NPM, "@acme/x", registries.AddressingPath); !den.Denied {
+	if den, _ := d.MirrorDenied(ctx, "t1", ecosystem.NPM, "@acme/x", registries.AddressingPath); !den.Denied {
 		t.Fatalf("t1 should be denied the reserved name")
 	}
-	if den, _ := d.MirrorDenied(ctx, "t2", registries.NPM, "@acme/x", registries.AddressingPath); den.Denied {
+	if den, _ := d.MirrorDenied(ctx, "t2", ecosystem.NPM, "@acme/x", registries.AddressingPath); den.Denied {
 		t.Fatalf("another organisation's reservation denied t2")
 	}
-	if den, _ := d.MirrorDenied(ctx, "t2", registries.NPM, "left-pad", registries.AddressingPath); den.Denied {
+	if den, _ := d.MirrorDenied(ctx, "t2", ecosystem.NPM, "left-pad", registries.AddressingPath); den.Denied {
 		t.Fatalf("another tenant's ever-hosted name denied t2")
 	}
 }
@@ -236,18 +236,18 @@ func TestMirrorDenied_ReservationsAreOrganisationWideButRecordIsPerTenant(t *tes
 func TestMirrorDenied_ErrorsAreReturnedAndNotCached(t *testing.T) {
 	boom := errors.New("boom")
 	d := NewDenier(&memReservations{err: boom}, &memEverHosted{})
-	if _, err := d.MirrorDenied(context.Background(), "t1", registries.NPM, "x", registries.AddressingPath); !errors.Is(err, boom) {
+	if _, err := d.MirrorDenied(context.Background(), "t1", ecosystem.NPM, "x", registries.AddressingPath); !errors.Is(err, boom) {
 		t.Fatalf("reservation store error: got %v", err)
 	}
 	d = NewDenier(&memReservations{}, &memEverHosted{err: boom})
-	if _, err := d.MirrorDenied(context.Background(), "t1", registries.NPM, "x", registries.AddressingPath); !errors.Is(err, boom) {
+	if _, err := d.MirrorDenied(context.Background(), "t1", ecosystem.NPM, "x", registries.AddressingPath); !errors.Is(err, boom) {
 		t.Fatalf("ever-hosted store error: got %v", err)
 	}
 	if d.Len() != 0 {
 		t.Fatalf("a failed lookup was cached")
 	}
 	// Reservations-only lookups do not touch the ever-hosted store.
-	if _, err := d.MirrorDenied(context.Background(), "t1", registries.Docker, "x", registries.AddressingHostname); err != nil {
+	if _, err := d.MirrorDenied(context.Background(), "t1", ecosystem.Docker, "x", registries.AddressingHostname); err != nil {
 		t.Fatalf("hostname-addressed lookup consulted the ever-hosted store: %v", err)
 	}
 }
@@ -263,7 +263,7 @@ func TestDenierCacheTTLAndInvalidation(t *testing.T) {
 	ctx := context.Background()
 	check := func(tenant, pkg string) Denial {
 		t.Helper()
-		den, err := d.MirrorDenied(ctx, tenant, registries.NPM, pkg, registries.AddressingPath)
+		den, err := d.MirrorDenied(ctx, tenant, ecosystem.NPM, pkg, registries.AddressingPath)
 		if err != nil {
 			t.Fatalf("MirrorDenied: %v", err)
 		}
@@ -278,7 +278,7 @@ func TestDenierCacheTTLAndInvalidation(t *testing.T) {
 	}
 
 	// A change made through another instance is seen after the TTL...
-	eh.RecordPublish(ctx, "t1", registries.NPM, "left-pad", "g")
+	eh.RecordPublish(ctx, "t1", ecosystem.NPM, "left-pad", "g")
 	if check("t1", "left-pad").Denied {
 		t.Fatalf("stale entry expired early")
 	}
@@ -291,11 +291,11 @@ func TestDenierCacheTTLAndInvalidation(t *testing.T) {
 	if check("t1", "@new/x").Denied {
 		t.Fatalf("setup: @new/x denied before it was reserved")
 	}
-	rs.add("t1", registries.NPM, "@new")
+	rs.add("t1", ecosystem.NPM, "@new")
 	if check("t1", "@new/x").Denied {
 		t.Fatalf("the cached allow was not served")
 	}
-	d.Invalidate("", registries.NPM)
+	d.Invalidate("", ecosystem.NPM)
 	if d.Len() != 0 {
 		t.Fatalf("Invalidate left %d entries", d.Len())
 	}
@@ -310,21 +310,21 @@ func TestDenierInvalidateScopes(t *testing.T) {
 	for _, k := range []struct {
 		tenant string
 		eco    ecosystem.Ecosystem
-	}{{"t1", registries.NPM}, {"t2", registries.NPM}, {"t1", registries.PyPI}} {
+	}{{"t1", ecosystem.NPM}, {"t2", ecosystem.NPM}, {"t1", ecosystem.PyPI}} {
 		if _, err := d.MirrorDenied(ctx, k.tenant, k.eco, "x", registries.AddressingPath); err != nil {
 			t.Fatal(err)
 		}
 	}
-	d.Invalidate("t1", registries.NPM)
+	d.Invalidate("t1", ecosystem.NPM)
 	if d.Len() != 2 {
 		t.Fatalf("tenant-scoped Invalidate left %d entries, want 2", d.Len())
 	}
-	d.Invalidate("", registries.NPM)
+	d.Invalidate("", ecosystem.NPM)
 	if d.Len() != 1 {
 		t.Fatalf("ecosystem-wide Invalidate left %d entries, want 1 (the PyPI one)", d.Len())
 	}
 	var nilDenier *Denier
-	nilDenier.Invalidate("t1", registries.NPM) // must not panic
+	nilDenier.Invalidate("t1", ecosystem.NPM) // must not panic
 }
 
 func TestDenierRecordPublishInvalidatesCachedAllow(t *testing.T) {
@@ -332,26 +332,26 @@ func TestDenierRecordPublishInvalidatesCachedAllow(t *testing.T) {
 	d := NewDenier(rs, eh)
 	ctx := context.Background()
 
-	if den, _ := d.MirrorDenied(ctx, "t1", registries.PyPI, "requests", registries.AddressingPath); den.Denied {
+	if den, _ := d.MirrorDenied(ctx, "t1", ecosystem.PyPI, "requests", registries.AddressingPath); den.Denied {
 		t.Fatalf("denied before publish")
 	}
-	rec, err := d.RecordPublish(ctx, "t1", registries.PyPI, "requests", "g1")
+	rec, err := d.RecordPublish(ctx, "t1", ecosystem.PyPI, "requests", "g1")
 	if err != nil || rec.Name != "requests" || rec.FirstRegistryID != "g1" {
 		t.Fatalf("RecordPublish: %+v, %v", rec, err)
 	}
-	if den, _ := d.MirrorDenied(ctx, "t1", registries.PyPI, "requests", registries.AddressingPath); !den.Denied || den.Reason != DenyEverHosted {
+	if den, _ := d.MirrorDenied(ctx, "t1", ecosystem.PyPI, "requests", registries.AddressingPath); !den.Denied || den.Reason != DenyEverHosted {
 		t.Fatalf("a recorded publish was not denied at once: %+v", den)
 	}
 	// Idempotent, and releasing is visible after an Invalidate.
-	if _, err := d.RecordPublish(ctx, "t1", registries.PyPI, "requests", "g2"); err != nil {
+	if _, err := d.RecordPublish(ctx, "t1", ecosystem.PyPI, "requests", "g2"); err != nil {
 		t.Fatalf("second RecordPublish: %v", err)
 	}
-	eh.remove("t1", registries.PyPI, "requests")
-	d.Invalidate("t1", registries.PyPI)
-	if den, _ := d.MirrorDenied(ctx, "t1", registries.PyPI, "requests", registries.AddressingPath); den.Denied {
+	eh.remove("t1", ecosystem.PyPI, "requests")
+	d.Invalidate("t1", ecosystem.PyPI)
+	if den, _ := d.MirrorDenied(ctx, "t1", ecosystem.PyPI, "requests", registries.AddressingPath); den.Denied {
 		t.Fatalf("a released name is still denied")
 	}
-	if _, err := d.RecordPublish(ctx, "t1", registries.Maven, "no-artifact", "g"); !errors.Is(err, ErrInvalidName) {
+	if _, err := d.RecordPublish(ctx, "t1", ecosystem.Maven, "no-artifact", "g"); !errors.Is(err, ErrInvalidName) {
 		t.Fatalf("invalid name: %v", err)
 	}
 }
@@ -361,7 +361,7 @@ func TestDenierCacheIsBounded(t *testing.T) {
 	ctx := context.Background()
 	for i := range 100 {
 		name := "pkg-" + string(rune('a'+i%26)) + string(rune('a'+i/26))
-		if _, err := d.MirrorDenied(ctx, "t1", registries.NPM, name, registries.AddressingPath); err != nil {
+		if _, err := d.MirrorDenied(ctx, "t1", ecosystem.NPM, name, registries.AddressingPath); err != nil {
 			t.Fatal(err)
 		}
 		if d.Len() > 8 {
@@ -374,7 +374,7 @@ func TestDenierCacheDisabled(t *testing.T) {
 	rs, eh := &memReservations{}, &memEverHosted{}
 	d := NewDenier(rs, eh, WithDenyTTL(0))
 	for range 3 {
-		if _, err := d.MirrorDenied(context.Background(), "t1", registries.NPM, "x", registries.AddressingPath); err != nil {
+		if _, err := d.MirrorDenied(context.Background(), "t1", ecosystem.NPM, "x", registries.AddressingPath); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -388,20 +388,20 @@ func TestMirrorDenyFilter(t *testing.T) {
 	rs, eh := &memReservations{}, &memEverHosted{}
 	d := NewDenier(rs, eh)
 
-	deny, err := d.MirrorDenyFilter(ctx, "t1", registries.RubyGems, registries.AddressingPath)
+	deny, err := d.MirrorDenyFilter(ctx, "t1", ecosystem.RubyGems, registries.AddressingPath)
 	if err != nil || deny != nil {
 		t.Fatalf("with nothing reserved or hosted: filter = %v, err = %v, want nil", deny != nil, err)
 	}
 
-	rs.add("t1", registries.RubyGems, "acme-*")
-	rs.add("t2", registries.RubyGems, "other-*")
-	if _, _, err := eh.RecordPublish(ctx, "t1", registries.RubyGems, "Hosted-Gem", "r1"); err != nil {
+	rs.add("t1", ecosystem.RubyGems, "acme-*")
+	rs.add("t2", ecosystem.RubyGems, "other-*")
+	if _, _, err := eh.RecordPublish(ctx, "t1", ecosystem.RubyGems, "Hosted-Gem", "r1"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := eh.RecordPublish(ctx, "t2", registries.RubyGems, "elsewhere", "r2"); err != nil {
+	if _, _, err := eh.RecordPublish(ctx, "t2", ecosystem.RubyGems, "elsewhere", "r2"); err != nil {
 		t.Fatal(err)
 	}
-	deny, err = d.MirrorDenyFilter(ctx, "t1", registries.RubyGems, registries.AddressingPath)
+	deny, err = d.MirrorDenyFilter(ctx, "t1", ecosystem.RubyGems, registries.AddressingPath)
 	if err != nil || deny == nil {
 		t.Fatalf("filter = %v, err = %v", deny != nil, err)
 	}
@@ -416,14 +416,14 @@ func TestMirrorDenyFilter(t *testing.T) {
 
 	// Each decision agrees with MirrorDenied.
 	for _, name := range []string{"acme-tools", "hosted-gem", "rails"} {
-		den, err := d.MirrorDenied(ctx, "t1", registries.RubyGems, name, registries.AddressingPath)
+		den, err := d.MirrorDenied(ctx, "t1", ecosystem.RubyGems, name, registries.AddressingPath)
 		if err != nil || den.Denied != deny(name) {
 			t.Errorf("%q: MirrorDenied = %v, %v; filter = %v", name, den.Denied, err, deny(name))
 		}
 	}
 
 	eh.err = errors.New("db down")
-	if _, err := d.MirrorDenyFilter(ctx, "t1", registries.RubyGems, registries.AddressingPath); err == nil {
+	if _, err := d.MirrorDenyFilter(ctx, "t1", ecosystem.RubyGems, registries.AddressingPath); err == nil {
 		t.Fatal("a failed read must be an error")
 	}
 }
@@ -434,12 +434,12 @@ func TestNameKey(t *testing.T) {
 		in, want string
 		ok       bool
 	}{
-		{registries.PyPI, "Friendly_Bard", "friendly-bard", true},
-		{registries.Maven, "Com.Acme:Billing", "com.acme:billing", true},
-		{registries.Maven, "com.acme", "", false},
-		{registries.Maven, "a:b:c", "", false},
-		{registries.NPM, "@Acme/Web", "@acme/web", true},
-		{registries.NPM, "  ", "", false},
+		{ecosystem.PyPI, "Friendly_Bard", "friendly-bard", true},
+		{ecosystem.Maven, "Com.Acme:Billing", "com.acme:billing", true},
+		{ecosystem.Maven, "com.acme", "", false},
+		{ecosystem.Maven, "a:b:c", "", false},
+		{ecosystem.NPM, "@Acme/Web", "@acme/web", true},
+		{ecosystem.NPM, "  ", "", false},
 		{"nope", "x", "", false},
 	} {
 		got, err := NameKey(tc.eco, tc.in)

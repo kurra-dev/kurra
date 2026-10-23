@@ -6,6 +6,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -46,7 +47,7 @@ func TestHostedFileServed_RemovedAndStagedVersionsAreNotServed(t *testing.T) {
 		mustPut(t, router, staged, []byte("jar-2.0.0"))
 
 		var checker api.HostedFileChecker = e.handler
-		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.Maven, Kind: registries.KindHosted}
+		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.Maven, Kind: registries.KindHosted}
 		keptJar, keptPom := filePath("1.1.0", "billing-1.1.0.jar"), filePath("1.1.0", "billing-1.1.0.pom")
 
 		requireServed(t, checker, reg, fileRecord(reg, "1.0.0", filePath("1.0.0", "billing-1.0.0.jar"), []byte("jar-1.0.0")), false)

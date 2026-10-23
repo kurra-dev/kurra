@@ -16,6 +16,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -252,7 +253,7 @@ type NewSnapshot struct {
 // VersionKey returns the canonical key of a package, the form it is stored
 // and tombstoned under. The epoch is left out on purpose.
 func VersionKey(version, release, arch string) (string, error) {
-	return tombstones.CanonicalVersion(registries.RPM, version+"-"+release+"/"+arch)
+	return tombstones.CanonicalVersion(ecosystem.RPM, version+"-"+release+"/"+arch)
 }
 
 // TombstoneVersion is the version string a package is tombstoned under.
@@ -282,7 +283,7 @@ func MetadataKey(registryID, fileName string) string {
 // NewPurgeHook is the hook that deletes the packages and snapshots of a purged
 // RPM registry; register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.RPM, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.RPM, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

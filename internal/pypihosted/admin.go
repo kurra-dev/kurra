@@ -366,8 +366,8 @@ func (e *Handler) purgeFileHandler(regs RegistryLookup) gin.HandlerFunc {
 // AllVersionsPurged implements reservations.PurgeChecker for PyPI: true when
 // every file of the name, in every hosted PyPI registry of the tenant, is
 // purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.PyPI {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.PyPI {
 		return false, nil
 	}
 	return e.Store.AllVersionsPurged(ctx, tenantID, pypipackage.NormalizeName(name))

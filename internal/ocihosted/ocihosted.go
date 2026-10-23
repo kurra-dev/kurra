@@ -144,7 +144,7 @@ func (h *Handler) newEngine(ctx context.Context, reg registries.Registry) (*ocir
 		MaxBlobBytes: h.MaxBlobBytes, MaxManifestBytes: h.MaxManifestBytes,
 		GCGrace: time.Duration(registries.DockerGCGraceHours(reg.Settings)) * time.Hour,
 	}
-	if h.ecosystem() == registries.Docker && h.Gateway != nil {
+	if h.ecosystem() == ecosystem.Docker && h.Gateway != nil {
 		cfg.TagsChanged = func(ctx context.Context, repo, tag string) { h.syncCatalog(ctx, reg, repo, tag) }
 	}
 	if h.Published != nil {
@@ -166,7 +166,7 @@ func (h *Handler) NewEngine(ctx context.Context, reg registries.Registry) (*ocir
 
 func (h *Handler) ecosystem() ecosystem.Ecosystem {
 	if h.Ecosystem == "" {
-		return registries.Docker
+		return ecosystem.Docker
 	}
 	return h.Ecosystem
 }

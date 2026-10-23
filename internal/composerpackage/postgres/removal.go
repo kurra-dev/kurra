@@ -9,7 +9,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/composerpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -125,7 +125,7 @@ func removeTx(ctx context.Context, tx bun.Tx, tenantID, registryID, name string,
 			Exec(ctx)
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Composer, name, v.Version, tombstones.KindRemoved, reason, by)
+	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Composer, name, v.Version, tombstones.KindRemoved, reason, by)
 	return err
 }
 
@@ -270,7 +270,7 @@ func (s *Store) RestoreVersion(ctx context.Context, tenantID, registryID, vendor
 			return err
 		}
 		if !target.Dev {
-			if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.Composer, vendor+"/"+name, target.Version); err != nil {
+			if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.Composer, vendor+"/"+name, target.Version); err != nil {
 				return err
 			}
 		}
@@ -300,7 +300,7 @@ func purgeTx(ctx context.Context, tx bun.Tx, tenantID, registryID, name string, 
 	if v.Dev {
 		return nil
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Composer, name, v.Version, tombstones.KindPurged, "purged", by)
+	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Composer, name, v.Version, tombstones.KindPurged, "purged", by)
 	return err
 }
 
@@ -489,7 +489,7 @@ func (s *Store) ReapPending(ctx context.Context, claim composerpackage.PendingCl
 }
 
 func (s *Store) AllVersionsPurged(ctx context.Context, tenantID, name string) (bool, error) {
-	key, err := tombstones.CanonicalName(registries.Composer, name)
+	key, err := tombstones.CanonicalName(ecosystem.Composer, name)
 	if err != nil {
 		return false, err
 	}

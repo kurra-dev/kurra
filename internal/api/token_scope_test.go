@@ -10,7 +10,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -142,7 +141,7 @@ func TestScopedToken_ReadsOnlyWhatItWasGiven(t *testing.T) {
 	}
 	engine := gin.New()
 	permissions := testPermissionResolver()
-	for _, eco := range []ecosystem.Ecosystem{registries.NPM, registries.PyPI} {
+	for _, eco := range []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI} {
 		e.create(t, "t1", eco, "main")
 		g := engine.Group("/"+string(eco)+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, eco, "slug"))
 		g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })

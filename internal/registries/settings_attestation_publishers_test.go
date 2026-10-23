@@ -34,7 +34,7 @@ func TestValidateSettings_AttestationPublishers(t *testing.T) {
 		{"too many patterns", registries.KindHosted, map[string]any{"attestation_publishers": tooMany}, false},
 		{"on a mirror", registries.KindMirror, map[string]any{"attestation_publishers": []any{"https://github.com/acme/*"}}, false},
 	}
-	for _, eco := range []ecosystem.Ecosystem{registries.PyPI, registries.NPM, registries.Maven} {
+	for _, eco := range []ecosystem.Ecosystem{ecosystem.PyPI, ecosystem.NPM, ecosystem.Maven} {
 		for _, tc := range cases {
 			t.Run(string(eco)+"/"+tc.name, func(t *testing.T) {
 				err := registries.ValidateSettings(eco, tc.kind, tc.settings)
@@ -52,7 +52,7 @@ func TestValidateSettings_AttestationPublishers(t *testing.T) {
 
 // Other ecosystems have no such setting.
 func TestValidateSettings_AttestationPublishersElsewhere(t *testing.T) {
-	err := registries.ValidateSettings(registries.RPM, registries.KindHosted, map[string]any{"attestation_publishers": []any{"x"}})
+	err := registries.ValidateSettings(ecosystem.RPM, registries.KindHosted, map[string]any{"attestation_publishers": []any{"x"}})
 	if err == nil {
 		t.Fatal("a hosted rpm registry accepted attestation_publishers")
 	}

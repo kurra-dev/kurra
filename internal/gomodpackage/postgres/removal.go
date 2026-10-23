@@ -9,8 +9,8 @@ import (
 	"github.com/uptrace/bun"
 	"golang.org/x/mod/module"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -129,7 +129,7 @@ func removeTx(ctx context.Context, tx bun.Tx, tenantID, registryID, path string,
 		Returning("*").Exec(ctx); err != nil {
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Go, path, v.Version, tombstones.KindRemoved, reason, by)
+	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Go, path, v.Version, tombstones.KindRemoved, reason, by)
 	return err
 }
 
@@ -254,7 +254,7 @@ func (s *Store) RestoreVersion(ctx context.Context, tenantID, registryID, escape
 			return err
 		}
 		if !keep {
-			if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.Go, path, row.Version); err != nil {
+			if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.Go, path, row.Version); err != nil {
 				return err
 			}
 		}
@@ -283,7 +283,7 @@ func purgeTx(ctx context.Context, tx bun.Tx, tenantID, registryID, path string, 
 			Where("id = ?", v.ID).Returning("*").Exec(ctx); err != nil {
 			return err
 		}
-		_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Go, path, v.Version, tombstones.KindPurged, "purged", by)
+		_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Go, path, v.Version, tombstones.KindPurged, "purged", by)
 		return err
 	case gomodpackage.StateReady:
 		return gomodpackage.ErrNotRemoved
@@ -447,7 +447,7 @@ func (s *Store) ReapPending(ctx context.Context, claim gomodpackage.PendingClaim
 }
 
 func (s *Store) AllVersionsPurged(ctx context.Context, tenantID, modulePath string) (bool, error) {
-	key, err := tombstones.CanonicalName(registries.Go, modulePath)
+	key, err := tombstones.CanonicalName(ecosystem.Go, modulePath)
 	if err != nil {
 		return false, err
 	}

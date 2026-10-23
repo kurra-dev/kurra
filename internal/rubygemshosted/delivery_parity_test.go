@@ -6,8 +6,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 )
 
@@ -26,7 +26,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.RubyGems),
+		Ecosystem: string(ecosystem.RubyGems),
 		Do: hostedparity.Sender(router, hostedURL, func(r *http.Request) {
 			r.Header.Set("Authorization", "kurra_test")
 		}),

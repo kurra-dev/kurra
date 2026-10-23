@@ -11,8 +11,8 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -384,7 +384,7 @@ func (s *Store) claimFile(ctx context.Context, tenantID, registryID, normalizedN
 		if rel.State != pypipackage.ReleaseActive {
 			return pypipackage.ErrReleaseRemoved
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.PyPI, normalizedName, f.Version)
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.PyPI, normalizedName, f.Version)
 		if err != nil {
 			return err
 		}
@@ -481,7 +481,7 @@ func deleteClaim(ctx context.Context, tx bun.Tx, claim dbFile) error {
 }
 
 func (s *Store) RemoveRelease(ctx context.Context, tenantID, registryID, normalizedName, version, by, reason string) (int, error) {
-	key, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if err != nil {
 		return 0, pypipackage.ErrNotFound
 	}
@@ -539,7 +539,7 @@ func (s *Store) ListPackages(ctx context.Context, tenantID, registryID string) (
 }
 
 func (s *Store) SetYanked(ctx context.Context, tenantID, registryID, normalizedName, version string, yanked bool, reason, by string) (pypipackage.Release, bool, error) {
-	key, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if err != nil {
 		return pypipackage.Release{}, false, pypipackage.ErrNotFound
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -23,7 +24,7 @@ func serveOCIHost(deps Deps, reg registries.Registry, req *http.Request) *httpte
 
 func ociMirrorRegistry() registries.Registry {
 	return registries.Registry{
-		ID: "11111111-1111-4111-8111-111111111111", TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror,
+		ID: "11111111-1111-4111-8111-111111111111", TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror,
 		Slug: "hub", Hostname: "hub.registry.test", UpstreamURL: "https://registry-1.docker.io", UpstreamCredentialID: "cred-1",
 	}
 }
@@ -204,7 +205,7 @@ func TestOCIHost_DispatchByKind(t *testing.T) {
 func TestOCIHost_OnlyDockerRegistriesAreServed(t *testing.T) {
 	deps, _, _ := newOCITestDeps(t)
 	other := ociMirrorRegistry()
-	other.Ecosystem = registries.Terraform
+	other.Ecosystem = ecosystem.Terraform
 	if rec := serveOCIHost(deps, other, ociGet("/v2/", "kurra_test")); rec.Code != http.StatusNotFound {
 		t.Fatalf("terraform registry on the docker handler = %d, want 404", rec.Code)
 	}

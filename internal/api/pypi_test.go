@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -26,7 +27,7 @@ func withPyPITestContext(c *gin.Context, upstreamURL string) {
 func withPyPITestContextCredential(c *gin.Context, upstreamURL, credentialID string) {
 	withTestPrincipal(c)
 	c.Set(registryContextKey, registries.Registry{
-		ID: "reg-pypi", TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "pypi",
+		ID: "reg-pypi", TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "pypi",
 		Addressing: registries.AddressingPath, UpstreamURL: upstreamURL, UpstreamCredentialID: credentialID,
 	})
 }

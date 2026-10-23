@@ -49,21 +49,21 @@ type deliveryRow struct {
 
 func deliveryRows() []deliveryRow {
 	return []deliveryRow{
-		{name: "npm", ecosystem: registries.NPM, build: npmDeliveryRig},
-		{name: "pypi", ecosystem: registries.PyPI, build: pypiDeliveryRig},
-		{name: "maven", ecosystem: registries.Maven, build: mavenDeliveryRig},
-		{name: "nuget", ecosystem: registries.NuGet, build: nugetDeliveryRig},
-		{name: "go", ecosystem: registries.Go, build: goDeliveryRig},
-		{name: "cargo", ecosystem: registries.Cargo, build: cargoDeliveryRig},
-		{name: "rubygems", ecosystem: registries.RubyGems, build: rubygemsDeliveryRig},
-		{name: "composer", ecosystem: registries.Composer, build: composerDeliveryRig},
-		{name: "terraform", ecosystem: registries.Terraform, build: terraformDeliveryRig},
-		{name: "apt", ecosystem: registries.Apt, build: aptDeliveryRig},
-		{name: "rpm", ecosystem: registries.RPM, build: rpmDeliveryRig},
-		{name: "apk", ecosystem: registries.Apk, proxyOnly: true, build: apkDeliveryRig},
-		{name: "docker", ecosystem: registries.Docker, build: dockerDeliveryRig},
-		{name: "helm-classic", ecosystem: registries.Helm, proxyOnly: true, build: helmClassicDeliveryRig},
-		{name: "helm-oci", ecosystem: registries.Helm, build: helmOCIDeliveryRig},
+		{name: "npm", ecosystem: ecosystem.NPM, build: npmDeliveryRig},
+		{name: "pypi", ecosystem: ecosystem.PyPI, build: pypiDeliveryRig},
+		{name: "maven", ecosystem: ecosystem.Maven, build: mavenDeliveryRig},
+		{name: "nuget", ecosystem: ecosystem.NuGet, build: nugetDeliveryRig},
+		{name: "go", ecosystem: ecosystem.Go, build: goDeliveryRig},
+		{name: "cargo", ecosystem: ecosystem.Cargo, build: cargoDeliveryRig},
+		{name: "rubygems", ecosystem: ecosystem.RubyGems, build: rubygemsDeliveryRig},
+		{name: "composer", ecosystem: ecosystem.Composer, build: composerDeliveryRig},
+		{name: "terraform", ecosystem: ecosystem.Terraform, build: terraformDeliveryRig},
+		{name: "apt", ecosystem: ecosystem.Apt, build: aptDeliveryRig},
+		{name: "rpm", ecosystem: ecosystem.RPM, build: rpmDeliveryRig},
+		{name: "apk", ecosystem: ecosystem.Apk, proxyOnly: true, build: apkDeliveryRig},
+		{name: "docker", ecosystem: ecosystem.Docker, build: dockerDeliveryRig},
+		{name: "helm-classic", ecosystem: ecosystem.Helm, proxyOnly: true, build: helmClassicDeliveryRig},
+		{name: "helm-oci", ecosystem: ecosystem.Helm, build: helmOCIDeliveryRig},
 	}
 }
 

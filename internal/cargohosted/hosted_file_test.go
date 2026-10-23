@@ -8,6 +8,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cargohosted"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -37,7 +38,7 @@ func TestHostedFileServed_RemovedAndKept(t *testing.T) {
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.1.0/yank", tokenAdmin, nil), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("left-pad", "1.2.0"), tokenAdmin)
 
-		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.Cargo, Kind: registries.KindHosted}
+		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.Cargo, Kind: registries.KindHosted}
 		for version, want := range map[string]bool{"1.0.0": true, "1.1.0": true, "1.2.0": false} {
 			got, err := e.handler.HostedFileServed(t.Context(), reg, records[version])
 			if err != nil || got != want {

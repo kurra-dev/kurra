@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
@@ -16,7 +17,7 @@ import (
 func (f fixture) newRegistry(t *testing.T, slug string) string {
 	t.Helper()
 	r, err := registriespg.New(f.db, "").Create(context.Background(), registries.Registry{
-		TenantID: f.tenant, Ecosystem: registries.RubyGems, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
+		TenantID: f.tenant, Ecosystem: ecosystem.RubyGems, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
 	})
 	if err != nil {
 		t.Fatalf("create registry: %v", err)

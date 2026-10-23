@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -53,7 +54,7 @@ func TestCargoMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 		t.Fatal("no deny lookup was made")
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != string(registries.Cargo) || c.name != "foo" || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(ecosystem.Cargo) || c.name != "foo" || c.addressing != registries.AddressingPath {
 			t.Fatalf("deny lookup = %+v", c)
 		}
 	}
@@ -64,7 +65,7 @@ func TestCargoMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 // asks it about the name as the request spelled it.
 func TestCargoMirrorDeny_FoldsCaseAndSeparators(t *testing.T) {
 	for _, name := range []string{"Foo_Bar", "foo_bar", "FOO-BAR"} {
-		if got := reservations.NormalizeName(registries.Cargo, name); got != "foo-bar" {
+		if got := reservations.NormalizeName(ecosystem.Cargo, name); got != "foo-bar" {
 			t.Errorf("NormalizeName(%q) = %q, want foo-bar", name, got)
 		}
 	}

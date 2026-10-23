@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -57,7 +58,7 @@ func TestListTags_Pagination(t *testing.T) {
 		t.Fatalf("CreateTenant: %v", err)
 	}
 	up, err := registryStore.Create(ctx, registries.Registry{
-		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		TenantID: tenant.ID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror,
 		Slug: uniqueSlug("mirror"), DisplayName: "mirror", UpstreamURL: "https://registry.example.test",
 	})
 	if err != nil {

@@ -4,8 +4,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rpmhosted"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 )
@@ -34,7 +34,7 @@ func wireRPM(e *hostedEnv) hostedWiring {
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.RPMPendingGrace, e.Cfg.RPMReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.RPM,
+		Eco:     ecosystem.RPM,
 		Handler: h,
 		Prober:  &rpmhosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient},
 		Routes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {

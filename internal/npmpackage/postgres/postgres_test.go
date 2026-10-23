@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -78,7 +79,7 @@ func (e env) hostedRegistry(t *testing.T, tenantID string) string {
 	t.Helper()
 	slug := uniq("hosted")
 	r, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
+		TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
 	})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)

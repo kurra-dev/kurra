@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -40,7 +41,7 @@ func (e *upstreamCredEnv) seedMirror(id, upstreamURL string) {
 	e.regs.mu.Lock()
 	defer e.regs.mu.Unlock()
 	e.regs.rows[id] = registries.Registry{
-		ID: id, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		ID: id, TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror,
 		Slug: id, DisplayName: id, UpstreamURL: upstreamURL, State: registries.StateActive,
 	}
 }

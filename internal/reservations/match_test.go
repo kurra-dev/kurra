@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 func TestCovers(t *testing.T) {
@@ -16,107 +15,107 @@ func TestCovers(t *testing.T) {
 		want          bool
 	}{
 		// npm
-		{registries.NPM, "@acme", "@acme/foo", true},
-		{registries.NPM, "@acme", "@ACME/Foo", true},
-		{registries.NPM, "@acme", "@acmecorp/foo", false},
-		{registries.NPM, "@acme", "acme", false},
-		{registries.NPM, "@acme/foo", "@acme/foo", true},
-		{registries.NPM, "@acme/foo", "@acme/foobar", false},
-		{registries.NPM, "left-pad", "left-pad", true},
-		{registries.NPM, "left-*", "left-pad", true},
-		{registries.NPM, "left-*", "@left/pad", false},
+		{ecosystem.NPM, "@acme", "@acme/foo", true},
+		{ecosystem.NPM, "@acme", "@ACME/Foo", true},
+		{ecosystem.NPM, "@acme", "@acmecorp/foo", false},
+		{ecosystem.NPM, "@acme", "acme", false},
+		{ecosystem.NPM, "@acme/foo", "@acme/foo", true},
+		{ecosystem.NPM, "@acme/foo", "@acme/foobar", false},
+		{ecosystem.NPM, "left-pad", "left-pad", true},
+		{ecosystem.NPM, "left-*", "left-pad", true},
+		{ecosystem.NPM, "left-*", "@left/pad", false},
 
 		// Maven: dot-segment prefix, not string prefix
-		{registries.Maven, "com.acme", "com.acme", true},
-		{registries.Maven, "com.acme", "com.acme.billing", true},
-		{registries.Maven, "com.acme", "com.acme.billing:api", true},
-		{registries.Maven, "com.acme", "com.acme:api", true},
-		{registries.Maven, "com.acme", "com.acmecorp", false},
-		{registries.Maven, "com.acme", "com.acmecorp:api", false},
-		{registries.Maven, "com.acme", "com", false},
-		{registries.Maven, "com.acme.billing", "com.acme", false},
-		{registries.Maven, "com.acme", "COM.Acme.Billing", true},
+		{ecosystem.Maven, "com.acme", "com.acme", true},
+		{ecosystem.Maven, "com.acme", "com.acme.billing", true},
+		{ecosystem.Maven, "com.acme", "com.acme.billing:api", true},
+		{ecosystem.Maven, "com.acme", "com.acme:api", true},
+		{ecosystem.Maven, "com.acme", "com.acmecorp", false},
+		{ecosystem.Maven, "com.acme", "com.acmecorp:api", false},
+		{ecosystem.Maven, "com.acme", "com", false},
+		{ecosystem.Maven, "com.acme.billing", "com.acme", false},
+		{ecosystem.Maven, "com.acme", "COM.Acme.Billing", true},
 
 		// NuGet: segment-wise on ".", case-insensitive
-		{registries.NuGet, "Contoso", "contoso", true},
-		{registries.NuGet, "Contoso", "Contoso.Core", true},
-		{registries.NuGet, "Contoso", "Contosoft", false},
-		{registries.NuGet, "Contoso.*", "CONTOSO.Core.Utils", true},
-		{registries.NuGet, "Contoso.Core", "Contoso", false},
+		{ecosystem.NuGet, "Contoso", "contoso", true},
+		{ecosystem.NuGet, "Contoso", "Contoso.Core", true},
+		{ecosystem.NuGet, "Contoso", "Contosoft", false},
+		{ecosystem.NuGet, "Contoso.*", "CONTOSO.Core.Utils", true},
+		{ecosystem.NuGet, "Contoso.Core", "Contoso", false},
 
 		// Composer: vendor before "/"
-		{registries.Composer, "Acme", "acme/widget", true},
-		{registries.Composer, "acme", "acmecorp/widget", false},
-		{registries.Composer, "acme", "acme", true},
+		{ecosystem.Composer, "Acme", "acme/widget", true},
+		{ecosystem.Composer, "acme", "acmecorp/widget", false},
+		{ecosystem.Composer, "acme", "acme", true},
 
 		// Terraform: namespace
-		{registries.Terraform, "acme", "acme/vpc/aws", true},
-		{registries.Terraform, "acme", "ACME/vpc/aws", true},
-		{registries.Terraform, "acme", "acme-labs/vpc/aws", false},
+		{ecosystem.Terraform, "acme", "acme/vpc/aws", true},
+		{ecosystem.Terraform, "acme", "ACME/vpc/aws", true},
+		{ecosystem.Terraform, "acme", "acme-labs/vpc/aws", false},
 
 		// Go: path-segment prefix
-		{registries.Go, "github.com/acme", "github.com/acme", true},
-		{registries.Go, "github.com/acme", "github.com/acme/tool/v2", true},
-		{registries.Go, "github.com/acme", "github.com/acmecorp/tool", false},
-		{registries.Go, "github.com/Acme", "github.com/acme/x", true},
+		{ecosystem.Go, "github.com/acme", "github.com/acme", true},
+		{ecosystem.Go, "github.com/acme", "github.com/acme/tool/v2", true},
+		{ecosystem.Go, "github.com/acme", "github.com/acmecorp/tool", false},
+		{ecosystem.Go, "github.com/Acme", "github.com/acme/x", true},
 		// A GOPROXY-escaped name is the same module as its real path.
-		{registries.Go, "github.com/azure", "github.com/!azure/x", true},
-		{registries.Go, "github.com/Azure", "github.com/!azure/x", true},
-		{registries.Go, "github.com/azure/x", "github.com/Azure/x", true},
-		{registries.Go, "github.com/azurex", "github.com/!azure/x", false},
+		{ecosystem.Go, "github.com/azure", "github.com/!azure/x", true},
+		{ecosystem.Go, "github.com/Azure", "github.com/!azure/x", true},
+		{ecosystem.Go, "github.com/azure/x", "github.com/Azure/x", true},
+		{ecosystem.Go, "github.com/azurex", "github.com/!azure/x", false},
 
 		// OCI: repository-name prefix on path segments
-		{registries.Docker, "acme", "acme", true},
-		{registries.Docker, "acme", "acme/app", true},
-		{registries.Docker, "acme", "acme/team/app", true},
-		{registries.Docker, "acme", "acmecorp/app", false},
-		{registries.Docker, "acme/team", "acme/app", false},
+		{ecosystem.Docker, "acme", "acme", true},
+		{ecosystem.Docker, "acme", "acme/app", true},
+		{ecosystem.Docker, "acme", "acme/team/app", true},
+		{ecosystem.Docker, "acme", "acmecorp/app", false},
+		{ecosystem.Docker, "acme/team", "acme/app", false},
 
 		// Helm: literal chart-name prefix
-		{registries.Helm, "acme", "acme", true},
-		{registries.Helm, "acme", "acme-web", true},
-		{registries.Helm, "acme", "acmeweb", true},
-		{registries.Helm, "acme-", "acme", false},
-		{registries.Helm, "acme*", "acme-web", true},
-		{registries.Helm, "acme", "other-acme", false},
+		{ecosystem.Helm, "acme", "acme", true},
+		{ecosystem.Helm, "acme", "acme-web", true},
+		{ecosystem.Helm, "acme", "acmeweb", true},
+		{ecosystem.Helm, "acme-", "acme", false},
+		{ecosystem.Helm, "acme*", "acme-web", true},
+		{ecosystem.Helm, "acme", "other-acme", false},
 
 		// apt and rpm: glob
-		{registries.Apt, "libacme*", "libacme-dev", true},
-		{registries.Apt, "libacme*", "libacme", true},
-		{registries.Apt, "libacme", "libacme-dev", false},
-		{registries.Apt, "lib*-dev", "libacme-dev", true},
-		{registries.Apt, "lib*-dev", "libacme-doc", false},
-		{registries.RPM, "acme-*", "acme-server", true},
-		{registries.RPM, "Acme", "acme", false}, // rpm names are case-sensitive
+		{ecosystem.Apt, "libacme*", "libacme-dev", true},
+		{ecosystem.Apt, "libacme*", "libacme", true},
+		{ecosystem.Apt, "libacme", "libacme-dev", false},
+		{ecosystem.Apt, "lib*-dev", "libacme-dev", true},
+		{ecosystem.Apt, "lib*-dev", "libacme-doc", false},
+		{ecosystem.RPM, "acme-*", "acme-server", true},
+		{ecosystem.RPM, "Acme", "acme", false}, // rpm names are case-sensitive
 
 		// apk: glob, lowercase
-		{registries.Apk, "acme-*", "acme-dev", true},
-		{registries.Apk, "acme-*", "acme", false},
-		{registries.Apk, "Acme", "acme", true},
-		{registries.Apk, "py3-*", "py3-acme_tools", true},
-		{registries.Apk, "libacme", "libacme-dev", false},
+		{ecosystem.Apk, "acme-*", "acme-dev", true},
+		{ecosystem.Apk, "acme-*", "acme", false},
+		{ecosystem.Apk, "Acme", "acme", true},
+		{ecosystem.Apk, "py3-*", "py3-acme_tools", true},
+		{ecosystem.Apk, "libacme", "libacme-dev", false},
 
 		// PyPI: PEP 503 normalisation
-		{registries.PyPI, "Friendly_Bard", "friendly-bard", true},
-		{registries.PyPI, "friendly-bard", "Friendly.Bard", true},
-		{registries.PyPI, "friendly-bard", "friendly__.-bard", true},
-		{registries.PyPI, "acme-*", "Acme_Tools", true},
-		{registries.PyPI, "acme*", "acmetools", true},
-		{registries.PyPI, "acme-*", "acmetools", false},
+		{ecosystem.PyPI, "Friendly_Bard", "friendly-bard", true},
+		{ecosystem.PyPI, "friendly-bard", "Friendly.Bard", true},
+		{ecosystem.PyPI, "friendly-bard", "friendly__.-bard", true},
+		{ecosystem.PyPI, "acme-*", "Acme_Tools", true},
+		{ecosystem.PyPI, "acme*", "acmetools", true},
+		{ecosystem.PyPI, "acme-*", "acmetools", false},
 
 		// Cargo: "-" and "_" are the same, case-insensitive
-		{registries.Cargo, "serde_json", "serde-json", true},
-		{registries.Cargo, "serde-json", "SERDE_JSON", true},
-		{registries.Cargo, "serde-*", "serde_derive", true},
-		{registries.Cargo, "serde", "serde-json", false},
+		{ecosystem.Cargo, "serde_json", "serde-json", true},
+		{ecosystem.Cargo, "serde-json", "SERDE_JSON", true},
+		{ecosystem.Cargo, "serde-*", "serde_derive", true},
+		{ecosystem.Cargo, "serde", "serde-json", false},
 
 		// RubyGems: case-insensitive
-		{registries.RubyGems, "Rails", "rails", true},
-		{registries.RubyGems, "acme-*", "ACME-tools", true},
-		{registries.RubyGems, "rails", "rails-html", false},
+		{ecosystem.RubyGems, "Rails", "rails", true},
+		{ecosystem.RubyGems, "acme-*", "ACME-tools", true},
+		{ecosystem.RubyGems, "rails", "rails-html", false},
 
 		// invalid pattern or unknown ecosystem covers nothing
-		{registries.NPM, "@", "@x/y", false},
+		{ecosystem.NPM, "@", "@x/y", false},
 		{"nope", "x", "x", false},
 	}
 	for _, tc := range tests {
@@ -134,64 +133,64 @@ func TestOverlaps(t *testing.T) {
 		a, b string
 		want bool
 	}{
-		{registries.NPM, "@acme", "@acme", true},
-		{registries.NPM, "@acme", "@acme/foo", true},
-		{registries.NPM, "@acme/foo", "@acme", true},
-		{registries.NPM, "@acme", "@acmecorp", false},
-		{registries.NPM, "@acme/foo", "@acme/bar", false},
-		{registries.NPM, "left-*", "left-pad", true},
-		{registries.NPM, "left-*", "lef*", true},
-		{registries.NPM, "left-*", "right-*", false},
-		{registries.NPM, "acme", "@acme", false},
+		{ecosystem.NPM, "@acme", "@acme", true},
+		{ecosystem.NPM, "@acme", "@acme/foo", true},
+		{ecosystem.NPM, "@acme/foo", "@acme", true},
+		{ecosystem.NPM, "@acme", "@acmecorp", false},
+		{ecosystem.NPM, "@acme/foo", "@acme/bar", false},
+		{ecosystem.NPM, "left-*", "left-pad", true},
+		{ecosystem.NPM, "left-*", "lef*", true},
+		{ecosystem.NPM, "left-*", "right-*", false},
+		{ecosystem.NPM, "acme", "@acme", false},
 
-		{registries.Maven, "com.acme", "com.acme.billing", true},
-		{registries.Maven, "com.acme.billing", "com.acme", true},
-		{registries.Maven, "com.acme", "com.acme", true},
-		{registries.Maven, "com.acme", "com.acmecorp", false},
-		{registries.Maven, "com.acme.a", "com.acme.b", false},
+		{ecosystem.Maven, "com.acme", "com.acme.billing", true},
+		{ecosystem.Maven, "com.acme.billing", "com.acme", true},
+		{ecosystem.Maven, "com.acme", "com.acme", true},
+		{ecosystem.Maven, "com.acme", "com.acmecorp", false},
+		{ecosystem.Maven, "com.acme.a", "com.acme.b", false},
 
-		{registries.NuGet, "Contoso", "contoso.core", true},
-		{registries.NuGet, "Contoso", "Contosoft", false},
-		{registries.NuGet, "Contoso.*", "Contoso", true},
+		{ecosystem.NuGet, "Contoso", "contoso.core", true},
+		{ecosystem.NuGet, "Contoso", "Contosoft", false},
+		{ecosystem.NuGet, "Contoso.*", "Contoso", true},
 
-		{registries.Composer, "acme", "ACME", true},
-		{registries.Composer, "acme", "acme2", false},
+		{ecosystem.Composer, "acme", "ACME", true},
+		{ecosystem.Composer, "acme", "acme2", false},
 
-		{registries.Terraform, "acme", "ACME", true},
-		{registries.Terraform, "acme", "acme-labs", false},
+		{ecosystem.Terraform, "acme", "ACME", true},
+		{ecosystem.Terraform, "acme", "acme-labs", false},
 
-		{registries.Go, "github.com/acme", "github.com/acme/tool", true},
-		{registries.Go, "github.com/acme", "github.com/acmecorp", false},
-		{registries.Go, "github.com/acme/a", "github.com/acme/b", false},
+		{ecosystem.Go, "github.com/acme", "github.com/acme/tool", true},
+		{ecosystem.Go, "github.com/acme", "github.com/acmecorp", false},
+		{ecosystem.Go, "github.com/acme/a", "github.com/acme/b", false},
 
-		{registries.Docker, "acme", "acme/team", true},
-		{registries.Docker, "acme", "acme-team", false},
+		{ecosystem.Docker, "acme", "acme/team", true},
+		{ecosystem.Docker, "acme", "acme-team", false},
 
-		{registries.Helm, "acme", "acme-web", true},
-		{registries.Helm, "acme-web", "acme", true},
-		{registries.Helm, "acme", "beta", false},
+		{ecosystem.Helm, "acme", "acme-web", true},
+		{ecosystem.Helm, "acme-web", "acme", true},
+		{ecosystem.Helm, "acme", "beta", false},
 
-		{registries.Apt, "libacme*", "libacme-dev", true},
-		{registries.Apt, "lib*-dev", "libacme*", true},
-		{registries.Apt, "lib*-dev", "libacme-doc", false},
-		{registries.Apt, "a*b", "a*c", false},
-		{registries.Apt, "a*b", "ab*", true}, // both match "ab"
-		{registries.Apt, "*x", "y", false},   // invalid: leading wildcard
+		{ecosystem.Apt, "libacme*", "libacme-dev", true},
+		{ecosystem.Apt, "lib*-dev", "libacme*", true},
+		{ecosystem.Apt, "lib*-dev", "libacme-doc", false},
+		{ecosystem.Apt, "a*b", "a*c", false},
+		{ecosystem.Apt, "a*b", "ab*", true}, // both match "ab"
+		{ecosystem.Apt, "*x", "y", false},   // invalid: leading wildcard
 
-		{registries.PyPI, "Friendly_Bard", "friendly.bard", true},
-		{registries.PyPI, "acme-*", "acme-tools", true},
-		{registries.PyPI, "acme-*", "acme_tools", true},
-		{registries.PyPI, "acme-*", "acmetools", false},
-		{registries.PyPI, "acme*", "acmetools", true},
+		{ecosystem.PyPI, "Friendly_Bard", "friendly.bard", true},
+		{ecosystem.PyPI, "acme-*", "acme-tools", true},
+		{ecosystem.PyPI, "acme-*", "acme_tools", true},
+		{ecosystem.PyPI, "acme-*", "acmetools", false},
+		{ecosystem.PyPI, "acme*", "acmetools", true},
 
-		{registries.Cargo, "serde_json", "serde-json", true},
-		{registries.Cargo, "serde-*", "serde_json", true},
-		{registries.Cargo, "serde-*", "tokio-*", false},
+		{ecosystem.Cargo, "serde_json", "serde-json", true},
+		{ecosystem.Cargo, "serde-*", "serde_json", true},
+		{ecosystem.Cargo, "serde-*", "tokio-*", false},
 
-		{registries.RubyGems, "Rails", "rails", true},
-		{registries.RubyGems, "rails", "rack", false},
+		{ecosystem.RubyGems, "Rails", "rails", true},
+		{ecosystem.RubyGems, "rails", "rack", false},
 
-		{registries.RPM, "Acme", "acme", false},
+		{ecosystem.RPM, "Acme", "acme", false},
 	}
 	for _, tc := range tests {
 		t.Run(string(tc.eco)+"/"+tc.a+"/"+tc.b, func(t *testing.T) {
@@ -212,72 +211,72 @@ func TestValidatePattern(t *testing.T) {
 		pattern string
 		ok      bool
 	}{
-		{registries.NPM, "@acme", true},
-		{registries.NPM, "@acme/foo", true},
-		{registries.NPM, "@acme/foo/bar", false},
-		{registries.NPM, "@/foo", false},
-		{registries.NPM, "@acme/*", false},
-		{registries.NPM, "*", false},
-		{registries.NPM, "UPPER", true}, // folded
-		{registries.NPM, "", false},
-		{registries.NPM, "   ", false},
-		{registries.NPM, long, false},
-		{registries.NPM, "has space", false},
+		{ecosystem.NPM, "@acme", true},
+		{ecosystem.NPM, "@acme/foo", true},
+		{ecosystem.NPM, "@acme/foo/bar", false},
+		{ecosystem.NPM, "@/foo", false},
+		{ecosystem.NPM, "@acme/*", false},
+		{ecosystem.NPM, "*", false},
+		{ecosystem.NPM, "UPPER", true}, // folded
+		{ecosystem.NPM, "", false},
+		{ecosystem.NPM, "   ", false},
+		{ecosystem.NPM, long, false},
+		{ecosystem.NPM, "has space", false},
 
-		{registries.Maven, "com.acme", true},
-		{registries.Maven, "com..acme", false},
-		{registries.Maven, ".com.acme", false},
-		{registries.Maven, "com.acme.", false},
-		{registries.Maven, "com.acme:api", false},
-		{registries.Maven, "com.acme.*", false},
+		{ecosystem.Maven, "com.acme", true},
+		{ecosystem.Maven, "com..acme", false},
+		{ecosystem.Maven, ".com.acme", false},
+		{ecosystem.Maven, "com.acme.", false},
+		{ecosystem.Maven, "com.acme:api", false},
+		{ecosystem.Maven, "com.acme.*", false},
 
-		{registries.NuGet, "Contoso", true},
-		{registries.NuGet, "Contoso.*", true},
-		{registries.NuGet, "Contoso*", false},
-		{registries.NuGet, "Contoso.é", false},
+		{ecosystem.NuGet, "Contoso", true},
+		{ecosystem.NuGet, "Contoso.*", true},
+		{ecosystem.NuGet, "Contoso*", false},
+		{ecosystem.NuGet, "Contoso.é", false},
 
-		{registries.Composer, "acme", true},
-		{registries.Composer, "acme/widget", false},
-		{registries.Composer, "-acme", false},
+		{ecosystem.Composer, "acme", true},
+		{ecosystem.Composer, "acme/widget", false},
+		{ecosystem.Composer, "-acme", false},
 
-		{registries.Terraform, "acme", true},
-		{registries.Terraform, "acme/vpc", false},
-		{registries.Terraform, "-acme", false},
+		{ecosystem.Terraform, "acme", true},
+		{ecosystem.Terraform, "acme/vpc", false},
+		{ecosystem.Terraform, "-acme", false},
 
-		{registries.Go, "github.com/acme", true},
-		{registries.Go, "acme", false}, // no dot in the first element
-		{registries.Go, "github.com/acme/", false},
-		{registries.Go, "github.com//acme", false},
-		{registries.Go, "golang.org/toolchain", false},
-		{registries.Go, "golang.org/toolchain/x", false},
-		{registries.Go, "golang.org/x", true},
+		{ecosystem.Go, "github.com/acme", true},
+		{ecosystem.Go, "acme", false}, // no dot in the first element
+		{ecosystem.Go, "github.com/acme/", false},
+		{ecosystem.Go, "github.com//acme", false},
+		{ecosystem.Go, "golang.org/toolchain", false},
+		{ecosystem.Go, "golang.org/toolchain/x", false},
+		{ecosystem.Go, "golang.org/x", true},
 
-		{registries.Docker, "acme", true},
-		{registries.Docker, "acme/team", true},
-		{registries.Docker, "acme//team", false},
-		{registries.Docker, "acme/-team", false},
+		{ecosystem.Docker, "acme", true},
+		{ecosystem.Docker, "acme/team", true},
+		{ecosystem.Docker, "acme//team", false},
+		{ecosystem.Docker, "acme/-team", false},
 
-		{registries.Helm, "acme", true},
-		{registries.Helm, "acme*", true},
-		{registries.Helm, "*", false},
-		{registries.Helm, "ac me", false},
+		{ecosystem.Helm, "acme", true},
+		{ecosystem.Helm, "acme*", true},
+		{ecosystem.Helm, "*", false},
+		{ecosystem.Helm, "ac me", false},
 
-		{registries.Apt, "libacme*", true},
-		{registries.Apt, "libacme-dev", true},
-		{registries.Apt, "*dev", false},
-		{registries.Apt, "lib**", false},
-		{registries.Apt, "lib_acme", false},
-		{registries.RPM, "Acme-*", true},
-		{registries.Apk, "acme-*", true},
-		{registries.Apk, "g++", true},
-		{registries.Apk, "*dev", false},
-		{registries.Apk, "lib**", false},
-		{registries.Apk, "lib/acme", false},
-		{registries.PyPI, "acme_tools", true},
-		{registries.PyPI, "acme/tools", false},
-		{registries.Cargo, "serde_json", true},
-		{registries.Cargo, "serde.json", false},
-		{registries.RubyGems, "acme.tools", true},
+		{ecosystem.Apt, "libacme*", true},
+		{ecosystem.Apt, "libacme-dev", true},
+		{ecosystem.Apt, "*dev", false},
+		{ecosystem.Apt, "lib**", false},
+		{ecosystem.Apt, "lib_acme", false},
+		{ecosystem.RPM, "Acme-*", true},
+		{ecosystem.Apk, "acme-*", true},
+		{ecosystem.Apk, "g++", true},
+		{ecosystem.Apk, "*dev", false},
+		{ecosystem.Apk, "lib**", false},
+		{ecosystem.Apk, "lib/acme", false},
+		{ecosystem.PyPI, "acme_tools", true},
+		{ecosystem.PyPI, "acme/tools", false},
+		{ecosystem.Cargo, "serde_json", true},
+		{ecosystem.Cargo, "serde.json", false},
+		{ecosystem.RubyGems, "acme.tools", true},
 
 		{"nope", "acme", false},
 	}
@@ -299,14 +298,14 @@ func TestNormalizePatternAndName(t *testing.T) {
 		eco                       ecosystem.Ecosystem
 		in, wantPattern, wantName string
 	}{
-		{registries.PyPI, "Friendly_Bard", "friendly-bard", "friendly-bard"},
-		{registries.Cargo, "Serde_JSON", "serde-json", "serde-json"},
-		{registries.NuGet, "Contoso.*", "contoso", "contoso"},
-		{registries.Helm, "Acme*", "acme", "acme"},
-		{registries.RPM, "Acme", "Acme", "Acme"},
-		{registries.Maven, "Com.Acme", "com.acme", "com.acme"},
-		{registries.Go, "github.com/Azure/x", "github.com/azure/x", "github.com/azure/x"},
-		{registries.Go, "github.com/!azure/x", "github.com/azure/x", "github.com/azure/x"},
+		{ecosystem.PyPI, "Friendly_Bard", "friendly-bard", "friendly-bard"},
+		{ecosystem.Cargo, "Serde_JSON", "serde-json", "serde-json"},
+		{ecosystem.NuGet, "Contoso.*", "contoso", "contoso"},
+		{ecosystem.Helm, "Acme*", "acme", "acme"},
+		{ecosystem.RPM, "Acme", "Acme", "Acme"},
+		{ecosystem.Maven, "Com.Acme", "com.acme", "com.acme"},
+		{ecosystem.Go, "github.com/Azure/x", "github.com/azure/x", "github.com/azure/x"},
+		{ecosystem.Go, "github.com/!azure/x", "github.com/azure/x", "github.com/azure/x"},
 	}
 	for _, tc := range tests {
 		got, err := NormalizePattern(tc.eco, tc.in)

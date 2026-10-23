@@ -6,9 +6,9 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // fileCount is how many files the store holds, of any state.
@@ -36,7 +36,7 @@ func TestHostedPublishParity(t *testing.T) {
 
 	hostedparity.RunPublish(t, &hostedparity.PublishRig{
 		Fixture:       fx,
-		Ecosystem:     registries.Maven,
+		Ecosystem:     ecosystem.Maven,
 		Gov:           gov,
 		SetGovernance: func(g hosted.Governance) { e.handler.Governance = g },
 		Stored:        e.fake.fileCount,

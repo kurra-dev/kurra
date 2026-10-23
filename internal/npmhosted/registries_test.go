@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -194,7 +195,7 @@ func TestHostedRegistries_NeverFallsThroughToTheMirror(t *testing.T) {
 	defer upstream.Close()
 
 	env := newNpmEnv(t)
-	env.regs.add(registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "local-mirror", DisplayName: "local", UpstreamURL: upstream.URL})
+	env.regs.add(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "local-mirror", DisplayName: "local", UpstreamURL: upstream.URL})
 	router := api.NewRouter(env.deps)
 
 	for _, path := range []string{
@@ -287,7 +288,7 @@ func TestHostedRegistries_TarballsLiveUnderRegistryPrefixAndPurgeDeletesThem(t *
 		t.Fatalf("stored objects = %d, want 2 (nothing outside the registry prefixes)", env.blobs.Len())
 	}
 
-	main, _ := env.regs.FindBySlug(t.Context(), "t1", registries.NPM, hostedSlug)
+	main, _ := env.regs.FindBySlug(t.Context(), "t1", ecosystem.NPM, hostedSlug)
 	purger := registries.Purger{
 		Store:   purgeStore{env.regs},
 		Content: func(context.Context, string) (storage.Store, error) { return env.blobs, nil },

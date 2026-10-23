@@ -116,7 +116,7 @@ func (h *Handler) checkGuardrail(c *gin.Context, reg registries.Registry, name s
 		return true
 	}
 	ctx := c.Request.Context()
-	verdict, err := h.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, registries.RPM, name)
+	verdict, err := h.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, ecosystem.RPM, name)
 	if err != nil {
 		slog.ErrorContext(ctx, "rpm upload: public name check failed", "name", name, "registry_id", reg.ID, "err", err)
 		h.refuseUpload(c, reg, name, http.StatusInternalServerError, api.CodeInternalError, "public name check failed")
@@ -152,7 +152,7 @@ func (h *Handler) recordEverHosted(c *gin.Context, reg registries.Registry, name
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, registries.RPM, name, reg.ID); err == nil {
+		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, ecosystem.RPM, name, reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {
@@ -205,7 +205,7 @@ func (h *Handler) reservedCapabilities(ctx context.Context, regs RegistryLookup,
 	if h.Reservations == nil {
 		return nil
 	}
-	all, err := h.Reservations.ListForOrgOf(ctx, reg.TenantID, registries.RPM)
+	all, err := h.Reservations.ListForOrgOf(ctx, reg.TenantID, ecosystem.RPM)
 	if err != nil {
 		slog.WarnContext(ctx, "rpm upload: listing the organization's reservations failed", "registry_id", reg.ID, "err", err)
 		return nil
@@ -241,7 +241,7 @@ func (h *Handler) reservedCapabilities(ctx context.Context, regs RegistryLookup,
 		for _, d := range deps {
 			for _, r := range others {
 				key := relation + "\x00" + d.Name + "\x00" + r.ID
-				if len(out) >= maxCapabilityWarnings || seen[key] || !reservations.Covers(registries.RPM, r.NormalizedPattern, d.Name) {
+				if len(out) >= maxCapabilityWarnings || seen[key] || !reservations.Covers(ecosystem.RPM, r.NormalizedPattern, d.Name) {
 					continue
 				}
 				seen[key] = true

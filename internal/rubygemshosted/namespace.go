@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -97,7 +96,7 @@ func (w *writeCall) checkGuardrail(name string) bool {
 		return true
 	}
 	ctx := w.c.Request.Context()
-	verdict, err := e.Guardrail.CheckName(withSpelling(ctx, name), w.principal.OrganizationID, w.reg.TenantID, registries.RubyGems, name)
+	verdict, err := e.Guardrail.CheckName(withSpelling(ctx, name), w.principal.OrganizationID, w.reg.TenantID, ecosystem.RubyGems, name)
 	if err != nil {
 		slog.ErrorContext(ctx, "rubygems push: public name check failed", "name", name, "registry_id", w.reg.ID, "err", err)
 		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, "public name check failed")
@@ -134,7 +133,7 @@ func (w *writeCall) recordEverHosted(name string) {
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = e.EverHosted.RecordPublish(ctx, w.reg.TenantID, registries.RubyGems, name, w.reg.ID); err == nil {
+		if _, err = e.EverHosted.RecordPublish(ctx, w.reg.TenantID, ecosystem.RubyGems, name, w.reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

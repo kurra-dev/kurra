@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // Releasing an ever-hosted module needs it purged in every hosted registry (or
@@ -162,7 +162,7 @@ func TestNamespace_IsPerTenant(t *testing.T) {
 			t.Fatal("another tenant changed the ever-hosted record")
 		}
 		if e.database == nil {
-			if ok, _ := e.namespace.everHosted.Has(t.Context(), "t2", registries.Terraform, "mine/pkg/aws"); ok {
+			if ok, _ := e.namespace.everHosted.Has(t.Context(), "t2", ecosystem.Terraform, "mine/pkg/aws"); ok {
 				t.Fatal("another tenant sees the ever-hosted record")
 			}
 		}

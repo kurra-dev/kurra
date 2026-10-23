@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/debfile/debfiletest"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -131,7 +132,7 @@ func TestUpload_Authorization(t *testing.T) {
 	})
 	t.Run("a registry of another ecosystem", func(t *testing.T) {
 		off := false
-		npm, err := registriesStore(e).Create(t.Context(), registries.Registry{TenantID: e.tenant, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "wrong", DisplayName: "wrong", StrictMode: &off})
+		npm, err := registriesStore(e).Create(t.Context(), registries.Registry{TenantID: e.tenant, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "wrong", DisplayName: "wrong", StrictMode: &off})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +162,7 @@ func TestUpload_NeedsTheHostedRegistryLicenseButReadsDoNot(t *testing.T) {
 func TestUpload_StrictModeRefusesAnUnreservedName(t *testing.T) {
 	e := newEnv(t)
 	on := true
-	strict, err := registriesStore(e).Create(t.Context(), registries.Registry{TenantID: e.tenant, Ecosystem: registries.Apt, Kind: registries.KindHosted, Slug: "strict", DisplayName: "strict", StrictMode: &on})
+	strict, err := registriesStore(e).Create(t.Context(), registries.Registry{TenantID: e.tenant, Ecosystem: ecosystem.Apt, Kind: registries.KindHosted, Slug: "strict", DisplayName: "strict", StrictMode: &on})
 	if err != nil {
 		t.Fatal(err)
 	}

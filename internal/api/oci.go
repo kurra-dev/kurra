@@ -152,7 +152,7 @@ const ociMirrorContextKey = "oci.mirror"
 // isDockerRegistry reports a Docker mirror registry, as opposed to a Helm
 // upstream served by the same handler.
 func (m ociMirror) isDockerRegistry() bool {
-	return m.registryID != "" && m.ecosystem == registries.Docker
+	return m.registryID != "" && m.ecosystem == ecosystem.Docker
 }
 
 // anonymousHub reports a Docker Hub mirror with no credential, whose pulls

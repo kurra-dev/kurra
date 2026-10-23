@@ -183,8 +183,8 @@ func newRPMMirrorEnv(t *testing.T) *rpmMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.RPM, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.RPM, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.RPM, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.RPM, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage})
@@ -589,7 +589,7 @@ func TestRPMMirror_UnresolvableCredentialFailsClosed(t *testing.T) {
 // reaches the upstream, not even the client's own token.
 func TestRPMMirror_NoCredentialIsAnonymous(t *testing.T) {
 	env := newRPMMirrorEnv(t)
-	anon, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.RPM, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: env.a.srv.URL})
+	anon, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.RPM, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: env.a.srv.URL})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -608,7 +608,7 @@ func TestRPMMirror_NoCredentialIsAnonymous(t *testing.T) {
 
 func TestRPMMirror_NoUpstreamIs502(t *testing.T) {
 	env := newRPMMirrorEnv(t)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.RPM, Kind: registries.KindMirror, Slug: "empty", DisplayName: "empty"}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.RPM, Kind: registries.KindMirror, Slug: "empty", DisplayName: "empty"}); err != nil {
 		t.Fatal(err)
 	}
 	if rec := env.get("/rpm/empty/repodata/repomd.xml"); rec.Code != http.StatusBadGateway {
@@ -618,7 +618,7 @@ func TestRPMMirror_NoUpstreamIs502(t *testing.T) {
 
 func TestRPMMirror_OtherTenantsRegistryIs404(t *testing.T) {
 	env := newRPMMirrorEnv(t)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t2", Ecosystem: registries.RPM, Kind: registries.KindMirror, Slug: "theirs", DisplayName: "theirs", UpstreamURL: env.a.srv.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t2", Ecosystem: ecosystem.RPM, Kind: registries.KindMirror, Slug: "theirs", DisplayName: "theirs", UpstreamURL: env.a.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	before := env.a.hits.Load()
@@ -671,7 +671,7 @@ func TestRPMMirrorDeny_RefusesAPackageByFileName(t *testing.T) {
 	// The lookup is for the package name of the file, for this tenant.
 	var found bool
 	for _, c := range den.calls {
-		if c.name == "bash" && c.tenantID == "t1" && c.ecosystem == string(registries.RPM) {
+		if c.name == "bash" && c.tenantID == "t1" && c.ecosystem == string(ecosystem.RPM) {
 			found = true
 		}
 	}

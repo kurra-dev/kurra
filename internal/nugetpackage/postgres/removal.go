@@ -8,8 +8,8 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -113,7 +113,7 @@ func removeTx(ctx context.Context, tx bun.Tx, tenantID, registryID, id string, v
 		Returning("*").Exec(ctx); err != nil {
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.NuGet, id, v.Version, tombstones.KindRemoved, reason, by)
+	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.NuGet, id, v.Version, tombstones.KindRemoved, reason, by)
 	return err
 }
 
@@ -206,7 +206,7 @@ func (s *Store) RestoreVersion(ctx context.Context, tenantID, registryID, id, ve
 			Where("id = ?", row.ID).Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.NuGet, pkg.PackageKey, row.Version); err != nil {
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.NuGet, pkg.PackageKey, row.Version); err != nil {
 			return err
 		}
 		// Read the row back: a NULL does not reset a pointer already set on row.
@@ -232,7 +232,7 @@ func purgeTx(ctx context.Context, tx bun.Tx, tenantID, registryID, id string, v 
 		Where("id = ?", v.ID).Returning("*").Exec(ctx); err != nil {
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.NuGet, id, v.Version, tombstones.KindPurged, "purged", by)
+	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.NuGet, id, v.Version, tombstones.KindPurged, "purged", by)
 	return err
 }
 

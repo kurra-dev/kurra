@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -133,8 +134,8 @@ func newGoMirrorEnv(t *testing.T) *goMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage})
@@ -301,7 +302,7 @@ func TestGoMirror_UnresolvableCredentialFailsClosed(t *testing.T) {
 func TestGoMirror_NoCredentialIsAnonymous(t *testing.T) {
 	env := newGoMirrorEnv(t)
 	anon := newFakeGoUpstream(t, "anon")
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.srv.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range goMirrorURLs("anon", "example.com/m") {
@@ -416,7 +417,7 @@ func TestGoMirror_ListAndLatestAreServedStale(t *testing.T) {
 // A mirror with no upstream configured is a 502, not a request to anywhere.
 func TestGoMirror_NoUpstreamIs502(t *testing.T) {
 	env := newGoMirrorEnv(t)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "empty", DisplayName: "empty"}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindMirror, Slug: "empty", DisplayName: "empty"}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range goMirrorURLs("empty", "example.com/m") {
@@ -484,7 +485,7 @@ func TestGoMirrorDeny_RefusesEveryRoute(t *testing.T) {
 		t.Fatalf("deny lookups = %d, want one per request", len(den.calls))
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != string(registries.Go) || c.name != "github.com/Acme/Priv" || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(ecosystem.Go) || c.name != "github.com/Acme/Priv" || c.addressing != registries.AddressingPath {
 			t.Fatalf("deny lookup = %+v", c)
 		}
 	}
@@ -684,7 +685,7 @@ func TestGoMirror_ChecksumDatabaseRefusesOtherRequests(t *testing.T) {
 // client asks the next proxy or the database itself.
 func TestGoHostedRegistry_ChecksumDatabaseIs404(t *testing.T) {
 	env := newGoMirrorEnv(t)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindHosted, Slug: "corp", DisplayName: "corp"}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindHosted, Slug: "corp", DisplayName: "corp"}); err != nil {
 		t.Fatal(err)
 	}
 	env.deps.GoModuleHosted = goHostedStub{}
@@ -737,7 +738,7 @@ func TestGoMirrorDeny_ChecksumLookups(t *testing.T) {
 // credential and the cache are all tenant-scoped.
 func TestGoMirror_OtherTenantsRegistryIs404(t *testing.T) {
 	env := newGoMirrorEnv(t)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t2", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "theirs", DisplayName: "theirs", UpstreamURL: env.a.srv.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t2", Ecosystem: ecosystem.Go, Kind: registries.KindMirror, Slug: "theirs", DisplayName: "theirs", UpstreamURL: env.a.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	before := env.a.hits.Load()

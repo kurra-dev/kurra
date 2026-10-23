@@ -3,6 +3,7 @@ package registries_test
 import (
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -34,7 +35,7 @@ func TestValidateSettings_Helm(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := registries.ValidateSettings(registries.Helm, tc.kind, tc.settings)
+			err := registries.ValidateSettings(ecosystem.Helm, tc.kind, tc.settings)
 			if (err == nil) != tc.ok {
 				t.Fatalf("err = %v, want ok = %v", err, tc.ok)
 			}
@@ -43,10 +44,10 @@ func TestValidateSettings_Helm(t *testing.T) {
 }
 
 func TestHelmAddressingFollowsTheOCISetting(t *testing.T) {
-	if a, ok := registries.AddressingFor(registries.Helm, map[string]any{"oci": true}); !ok || a != registries.AddressingHostname {
+	if a, ok := registries.AddressingFor(ecosystem.Helm, map[string]any{"oci": true}); !ok || a != registries.AddressingHostname {
 		t.Fatalf("OCI Helm registry: %q %v", a, ok)
 	}
-	if a, ok := registries.AddressingFor(registries.Helm, nil); !ok || a != registries.AddressingPath {
+	if a, ok := registries.AddressingFor(ecosystem.Helm, nil); !ok || a != registries.AddressingPath {
 		t.Fatalf("classic Helm registry: %q %v", a, ok)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -26,7 +27,7 @@ func (f fixture) publishDigest(t *testing.T, tenantID, registryID, name, version
 
 func (f fixture) tombstoned(t *testing.T, tenantID, registryID, name, version, platform string) bool {
 	t.Helper()
-	got, err := f.tombs.IsTombstoned(context.Background(), tenantID, registryID, registries.RubyGems, name, rubygemspackage.TombstoneVersion(version, platform))
+	got, err := f.tombs.IsTombstoned(context.Background(), tenantID, registryID, ecosystem.RubyGems, name, rubygemspackage.TombstoneVersion(version, platform))
 	if err != nil {
 		t.Fatalf("IsTombstoned: %v", err)
 	}
@@ -39,7 +40,7 @@ func (f fixture) tombstoneKind(t *testing.T, tenantID, registryID, name, version
 	if err != nil {
 		t.Fatalf("List tombstones: %v", err)
 	}
-	key, err := tombstones.CanonicalVersion(registries.RubyGems, rubygemspackage.TombstoneVersion(version, platform))
+	key, err := tombstones.CanonicalVersion(ecosystem.RubyGems, rubygemspackage.TombstoneVersion(version, platform))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -726,7 +727,7 @@ func TestRemoval_RegistryPurgeKeepsTombstones(t *testing.T) {
 	}
 
 	hook := rubygemspackage.NewPurgeHook(f.store)
-	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: registries.RubyGems}); err != nil {
+	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: ecosystem.RubyGems}); err != nil {
 		t.Fatalf("PurgeRegistry: %v", err)
 	}
 	var left int

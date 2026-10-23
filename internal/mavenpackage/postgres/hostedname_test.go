@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
@@ -38,7 +39,7 @@ func TestStore_FindHostedName(t *testing.T) {
 	}
 	regs := registriespg.New(f.db, "")
 	hostedReg := func(tenantID, slug string) string {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenantID, Ecosystem: registries.Maven, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.Maven, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 		if err != nil {
 			t.Fatalf("create registry: %v", err)
 		}

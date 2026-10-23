@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -18,7 +19,7 @@ import (
 // keyed is testVersion with the canonical key a real publish computes.
 func keyed(t *testing.T, version string) npmpackage.Version {
 	t.Helper()
-	key, err := tombstones.CanonicalVersion(registries.NPM, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.NPM, version)
 	if err != nil {
 		t.Fatalf("CanonicalVersion(%q): %v", version, err)
 	}
@@ -53,7 +54,7 @@ func tombstoneKind(t *testing.T, e env, tenantID, registryID, name, version stri
 	if err != nil {
 		t.Fatalf("List tombstones: %v", err)
 	}
-	key, _ := tombstones.CanonicalVersion(registries.NPM, version)
+	key, _ := tombstones.CanonicalVersion(ecosystem.NPM, version)
 	for _, ts := range page.Records {
 		if ts.VersionKey == key {
 			return ts.Kind
@@ -284,7 +285,7 @@ func TestStore_PurgeVersion(t *testing.T) {
 	if _, _, err := e.store.RestoreVersion(ctx, tenantID, registryID, "left-pad", "1.0.0", time.Now().Add(-time.Hour)); !errors.Is(err, npmpackage.ErrPurged) {
 		t.Fatalf("restore of a purged version: err = %v, want ErrPurged", err)
 	}
-	cleared, err := e.tomb.ClearRemoved(ctx, tenantID, registryID, registries.NPM, "left-pad", "1.0.0")
+	cleared, err := e.tomb.ClearRemoved(ctx, tenantID, registryID, ecosystem.NPM, "left-pad", "1.0.0")
 	if err != nil || cleared {
 		t.Fatalf("ClearRemoved on a purged tombstone = %v, %v; want false", cleared, err)
 	}

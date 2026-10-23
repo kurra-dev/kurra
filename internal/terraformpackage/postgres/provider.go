@@ -10,7 +10,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -270,7 +270,7 @@ func (s *ProviderStore) claimOnce(ctx context.Context, tenantID, registryID, nam
 		if err := lockProvider(ctx, tx, tenantID, registryID, namespace, typ, &provRow); err != nil {
 			return err
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.Terraform, terraformpackage.ProviderName(namespace, typ), v.VersionKey)
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.Terraform, terraformpackage.ProviderName(namespace, typ), v.VersionKey)
 		if err != nil {
 			return err
 		}

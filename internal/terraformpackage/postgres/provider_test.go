@@ -9,7 +9,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
@@ -132,7 +132,7 @@ func TestProviders_ScopedByRegistryAndTenant(t *testing.T) {
 func TestProviders_TombstoneRefusesReupload(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, registries.Terraform, "acme/random", "1.0.0", tombstones.KindPurged, "test", ""); err != nil {
+	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, ecosystem.Terraform, "acme/random", "1.0.0", tombstones.KindPurged, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	called := false

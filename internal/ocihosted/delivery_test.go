@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -156,7 +157,7 @@ func TestHostedReads_HonourGovernanceInBothModes(t *testing.T) {
 	}
 
 	s.gateway.Blocklist = nil
-	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{string(registries.Docker)}}
+	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{string(ecosystem.Docker)}}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("read with docker disabled = %d, want 403", rec.Code)
 	}

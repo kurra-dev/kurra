@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -277,7 +278,7 @@ func TestAPT_AuthConfEntryNeedsATrailingSlash(t *testing.T) {
 	e := newEnv(t)
 	c := newAptClient(t, e, "debian:bookworm-slim")
 	off := false
-	sibling, err := e.regs.Create(t.Context(), registries.Registry{TenantID: e.tenant, Ecosystem: registries.Apt, Kind: registries.KindHosted, Slug: "corp-eu", DisplayName: "corp-eu", StrictMode: &off})
+	sibling, err := e.regs.Create(t.Context(), registries.Registry{TenantID: e.tenant, Ecosystem: ecosystem.Apt, Kind: registries.KindHosted, Slug: "corp-eu", DisplayName: "corp-eu", StrictMode: &off})
 	if err != nil {
 		t.Fatal(err)
 	}

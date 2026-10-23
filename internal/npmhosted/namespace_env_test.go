@@ -380,7 +380,7 @@ func (e *npmEnv) wireNamespace(res reservations.Store, eh reservations.EverHoste
 	h := e.deps.NpmHosted.(*npmhosted.Handler)
 	e.prober = &npmhosted.Prober{Registries: e.deps.Registries, Gateway: e.deps.Gateway, Client: http.DefaultClient, Timeout: 2 * time.Second}
 	e.guardrail = &reservations.Guardrail{
-		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.NPM: e.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{ecosystem.NPM: e.prober},
 		Overrides:  ov,
 		EverHosted: eh,
 	}
@@ -392,8 +392,8 @@ func (e *npmEnv) wireNamespace(res reservations.Store, eh reservations.EverHoste
 	e.deps.Guardrail = e.guardrail
 	e.deps.MirrorDenier = e.denier
 	e.deps.DenyInvalidator = e.denier
-	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{registries.NPM: h}
-	e.deps.HostedNameFinders = reservations.HostedNameFinders{registries.NPM: h}
+	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{ecosystem.NPM: h}
+	e.deps.HostedNameFinders = reservations.HostedNameFinders{ecosystem.NPM: h}
 	e.deps.Entitlement = e.ent
 	e.deps.Audit = audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: e.audits})
 }
@@ -422,7 +422,7 @@ func (e *npmEnv) newHosted(t *testing.T, slug string) registries.Registry {
 	}
 	off := false
 	r, err := e.deps.Registries.Create(t.Context(), registries.Registry{
-		TenantID: e.tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &off,
+		TenantID: e.tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &off,
 	})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
@@ -434,10 +434,10 @@ func (e *npmEnv) newHosted(t *testing.T, slug string) registries.Registry {
 func (e *npmEnv) newMirror(t *testing.T, slug, upstreamURL string) registries.Registry {
 	t.Helper()
 	if e.pgStore == nil {
-		return e.regs.add(registries.Registry{TenantID: e.tenant(), Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL})
+		return e.regs.add(registries.Registry{TenantID: e.tenant(), Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL})
 	}
 	r, err := e.deps.Registries.Create(t.Context(), registries.Registry{
-		TenantID: e.tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL,
+		TenantID: e.tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL,
 	})
 	if err != nil {
 		t.Fatalf("create mirror registry: %v", err)

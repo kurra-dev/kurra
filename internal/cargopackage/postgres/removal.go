@@ -9,7 +9,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/cargopackage"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -98,7 +98,7 @@ func bumpRevision(ctx context.Context, tx bun.Tx, pkg *dbPackage) error {
 // that of version, in any state.
 func versionByKey(ctx context.Context, tx bun.Tx, packageID, version string) (dbVersion, error) {
 	var row dbVersion
-	key, err := tombstones.CanonicalVersion(registries.Cargo, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.Cargo, version)
 	if err != nil {
 		return row, cargopackage.ErrNotFound
 	}
@@ -123,7 +123,7 @@ func removeTx(ctx context.Context, tx bun.Tx, tenantID, registryID, name string,
 		Returning("*").Exec(ctx); err != nil {
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Cargo, name, v.Version, tombstones.KindRemoved, reason, by)
+	_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Cargo, name, v.Version, tombstones.KindRemoved, reason, by)
 	return err
 }
 
@@ -216,7 +216,7 @@ func (s *Store) RestoreVersion(ctx context.Context, tenantID, registryID, name, 
 			Where("id = ?", row.ID).Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.Cargo, pkg.Name, row.Version); err != nil {
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.Cargo, pkg.Name, row.Version); err != nil {
 			return err
 		}
 		// Read the row back: a NULL does not reset a pointer already set on row.
@@ -244,7 +244,7 @@ func purgeTx(ctx context.Context, tx bun.Tx, tenantID, registryID, name string, 
 			Where("id = ?", v.ID).Returning("*").Exec(ctx); err != nil {
 			return err
 		}
-		_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Cargo, name, v.Version, tombstones.KindPurged, "purged", by)
+		_, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Cargo, name, v.Version, tombstones.KindPurged, "purged", by)
 		return err
 	case cargopackage.StateReady:
 		return cargopackage.ErrNotRemoved

@@ -4,8 +4,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -35,7 +35,7 @@ func wireHelm(e *hostedEnv) hostedWiring {
 	e.helmPurged = h.Purged
 
 	return hostedWiring{
-		Eco:     registries.Helm,
+		Eco:     ecosystem.Helm,
 		Handler: h,
 		// A chart's OCI reference carries its registry's host, and a classic
 		// repository is addressed by its repository URL, so there is no name

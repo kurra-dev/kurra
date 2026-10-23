@@ -89,7 +89,7 @@ func TestCreateGetListUpdate(t *testing.T) {
 	ctx := context.Background()
 	tenantID := e.tenant(t)
 
-	r, err := e.store.Create(ctx, mirror(tenantID, registries.NPM, "npmjs"))
+	r, err := e.store.Create(ctx, mirror(tenantID, ecosystem.NPM, "npmjs"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -100,15 +100,15 @@ func TestCreateGetListUpdate(t *testing.T) {
 		t.Fatalf("Create: settings should be an empty object, got nil")
 	}
 
-	got, err := e.store.GetBySlug(ctx, tenantID, registries.NPM, "npmjs")
+	got, err := e.store.GetBySlug(ctx, tenantID, ecosystem.NPM, "npmjs")
 	if err != nil || got.ID != r.ID {
 		t.Fatalf("GetBySlug: %+v, %v", got, err)
 	}
-	if _, err := e.store.GetBySlug(ctx, tenantID, registries.PyPI, "npmjs"); !errors.Is(err, registries.ErrNotFound) {
+	if _, err := e.store.GetBySlug(ctx, tenantID, ecosystem.PyPI, "npmjs"); !errors.Is(err, registries.ErrNotFound) {
 		t.Fatalf("GetBySlug other ecosystem: got %v, want ErrNotFound", err)
 	}
 
-	hosted := registries.Registry{TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "internal", DisplayName: "Internal"}
+	hosted := registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "internal", DisplayName: "Internal"}
 	if _, err := e.store.Create(ctx, hosted); err != nil {
 		t.Fatalf("Create hosted: %v", err)
 	}
@@ -143,9 +143,9 @@ func TestCreateValidation(t *testing.T) {
 
 	cases := map[string]registries.Registry{
 		"unknown ecosystem":       mirror(tenantID, "oci", uniq("a")),
-		"unknown kind":            {TenantID: tenantID, Ecosystem: registries.NPM, Kind: "both", Slug: uniq("a"), DisplayName: "x"},
-		"mirror without upstream": {TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: uniq("a"), DisplayName: "x"},
-		"hosted with upstream":    {TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: uniq("a"), DisplayName: "x", UpstreamURL: "https://x.example.com"},
+		"unknown kind":            {TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: "both", Slug: uniq("a"), DisplayName: "x"},
+		"mirror without upstream": {TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: uniq("a"), DisplayName: "x"},
+		"hosted with upstream":    {TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: uniq("a"), DisplayName: "x", UpstreamURL: "https://x.example.com"},
 	}
 	for name, r := range cases {
 		if _, err := e.store.Create(ctx, r); !errors.Is(err, registries.ErrInvalid) {
@@ -154,12 +154,12 @@ func TestCreateValidation(t *testing.T) {
 	}
 
 	slugCases := map[string]registries.Registry{
-		"uppercase":              mirror(tenantID, registries.NPM, "Bad"),
-		"leading hyphen":         mirror(tenantID, registries.NPM, "-bad"),
-		"too long":               mirror(tenantID, registries.NPM, strings.Repeat("a", 64)),
-		"reserved host label":    hostMirror(tenantID, registries.Docker, "www"),
-		"punycode host label":    hostMirror(tenantID, registries.Terraform, "xn--abc"),
-		"double hyphen position": hostMirror(tenantID, registries.Docker, "ab--cd"),
+		"uppercase":              mirror(tenantID, ecosystem.NPM, "Bad"),
+		"leading hyphen":         mirror(tenantID, ecosystem.NPM, "-bad"),
+		"too long":               mirror(tenantID, ecosystem.NPM, strings.Repeat("a", 64)),
+		"reserved host label":    hostMirror(tenantID, ecosystem.Docker, "www"),
+		"punycode host label":    hostMirror(tenantID, ecosystem.Terraform, "xn--abc"),
+		"double hyphen position": hostMirror(tenantID, ecosystem.Docker, "ab--cd"),
 	}
 	for name, r := range slugCases {
 		if _, err := e.store.Create(ctx, r); !errors.Is(err, registries.ErrInvalidSlug) {
@@ -168,7 +168,7 @@ func TestCreateValidation(t *testing.T) {
 	}
 	// The hostname-only rules do not apply to path-addressed slugs.
 	for _, slug := range []string{"www", "ab--cd"} {
-		if _, err := e.store.Create(ctx, mirror(tenantID, registries.NPM, slug)); err != nil {
+		if _, err := e.store.Create(ctx, mirror(tenantID, ecosystem.NPM, slug)); err != nil {
 			t.Errorf("path slug %q: %v", slug, err)
 		}
 	}
@@ -180,7 +180,7 @@ func TestHostnameDerivedAndBaseDomainRequired(t *testing.T) {
 	tenantID := e.tenant(t)
 
 	slug := uniq("img")
-	in := hostMirror(tenantID, registries.Docker, slug)
+	in := hostMirror(tenantID, ecosystem.Docker, slug)
 	in.Hostname = "ignored.example.org"
 	r, err := e.store.Create(ctx, in)
 	if err != nil || r.Hostname != slug+"."+baseDomain {
@@ -188,10 +188,10 @@ func TestHostnameDerivedAndBaseDomainRequired(t *testing.T) {
 	}
 
 	noBase := registriespg.New(e.db, "")
-	if _, err := noBase.Create(ctx, hostMirror(tenantID, registries.Docker, uniq("img"))); !errors.Is(err, registries.ErrBaseDomainNotConfigured) {
+	if _, err := noBase.Create(ctx, hostMirror(tenantID, ecosystem.Docker, uniq("img"))); !errors.Is(err, registries.ErrBaseDomainNotConfigured) {
 		t.Fatalf("no base domain: got %v, want ErrBaseDomainNotConfigured", err)
 	}
-	if _, err := noBase.Create(ctx, mirror(tenantID, registries.NPM, uniq("npm"))); err != nil {
+	if _, err := noBase.Create(ctx, mirror(tenantID, ecosystem.NPM, uniq("npm"))); err != nil {
 		t.Fatalf("path registry without base domain: %v", err)
 	}
 }
@@ -216,7 +216,7 @@ func TestConcurrentCreateSameGlobalSlug(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, errs[i] = e.store.Create(ctx, hostMirror(tenants[i], registries.Docker, slug))
+			_, errs[i] = e.store.Create(ctx, hostMirror(tenants[i], ecosystem.Docker, slug))
 		}()
 	}
 	close(start)
@@ -243,16 +243,16 @@ func TestPathSlugUniquePerTenantAndEcosystem(t *testing.T) {
 	ctx := context.Background()
 	a, b := e.tenant(t), e.tenant(t)
 
-	if _, err := e.store.Create(ctx, mirror(a, registries.NPM, "main")); err != nil {
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "main")); err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if _, err := e.store.Create(ctx, mirror(a, registries.NPM, "main")); !errors.Is(err, registries.ErrConflict) {
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "main")); !errors.Is(err, registries.ErrConflict) {
 		t.Fatalf("duplicate in same tenant+ecosystem: got %v, want ErrConflict", err)
 	}
-	if _, err := e.store.Create(ctx, mirror(a, registries.PyPI, "main")); err != nil {
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.PyPI, "main")); err != nil {
 		t.Fatalf("same slug, other ecosystem: %v", err)
 	}
-	if _, err := e.store.Create(ctx, mirror(b, registries.NPM, "main")); err != nil {
+	if _, err := e.store.Create(ctx, mirror(b, ecosystem.NPM, "main")); err != nil {
 		t.Fatalf("same slug, other tenant: %v", err)
 	}
 }
@@ -263,7 +263,7 @@ func TestHostnameSlugGloballyUnique(t *testing.T) {
 	a, b := e.tenant(t), e.tenant(t)
 	slug := uniq("img")
 
-	r, err := e.store.Create(ctx, hostMirror(a, registries.Docker, slug))
+	r, err := e.store.Create(ctx, hostMirror(a, ecosystem.Docker, slug))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -272,14 +272,14 @@ func TestHostnameSlugGloballyUnique(t *testing.T) {
 	}
 	// Another tenant, and another hostname-addressed ecosystem, share the
 	// one namespace.
-	if _, err := e.store.Create(ctx, hostMirror(b, registries.Docker, slug)); !errors.Is(err, registries.ErrConflict) {
+	if _, err := e.store.Create(ctx, hostMirror(b, ecosystem.Docker, slug)); !errors.Is(err, registries.ErrConflict) {
 		t.Fatalf("other tenant: got %v, want ErrConflict", err)
 	}
-	if _, err := e.store.Create(ctx, hostMirror(b, registries.Terraform, slug)); !errors.Is(err, registries.ErrConflict) {
+	if _, err := e.store.Create(ctx, hostMirror(b, ecosystem.Terraform, slug)); !errors.Is(err, registries.ErrConflict) {
 		t.Fatalf("other hostname ecosystem: got %v, want ErrConflict", err)
 	}
 	// Path-addressed registries use a separate namespace.
-	if _, err := e.store.Create(ctx, mirror(b, registries.NPM, slug)); err != nil {
+	if _, err := e.store.Create(ctx, mirror(b, ecosystem.NPM, slug)); err != nil {
 		t.Fatalf("path registry with same slug: %v", err)
 	}
 
@@ -297,11 +297,11 @@ func TestHelmAddressingFromSettings(t *testing.T) {
 	ctx := context.Background()
 	tenantID := e.tenant(t)
 
-	classic, err := e.store.Create(ctx, mirror(tenantID, registries.Helm, "charts"))
+	classic, err := e.store.Create(ctx, mirror(tenantID, ecosystem.Helm, "charts"))
 	if err != nil || classic.Addressing != registries.AddressingPath {
 		t.Fatalf("classic helm: %+v, %v", classic, err)
 	}
-	ociReg := hostMirror(tenantID, registries.Helm, uniq("ocicharts"))
+	ociReg := hostMirror(tenantID, ecosystem.Helm, uniq("ocicharts"))
 	ociReg.Settings = map[string]any{registries.SettingHelmOCI: true}
 	oci, err := e.store.Create(ctx, ociReg)
 	if err != nil || oci.Addressing != registries.AddressingHostname {
@@ -324,7 +324,7 @@ func TestTenantIsolation(t *testing.T) {
 	ctx := context.Background()
 	a, b := e.tenant(t), e.tenant(t)
 
-	r, err := e.store.Create(ctx, mirror(a, registries.NPM, "main"))
+	r, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "main"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -347,14 +347,14 @@ func TestCountActive(t *testing.T) {
 	ctx := context.Background()
 	a, b := e.tenant(t), e.tenant(t)
 
-	first, err := e.store.Create(ctx, mirror(a, registries.NPM, "one"))
+	first, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "one"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Create(ctx, mirror(a, registries.PyPI, "two")); err != nil {
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.PyPI, "two")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Create(ctx, mirror(b, registries.NPM, "elsewhere")); err != nil {
+	if _, err := e.store.Create(ctx, mirror(b, ecosystem.NPM, "elsewhere")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -391,7 +391,7 @@ func TestRemoveKeepsRowAndSlug(t *testing.T) {
 	ctx := context.Background()
 	a, b := e.tenant(t), e.tenant(t)
 
-	r, err := e.store.Create(ctx, mirror(a, registries.NPM, "main"))
+	r, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "main"))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -414,7 +414,7 @@ func TestRemoveKeepsRowAndSlug(t *testing.T) {
 	if _, err := e.store.Get(ctx, a, r.ID); !errors.Is(err, registries.ErrNotFound) {
 		t.Fatalf("Get removed: got %v", err)
 	}
-	if _, err := e.store.GetBySlug(ctx, a, registries.NPM, "main"); !errors.Is(err, registries.ErrNotFound) {
+	if _, err := e.store.GetBySlug(ctx, a, ecosystem.NPM, "main"); !errors.Is(err, registries.ErrNotFound) {
 		t.Fatalf("GetBySlug removed: got %v", err)
 	}
 	name := "x"
@@ -436,7 +436,7 @@ func TestRemoveKeepsRowAndSlug(t *testing.T) {
 	}
 
 	// The slug is never reused.
-	if _, err := e.store.Create(ctx, mirror(a, registries.NPM, "main")); !errors.Is(err, registries.ErrConflict) {
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "main")); !errors.Is(err, registries.ErrConflict) {
 		t.Fatalf("Create with removed slug: got %v, want ErrConflict", err)
 	}
 }
@@ -446,16 +446,16 @@ func TestRetentionDaysDefaultValidationAndUpdate(t *testing.T) {
 	ctx := context.Background()
 	tenantID := e.tenant(t)
 
-	r, err := e.store.Create(ctx, mirror(tenantID, registries.NPM, "main"))
+	r, err := e.store.Create(ctx, mirror(tenantID, ecosystem.NPM, "main"))
 	if err != nil || r.RetentionDays != registries.DefaultRetentionDays {
 		t.Fatalf("Create default: %+v, %v", r, err)
 	}
-	custom := mirror(tenantID, registries.PyPI, "pypi")
+	custom := mirror(tenantID, ecosystem.PyPI, "pypi")
 	custom.RetentionDays = 3650
 	if got, err := e.store.Create(ctx, custom); err != nil || got.RetentionDays != 3650 {
 		t.Fatalf("Create custom: %+v, %v", got, err)
 	}
-	bad := mirror(tenantID, registries.Go, "gomod")
+	bad := mirror(tenantID, ecosystem.Go, "gomod")
 	bad.RetentionDays = 3651
 	if _, err := e.store.Create(ctx, bad); !errors.Is(err, registries.ErrInvalid) {
 		t.Fatalf("Create 3651: got %v, want ErrInvalid", err)
@@ -479,7 +479,7 @@ func TestRestoreAndPurgeLifecycle(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	a, b := e.tenant(t), e.tenant(t)
-	short := mirror(a, registries.NPM, "main")
+	short := mirror(a, ecosystem.NPM, "main")
 	short.RetentionDays = 1
 	r, err := e.store.Create(ctx, short)
 	if err != nil {
@@ -518,7 +518,7 @@ func TestRestoreAndPurgeLifecycle(t *testing.T) {
 	if err != nil || restored.State != registries.StateActive || restored.DeletedAt != nil {
 		t.Fatalf("Restore: %+v, %v", restored, err)
 	}
-	if got, err := e.store.GetBySlug(ctx, a, registries.NPM, "main"); err != nil || got.ID != r.ID {
+	if got, err := e.store.GetBySlug(ctx, a, ecosystem.NPM, "main"); err != nil || got.ID != r.ID {
 		t.Fatalf("restored registry not resolvable: %+v, %v", got, err)
 	}
 
@@ -540,14 +540,14 @@ func TestRestoreAndPurgeLifecycle(t *testing.T) {
 	if _, err := e.store.Remove(ctx, a, r.ID); !errors.Is(err, registries.ErrState) {
 		t.Fatalf("Remove purged: got %v, want ErrState", err)
 	}
-	if _, err := e.store.GetBySlug(ctx, a, registries.NPM, "main"); !errors.Is(err, registries.ErrNotFound) {
+	if _, err := e.store.GetBySlug(ctx, a, ecosystem.NPM, "main"); !errors.Is(err, registries.ErrNotFound) {
 		t.Fatalf("GetBySlug purged: got %v", err)
 	}
 	page, err := e.store.List(ctx, a, registries.ListFilter{State: registries.StatePurged})
 	if err != nil || len(page.Records) != 1 || page.Records[0].ID != r.ID {
 		t.Fatalf("List purged: %+v, %v", page, err)
 	}
-	if _, err := e.store.Create(ctx, mirror(a, registries.NPM, "main")); !errors.Is(err, registries.ErrConflict) {
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "main")); !errors.Is(err, registries.ErrConflict) {
 		t.Fatalf("Create with purged slug: got %v, want ErrConflict", err)
 	}
 	// The database refuses states whose timestamps disagree.
@@ -562,11 +562,11 @@ func TestFindIncludesRemovedRows(t *testing.T) {
 	ctx := context.Background()
 	tenantID := e.tenant(t)
 
-	p, err := e.store.Create(ctx, mirror(tenantID, registries.NPM, uniq("find")))
+	p, err := e.store.Create(ctx, mirror(tenantID, ecosystem.NPM, uniq("find")))
 	if err != nil {
 		t.Fatal(err)
 	}
-	h, err := e.store.Create(ctx, hostMirror(tenantID, registries.Docker, uniq("findhost")))
+	h, err := e.store.Create(ctx, hostMirror(tenantID, ecosystem.Docker, uniq("findhost")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -576,7 +576,7 @@ func TestFindIncludesRemovedRows(t *testing.T) {
 		}
 	}
 
-	got, err := e.store.FindBySlug(ctx, tenantID, registries.NPM, p.Slug)
+	got, err := e.store.FindBySlug(ctx, tenantID, ecosystem.NPM, p.Slug)
 	if err != nil || got.ID != p.ID || got.State != registries.StateRemoved {
 		t.Fatalf("FindBySlug removed: %+v, %v", got, err)
 	}
@@ -584,11 +584,11 @@ func TestFindIncludesRemovedRows(t *testing.T) {
 	if err != nil || got.ID != h.ID || got.State != registries.StateRemoved {
 		t.Fatalf("FindByHostname removed: %+v, %v", got, err)
 	}
-	if _, err := e.store.GetBySlug(ctx, tenantID, registries.NPM, p.Slug); !errors.Is(err, registries.ErrNotFound) {
+	if _, err := e.store.GetBySlug(ctx, tenantID, ecosystem.NPM, p.Slug); !errors.Is(err, registries.ErrNotFound) {
 		t.Errorf("GetBySlug still hides removed rows: got %v", err)
 	}
 	other := e.tenant(t)
-	if _, err := e.store.FindBySlug(ctx, other, registries.NPM, p.Slug); !errors.Is(err, registries.ErrNotFound) {
+	if _, err := e.store.FindBySlug(ctx, other, ecosystem.NPM, p.Slug); !errors.Is(err, registries.ErrNotFound) {
 		t.Errorf("FindBySlug crossed tenants: got %v", err)
 	}
 }
@@ -598,7 +598,7 @@ func TestIdentityColumnsImmutableInDB(t *testing.T) {
 	ctx := context.Background()
 	tenantID := e.tenant(t)
 
-	r, err := e.store.Create(ctx, hostMirror(tenantID, registries.Docker, uniq("img")))
+	r, err := e.store.Create(ctx, hostMirror(tenantID, ecosystem.Docker, uniq("img")))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

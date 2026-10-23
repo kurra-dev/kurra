@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -73,7 +74,7 @@ func hostedTerraformRegistry(c *gin.Context, regs RegistryLookup, what string, i
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, id)
-	if err != nil || reg.Ecosystem != registries.Terraform {
+	if err != nil || reg.Ecosystem != ecosystem.Terraform {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "terraform registry lookup")
 			return reg, false

@@ -34,8 +34,8 @@ type Denial struct {
 // DeniedStatus is the status a mirror answers with for a denied name: 403,
 // except for NuGet, whose clients treat a 404 as "not in this source" and
 // move on to the next one.
-func DeniedStatus(ecosystem ecosystem.Ecosystem) int {
-	if ecosystem == registries.NuGet {
+func DeniedStatus(eco ecosystem.Ecosystem) int {
+	if eco == ecosystem.NuGet {
 		return http.StatusNotFound
 	}
 	return http.StatusForbidden
@@ -53,8 +53,8 @@ func IsGoToolchain(module string) bool {
 // namespace, so a name hosted in one cannot shadow the same name on a
 // mirror's host) and classic Helm repositories. Explicit reservations still
 // deny there.
-func ignoresEverHosted(ecosystem ecosystem.Ecosystem, addressing registries.Addressing) bool {
-	return addressing == registries.AddressingHostname || ecosystem == registries.Helm
+func ignoresEverHosted(eco ecosystem.Ecosystem, addressing registries.Addressing) bool {
+	return addressing == registries.AddressingHostname || eco == ecosystem.Helm
 }
 
 // Deny cache defaults. Staleness across kurra instances is bounded by the
@@ -139,7 +139,7 @@ func NewDenier(rs Store, eh EverHostedStore, opts ...DenierOption) *Denier {
 // segment of the repository path in an OCI one. golang.org/toolchain and the paths below it are never
 // denied: the go command downloads its own toolchains through the proxy.
 func (d *Denier) MirrorDenied(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string, addressing registries.Addressing) (Denial, error) {
-	if eco == registries.Go && IsGoToolchain(name) {
+	if eco == ecosystem.Go && IsGoToolchain(name) {
 		return Denial{}, nil
 	}
 	norm := NormalizeName(eco, name)

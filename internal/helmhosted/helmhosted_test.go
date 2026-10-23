@@ -12,9 +12,9 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 const created1, created2 = "2026-01-01T00:00:00Z", "2026-02-02T00:00:00Z"
@@ -89,7 +89,7 @@ func TestPushedChartIsPulledAndListedByTheClassicIndex(t *testing.T) {
 	}
 
 	// The chart's name is recorded as hosted.
-	hosted, err := s.everHosted.Has(t.Context(), s.tenantID, registries.Helm, "mychart")
+	hosted, err := s.everHosted.Has(t.Context(), s.tenantID, ecosystem.Helm, "mychart")
 	if err != nil || !hosted {
 		t.Fatalf("ever hosted = %v %v", hosted, err)
 	}
@@ -517,7 +517,7 @@ func TestChartMuseumUploadAndDelete(t *testing.T) {
 	if got, _ := s.indexVersions(s.regA, "member"); strings.Join(got["mychart"], " ") != "1.0.0" {
 		t.Fatalf("index = %v", got)
 	}
-	if hosted, _ := s.everHosted.Has(t.Context(), s.tenantID, registries.Helm, "mychart"); !hosted {
+	if hosted, _ := s.everHosted.Has(t.Context(), s.tenantID, ecosystem.Helm, "mychart"); !hosted {
 		t.Fatal("the uploaded chart's name is not recorded as hosted")
 	}
 
@@ -755,7 +755,7 @@ func TestStrictModeHoldsChartNamesToReservations(t *testing.T) {
 	if rec := s.adminUpload(s.regA, "admin", c.archive, nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("admin upload = %d %s", rec.Code, rec.Body)
 	}
-	if hosted, _ := s.everHosted.Has(t.Context(), s.tenantID, registries.Helm, "acme-web"); hosted {
+	if hosted, _ := s.everHosted.Has(t.Context(), s.tenantID, ecosystem.Helm, "acme-web"); hosted {
 		t.Fatal("a refused push was recorded as hosted")
 	}
 

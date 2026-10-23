@@ -117,7 +117,7 @@ func (e *Handler) checkGuardrail(c *gin.Context, reg registries.Registry, groupI
 	}
 	principal := api.PrincipalFrom(c)
 	name := groupID + ":" + artifactID
-	verdict, err := e.Guardrail.CheckName(ctx, principal.OrganizationID, reg.TenantID, registries.Maven, name)
+	verdict, err := e.Guardrail.CheckName(ctx, principal.OrganizationID, reg.TenantID, ecosystem.Maven, name)
 	if err != nil {
 		slog.ErrorContext(ctx, "maven deploy: public name check failed", "name", name, "registry_id", reg.ID, "err", err)
 		c.String(http.StatusInternalServerError, "public name check failed")
@@ -153,7 +153,7 @@ func (e *Handler) recordEverHosted(ctx context.Context, reg registries.Registry,
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = e.EverHosted.RecordPublish(ctx, reg.TenantID, registries.Maven, name, reg.ID); err == nil {
+		if _, err = e.EverHosted.RecordPublish(ctx, reg.TenantID, ecosystem.Maven, name, reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

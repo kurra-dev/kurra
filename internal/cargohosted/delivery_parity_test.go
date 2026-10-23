@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/cargopackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted Cargo registry serves its .crate downloads like every hosted
@@ -26,7 +26,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.Cargo),
+		Ecosystem: string(ecosystem.Cargo),
 		// cargo sends the raw token, with no scheme.
 		Do:       hostedparity.Sender(router, hostedURL, func(r *http.Request) { r.Header.Set("Authorization", "kurra_test") }),
 		Artifact: "/api/v1/crates/my-crate/1.0.0/download",

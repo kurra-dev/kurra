@@ -100,7 +100,7 @@ func (e *Handler) checkGuardrail(c *gin.Context, reg registries.Registry, name s
 		return true
 	}
 	ctx := c.Request.Context()
-	verdict, err := e.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, registries.PyPI, name)
+	verdict, err := e.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, ecosystem.PyPI, name)
 	if err != nil {
 		slog.ErrorContext(ctx, "pypi upload: public name check failed", "name", name, "registry_id", reg.ID, "err", err)
 		e.refuseUpload(c, reg, name, http.StatusInternalServerError, "public name check failed")
@@ -136,7 +136,7 @@ func (e *Handler) recordEverHosted(c *gin.Context, reg registries.Registry, name
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = e.EverHosted.RecordPublish(ctx, reg.TenantID, registries.PyPI, name, reg.ID); err == nil {
+		if _, err = e.EverHosted.RecordPublish(ctx, reg.TenantID, ecosystem.PyPI, name, reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -119,7 +120,7 @@ func newCosignMirrorEnv(t *testing.T) *cosignMirrorEnv {
 		OCILineage:           ociregistry.NewMemoryLineage(),
 	}
 	env.reg = registries.Registry{
-		ID: "22222222-2222-4222-8222-222222222222", TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror,
+		ID: "22222222-2222-4222-8222-222222222222", TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror,
 		Slug: "gcr", Hostname: "gcr.registry.test", UpstreamURL: env.up.srv.URL,
 	}
 	return env

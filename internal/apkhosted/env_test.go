@@ -33,6 +33,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -146,7 +147,7 @@ func newEnv(t *testing.T) *env {
 	e.regs = regStore
 	off := false
 	create := func(kind registries.Kind, slug, upstreamURL string, settings map[string]any) registries.Registry {
-		reg := registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Apk, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, Settings: settings}
+		reg := registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Apk, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, Settings: settings}
 		if kind == registries.KindHosted {
 			reg.StrictMode = &off
 		}
@@ -242,7 +243,7 @@ func (e *env) create(t *testing.T, slug string, settings map[string]any) registr
 	t.Helper()
 	off := false
 	r, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: e.tenant, Ecosystem: registries.Apk, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
+		TenantID: e.tenant, Ecosystem: ecosystem.Apk, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
 		StrictMode: &off, Settings: settings,
 	})
 	if err != nil {

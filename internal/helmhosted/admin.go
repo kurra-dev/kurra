@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -131,7 +132,7 @@ func hostedHelmRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, id)
-	if err != nil || reg.Ecosystem != registries.Helm {
+	if err != nil || reg.Ecosystem != ecosystem.Helm {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "helm registry lookup")
 			return reg, false
@@ -231,7 +232,7 @@ func (h *Handler) removeVersion(ctx context.Context, reg registries.Registry, en
 	// The tombstone goes first, so a push of the version either is refused
 	// by it or recorded before the pushes are read below (Versions waits for
 	// a Record in progress), and is removed with them.
-	if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, registries.Helm, name, version, tombstones.KindRemoved, reason, by); err != nil {
+	if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, ecosystem.Helm, name, version, tombstones.KindRemoved, reason, by); err != nil {
 		return nil, err
 	}
 	vs, err := h.versionsOf(ctx, reg, name, key)
@@ -452,7 +453,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 			writeAdminError(c, ociregistry.ErrNotRemoved, "restore helm chart")
 			return
 		}
-		if _, err := h.cfg.Tombstones.ClearRemoved(ctx, reg.TenantID, reg.ID, registries.Helm, req.Name, req.Version); err != nil {
+		if _, err := h.cfg.Tombstones.ClearRemoved(ctx, reg.TenantID, reg.ID, ecosystem.Helm, req.Name, req.Version); err != nil {
 			api.WriteInternalError(c, err, "clear helm chart tombstone")
 			return
 		}
@@ -517,7 +518,7 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 			writeAdminError(c, ociregistry.ErrNotFound, "purge helm chart")
 			return
 		}
-		if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, registries.Helm, req.Name, req.Version,
+		if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, ecosystem.Helm, req.Name, req.Version,
 			tombstones.KindPurged, "purged by an administrator", actor(api.PrincipalFrom(c))); err != nil {
 			api.WriteInternalError(c, err, "write helm chart tombstone")
 			return

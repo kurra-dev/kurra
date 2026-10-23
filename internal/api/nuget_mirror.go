@@ -18,6 +18,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	nugetreg "github.com/kurra-dev/kurra/internal/registry/nuget"
@@ -165,14 +166,14 @@ func (m *nugetMirror) denied(c *gin.Context, principal auth.Principal, reg regis
 	if m.deps.MirrorDenier == nil {
 		return false
 	}
-	den, err := m.deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.NuGet, id, reg.Addressing)
+	den, err := m.deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.NuGet, id, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "nuget mirror deny lookup failed", "id", id, "err", err)
 		c.String(http.StatusBadGateway, "could not check whether this package is reserved")
 		return true
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.NuGet)}, den.Status, reservedMessage(fmt.Sprintf("package %q", id)))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.NuGet)}, den.Status, reservedMessage(fmt.Sprintf("package %q", id)))
 		return true
 	}
 	return false
@@ -187,7 +188,7 @@ func (m *nugetMirror) denyPredicate(ctx context.Context, principal auth.Principa
 		return nil, func() error { return nil }, nil
 	}
 	if f, ok := m.deps.MirrorDenier.(mirrorDenyFilter); ok {
-		d, err := f.MirrorDenyFilter(ctx, principal.TenantID, registries.NuGet, reg.Addressing)
+		d, err := f.MirrorDenyFilter(ctx, principal.TenantID, ecosystem.NuGet, reg.Addressing)
 		if d == nil || err != nil {
 			return nil, func() error { return nil }, err
 		}
@@ -196,7 +197,7 @@ func (m *nugetMirror) denyPredicate(ctx context.Context, principal auth.Principa
 	}
 	var first error
 	deny = func(id string) bool {
-		den, err := m.deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, registries.NuGet, strings.ToLower(id), reg.Addressing)
+		den, err := m.deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, ecosystem.NuGet, strings.ToLower(id), reg.Addressing)
 		if err != nil && first == nil {
 			first = err
 		}

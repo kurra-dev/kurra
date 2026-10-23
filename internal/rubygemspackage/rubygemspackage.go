@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -145,7 +146,7 @@ func ParseVersion(version, platform string) (key string, err error) {
 	if strings.ContainsFunc(version+platform, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
 		return "", fmt.Errorf("%w: the version and platform may not contain spaces or control characters", tombstones.ErrInvalidVersion)
 	}
-	return tombstones.CanonicalVersion(registries.RubyGems, TombstoneVersion(version, platform))
+	return tombstones.CanonicalVersion(ecosystem.RubyGems, TombstoneVersion(version, platform))
 }
 
 // TombstoneVersion is the version string a tombstone is recorded and looked
@@ -169,7 +170,7 @@ func BlobKey(registryID, sha256Hex string) string {
 // NewPurgeHook is the hook that deletes the gems and versions of a purged
 // RubyGems registry; register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.RubyGems, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.RubyGems, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

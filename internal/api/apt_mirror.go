@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/debfile"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	aptregistry "github.com/kurra-dev/kurra/internal/registry/apt"
@@ -173,7 +174,7 @@ func aptMetadataFailed(c *gin.Context, art registry.Artifact, err error) {
 // and cannot fail later; others are asked per distinct name.
 func aptDenyPredicate(ctx context.Context, deps Deps, tenantID string, reg registries.Registry) (denied func(string) bool, failed func() error, err error) {
 	if f, ok := deps.MirrorDenier.(mirrorDenyFilter); ok {
-		denied, err = f.MirrorDenyFilter(ctx, tenantID, registries.Apt, reg.Addressing)
+		denied, err = f.MirrorDenyFilter(ctx, tenantID, ecosystem.Apt, reg.Addressing)
 		return denied, func() error { return nil }, err
 	}
 	seen := map[string]bool{}
@@ -182,7 +183,7 @@ func aptDenyPredicate(ctx context.Context, deps Deps, tenantID string, reg regis
 			if d, ok := seen[name]; ok {
 				return d
 			}
-			den, err := deps.MirrorDenier.MirrorDenied(ctx, tenantID, registries.Apt, name, reg.Addressing)
+			den, err := deps.MirrorDenier.MirrorDenied(ctx, tenantID, ecosystem.Apt, name, reg.Addressing)
 			if err != nil && firstErr == nil {
 				firstErr = err
 			}
@@ -199,14 +200,14 @@ func checkAptFilenameDenied(c *gin.Context, deps Deps, principal auth.Principal,
 	if deps.MirrorDenier == nil || name == "" {
 		return true
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.Apt, name, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.Apt, name, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "apt mirror deny lookup failed", "name", name, "err", err)
 		c.String(http.StatusBadGateway, "could not check whether this package name is reserved")
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Apt)}, den.Status, aptDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.Apt)}, den.Status, aptDeniedMessage)
 		return false
 	}
 	return true
@@ -346,7 +347,7 @@ func aptControlAllowed(c *gin.Context, control []byte, denied func(string) bool,
 	}
 	for _, n := range names {
 		if denied(n) {
-			writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Apt)}, http.StatusForbidden, aptDeniedMessage)
+			writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.Apt)}, http.StatusForbidden, aptDeniedMessage)
 			return false
 		}
 	}

@@ -5,7 +5,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/apthosted"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 )
 
@@ -32,7 +32,7 @@ func wireApt(e *hostedEnv) hostedWiring {
 	newAptReaperExtension(e.Jobs, e.Stores.Apt, e.Gateway.TenantStorage, e.Audit, e.Cfg.AptPoolGrace, e.Cfg.AptReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.Apt,
+		Eco:     ecosystem.Apt,
 		Handler: h,
 		Prober:  &apthosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient},
 		Routes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {

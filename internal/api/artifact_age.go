@@ -9,6 +9,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	apkregistry "github.com/kurra-dev/kurra/internal/registry/apk"
@@ -83,14 +84,14 @@ func mirrorVerifierAdapter(deps Deps, reg registries.Registry) (registry.Adapter
 		return a, true
 	}
 	switch reg.Ecosystem {
-	case registries.RPM:
+	case ecosystem.RPM:
 		if strings.TrimSpace(reg.UpstreamURL) == "" {
 			return nil, false
 		}
 		a := rpmregistry.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
 		a.Keys = mirrorKeyProvider(deps, reg)
 		return a, true
-	case registries.Docker, registries.Helm:
+	case ecosystem.Docker, ecosystem.Helm:
 		if mode, _ := registries.AddressingFor(reg.Ecosystem, reg.Settings); mode != registries.AddressingHostname {
 			// A classic Helm repository, not an OCI registry: its chart
 			// provenance is verified by the helmrepo adapter, as the wire does.
@@ -112,7 +113,7 @@ func mirrorVerifierAdapter(deps Deps, reg registries.Registry) (registry.Adapter
 			real.Keys = mirrorKeyProvider(deps, reg)
 		}
 		return a, true
-	case registries.Apt:
+	case ecosystem.Apt:
 		if strings.TrimSpace(reg.UpstreamURL) == "" {
 			return nil, false
 		}
@@ -121,7 +122,7 @@ func mirrorVerifierAdapter(deps Deps, reg registries.Registry) (registry.Adapter
 		a := aptregistry.NewForUpstream(reg.UpstreamURL, deps.UpstreamHTTPClient)
 		a.Keys = mirrorKeyProvider(deps, reg)
 		return a, true
-	case registries.Apk:
+	case ecosystem.Apk:
 		if strings.TrimSpace(reg.UpstreamURL) == "" {
 			return nil, false
 		}
@@ -135,35 +136,35 @@ func mirrorVerifierAdapter(deps Deps, reg registries.Registry) (registry.Adapter
 // mirrorReleaseAdapter builds reg's mirror adapter the way its handler does.
 func mirrorReleaseAdapter(deps Deps, reg registries.Registry) (registry.Adapter, bool) {
 	switch reg.Ecosystem {
-	case registries.NPM:
+	case ecosystem.NPM:
 		if a, _, ok := npmMirrorAdapter(deps, reg); ok {
 			return a, true
 		}
-	case registries.PyPI:
+	case ecosystem.PyPI:
 		if a, ok := pypiMirrorAdapter(deps, reg); ok {
 			return a, true
 		}
-	case registries.Maven:
+	case ecosystem.Maven:
 		if a, ok := mavenMirrorAdapter(deps, reg); ok {
 			return a, true
 		}
-	case registries.Go:
+	case ecosystem.Go:
 		if a, ok := goMirrorAdapter(deps, reg); ok {
 			return a, true
 		}
-	case registries.Cargo:
+	case ecosystem.Cargo:
 		if a, ok := cargoMirrorAdapter(deps, reg); ok {
 			return a, true
 		}
-	case registries.RubyGems:
+	case ecosystem.RubyGems:
 		if a, ok := rubygemsMirrorAdapter(deps, reg); ok {
 			return a, true
 		}
-	case registries.Composer:
+	case ecosystem.Composer:
 		if a, ok := composerMirrorAdapter(deps, reg); ok {
 			return a, true
 		}
-	case registries.NuGet:
+	case ecosystem.NuGet:
 		if a, ok := newNugetMirror(deps).adapter(auth.Principal{}, reg); ok {
 			return a, true
 		}

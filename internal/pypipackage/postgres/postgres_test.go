@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	pypipackagepg "github.com/kurra-dev/kurra/internal/pypipackage/postgres"
@@ -82,7 +83,7 @@ func (e env) hostedRegistry(t *testing.T, tenantID string) string {
 	t.Helper()
 	slug := uniq("hosted")
 	r, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
+		TenantID: tenantID, Ecosystem: ecosystem.PyPI, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
 	})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
@@ -93,7 +94,7 @@ func (e env) hostedRegistry(t *testing.T, tenantID string) string {
 // testFile is a sdist upload of version (its canonical form is the
 // version itself for the plain versions these tests use).
 func testFile(version, filename, sha string) pypipackage.File {
-	key, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if err != nil {
 		panic(err)
 	}
@@ -351,7 +352,7 @@ func TestStore_RemoveRelease(t *testing.T) {
 		t.Fatalf("ListFiles = %+v, %v, want only version 2.0.0", files, err)
 	}
 
-	if ok, err := e.tomb.IsTombstoned(ctx, tenantID, registryID, registries.PyPI, "demo", "1.0.0"); err != nil || !ok {
+	if ok, err := e.tomb.IsTombstoned(ctx, tenantID, registryID, ecosystem.PyPI, "demo", "1.0.0"); err != nil || !ok {
 		t.Fatalf("IsTombstoned = %v, %v, want true", ok, err)
 	}
 	// Removed filename, new file of the removed release, another spelling of
@@ -496,7 +497,7 @@ func TestStore_SetYanked(t *testing.T) {
 	if err != nil || !got.Yanked || got.YankedReason != "security issue" {
 		t.Fatalf("GetFile = %+v, %v, want the yank flag", got, err)
 	}
-	if ok, err := e.tomb.IsTombstoned(ctx, tenantID, registryID, registries.PyPI, "demo", "1.0.0"); err != nil || ok {
+	if ok, err := e.tomb.IsTombstoned(ctx, tenantID, registryID, ecosystem.PyPI, "demo", "1.0.0"); err != nil || ok {
 		t.Fatalf("IsTombstoned = %v, %v: a yank is not a removal", ok, err)
 	}
 
@@ -695,9 +696,9 @@ func TestStore_DeleteRegistryRows(t *testing.T) {
 
 // The canonical key the tests above rely on: spellings of one version agree.
 func TestCanonicalVersionKeysAgree(t *testing.T) {
-	a, _ := tombstones.CanonicalVersion(registries.PyPI, "1.0")
-	b, _ := tombstones.CanonicalVersion(registries.PyPI, "1.0.0")
-	c, _ := tombstones.CanonicalVersion(registries.PyPI, "v1.0.0.0")
+	a, _ := tombstones.CanonicalVersion(ecosystem.PyPI, "1.0")
+	b, _ := tombstones.CanonicalVersion(ecosystem.PyPI, "1.0.0")
+	c, _ := tombstones.CanonicalVersion(ecosystem.PyPI, "v1.0.0.0")
 	if a == "" || a != b || b != c {
 		t.Fatalf("keys = %q, %q, %q, want one non-empty key", a, b, c)
 	}

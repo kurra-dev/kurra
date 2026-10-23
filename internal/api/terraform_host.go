@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
@@ -157,7 +158,7 @@ func terraformUnsupported(deps Deps) gin.HandlerFunc {
 // Terraform registry.
 func terraformHostRegistry(c *gin.Context) {
 	reg, ok := registries.FromContext(c.Request.Context())
-	if !ok || reg.Ecosystem != registries.Terraform {
+	if !ok || reg.Ecosystem != ecosystem.Terraform {
 		terraformError(c, http.StatusNotFound, "registry not found")
 		return
 	}

@@ -11,7 +11,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -249,7 +249,7 @@ func (s *Store) claim(ctx context.Context, tenantID, registryID string, p rpmpac
 		if err := lockBlobs(ctx, tx, registryID, false); err != nil {
 			return err
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.RPM, p.Name, rpmpackage.TombstoneVersion(p.Version, p.Release, p.Arch))
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.RPM, p.Name, rpmpackage.TombstoneVersion(p.Version, p.Release, p.Arch))
 		if err != nil {
 			return err
 		}

@@ -222,7 +222,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 		n.fakeEverHosted = &reservationstest.EverHosted{}
 		n.reservations, n.everHosted, n.overrides = &reservationstest.Reservations{Regs: e.regs}, n.fakeEverHosted, &reservationstest.Overrides{}
 	}
-	mirror, err := e.deps.Registries.FindBySlug(t.Context(), e.tenant, registries.Maven, mirrorSlug)
+	mirror, err := e.deps.Registries.FindBySlug(t.Context(), e.tenant, ecosystem.Maven, mirrorSlug)
 	if err != nil {
 		t.Fatalf("find the mirror: %v", err)
 	}
@@ -233,7 +233,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 		n.prober.Cache = catalogpg.New(e.database)
 	}
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.Maven: n.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{ecosystem.Maven: n.prober},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}
@@ -245,8 +245,8 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	e.deps.Guardrail = n.guardrail
 	e.deps.MirrorDenier = n.denier
 	e.deps.DenyInvalidator = n.denier
-	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{registries.Maven: e.handler}
-	e.deps.HostedNameFinders = reservations.HostedNameFinders{registries.Maven: e.handler}
+	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{ecosystem.Maven: e.handler}
+	e.deps.HostedNameFinders = reservations.HostedNameFinders{ecosystem.Maven: e.handler}
 	e.deps.Entitlement = e.ent
 	e.deps.Audit = audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: n.audits})
 	e.namespace = n
@@ -270,7 +270,7 @@ func (e *env) addHosted(t *testing.T, slug string) registries.Registry {
 // registries, or to the database.
 func (e *env) addMirror(t *testing.T, slug, upstream, credentialID string) registries.Registry {
 	t.Helper()
-	reg := registries.Registry{TenantID: e.tenant, Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstream, UpstreamCredentialID: credentialID}
+	reg := registries.Registry{TenantID: e.tenant, Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstream, UpstreamCredentialID: credentialID}
 	if e.database == nil {
 		return e.regs.add(reg)
 	}

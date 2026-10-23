@@ -13,6 +13,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	nugetpackagepg "github.com/kurra-dev/kurra/internal/nugetpackage/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -64,7 +65,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	regs := registriespg.New(database, "")
 	create := func(slug string) string {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.NuGet, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.NuGet, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 		if err != nil {
 			t.Fatalf("create registry: %v", err)
 		}
@@ -257,7 +258,7 @@ func TestStore_CanonicalVersionsAndIDs(t *testing.T) {
 func TestStore_TombstonesAndRemovedVersions(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, registries.NuGet, "Gone", "1.0", tombstones.KindPurged, "test", ""); err != nil {
+	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, ecosystem.NuGet, "Gone", "1.0", tombstones.KindPurged, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, v := range []string{"1.0.0", "1.0", "1.0.0.0+x"} {
@@ -406,7 +407,7 @@ func TestPurgeHook_DeletesRegistryRows(t *testing.T) {
 		}
 	}
 	hook := nugetpackage.NewPurgeHook(f.store)
-	if hook.Ecosystem() != string(registries.NuGet) {
+	if hook.Ecosystem() != string(ecosystem.NuGet) {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}
 	reg, err := f.regs.Get(ctx, f.tenant, f.a)

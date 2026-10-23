@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -253,7 +254,7 @@ type NewSnapshot struct {
 // VersionKey returns the canonical key of a package, the form it is stored and
 // tombstoned under.
 func VersionKey(version, arch string) (string, error) {
-	return tombstones.CanonicalVersion(registries.Apt, version+"/"+arch)
+	return tombstones.CanonicalVersion(ecosystem.Apt, version+"/"+arch)
 }
 
 // PoolPrefix is where a registry's package files live: content-addressed
@@ -286,7 +287,7 @@ func IndexKey(registryID, sha256Hex string) string {
 // NewPurgeHook is the hook that deletes the packages and snapshots of a purged
 // apt registry; register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.Apt, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.Apt, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

@@ -27,6 +27,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/hosted"
@@ -246,7 +247,7 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) 
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, id)
-	if err != nil || reg.Ecosystem != registries.Go {
+	if err != nil || reg.Ecosystem != ecosystem.Go {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "go registry lookup")
 			return reg, false

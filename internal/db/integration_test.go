@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -443,7 +444,7 @@ func TestPlatformIntegration(t *testing.T) {
 
 	// A Docker mirror registry round-trips through the store.
 	up, err := registryStore.Create(ctx, registries.Registry{
-		TenantID: tenant.ID, Ecosystem: registries.Docker, Kind: registries.KindMirror,
+		TenantID: tenant.ID, Ecosystem: ecosystem.Docker, Kind: registries.KindMirror,
 		Slug: "dh-" + uniqueSlug(), DisplayName: "docker-hub", UpstreamURL: "https://registry-1.docker.io",
 	})
 	if err != nil {

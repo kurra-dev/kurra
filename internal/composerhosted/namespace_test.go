@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/composerhosted"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -49,7 +50,7 @@ func mustReserve(t *testing.T, e *env, router http.Handler, regID, pattern strin
 
 func everHostedHas(t *testing.T, e *env, name string) bool {
 	t.Helper()
-	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, registries.Composer, name)
+	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, ecosystem.Composer, name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +325,7 @@ func TestEverHosted_ConcurrentFirstUploadsRecordOnce(t *testing.T) {
 				t.Fatalf("uploader %d: status = %d", i, code)
 			}
 		}
-		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.Composer})
+		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.Composer})
 		if err != nil || len(page.Records) != 1 || page.Records[0].Name != "race/runner" || page.Records[0].FirstRegistryID != e.hosted {
 			t.Fatalf("ever-hosted records = %+v, %v; want exactly race/runner", page.Records, err)
 		}
@@ -664,11 +665,11 @@ func TestProber_AsksOnlyTheProviderDocument(t *testing.T) {
 	e := newEnv(t)
 	e.enableNamespace(t)
 	e.upstream.setPublic("a/b")
-	res, err := e.namespace.prober.Probe(t.Context(), "org1", "t1", registries.Composer, "a/b")
+	res, err := e.namespace.prober.Probe(t.Context(), "org1", "t1", ecosystem.Composer, "a/b")
 	if err != nil || res.Outcome != reservations.ProbePublic || len(res.Found) != 1 || res.FromCache {
 		t.Fatalf("probe = %+v, %v", res, err)
 	}
-	res, err = e.namespace.prober.Probe(t.Context(), "org1", "t1", registries.Composer, "a/missing")
+	res, err = e.namespace.prober.Probe(t.Context(), "org1", "t1", ecosystem.Composer, "a/missing")
 	if err != nil || res.Outcome != reservations.ProbeNotPublic {
 		t.Fatalf("probe of a missing name = %+v, %v", res, err)
 	}

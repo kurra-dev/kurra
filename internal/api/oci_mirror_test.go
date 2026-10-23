@@ -105,7 +105,7 @@ func denyDeps(t *testing.T, ever []string, reserved ...string) (Deps, *reservati
 	t.Helper()
 	deps, _, _ := newOCITestDeps(t)
 	store := newFakeRegistryStore()
-	hosted, err := store.Create(t.Context(), registries.Registry{TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindHosted, Slug: "hosted", Hostname: "hosted.registry.test"})
+	hosted, err := store.Create(t.Context(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindHosted, Slug: "hosted", Hostname: "hosted.registry.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +117,7 @@ func denyDeps(t *testing.T, ever []string, reserved ...string) (Deps, *reservati
 	}
 	eh := &reservationstest.EverHosted{}
 	for _, name := range ever {
-		if _, _, err := eh.RecordPublish(t.Context(), "t1", registries.Docker, name, hosted.ID); err != nil {
+		if _, _, err := eh.RecordPublish(t.Context(), "t1", ecosystem.Docker, name, hosted.ID); err != nil {
 			t.Fatal(err)
 		}
 	}

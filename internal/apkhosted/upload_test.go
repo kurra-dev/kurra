@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/apkfile"
 	"github.com/kurra-dev/kurra/internal/apkpackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/signature"
 )
@@ -297,7 +298,7 @@ func TestIndexIsByteStableAcrossRegeneration(t *testing.T) {
 func TestStrictModeRefusesUnreservedName(t *testing.T) {
 	e := newEnv(t)
 	strict, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: e.tenant, Ecosystem: registries.Apk, Kind: registries.KindHosted, Slug: "strict", DisplayName: "strict",
+		TenantID: e.tenant, Ecosystem: ecosystem.Apk, Kind: registries.KindHosted, Slug: "strict", DisplayName: "strict",
 	})
 	if err != nil {
 		t.Fatal(err)

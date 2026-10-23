@@ -77,7 +77,7 @@ func hostedRubyGemsRegistry(c *gin.Context, regs RegistryLookup, what string, in
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, c.Param("registry_id"))
-	if err != nil || reg.Ecosystem != registries.RubyGems {
+	if err != nil || reg.Ecosystem != ecosystem.RubyGems {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, what+" registry lookup")
 			return reg, false
@@ -340,8 +340,8 @@ func (e *Handler) purgeGemHandler(regs RegistryLookup) gin.HandlerFunc {
 // AllVersionsPurged implements reservations.PurgeChecker for RubyGems: true
 // when every version of the gem, in every hosted RubyGems registry of the
 // tenant, is purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.RubyGems {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.RubyGems {
 		return false, nil
 	}
 	return e.Store.AllVersionsPurged(ctx, tenantID, name)

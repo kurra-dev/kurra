@@ -8,7 +8,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -87,9 +86,9 @@ func TestTerraformHostRead_NeedsPullPermission(t *testing.T) {
 // and serves one with it.
 func TestPathEcosystemsRead_NeedPullPermission(t *testing.T) {
 	ecosystems := []ecosystem.Ecosystem{
-		registries.NPM, registries.PyPI, registries.Maven, registries.NuGet, registries.Go,
-		registries.Cargo, registries.RubyGems, registries.Composer, registries.Apt,
-		registries.RPM, registries.Apk,
+		ecosystem.NPM, ecosystem.PyPI, ecosystem.Maven, ecosystem.NuGet, ecosystem.Go,
+		ecosystem.Cargo, ecosystem.RubyGems, ecosystem.Composer, ecosystem.Apt,
+		ecosystem.RPM, ecosystem.Apk,
 	}
 	e := newResolutionEnv(t)
 	engine := gin.New()

@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registries/retention"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -47,7 +48,7 @@ func newFakeStore() *fakeStore { return &fakeStore{rows: map[string]registries.R
 
 func (f *fakeStore) add(id, tenant string, state registries.State, deletedAgo time.Duration, retentionDays int, now time.Time) registries.Registry {
 	r := registries.Registry{
-		ID: id, TenantID: tenant, Ecosystem: registries.NPM, Kind: registries.KindHosted,
+		ID: id, TenantID: tenant, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted,
 		Slug: id, State: state, RetentionDays: retentionDays,
 	}
 	if state != registries.StateActive {

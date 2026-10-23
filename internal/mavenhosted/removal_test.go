@@ -11,11 +11,11 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -403,7 +403,7 @@ func TestRemoval_AllVersionsPurged(t *testing.T) {
 		ctx := context.Background()
 		name := groupID + ":" + artifact
 		purged := func() bool {
-			ok, err := e.handler.AllVersionsPurged(ctx, e.tenant, registries.Maven, name)
+			ok, err := e.handler.AllVersionsPurged(ctx, e.tenant, ecosystem.Maven, name)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -424,7 +424,7 @@ func TestRemoval_AllVersionsPurged(t *testing.T) {
 		if !purged() {
 			t.Fatal("every version is purged")
 		}
-		if ok, _ := e.handler.AllVersionsPurged(ctx, e.tenant, registries.NPM, name); ok {
+		if ok, _ := e.handler.AllVersionsPurged(ctx, e.tenant, ecosystem.NPM, name); ok {
 			t.Fatal("another ecosystem's name answered true")
 		}
 	})

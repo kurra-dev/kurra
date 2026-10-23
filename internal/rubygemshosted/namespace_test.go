@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -48,7 +49,7 @@ func mustReserve(t *testing.T, e *env, router http.Handler, regID, pattern strin
 
 func everHostedHas(t *testing.T, e *env, name string) bool {
 	t.Helper()
-	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, registries.RubyGems, name)
+	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, ecosystem.RubyGems, name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +295,7 @@ func TestEverHosted_ConcurrentFirstPushesRecordOnce(t *testing.T) {
 				t.Fatalf("pusher %d: status = %d", i, code)
 			}
 		}
-		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.RubyGems})
+		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.RubyGems})
 		if err != nil || len(page.Records) != 1 || page.Records[0].Name != "racer" || page.Records[0].FirstRegistryID != e.hosted {
 			t.Fatalf("ever-hosted records = %+v, %v; want exactly racer", page.Records, err)
 		}
@@ -680,7 +681,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 		if code, _ := reserve("left-pad", map[string]any{"shadow_public_override": true}); code != http.StatusCreated {
 			t.Fatalf("override with a reservation: %d", code)
 		}
-		if ov, ok, _ := e.namespace.overrides.Get(t.Context(), e.tenant, registries.RubyGems, "left-pad"); !ok || ov.OverrideBy == "" {
+		if ov, ok, _ := e.namespace.overrides.Get(t.Context(), e.tenant, ecosystem.RubyGems, "left-pad"); !ok || ov.OverrideBy == "" {
 			t.Fatalf("override not recorded: %+v %v", ov, ok)
 		}
 		if len(e.auditEvents(audit.ActionShadowOverrideSet)) != 1 {

@@ -13,8 +13,8 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -286,7 +286,7 @@ func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, name str
 		if err := lockPackage(ctx, tx, tenantID, registryID, name, &pkgRow); err != nil {
 			return err
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.NPM, name, v.Version)
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.NPM, name, v.Version)
 		if err != nil {
 			return err
 		}
@@ -526,7 +526,7 @@ func (s *Store) DeleteDistTag(ctx context.Context, tenantID, registryID, name, t
 // version is not a valid npm version at all.
 func versionByKey(ctx context.Context, tx bun.Tx, packageID, version string) (dbVersion, error) {
 	var row dbVersion
-	key, err := tombstones.CanonicalVersion(registries.NPM, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.NPM, version)
 	if err != nil {
 		return row, npmpackage.ErrNotFound
 	}
@@ -566,7 +566,7 @@ func markRemoved(ctx context.Context, tx bun.Tx, row *dbVersion, name string, r 
 	if err != nil {
 		return err
 	}
-	_, _, err = tombstonespg.Add(ctx, tx, row.TenantID, row.RegistryID, registries.NPM, name, row.Version, tombstones.KindRemoved, r.Reason, r.By)
+	_, _, err = tombstonespg.Add(ctx, tx, row.TenantID, row.RegistryID, ecosystem.NPM, name, row.Version, tombstones.KindRemoved, r.Reason, r.By)
 	return err
 }
 
@@ -678,7 +678,7 @@ func (s *Store) RestoreVersion(ctx context.Context, tenantID, registryID, name, 
 		}
 		row.RemovedAt = nil
 		restored = row
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.NPM, name, row.Version); err != nil {
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.NPM, name, row.Version); err != nil {
 			return err
 		}
 
@@ -711,7 +711,7 @@ func markPurged(ctx context.Context, tx bun.Tx, row *dbVersion, name, by string)
 	if err != nil {
 		return err
 	}
-	_, _, err = tombstonespg.Add(ctx, tx, row.TenantID, row.RegistryID, registries.NPM, name, row.Version, tombstones.KindPurged, "purged", by)
+	_, _, err = tombstonespg.Add(ctx, tx, row.TenantID, row.RegistryID, ecosystem.NPM, name, row.Version, tombstones.KindPurged, "purged", by)
 	return err
 }
 

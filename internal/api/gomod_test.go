@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -22,7 +23,7 @@ func withTestGoMirror(c *gin.Context) { withTestGoMirrorAt(c, "") }
 func withTestGoMirrorAt(c *gin.Context, upstreamURL string) {
 	withTestPrincipal(c)
 	c.Set(registryContextKey, registries.Registry{
-		ID: "reg-go", TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "go-proxy", Addressing: registries.AddressingPath,
+		ID: "reg-go", TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindMirror, Slug: "go-proxy", Addressing: registries.AddressingPath,
 		UpstreamURL: upstreamURL,
 	})
 }

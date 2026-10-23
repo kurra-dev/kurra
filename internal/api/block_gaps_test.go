@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -88,7 +89,7 @@ func TestTerraformModuleDownload_BlocklistIsApplied(t *testing.T) {
 	r := gin.New()
 	r.Use(func(c *gin.Context) {
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
-		c.Set(registryContextKey, registries.Registry{Ecosystem: registries.Terraform})
+		c.Set(registryContextKey, registries.Registry{Ecosystem: ecosystem.Terraform})
 	})
 	r.GET("/terraform/modules/v1/:namespace/:name/:system/:version/download", terraformModuleDownloadMetaHandler(deps))
 

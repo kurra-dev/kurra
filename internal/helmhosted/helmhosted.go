@@ -100,7 +100,7 @@ func New(cfg Config) *Handler {
 	}
 	h := &Handler{cfg: cfg}
 	h.oci = ocihosted.New(ocihosted.Handler{
-		Ecosystem:        registries.Helm,
+		Ecosystem:        ecosystem.Helm,
 		PushPermission:   rbac.PermissionHelmPublish,
 		DeletePermission: rbac.PermissionHelmDelete,
 		NameOf:           path.Base,

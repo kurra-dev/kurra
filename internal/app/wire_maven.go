@@ -4,9 +4,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 )
 
@@ -37,7 +37,7 @@ func wireMaven(e *hostedEnv) hostedWiring {
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.MavenPendingGrace, e.Cfg.MavenReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.Maven,
+		Eco:     ecosystem.Maven,
 		Handler: h,
 		Prober:  &mavenhosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient, Cache: e.Catalog},
 		Routes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {

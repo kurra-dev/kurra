@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -55,7 +56,7 @@ func registerNuGetRoutes(engine *gin.Engine, deps Deps) {
 	// the hosted-registry license is checked per push there too.
 	g := engine.Group("/nuget/:slug",
 		withNugetAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.NuGet, "slug", asText, WithHandlerWritePermissions()),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.NuGet, "slug", asText, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 	// The documents are read-only: any write method on them is a 405 that
 	// names what is allowed, and is audited on a hosted registry.

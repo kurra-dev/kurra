@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry/helmrepo"
@@ -130,7 +131,7 @@ func newHelmMirrorEnv(t *testing.T, deps Deps, settings map[string]any) *helmMir
 func (e *helmMirrorEnv) mirror(slug string, settings map[string]any) registries.Registry {
 	helmMirrorSeq++
 	return registries.Registry{
-		ID: fmt.Sprintf("99999999-0000-4000-8000-%012d", helmMirrorSeq), TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindMirror,
+		ID: fmt.Sprintf("99999999-0000-4000-8000-%012d", helmMirrorSeq), TenantID: "t1", Ecosystem: ecosystem.Helm, Kind: registries.KindMirror,
 		Slug: slug, Addressing: registries.AddressingPath, State: registries.StateActive,
 		UpstreamURL: e.repo.URL + "/stable", Settings: settings,
 	}

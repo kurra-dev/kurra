@@ -58,7 +58,7 @@ func (st *Store) RemoveManifest(ctx context.Context, s ociregistry.Scope, repo, 
 		if r.Cleanup {
 			return nil
 		}
-		_, _, err = tombstonespg.Add(ctx, tx, s.TenantID, s.RegistryID, registries.Docker, repo, digest, tombstones.KindRemoved, r.Reason, r.By)
+		_, _, err = tombstonespg.Add(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest, tombstones.KindRemoved, r.Reason, r.By)
 		return err
 	})
 }
@@ -79,7 +79,7 @@ func (st *Store) RestoreManifest(ctx context.Context, s ociregistry.Scope, repo,
 		}
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			purged, err := tombstonespg.IsTombstoned(ctx, tx, s.TenantID, s.RegistryID, registries.Docker, repo, digest)
+			purged, err := tombstonespg.IsTombstoned(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest)
 			if err != nil {
 				return err
 			}
@@ -122,7 +122,7 @@ func (st *Store) RestoreManifest(ctx context.Context, s ociregistry.Scope, repo,
 		if !tombstoned {
 			return nil
 		}
-		_, err = tombstonespg.ClearRemoved(ctx, tx, s.TenantID, s.RegistryID, registries.Docker, repo, digest)
+		_, err = tombstonespg.ClearRemoved(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest)
 		return err
 	})
 }
@@ -155,7 +155,7 @@ func (st *Store) PurgeManifest(ctx context.Context, s ociregistry.Scope, repo, d
 			return err
 		}
 		if tombstoned {
-			if _, _, err := tombstonespg.Add(ctx, tx, s.TenantID, s.RegistryID, registries.Docker, repo, digest, tombstones.KindPurged, "purged", ""); err != nil {
+			if _, _, err := tombstonespg.Add(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest, tombstones.KindPurged, "purged", ""); err != nil {
 				return err
 			}
 		}

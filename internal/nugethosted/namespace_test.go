@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugethosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -48,7 +49,7 @@ func mustReserve(t *testing.T, e *env, router http.Handler, regID, pattern strin
 
 func everHostedHas(t *testing.T, e *env, id string) bool {
 	t.Helper()
-	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, registries.NuGet, strings.ToLower(id))
+	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, ecosystem.NuGet, strings.ToLower(id))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -304,7 +305,7 @@ func TestEverHosted_ConcurrentFirstPushesRecordOnce(t *testing.T) {
 				t.Fatalf("pusher %d: status = %d", i, code)
 			}
 		}
-		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.NuGet})
+		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.NuGet})
 		if err != nil || len(page.Records) != 1 || page.Records[0].Name != "racer.pkg" || page.Records[0].FirstRegistryID != e.hosted {
 			t.Fatalf("ever-hosted records = %+v, %v; want exactly racer.pkg", page.Records, err)
 		}
@@ -740,7 +741,7 @@ func TestProber_MirrorWithoutAnUpstreamIsNotAsked(t *testing.T) {
 		}
 	}
 	e.regs.mu.Unlock()
-	res, err := n.prober.Probe(t.Context(), "org1", e.tenant, registries.NuGet, "acme.core")
+	res, err := n.prober.Probe(t.Context(), "org1", e.tenant, ecosystem.NuGet, "acme.core")
 	if err != nil || res.Outcome != reservations.ProbeNotPublic || len(e.upstream.requests()) != 0 {
 		t.Fatalf("probe = %+v, %v, requests %v", res, err, e.upstream.requests())
 	}

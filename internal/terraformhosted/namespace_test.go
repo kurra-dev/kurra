@@ -11,15 +11,15 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/terraformhosted"
 )
 
 func (e *env) everHostedHas(t *testing.T, name string) bool {
 	t.Helper()
-	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, registries.Terraform, strings.ToLower(name))
+	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, ecosystem.Terraform, strings.ToLower(name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestEverHosted_RecordedButOnlyReservationsDenyTheMirror(t *testing.T) {
 		if !e.everHostedHas(t, "acme/vpc/aws") || !e.everHostedHas(t, "ACME/random") || e.everHostedHas(t, "acme/other/aws") {
 			t.Fatal("the uploads are not in the ever-hosted record, or an upload that did not happen is")
 		}
-		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.Terraform})
+		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.Terraform})
 		if err != nil || len(page.Records) != 2 {
 			t.Fatalf("ever-hosted records = %+v, %v; want the module and the provider", page.Records, err)
 		}
@@ -311,7 +311,7 @@ func TestEverHosted_ConcurrentFirstUploadsRecordOnce(t *testing.T) {
 				t.Fatalf("uploader %d: status = %d", i, code)
 			}
 		}
-		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.Terraform})
+		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.Terraform})
 		if err != nil || len(page.Records) != 1 || page.Records[0].Name != "racer/pkg/aws" || page.Records[0].FirstRegistryID != e.hosted.ID {
 			t.Fatalf("ever-hosted records = %+v, %v; want exactly racer/pkg/aws", page.Records, err)
 		}

@@ -15,7 +15,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/usage/usagetest"
@@ -173,9 +172,9 @@ func TestSystemRoles_TenantReadBoundaries(t *testing.T) {
 // pull from every one.
 func TestSystemRoles_Pull(t *testing.T) {
 	ecosystems := []ecosystem.Ecosystem{
-		registries.NPM, registries.PyPI, registries.Maven, registries.NuGet, registries.Go,
-		registries.Cargo, registries.RubyGems, registries.Composer, registries.Apt,
-		registries.RPM, registries.Apk, registries.Helm,
+		ecosystem.NPM, ecosystem.PyPI, ecosystem.Maven, ecosystem.NuGet, ecosystem.Go,
+		ecosystem.Cargo, ecosystem.RubyGems, ecosystem.Composer, ecosystem.Apt,
+		ecosystem.RPM, ecosystem.Apk, ecosystem.Helm,
 	}
 	e := newResolutionEnv(t)
 	engine := gin.New()

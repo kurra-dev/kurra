@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -86,7 +87,7 @@ func registerCargoRoutes(engine *gin.Engine, deps Deps) {
 	// hosted-registry license is checked per publish there too.
 	cargo := engine.Group("/cargo/:slug",
 		withCargoAuth(deps.Tokens, deps.PermissionResolver, deps.BaseURL),
-		ResolveRegistry(deps.RegistryResolver, registries.Cargo, "slug", asCargo, WithHandlerWritePermissions()),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.Cargo, "slug", asCargo, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 	// The registry root itself is a route too, so a request for a path of the
 	// earlier unprefixed scheme (/cargo/config.json) is answered by the slug
@@ -428,14 +429,14 @@ func checkCargoMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal,
 	if deps.MirrorDenier == nil {
 		return true
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.Cargo, name, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.Cargo, name, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "cargo mirror deny lookup failed", "name", name, "err", err)
 		c.String(http.StatusBadGateway, "could not check whether this crate name is reserved")
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Cargo)}, den.Status, reservedMessage(fmt.Sprintf("crate %q", name)))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.Cargo)}, den.Status, reservedMessage(fmt.Sprintf("crate %q", name)))
 		return false
 	}
 	return true

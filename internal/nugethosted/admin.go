@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -57,7 +58,7 @@ func hostedNuGetRegistry(c *gin.Context, regs RegistryLookup, includeRemoved boo
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, id)
-	if err != nil || reg.Ecosystem != registries.NuGet {
+	if err != nil || reg.Ecosystem != ecosystem.NuGet {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "nuget registry lookup")
 			return reg, false

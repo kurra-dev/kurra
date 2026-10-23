@@ -177,7 +177,7 @@ type namespaceWiring struct {
 func (e *env) newMirror(t *testing.T, tenantID, upstreamURL string) registries.Registry {
 	t.Helper()
 	r, err := e.deps.Registries.Create(t.Context(), registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.RPM, Kind: registries.KindMirror, Slug: uniqueSlug("repo"), DisplayName: "repo", UpstreamURL: upstreamURL,
+		TenantID: tenantID, Ecosystem: ecosystem.RPM, Kind: registries.KindMirror, Slug: uniqueSlug("repo"), DisplayName: "repo", UpstreamURL: upstreamURL,
 	})
 	if err != nil {
 		t.Fatalf("create mirror: %v", err)
@@ -202,7 +202,7 @@ func (e *env) enableNamespace(t *testing.T, repoNames ...string) *namespaceWirin
 	n.denier = reservations.NewDenier(n.reservations, n.everHosted, reservations.WithDenyTTL(0))
 	n.prober = &rpmhosted.Prober{Registries: e.deps.Registries, Gateway: e.gateway, Client: http.DefaultClient}
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.RPM: n.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{ecosystem.RPM: n.prober},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}
@@ -222,8 +222,8 @@ func (e *env) enableNamespace(t *testing.T, repoNames ...string) *namespaceWirin
 	e.deps.Guardrail = n.guardrail
 	e.deps.MirrorDenier = n.denier
 	e.deps.DenyInvalidator = n.denier
-	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{registries.RPM: e.handler}
-	e.deps.HostedNameFinders = reservations.HostedNameFinders{registries.RPM: e.handler}
+	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{ecosystem.RPM: e.handler}
+	e.deps.HostedNameFinders = reservations.HostedNameFinders{ecosystem.RPM: e.handler}
 	e.deps.Entitlement = e.ent
 	e.deps.Audit = audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: e.audits})
 	e.router = api.NewRouter(e.deps)
@@ -237,7 +237,7 @@ func (e *env) newHosted(t *testing.T, tenantID string, strict bool) registries.R
 	t.Helper()
 	slug := uniqueSlug("hosted")
 	r, err := e.deps.Registries.Create(t.Context(), registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.RPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &strict,
+		TenantID: tenantID, Ecosystem: ecosystem.RPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &strict,
 	})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
@@ -299,7 +299,7 @@ func (e *env) auditEvents(action string) []audit.Event {
 
 func (e *env) everHostedHas(t *testing.T, tenantID, name string) bool {
 	t.Helper()
-	ok, err := e.namespace.everHosted.Has(t.Context(), tenantID, registries.RPM, name)
+	ok, err := e.namespace.everHosted.Has(t.Context(), tenantID, ecosystem.RPM, name)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
@@ -65,7 +66,7 @@ func TestMavenMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 		t.Fatalf("a denied artifact reached the upstream %d times", n)
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != string(registries.Maven) || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(ecosystem.Maven) || c.addressing != registries.AddressingPath {
 			t.Fatalf("deny lookup = %+v", c)
 		}
 	}
@@ -152,7 +153,7 @@ func mavenReservedEnv(t *testing.T) (*mavenMirrorEnv, *reservationstest.EverHost
 	t.Helper()
 	env := newMavenMirrorEnv(t)
 	ctx := context.Background()
-	hosted, err := env.store.Create(ctx, registries.Registry{TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindHosted, Slug: "internal", DisplayName: "internal"})
+	hosted, err := env.store.Create(ctx, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Maven, Kind: registries.KindHosted, Slug: "internal", DisplayName: "internal"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func mavenReservedEnv(t *testing.T) (*mavenMirrorEnv, *reservationstest.EverHost
 		t.Fatal(err)
 	}
 	eh := &reservationstest.EverHosted{}
-	if _, _, err := eh.RecordPublish(ctx, "t1", registries.Maven, "org.other:util", hosted.ID); err != nil {
+	if _, _, err := eh.RecordPublish(ctx, "t1", ecosystem.Maven, "org.other:util", hosted.ID); err != nil {
 		t.Fatal(err)
 	}
 	env.deps.MirrorDenier = reservations.NewDenier(rs, eh, reservations.WithDenyTTL(0))
@@ -225,7 +226,7 @@ func TestMavenMirrorDeny_ReleasedEverHostedIsServedAgain(t *testing.T) {
 	if rec := env.get("/maven/mirror-b/" + mavenOtherJar); rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
-	if _, err := eh.Remove(context.Background(), "t1", registries.Maven, "org.other:util"); err != nil {
+	if _, err := eh.Remove(context.Background(), "t1", ecosystem.Maven, "org.other:util"); err != nil {
 		t.Fatal(err)
 	}
 	if rec := env.get("/maven/mirror-b/" + mavenOtherJar); rec.Code != http.StatusOK {

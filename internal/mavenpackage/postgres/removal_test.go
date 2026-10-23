@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -116,7 +117,7 @@ func TestStore_RestoreVersion(t *testing.T) {
 	if !f.served(t, f.a, f.tenant, "1.0.0", "billing-1.0.0.jar") {
 		t.Fatal("a restored version is not served")
 	}
-	if ok, err := f.tombs.IsTombstoned(ctx, f.tenant, f.a, registries.Maven, group+":"+artifact, "1.0.0"); err != nil || ok {
+	if ok, err := f.tombs.IsTombstoned(ctx, f.tenant, f.a, ecosystem.Maven, group+":"+artifact, "1.0.0"); err != nil || ok {
 		t.Fatalf("the removal tombstone after a restore: %v, %v", ok, err)
 	}
 	if _, versions, err := f.store.ListVersions(ctx, f.tenant, f.a, group, artifact); err != nil || len(versions) != 1 {
@@ -191,7 +192,7 @@ func TestStore_PurgeVersion(t *testing.T) {
 	if _, err := f.store.ClaimFile(ctx, f.tenant, f.a, claimReq("1.0.0", "billing-1.0.0.jar", hexDigest("d"), p1)); !errors.Is(err, mavenpackage.ErrVersionRemoved) {
 		t.Fatalf("deploying a purged release: %v, want ErrVersionRemoved", err)
 	}
-	if ok, _ := f.tombs.IsTombstoned(ctx, f.tenant, f.a, registries.Maven, group+":"+artifact, "1.0.0"); !ok {
+	if ok, _ := f.tombs.IsTombstoned(ctx, f.tenant, f.a, ecosystem.Maven, group+":"+artifact, "1.0.0"); !ok {
 		t.Fatal("the purged tombstone is gone")
 	}
 }
@@ -274,7 +275,7 @@ func TestStore_RemoveVersion_DeletesUnreferencedContent(t *testing.T) {
 	if len(deleted) != 0 {
 		t.Fatalf("deleted %v, but the ready release still uses those bytes", deleted)
 	}
-	if ok, _ := f.tombs.IsTombstoned(ctx, f.tenant, f.a, registries.Maven, group+":"+artifact, "2.0.0"); ok {
+	if ok, _ := f.tombs.IsTombstoned(ctx, f.tenant, f.a, ecosystem.Maven, group+":"+artifact, "2.0.0"); ok {
 		t.Fatal("a release that was never available was tombstoned")
 	}
 }
@@ -614,7 +615,7 @@ func TestStore_ConcurrentRemovalAndDeploy(t *testing.T) {
 	if err != nil || v.State != mavenpackage.StateRemoved {
 		t.Fatalf("version = %+v, %v; want removed", v, err)
 	}
-	if ok, _ := f.tombs.IsTombstoned(ctx, f.tenant, f.a, registries.Maven, group+":"+artifact, "1.0.0"); !ok {
+	if ok, _ := f.tombs.IsTombstoned(ctx, f.tenant, f.a, ecosystem.Maven, group+":"+artifact, "1.0.0"); !ok {
 		t.Fatal("no tombstone after the removal")
 	}
 	if f.served(t, f.a, f.tenant, "1.0.0", "billing-1.0.0.jar") {
@@ -643,7 +644,7 @@ func TestStore_RegistryPurgeKeepsTombstones(t *testing.T) {
 	}
 
 	hook := mavenpackage.NewPurgeHook(f.store)
-	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: registries.Maven}); err != nil {
+	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: ecosystem.Maven}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.store.GetPackage(ctx, f.tenant, f.a, group, artifact); !errors.Is(err, mavenpackage.ErrNotFound) {

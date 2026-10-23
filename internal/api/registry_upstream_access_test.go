@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -33,7 +34,7 @@ func upstreamAccessEngine(t *testing.T, access UpstreamAccessChecker, kind regis
 	gin.SetMode(gin.TestMode)
 	store := newFakeRegistryStore()
 	reg, err := store.Create(t.Context(), registries.Registry{
-		TenantID: "t1", Ecosystem: registries.NPM, Kind: kind, Slug: "main",
+		TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: kind, Slug: "main",
 		DisplayName: "main", UpstreamURL: "https://u.example.com",
 	})
 	if err != nil {
@@ -43,7 +44,7 @@ func upstreamAccessEngine(t *testing.T, access UpstreamAccessChecker, kind regis
 	engine.Use(WithUpstreamAccess(access))
 	engine.GET("/npm/:slug", func(c *gin.Context) {
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
-	}, ResolveRegistry(registries.NewResolver(store), registries.NPM, "slug", WithHandlerPermissions()), func(c *gin.Context) {
+	}, ResolveRegistry(registries.NewResolver(store), ecosystem.NPM, "slug", WithHandlerPermissions()), func(c *gin.Context) {
 		c.String(http.StatusOK, "ok")
 	})
 	return engine, reg

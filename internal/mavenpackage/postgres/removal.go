@@ -10,8 +10,8 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -154,7 +154,7 @@ func (s *Store) RemoveVersion(ctx context.Context, tenantID, registryID, groupID
 			Where("id = ?", ver.ID).Exec(ctx); err != nil {
 			return err
 		}
-		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Maven, groupID+":"+artifactID, ver.Version, tombstones.KindRemoved, reason, by); err != nil {
+		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Maven, groupID+":"+artifactID, ver.Version, tombstones.KindRemoved, reason, by); err != nil {
 			return err
 		}
 		removed, err := versionRow(ctx, tx, pkg.ID, ver.VersionKey, false)
@@ -201,7 +201,7 @@ func (s *Store) RestoreVersion(ctx context.Context, tenantID, registryID, groupI
 			Where("id = ?", ver.ID).Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.Maven, groupID+":"+artifactID, ver.Version); err != nil {
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.Maven, groupID+":"+artifactID, ver.Version); err != nil {
 			return err
 		}
 		restored, err := versionRow(ctx, tx, pkg.ID, ver.VersionKey, false)
@@ -232,7 +232,7 @@ func (s *Store) PurgeVersion(ctx context.Context, tenantID, registryID, groupID,
 				Where("id = ?", ver.ID).Exec(ctx); err != nil {
 				return err
 			}
-			if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Maven, groupID+":"+artifactID, ver.Version, tombstones.KindPurged, "purged", by); err != nil {
+			if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Maven, groupID+":"+artifactID, ver.Version, tombstones.KindPurged, "purged", by); err != nil {
 				return err
 			}
 			ver.State = mavenpackage.StatePurged

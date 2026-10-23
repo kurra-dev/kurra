@@ -8,6 +8,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/composerhosted"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -30,7 +31,7 @@ func TestHostedFileServed(t *testing.T) {
 		}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": widgets, "version": "1.1.0"})
 
-		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.Composer, Kind: registries.KindHosted}
+		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.Composer, Kind: registries.KindHosted}
 		record := func(name, version, path, key string) catalog.Record {
 			return catalog.Record{Ecosystem: "composer-published", Name: name, Version: version, Path: path, StorageKey: key}
 		}

@@ -136,7 +136,7 @@ func (f *fakeStore) ListPackages(_ context.Context, tenantID, registryID string)
 }
 
 func (f *fakeStore) SetYanked(_ context.Context, tenantID, registryID, name, version string, yanked bool, reason, _ string) (pypipackage.Release, bool, error) {
-	canonical, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	canonical, err := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if err != nil {
 		return pypipackage.Release{}, false, pypipackage.ErrNotFound
 	}
@@ -264,7 +264,7 @@ func (f *fakeStore) abandon(key string, file pypipackage.File) {
 }
 
 func (f *fakeStore) RemoveRelease(_ context.Context, tenantID, registryID, name, version, _, _ string) (int, error) {
-	canonical, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	canonical, err := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if err != nil {
 		return 0, pypipackage.ErrNotFound
 	}
@@ -452,8 +452,8 @@ func newEnv(t *testing.T) *env {
 
 	gw := cache.New(storagetest.Shared{Store: e.blobs})
 
-	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
-	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "pypi", UpstreamURL: upstream.URL})
+	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
+	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "pypi", UpstreamURL: upstream.URL})
 	e.resolver = registries.NewResolver(e.regs)
 
 	e.handler = &pypihosted.Handler{Store: e.packages, Gateway: gw, Usage: &usagetest.Store{}, Entitlement: e.ent, BaseURL: publicBase}
@@ -494,7 +494,7 @@ func (e *env) router() http.Handler { return api.NewRouter(e.deps) }
 
 // addHosted creates another hosted PyPI registry.
 func (e *env) addHosted(tenantID, slug string) registries.Registry {
-	return e.regs.add(registries.Registry{TenantID: tenantID, Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+	return e.regs.add(registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.PyPI, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 }
 
 // uploadSpec describes one twine upload; zero fields take defaults (a

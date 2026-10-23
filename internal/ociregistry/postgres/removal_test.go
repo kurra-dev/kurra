@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/ociregistry/pgtest"
 	ocipg "github.com/kurra-dev/kurra/internal/ociregistry/postgres"
@@ -235,7 +236,7 @@ func TestHostedRegistriesListsActiveHostedDockerRegistries(t *testing.T) {
 	}
 	for _, s := range []ociregistry.Scope{f.A, f.B} {
 		r, ok := have[s.RegistryID]
-		if !ok || r.TenantID != s.TenantID || r.RetentionDays != registries.DefaultRetentionDays || r.Ecosystem != registries.Docker || r.Kind != registries.KindHosted {
+		if !ok || r.TenantID != s.TenantID || r.RetentionDays != registries.DefaultRetentionDays || r.Ecosystem != ecosystem.Docker || r.Kind != registries.KindHosted {
 			t.Fatalf("registry %s = %+v, listed = %v", s.RegistryID, r, ok)
 		}
 	}

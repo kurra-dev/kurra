@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -45,7 +46,7 @@ func mustReserve(t *testing.T, e *env, router http.Handler, regID, pattern strin
 
 func everHostedHas(t *testing.T, e *env, name string) bool {
 	t.Helper()
-	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, registries.PyPI, name)
+	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, ecosystem.PyPI, name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +302,7 @@ func TestEverHosted_ConcurrentFirstUploadsRecordOnce(t *testing.T) {
 				t.Fatalf("uploader %d: status = %d", i, code)
 			}
 		}
-		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.PyPI})
+		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.PyPI})
 		if err != nil || len(page.Records) != 1 || page.Records[0].Name != "racer" || page.Records[0].FirstRegistryID != e.hosted {
 			t.Fatalf("ever-hosted records = %+v, %v; want exactly racer", page.Records, err)
 		}
@@ -497,12 +498,12 @@ func TestGuardrail_AsksEveryMirrorWithItsOwnUpstream(t *testing.T) {
 	router := e.router()
 	second := newFakeUpstream(t, &e.upstreamHits)
 	second.setPublic("only-second")
-	e.regs.add(registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "internal", DisplayName: "internal", UpstreamURL: second.URL})
-	e.regs.add(registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "alias", DisplayName: "alias", UpstreamURL: e.upstream.URL})
+	e.regs.add(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "internal", DisplayName: "internal", UpstreamURL: second.URL})
+	e.regs.add(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "alias", DisplayName: "alias", UpstreamURL: e.upstream.URL})
 	// Another tenant's mirror is never asked.
 	third := newFakeUpstream(t, &e.upstreamHits)
 	third.setPublic("only-third")
-	e.regs.add(registries.Registry{TenantID: "t2", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "elsewhere", DisplayName: "elsewhere", UpstreamURL: third.URL})
+	e.regs.add(registries.Registry{TenantID: "t2", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "elsewhere", DisplayName: "elsewhere", UpstreamURL: third.URL})
 	_ = n
 
 	rec := uploadTo(router, t, hostedSlug, "only-second", "1.0.0")
@@ -637,7 +638,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 		if code, _ := reserve("left-pad", map[string]any{"shadow_public_override": true}); code != http.StatusCreated {
 			t.Fatalf("override with a reservation: %d", code)
 		}
-		if ov, ok, _ := e.namespace.overrides.Get(t.Context(), e.tenant, registries.PyPI, "left-pad"); !ok || ov.OverrideBy == "" {
+		if ov, ok, _ := e.namespace.overrides.Get(t.Context(), e.tenant, ecosystem.PyPI, "left-pad"); !ok || ov.OverrideBy == "" {
 			t.Fatalf("override not recorded: %+v %v", ov, ok)
 		}
 		if len(e.auditEvents(audit.ActionShadowOverrideSet)) != 1 {

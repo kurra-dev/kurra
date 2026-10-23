@@ -5,6 +5,7 @@ import (
 	"log/slog"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -15,7 +16,7 @@ import (
 // the OCI engine's rows. Register it with the registries purger; the
 // registry's objects go with its storage prefix.
 func NewPurgeHook(charts Store, oci ociregistry.RowDeleter, files catalog.PrefixForgetter) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.Helm, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.Helm, func(ctx context.Context, r registries.Registry) error {
 		if files != nil {
 			if _, err := files.ForgetPrefix(ctx, r.TenantID, registries.StoragePrefix(r.ID)); err != nil {
 				return err
@@ -41,7 +42,7 @@ func (h *Handler) Purged(ctx context.Context, reg registries.Registry, purged []
 			}
 			continue
 		}
-		if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, registries.Helm, v.Name, v.Version,
+		if _, _, err := h.cfg.Tombstones.Add(ctx, reg.TenantID, reg.ID, ecosystem.Helm, v.Name, v.Version,
 			tombstones.KindPurged, "purged after its retention period", ociregistry.GCActor); err != nil {
 			slog.ErrorContext(ctx, "helm gc: making a version tombstone permanent failed", "name", v.Name, "version", v.Version,
 				"registry_id", reg.ID, "err", err)

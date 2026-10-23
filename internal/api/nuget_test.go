@@ -18,6 +18,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -327,8 +328,8 @@ func newNuGetMirrorEnv(t *testing.T) *nugetMirrorEnv {
 	}
 	env.creds.put("t1", "cred-a", "bearer", "secret-a")
 	env.creds.put("t1", "cred-b", "bearer", "secret-b")
-	env.regA = env.create(t, registries.Registry{TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.indexURL(), UpstreamCredentialID: "cred-a"})
-	env.regB = env.create(t, registries.Registry{TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.indexURL(), UpstreamCredentialID: "cred-b"})
+	env.regA = env.create(t, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NuGet, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.indexURL(), UpstreamCredentialID: "cred-a"})
+	env.regB = env.create(t, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NuGet, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.indexURL(), UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage})
@@ -733,7 +734,7 @@ func TestNuGetMirror_NoCredentialIsAnonymous(t *testing.T) {
 	env := newNuGetMirrorEnv(t)
 	anon := newFakeNuGetUpstream(t, "anon")
 	anon.flatOnAlt.Store(true)
-	env.create(t, registries.Registry{TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.indexURL()})
+	env.create(t, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NuGet, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.indexURL()})
 	for _, path := range []string{
 		"/v3/index.json",
 		"/v3-flatcontainer/newtonsoft.json/index.json",
@@ -805,7 +806,7 @@ func TestNuGetMirror_UpstreamUnauthorizedIs502(t *testing.T) {
 	env := newNuGetMirrorEnv(t)
 	deny := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
 	defer deny.Close()
-	env.create(t, registries.Registry{TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindMirror, Slug: "locked", DisplayName: "locked", UpstreamURL: deny.URL + "/v3/index.json"})
+	env.create(t, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NuGet, Kind: registries.KindMirror, Slug: "locked", DisplayName: "locked", UpstreamURL: deny.URL + "/v3/index.json"})
 	if rec := env.get("/nuget/locked/v3/index.json"); rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502", rec.Code)
 	}
@@ -913,7 +914,7 @@ func TestNuGetMirror_UnrewritableRegistrationIs502(t *testing.T) {
 		}
 	}))
 	defer bad.Close()
-	env.create(t, registries.Registry{TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindMirror, Slug: "bad", DisplayName: "bad", UpstreamURL: bad.URL + "/v3/index.json"})
+	env.create(t, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NuGet, Kind: registries.KindMirror, Slug: "bad", DisplayName: "bad", UpstreamURL: bad.URL + "/v3/index.json"})
 	for _, path := range []string{"/nuget/bad/v3/registration/foreign/index.json", "/nuget/bad/v3/registration/other/index.json"} {
 		rec := env.get(path)
 		if rec.Code != http.StatusBadGateway || strings.Contains(rec.Body.String(), "elsewhere.example") || strings.Contains(rec.Body.String(), "html") {
@@ -1018,7 +1019,7 @@ func TestNuGetMirror_WritesAreRefused(t *testing.T) {
 // never reaches a mirror.
 func TestNuGetHandlers_HostedWithoutHandlerIs404(t *testing.T) {
 	env := newNuGetMirrorEnv(t)
-	env.create(t, registries.Registry{TenantID: "t1", Ecosystem: registries.NuGet, Kind: registries.KindHosted, Slug: "main", DisplayName: "main"})
+	env.create(t, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NuGet, Kind: registries.KindHosted, Slug: "main", DisplayName: "main"})
 	for _, path := range []string{
 		"/v3/index.json",
 		"/v3-flatcontainer/x/index.json",

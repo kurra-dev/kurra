@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -130,14 +131,14 @@ func checkRubyGemsMirrorDenied(c *gin.Context, deps Deps, principal auth.Princip
 	if deps.MirrorDenier == nil {
 		return true
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.RubyGems, name, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.RubyGems, name, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "rubygems mirror deny lookup failed", "name", name, "err", err)
 		c.String(http.StatusBadGateway, "could not check whether this gem name is reserved")
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.RubyGems)}, den.Status, reservedNameMessage("gem", name))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.RubyGems)}, den.Status, reservedNameMessage("gem", name))
 		return false
 	}
 	return true
@@ -249,14 +250,14 @@ func rubygemsFilterIndex(c *gin.Context, deps Deps, principal auth.Principal, re
 	var lookupErr error
 	if f, ok := deps.MirrorDenier.(mirrorDenyFilter); ok {
 		var err error
-		if denied, err = f.MirrorDenyFilter(ctx, principal.TenantID, registries.RubyGems, reg.Addressing); err != nil {
+		if denied, err = f.MirrorDenyFilter(ctx, principal.TenantID, ecosystem.RubyGems, reg.Addressing); err != nil {
 			slog.WarnContext(ctx, "rubygems mirror deny filter failed", "err", err)
 			c.String(http.StatusBadGateway, "could not check which gem names are reserved")
 			return nil, false
 		}
 	} else {
 		denied = func(name string) bool {
-			den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, registries.RubyGems, name, reg.Addressing)
+			den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, ecosystem.RubyGems, name, reg.Addressing)
 			if err != nil {
 				lookupErr = err
 				return true

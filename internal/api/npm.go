@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -54,10 +55,10 @@ func registerNpmRoutes(engine *gin.Engine, deps Deps) {
 	}
 	authenticate := withNpmAuth(deps.Tokens, deps.PermissionResolver)
 	errorsAsNpm := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { npmError(c, status, message) })
-	resolve := ResolveRegistry(deps.RegistryResolver, registries.NPM, "slug", errorsAsNpm)
+	resolve := ResolveRegistry(deps.RegistryResolver, ecosystem.NPM, "slug", errorsAsNpm)
 	// npm audit POSTs, but only reads advisory data, so it needs the read
 	// permission rather than the publish one.
-	resolveForAudit := ResolveRegistry(deps.RegistryResolver, registries.NPM, "slug", errorsAsNpm, AsReadRequest())
+	resolveForAudit := ResolveRegistry(deps.RegistryResolver, ecosystem.NPM, "slug", errorsAsNpm, AsReadRequest())
 
 	engine.GET("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmHandler(deps))
 	engine.HEAD("/npm/:slug/*pkg", authenticate, resolve, TenantRateLimit(deps), npmHandler(deps))
@@ -66,7 +67,7 @@ func registerNpmRoutes(engine *gin.Engine, deps Deps) {
 	// the request turns out to do, so the hosted handler classifies it and
 	// checks the permission itself. The hosted-registry license is checked
 	// per write there too, since unpublish must keep working when it lapses.
-	resolveForWrite := ResolveRegistry(deps.RegistryResolver, registries.NPM, "slug", errorsAsNpm, WithHandlerPermissions())
+	resolveForWrite := ResolveRegistry(deps.RegistryResolver, ecosystem.NPM, "slug", errorsAsNpm, WithHandlerPermissions())
 	engine.PUT("/npm/:slug/*pkg", authenticate, resolveForWrite, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandlePublish))
 	engine.DELETE("/npm/:slug/*pkg", authenticate, resolveForWrite, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandleDelete))
 }
@@ -303,7 +304,7 @@ func checkNpmMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, r
 	if deps.MirrorDenier == nil {
 		return true
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.NPM, name, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.NPM, name, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "npm mirror deny lookup failed", "name", name, "err", err)
 		npmError(c, http.StatusBadGateway, "could not check whether this package name is reserved")
@@ -679,7 +680,7 @@ func npmReservedNames(ctx context.Context, deps Deps, tenantID string, reg regis
 			if out[n] {
 				continue
 			}
-			den, err := deps.MirrorDenier.MirrorDenied(ctx, tenantID, registries.NPM, n, reg.Addressing)
+			den, err := deps.MirrorDenier.MirrorDenied(ctx, tenantID, ecosystem.NPM, n, reg.Addressing)
 			if err != nil {
 				return nil, err
 			}

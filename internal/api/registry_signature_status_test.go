@@ -9,6 +9,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -155,7 +156,7 @@ func TestRegistrySignatureForDetail_OnlyForMirrorsWhoseRegistrySigns(t *testing.
 	}
 	env.deps.Gateway.Signatures = signature.New(nil)
 
-	hosted, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "npm-hosted-sig", DisplayName: "hosted"})
+	hosted, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "npm-hosted-sig", DisplayName: "hosted"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestRegistrySignatureForDetail_OnlyForMirrorsWhoseRegistrySigns(t *testing.
 	}
 
 	// A mirror of an ecosystem whose registry does not sign its metadata.
-	cargo, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "cargo-sig", DisplayName: "cargo", UpstreamURL: "https://index.crates.io"})
+	cargo, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "cargo-sig", DisplayName: "cargo", UpstreamURL: "https://index.crates.io"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +183,7 @@ func TestUpstreamAttestationForDetail(t *testing.T) {
 	ctx := context.Background()
 	principal := auth.Principal{TenantID: "t1", OrganizationID: "o1"}
 
-	public, err := env.store.Create(ctx, registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "npm-public", DisplayName: "npm", UpstreamURL: "https://registry.npmjs.org"})
+	public, err := env.store.Create(ctx, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "npm-public", DisplayName: "npm", UpstreamURL: "https://registry.npmjs.org"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +208,7 @@ func TestUpstreamAttestationForDetail(t *testing.T) {
 		t.Fatalf("registry signature = %+v", rs)
 	}
 
-	private, err := env.store.Create(ctx, registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "npm-private", DisplayName: "private", UpstreamURL: "https://npm.internal.example"})
+	private, err := env.store.Create(ctx, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "npm-private", DisplayName: "private", UpstreamURL: "https://npm.internal.example"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -242,7 +243,7 @@ func TestRegistrySignatureForDetail_PyPIReportsAttestations(t *testing.T) {
 	env := newSignatureEnv(t)
 	env.deps.Gateway.Signatures = signature.New(nil)
 
-	public, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "pypi-public", DisplayName: "pypi", UpstreamURL: "https://pypi.org"})
+	public, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "pypi-public", DisplayName: "pypi", UpstreamURL: "https://pypi.org"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +257,7 @@ func TestRegistrySignatureForDetail_PyPIReportsAttestations(t *testing.T) {
 		t.Fatalf("public PyPI: upstream attestation = %+v, want none", got)
 	}
 
-	private, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "pypi-private", DisplayName: "private", UpstreamURL: "https://pypi.internal.example"})
+	private, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "pypi-private", DisplayName: "private", UpstreamURL: "https://pypi.internal.example"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -271,7 +272,7 @@ func TestRegistrySignatureForDetail_PyPIReportsAttestations(t *testing.T) {
 func goSignatureEnv(t *testing.T, path string) *detailAgeEnv {
 	t.Helper()
 	env := newSignatureEnv(t)
-	reg, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Go, Kind: registries.KindMirror, Slug: "go-sig", DisplayName: "go", UpstreamURL: "https://proxy.golang.org"})
+	reg, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Go, Kind: registries.KindMirror, Slug: "go-sig", DisplayName: "go", UpstreamURL: "https://proxy.golang.org"})
 	if err != nil {
 		t.Fatal(err)
 	}

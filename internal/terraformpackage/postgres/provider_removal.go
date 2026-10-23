@@ -8,7 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -75,7 +75,7 @@ func removeProviderTx(ctx context.Context, tx bun.Tx, prov dbProvider, v *dbProv
 		Returning("*").Exec(ctx); err != nil {
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, prov.TenantID, prov.RegistryID, registries.Terraform,
+	_, _, err := tombstonespg.Add(ctx, tx, prov.TenantID, prov.RegistryID, ecosystem.Terraform,
 		terraformpackage.ProviderName(prov.Namespace, prov.Type), v.VersionKey, tombstones.KindRemoved, reason, by)
 	return err
 }
@@ -169,7 +169,7 @@ func (s *ProviderStore) RestoreProviderVersion(ctx context.Context, tenantID, re
 			Where("id = ?", row.ID).Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.Terraform,
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.Terraform,
 			terraformpackage.ProviderName(prov.Namespace, prov.Type), row.VersionKey); err != nil {
 			return err
 		}
@@ -196,7 +196,7 @@ func purgeProviderTx(ctx context.Context, tx bun.Tx, prov dbProvider, v *dbProvi
 		Where("id = ?", v.ID).Returning("*").Exec(ctx); err != nil {
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, prov.TenantID, prov.RegistryID, registries.Terraform,
+	_, _, err := tombstonespg.Add(ctx, tx, prov.TenantID, prov.RegistryID, ecosystem.Terraform,
 		terraformpackage.ProviderName(prov.Namespace, prov.Type), v.VersionKey, tombstones.KindPurged, "purged", by)
 	return err
 }

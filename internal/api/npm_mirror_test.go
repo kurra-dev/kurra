@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -151,8 +152,8 @@ func newNpmMirrorEnv(t *testing.T) *npmMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL, UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL + "/", UpstreamCredentialID: "cred-b"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL, UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL + "/", UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage})
@@ -361,7 +362,7 @@ func TestNpmMirror_UnresolvableCredentialFailsClosed(t *testing.T) {
 func TestNpmMirror_NoCredentialIsAnonymous(t *testing.T) {
 	env := newNpmMirrorEnv(t)
 	up := newFakeNpmUpstream(t, "open")
-	anon := registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "open", DisplayName: "open", UpstreamURL: up.srv.URL}
+	anon := registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "open", DisplayName: "open", UpstreamURL: up.srv.URL}
 	if _, err := env.store.Create(context.Background(), anon); err != nil {
 		t.Fatal(err)
 	}
@@ -490,7 +491,7 @@ func TestNpmMirror_WriteRoutesStay405(t *testing.T) {
 func TestNpmMirror_SlugOfAnotherTenantIsNotServed(t *testing.T) {
 	env := newNpmMirrorEnv(t)
 	other := newFakeNpmUpstream(t, "other")
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t2", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "t2-only", DisplayName: "x", UpstreamURL: other.srv.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t2", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "t2-only", DisplayName: "x", UpstreamURL: other.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	if rec := env.get("/npm/t2-only/lodash"); rec.Code != http.StatusNotFound {

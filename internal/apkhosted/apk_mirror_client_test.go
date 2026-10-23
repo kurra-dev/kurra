@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/apkfile"
 	"github.com/kurra-dev/kurra/internal/apkfile/apkfiletest"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -58,7 +59,7 @@ func newFakeAlpine(t *testing.T, arch string, s signer, packages ...pkg) *fakeAl
 func (e *env) createMirror(t *testing.T, slug, upstream string) {
 	t.Helper()
 	if _, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: e.tenant, Ecosystem: registries.Apk, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstream,
+		TenantID: e.tenant, Ecosystem: ecosystem.Apk, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstream,
 	}); err != nil {
 		t.Fatalf("create mirror: %v", err)
 	}

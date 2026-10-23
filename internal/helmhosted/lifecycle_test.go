@@ -9,6 +9,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -227,11 +228,11 @@ func TestChartNamesAnswerTheNamespaceQuestions(t *testing.T) {
 		t.Fatal("an unrelated name is taken")
 	}
 	// A name is purged when no manifest of it is left.
-	purged, err := s.handler.AllVersionsPurged(ctx, s.tenantID, registries.Helm, "mychart")
+	purged, err := s.handler.AllVersionsPurged(ctx, s.tenantID, ecosystem.Helm, "mychart")
 	if err != nil || purged {
 		t.Fatalf("purged with a live chart = %v %v", purged, err)
 	}
-	if purged, _ := s.handler.AllVersionsPurged(ctx, s.tenantID, registries.Docker, "mychart"); purged {
+	if purged, _ := s.handler.AllVersionsPurged(ctx, s.tenantID, ecosystem.Docker, "mychart"); purged {
 		t.Fatal("another ecosystem's question is answered")
 	}
 }
@@ -246,7 +247,7 @@ func TestPurgingARegistryDeletesItsRows(t *testing.T) {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
 	hook := helmhosted.NewPurgeHook(s.charts, s.meta, nil)
-	if hook.Ecosystem() != string(registries.Helm) {
+	if hook.Ecosystem() != string(ecosystem.Helm) {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}
 	for range 2 { // a purge that is repeated deletes nothing more
@@ -287,7 +288,7 @@ func TestGarbageCollectionFindsHelmRegistriesAndMakesPurgedTombstonesPermanent(t
 		}
 		for _, r := range page {
 			if r.ID == s.regA.ID {
-				seen = r.Ecosystem == registries.Helm
+				seen = r.Ecosystem == ecosystem.Helm
 			}
 		}
 		if len(page) < 100 {
@@ -307,11 +308,11 @@ func TestGarbageCollectionFindsHelmRegistriesAndMakesPurgedTombstonesPermanent(t
 	}
 	tombs := tombstonespg.New(s.database)
 	s.handler.Purged(ctx, s.regA, []ociregistry.RepoManifest{{Repo: "mychart", Digest: sum(c.manifest(created1))}})
-	cleared, err := tombs.ClearRemoved(ctx, s.tenantID, s.regA.ID, registries.Helm, "mychart", "1.0.0")
+	cleared, err := tombs.ClearRemoved(ctx, s.tenantID, s.regA.ID, ecosystem.Helm, "mychart", "1.0.0")
 	if err != nil || cleared {
 		t.Fatalf("a purged tombstone was cleared: %v %v", cleared, err)
 	}
-	if gone, err := tombs.IsTombstoned(ctx, s.tenantID, s.regA.ID, registries.Helm, "mychart", "1.0.0"); err != nil || !gone {
+	if gone, err := tombs.IsTombstoned(ctx, s.tenantID, s.regA.ID, ecosystem.Helm, "mychart", "1.0.0"); err != nil || !gone {
 		t.Fatalf("tombstoned = %v %v", gone, err)
 	}
 	// A manifest of no chart is not anyone's tombstone.
@@ -326,7 +327,7 @@ func TestHostnameRegistriesAndTheirSlugAreOneRegistryForTheClassicRepository(t *
 	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/index.yaml", "member", nil); rec.Code != http.StatusOK {
 		t.Fatalf("index by slug = %d", rec.Code)
 	}
-	_, err := s.regs.Create(context.Background(), registries.Registry{TenantID: s.tenantID, Ecosystem: registries.Helm, Kind: registries.KindHosted,
+	_, err := s.regs.Create(context.Background(), registries.Registry{TenantID: s.tenantID, Ecosystem: ecosystem.Helm, Kind: registries.KindHosted,
 		Slug: s.regA.Slug, DisplayName: "again"})
 	if !errors.Is(err, registries.ErrConflict) {
 		t.Fatalf("a slug used by a hostname registry was reused: %v", err)

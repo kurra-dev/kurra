@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/mod/module"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -38,7 +39,7 @@ func (f fixture) publishDigest(t *testing.T, tenantID, registryID, modulePath, v
 
 func (f fixture) tombstoned(t *testing.T, tenantID, registryID, modulePath, version string) bool {
 	t.Helper()
-	got, err := f.tombs.IsTombstoned(context.Background(), tenantID, registryID, registries.Go, modulePath, version)
+	got, err := f.tombs.IsTombstoned(context.Background(), tenantID, registryID, ecosystem.Go, modulePath, version)
 	if err != nil {
 		t.Fatalf("IsTombstoned: %v", err)
 	}
@@ -51,7 +52,7 @@ func (f fixture) tombstoneKind(t *testing.T, tenantID, registryID, modulePath, v
 	if err != nil {
 		t.Fatalf("List tombstones: %v", err)
 	}
-	key, err := tombstones.CanonicalVersion(registries.Go, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.Go, version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -774,7 +775,7 @@ func TestRemoval_RegistryPurgeKeepsTombstones(t *testing.T) {
 	}
 
 	hook := gomodpackage.NewPurgeHook(f.store)
-	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: registries.Go}); err != nil {
+	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: ecosystem.Go}); err != nil {
 		t.Fatalf("PurgeRegistry: %v", err)
 	}
 	var left int

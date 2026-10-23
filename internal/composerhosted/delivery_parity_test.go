@@ -7,8 +7,8 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/composerpackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted Composer registry serves its dist zips like every hosted ecosystem
@@ -26,7 +26,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.Composer),
+		Ecosystem: string(ecosystem.Composer),
 		Do: hostedparity.Sender(router, "", func(r *http.Request) {
 			r.SetBasicAuth("token", "kurra_test")
 		}),

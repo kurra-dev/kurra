@@ -63,12 +63,12 @@ func TestPurgeAgainstPostgres(t *testing.T) {
 		}
 		return r
 	}
-	live := mk(tn.ID, registries.NPM)
-	gone := mk(tn.ID, registries.PyPI)
+	live := mk(tn.ID, ecosystem.NPM)
+	gone := mk(tn.ID, ecosystem.PyPI)
 	if _, err := regs.Remove(ctx, tn.ID, gone.ID); err != nil {
 		t.Fatal(err)
 	}
-	bystander := mk(other.ID, registries.NPM)
+	bystander := mk(other.ID, ecosystem.NPM)
 
 	blobs := memstore.New()
 	for _, k := range []string{live.ID + "/a", live.ID + "/b/c", gone.ID + "/a", bystander.ID + "/a"} {

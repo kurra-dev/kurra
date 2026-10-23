@@ -19,7 +19,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpath"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // ErrInvalidPattern is returned for a pattern the ecosystem cannot reserve.
@@ -136,7 +135,7 @@ func exactUnit(re *regexp.Regexp) func(string) ([]string, error) {
 var rules = map[ecosystem.Ecosystem]rule{
 	// npm: "@acme" reserves a scope (every @acme/x); "@acme/x" and "x"
 	// reserve one name; an unscoped name may be a glob.
-	registries.NPM: {norm: lower, key: identity, globs: func(p string) ([]string, error) {
+	ecosystem.NPM: {norm: lower, key: identity, globs: func(p string) ([]string, error) {
 		if !strings.HasPrefix(p, "@") {
 			return globPattern(reGlobNPM)(p)
 		}
@@ -154,46 +153,46 @@ var rules = map[ecosystem.Ecosystem]rule{
 
 	// PEP 503 normalisation: runs of "-", "_" and "." are one "-", and case
 	// is folded. https://peps.python.org/pep-0503/#normalized-names
-	registries.PyPI: {norm: func(s string) string {
+	ecosystem.PyPI: {norm: func(s string) string {
 		return pypiSeparators.ReplaceAllString(strings.ToLower(s), "-")
 	}, key: identity, globs: globPattern(reGlobPyPI)},
 
 	// crates.io treats "-" and "_" as the same character and folds case when
 	// checking that a name is unique.
 	// https://doc.rust-lang.org/cargo/reference/registry-index.html#index-files
-	registries.Cargo: {norm: func(s string) string {
+	ecosystem.Cargo: {norm: func(s string) string {
 		return strings.ReplaceAll(strings.ToLower(s), "_", "-")
 	}, key: identity, globs: globPattern(reGlobCargo)},
 
 	// rubygems.org refuses a gem whose name differs from an existing one
 	// only by case, so names are compared folded.
-	registries.RubyGems: {norm: lower, key: identity, globs: globPattern(reGlobRubyGems)},
+	ecosystem.RubyGems: {norm: lower, key: identity, globs: globPattern(reGlobRubyGems)},
 
 	// Maven groupIds are case-sensitive on the wire; folding here only
 	// widens what a reservation covers, which is the safe direction. A
 	// name is "groupId:artifactId" or a bare groupId, matched on groupId.
-	registries.Maven: {norm: lower, key: beforeSep(":"),
+	ecosystem.Maven: {norm: lower, key: beforeSep(":"),
 		globs: segmentPrefix(".", matches(reMavenSeg), nil)},
 
 	// NuGet ids are case-insensitive. A prefix is whole dot-separated
 	// segments; a trailing ".*" (the notation nuget.org uses) is accepted.
 	// https://learn.microsoft.com/nuget/nuget-org/id-prefix-reservation
-	registries.NuGet: {norm: func(s string) string {
+	ecosystem.NuGet: {norm: func(s string) string {
 		return strings.TrimSuffix(strings.ToLower(s), ".*")
 	}, key: identity, globs: segmentPrefix(".", matches(reNuGetSeg), nil)},
 
 	// A Composer vendor is everything before the "/" in vendor/package.
-	registries.Composer: {norm: lower, key: beforeSep("/"), globs: exactUnit(reComposerVendor), unit: true},
+	ecosystem.Composer: {norm: lower, key: beforeSep("/"), globs: exactUnit(reComposerVendor), unit: true},
 
 	// Terraform namespaces are flat; a name is namespace/name/system.
-	registries.Terraform: {norm: lower, key: beforeSep("/"), globs: exactUnit(reTerraformNS), unit: true},
+	ecosystem.Terraform: {norm: lower, key: beforeSep("/"), globs: exactUnit(reTerraformNS), unit: true},
 
 	// Go module paths: whole "/"-separated elements, and the first element
 	// must be a domain-like name. Paths are case-sensitive, but a
 	// case-insensitive file system cannot hold two that differ by case,
 	// so they are folded. A GOPROXY-escaped name ("!azure") is unescaped
 	// first, so both spellings of a module are the same name.
-	registries.Go: {norm: func(s string) string { return strings.ToLower(gomodpath.Canonical(s)) }, key: identity,
+	ecosystem.Go: {norm: func(s string) string { return strings.ToLower(gomodpath.Canonical(s)) }, key: identity,
 		globs: segmentPrefix("/", matches(reGoSeg), func(p string) error {
 			first, _, _ := strings.Cut(p, "/")
 			if !strings.Contains(first, ".") {
@@ -206,13 +205,13 @@ var rules = map[ecosystem.Ecosystem]rule{
 		})},
 
 	// OCI repository names: whole "/"-separated path components.
-	registries.Docker: {norm: lower, key: identity,
+	ecosystem.Docker: {norm: lower, key: identity,
 		globs: segmentPrefix("/", matches(reOCISeg), nil)},
 
 	// A Helm pattern is a literal prefix of the chart name with no
 	// boundary, so "acme" covers "acme" and "acme-web". A trailing "*" is
 	// accepted and means the same.
-	registries.Helm: {norm: func(s string) string {
+	ecosystem.Helm: {norm: func(s string) string {
 		return strings.TrimSuffix(strings.ToLower(s), "*")
 	}, key: identity, globs: func(p string) ([]string, error) {
 		if !reHelmPrefix.MatchString(p) {
@@ -222,9 +221,9 @@ var rules = map[ecosystem.Ecosystem]rule{
 	}},
 
 	// Debian package names are lowercase; rpm names are case-sensitive.
-	registries.Apt: {norm: lower, key: identity, globs: globPattern(reGlobApt)},
-	registries.RPM: {norm: identity, key: identity, globs: globPattern(reGlobRPM)},
-	registries.Apk: {norm: lower, key: identity, globs: globPattern(reGlobApk)},
+	ecosystem.Apt: {norm: lower, key: identity, globs: globPattern(reGlobApt)},
+	ecosystem.RPM: {norm: identity, key: identity, globs: globPattern(reGlobRPM)},
+	ecosystem.Apk: {norm: lower, key: identity, globs: globPattern(reGlobApk)},
 }
 
 // ValidPatternEcosystem reports whether reservations exist for ecosystem.

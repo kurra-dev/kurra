@@ -76,7 +76,7 @@ func (p *Prober) mirrorGroups(ctx context.Context, tenantID string) ([]probeGrou
 	cursor := ""
 	for {
 		page, err := p.Registries.List(ctx, tenantID, registries.ListFilter{
-			Ecosystem: registries.Maven, Kind: registries.KindMirror, State: registries.StateActive, Cursor: cursor,
+			Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, State: registries.StateActive, Cursor: cursor,
 		})
 		if err != nil {
 			return nil, err

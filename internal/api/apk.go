@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -31,7 +32,7 @@ func registerApkRoutes(engine *gin.Engine, deps Deps) {
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
 	g := engine.Group("/apk/:slug",
 		withApkAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.Apk, "slug", asText),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.Apk, "slug", asText),
 		TenantRateLimit(deps))
 	h := apkHandler(deps)
 	for _, method := range []string{http.MethodGet, http.MethodHead} {

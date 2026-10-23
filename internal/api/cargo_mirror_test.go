@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -134,8 +135,8 @@ func newCargoMirrorEnv(t *testing.T) *cargoMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: "sparse+" + env.a.index.URL + "/", UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.index.URL, UpstreamCredentialID: "cred-b"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: "sparse+" + env.a.index.URL + "/", UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.index.URL, UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage})
@@ -308,7 +309,7 @@ func TestCargoMirror_UnresolvableCredentialFailsClosed(t *testing.T) {
 func TestCargoMirror_NoCredentialIsAnonymous(t *testing.T) {
 	env := newCargoMirrorEnv(t)
 	anon := newFakeCargoUpstream(t, "anon")
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.index.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.index.URL}); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/cargo/anon/config.json", "/cargo/anon/3/f/foo", "/cargo/anon/api/v1/crates/foo/1.0.0/download"} {
@@ -344,7 +345,7 @@ func TestCargoMirror_CredentialGoesToTheSameOriginDownloadHost(t *testing.T) {
 		}
 	}))
 	t.Cleanup(srv.Close)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "private", DisplayName: "p", UpstreamURL: srv.URL, UpstreamCredentialID: "cred-a"}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "private", DisplayName: "p", UpstreamURL: srv.URL, UpstreamCredentialID: "cred-a"}); err != nil {
 		t.Fatal(err)
 	}
 	rec := env.get("/cargo/private/api/v1/crates/foo/1.0.0/download")
@@ -413,7 +414,7 @@ func TestCargoMirror_UpstreamUnauthorizedIs502(t *testing.T) {
 		w.WriteHeader(http.StatusUnauthorized)
 	}))
 	t.Cleanup(deny.Close)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "deny", DisplayName: "d", UpstreamURL: deny.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "deny", DisplayName: "d", UpstreamURL: deny.URL}); err != nil {
 		t.Fatal(err)
 	}
 	if rec := env.get("/cargo/deny/3/f/foo"); rec.Code != http.StatusBadGateway {
@@ -429,7 +430,7 @@ func TestCargoMirror_UnparseableConfigIs502(t *testing.T) {
 		_, _ = w.Write([]byte(`{"dl": "https://static.example/crates", "api":`))
 	}))
 	t.Cleanup(bad.Close)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "bad", DisplayName: "bad", UpstreamURL: bad.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "bad", DisplayName: "bad", UpstreamURL: bad.URL}); err != nil {
 		t.Fatal(err)
 	}
 	rec := env.get("/cargo/bad/config.json")

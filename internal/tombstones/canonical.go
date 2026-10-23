@@ -17,7 +17,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/apkversion"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -38,12 +37,12 @@ const maxVersionLen = 256
 // CanonicalName returns the ecosystem's canonical package name key: the
 // name the ever-hosted record uses (PEP 503 for PyPI, folded case where the
 // ecosystem is case-insensitive, groupId:artifactId for Maven).
-func CanonicalName(ecosystem ecosystem.Ecosystem, name string) (string, error) {
-	key, err := reservations.NameKey(ecosystem, name)
+func CanonicalName(eco ecosystem.Ecosystem, name string) (string, error) {
+	key, err := reservations.NameKey(eco, name)
 	if err != nil {
 		return "", err
 	}
-	if ecosystem == registries.Docker || ecosystem == registries.Helm {
+	if eco == ecosystem.Docker || eco == ecosystem.Helm {
 		key = strings.Trim(key, "/")
 	}
 	return key, nil
@@ -62,41 +61,41 @@ func CanonicalName(ecosystem ecosystem.Ecosystem, name string) (string, error) {
 //
 // ErrNotTombstonable is returned for Maven SNAPSHOT versions and Composer
 // dev versions; ErrInvalidVersion for anything unparsable.
-func CanonicalVersion(ecosystem ecosystem.Ecosystem, version string) (string, error) {
+func CanonicalVersion(eco ecosystem.Ecosystem, version string) (string, error) {
 	version = strings.TrimSpace(version)
 	if version == "" || len(version) > maxVersionLen {
 		return "", fmt.Errorf("%w: must be 1 to %d characters", ErrInvalidVersion, maxVersionLen)
 	}
-	switch ecosystem {
-	case registries.PyPI:
+	switch eco {
+	case ecosystem.PyPI:
 		return pypiVersion(version)
-	case registries.NPM:
+	case ecosystem.NPM:
 		return semverKey(strings.TrimPrefix(strings.TrimPrefix(version, "="), "v"))
-	case registries.Cargo, registries.Terraform, registries.Helm:
+	case ecosystem.Cargo, ecosystem.Terraform, ecosystem.Helm:
 		return semverKey(version)
-	case registries.Go:
+	case ecosystem.Go:
 		return goVersion(version)
-	case registries.NuGet:
+	case ecosystem.NuGet:
 		return nugetVersion(version)
-	case registries.RubyGems:
+	case ecosystem.RubyGems:
 		return rubygemsVersion(version)
-	case registries.Composer:
+	case ecosystem.Composer:
 		return composerVersion(version)
-	case registries.Maven:
+	case ecosystem.Maven:
 		return mavenVersion(version)
-	case registries.Apt:
+	case ecosystem.Apt:
 		return aptVersion(version)
-	case registries.RPM:
+	case ecosystem.RPM:
 		return rpmVersion(version)
-	case registries.Docker:
+	case ecosystem.Docker:
 		return ociDigest(version)
-	case registries.Apk:
+	case ecosystem.Apk:
 		if !apkversion.Valid(version) {
 			return "", invalid("not an apk version")
 		}
 		return apkversion.Canonical(version), nil
 	}
-	return "", fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidVersion, ecosystem)
+	return "", fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidVersion, eco)
 }
 
 func invalid(format string, args ...any) error {

@@ -30,6 +30,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -207,7 +208,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("create credential: %v", err)
 	}
 	create := func(tenantID string, kind registries.Kind, slug, upstreamURL string, settings map[string]any) registries.Registry {
-		reg := registries.Registry{TenantID: tenantID, Ecosystem: registries.RPM, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, Settings: settings}
+		reg := registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.RPM, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, Settings: settings}
 		if slug == privateMirrorSlug {
 			reg.UpstreamCredentialID = cred.ID
 		}

@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	gomodreg "github.com/kurra-dev/kurra/internal/registry/gomod"
@@ -61,14 +62,14 @@ func checkGoMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, re
 	if deps.MirrorDenier == nil || reservations.IsGoToolchain(modulePath) {
 		return true
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.Go, modulePath, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.Go, modulePath, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "go mirror deny lookup failed", "module", modulePath, "err", err)
 		c.String(http.StatusBadGateway, "could not check whether this module path is reserved")
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Go)}, den.Status, reservedNameMessage("module", modulePath))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.Go)}, den.Status, reservedNameMessage("module", modulePath))
 		return false
 	}
 	return true

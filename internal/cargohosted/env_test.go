@@ -251,7 +251,7 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	if r.ID == "" {
 		r.ID = fmt.Sprintf("reg-%d", len(f.rows)+1)
 	}
-	r.Ecosystem = registries.Cargo
+	r.Ecosystem = ecosystem.Cargo
 	r.Addressing = registries.AddressingPath
 	r.State = registries.StateActive
 	r.RetentionDays = 30
@@ -455,7 +455,7 @@ func newPostgresEnv(t *testing.T) *env {
 	}
 	regStore := registriespg.New(database, "")
 	off := false
-	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Cargo, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main", StrictMode: &off})
+	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Cargo, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main", StrictMode: &off})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
 	}
@@ -481,13 +481,13 @@ func newPostgresEnv(t *testing.T) *env {
 	e.handler.Store = e.packages
 	e.handler.Reservations = reservationspg.New(database)
 	// A mirror registry of the new tenant for the routes that dispatch on it.
-	if _, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "crates", UpstreamURL: e.upstream.URL}); err != nil {
+	if _, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "crates", UpstreamURL: e.upstream.URL}); err != nil {
 		t.Fatalf("create mirror registry: %v", err)
 	}
 	e.tenant, e.hosted = tenant.ID, hostedReg.ID
 	tombs := tombstonespg.New(database)
 	e.tombstone = func(name, version string) {
-		if _, _, err := tombs.Add(ctx, tenant.ID, hostedReg.ID, registries.Cargo, name, version, tombstones.KindPurged, "test", ""); err != nil {
+		if _, _, err := tombs.Add(ctx, tenant.ID, hostedReg.ID, ecosystem.Cargo, name, version, tombstones.KindPurged, "test", ""); err != nil {
 			t.Fatalf("add tombstone: %v", err)
 		}
 	}

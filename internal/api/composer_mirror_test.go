@@ -154,8 +154,8 @@ func newComposerMirrorEnv(t *testing.T) *composerMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Composer, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Composer, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Composer, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Composer, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage})
@@ -497,7 +497,7 @@ func TestComposerMirror_UnresolvableCredentialFailsClosedOnEveryRoute(t *testing
 func TestComposerMirror_NoCredentialIsAnonymous(t *testing.T) {
 	env := newComposerMirrorEnv(t)
 	anon := newFakeComposerUpstream(t, "anon")
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Composer, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.srv.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Composer, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	for _, p := range []string{
@@ -665,7 +665,7 @@ func TestComposerMirrorDeny_RefusesEveryRoute(t *testing.T) {
 		t.Fatalf("a denied package reached an upstream (%d, %d)", env.a.hits.Load(), env.a.distHits.Load())
 	}
 	for _, call := range den.calls {
-		if call.ecosystem != string(registries.Composer) || call.tenantID != "t1" {
+		if call.ecosystem != string(ecosystem.Composer) || call.tenantID != "t1" {
 			t.Fatalf("unexpected lookup %+v", call)
 		}
 	}

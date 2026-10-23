@@ -562,8 +562,8 @@ func (e *Handler) purgeProviderHandler(regs RegistryLookup) gin.HandlerFunc {
 // when every version of the module (namespace/name/system) or provider
 // (namespace/type) named, in every hosted Terraform registry of the tenant,
 // is purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.Terraform {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.Terraform {
 		return false, nil
 	}
 	parts := strings.Split(strings.ToLower(name), "/")

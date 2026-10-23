@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -55,7 +56,7 @@ func newHostedRig(t *testing.T) *hostedRig {
 		t.Fatalf("seed object: %v", err)
 	}
 	r.file = HostedFile{
-		Registry: registries.Registry{ID: "reg-1", TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted},
+		Registry: registries.Registry{ID: "reg-1", TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted},
 		Artifact: registry.Artifact{Ecosystem: "npm-published", Name: "left-pad", StorageKey: hostedRigKey},
 		Name:     "left-pad", Version: "1.0.0", Size: int64(len(r.body)),
 		ETag: `"abc"`, ModTime: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
@@ -169,7 +170,7 @@ func TestServeHostedFile_DeliveryMode(t *testing.T) {
 	t.Run("an ecosystem that cannot redirect streams", func(t *testing.T) {
 		r := newHostedRig(t)
 		r.tenantSettings(redirectSettings)
-		r.file.Registry.Ecosystem = registries.Apk
+		r.file.Registry.Ecosystem = ecosystem.Apk
 		r.wantStream(r.do(http.MethodGet, nil))
 	})
 	t.Run("a store that cannot presign streams", func(t *testing.T) {
@@ -282,7 +283,7 @@ func TestServeHostedFile_Governance(t *testing.T) {
 		var got registry.Artifact
 		r.gw.Blocklist = blocklistFunc(func(art registry.Artifact) policy.Verdict { got = art; return policy.Verdict{} })
 		r.do(http.MethodGet, nil)
-		if got.Ecosystem != string(registries.NPM) || got.Name != "left-pad" || got.Version != "1.0.0" {
+		if got.Ecosystem != string(ecosystem.NPM) || got.Name != "left-pad" || got.Version != "1.0.0" {
 			t.Fatalf("blocklist asked about %+v, want npm left-pad 1.0.0", got)
 		}
 		if !got.Hosted {
@@ -305,7 +306,7 @@ func TestServeHostedFile_Governance(t *testing.T) {
 	t.Run("a disabled ecosystem is 403 even with its own policy", func(t *testing.T) {
 		r := newHostedRig(t)
 		r.ownBlocklist = true
-		r.tenantSettings(map[string]any{"disabled_ecosystems": []any{string(registries.NPM)}})
+		r.tenantSettings(map[string]any{"disabled_ecosystems": []any{string(ecosystem.NPM)}})
 		rec := r.do(http.MethodGet, nil)
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
@@ -316,7 +317,7 @@ func TestServeHostedFile_Governance(t *testing.T) {
 	})
 	t.Run("another ecosystem's disabled setting does not apply", func(t *testing.T) {
 		r := newHostedRig(t)
-		r.tenantSettings(map[string]any{"disabled_ecosystems": []any{string(registries.PyPI)}})
+		r.tenantSettings(map[string]any{"disabled_ecosystems": []any{string(ecosystem.PyPI)}})
 		r.wantStream(r.do(http.MethodGet, nil))
 	})
 }

@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -104,7 +105,7 @@ func TestHostedChart_ClassicHonoursGovernance(t *testing.T) {
 	}
 
 	s.gateway.Blocklist = nil
-	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{string(registries.Helm)}}
+	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{string(ecosystem.Helm)}}
 	if rec := s.classic(http.MethodGet, url, "member", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("classic chart with helm disabled = %d, want 403", rec.Code)
 	}

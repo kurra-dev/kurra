@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/debfile/debfiletest"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -181,9 +182,9 @@ func newAptMirrorEnv(t *testing.T) *aptMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Apt, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Apt, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
-	create(registries.Registry{TenantID: "t1", Ecosystem: registries.Apt, Kind: registries.KindMirror, Slug: "mirror-flat", DisplayName: "flat", UpstreamURL: env.a.srv.URL + "/flat"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Apt, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Apt, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
+	create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Apt, Kind: registries.KindMirror, Slug: "mirror-flat", DisplayName: "flat", UpstreamURL: env.a.srv.URL + "/flat"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage})
@@ -698,7 +699,7 @@ func TestAptMirror_NoCredentialIsAnonymous(t *testing.T) {
 
 func TestAptMirror_NoUpstreamIs502(t *testing.T) {
 	env := newAptMirrorEnv(t)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Apt, Kind: registries.KindMirror, Slug: "empty", DisplayName: "empty"}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Apt, Kind: registries.KindMirror, Slug: "empty", DisplayName: "empty"}); err != nil {
 		t.Fatal(err)
 	}
 	if rec := env.get("/apt/empty/" + aptInRelease); rec.Code != http.StatusBadGateway {
@@ -708,7 +709,7 @@ func TestAptMirror_NoUpstreamIs502(t *testing.T) {
 
 func TestAptMirror_OtherTenantsRegistryIs404(t *testing.T) {
 	env := newAptMirrorEnv(t)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t2", Ecosystem: registries.Apt, Kind: registries.KindMirror, Slug: "theirs", DisplayName: "theirs", UpstreamURL: env.a.srv.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t2", Ecosystem: ecosystem.Apt, Kind: registries.KindMirror, Slug: "theirs", DisplayName: "theirs", UpstreamURL: env.a.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	before := env.a.hits.Load()
@@ -761,7 +762,7 @@ func TestAptMirrorDeny_RefusesAPackageByFileName(t *testing.T) {
 	}
 	var found bool
 	for _, c := range den.calls {
-		if c.name == "bash" && c.tenantID == "t1" && c.ecosystem == string(registries.Apt) {
+		if c.name == "bash" && c.tenantID == "t1" && c.ecosystem == string(ecosystem.Apt) {
 			found = true
 		}
 	}
@@ -970,7 +971,7 @@ func TestAptMirrorDeny_ForeignTenantNamesAreNotConsulted(t *testing.T) {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != string(registries.Apt) {
+		if c.tenantID != "t1" || c.ecosystem != string(ecosystem.Apt) {
 			t.Fatalf("lookup for %+v, want tenant t1 and apt only", c)
 		}
 	}

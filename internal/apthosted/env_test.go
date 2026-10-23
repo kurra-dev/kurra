@@ -33,6 +33,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/debfile/debfiletest"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -199,7 +200,7 @@ func newEnv(t *testing.T) *env {
 	e.regs = regStore
 	off := false
 	create := func(tenantID string, kind registries.Kind, slug, upstreamURL string, settings map[string]any) registries.Registry {
-		reg := registries.Registry{TenantID: tenantID, Ecosystem: registries.Apt, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, Settings: settings}
+		reg := registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.Apt, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, Settings: settings}
 		if kind == registries.KindHosted {
 			reg.StrictMode = &off
 		}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -90,7 +91,7 @@ func newApkMirrorEnv(t *testing.T, settings map[string]any) *apkMirrorEnv {
 	creds.put("t1", "cred-a", "bearer", "secret-a")
 	env := &apkMirrorEnv{storage: memstore.New(), up: newFakeApkUpstream(t), store: store}
 	reg, err := store.Create(context.Background(), registries.Registry{
-		TenantID: "t1", Ecosystem: registries.Apk, Kind: registries.KindMirror, Slug: "alpine", DisplayName: "alpine",
+		TenantID: "t1", Ecosystem: ecosystem.Apk, Kind: registries.KindMirror, Slug: "alpine", DisplayName: "alpine",
 		UpstreamURL: env.up.srv.URL + "/", UpstreamCredentialID: "cred-a", Settings: settings,
 	})
 	if err != nil {
@@ -196,7 +197,7 @@ func TestApkMirror_DeniedNameIs403(t *testing.T) {
 	}
 	var found bool
 	for _, c := range den.calls {
-		if c.name == "evil" && c.tenantID == "t1" && c.ecosystem == string(registries.Apk) {
+		if c.name == "evil" && c.tenantID == "t1" && c.ecosystem == string(ecosystem.Apk) {
 			found = true
 		}
 	}

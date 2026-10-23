@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	apkregistry "github.com/kurra-dev/kurra/internal/registry/apk"
@@ -80,14 +81,14 @@ func checkApkNameDenied(c *gin.Context, deps Deps, reg registries.Registry, name
 	if deps.MirrorDenier == nil {
 		return true
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), PrincipalFrom(c).TenantID, registries.Apk, name, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), PrincipalFrom(c).TenantID, ecosystem.Apk, name, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "apk mirror deny lookup failed", "name", name, "err", err)
 		c.String(http.StatusBadGateway, "could not check whether this package name is reserved")
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Apk)}, den.Status, apkDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.Apk)}, den.Status, apkDeniedMessage)
 		return false
 	}
 	return true

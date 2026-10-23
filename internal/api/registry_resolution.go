@@ -40,37 +40,37 @@ func RegistryFrom(c *gin.Context) registries.Registry {
 
 // registryReadPermissions are the permissions each ecosystem's pulls need.
 var registryReadPermissions = map[ecosystem.Ecosystem]rbac.Permission{
-	registries.Docker:    rbac.PermissionOCIPull,
-	registries.Helm:      rbac.PermissionHelmPull,
-	registries.NPM:       rbac.PermissionNPMPull,
-	registries.PyPI:      rbac.PermissionPyPIPull,
-	registries.Maven:     rbac.PermissionMavenPull,
-	registries.NuGet:     rbac.PermissionNuGetPull,
-	registries.Go:        rbac.PermissionGoPull,
-	registries.Cargo:     rbac.PermissionCargoPull,
-	registries.RubyGems:  rbac.PermissionRubyGemsPull,
-	registries.Composer:  rbac.PermissionComposerPull,
-	registries.Terraform: rbac.PermissionTerraformPull,
-	registries.Apt:       rbac.PermissionAptPull,
-	registries.RPM:       rbac.PermissionRPMPull,
-	registries.Apk:       rbac.PermissionApkPull,
+	ecosystem.Docker:    rbac.PermissionOCIPull,
+	ecosystem.Helm:      rbac.PermissionHelmPull,
+	ecosystem.NPM:       rbac.PermissionNPMPull,
+	ecosystem.PyPI:      rbac.PermissionPyPIPull,
+	ecosystem.Maven:     rbac.PermissionMavenPull,
+	ecosystem.NuGet:     rbac.PermissionNuGetPull,
+	ecosystem.Go:        rbac.PermissionGoPull,
+	ecosystem.Cargo:     rbac.PermissionCargoPull,
+	ecosystem.RubyGems:  rbac.PermissionRubyGemsPull,
+	ecosystem.Composer:  rbac.PermissionComposerPull,
+	ecosystem.Terraform: rbac.PermissionTerraformPull,
+	ecosystem.Apt:       rbac.PermissionAptPull,
+	ecosystem.RPM:       rbac.PermissionRPMPull,
+	ecosystem.Apk:       rbac.PermissionApkPull,
 }
 
 // registryWritePermissions are the publish permissions the ecosystem routes
 // already enforce.
 var registryWritePermissions = map[ecosystem.Ecosystem]rbac.Permission{
-	registries.NPM:       rbac.PermissionNPMPublish,
-	registries.PyPI:      rbac.PermissionPyPIPublish,
-	registries.Maven:     rbac.PermissionMavenPublish,
-	registries.NuGet:     rbac.PermissionNuGetPublish,
-	registries.Cargo:     rbac.PermissionCargoPublish,
-	registries.RubyGems:  rbac.PermissionRubyGemsPublish,
-	registries.Go:        rbac.PermissionGoPublish,
-	registries.Terraform: rbac.PermissionTerraformPublish,
-	registries.Composer:  rbac.PermissionComposerPublish,
-	registries.RPM:       rbac.PermissionRPMPublish,
-	registries.Docker:    rbac.PermissionOCIPublish,
-	registries.Helm:      rbac.PermissionHelmPublish,
+	ecosystem.NPM:       rbac.PermissionNPMPublish,
+	ecosystem.PyPI:      rbac.PermissionPyPIPublish,
+	ecosystem.Maven:     rbac.PermissionMavenPublish,
+	ecosystem.NuGet:     rbac.PermissionNuGetPublish,
+	ecosystem.Cargo:     rbac.PermissionCargoPublish,
+	ecosystem.RubyGems:  rbac.PermissionRubyGemsPublish,
+	ecosystem.Go:        rbac.PermissionGoPublish,
+	ecosystem.Terraform: rbac.PermissionTerraformPublish,
+	ecosystem.Composer:  rbac.PermissionComposerPublish,
+	ecosystem.RPM:       rbac.PermissionRPMPublish,
+	ecosystem.Docker:    rbac.PermissionOCIPublish,
+	ecosystem.Helm:      rbac.PermissionHelmPublish,
 }
 
 // RegistryPermission is the permission a request of method needs on a

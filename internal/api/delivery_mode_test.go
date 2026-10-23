@@ -283,7 +283,7 @@ func TestRegistries_EveryEcosystemAcceptsProxyDelivery(t *testing.T) {
 	for _, eco := range ecosystem.All {
 		for _, kind := range []string{"mirror", "hosted"} {
 			variants := []map[string]any{{}}
-			if string(eco) == string(registries.Helm) {
+			if string(eco) == string(ecosystem.Helm) {
 				variants = append(variants, map[string]any{"oci": true})
 			}
 			for i, extra := range variants {
@@ -322,7 +322,7 @@ func TestRegistries_EveryEcosystemAcceptsRedirectWhereCapable(t *testing.T) {
 	e := presignEnv(t, nil)
 	for _, entry := range registries.DeliveryCapabilities() {
 		settings := map[string]any{"delivery_mode": "redirect"}
-		if entry.Ecosystem == registries.Helm && entry.Addressing == registries.AddressingHostname {
+		if entry.Ecosystem == ecosystem.Helm && entry.Addressing == registries.AddressingHostname {
 			settings["oci"] = true
 		}
 		slug := string(entry.Ecosystem) + "-" + string(entry.Kind) + "-" + string(entry.Addressing)
@@ -675,7 +675,7 @@ func TestDeliveryCapabilitiesEndpoint(t *testing.T) {
 	want := 0
 	for _, eco := range ecosystem.All {
 		addressings := []registries.Addressing{}
-		if string(eco) == string(registries.Helm) {
+		if string(eco) == string(ecosystem.Helm) {
 			addressings = append(addressings, registries.AddressingPath, registries.AddressingHostname)
 		} else {
 			a, _ := registries.AddressingFor(eco, nil)
@@ -689,7 +689,7 @@ func TestDeliveryCapabilitiesEndpoint(t *testing.T) {
 					t.Errorf("no entry for %s %s (%s)", eco, kind, a)
 					continue
 				}
-				if string(eco) == string(registries.Apk) && (c.Redirect || c.ProxyOnlyReason == "") {
+				if string(eco) == string(ecosystem.Apk) && (c.Redirect || c.ProxyOnlyReason == "") {
 					t.Errorf("apk %s: %+v, want redirect false with a proxy_only_reason", kind, c)
 				}
 				if !c.Redirect && c.ProxyOnlyReason == "" {
@@ -701,10 +701,10 @@ func TestDeliveryCapabilitiesEndpoint(t *testing.T) {
 	if len(got) != want {
 		t.Fatalf("%d entries, want %d", len(got), want)
 	}
-	if c := got[key{registries.Helm, registries.KindMirror, registries.AddressingPath}]; c.Redirect {
+	if c := got[key{ecosystem.Helm, registries.KindMirror, registries.AddressingPath}]; c.Redirect {
 		t.Errorf("classic helm: %+v, want proxy only", c)
 	}
-	if c := got[key{registries.Helm, registries.KindMirror, registries.AddressingHostname}]; !c.Redirect {
+	if c := got[key{ecosystem.Helm, registries.KindMirror, registries.AddressingHostname}]; !c.Redirect {
 		t.Errorf("oci helm: %+v, want redirect", c)
 	}
 

@@ -14,8 +14,8 @@ import (
 	"github.com/goccy/go-yaml"
 	yamlv3 "gopkg.in/yaml.v3"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -262,7 +262,7 @@ func ValidChartName(name string) bool {
 // are compared and tombstoned. It is an error for a version that is not a
 // semantic version.
 func VersionKey(version string) (string, error) {
-	return tombstones.CanonicalVersion(registries.Helm, version)
+	return tombstones.CanonicalVersion(ecosystem.Helm, version)
 }
 
 // TagFor is the OCI tag a chart version is pushed under: Helm writes "+" as

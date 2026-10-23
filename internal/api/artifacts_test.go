@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -907,7 +908,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 	// needs the same pull permission as the ecosystem's mirrors'.
 	t.Run("a hosted file is downloaded with hosted=true and the ecosystem's pull permission", func(t *testing.T) {
 		regs := newFakeRegistryStore()
-		reg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "internal", Ecosystem: registries.NPM, Kind: registries.KindHosted})
+		reg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "internal", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted})
 		if err != nil {
 			t.Fatalf("create registry: %v", err)
 		}

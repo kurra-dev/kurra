@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -40,7 +41,7 @@ func (e env) put(t *testing.T, tenantID, registryID, name string, f pypipackage.
 
 func (e env) tombstoned(t *testing.T, tenantID, registryID, name, version string) bool {
 	t.Helper()
-	ok, err := e.tomb.IsTombstoned(context.Background(), tenantID, registryID, registries.PyPI, name, version)
+	ok, err := e.tomb.IsTombstoned(context.Background(), tenantID, registryID, ecosystem.PyPI, name, version)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -309,7 +310,7 @@ func TestStore_PurgeKeepsTombstoneAndSharedBlobs(t *testing.T) {
 	if !e.tombstoned(t, tenantID, registryID, "demo", "1.0.0") {
 		t.Fatal("the purged version has no tombstone")
 	}
-	if cleared, err := e.tomb.ClearRemoved(ctx, tenantID, registryID, registries.PyPI, "demo", "1.0.0"); err != nil || cleared {
+	if cleared, err := e.tomb.ClearRemoved(ctx, tenantID, registryID, ecosystem.PyPI, "demo", "1.0.0"); err != nil || cleared {
 		t.Fatalf("ClearRemoved on a purged tombstone = %v, %v, want it kept", cleared, err)
 	}
 	// Uploading the purged version, or one of its filenames, never works.
@@ -633,7 +634,7 @@ func TestPurgeHook_DeletesRowsAndKeepsTombstones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hook.Ecosystem() != string(registries.PyPI) {
+	if hook.Ecosystem() != string(ecosystem.PyPI) {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}
 	for i := 0; i < 2; i++ { // idempotent

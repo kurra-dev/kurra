@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/aptpackage/reaper"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -174,7 +175,7 @@ func TestJob_RunAgainstPostgres(t *testing.T) {
 	}
 	off := false
 	reg, err := registriespg.New(database, "").Create(ctx, registries.Registry{
-		TenantID: tenant.ID, Ecosystem: registries.Apt, Kind: registries.KindHosted, Slug: "reap", DisplayName: "reap", StrictMode: &off,
+		TenantID: tenant.ID, Ecosystem: ecosystem.Apt, Kind: registries.KindHosted, Slug: "reap", DisplayName: "reap", StrictMode: &off,
 	})
 	if err != nil {
 		t.Fatal(err)

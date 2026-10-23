@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -65,7 +66,7 @@ func TestRunAgainstPostgres(t *testing.T) {
 
 	mk := func(retentionDays int, ago time.Duration) registries.Registry {
 		r, err := store.Create(ctx, registries.Registry{
-			TenantID: tn.ID, Ecosystem: registries.NPM, Kind: registries.KindHosted,
+			TenantID: tn.ID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted,
 			Slug: "r-" + strconv.FormatInt(time.Now().UnixNano(), 36), DisplayName: "r", RetentionDays: retentionDays,
 		})
 		if err != nil {

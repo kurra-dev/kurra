@@ -17,6 +17,7 @@ import (
 	"golang.org/x/mod/module"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodhosted"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -51,7 +52,7 @@ func mustReserve(t *testing.T, e *env, router http.Handler, regID, pattern strin
 
 func everHostedHas(t *testing.T, e *env, name string) bool {
 	t.Helper()
-	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, registries.Go, name)
+	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, ecosystem.Go, name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +325,7 @@ func TestEverHosted_ConcurrentFirstUploadsRecordOnce(t *testing.T) {
 				t.Fatalf("uploader %d: status = %d", i, code)
 			}
 		}
-		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.Go})
+		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.Go})
 		if err != nil || len(page.Records) != 1 || page.Records[0].Name != "example.com/racer/lib" || page.Records[0].FirstRegistryID != e.hosted {
 			t.Fatalf("ever-hosted records = %+v, %v; want exactly the module", page.Records, err)
 		}

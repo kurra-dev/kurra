@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/composerpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -34,7 +34,7 @@ func (e env) publishDigest(t *testing.T, tenantID, registryID, version, digest s
 
 func (e env) tombstoned(t *testing.T, tenantID, registryID, version string) bool {
 	t.Helper()
-	ok, err := e.tomb.IsTombstoned(context.Background(), tenantID, registryID, registries.Composer, vendor+"/"+name, version)
+	ok, err := e.tomb.IsTombstoned(context.Background(), tenantID, registryID, ecosystem.Composer, vendor+"/"+name, version)
 	if err != nil {
 		t.Fatalf("IsTombstoned(%s): %v", version, err)
 	}

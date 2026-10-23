@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -394,7 +395,7 @@ func (w *writeCall) publish(payload putDocument) {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "invalid version")
 		return
 	}
-	versionKey, err := tombstones.CanonicalVersion(registries.NPM, versionStr)
+	versionKey, err := tombstones.CanonicalVersion(ecosystem.NPM, versionStr)
 	if err != nil {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, fmt.Sprintf("invalid version %q: it must be a semantic version", versionStr))
 		return

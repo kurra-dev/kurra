@@ -46,11 +46,11 @@ func TestPurger_Hooks(t *testing.T) {
 			return err
 		})
 	}
-	r := Registry{ID: "r1", TenantID: "t1", Ecosystem: NPM, State: StateRemoved}
+	r := Registry{ID: "r1", TenantID: "t1", Ecosystem: ecosystem.NPM, State: StateRemoved}
 	store := &fakePurgeStore{registry: r}
 	resolve := func(context.Context, string) (storage.Store, error) { return content, nil }
 
-	purger := Purger{Store: store, Content: resolve, Hooks: []PurgeHook{hook(PyPI, nil), hook(NPM, nil)}}
+	purger := Purger{Store: store, Content: resolve, Hooks: []PurgeHook{hook(ecosystem.PyPI, nil), hook(ecosystem.NPM, nil)}}
 	if _, deleted, err := purger.Purge(ctx, r); err != nil || deleted != 1 {
 		t.Fatalf("Purge = %d, %v", deleted, err)
 	}
@@ -62,7 +62,7 @@ func TestPurger_Hooks(t *testing.T) {
 	}
 
 	errHook := errors.New("rows locked")
-	failing := Purger{Store: store, Content: resolve, Hooks: []PurgeHook{hook(NPM, errHook)}}
+	failing := Purger{Store: store, Content: resolve, Hooks: []PurgeHook{hook(ecosystem.NPM, errHook)}}
 	if _, _, err := failing.Purge(ctx, r); !errors.Is(err, errHook) {
 		t.Fatalf("Purge with a failing hook: err = %v, want %v", err, errHook)
 	}

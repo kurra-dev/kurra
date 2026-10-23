@@ -8,7 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -95,7 +95,7 @@ func (s *Store) RemovePackage(ctx context.Context, tenantID, registryID string, 
 			Returning("*").Exec(ctx); err != nil {
 			return err
 		}
-		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.RPM, row.Name,
+		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.RPM, row.Name,
 			rpmpackage.TombstoneVersion(row.Version, row.Release, row.Arch), tombstones.KindRemoved, reason, by); err != nil {
 			return err
 		}
@@ -131,7 +131,7 @@ func (s *Store) RestorePackage(ctx context.Context, tenantID, registryID string,
 			Where("id = ?", row.ID).Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.RPM, row.Name,
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.RPM, row.Name,
 			rpmpackage.TombstoneVersion(row.Version, row.Release, row.Arch)); err != nil {
 			return err
 		}
@@ -163,7 +163,7 @@ func (s *Store) PurgePackage(ctx context.Context, tenantID, registryID string, r
 				Where("id = ?", row.ID).Returning("*").Exec(ctx); err != nil {
 				return err
 			}
-			if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.RPM, row.Name,
+			if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.RPM, row.Name,
 				rpmpackage.TombstoneVersion(row.Version, row.Release, row.Arch), tombstones.KindPurged, "purged", by); err != nil {
 				return err
 			}

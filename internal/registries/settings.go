@@ -830,30 +830,30 @@ func ValidateSettings(ecosystem ecosystem.Ecosystem, kind Kind, settings map[str
 	return validateSettingKeys(ecosystem, kind, settings)
 }
 
-func validateEcosystemSettings(ecosystem ecosystem.Ecosystem, kind Kind, settings map[string]any) error {
-	switch ecosystem {
-	case Maven:
+func validateEcosystemSettings(eco ecosystem.Ecosystem, kind Kind, settings map[string]any) error {
+	switch eco {
+	case ecosystem.Maven:
 		return validateMavenSettings(kind, settings)
-	case Terraform:
+	case ecosystem.Terraform:
 		return validateTerraformSettings(kind, settings)
-	case Docker:
+	case ecosystem.Docker:
 		return validateDockerSettings(kind, settings)
-	case Helm:
+	case ecosystem.Helm:
 		return validateHelmSettings(kind, settings)
-	case RPM:
+	case ecosystem.RPM:
 		return validateRPMSettings(kind, settings)
-	case Apt:
+	case ecosystem.Apt:
 		return validateAptSettings(kind, settings)
-	case Apk:
+	case ecosystem.Apk:
 		return validateApkSettings(kind, settings)
-	case PyPI:
+	case ecosystem.PyPI:
 		return validateAttestationSettings("PyPI", kind, settings)
-	case NPM:
+	case ecosystem.NPM:
 		return validateAttestationSettings("npm", kind, settings)
-	case Cargo, NuGet, Go, Composer, RubyGems:
+	case ecosystem.Cargo, ecosystem.NuGet, ecosystem.Go, ecosystem.Composer, ecosystem.RubyGems:
 		return nil
 	default:
-		return fmt.Errorf("registries: no settings rules for ecosystem %q", ecosystem)
+		return fmt.Errorf("registries: no settings rules for ecosystem %q", eco)
 	}
 }
 

@@ -4,8 +4,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/terraformhosted"
@@ -37,7 +37,7 @@ func wireTerraform(e *hostedEnv) hostedWiring {
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.TerraformPendingGrace, e.Cfg.TerraformReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.Terraform,
+		Eco:     ecosystem.Terraform,
 		Handler: h,
 		// A Terraform address carries its registry's host, so there is no name
 		// to ask a mirror about; reserving a namespace still warns.

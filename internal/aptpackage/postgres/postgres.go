@@ -14,7 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	"github.com/kurra-dev/kurra/internal/debfile"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -174,7 +174,7 @@ func (s *Store) PublishPackageChecked(ctx context.Context, tenantID, registryID,
 		if err := lockSuite(ctx, tx, tenantID, registryID, suite); err != nil {
 			return err
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.Apt, p.Name, p.Version+"/"+p.Arch)
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.Apt, p.Name, p.Version+"/"+p.Arch)
 		if err != nil {
 			return err
 		}

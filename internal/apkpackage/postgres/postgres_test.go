@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/apkpackage"
 	apkpackagepg "github.com/kurra-dev/kurra/internal/apkpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -68,7 +69,7 @@ func setup(t *testing.T) fixture {
 	regs := registriespg.New(database, "")
 	off := false
 	create := func(tenantID, slug string) string {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenantID, Ecosystem: registries.Apk, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &off})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.Apk, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &off})
 		if err != nil {
 			t.Fatalf("create registry %s: %v", slug, err)
 		}

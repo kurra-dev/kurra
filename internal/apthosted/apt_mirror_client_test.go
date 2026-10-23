@@ -42,7 +42,7 @@ func chainMirror(t *testing.T, e *env, slug string) (registries.Registry, *httpt
 	}))
 	t.Cleanup(upstream.Close)
 	reg, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: e.tenant, Ecosystem: registries.Apt, Kind: registries.KindMirror, Slug: slug, DisplayName: slug,
+		TenantID: e.tenant, Ecosystem: ecosystem.Apt, Kind: registries.KindMirror, Slug: slug, DisplayName: slug,
 		UpstreamURL: upstream.URL + "/apt/" + signedSlug,
 	})
 	if err != nil {
@@ -193,7 +193,7 @@ func TestAPTMirror_FlatRepository(t *testing.T) {
 	}))
 	t.Cleanup(upstream.Close)
 	if _, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: e.tenant, Ecosystem: registries.Apt, Kind: registries.KindMirror, Slug: "flat", DisplayName: "flat",
+		TenantID: e.tenant, Ecosystem: ecosystem.Apt, Kind: registries.KindMirror, Slug: "flat", DisplayName: "flat",
 		UpstreamURL: upstream.URL + "/flat",
 	}); err != nil {
 		t.Fatalf("create mirror: %v", err)

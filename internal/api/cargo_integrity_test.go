@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -41,7 +42,7 @@ func cargoIntegrityFixture(t *testing.T, cksum string, crateBytes []byte) (Deps,
 
 	store := memstore.New()
 	mirror := registries.Registry{
-		ID: "r1", TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "crates",
+		ID: "r1", TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "crates",
 		Addressing: registries.AddressingPath, UpstreamURL: srv.URL,
 	}
 	return Deps{Gateway: cache.New(storagetest.Shared{Store: store}), Usage: &usagetest.Store{}}, store, mirror

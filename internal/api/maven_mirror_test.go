@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -148,8 +149,8 @@ func newMavenMirrorEnv(t *testing.T) *mavenMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.url() + "/", UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.url(), UpstreamCredentialID: "cred-b"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.url() + "/", UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.url(), UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage}, cache.WithUpstreamRateLimit(0, 0))
@@ -183,7 +184,7 @@ func (e *mavenMirrorEnv) get(path string) *httptest.ResponseRecorder {
 
 func (e *mavenMirrorEnv) addMirror(t *testing.T, slug, upstreamURL, credentialID string) registries.Registry {
 	t.Helper()
-	r, err := e.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, UpstreamCredentialID: credentialID})
+	r, err := e.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstreamURL, UpstreamCredentialID: credentialID})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -571,7 +572,7 @@ func TestMavenMirror_WithoutUpstreamIs502(t *testing.T) {
 func TestMavenMirror_SeededMirrorKeepsTheBuiltInUpstream(t *testing.T) {
 	var seed registries.SeedMirror
 	for _, s := range registries.SeedMirrors {
-		if s.Ecosystem == registries.Maven {
+		if s.Ecosystem == ecosystem.Maven {
 			seed = s
 		}
 	}

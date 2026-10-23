@@ -9,9 +9,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -144,12 +144,12 @@ func TestListPermissions_FlagsRegistryScoped(t *testing.T) {
 
 func TestRegistryLimitedToken_PathRoutes(t *testing.T) {
 	e := newResolutionEnv(t)
-	a := e.create(t, "t1", registries.NPM, "a")
-	b := e.create(t, "t1", registries.NPM, "b")
+	a := e.create(t, "t1", ecosystem.NPM, "a")
+	b := e.create(t, "t1", ecosystem.NPM, "b")
 	tokens := newFakeTokenStore()
 	tokens.tokens["tok-a"] = limitedTo([]rbac.Permission{rbac.PermissionNPMPull}, a.ID)
 	engine := gin.New()
-	g := engine.Group("/npm/:slug", withNpmAuth(tokens, testPermissionResolver()), ResolveRegistry(e.resolver, registries.NPM, "slug"))
+	g := engine.Group("/npm/:slug", withNpmAuth(tokens, testPermissionResolver()), ResolveRegistry(e.resolver, ecosystem.NPM, "slug"))
 	g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, RegistryFrom(c).ID) })
 
 	if rec := e.request(engine, http.MethodGet, "/npm/a/x", "tok-a"); rec.Code != http.StatusOK || rec.Body.String() != a.ID {

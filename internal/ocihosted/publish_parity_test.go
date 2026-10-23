@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted Docker registry asks governance once per accepted manifest push and
@@ -30,7 +30,7 @@ func TestHostedPublishParity(t *testing.T) {
 
 	hostedparity.RunPublish(t, &hostedparity.PublishRig{
 		Fixture:       fx,
-		Ecosystem:     registries.Docker,
+		Ecosystem:     ecosystem.Docker,
 		Gov:           gov,
 		SetGovernance: func(g hosted.Governance) { s.hostedHandler.Governance = g },
 		Stored:        func() int { return len(s.published) },

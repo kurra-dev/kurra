@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -95,8 +96,8 @@ func composerAdvisoryTestRouter(upstreamBase string, publish ComposerHosted) htt
 func composerTestDeps(upstreamBase, credentialID string, publish ComposerHosted) Deps {
 	store := newFakeRegistryStore()
 	for _, r := range []registries.Registry{
-		{TenantID: "t1", Ecosystem: registries.Composer, Kind: registries.KindMirror, Slug: "packagist", DisplayName: "packagist", UpstreamURL: upstreamBase, UpstreamCredentialID: credentialID},
-		{TenantID: "t1", Ecosystem: registries.Composer, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"},
+		{TenantID: "t1", Ecosystem: ecosystem.Composer, Kind: registries.KindMirror, Slug: "packagist", DisplayName: "packagist", UpstreamURL: upstreamBase, UpstreamCredentialID: credentialID},
+		{TenantID: "t1", Ecosystem: ecosystem.Composer, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"},
 	} {
 		if _, err := store.Create(context.Background(), r); err != nil {
 			panic(err)

@@ -216,7 +216,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 		n.fakeEverHosted = &reservationstest.EverHosted{}
 		n.reservations, n.everHosted, n.overrides = &reservationstest.Reservations{Regs: e.regs}, n.fakeEverHosted, &reservationstest.Overrides{}
 	}
-	mirror, err := e.deps.Registries.FindBySlug(t.Context(), e.tenant, registries.RubyGems, mirrorSlug)
+	mirror, err := e.deps.Registries.FindBySlug(t.Context(), e.tenant, ecosystem.RubyGems, mirrorSlug)
 	if err != nil {
 		t.Fatalf("find the mirror: %v", err)
 	}
@@ -227,7 +227,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 		n.prober.Cache = catalogpg.New(e.database)
 	}
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.RubyGems: n.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{ecosystem.RubyGems: n.prober},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}
@@ -239,8 +239,8 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	e.deps.Guardrail = n.guardrail
 	e.deps.MirrorDenier = n.denier
 	e.deps.DenyInvalidator = n.denier
-	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{registries.RubyGems: e.handler}
-	e.deps.HostedNameFinders = reservations.HostedNameFinders{registries.RubyGems: e.handler}
+	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{ecosystem.RubyGems: e.handler}
+	e.deps.HostedNameFinders = reservations.HostedNameFinders{ecosystem.RubyGems: e.handler}
 	e.deps.Entitlement = e.ent
 	e.deps.Audit = audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: n.audits})
 	e.namespace = n
@@ -262,7 +262,7 @@ func (e *env) newHosted(t *testing.T, slug string) registries.Registry {
 	}
 	off := false
 	r, err := e.deps.Registries.Create(t.Context(), registries.Registry{
-		TenantID: e.tenant, Ecosystem: registries.RubyGems, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &off,
+		TenantID: e.tenant, Ecosystem: ecosystem.RubyGems, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &off,
 	})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)

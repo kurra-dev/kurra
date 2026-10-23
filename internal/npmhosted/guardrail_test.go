@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -332,7 +333,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 		if code, _ := reserve("left-pad", map[string]any{"shadow_public_override": true}); code != http.StatusCreated {
 			t.Fatalf("override with a reservation: %d", code)
 		}
-		if ov, ok, _ := env.overrides.Get(t.Context(), env.tenant(), registries.NPM, "left-pad"); !ok || ov.OverrideBy != "user-admin" {
+		if ov, ok, _ := env.overrides.Get(t.Context(), env.tenant(), ecosystem.NPM, "left-pad"); !ok || ov.OverrideBy != "user-admin" {
 			t.Fatalf("override not recorded: %+v %v", ov, ok)
 		}
 		if len(env.auditEvents(audit.ActionShadowOverrideSet)) != 1 {

@@ -130,7 +130,7 @@ func (p *Prober) mirrors(ctx context.Context, tenantID string) ([]registries.Reg
 	cursor := ""
 	for {
 		page, err := p.Registries.List(ctx, tenantID, registries.ListFilter{
-			Ecosystem: registries.Apt, Kind: registries.KindMirror, State: registries.StateActive, Cursor: cursor,
+			Ecosystem: ecosystem.Apt, Kind: registries.KindMirror, State: registries.StateActive, Cursor: cursor,
 		})
 		if err != nil {
 			return nil, err

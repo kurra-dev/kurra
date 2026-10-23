@@ -20,8 +20,8 @@ const maxSigningKeyLabelLen = 200
 // publishes against keys the tenant registers, because the upstream has no
 // published list of its own (npm, NuGet and Go publish theirs).
 var mirrorKeyEcosystems = map[ecosystem.Ecosystem]bool{
-	registries.Apt: true, registries.RPM: true, registries.Apk: true, registries.Maven: true, registries.Helm: true,
-	registries.Docker: true,
+	ecosystem.Apt: true, ecosystem.RPM: true, ecosystem.Apk: true, ecosystem.Maven: true, ecosystem.Helm: true,
+	ecosystem.Docker: true,
 }
 
 // signingKeysApply reports whether reg can hold signing keys: a hosted
@@ -39,9 +39,9 @@ func imageKeysApply(reg registries.Registry) bool {
 		return false
 	}
 	switch reg.Ecosystem {
-	case registries.Docker:
+	case ecosystem.Docker:
 		return true
-	case registries.Helm:
+	case ecosystem.Helm:
 		mode, _ := registries.AddressingFor(reg.Ecosystem, reg.Settings)
 		return mode == registries.AddressingHostname
 	}
@@ -175,7 +175,7 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 		}
 		// An apk index is signed with RSA keys named by file, every other
 		// ecosystem's with OpenPGP keys.
-		isApk := reg.Ecosystem == registries.Apk
+		isApk := reg.Ecosystem == ecosystem.Apk
 		if isApk && req.KeyType != signingkeys.KeyTypeRSA {
 			validationFailure(c, "key_type", "apk registries take RSA keys only: set key_type to rsa")
 			return
@@ -193,7 +193,7 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "key_type", "cosign keys and notation certificates apply to docker mirrors and to helm mirrors of an OCI registry only")
 			return
 		}
-		if reg.Kind == registries.KindMirror && reg.Ecosystem == registries.Docker && !isImageKey {
+		if reg.Kind == registries.KindMirror && reg.Ecosystem == ecosystem.Docker && !isImageKey {
 			validationFailure(c, "key_type", "docker mirrors take cosign keys and notation certificates only: set key_type to cosign or notation")
 			return
 		}

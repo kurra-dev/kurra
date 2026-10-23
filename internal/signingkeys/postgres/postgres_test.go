@@ -19,6 +19,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -79,7 +80,7 @@ func (e env) tenant(t *testing.T) string {
 
 func (e env) registry(t *testing.T, tenantID string, kind registries.Kind) registries.Registry {
 	t.Helper()
-	reg := registries.Registry{TenantID: tenantID, Ecosystem: registries.Terraform, Kind: kind, Slug: uniq("r"), DisplayName: "R"}
+	reg := registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.Terraform, Kind: kind, Slug: uniq("r"), DisplayName: "R"}
 	if kind == registries.KindMirror {
 		reg.UpstreamURL = "https://upstream.example.com"
 	}

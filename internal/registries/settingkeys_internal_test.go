@@ -43,8 +43,8 @@ func TestSettingKeys_AreSortedAndDistinct(t *testing.T) {
 
 func TestWithArticle(t *testing.T) {
 	for eco, want := range map[ecosystem.Ecosystem]string{
-		NPM: "an npm", RPM: "an rpm", Apt: "an apt", Apk: "an apk", Cargo: "a cargo", Go: "a go", PyPI: "a pypi",
-		NuGet: "a nuget", Maven: "a maven", Docker: "a docker", Helm: "a helm", Terraform: "a terraform", "": "a ",
+		ecosystem.NPM: "an npm", ecosystem.RPM: "an rpm", ecosystem.Apt: "an apt", ecosystem.Apk: "an apk", ecosystem.Cargo: "a cargo", ecosystem.Go: "a go", ecosystem.PyPI: "a pypi",
+		ecosystem.NuGet: "a nuget", ecosystem.Maven: "a maven", ecosystem.Docker: "a docker", ecosystem.Helm: "a helm", ecosystem.Terraform: "a terraform", "": "a ",
 	} {
 		if got := withArticle(eco); got != want {
 			t.Errorf("withArticle(%q) = %q, want %q", eco, got, want)

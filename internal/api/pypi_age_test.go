@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -52,7 +53,7 @@ func pypiAgeEnv(t *testing.T, rule ageTestRule, withRule bool) (*pypiMirrorEnv, 
 	t.Helper()
 	env := newPyPIMirrorEnv(t)
 	up := pypiAgeUpstream(t)
-	if _, err := env.store.Create(t.Context(), registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "mirror-age", DisplayName: "age", UpstreamURL: up.URL}); err != nil {
+	if _, err := env.store.Create(t.Context(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "mirror-age", DisplayName: "age", UpstreamURL: up.URL}); err != nil {
 		t.Fatal(err)
 	}
 	if withRule {

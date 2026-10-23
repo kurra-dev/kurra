@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/ociregistry/gc"
 	"github.com/kurra-dev/kurra/internal/ociregistry/memory"
@@ -108,7 +109,7 @@ func newWorld() *world {
 
 func hosted(settings map[string]any) registries.Registry {
 	return registries.Registry{
-		ID: uuid.NewString(), TenantID: uuid.NewString(), Ecosystem: registries.Docker, Kind: registries.KindHosted,
+		ID: uuid.NewString(), TenantID: uuid.NewString(), Ecosystem: ecosystem.Docker, Kind: registries.KindHosted,
 		RetentionDays: 30, Settings: settings,
 	}
 }

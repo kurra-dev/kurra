@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
@@ -17,7 +18,7 @@ func helmDenyDeps(t *testing.T, ever []string, reserved ...string) (Deps, *reser
 	t.Helper()
 	deps, _, _ := newOCITestDeps(t)
 	store := newFakeRegistryStore()
-	hosted, err := store.Create(t.Context(), registries.Registry{TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindHosted, Slug: "team", Hostname: "team.registry.test"})
+	hosted, err := store.Create(t.Context(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Helm, Kind: registries.KindHosted, Slug: "team", Hostname: "team.registry.test"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,7 +30,7 @@ func helmDenyDeps(t *testing.T, ever []string, reserved ...string) (Deps, *reser
 	}
 	eh := &reservationstest.EverHosted{}
 	for _, name := range ever {
-		if _, _, err := eh.RecordPublish(t.Context(), "t1", registries.Helm, name, hosted.ID); err != nil {
+		if _, _, err := eh.RecordPublish(t.Context(), "t1", ecosystem.Helm, name, hosted.ID); err != nil {
 			t.Fatal(err)
 		}
 	}

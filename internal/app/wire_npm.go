@@ -2,9 +2,9 @@ package app
 
 import (
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // wireNPM builds the handler for hosted npm registries. Writes check the
@@ -31,7 +31,7 @@ func wireNPM(e *hostedEnv) hostedWiring {
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.NpmPendingGrace, e.Cfg.NpmReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.NPM,
+		Eco:     ecosystem.NPM,
 		Handler: h,
 		Prober:  &npmhosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient, Cache: e.Catalog},
 		Attach:  func(d *api.Deps) { d.NpmHosted = h },

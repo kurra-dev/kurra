@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // EverHosted is the record that a name was published to a hosted registry of
@@ -29,21 +28,21 @@ var ErrInvalidName = errors.New("reservations: invalid package name")
 // NameKey is the key under which the ever-hosted record holds a name: the
 // ecosystem's normalised name. Maven names are groupId:artifactId and
 // Composer names vendor/name.
-func NameKey(ecosystem ecosystem.Ecosystem, name string) (string, error) {
-	if !ValidPatternEcosystem(ecosystem) {
-		return "", fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidName, ecosystem)
+func NameKey(eco ecosystem.Ecosystem, name string) (string, error) {
+	if !ValidPatternEcosystem(eco) {
+		return "", fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidName, eco)
 	}
-	key := NormalizeName(ecosystem, name)
+	key := NormalizeName(eco, name)
 	if key == "" {
 		return "", fmt.Errorf("%w: empty name", ErrInvalidName)
 	}
-	if ecosystem == registries.Maven {
+	if eco == ecosystem.Maven {
 		group, artifact, ok := strings.Cut(key, ":")
 		if !ok || group == "" || artifact == "" || strings.Contains(artifact, ":") {
 			return "", fmt.Errorf("%w: a Maven name is groupId:artifactId", ErrInvalidName)
 		}
 	}
-	if ecosystem == registries.Composer {
+	if eco == ecosystem.Composer {
 		vendor, pkg, ok := strings.Cut(key, "/")
 		if !ok || vendor == "" || pkg == "" || strings.Contains(pkg, "/") {
 			return "", fmt.Errorf("%w: a Composer name is vendor/name", ErrInvalidName)

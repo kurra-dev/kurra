@@ -142,8 +142,8 @@ func newRubyGemsMirrorEnv(t *testing.T) *rubygemsMirrorEnv {
 		}
 		return out
 	}
-	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
-	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
+	env.regA = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.RubyGems, Kind: registries.KindMirror, Slug: "mirror-a", DisplayName: "a", UpstreamURL: env.a.srv.URL + "/", UpstreamCredentialID: "cred-a"})
+	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.RubyGems, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
 	gw := cache.New(storagetest.Shared{Store: env.storage})
@@ -312,7 +312,7 @@ func TestRubyGemsMirror_CachedGemWithUnresolvableCredentialFailsClosed(t *testin
 func TestRubyGemsMirror_NoCredentialIsAnonymous(t *testing.T) {
 	env := newRubyGemsMirrorEnv(t)
 	anon := newFakeRubyGemsUpstream(t, "anon")
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.srv.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.RubyGems, Kind: registries.KindMirror, Slug: "anon", DisplayName: "anon", UpstreamURL: anon.srv.URL}); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/rubygems/anon/versions", "/rubygems/anon/names", "/rubygems/anon/info/foo", "/rubygems/anon/gems/foo-1.0.0.gem"} {
@@ -447,7 +447,7 @@ func TestRubyGemsMirror_UpstreamUnauthorizedIs502(t *testing.T) {
 	env := newRubyGemsMirrorEnv(t)
 	deny := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusUnauthorized) }))
 	t.Cleanup(deny.Close)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "deny", DisplayName: "d", UpstreamURL: deny.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.RubyGems, Kind: registries.KindMirror, Slug: "deny", DisplayName: "d", UpstreamURL: deny.URL}); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{"/rubygems/deny/versions", "/rubygems/deny/names", "/rubygems/deny/info/foo"} {
@@ -641,7 +641,7 @@ func TestRubyGemsMirrorDeny_RefusesEveryGemRoute(t *testing.T) {
 		t.Fatalf("a denied gem reached the upstream %d times", env.a.hits.Load())
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != string(registries.RubyGems) || c.name != "foo" || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(ecosystem.RubyGems) || c.name != "foo" || c.addressing != registries.AddressingPath {
 			t.Fatalf("deny lookup = %+v", c)
 		}
 	}

@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -58,7 +59,7 @@ func registerRubyGemsRoutes(engine *gin.Engine, deps Deps) {
 	// hosted-registry license is checked per push there too.
 	g := engine.Group("/rubygems/:slug",
 		withRubyGemsAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.RubyGems, "slug", asText, WithHandlerWritePermissions()),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.RubyGems, "slug", asText, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 	// HEAD is answered on every read route: `gem install` probes /versions
 	// with it to choose between the compact index and the legacy indexes.

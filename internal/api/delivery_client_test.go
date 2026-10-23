@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -45,7 +46,7 @@ func TestDelivery_ClientExceptions(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(strings.Fields(tc.userAgent)[0], func(t *testing.T) {
-			f := newDeliveryFixture(t, deliveryRow{name: "npm", ecosystem: registries.NPM, build: npmClientRig(tc.userAgent)})
+			f := newDeliveryFixture(t, deliveryRow{name: "npm", ecosystem: ecosystem.NPM, build: npmClientRig(tc.userAgent)})
 			f.prime()
 			key := f.objectKey()
 			f.configure(registries.DeliveryRedirect, "", 1)

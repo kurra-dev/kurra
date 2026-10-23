@@ -83,7 +83,7 @@ func TestNpmMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 
 	// The lookup is tenant-scoped and made for the npm ecosystem.
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != string(registries.NPM) || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(ecosystem.NPM) || c.addressing != registries.AddressingPath {
 			t.Fatalf("unexpected deny lookup %+v", c)
 		}
 	}
@@ -282,7 +282,7 @@ func TestNpmMirrorAudit_DeniedNamesNeverReachTheAdvisoryCache(t *testing.T) {
 // locally, so no name of the tree leaves kurra.
 func TestNpmHostedAudit_IsAnsweredLocally(t *testing.T) {
 	env, up := newAuditEnv(t)
-	hosted, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "team", DisplayName: "team"})
+	hosted, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "team", DisplayName: "team"})
 	if err != nil {
 		t.Fatal(err)
 	}
