@@ -3,6 +3,7 @@ package reservations
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -48,6 +49,20 @@ func mirrorSlugs(refs []MirrorRef) string {
 		slugs[i] = r.Slug
 	}
 	return strings.Join(slugs, ", ")
+}
+
+// MissingProbers returns, sorted, the ecosystems in want that have no Prober.
+// CheckName and CheckReservation skip such an ecosystem without a word, so a
+// build that serves hosted registries checks this once at startup.
+func (g *Guardrail) MissingProbers(want []string) []string {
+	var missing []string
+	for _, eco := range want {
+		if g == nil || g.Probers[eco] == nil {
+			missing = append(missing, eco)
+		}
+	}
+	slices.Sort(missing)
+	return missing
 }
 
 // CheckName applies the guardrail to publishing or reserving the exact name.

@@ -1,10 +1,13 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/wirecheck"
 )
 
@@ -17,4 +20,21 @@ func verifyDeps(deps api.Deps) error {
 		return fmt.Errorf("api dependencies required by this build are not wired: %s", strings.Join(missing, ", "))
 	}
 	return nil
+}
+
+// verifyHosted fails when a hosted ecosystem was left out of the reservation
+// lookups or the shadow guardrail. Both treat a missing ecosystem as "nothing
+// found", which is right for an optional feature and silent for a protection.
+func verifyHosted(reg *hostedRegistry, guardrail *reservations.Guardrail) error {
+	var problems []string
+	if err := reg.verify(registries.Ecosystems); err != nil {
+		problems = append(problems, err.Error())
+	}
+	if missing := guardrail.MissingProbers(registries.Ecosystems); len(missing) > 0 {
+		problems = append(problems, "the shadow guardrail has no prober for: "+strings.Join(missing, ", "))
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return errors.New("hosted ecosystem wiring is incomplete: " + strings.Join(problems, "; "))
 }
