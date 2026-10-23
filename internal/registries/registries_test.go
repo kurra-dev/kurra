@@ -27,7 +27,7 @@ func TestEcosystemsOrder(t *testing.T) {
 
 // addressingByName states the addressing rules by ecosystem name;
 // AddressingFor derives them from the descriptors and must agree.
-func addressingByName(eco string, settings map[string]any) (Addressing, bool) {
+func addressingByName(eco ecosystem.Ecosystem, settings map[string]any) (Addressing, bool) {
 	switch eco {
 	case "docker", "terraform":
 		return AddressingHostname, true
@@ -52,8 +52,8 @@ func TestAddressingForAgreesWithTheNamedRules(t *testing.T) {
 			t.Errorf("ValidEcosystem(%q) = %v, want %v", eco, got, want)
 		}
 		for _, s := range settings {
-			got, gotOK := AddressingFor(eco, s)
-			want, wantOK := addressingByName(eco, s)
+			got, gotOK := AddressingFor(ecosystem.Ecosystem(eco), s)
+			want, wantOK := addressingByName(ecosystem.Ecosystem(eco), s)
 			if got != want || gotOK != wantOK {
 				t.Errorf("AddressingFor(%q, %v) = %q, %v; want %q, %v", eco, s, got, gotOK, want, wantOK)
 			}
@@ -63,7 +63,7 @@ func TestAddressingForAgreesWithTheNamedRules(t *testing.T) {
 
 func TestAddressingFor(t *testing.T) {
 	tests := []struct {
-		ecosystem string
+		ecosystem ecosystem.Ecosystem
 		settings  map[string]any
 		want      Addressing
 		ok        bool
@@ -91,7 +91,7 @@ func TestAddressingFor(t *testing.T) {
 
 func TestEveryEcosystemHasAddressing(t *testing.T) {
 	for _, e := range Ecosystems {
-		if _, ok := AddressingFor(e, nil); !ok {
+		if _, ok := AddressingFor(ecosystem.Ecosystem(e), nil); !ok {
 			t.Errorf("ecosystem %q has no addressing rule", e)
 		}
 	}

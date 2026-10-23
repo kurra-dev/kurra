@@ -28,6 +28,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -625,7 +626,7 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 	}
 	e.host = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: parsed, Resolver: resolver,
-		Factories: map[string]hostlistener.HandlerFactory{
+		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
 			registries.Terraform: func(hostlistener.Env) http.Handler { return api.NewTerraformHostHandler(e.deps) },
 		},
 	})

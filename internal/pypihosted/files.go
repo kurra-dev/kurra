@@ -122,7 +122,7 @@ func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, normali
 // blocklist check its download gets, under the same artifact, writing the
 // refusal.
 func (e *Handler) blocklistRefused(c *gin.Context, reg registries.Registry, normalizedName, version, filename string) bool {
-	art := registry.Artifact{Ecosystem: reg.Ecosystem, Name: normalizedName, Version: version, Path: filename, Hosted: true}
+	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: normalizedName, Version: version, Path: filename, Hosted: true}
 	return api.WriteBlocklistRefusal(c, art, e.Gateway.CheckBlocklist(c.Request.Context(), api.PrincipalFrom(c), art))
 }
 

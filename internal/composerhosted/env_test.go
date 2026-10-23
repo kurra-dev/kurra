@@ -29,6 +29,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -395,7 +396,7 @@ func (f *fakeRegistries) List(_ context.Context, tenantID string, filter registr
 	return page, nil
 }
 
-func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, r := range f.rows {

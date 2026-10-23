@@ -20,10 +20,10 @@ const consoleKeys = "../../web/src/app/screens/registry-common/setting-keys.gen.
 func TestConsoleSettingKeysMatchTheTable(t *testing.T) {
 	table := map[string]map[string][]string{}
 	for _, s := range allShapes() {
-		if table[s.ecosystem] == nil {
-			table[s.ecosystem] = map[string][]string{}
+		if table[string(s.ecosystem)] == nil {
+			table[string(s.ecosystem)] = map[string][]string{}
 		}
-		table[s.ecosystem][string(s.kind)] = append([]string{}, registries.SettingKeys(s.ecosystem, s.kind)...)
+		table[string(s.ecosystem)][string(s.kind)] = append([]string{}, registries.SettingKeys(s.ecosystem, s.kind)...)
 	}
 	want, err := json.MarshalIndent(table, "", "  ")
 	if err != nil {

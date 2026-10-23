@@ -10,6 +10,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -25,8 +26,8 @@ func New(database *bun.DB) *Store { return &Store{db: database} }
 
 // LockKey names the advisory lock Add holds for an organisation's
 // reservations of one ecosystem.
-func LockKey(organizationID, ecosystem string) string {
-	return "kurra:reservations:" + organizationID + ":" + ecosystem
+func LockKey(organizationID string, ecosystem ecosystem.Ecosystem) string {
+	return "kurra:reservations:" + organizationID + ":" + string(ecosystem)
 }
 
 func (s *Store) Add(ctx context.Context, tenantID, registryID, pattern, createdBy string) (reservations.Reservation, error) {
@@ -42,11 +43,11 @@ func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdB
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// FOR SHARE keeps the registry from being removed while the
 		// reservation is added.
-		var ecosystem, kind, state, orgID string
+		var eco, kind, state, orgID string
 		err := tx.NewRaw(`SELECT r.ecosystem, r.kind, r.state, t.organization_id
 			FROM registries r JOIN tenants t ON t.id = r.tenant_id
 			WHERE r.id = ? AND r.tenant_id = ? FOR SHARE OF r`, registryID, tenantID).
-			Scan(ctx, &ecosystem, &kind, &state, &orgID)
+			Scan(ctx, &eco, &kind, &state, &orgID)
 		if errors.Is(err, sql.ErrNoRows) || isPgError(err, "22P02") {
 			return reservations.ErrNotFound
 		}
@@ -59,7 +60,7 @@ func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdB
 		case state != string(registries.StateActive):
 			return reservations.ErrRegistryInactive
 		}
-		normalized, err := reservations.NormalizePattern(ecosystem, pattern)
+		normalized, err := reservations.NormalizePattern(ecosystem.Ecosystem(eco), pattern)
 		if err != nil {
 			return err
 		}
@@ -67,12 +68,12 @@ func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdB
 		// One reservation at a time per organisation and ecosystem, so
 		// the overlap check below cannot race another insert.
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
-			LockKey(orgID, ecosystem)); err != nil {
+			LockKey(orgID, ecosystem.Ecosystem(eco))); err != nil {
 			return err
 		}
 		var existing []dbReservation
 		if err := tx.NewSelect().Model(&existing).
-			Where("organization_id = ? AND ecosystem = ?", orgID, ecosystem).
+			Where("organization_id = ? AND ecosystem = ?", orgID, eco).
 			OrderExpr("created_at, id").Scan(ctx); err != nil {
 			return err
 		}
@@ -81,13 +82,13 @@ func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdB
 			if e.TenantOnly && e.TenantID != tenantID {
 				continue
 			}
-			if reservations.Overlaps(ecosystem, normalized, e.PatternNormalized) {
+			if reservations.Overlaps(ecosystem.Ecosystem(eco), normalized, e.PatternNormalized) {
 				return &reservations.ConflictError{With: e.toDomain()}
 			}
 		}
 
 		row := &dbReservation{
-			RegistryID: registryID, TenantID: tenantID, OrganizationID: orgID, Ecosystem: ecosystem,
+			RegistryID: registryID, TenantID: tenantID, OrganizationID: orgID, Ecosystem: eco,
 			Pattern: pattern, PatternNormalized: normalized, CreatedBy: createdBy, TenantOnly: tenantOnly,
 		}
 		if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
@@ -138,7 +139,7 @@ func (s *Store) Remove(ctx context.Context, tenantID, registryID, id string) (re
 	return row.toDomain(), nil
 }
 
-func (s *Store) ListForOrgOf(ctx context.Context, tenantID, ecosystem string) ([]reservations.Reservation, error) {
+func (s *Store) ListForOrgOf(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem) ([]reservations.Reservation, error) {
 	var rows []dbReservation
 	err := s.db.NewSelect().Model(&rows).
 		Where("organization_id = (SELECT organization_id FROM tenants WHERE id = ?)", tenantID).

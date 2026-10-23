@@ -24,6 +24,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
@@ -557,7 +558,7 @@ func (f *fakeRegistries) remove(id string) registries.Registry {
 	panic("unknown registry " + id)
 }
 
-func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, r := range f.rows {

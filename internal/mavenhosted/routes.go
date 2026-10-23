@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -369,7 +370,7 @@ func (e *Handler) promote(c *gin.Context, regs RegistryLookup, version string) {
 // AllVersionsPurged implements reservations.PurgeChecker for Maven: true when
 // every version of the artifact ("groupId:artifactId"), in every hosted Maven
 // registry of the tenant, is purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	if ecosystem != registries.Maven {
 		return false, nil
 	}

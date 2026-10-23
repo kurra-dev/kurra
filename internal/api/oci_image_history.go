@@ -26,6 +26,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 )
 
@@ -104,12 +105,12 @@ func parseOCIImageHistory(body []byte) (entries []ociimage.HistoryEntry, ok bool
 // err is set once rc has been read from: a read error, or bytes that are not
 // the config its manifest named (size or sha256 digest). The caller answers
 // it without serving anything.
-func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, rc io.Reader) (body []byte, buffered bool, err error) {
+func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upstreamID string, ecosystem ecosystem.Ecosystem, repo, digest string, rc io.Reader) (body []byte, buffered bool, err error) {
 	if deps.OCIImages == nil {
 		return nil, false, nil
 	}
 
-	sizeBytes, configMediaType, ok, err := deps.OCIImages.ConfigDigestSize(ctx, tenantID, upstreamID, ecosystem, repo, digest)
+	sizeBytes, configMediaType, ok, err := deps.OCIImages.ConfigDigestSize(ctx, tenantID, upstreamID, string(ecosystem), repo, digest)
 	if err != nil {
 		slog.WarnContext(ctx, "oci config digest lookup failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
 		return nil, false, nil
@@ -132,12 +133,12 @@ func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upst
 
 	if configMediaType == ociimage.HelmConfigMediaType {
 		if meta, ok := parseHelmChartMetadata(body); ok {
-			if err := deps.OCIImages.RecordChartMetadata(ctx, tenantID, upstreamID, ecosystem, repo, digest, meta); err != nil {
+			if err := deps.OCIImages.RecordChartMetadata(ctx, tenantID, upstreamID, string(ecosystem), repo, digest, meta); err != nil {
 				slog.WarnContext(ctx, "record helm chart metadata failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
 			}
 		}
 	} else if entries, ok := parseOCIImageHistory(body); ok {
-		if err := deps.OCIImages.RecordImageHistory(ctx, tenantID, upstreamID, ecosystem, repo, digest, entries); err != nil {
+		if err := deps.OCIImages.RecordImageHistory(ctx, tenantID, upstreamID, string(ecosystem), repo, digest, entries); err != nil {
 			slog.WarnContext(ctx, "record oci image history failed", "ecosystem", ecosystem, "name", repo, "digest", digest, "err", err)
 		}
 	}

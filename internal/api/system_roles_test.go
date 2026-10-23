@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/bucket"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -184,8 +185,8 @@ func TestSystemRoles_Pull(t *testing.T) {
 	}
 	permissions := testPermissionResolver()
 	for _, eco := range ecosystems {
-		e.create(t, "t1", eco, "main")
-		g := engine.Group("/"+eco+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, eco, "slug"))
+		e.create(t, "t1", ecosystem.Ecosystem(eco), "main")
+		g := engine.Group("/"+eco+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, ecosystem.Ecosystem(eco), "slug"))
 		g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	}
 	for _, eco := range ecosystems {

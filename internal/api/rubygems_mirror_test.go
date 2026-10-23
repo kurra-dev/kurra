@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -748,7 +749,7 @@ type fakeRubyGemsDenyFilter struct {
 	filterCalls atomic.Int32
 }
 
-func (f *fakeRubyGemsDenyFilter) MirrorDenyFilter(_ context.Context, _, _ string, _ registries.Addressing) (func(string) bool, error) {
+func (f *fakeRubyGemsDenyFilter) MirrorDenyFilter(_ context.Context, _ string, _ ecosystem.Ecosystem, _ registries.Addressing) (func(string) bool, error) {
 	f.filterCalls.Add(1)
 	if f.err != nil {
 		return nil, f.err

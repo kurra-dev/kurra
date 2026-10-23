@@ -8,6 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -23,7 +24,7 @@ type dbOverride struct {
 
 func (r dbOverride) toDomain() reservations.Override {
 	return reservations.Override{
-		TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.NameKey,
+		TenantID: r.TenantID, Ecosystem: ecosystem.Ecosystem(r.Ecosystem), Name: r.NameKey,
 		OverrideBy: r.OverrideBy, OverrideAt: r.OverrideAt,
 	}
 }
@@ -36,12 +37,12 @@ type OverrideStore struct {
 // NewOverrides wraps an already-connected, already-migrated database.
 func NewOverrides(database *bun.DB) *OverrideStore { return &OverrideStore{db: database} }
 
-func (s *OverrideStore) Set(ctx context.Context, tenantID, ecosystem, name, by string) (reservations.Override, error) {
+func (s *OverrideStore) Set(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, by string) (reservations.Override, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.Override{}, err
 	}
-	row := &dbOverride{TenantID: tenantID, Ecosystem: ecosystem, NameKey: key, OverrideBy: by}
+	row := &dbOverride{TenantID: tenantID, Ecosystem: string(ecosystem), NameKey: key, OverrideBy: by}
 	res, err := s.db.NewInsert().Model(row).On("CONFLICT (tenant_id, ecosystem, name_key) DO NOTHING").Returning("*").Exec(ctx)
 	if err != nil {
 		return reservations.Override{}, err
@@ -60,7 +61,7 @@ func (s *OverrideStore) Set(ctx context.Context, tenantID, ecosystem, name, by s
 	return existing, nil
 }
 
-func (s *OverrideStore) Get(ctx context.Context, tenantID, ecosystem, name string) (reservations.Override, bool, error) {
+func (s *OverrideStore) Get(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.Override, bool, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.Override{}, false, nil
@@ -77,7 +78,7 @@ func (s *OverrideStore) Get(ctx context.Context, tenantID, ecosystem, name strin
 	return row.toDomain(), true, nil
 }
 
-func (s *OverrideStore) Remove(ctx context.Context, tenantID, ecosystem, name string) (reservations.Override, error) {
+func (s *OverrideStore) Remove(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.Override, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.Override{}, reservations.ErrNotFound
@@ -95,7 +96,7 @@ func (s *OverrideStore) Remove(ctx context.Context, tenantID, ecosystem, name st
 	return row.toDomain(), nil
 }
 
-func (s *OverrideStore) List(ctx context.Context, tenantID, ecosystem string) ([]reservations.Override, error) {
+func (s *OverrideStore) List(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem) ([]reservations.Override, error) {
 	q := s.db.NewSelect().Model((*dbOverride)(nil)).Where("tenant_id = ?", tenantID)
 	if ecosystem != "" {
 		q = q.Where("ecosystem = ?", ecosystem)

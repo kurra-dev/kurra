@@ -1,6 +1,9 @@
 package controlcoverage
 
-import "github.com/kurra-dev/kurra/internal/registries"
+import (
+	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/registries"
+)
 
 // Cell is one control's coverage of one ecosystem, as the API sends it.
 type Cell struct {
@@ -23,8 +26,8 @@ type Cell struct {
 
 // Row is every control's coverage of one ecosystem.
 type Row struct {
-	Ecosystem string `json:"ecosystem"`
-	Controls  []Cell `json:"controls"`
+	Ecosystem ecosystem.Ecosystem `json:"ecosystem"`
+	Controls  []Cell              `json:"controls"`
 } //@name ControlCoverageEcosystem
 
 // Document is the whole table: one row per ecosystem, in the order of
@@ -43,16 +46,16 @@ type Document struct {
 func Snapshot() Document {
 	doc := Document{Data: make([]Row, 0, len(registries.Ecosystems)), Hosted: make([]Row, 0, len(registries.Ecosystems))}
 	for _, eco := range registries.Ecosystems {
-		doc.Data = append(doc.Data, rowOf(eco, Controls, For))
-		doc.Hosted = append(doc.Hosted, rowOf(eco, HostedControls, ForHosted))
+		doc.Data = append(doc.Data, rowOf(ecosystem.Ecosystem(eco), Controls, For))
+		doc.Hosted = append(doc.Hosted, rowOf(ecosystem.Ecosystem(eco), HostedControls, ForHosted))
 	}
 	return doc
 }
 
-func rowOf(eco string, controls []Control, entry func(string, Control) Entry) Row {
+func rowOf(eco ecosystem.Ecosystem, controls []Control, entry func(string, Control) Entry) Row {
 	row := Row{Ecosystem: eco, Controls: make([]Cell, 0, len(controls))}
 	for _, c := range controls {
-		e := entry(eco, c)
+		e := entry(string(eco), c)
 		cell := Cell{Control: string(c), Name: c.Name(), Level: string(e.Level), Cause: string(e.Cause), Detail: e.Detail}
 		for _, n := range e.Needs {
 			cell.Needs = append(cell.Needs, string(n))

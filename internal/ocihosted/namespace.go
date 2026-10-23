@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/ociwire"
@@ -24,7 +25,7 @@ import (
 // EverHostedRecorder is the ever-hosted record's write side
 // (*reservations.Denier, which also drops its cached deny decisions).
 type EverHostedRecorder interface {
-	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error)
+	RecordPublish(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, error)
 }
 
 // everHostedRetries and everHostedRetryDelay bound how hard a manifest push
@@ -53,7 +54,7 @@ func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameSco
 // Docker registry of the tenant holds a manifest of the repository any more.
 // Without a name store nothing is known, and releasing the name needs the
 // explicit confirmation.
-func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	if ecosystem != h.ecosystem() || h.Names == nil {
 		return false, nil
 	}

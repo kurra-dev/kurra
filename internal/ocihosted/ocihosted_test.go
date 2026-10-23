@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
@@ -293,7 +294,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *sta
 	s.admin = api.NewRouter(deps)
 	s.handler = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: base, Resolver: s.resolver,
-		Factories: map[string]hostlistener.HandlerFactory{
+		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
 			registries.Docker: func(hostlistener.Env) http.Handler { return api.NewOCIHostHandler(deps) },
 		},
 	})

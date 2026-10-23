@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -75,10 +76,10 @@ func (e env) tenant(t *testing.T, orgID string) string {
 	return tn.ID
 }
 
-func (e env) hosted(t *testing.T, tenantID, ecosystem string) registries.Registry {
+func (e env) hosted(t *testing.T, tenantID string, eco ecosystem.Ecosystem) registries.Registry {
 	t.Helper()
 	r, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: tenantID, Ecosystem: ecosystem, Kind: registries.KindHosted,
+		TenantID: tenantID, Ecosystem: eco, Kind: registries.KindHosted,
 		Slug: uniq("h"), DisplayName: "Hosted",
 	})
 	if err != nil {
@@ -232,7 +233,7 @@ func TestListForOrgOf(t *testing.T) {
 	orgID := e.organization(t)
 	t1, t2 := e.tenant(t, orgID), e.tenant(t, orgID)
 	outsider := e.tenant(t, e.organization(t))
-	mustAdd := func(tenant, eco, pattern string) {
+	mustAdd := func(tenant string, eco ecosystem.Ecosystem, pattern string) {
 		t.Helper()
 		reg := e.hosted(t, tenant, eco)
 		if _, err := e.rs.Add(ctx, tenant, reg.ID, pattern, ""); err != nil {
@@ -423,6 +424,12 @@ func TestStrictModeColumn(t *testing.T) {
 
 // Reservations go with their registry (the row is only ever deleted when
 // its tenant is), and a reservation cannot disagree with its registry.
+func TestLockKey(t *testing.T) {
+	if got, want := reservationspg.LockKey("org", ecosystem.NPM), "kurra:reservations:org:npm"; got != want {
+		t.Errorf("LockKey = %q, want %q", got, want)
+	}
+}
+
 func TestReservationIntegrity(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()

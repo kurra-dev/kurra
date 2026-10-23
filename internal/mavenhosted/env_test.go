@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
@@ -122,7 +123,7 @@ func (f *fakeRegistries) List(_ context.Context, tenantID string, filter registr
 	return page, nil
 }
 
-func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+func (f *fakeRegistries) FindBySlug(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, r := range f.rows {

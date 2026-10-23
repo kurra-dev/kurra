@@ -18,6 +18,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/hosted"
@@ -139,7 +140,7 @@ func npmTooLarge(c *gin.Context, msg string) {
 // EverHostedRecorder is the ever-hosted record's write side
 // (*reservations.Denier).
 type EverHostedRecorder interface {
-	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error)
+	RecordPublish(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, error)
 }
 
 var _ api.NpmHosted = (*Handler)(nil)
@@ -147,7 +148,7 @@ var _ api.NpmHosted = (*Handler)(nil)
 // AllVersionsPurged implements reservations.PurgeChecker for npm: true when
 // every version of the name, in every hosted npm registry of the tenant, is
 // purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	if ecosystem != registries.NPM {
 		return false, nil
 	}

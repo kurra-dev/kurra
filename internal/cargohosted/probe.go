@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/cargo"
@@ -137,7 +138,7 @@ func (p *Prober) mirrorGroups(ctx context.Context, tenantID string) ([]probeGrou
 }
 
 // Probe implements reservations.Prober.
-func (p *Prober) Probe(ctx context.Context, organizationID, tenantID, ecosystem, name string) (reservations.ProbeResult, error) {
+func (p *Prober) Probe(ctx context.Context, organizationID, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.ProbeResult, error) {
 	names := spellings(name)
 	groups, err := p.mirrorGroups(ctx, tenantID)
 	if err != nil {

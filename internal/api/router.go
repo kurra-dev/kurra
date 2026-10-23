@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/oauthcode"
@@ -46,7 +47,7 @@ import (
 // MirrorDenier is reservations.Denier's lookup: whether a mirror registry of
 // the tenant must refuse a package name.
 type MirrorDenier interface {
-	MirrorDenied(ctx context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (reservations.Denial, error)
+	MirrorDenied(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string, addressing registries.Addressing) (reservations.Denial, error)
 }
 
 // NpmHosted serves the npm registries of kind hosted — see Deps.NpmHosted's

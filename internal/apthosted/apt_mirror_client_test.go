@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/debfile/debfiletest"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -21,9 +22,9 @@ import (
 // would.
 type nameDenier map[string]bool
 
-func (d nameDenier) MirrorDenied(_ context.Context, _, ecosystem, name string, _ registries.Addressing) (reservations.Denial, error) {
+func (d nameDenier) MirrorDenied(_ context.Context, _ string, eco ecosystem.Ecosystem, name string, _ registries.Addressing) (reservations.Denial, error) {
 	if d[name] {
-		return reservations.Denial{Denied: true, Reason: reservations.DenyReserved, Status: reservations.DeniedStatus(ecosystem)}, nil
+		return reservations.Denial{Denied: true, Reason: reservations.DenyReserved, Status: reservations.DeniedStatus(eco)}, nil
 	}
 	return reservations.Denial{}, nil
 }

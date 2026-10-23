@@ -24,6 +24,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
@@ -131,7 +132,7 @@ func (h *Handler) Governed() bool { return h.cfg.Governance != nil }
 func (h *Handler) Serve(c *gin.Context, reg registries.Registry) { h.oci.Serve(c, reg) }
 
 // AllVersionsPurged implements reservations.PurgeChecker.
-func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	return h.oci.AllVersionsPurged(ctx, tenantID, ecosystem, name)
 }
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -30,7 +31,7 @@ type flakyRecorder struct {
 	calls    int
 }
 
-func (f *flakyRecorder) RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error) {
+func (f *flakyRecorder) RecordPublish(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, error) {
 	f.mu.Lock()
 	f.calls++
 	fail := f.failures > 0

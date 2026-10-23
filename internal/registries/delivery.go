@@ -3,6 +3,8 @@ package registries
 import (
 	"fmt"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // SettingDeliveryMode is how a registry delivers artifact bytes to clients.
@@ -73,7 +75,7 @@ const (
 )
 
 type deliveryKey struct {
-	ecosystem string
+	ecosystem ecosystem.Ecosystem
 	kind      Kind
 	variant   string
 }
@@ -82,7 +84,7 @@ type deliveryKey struct {
 // kind and variant. Client behaviour behind each entry is verified by the
 // real-client matrix (tests/scripts/matrix).
 var deliveryCapabilities = func() map[deliveryKey]DeliveryCapability {
-	both := func(ecosystem, variant string, c DeliveryCapability) map[deliveryKey]DeliveryCapability {
+	both := func(ecosystem ecosystem.Ecosystem, variant string, c DeliveryCapability) map[deliveryKey]DeliveryCapability {
 		return map[deliveryKey]DeliveryCapability{
 			{ecosystem, KindMirror, variant}: c,
 			{ecosystem, KindHosted, variant}: c,
@@ -190,7 +192,7 @@ var deliveryCapabilities = func() map[deliveryKey]DeliveryCapability {
 
 // deliveryVariant is the variant a registry of ecosystem with addressing
 // belongs to.
-func deliveryVariant(ecosystem string, addressing Addressing) string {
+func deliveryVariant(ecosystem ecosystem.Ecosystem, addressing Addressing) string {
 	if ecosystem != Helm {
 		return ""
 	}
@@ -203,17 +205,17 @@ func deliveryVariant(ecosystem string, addressing Addressing) string {
 // DeliveryCapabilityFor is the delivery capability of a registry of
 // ecosystem, kind and addressing. ok is false for an ecosystem the table
 // doesn't know, which the parity test forbids.
-func DeliveryCapabilityFor(ecosystem string, kind Kind, addressing Addressing) (DeliveryCapability, bool) {
+func DeliveryCapabilityFor(ecosystem ecosystem.Ecosystem, kind Kind, addressing Addressing) (DeliveryCapability, bool) {
 	c, ok := deliveryCapabilities[deliveryKey{ecosystem, kind, deliveryVariant(ecosystem, addressing)}]
 	return c, ok
 }
 
 // DeliveryCapabilityEntry is one row of the capability table.
 type DeliveryCapabilityEntry struct {
-	Ecosystem  string             `json:"ecosystem"`
-	Kind       Kind               `json:"kind"`
-	Addressing Addressing         `json:"addressing"`
-	Capability DeliveryCapability `json:"capability"`
+	Ecosystem  ecosystem.Ecosystem `json:"ecosystem"`
+	Kind       Kind                `json:"kind"`
+	Addressing Addressing          `json:"addressing"`
+	Capability DeliveryCapability  `json:"capability"`
 } //@name DeliveryCapabilityEntry
 
 // DeliveryCapabilities lists the capability of every ecosystem, kind and
@@ -225,13 +227,13 @@ func DeliveryCapabilities() []DeliveryCapabilityEntry {
 		if eco == Helm {
 			addressings = append(addressings, AddressingPath, AddressingHostname)
 		} else {
-			a, _ := AddressingFor(eco, nil)
+			a, _ := AddressingFor(ecosystem.Ecosystem(eco), nil)
 			addressings = append(addressings, a)
 		}
 		for _, kind := range []Kind{KindMirror, KindHosted} {
 			for _, a := range addressings {
-				if c, ok := DeliveryCapabilityFor(eco, kind, a); ok {
-					out = append(out, DeliveryCapabilityEntry{Ecosystem: eco, Kind: kind, Addressing: a, Capability: c})
+				if c, ok := DeliveryCapabilityFor(ecosystem.Ecosystem(eco), kind, a); ok {
+					out = append(out, DeliveryCapabilityEntry{Ecosystem: ecosystem.Ecosystem(eco), Kind: kind, Addressing: a, Capability: c})
 				}
 			}
 		}
@@ -252,7 +254,7 @@ func ValidDeliveryMode(mode string) bool {
 
 // validateDeliverySetting checks the delivery_mode of a registry's settings,
 // if present: a known mode, and redirect only where the capability allows.
-func validateDeliverySetting(ecosystem string, kind Kind, addressing Addressing, value any) error {
+func validateDeliverySetting(ecosystem ecosystem.Ecosystem, kind Kind, addressing Addressing, value any) error {
 	mode, ok := value.(string)
 	if !ok || !ValidDeliveryMode(mode) {
 		return &SettingsError{Key: SettingDeliveryMode, Message: "must be one of " + DeliveryProxy + ", " + DeliveryRedirect}
@@ -319,7 +321,7 @@ func EffectiveDeliveryMode(reg Registry, tenantSettings map[string]any, storeCan
 // clientException is a client that is always streamed to on a registry of
 // one ecosystem, whatever the registry's delivery mode.
 type clientException struct {
-	ecosystem string
+	ecosystem ecosystem.Ecosystem
 	// userAgentPrefix identifies the client by the start of its User-Agent.
 	userAgentPrefix string
 	reason          string
@@ -344,7 +346,7 @@ var clientExceptions = []clientException{
 
 // ClientAlwaysStreamed reports whether the client that sent userAgent is
 // always streamed to on a registry of ecosystem, and why.
-func ClientAlwaysStreamed(ecosystem, userAgent string) (string, bool) {
+func ClientAlwaysStreamed(ecosystem ecosystem.Ecosystem, userAgent string) (string, bool) {
 	for _, e := range clientExceptions {
 		if e.ecosystem == ecosystem && strings.HasPrefix(userAgent, e.userAgentPrefix) {
 			return e.reason, true

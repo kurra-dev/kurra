@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -453,7 +454,7 @@ func (f *fakeOCIAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.R
 func stubOCIAdapterFactory(t *testing.T, a registry.Adapter) {
 	t.Helper()
 	orig := ociAdapterFactory
-	ociAdapterFactory = func(ecosystem, upstreamHost string) registry.Adapter { return a }
+	ociAdapterFactory = func(ecosystem ecosystem.Ecosystem, upstreamHost string) registry.Adapter { return a }
 	t.Cleanup(func() { ociAdapterFactory = orig })
 }
 
@@ -461,8 +462,8 @@ func stubOCIAdapterFactory(t *testing.T, a registry.Adapter) {
 type ociTestUpstream struct {
 	ID           string
 	TenantID     string
-	UpstreamHost string // the real registry, e.g. "registry-1.docker.io"
-	Ecosystem    string // "docker" or "helm"
+	UpstreamHost string              // the real registry, e.g. "registry-1.docker.io"
+	Ecosystem    ecosystem.Ecosystem // "docker" or "helm"
 	// Settings are the mirror registry's settings, e.g. its delivery_mode.
 	Settings map[string]any
 }
@@ -511,12 +512,12 @@ func ociTestHostRouter(deps Deps, mirrors *ociTestMirrors) http.Handler {
 			http.NotFound(w, r)
 			return
 		}
-		ecosystem := up.Ecosystem
-		if ecosystem == "" {
-			ecosystem = registries.Docker
+		eco := up.Ecosystem
+		if eco == "" {
+			eco = registries.Docker
 		}
 		reg := registries.Registry{
-			ID: up.ID, TenantID: up.TenantID, Ecosystem: ecosystem, Kind: registries.KindMirror,
+			ID: up.ID, TenantID: up.TenantID, Ecosystem: eco, Kind: registries.KindMirror,
 			Slug: "mirror", Hostname: host, UpstreamURL: ociUpstreamScheme(up.UpstreamHost) + "://" + up.UpstreamHost,
 			Settings: up.Settings,
 		}

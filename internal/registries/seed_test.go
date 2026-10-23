@@ -85,7 +85,7 @@ func TestSeedMirrorTableIsValid(t *testing.T) {
 			if err := ValidateSlug(s.Slug); err != nil {
 				t.Errorf("%s: %v", s.Key, err)
 			}
-			if k := s.Ecosystem + "/" + s.Slug; fixed[k] {
+			if k := string(s.Ecosystem) + "/" + s.Slug; fixed[k] {
 				t.Errorf("duplicate fixed slug %s", k)
 			} else {
 				fixed[k] = true

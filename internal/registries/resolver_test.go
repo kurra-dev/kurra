@@ -6,6 +6,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // memStore is a minimal Store for resolver tests: only the Find methods work,
@@ -29,7 +31,7 @@ func (m *memStore) set(r Registry) {
 	m.rows = append(m.rows, r)
 }
 
-func (m *memStore) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (Registry, error) {
+func (m *memStore) FindBySlug(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (Registry, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls++
@@ -59,7 +61,7 @@ func (m *memStore) lookups() int {
 	return m.calls
 }
 
-func pathReg(id, tenant, ecosystem, slug string) Registry {
+func pathReg(id, tenant string, ecosystem ecosystem.Ecosystem, slug string) Registry {
 	return Registry{ID: id, TenantID: tenant, Ecosystem: ecosystem, Slug: slug, Addressing: AddressingPath, State: StateActive}
 }
 

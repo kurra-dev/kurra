@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/apkfile"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	apkregistry "github.com/kurra-dev/kurra/internal/registry/apk"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -54,7 +55,7 @@ type Prober struct {
 var _ reservations.Prober = (*Prober)(nil)
 
 // Probe implements reservations.Prober.
-func (p *Prober) Probe(ctx context.Context, organizationID, tenantID, _, name string) (reservations.ProbeResult, error) {
+func (p *Prober) Probe(ctx context.Context, organizationID, tenantID string, _ ecosystem.Ecosystem, name string) (reservations.ProbeResult, error) {
 	mirrors, err := p.mirrors(ctx, tenantID)
 	if err != nil {
 		return reservations.ProbeResult{}, err

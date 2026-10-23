@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // deliveryShapes enumerates every ecosystem, kind and addressing a registry
@@ -16,11 +18,11 @@ func deliveryShapes() []Registry {
 			if eco == Helm {
 				addressings = append(addressings, AddressingPath, AddressingHostname)
 			} else {
-				a, _ := AddressingFor(eco, nil)
+				a, _ := AddressingFor(ecosystem.Ecosystem(eco), nil)
 				addressings = append(addressings, a)
 			}
 			for _, a := range addressings {
-				out = append(out, Registry{Ecosystem: eco, Kind: kind, Addressing: a})
+				out = append(out, Registry{Ecosystem: ecosystem.Ecosystem(eco), Kind: kind, Addressing: a})
 			}
 		}
 	}
@@ -45,7 +47,7 @@ func TestDeliveryCapability_EveryEcosystemAndKindHasAnEntry(t *testing.T) {
 
 func TestDeliveryCapability_ProxyOnlyEcosystems(t *testing.T) {
 	cases := []struct {
-		eco        string
+		eco        ecosystem.Ecosystem
 		addressing Addressing
 		redirect   bool
 	}{
@@ -75,7 +77,7 @@ func TestValidateSettings_DeliveryMode(t *testing.T) {
 			return s
 		}
 		c, _ := DeliveryCapabilityFor(r.Ecosystem, r.Kind, r.Addressing)
-		name := r.Ecosystem + "/" + string(r.Kind) + "/" + string(r.Addressing)
+		name := string(r.Ecosystem) + "/" + string(r.Kind) + "/" + string(r.Addressing)
 		t.Run(name, func(t *testing.T) {
 			if err := ValidateSettings(r.Ecosystem, r.Kind, settings(DeliveryProxy)); err != nil {
 				t.Fatalf("proxy refused: %v", err)

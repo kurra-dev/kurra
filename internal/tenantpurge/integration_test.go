@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -52,7 +53,7 @@ func TestPurgeAgainstPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mk := func(tenantID, eco string) registries.Registry {
+	mk := func(tenantID string, eco ecosystem.Ecosystem) registries.Registry {
 		r, err := regs.Create(ctx, registries.Registry{
 			TenantID: tenantID, Ecosystem: eco, Kind: registries.KindMirror,
 			Slug: "r" + strconv.FormatInt(time.Now().UnixNano(), 36), DisplayName: "r", UpstreamURL: "https://upstream.example.com",

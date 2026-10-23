@@ -46,6 +46,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/devlogin"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -91,7 +92,7 @@ type wellKnownOCIMirror struct {
 	slug        string
 	displayName string
 	upstreamURL string
-	ecosystem   string
+	ecosystem   ecosystem.Ecosystem
 	settings    map[string]any
 }
 
@@ -203,12 +204,12 @@ func main() {
 	} else {
 		mirrors := append([]wellKnownOCIMirror{{slug: "local-dev", displayName: "Local dev registry", upstreamURL: devUpstreamURL}}, wellKnownOCIMirrors...)
 		for _, m := range mirrors {
-			ecosystem := m.ecosystem
-			if ecosystem == "" {
-				ecosystem = registries.Docker
+			eco := m.ecosystem
+			if eco == "" {
+				eco = registries.Docker
 			}
 			if _, err := registryStore.Create(ctx, registries.Registry{
-				TenantID: tenant.ID, Ecosystem: ecosystem, Kind: registries.KindMirror,
+				TenantID: tenant.ID, Ecosystem: eco, Kind: registries.KindMirror,
 				Slug: m.slug, DisplayName: m.displayName, UpstreamURL: m.upstreamURL,
 				Settings: m.settings,
 			}); err != nil {

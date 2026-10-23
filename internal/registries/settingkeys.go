@@ -5,6 +5,8 @@ import (
 	"maps"
 	"slices"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // keyScope is the kinds of registry a setting applies to.
@@ -96,9 +98,9 @@ var settingKeys = map[string]map[string]keyScope{
 // SettingKeys lists, sorted, the settings besides delivery_mode that a registry
 // of the ecosystem and kind accepts. It is empty for an ecosystem with none of
 // its own and for one that is unknown.
-func SettingKeys(eco string, kind Kind) []string {
+func SettingKeys(eco ecosystem.Ecosystem, kind Kind) []string {
 	var keys []string
-	for key, scope := range settingKeys[eco] {
+	for key, scope := range settingKeys[string(eco)] {
 		if scope.covers(kind) {
 			keys = append(keys, key)
 		}
@@ -112,8 +114,8 @@ func SettingKeys(eco string, kind Kind) []string {
 // answer does not depend on map order. It runs after the ecosystem's own
 // validator, whose messages are more specific where it has them; for an
 // ecosystem with no validator of its own it is the only check.
-func validateSettingKeys(eco string, kind Kind, settings map[string]any) error {
-	own, known := settingKeys[eco]
+func validateSettingKeys(eco ecosystem.Ecosystem, kind Kind, settings map[string]any) error {
+	own, known := settingKeys[string(eco)]
 	if !known {
 		return fmt.Errorf("registries: no settings table for ecosystem %q", eco)
 	}
@@ -131,7 +133,7 @@ func validateSettingKeys(eco string, kind Kind, settings map[string]any) error {
 
 // unknownSettingMessage says what a registry of the ecosystem and kind does
 // accept.
-func unknownSettingMessage(eco string, kind Kind) string {
+func unknownSettingMessage(eco ecosystem.Ecosystem, kind Kind) string {
 	msg := "is not a setting of " + withArticle(eco) + " registry; "
 	keys := SettingKeys(eco, kind)
 	if len(keys) == 0 {
@@ -144,9 +146,9 @@ func unknownSettingMessage(eco string, kind Kind) string {
 
 // withArticle puts "a" or "an" before an ecosystem id as it is read aloud
 // ("an npm", "an rpm", "a cargo").
-func withArticle(eco string) string {
+func withArticle(eco ecosystem.Ecosystem) string {
 	if eco == NPM || eco == RPM || (eco != "" && strings.ContainsRune("aeiou", rune(eco[0]))) {
-		return "an " + eco
+		return "an " + string(eco)
 	}
-	return "a " + eco
+	return "a " + string(eco)
 }

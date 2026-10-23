@@ -22,6 +22,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	composerregistry "github.com/kurra-dev/kurra/internal/registry/composer"
@@ -71,7 +72,7 @@ func composerDistPurpose(registryID, name string) string {
 // list of names with one read of the reservations and the ever-hosted record
 // (reservations.Denier does).
 type mirrorDenyFilter interface {
-	MirrorDenyFilter(ctx context.Context, tenantID, ecosystem string, addressing registries.Addressing) (func(name string) bool, error)
+	MirrorDenyFilter(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, addressing registries.Addressing) (func(name string) bool, error)
 }
 
 // composerMirrorArtifact is the artifact a mirror fetches through: scoped to

@@ -7,14 +7,15 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // EverHosted is the record that a name was published to a hosted registry of
 // a tenant. It outlives the content, the version and the registry.
 type EverHosted struct {
-	TenantID  string `json:"tenant_id"`
-	Ecosystem string `json:"ecosystem"`
+	TenantID  string              `json:"tenant_id"`
+	Ecosystem ecosystem.Ecosystem `json:"ecosystem"`
 	// Name is the normalised name key: groupId:artifactId for Maven.
 	Name             string    `json:"name"`
 	FirstRegistryID  string    `json:"first_registry_id"`
@@ -28,7 +29,7 @@ var ErrInvalidName = errors.New("reservations: invalid package name")
 // NameKey is the key under which the ever-hosted record holds a name: the
 // ecosystem's normalised name. Maven names are groupId:artifactId and
 // Composer names vendor/name.
-func NameKey(ecosystem, name string) (string, error) {
+func NameKey(ecosystem ecosystem.Ecosystem, name string) (string, error) {
 	if !ValidPatternEcosystem(ecosystem) {
 		return "", fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidName, ecosystem)
 	}
@@ -53,7 +54,7 @@ func NameKey(ecosystem, name string) (string, error) {
 
 // EverHostedFilter narrows ListEverHosted. Limit <= 0 means the default.
 type EverHostedFilter struct {
-	Ecosystem string
+	Ecosystem ecosystem.Ecosystem
 	Cursor    string
 	Limit     int
 }
@@ -73,17 +74,17 @@ type EverHostedStore interface {
 	// call creates the record (created is true), later ones leave it
 	// untouched and return it. ErrNotFound if registryID is not a hosted
 	// registry of the tenant.
-	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (rec EverHosted, created bool, err error)
+	RecordPublish(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (rec EverHosted, created bool, err error)
 
 	// Has reports whether the tenant ever hosted the name.
-	Has(ctx context.Context, tenantID, ecosystem, name string) (bool, error)
+	Has(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error)
 
 	// List returns the tenant's records ordered by ecosystem and name.
 	List(ctx context.Context, tenantID string, filter EverHostedFilter) (EverHostedPage, error)
 
 	// Remove deletes the record so a mirror can serve the name again.
 	// ErrNotFound if there is none.
-	Remove(ctx context.Context, tenantID, ecosystem, name string) (EverHosted, error)
+	Remove(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (EverHosted, error)
 }
 
 // PurgeChecker answers whether every version of a name has been purged from
@@ -93,5 +94,5 @@ type EverHostedStore interface {
 // PurgeCheckers); the admin API treats an ecosystem without a checker as
 // "not purged" and asks for an explicit confirmation instead.
 type PurgeChecker interface {
-	AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error)
+	AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error)
 }

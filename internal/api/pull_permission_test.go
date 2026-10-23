@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -97,8 +98,8 @@ func TestPathEcosystemsRead_NeedPullPermission(t *testing.T) {
 	tokens.tokens["tok-sm"] = asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})
 	permissions := testPermissionResolver()
 	for _, eco := range ecosystems {
-		e.create(t, "t1", eco, "main")
-		g := engine.Group("/"+eco+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, eco, "slug"))
+		e.create(t, "t1", ecosystem.Ecosystem(eco), "main")
+		g := engine.Group("/"+eco+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, ecosystem.Ecosystem(eco), "slug"))
 		g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	}
 	for _, eco := range ecosystems {

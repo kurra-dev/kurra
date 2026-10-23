@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // Kind says how a version left its registry.
@@ -79,18 +81,18 @@ type Store interface {
 	// removed add never downgrades a purged one. ErrNotTombstonable for
 	// versions that are not immutable, ErrInvalidVersion for unparsable
 	// ones.
-	Add(ctx context.Context, tenantID, registryID, ecosystem, name, version string, kind Kind, reason, createdBy string) (t Tombstone, created bool, err error)
+	Add(ctx context.Context, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string, kind Kind, reason, createdBy string) (t Tombstone, created bool, err error)
 
 	// IsTombstoned reports whether the version, in any spelling, has a
 	// tombstone in the registry. A version that cannot be tombstoned (a
 	// SNAPSHOT) is not tombstoned; an unparsable one is an error wrapping
 	// ErrInvalidVersion so the caller decides what to do.
-	IsTombstoned(ctx context.Context, tenantID, registryID, ecosystem, name, version string) (bool, error)
+	IsTombstoned(ctx context.Context, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string) (bool, error)
 
 	// ClearRemoved deletes the tombstone for the version if it is a removed
 	// one and reports whether it did. A purged tombstone, or none, leaves
 	// the store unchanged and reports false.
-	ClearRemoved(ctx context.Context, tenantID, registryID, ecosystem, name, version string) (cleared bool, err error)
+	ClearRemoved(ctx context.Context, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string) (cleared bool, err error)
 
 	// List returns a registry's tombstones ordered by name and version.
 	List(ctx context.Context, tenantID, registryID string, filter Filter) (Page, error)

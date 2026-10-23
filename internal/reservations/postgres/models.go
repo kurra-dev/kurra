@@ -5,6 +5,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -29,7 +30,7 @@ func (r dbReservation) toDomain() reservations.Reservation {
 		RegistryID:        r.RegistryID,
 		TenantID:          r.TenantID,
 		OrganizationID:    r.OrganizationID,
-		Ecosystem:         r.Ecosystem,
+		Ecosystem:         ecosystem.Ecosystem(r.Ecosystem),
 		Pattern:           r.Pattern,
 		NormalizedPattern: r.PatternNormalized,
 		CreatedBy:         r.CreatedBy,

@@ -31,6 +31,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	helmpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
@@ -363,7 +364,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 	s.router = api.NewRouter(deps)
 	s.oci = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: base, Resolver: s.resolver,
-		Factories: map[string]hostlistener.HandlerFactory{
+		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
 			registries.Helm: func(hostlistener.Env) http.Handler { return api.NewOCIHostHandler(deps) },
 		},
 	})

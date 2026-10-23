@@ -187,7 +187,7 @@ func TestEverHostedListAndRemove(t *testing.T) {
 			t.Fatalf("List: %v", err)
 		}
 		for _, r := range page.Records {
-			seen = append(seen, r.Ecosystem+"/"+r.Name)
+			seen = append(seen, string(r.Ecosystem)+"/"+r.Name)
 		}
 		if !page.HasMore {
 			break

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -15,7 +16,7 @@ func TestValidateSettings_EveryEcosystemHasRules(t *testing.T) {
 	for _, eco := range registries.Ecosystems {
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			for _, settings := range []map[string]any{nil, {}} {
-				if err := registries.ValidateSettings(eco, kind, settings); err != nil {
+				if err := registries.ValidateSettings(ecosystem.Ecosystem(eco), kind, settings); err != nil {
 					t.Errorf("%s %s with %v: %v", eco, kind, settings, err)
 				}
 			}

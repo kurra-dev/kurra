@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -15,8 +16,8 @@ type Reservation struct {
 	TenantID   string `json:"tenant_id"`
 	// OrganizationID is the organisation the uniqueness rule spans. It is
 	// never returned by the API.
-	OrganizationID string `json:"-"`
-	Ecosystem      string `json:"ecosystem"`
+	OrganizationID string              `json:"-"`
+	Ecosystem      ecosystem.Ecosystem `json:"ecosystem"`
 	// Pattern is what the admin entered; NormalizedPattern is the form that
 	// is stored, compared and matched.
 	Pattern           string    `json:"pattern"`
@@ -85,7 +86,7 @@ type Store interface {
 	// ListForOrgOf returns the reservations of the ecosystem that bind the
 	// tenant: the organisation-wide ones and the tenant's own TenantOnly
 	// ones. It feeds the mirror deny decision.
-	ListForOrgOf(ctx context.Context, tenantID, ecosystem string) ([]Reservation, error)
+	ListForOrgOf(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem) ([]Reservation, error)
 }
 
 // Decision is the outcome of applying strict mode to a publish.

@@ -19,6 +19,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
@@ -115,7 +116,7 @@ type ociMirror struct {
 	// upstreamID keys the mirror's cache entries and catalog rows. For a
 	// mirror registry it is the registry's id.
 	upstreamID string
-	ecosystem  string
+	ecosystem  ecosystem.Ecosystem
 	// host is the upstream registry's host (and port).
 	host string
 	// scheme is the upstream's URL scheme; empty picks one from host.
@@ -194,8 +195,8 @@ func scopeOCIArtifact(c *gin.Context, art registry.Artifact) registry.Artifact {
 // ociAdapterFactory constructs the registry.Adapter used for the cached
 // (digest-addressed) path. A package-level var so tests can substitute a
 // fake without a network dependency — see oci_test.go.
-var ociAdapterFactory = func(ecosystem, upstreamHost string) registry.Adapter {
-	adapter := ociregistry.New(ecosystem, upstreamHost)
+var ociAdapterFactory = func(ecosystem ecosystem.Ecosystem, upstreamHost string) registry.Adapter {
+	adapter := ociregistry.New(string(ecosystem), upstreamHost)
 	adapter.Scheme = ociUpstreamScheme(upstreamHost)
 	return adapter
 }
@@ -462,17 +463,17 @@ func postResponseContext(ctx context.Context) (context.Context, context.CancelFu
 // breaking caching for the mislabeled repo. A digest kurra has never
 // seen a manifest reference for (ok false) falls back to ecosystem
 // unchanged — nothing to resolve against yet.
-func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
+func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
 	if deps.OCIImages != nil {
-		if resolved, ok, err := deps.OCIImages.ResolveEcosystem(c.Request.Context(), principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref); err == nil && ok {
-			ecosystem = resolved
+		if resolved, ok, err := deps.OCIImages.ResolveEcosystem(c.Request.Context(), principal.TenantID, upstreamID, string(eco), parsed.Repo, parsed.Ref); err == nil && ok {
+			eco = ecosystem.Ecosystem(resolved)
 		} else if err != nil {
-			slog.WarnContext(c.Request.Context(), "oci ecosystem resolution failed", "ecosystem", ecosystem, "name", parsed.Repo, "digest", parsed.Ref, "err", err)
+			slog.WarnContext(c.Request.Context(), "oci ecosystem resolution failed", "ecosystem", eco, "name", parsed.Repo, "digest", parsed.Ref, "err", err)
 		}
 	}
 	art := scopeOCIArtifact(c, registry.Artifact{
-		Ecosystem:  ecosystem,
+		Ecosystem:  string(eco),
 		Name:       parsed.Repo,
 		Path:       "blobs/" + parsed.Ref,
 		UpstreamID: upstreamID,
@@ -530,7 +531,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		// Fills the cache like a GET would (the client pulls the blob next).
 		n, err = io.Copy(io.Discard, rc)
 		if err != nil {
-			slog.WarnContext(ctx, "blob head read failed", "ecosystem", ecosystem, "name", parsed.Repo, "err", err)
+			slog.WarnContext(ctx, "blob head read failed", "ecosystem", eco, "name", parsed.Repo, "err", err)
 			c.Status(http.StatusBadGateway)
 			c.Writer.WriteHeaderNow()
 			return
@@ -539,9 +540,9 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		return
 	}
 	if !hit {
-		body, buffered, err := maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, rc)
+		body, buffered, err := maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, eco, parsed.Repo, parsed.Ref, rc)
 		if err != nil {
-			slog.WarnContext(ctx, "oci config blob refused", "ecosystem", ecosystem, "name", parsed.Repo, "err", err)
+			slog.WarnContext(ctx, "oci config blob refused", "ecosystem", eco, "name", parsed.Repo, "err", err)
 			c.Status(http.StatusBadGateway)
 			return
 		}
@@ -555,7 +556,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 		var copyErr error
 		n, copyErr = io.Copy(c.Writer, rc)
 		if copyErr != nil {
-			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", ecosystem, "name", parsed.Repo, "err", copyErr)
+			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", eco, "name", parsed.Repo, "err", copyErr)
 			// See streamFetched: any copy error that surfaces mid-copy (direct
 			// fetch mode's integrity mismatch, a policy refusal or a blocklist
 			// hit, all verified at EOF) is caught too late to change the
@@ -568,7 +569,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, 
 
 	usageCtx, cancel := postResponseContext(ctx)
 	defer cancel()
-	if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, ecosystem, n, hit); err != nil {
+	if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, string(eco), n, hit); err != nil {
 		slog.WarnContext(usageCtx, "usage record failed", "err", err)
 	}
 	recordHealthSuccess(c, deps, principal, art, hit)
@@ -661,9 +662,9 @@ func OCIManifestMediaType(body []byte) string {
 // first write, so this reads the (always small, KB-sized) manifest into
 // memory first, sniffs its mediaType,
 // then serves it with the right header plus Docker-Content-Digest.
-func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
+func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem ecosystem.Ecosystem, upstreamID string, parsed OCIParsedPath, adapter registry.Adapter) {
 	principal := PrincipalFrom(c)
-	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(parsed.Ref)})
+	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: string(ecosystem), Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(parsed.Ref)})
 
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
 	if err != nil {
@@ -829,8 +830,8 @@ func OCIIsDigest(ref string) bool {
 // "tags/list?n=10" or "manifests/latest". Nothing of the upstream's response
 // reaches the client but the body, its content type and a pagination Link
 // rewritten to kurra.
-func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapter, ecosystem, upstreamID, repo, artPath string) {
-	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: artPath, UpstreamID: upstreamID})
+func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapter, ecosystem ecosystem.Ecosystem, upstreamID, repo, artPath string) {
+	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: string(ecosystem), Name: repo, Path: artPath, UpstreamID: upstreamID})
 	principal := PrincipalFrom(c)
 
 	// Checked before the upstream is contacted: the digest-addressed path
@@ -886,7 +887,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	var judged registry.Artifact
 	recorded := false
 	if isManifest && !OCIIsDigest(tag) {
-		judged = scopeOCIArtifact(c, registry.Artifact{Ecosystem: ecosystem, Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)})
+		judged = scopeOCIArtifact(c, registry.Artifact{Ecosystem: string(ecosystem), Name: repo, Path: "manifests/" + digest, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(digest)})
 		// The verdict is read back by the digest-addressed manifest GET, which
 		// has no tag, so pin it to the version-less storage key (computed as
 		// the gateway computes it) before carrying the tag on the artifact for

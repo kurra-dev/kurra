@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -77,12 +78,12 @@ var registryWritePermissions = map[string]rbac.Permission{
 // write permission otherwise. An empty permission with ok true means a read
 // the ecosystem maps no permission for, which a valid token suffices for. ok
 // false means a write with no mapped permission, which nobody may do.
-func RegistryPermission(ecosystem, method string) (perm rbac.Permission, ok bool) {
+func RegistryPermission(ecosystem ecosystem.Ecosystem, method string) (perm rbac.Permission, ok bool) {
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
-		return registryReadPermissions[ecosystem], true
+		return registryReadPermissions[string(ecosystem)], true
 	}
-	perm, ok = registryWritePermissions[ecosystem]
+	perm, ok = registryWritePermissions[string(ecosystem)]
 	return perm, ok
 }
 
@@ -155,7 +156,7 @@ func WithHandlerWritePermissions() ResolveOption {
 // registry for handlers (RegistryFrom, registries.FromContext). An unknown or
 // removed slug is a 404 and a missing permission a 403, both in the shared
 // error envelope unless WithRegistryErrors says otherwise.
-func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string, opts ...ResolveOption) gin.HandlerFunc {
+func ResolveRegistry(resolver *registries.Resolver, eco ecosystem.Ecosystem, slugParam string, opts ...ResolveOption) gin.HandlerFunc {
 	var cfg resolveConfig
 	for _, o := range opts {
 		o(&cfg)
@@ -172,7 +173,7 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string,
 		}
 		principal := v.(auth.Principal)
 
-		reg, err := resolver.ResolvePath(c.Request.Context(), principal.TenantID, ecosystem, c.Param(slugParam))
+		reg, err := resolver.ResolvePath(c.Request.Context(), principal.TenantID, eco, c.Param(slugParam))
 		switch {
 		case errors.Is(err, registries.ErrNotFound), errors.Is(err, registries.ErrRemoved):
 			writeError(c, http.StatusNotFound, CodeNotFound, "registry not found")
@@ -193,7 +194,7 @@ func ResolveRegistry(resolver *registries.Resolver, ecosystem, slugParam string,
 		}
 		isRead := method == http.MethodGet || method == http.MethodHead || method == http.MethodOptions
 		skip := cfg.skipPermission || cfg.skipWritePermission && !isRead
-		if perm, mapped := RegistryPermission(ecosystem, method); !skip && (!mapped || perm != "" && !HasPermission(principal, perm)) {
+		if perm, mapped := RegistryPermission(eco, method); !skip && (!mapped || perm != "" && !HasPermission(principal, perm)) {
 			writeError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 			return
 		}

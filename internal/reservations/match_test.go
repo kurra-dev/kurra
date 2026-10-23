@@ -5,13 +5,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 func TestCovers(t *testing.T) {
 	tests := []struct {
-		eco, pattern, name string
-		want               bool
+		eco           ecosystem.Ecosystem
+		pattern, name string
+		want          bool
 	}{
 		// npm
 		{registries.NPM, "@acme", "@acme/foo", true},
@@ -118,7 +120,7 @@ func TestCovers(t *testing.T) {
 		{"nope", "x", "x", false},
 	}
 	for _, tc := range tests {
-		t.Run(tc.eco+"/"+tc.pattern+"/"+tc.name, func(t *testing.T) {
+		t.Run(string(tc.eco)+"/"+tc.pattern+"/"+tc.name, func(t *testing.T) {
 			if got := Covers(tc.eco, tc.pattern, tc.name); got != tc.want {
 				t.Fatalf("Covers(%q, %q, %q) = %v, want %v", tc.eco, tc.pattern, tc.name, got, tc.want)
 			}
@@ -128,8 +130,9 @@ func TestCovers(t *testing.T) {
 
 func TestOverlaps(t *testing.T) {
 	tests := []struct {
-		eco, a, b string
-		want      bool
+		eco  ecosystem.Ecosystem
+		a, b string
+		want bool
 	}{
 		{registries.NPM, "@acme", "@acme", true},
 		{registries.NPM, "@acme", "@acme/foo", true},
@@ -191,7 +194,7 @@ func TestOverlaps(t *testing.T) {
 		{registries.RPM, "Acme", "acme", false},
 	}
 	for _, tc := range tests {
-		t.Run(tc.eco+"/"+tc.a+"/"+tc.b, func(t *testing.T) {
+		t.Run(string(tc.eco)+"/"+tc.a+"/"+tc.b, func(t *testing.T) {
 			if got := Overlaps(tc.eco, tc.a, tc.b); got != tc.want {
 				t.Fatalf("Overlaps(%q, %q, %q) = %v, want %v", tc.eco, tc.a, tc.b, got, tc.want)
 			}
@@ -205,8 +208,9 @@ func TestOverlaps(t *testing.T) {
 func TestValidatePattern(t *testing.T) {
 	long := strings.Repeat("a", MaxPatternLen+1)
 	tests := []struct {
-		eco, pattern string
-		ok           bool
+		eco     ecosystem.Ecosystem
+		pattern string
+		ok      bool
 	}{
 		{registries.NPM, "@acme", true},
 		{registries.NPM, "@acme/foo", true},
@@ -278,7 +282,7 @@ func TestValidatePattern(t *testing.T) {
 		{"nope", "acme", false},
 	}
 	for _, tc := range tests {
-		t.Run(tc.eco+"/"+tc.pattern, func(t *testing.T) {
+		t.Run(string(tc.eco)+"/"+tc.pattern, func(t *testing.T) {
 			err := ValidatePattern(tc.eco, tc.pattern)
 			if (err == nil) != tc.ok {
 				t.Fatalf("ValidatePattern(%q, %q) = %v, want ok=%v", tc.eco, tc.pattern, err, tc.ok)
@@ -292,7 +296,8 @@ func TestValidatePattern(t *testing.T) {
 
 func TestNormalizePatternAndName(t *testing.T) {
 	tests := []struct {
-		eco, in, wantPattern, wantName string
+		eco                       ecosystem.Ecosystem
+		in, wantPattern, wantName string
 	}{
 		{registries.PyPI, "Friendly_Bard", "friendly-bard", "friendly-bard"},
 		{registries.Cargo, "Serde_JSON", "serde-json", "serde-json"},
@@ -319,7 +324,7 @@ func TestNormalizePatternAndName(t *testing.T) {
 
 func TestEveryEcosystemHasARule(t *testing.T) {
 	for _, e := range registries.Ecosystems {
-		if !ValidPatternEcosystem(e) {
+		if !ValidPatternEcosystem(ecosystem.Ecosystem(e)) {
 			t.Errorf("ecosystem %q has no matching rule", e)
 		}
 	}

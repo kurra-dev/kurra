@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -19,14 +20,14 @@ import (
 // a pattern may be reserved without shadowing a name the tenant's mirrors
 // serve.
 type ReservationGuardrail interface {
-	CheckReservation(ctx context.Context, organizationID, tenantID, ecosystem, pattern string) (reservations.Verdict, error)
+	CheckReservation(ctx context.Context, organizationID, tenantID string, ecosystem ecosystem.Ecosystem, pattern string) (reservations.Verdict, error)
 }
 
 // HostedNameFinder finds a package already hosted under a reservation pattern
 // in another hosted registry, among the tenants the scope reaches
 // (reservations.HostedNameFinders).
 type HostedNameFinder interface {
-	FindForPattern(ctx context.Context, scope reservations.NameScope, tenantID, ecosystem, pattern, excludeRegistryID string) (reservations.HostedName, bool, error)
+	FindForPattern(ctx context.Context, scope reservations.NameScope, tenantID string, ecosystem ecosystem.Ecosystem, pattern, excludeRegistryID string) (reservations.HostedName, bool, error)
 }
 
 // GuardrailAuditAction is the audit action a guardrail warning is recorded
@@ -71,24 +72,25 @@ func recordOverrideAudit(c *gin.Context, deps Deps, action string, o reservation
 	}
 	event := newAuditEvent(c, action)
 	event.TenantID = o.TenantID
-	event.Detail = "ecosystem=" + o.Ecosystem + " name=" + strconv.Quote(o.Name)
+	event.Detail = "ecosystem=" + string(o.Ecosystem) + " name=" + strconv.Quote(o.Name)
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}
 }
 
-// validateOverrideTarget checks an ecosystem and name, writing a 422 and
-// returning false when they cannot carry an override.
-func validateOverrideTarget(c *gin.Context, ecosystem, name string) bool {
-	if !registries.ValidEcosystem(ecosystem) || !reservations.ValidPatternEcosystem(ecosystem) {
-		validationFailure(c, "ecosystem", "must be one of "+strings.Join(registries.Ecosystems, ", "))
-		return false
+// validateOverrideTarget parses an ecosystem and checks it and the name,
+// writing a 422 and returning false when they cannot carry an override.
+func validateOverrideTarget(c *gin.Context, rawEcosystem, name string) (ecosystem.Ecosystem, bool) {
+	eco, ok := ecosystem.Parse(rawEcosystem)
+	if !ok || !reservations.ValidPatternEcosystem(eco) {
+		validationFailure(c, "ecosystem", "must be one of "+strings.Join(ecosystem.Names(), ", "))
+		return "", false
 	}
-	if _, err := reservations.NameKey(ecosystem, name); err != nil {
+	if _, err := reservations.NameKey(eco, name); err != nil {
 		validationFailure(c, "name", "is required and must be a valid package name for the ecosystem (Maven: groupId:artifactId)")
-		return false
+		return "", false
 	}
-	return true
+	return eco, true
 }
 
 // setShadowOverrideHandler records a per-name guardrail override.
@@ -123,13 +125,14 @@ func setShadowOverrideHandler(deps Deps) gin.HandlerFunc {
 		if !BindJSON(c, &req) {
 			return
 		}
-		if !validateOverrideTarget(c, req.Ecosystem, req.Name) {
+		eco, ok := validateOverrideTarget(c, req.Ecosystem, req.Name)
+		if !ok {
 			return
 		}
 		if !requireHostedLicenseFor(c, deps, "recording a guardrail override") {
 			return
 		}
-		o, err := deps.ShadowOverrides.Set(c.Request.Context(), tenantID, req.Ecosystem, req.Name, PrincipalFrom(c).UserID)
+		o, err := deps.ShadowOverrides.Set(c.Request.Context(), tenantID, eco, req.Name, PrincipalFrom(c).UserID)
 		if err != nil {
 			WriteInternalError(c, err, "set override")
 			return
@@ -159,12 +162,16 @@ func listShadowOverridesHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem := c.Query("ecosystem")
-		if ecosystem != "" && !registries.ValidEcosystem(ecosystem) {
-			validationFailure(c, "ecosystem", "must be one of "+strings.Join(registries.Ecosystems, ", "))
-			return
+		var eco ecosystem.Ecosystem
+		if raw := c.Query("ecosystem"); raw != "" {
+			parsed, ok := ecosystem.Parse(raw)
+			if !ok {
+				validationFailure(c, "ecosystem", "must be one of "+strings.Join(ecosystem.Names(), ", "))
+				return
+			}
+			eco = parsed
 		}
-		list, err := deps.ShadowOverrides.List(c.Request.Context(), tenantID, ecosystem)
+		list, err := deps.ShadowOverrides.List(c.Request.Context(), tenantID, eco)
 		if err != nil {
 			WriteInternalError(c, err, "list overrides")
 			return
@@ -200,11 +207,12 @@ func removeShadowOverrideHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem, name := c.Query("ecosystem"), c.Query("name")
-		if !validateOverrideTarget(c, ecosystem, name) {
+		name := c.Query("name")
+		eco, ok := validateOverrideTarget(c, c.Query("ecosystem"), name)
+		if !ok {
 			return
 		}
-		o, err := deps.ShadowOverrides.Remove(c.Request.Context(), tenantID, ecosystem, name)
+		o, err := deps.ShadowOverrides.Remove(c.Request.Context(), tenantID, eco, name)
 		if errors.Is(err, reservations.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "there is no override for this name")
 			return

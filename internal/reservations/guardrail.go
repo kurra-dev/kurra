@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
@@ -66,27 +67,27 @@ func (g *Guardrail) MissingProbers(want []string) []string {
 }
 
 // CheckName applies the guardrail to publishing or reserving the exact name.
-func (g *Guardrail) CheckName(ctx context.Context, organizationID, tenantID, ecosystem, name string) (Verdict, error) {
-	prober := g.Probers[ecosystem]
+func (g *Guardrail) CheckName(ctx context.Context, organizationID, tenantID string, eco ecosystem.Ecosystem, name string) (Verdict, error) {
+	prober := g.Probers[string(eco)]
 	if prober == nil {
 		return Verdict{}, nil
 	}
-	key, err := NameKey(ecosystem, name)
+	key, err := NameKey(eco, name)
 	if err != nil {
 		return Verdict{}, err
 	}
-	hosted, err := g.EverHosted.Has(ctx, tenantID, ecosystem, key)
+	hosted, err := g.EverHosted.Has(ctx, tenantID, eco, key)
 	if err != nil {
 		return Verdict{}, err
 	}
 	if hosted {
 		return Verdict{}, nil
 	}
-	if _, overridden, err := g.Overrides.Get(ctx, tenantID, ecosystem, key); err != nil || overridden {
+	if _, overridden, err := g.Overrides.Get(ctx, tenantID, eco, key); err != nil || overridden {
 		return Verdict{}, err
 	}
 
-	res, err := prober.Probe(ctx, organizationID, tenantID, ecosystem, key)
+	res, err := prober.Probe(ctx, organizationID, tenantID, eco, key)
 	if err != nil {
 		return Verdict{}, err
 	}
@@ -104,7 +105,7 @@ func (g *Guardrail) CheckName(ctx context.Context, organizationID, tenantID, eco
 		}, nil
 	case ProbeUnavailable:
 		return Verdict{Warnings: []Warning{{
-			Kind: WarnProbeUnavailable, Ecosystem: ecosystem, Name: key, MirrorRegistryIDs: mirrorIDs(res.Failed),
+			Kind: WarnProbeUnavailable, Ecosystem: eco, Name: key, MirrorRegistryIDs: mirrorIDs(res.Failed),
 			Message: fmt.Sprintf("could not check whether %q is already public: the upstream of mirror %s could not be asked and the cache has no record of the name; going ahead",
 				key, mirrorSlugs(res.Failed)),
 		}}}, nil
@@ -116,15 +117,15 @@ func (g *Guardrail) CheckName(ctx context.Context, organizationID, tenantID, eco
 // the ecosystem. An exact name is probed like a publish. A namespace or glob
 // has no exact-name endpoint to ask, so it only produces a warning that the
 // mirrors will refuse everything it covers.
-func (g *Guardrail) CheckReservation(ctx context.Context, organizationID, tenantID, ecosystem, pattern string) (Verdict, error) {
-	if g.Probers[ecosystem] == nil {
+func (g *Guardrail) CheckReservation(ctx context.Context, organizationID, tenantID string, eco ecosystem.Ecosystem, pattern string) (Verdict, error) {
+	if g.Probers[string(eco)] == nil {
 		return Verdict{}, nil
 	}
-	if IsExactName(ecosystem, pattern) {
-		return g.CheckName(ctx, organizationID, tenantID, ecosystem, pattern)
+	if IsExactName(eco, pattern) {
+		return g.CheckName(ctx, organizationID, tenantID, eco, pattern)
 	}
 	return Verdict{Warnings: []Warning{{
-		Kind: WarnPublicPrefix, Ecosystem: ecosystem, Name: pattern,
+		Kind: WarnPublicPrefix, Ecosystem: eco, Name: pattern,
 		Message: fmt.Sprintf("every name %q covers is refused by this tenant's mirrors from now on; the names were not checked against the mirrors' upstreams, so make sure it covers no public package you install", pattern),
 	}}}, nil
 }

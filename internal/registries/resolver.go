@@ -6,6 +6,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // ErrRemoved is returned by the Resolver for a registry that exists but is
@@ -69,8 +71,8 @@ func NewResolver(store Store, opts ...ResolverOption) *Resolver {
 	return r
 }
 
-func pathKey(tenantID, ecosystem, slug string) string {
-	return "p\x00" + tenantID + "\x00" + ecosystem + "\x00" + slug
+func pathKey(tenantID string, ecosystem ecosystem.Ecosystem, slug string) string {
+	return "p\x00" + tenantID + "\x00" + string(ecosystem) + "\x00" + slug
 }
 
 func hostKey(hostname string) string { return "h\x00" + hostname }
@@ -78,7 +80,7 @@ func hostKey(hostname string) string { return "h\x00" + hostname }
 // ResolvePath finds a path-addressed registry of the tenant. ErrNotFound
 // for an unknown slug (or one that is not path-addressed), ErrRemoved for a
 // removed or purged registry.
-func (r *Resolver) ResolvePath(ctx context.Context, tenantID, ecosystem, slug string) (Registry, error) {
+func (r *Resolver) ResolvePath(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (Registry, error) {
 	return r.resolve(pathKey(tenantID, ecosystem, slug), AddressingPath, func() (Registry, error) {
 		return r.store.FindBySlug(ctx, tenantID, ecosystem, slug)
 	})

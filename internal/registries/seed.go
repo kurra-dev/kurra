@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // SeedMirror is one default mirror every tenant gets: an ordinary mirror
@@ -13,7 +15,7 @@ import (
 // for good, so a seed that was removed is never created again.
 type SeedMirror struct {
 	Key         string
-	Ecosystem   string
+	Ecosystem   ecosystem.Ecosystem
 	DisplayName string
 	UpstreamURL string
 	// Slug is the fixed slug of a path-addressed default. Empty for a

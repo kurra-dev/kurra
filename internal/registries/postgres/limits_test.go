@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -85,7 +86,7 @@ func TestCreateDoesNotCheckLimit(t *testing.T) {
 	ctx := context.Background()
 	a := e.tenant(t)
 	for i, eco := range []string{registries.NPM, registries.PyPI, registries.Maven} {
-		if _, err := e.store.Create(ctx, mirror(a, eco, "m"+string(rune('a'+i)))); err != nil {
+		if _, err := e.store.Create(ctx, mirror(a, ecosystem.Ecosystem(eco), "m"+string(rune('a'+i)))); err != nil {
 			t.Fatal(err)
 		}
 	}

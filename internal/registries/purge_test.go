@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
@@ -39,9 +40,9 @@ func TestPurger_Hooks(t *testing.T) {
 		t.Fatal(err)
 	}
 	var calls []string
-	hook := func(eco string, err error) PurgeHook {
+	hook := func(eco ecosystem.Ecosystem, err error) PurgeHook {
 		return NewPurgeHook(eco, func(_ context.Context, r Registry) error {
-			calls = append(calls, eco+":"+r.ID)
+			calls = append(calls, string(eco)+":"+r.ID)
 			return err
 		})
 	}

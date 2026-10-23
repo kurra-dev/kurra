@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"log/slog"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 )
 
@@ -135,15 +136,15 @@ func resolvedOCIEcosystem(fallback string, entries []ociimage.ManifestEntry) str
 // from body in either — so a caller that also records a tag or caches a
 // blob under the same manifest uses the same resolved value, not the
 // raw upstream label it was called with.
-func recordOCIManifest(ctx context.Context, deps Deps, tenantID, upstreamID, ecosystem, repo, digest string, body []byte) string {
+func recordOCIManifest(ctx context.Context, deps Deps, tenantID, upstreamID string, ecosystem ecosystem.Ecosystem, repo, digest string, body []byte) string {
 	if deps.OCIImages == nil {
-		return ecosystem
+		return string(ecosystem)
 	}
 	entries, ok := parseOCIManifestEntries(body)
 	if !ok {
-		return ecosystem
+		return string(ecosystem)
 	}
-	resolved := resolvedOCIEcosystem(ecosystem, entries)
+	resolved := resolvedOCIEcosystem(string(ecosystem), entries)
 	if err := deps.OCIImages.RecordManifest(ctx, tenantID, upstreamID, resolved, repo, digest, entries); err != nil {
 		slog.WarnContext(ctx, "record oci manifest structure failed", "ecosystem", resolved, "name", repo, "digest", digest, "err", err)
 	}

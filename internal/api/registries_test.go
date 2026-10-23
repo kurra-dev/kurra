@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/planlimit"
@@ -147,7 +148,7 @@ func (f *fakeRegistryStore) GetAny(_ context.Context, tenantID, id string) (regi
 	return f.find(tenantID, id, false)
 }
 
-func (f *fakeRegistryStore) GetBySlug(context.Context, string, string, string) (registries.Registry, error) {
+func (f *fakeRegistryStore) GetBySlug(context.Context, string, ecosystem.Ecosystem, string) (registries.Registry, error) {
 	panic("not used by the admin API")
 }
 
@@ -155,7 +156,7 @@ func (f *fakeRegistryStore) GetByHostname(context.Context, string) (registries.R
 	panic("not used by the admin API")
 }
 
-func (f *fakeRegistryStore) FindBySlug(_ context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+func (f *fakeRegistryStore) FindBySlug(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, r := range f.rows {

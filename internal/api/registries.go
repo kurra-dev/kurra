@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -126,8 +127,8 @@ func validationFailure(c *gin.Context, field, message string) {
 // checkRegistrySettings writes a 422 naming the offending setting and returns
 // false when the ecosystem does not accept settings. Any other error is not
 // the caller's doing: it writes a 500 and returns false.
-func checkRegistrySettings(c *gin.Context, ecosystem string, kind registries.Kind, settings map[string]any) bool {
-	err := registries.ValidateSettings(ecosystem, kind, settings)
+func checkRegistrySettings(c *gin.Context, eco ecosystem.Ecosystem, kind registries.Kind, settings map[string]any) bool {
+	err := registries.ValidateSettings(eco, kind, settings)
 	if err == nil {
 		return true
 	}
@@ -181,7 +182,7 @@ func recordRegistryAudit(c *gin.Context, deps Deps, action string, r registries.
 	}
 	event := newAuditEvent(c, action)
 	event.TenantID = r.TenantID
-	event.Detail = "registry_id=" + r.ID + " slug=" + strconv.Quote(r.Slug) + " ecosystem=" + r.Ecosystem + " kind=" + string(r.Kind) + extra
+	event.Detail = "registry_id=" + r.ID + " slug=" + strconv.Quote(r.Slug) + " ecosystem=" + string(r.Ecosystem) + " kind=" + string(r.Kind) + extra
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}
@@ -310,9 +311,11 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		kind := registries.Kind(req.Kind)
 
-		addressing, ok := registries.AddressingFor(req.Ecosystem, req.Settings)
+		// An unknown ecosystem parses to "", which AddressingFor reports as unknown.
+		eco, _ := ecosystem.Parse(req.Ecosystem)
+		addressing, ok := registries.AddressingFor(eco, req.Settings)
 		if !ok {
-			validationFailure(c, "ecosystem", "must be one of "+strings.Join(registries.Ecosystems, ", "))
+			validationFailure(c, "ecosystem", "must be one of "+strings.Join(ecosystem.Names(), ", "))
 			return
 		}
 		if kind != registries.KindMirror && kind != registries.KindHosted {
@@ -323,7 +326,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "create registry")
 			return
 		}
-		if !checkRegistrySettings(c, req.Ecosystem, kind, req.Settings) {
+		if !checkRegistrySettings(c, eco, kind, req.Settings) {
 			return
 		}
 		if !checkDisplayName(c, req.DisplayName) {
@@ -371,7 +374,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		created, err := deps.Registries.CreateWithinLimit(c.Request.Context(), registries.Registry{
-			TenantID: tenantID, Ecosystem: req.Ecosystem, Kind: kind, Slug: req.Slug,
+			TenantID: tenantID, Ecosystem: eco, Kind: kind, Slug: req.Slug,
 			DisplayName: req.DisplayName, Settings: req.Settings, RetentionDays: retentionDays,
 			UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
 			StrictMode: req.StrictMode,
@@ -454,7 +457,7 @@ func listRegistriesHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		filter := registries.ListFilter{
-			Ecosystem: c.Query("ecosystem"), Kind: registries.Kind(c.Query("kind")),
+			Kind:  registries.Kind(c.Query("kind")),
 			State: registries.State(c.Query("state")), Cursor: c.Query("cursor"),
 			UpstreamCredentialID: c.Query("upstream_credential_id"),
 		}
@@ -464,9 +467,13 @@ func listRegistriesHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 		}
-		if filter.Ecosystem != "" && !registries.ValidEcosystem(filter.Ecosystem) {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "unknown ecosystem")
-			return
+		if raw := c.Query("ecosystem"); raw != "" {
+			eco, ok := ecosystem.Parse(raw)
+			if !ok {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "unknown ecosystem")
+				return
+			}
+			filter.Ecosystem = eco
 		}
 		if filter.Kind != "" && filter.Kind != registries.KindMirror && filter.Kind != registries.KindHosted {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "kind must be mirror or hosted")

@@ -27,7 +27,7 @@ var mirrorKeyEcosystems = map[string]bool{
 // registry, whose keys verify uploads, or a mirror of an ecosystem in
 // mirrorKeyEcosystems, whose keys verify what its upstream publishes.
 func signingKeysApply(reg registries.Registry) bool {
-	return reg.Kind == registries.KindHosted || mirrorKeyEcosystems[reg.Ecosystem]
+	return reg.Kind == registries.KindHosted || mirrorKeyEcosystems[string(reg.Ecosystem)]
 }
 
 // imageKeysApply reports whether reg is a mirror whose images or charts are

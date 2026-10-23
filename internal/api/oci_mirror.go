@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
@@ -47,15 +48,16 @@ func ociMirrorDenied(c *gin.Context, deps Deps, m ociMirror, repo string) bool {
 	if deps.MirrorDenier == nil || m.registryID == "" {
 		return false
 	}
-	ecosystem, name, noun := registries.Docker, repo, "repository"
+	var eco ecosystem.Ecosystem = registries.Docker
+	name, noun := repo, "repository"
 	switch m.ecosystem {
 	case registries.Docker:
 	case registries.Helm:
-		ecosystem, name, noun = registries.Helm, repo[strings.LastIndex(repo, "/")+1:], "chart"
+		eco, name, noun = registries.Helm, repo[strings.LastIndex(repo, "/")+1:], "chart"
 	default:
 		return false
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), PrincipalFrom(c).TenantID, ecosystem, name, registries.AddressingHostname)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), PrincipalFrom(c).TenantID, eco, name, registries.AddressingHostname)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "oci mirror deny lookup failed", "name", repo, "err", err)
 		ociError(c, http.StatusBadGateway, "UNAVAILABLE", "could not check whether this "+noun+" is reserved")

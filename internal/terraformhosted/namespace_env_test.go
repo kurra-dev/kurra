@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -97,7 +98,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	}
 	e.host = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: parsed, Resolver: e.deps.RegistryResolver,
-		Factories: map[string]hostlistener.HandlerFactory{
+		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
 			registries.Terraform: func(hostlistener.Env) http.Handler { return api.NewTerraformHostHandler(e.deps) },
 		},
 	})

@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -89,7 +90,7 @@ func (f *Reservations) Remove(_ context.Context, tenantID, registryID, id string
 	return reservations.Reservation{}, reservations.ErrNotFound
 }
 
-func (f *Reservations) ListForOrgOf(_ context.Context, tenantID, ecosystem string) ([]reservations.Reservation, error) {
+func (f *Reservations) ListForOrgOf(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem) ([]reservations.Reservation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []reservations.Reservation
@@ -115,7 +116,7 @@ type EverHosted struct {
 	Calls, Created int
 }
 
-func (f *EverHosted) RecordPublish(_ context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, bool, error) {
+func (f *EverHosted) RecordPublish(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, bool, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.EverHosted{}, false, err
@@ -130,7 +131,7 @@ func (f *EverHosted) RecordPublish(_ context.Context, tenantID, ecosystem, name,
 	if f.rows == nil {
 		f.rows = map[[3]string]reservations.EverHosted{}
 	}
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	if rec, ok := f.rows[k]; ok {
 		return rec, false, nil
 	}
@@ -140,14 +141,14 @@ func (f *EverHosted) RecordPublish(_ context.Context, tenantID, ecosystem, name,
 	return rec, true, nil
 }
 
-func (f *EverHosted) Has(_ context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (f *EverHosted) Has(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return false, nil
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	_, ok := f.rows[[3]string{tenantID, ecosystem, key}]
+	_, ok := f.rows[[3]string{tenantID, string(ecosystem), key}]
 	return ok, nil
 }
 
@@ -164,14 +165,14 @@ func (f *EverHosted) List(_ context.Context, tenantID string, _ reservations.Eve
 	return reservations.EverHostedPage{Records: recs}, nil
 }
 
-func (f *EverHosted) Remove(_ context.Context, tenantID, ecosystem, name string) (reservations.EverHosted, error) {
+func (f *EverHosted) Remove(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.EverHosted, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.EverHosted{}, reservations.ErrNotFound
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	rec, ok := f.rows[k]
 	if !ok {
 		return reservations.EverHosted{}, reservations.ErrNotFound
@@ -188,7 +189,7 @@ type Overrides struct {
 	rows map[[3]string]reservations.Override
 }
 
-func (f *Overrides) Set(_ context.Context, tenantID, ecosystem, name, by string) (reservations.Override, error) {
+func (f *Overrides) Set(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, by string) (reservations.Override, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.Override{}, err
@@ -198,7 +199,7 @@ func (f *Overrides) Set(_ context.Context, tenantID, ecosystem, name, by string)
 	if f.rows == nil {
 		f.rows = map[[3]string]reservations.Override{}
 	}
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	if o, ok := f.rows[k]; ok {
 		return o, nil
 	}
@@ -207,22 +208,22 @@ func (f *Overrides) Set(_ context.Context, tenantID, ecosystem, name, by string)
 	return o, nil
 }
 
-func (f *Overrides) Get(_ context.Context, tenantID, ecosystem, name string) (reservations.Override, bool, error) {
+func (f *Overrides) Get(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.Override, bool, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.Override{}, false, nil
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	o, ok := f.rows[[3]string{tenantID, ecosystem, key}]
+	o, ok := f.rows[[3]string{tenantID, string(ecosystem), key}]
 	return o, ok, nil
 }
 
-func (f *Overrides) Remove(_ context.Context, tenantID, ecosystem, name string) (reservations.Override, error) {
+func (f *Overrides) Remove(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.Override, error) {
 	key, _ := reservations.NameKey(ecosystem, name)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	o, ok := f.rows[k]
 	if !ok {
 		return reservations.Override{}, reservations.ErrNotFound
@@ -231,7 +232,7 @@ func (f *Overrides) Remove(_ context.Context, tenantID, ecosystem, name string) 
 	return o, nil
 }
 
-func (f *Overrides) List(_ context.Context, tenantID, ecosystem string) ([]reservations.Override, error) {
+func (f *Overrides) List(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem) ([]reservations.Override, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []reservations.Override

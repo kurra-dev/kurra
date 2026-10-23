@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -87,14 +88,14 @@ func newResolutionEnv(t *testing.T) *resolutionEnv {
 	return e
 }
 
-func (e *resolutionEnv) create(t *testing.T, tenant, ecosystem, slug string) registries.Registry {
+func (e *resolutionEnv) create(t *testing.T, tenant string, eco ecosystem.Ecosystem, slug string) registries.Registry {
 	t.Helper()
 	r, err := e.store.Create(t.Context(), registries.Registry{
-		TenantID: tenant, Ecosystem: ecosystem, Kind: registries.KindMirror, Slug: slug,
+		TenantID: tenant, Ecosystem: eco, Kind: registries.KindMirror, Slug: slug,
 		DisplayName: slug, UpstreamURL: "https://u.example.com",
 	})
 	if err != nil {
-		t.Fatalf("create %s/%s: %v", ecosystem, slug, err)
+		t.Fatalf("create %s/%s: %v", eco, slug, err)
 	}
 	return r
 }
@@ -258,7 +259,7 @@ func TestResolveRegistry_UpdateInvalidatesCache(t *testing.T) {
 // nothing beyond a valid token and no token could be limited from them.
 func TestEveryEcosystemHasAPullPermission(t *testing.T) {
 	for _, eco := range registries.Ecosystems {
-		if perm, _ := RegistryPermission(eco, http.MethodGet); perm == "" {
+		if perm, _ := RegistryPermission(ecosystem.Ecosystem(eco), http.MethodGet); perm == "" {
 			t.Errorf("ecosystem %q has no pull permission", eco)
 		}
 	}
@@ -289,7 +290,7 @@ func TestRegistryPermissionMaps_CoverEveryEcosystem(t *testing.T) {
 		}
 	}
 	for eco := range ecosystemsWithoutWritePermission {
-		if !isKnownEcosystem(eco) {
+		if !isKnownEcosystem(ecosystem.Ecosystem(eco)) {
 			t.Errorf("exempt ecosystem %q is not a known ecosystem", eco)
 		}
 	}
@@ -301,7 +302,7 @@ func TestRegistryPermissionMaps_KeysAreKnownEcosystems(t *testing.T) {
 		"registryWritePermissions": registryWritePermissions,
 	} {
 		for eco := range m {
-			if !isKnownEcosystem(eco) {
+			if !isKnownEcosystem(ecosystem.Ecosystem(eco)) {
 				t.Errorf("%s has a key %q that is not a known ecosystem", name, eco)
 			}
 		}
@@ -325,8 +326,8 @@ func TestRegistryPermissionMaps_ValuesAreRegistryScoped(t *testing.T) {
 	}
 }
 
-func isKnownEcosystem(eco string) bool {
-	return slices.Contains(registries.Ecosystems, eco)
+func isKnownEcosystem(eco ecosystem.Ecosystem) bool {
+	return slices.Contains(registries.Ecosystems, string(eco))
 }
 
 // A write on an ecosystem with no write permission mapped is refused for
@@ -353,8 +354,9 @@ func TestResolveRegistry_UnmappedWriteIsDenied(t *testing.T) {
 
 func TestRegistryPermission(t *testing.T) {
 	cases := []struct {
-		eco, method string
-		want        string // "" means no permission is needed; deniedWrite means refused
+		eco    ecosystem.Ecosystem
+		method string
+		want   string // "" means no permission is needed; deniedWrite means refused
 	}{
 		{registries.Docker, http.MethodGet, string(rbac.PermissionOCIPull)},
 		{registries.Docker, http.MethodPut, string(rbac.PermissionOCIPublish)},

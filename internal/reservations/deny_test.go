@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -21,14 +22,14 @@ type memReservations struct {
 	err   error
 }
 
-func (m *memReservations) ListForOrgOf(_ context.Context, tenantID, ecosystem string) ([]Reservation, error) {
+func (m *memReservations) ListForOrgOf(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem) ([]Reservation, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls++
-	return m.rows[[2]string{tenantID, ecosystem}], m.err
+	return m.rows[[2]string{tenantID, string(ecosystem)}], m.err
 }
 
-func (m *memReservations) add(tenantID, ecosystem, pattern string) {
+func (m *memReservations) add(tenantID string, ecosystem ecosystem.Ecosystem, pattern string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.rows == nil {
@@ -38,7 +39,7 @@ func (m *memReservations) add(tenantID, ecosystem, pattern string) {
 	if err != nil {
 		panic(err)
 	}
-	k := [2]string{tenantID, ecosystem}
+	k := [2]string{tenantID, string(ecosystem)}
 	m.rows[k] = append(m.rows[k], Reservation{NormalizedPattern: n, Ecosystem: ecosystem})
 }
 
@@ -51,7 +52,7 @@ type memEverHosted struct {
 	err   error
 }
 
-func (m *memEverHosted) RecordPublish(_ context.Context, tenantID, ecosystem, name, registryID string) (EverHosted, bool, error) {
+func (m *memEverHosted) RecordPublish(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (EverHosted, bool, error) {
 	key, err := NameKey(ecosystem, name)
 	if err != nil {
 		return EverHosted{}, false, err
@@ -61,13 +62,13 @@ func (m *memEverHosted) RecordPublish(_ context.Context, tenantID, ecosystem, na
 	if m.names == nil {
 		m.names = map[[3]string]bool{}
 	}
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	created := !m.names[k]
 	m.names[k] = true
 	return EverHosted{TenantID: tenantID, Ecosystem: ecosystem, Name: key, FirstRegistryID: registryID}, created, nil
 }
 
-func (m *memEverHosted) Has(_ context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (m *memEverHosted) Has(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	key, err := NameKey(ecosystem, name)
 	if err != nil {
 		return false, nil
@@ -75,7 +76,7 @@ func (m *memEverHosted) Has(_ context.Context, tenantID, ecosystem, name string)
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.calls++
-	return m.names[[3]string{tenantID, ecosystem, key}], m.err
+	return m.names[[3]string{tenantID, string(ecosystem), key}], m.err
 }
 
 // List returns the tenant's names for the ecosystem in one page.
@@ -87,18 +88,18 @@ func (m *memEverHosted) List(_ context.Context, tenantID string, f EverHostedFil
 	}
 	var page EverHostedPage
 	for k := range m.names {
-		if k[0] == tenantID && k[1] == f.Ecosystem {
-			page.Records = append(page.Records, EverHosted{TenantID: tenantID, Ecosystem: k[1], Name: k[2]})
+		if k[0] == tenantID && k[1] == string(f.Ecosystem) {
+			page.Records = append(page.Records, EverHosted{TenantID: tenantID, Ecosystem: ecosystem.Ecosystem(k[1]), Name: k[2]})
 		}
 	}
 	return page, nil
 }
 
-func (m *memEverHosted) remove(tenantID, ecosystem, name string) {
+func (m *memEverHosted) remove(tenantID string, ecosystem ecosystem.Ecosystem, name string) {
 	key, _ := NameKey(ecosystem, name)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	delete(m.names, [3]string{tenantID, ecosystem, key})
+	delete(m.names, [3]string{tenantID, string(ecosystem), key})
 }
 
 func TestDeniedStatus(t *testing.T) {
@@ -107,7 +108,7 @@ func TestDeniedStatus(t *testing.T) {
 		if e == registries.NuGet {
 			want = http.StatusNotFound
 		}
-		if got := DeniedStatus(e); got != want {
+		if got := DeniedStatus(ecosystem.Ecosystem(e)); got != want {
 			t.Errorf("DeniedStatus(%s) = %d, want %d", e, got, want)
 		}
 	}
@@ -119,7 +120,7 @@ func TestMirrorDenied(t *testing.T) {
 
 	tests := []struct {
 		name       string
-		ecosystem  string
+		ecosystem  ecosystem.Ecosystem
 		pkg        string
 		addressing registries.Addressing
 		reserved   string     // pattern reserved in the organisation
@@ -306,7 +307,10 @@ func TestDenierCacheTTLAndInvalidation(t *testing.T) {
 func TestDenierInvalidateScopes(t *testing.T) {
 	d := NewDenier(&memReservations{}, &memEverHosted{})
 	ctx := context.Background()
-	for _, k := range []struct{ tenant, eco string }{{"t1", registries.NPM}, {"t2", registries.NPM}, {"t1", registries.PyPI}} {
+	for _, k := range []struct {
+		tenant string
+		eco    ecosystem.Ecosystem
+	}{{"t1", registries.NPM}, {"t2", registries.NPM}, {"t1", registries.PyPI}} {
 		if _, err := d.MirrorDenied(ctx, k.tenant, k.eco, "x", registries.AddressingPath); err != nil {
 			t.Fatal(err)
 		}
@@ -426,8 +430,9 @@ func TestMirrorDenyFilter(t *testing.T) {
 
 func TestNameKey(t *testing.T) {
 	for _, tc := range []struct {
-		eco, in, want string
-		ok            bool
+		eco      ecosystem.Ecosystem
+		in, want string
+		ok       bool
 	}{
 		{registries.PyPI, "Friendly_Bard", "friendly-bard", true},
 		{registries.Maven, "Com.Acme:Billing", "com.acme:billing", true},

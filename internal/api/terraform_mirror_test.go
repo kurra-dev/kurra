@@ -20,6 +20,7 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
@@ -239,7 +240,7 @@ func (e *tfMirrorEnv) rebuild() {
 	e.handler = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: tfMirrorBaseDomain,
 		Resolver:   e.resolver,
-		Factories: map[string]hostlistener.HandlerFactory{
+		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
 			registries.Terraform: func(hostlistener.Env) http.Handler { return NewTerraformHostHandler(e.deps) },
 		},
 	})

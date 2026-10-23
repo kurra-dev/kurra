@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -17,7 +18,7 @@ type fakeProber struct {
 	calls int
 }
 
-func (f *fakeProber) Probe(context.Context, string, string, string, string) (ProbeResult, error) {
+func (f *fakeProber) Probe(context.Context, string, string, ecosystem.Ecosystem, string) (ProbeResult, error) {
 	f.calls++
 	return f.res, f.err
 }
@@ -27,8 +28,8 @@ type memOverrides struct {
 	names map[string]bool
 }
 
-func (m *memOverrides) Get(_ context.Context, tenantID, ecosystem, name string) (Override, bool, error) {
-	return Override{}, m.names[tenantID+"|"+ecosystem+"|"+name], nil
+func (m *memOverrides) Get(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (Override, bool, error) {
+	return Override{}, m.names[tenantID+"|"+string(ecosystem)+"|"+name], nil
 }
 
 func newGuardrail(p Prober) (*Guardrail, *memEverHosted, *memOverrides) {
@@ -46,7 +47,7 @@ func TestGuardrail_CheckName(t *testing.T) {
 		probeErr     error
 		hosted       bool
 		overridden   bool
-		ecosystem    string
+		ecosystem    ecosystem.Ecosystem
 		wantRefused  bool
 		wantProbed   bool
 		wantWarning  WarningKind
@@ -193,7 +194,7 @@ func TestPurgeCheckers_RouteByEcosystem(t *testing.T) {
 
 type stubPurge bool
 
-func (s stubPurge) AllVersionsPurged(context.Context, string, string, string) (bool, error) {
+func (s stubPurge) AllVersionsPurged(context.Context, string, ecosystem.Ecosystem, string) (bool, error) {
 	return bool(s), nil
 }
 

@@ -95,12 +95,11 @@ func ValidEcosystem(e string) bool {
 // root, Terraform discovery is per host); everything else shares the
 // path-prefixed API host. Helm depends on its settings. The second result
 // is false for an unknown ecosystem.
-func AddressingFor(eco string, settings map[string]any) (Addressing, bool) {
-	e, ok := ecosystem.Parse(eco)
+func AddressingFor(eco ecosystem.Ecosystem, settings map[string]any) (Addressing, bool) {
+	d, ok := ecosystem.Get(eco)
 	if !ok {
 		return "", false
 	}
-	d, _ := ecosystem.Get(e)
 	switch d.Hostname {
 	case ecosystem.HostnameAlways:
 		return AddressingHostname, true
@@ -118,13 +117,13 @@ func AddressingFor(eco string, settings map[string]any) (Addressing, bool) {
 // ecosystem, kind, addressing, slug, hostname) never change after creation;
 // lockfiles record the registry's URL.
 type Registry struct {
-	ID          string     `json:"id"`
-	TenantID    string     `json:"tenant_id"`
-	Ecosystem   string     `json:"ecosystem"`
-	Kind        Kind       `json:"kind"`
-	Addressing  Addressing `json:"addressing"`
-	Slug        string     `json:"slug"`
-	DisplayName string     `json:"display_name"`
+	ID          string              `json:"id"`
+	TenantID    string              `json:"tenant_id"`
+	Ecosystem   ecosystem.Ecosystem `json:"ecosystem"`
+	Kind        Kind                `json:"kind"`
+	Addressing  Addressing          `json:"addressing"`
+	Slug        string              `json:"slug"`
+	DisplayName string              `json:"display_name"`
 	// Hostname is the full public host for hostname-addressed registries,
 	// empty otherwise. Create derives it from the slug and base domain.
 	Hostname string         `json:"hostname,omitempty"`
@@ -274,7 +273,7 @@ var ErrRetentionExpired = errors.New("registries: retention period has ended")
 // ListFilter narrows List. Limit <= 0 means the default page size. An
 // empty State lists active registries only.
 type ListFilter struct {
-	Ecosystem string
+	Ecosystem ecosystem.Ecosystem
 	Kind      Kind
 	State     State
 	// UpstreamCredentialID keeps only the mirrors referencing this
@@ -327,7 +326,7 @@ type Store interface {
 	// the admin API.
 	Get(ctx context.Context, tenantID, id string) (Registry, error)
 	GetAny(ctx context.Context, tenantID, id string) (Registry, error)
-	GetBySlug(ctx context.Context, tenantID, ecosystem, slug string) (Registry, error)
+	GetBySlug(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (Registry, error)
 
 	// GetByHostname resolves a hostname-addressed registry across all
 	// tenants, for host-based request routing.
@@ -336,7 +335,7 @@ type Store interface {
 	// FindBySlug and FindByHostname are GetBySlug and GetByHostname for
 	// the Resolver: they also return removed and purged rows, so it can
 	// tell a removed registry from an unknown one.
-	FindBySlug(ctx context.Context, tenantID, ecosystem, slug string) (Registry, error)
+	FindBySlug(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (Registry, error)
 	FindByHostname(ctx context.Context, hostname string) (Registry, error)
 
 	// ListSeedKeys returns the seed keys the tenant already holds a row

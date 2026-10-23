@@ -32,12 +32,12 @@ func (h *Handler) readAllowed(c *gin.Context, reg registries.Registry, principal
 	}
 	ctx := c.Request.Context()
 	if gw.Settings != nil {
-		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, reg.Ecosystem) {
-			api.WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: reg.Ecosystem})
+		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, string(reg.Ecosystem)) {
+			api.WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(reg.Ecosystem)})
 			return false
 		}
 	}
-	art := registry.Artifact{Ecosystem: reg.Ecosystem, Name: h.nameOf(target.Name), Version: target.Ref}
+	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: h.nameOf(target.Name), Version: target.Ref}
 	return !api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
 }
 

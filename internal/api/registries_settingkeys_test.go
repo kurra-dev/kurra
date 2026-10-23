@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -18,7 +19,7 @@ const legacyKey = "legacy_flag"
 func (e *registryEnv) seedDirty(t *testing.T, eco, kind, slug string) registries.Registry {
 	t.Helper()
 	reg := registries.Registry{
-		TenantID: "t1", Ecosystem: eco, Kind: registries.Kind(kind), Slug: slug, DisplayName: slug,
+		TenantID: "t1", Ecosystem: ecosystem.Ecosystem(eco), Kind: registries.Kind(kind), Slug: slug, DisplayName: slug,
 		Settings: map[string]any{legacyKey: true},
 	}
 	if kind == "mirror" {
@@ -48,7 +49,7 @@ func TestRegistries_EveryShapeRefusesAnUnknownSetting(t *testing.T) {
 		for _, kind := range []string{"mirror", "hosted"} {
 			t.Run(eco+"/"+kind, func(t *testing.T) {
 				rec := e.do(http.MethodPost, registriesPath, "tok-admin",
-					deliveryBody(eco, kind, "zz-"+eco+"-"+kind, map[string]any{"no_such_setting": 1}))
+					deliveryBody(ecosystem.Ecosystem(eco), kind, "zz-"+eco+"-"+kind, map[string]any{"no_such_setting": 1}))
 				requireDeliveryFieldError(t, rec, "settings.no_such_setting")
 			})
 		}
@@ -68,12 +69,12 @@ func TestRegistries_MirrorsOfNPMPyPIMavenTakeOnlyDeliveryMode(t *testing.T) {
 			wantMessage := "is not a setting of " + map[string]string{"npm": "an npm", "pypi": "a pypi", "maven": "a maven"}[eco] +
 				" registry; the only one is delivery_mode"
 
-			rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(eco, "mirror", "bad", map[string]any{"note": "x"}))
+			rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(ecosystem.Ecosystem(eco), "mirror", "bad", map[string]any{"note": "x"}))
 			if apiErr := requireDeliveryFieldError(t, rec, "settings.note"); apiErr.Details[0].Message != wantMessage {
 				t.Fatalf("message = %q, want %q", apiErr.Details[0].Message, wantMessage)
 			}
 
-			r := e.mustCreate(t, deliveryBody(eco, "mirror", "ok", map[string]any{"delivery_mode": "proxy"}))
+			r := e.mustCreate(t, deliveryBody(ecosystem.Ecosystem(eco), "mirror", "ok", map[string]any{"delivery_mode": "proxy"}))
 			path := registriesPath + "/" + r.ID
 			for _, tc := range []struct {
 				settings map[string]any
@@ -102,7 +103,7 @@ func TestRegistries_HostedNPMPyPIMavenKeepTheirKeys(t *testing.T) {
 	for _, eco := range keyCheckedMirrors {
 		t.Run(eco, func(t *testing.T) {
 			e := newRegistryEnv(t)
-			r := e.mustCreate(t, deliveryBody(eco, "hosted", "h", map[string]any{"attestations": "require-valid", "delivery_mode": "proxy"}))
+			r := e.mustCreate(t, deliveryBody(ecosystem.Ecosystem(eco), "hosted", "h", map[string]any{"attestations": "require-valid", "delivery_mode": "proxy"}))
 			if got := e.storedSettings(t, r.ID); got["attestations"] != "require-valid" {
 				t.Fatalf("stored settings = %v", got)
 			}

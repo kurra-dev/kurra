@@ -9,6 +9,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -25,7 +26,7 @@ type dbEverHosted struct {
 
 func (r dbEverHosted) toDomain() reservations.EverHosted {
 	return reservations.EverHosted{
-		TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.NameKey,
+		TenantID: r.TenantID, Ecosystem: ecosystem.Ecosystem(r.Ecosystem), Name: r.NameKey,
 		FirstRegistryID: r.FirstRegistryID, FirstPublishedAt: r.FirstPublishedAt,
 	}
 }
@@ -38,7 +39,7 @@ type EverHostedStore struct {
 // NewEverHosted wraps an already-connected, already-migrated database.
 func NewEverHosted(database *bun.DB) *EverHostedStore { return &EverHostedStore{db: database} }
 
-func (s *EverHostedStore) RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, bool, error) {
+func (s *EverHostedStore) RecordPublish(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, bool, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.EverHosted{}, false, err
@@ -73,7 +74,7 @@ func (s *EverHostedStore) RecordPublish(ctx context.Context, tenantID, ecosystem
 	return existing.toDomain(), false, nil
 }
 
-func (s *EverHostedStore) Has(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (s *EverHostedStore) Has(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return false, nil
@@ -114,7 +115,7 @@ func (s *EverHostedStore) List(ctx context.Context, tenantID string, filter rese
 	return page, nil
 }
 
-func (s *EverHostedStore) Remove(ctx context.Context, tenantID, ecosystem, name string) (reservations.EverHosted, error) {
+func (s *EverHostedStore) Remove(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.EverHosted, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.EverHosted{}, reservations.ErrNotFound

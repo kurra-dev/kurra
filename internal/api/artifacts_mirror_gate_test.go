@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -21,16 +22,16 @@ import (
 
 // mirrorDownloadEnv is a mirror registry of the given ecosystem with one
 // catalogued, cached file, wired for downloadArtifactHandler.
-func mirrorDownloadEnv(t *testing.T, ecosystem, upstreamURL, name, version, path string) (Deps, registries.Registry, *cache.Gateway, catalog.Record) {
+func mirrorDownloadEnv(t *testing.T, eco ecosystem.Ecosystem, upstreamURL, name, version, path string) (Deps, registries.Registry, *cache.Gateway, catalog.Record) {
 	t.Helper()
 	regs := newFakeRegistryStore()
-	reg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "m-" + ecosystem, Ecosystem: ecosystem, Kind: registries.KindMirror, UpstreamURL: upstreamURL})
+	reg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "m-" + string(eco), Ecosystem: eco, Kind: registries.KindMirror, UpstreamURL: upstreamURL})
 	if err != nil {
 		t.Fatalf("create registry: %v", err)
 	}
-	key := reg.ID + "/" + ecosystem + "/" + path
-	rec := catalog.Record{Ecosystem: ecosystem, Name: name, Version: version, Path: path, UpstreamID: reg.ID, RegistryID: reg.ID, StorageKey: key, SizeBytes: 3}
-	reader := &fakeCatalogReader{records: map[string]catalog.Record{ecosystem + "/" + name + "/" + version + "/" + path: rec}}
+	key := reg.ID + "/" + string(eco) + "/" + path
+	rec := catalog.Record{Ecosystem: string(eco), Name: name, Version: version, Path: path, UpstreamID: reg.ID, RegistryID: reg.ID, StorageKey: key, SizeBytes: 3}
+	reader := &fakeCatalogReader{records: map[string]catalog.Record{string(eco) + "/" + name + "/" + version + "/" + path: rec}}
 	store := storagetest.NewPresignStore()
 	if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("abc"))); err != nil {
 		t.Fatalf("seed store: %v", err)
@@ -40,11 +41,11 @@ func mirrorDownloadEnv(t *testing.T, ecosystem, upstreamURL, name, version, path
 	return deps, reg, gw, rec
 }
 
-func mirrorDownload(t *testing.T, deps Deps, ecosystem, name, version, path string) (int, artifactDownloadResponse) {
+func mirrorDownload(t *testing.T, deps Deps, ecosystem ecosystem.Ecosystem, name, version, path string) (int, artifactDownloadResponse) {
 	t.Helper()
 	w := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(w)
-	url := "/download?ecosystem=" + ecosystem + "&name=" + name + "&version=" + version + "&path=" + path
+	url := "/download?ecosystem=" + string(ecosystem) + "&name=" + name + "&version=" + version + "&path=" + path
 	c.Request = httptest.NewRequest(http.MethodGet, url, nil)
 	c.Request.RemoteAddr = "203.0.113.7:4444"
 	c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}

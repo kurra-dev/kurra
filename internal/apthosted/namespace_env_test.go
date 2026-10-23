@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/debfile/debfiletest"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
@@ -174,7 +175,7 @@ type failingRecorder struct {
 	calls    atomic.Int64
 }
 
-func (f *failingRecorder) RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error) {
+func (f *failingRecorder) RecordPublish(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, error) {
 	f.calls.Add(1)
 	if f.failures.Add(-1) >= 0 {
 		return reservations.EverHosted{}, fmt.Errorf("record store down")

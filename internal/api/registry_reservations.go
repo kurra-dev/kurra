@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -61,9 +62,9 @@ func writeReservationError(c *gin.Context, tenantID string, err error, what stri
 
 // invalidateDeny drops cached mirror deny decisions for the ecosystem in
 // every tenant: reservations apply across the whole organization.
-func invalidateDeny(deps Deps, ecosystem string) {
+func invalidateDeny(deps Deps, eco ecosystem.Ecosystem) {
 	if deps.DenyInvalidator != nil {
-		deps.DenyInvalidator.Invalidate("", ecosystem)
+		deps.DenyInvalidator.Invalidate("", eco)
 	}
 }
 

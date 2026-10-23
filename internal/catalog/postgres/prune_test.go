@@ -10,6 +10,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -44,9 +45,9 @@ func TestListIdleAndForgetIdle(t *testing.T) {
 
 	tenantA := newTenant(t, orgStore, tenancyStore)
 	tenantB := newTenant(t, orgStore, tenancyStore)
-	mirrorFor := func(tenantID, ecosystem string) registries.Registry {
+	mirrorFor := func(tenantID string, eco ecosystem.Ecosystem) registries.Registry {
 		r, err := regStore.Create(ctx, registries.Registry{
-			TenantID: tenantID, Ecosystem: ecosystem, Kind: registries.KindMirror,
+			TenantID: tenantID, Ecosystem: eco, Kind: registries.KindMirror,
 			Slug: uniqueSlug("m"), DisplayName: "m", UpstreamURL: "https://upstream.example.com",
 		})
 		if err != nil {

@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -318,12 +319,12 @@ func newSPEnv(t *testing.T) *spEnv {
 }
 
 // rekeyRegistry gives the registry a UUID id, as token registry scopes need.
-func rekeyRegistry(t *testing.T, store *fakeRegistryStore, ecosystem, slug string) string {
+func rekeyRegistry(t *testing.T, store *fakeRegistryStore, ecosystem ecosystem.Ecosystem, slug string) string {
 	t.Helper()
 	store.mu.Lock()
 	defer store.mu.Unlock()
 	for id, r := range store.rows {
-		if r.Ecosystem != ecosystem || r.Slug != slug {
+		if string(r.Ecosystem) != string(ecosystem) || r.Slug != slug {
 			continue
 		}
 		delete(store.rows, id)
