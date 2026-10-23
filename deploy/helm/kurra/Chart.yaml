@@ -12,6 +12,10 @@ version: 0.1.0
 # README.md's "Image tags" section and the Helm chart design's "Image
 # dependency" section). Bump this only when it tracks a real tagged
 # release, not speculatively.
+#
+# /readyz, the readiness probe's default path, first ships in the kurra
+# release this appVersion names; an image.tag older than that must set
+# probes.readiness.path: /healthz.
 appVersion: "0.1.0"
 
 home: https://github.com/kurra-dev/kurra

@@ -18,8 +18,7 @@ import (
 
 // Connect opens a connection pool to dsn (a standard PostgreSQL connection
 // string, e.g. "postgres://user:pass@host:5432/dbname?sslmode=disable") and
-// verifies it's reachable before returning. bun.DB has no PingContext, so a
-// trivial query stands in for one.
+// verifies it's reachable before returning with a trivial query.
 func Connect(ctx context.Context, dsn string) (*bun.DB, error) {
 	sqldb := sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn)))
 	database := bun.NewDB(sqldb, pgdialect.New())

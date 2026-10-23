@@ -32,7 +32,7 @@
 // @tag.name					oauth
 // @tag.description			The rest of the GitHub OAuth journey: onboarding a brand-new user, and choosing (or creating) the organization a sign-in resolves to.
 // @tag.name					health
-// @tag.description			Unauthenticated liveness probe. The only endpoint safe to point a load balancer or uptime check at.
+// @tag.description			Unauthenticated liveness and readiness probes. The only endpoints safe to point a load balancer or uptime check at.
 // @tag.name					me
 // @tag.description			The signed-in caller's own account: identity, personal API tokens, active sessions, recent activity, and starting a new organization.
 // @tag.name					organizations
@@ -1395,6 +1395,9 @@ func run(version string, ed Edition) int {
 	}
 	extendRoutes = append(extendRoutes, ext.Routes...)
 
+	// ready backs GET /readyz; the shutdown branch below flips it first.
+	ready := newReadiness(database)
+
 	deps := api.Deps{
 		Registry:              reg,
 		UpstreamHTTPClient:    upstreamHTTPClient,
@@ -1521,6 +1524,8 @@ func run(version string, ed Edition) int {
 
 		TracerProvider: providers.TracerProvider,
 		MeterProvider:  providers.MeterProvider,
+
+		Readiness: ready,
 	}
 
 	// Every assignment to the gateway has been made by now. Refuse to serve if a
@@ -1665,6 +1670,8 @@ func run(version string, ed Edition) int {
 			return failServing("serve (riverui)", err, riverUIListener)
 		}
 	case <-ctx.Done():
+		// /readyz answers 503 from here on, before any listener stops.
+		ready.beginDrain()
 		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
 		clock.Deadline()
 		slog.Info("shutdown signal received, draining in-flight requests", "timeout", cfg.ShutdownTimeout)

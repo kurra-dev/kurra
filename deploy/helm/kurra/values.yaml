@@ -370,9 +370,15 @@ securityContext:
   # KURRA_BOOTSTRAP_TOKEN_FILE at a writable path instead.
 
 # -----------------------------------------------------------------------
-# Probes — both liveness and readiness hit /healthz, matching what
+# Probes — liveness hits /healthz (the process is up), matching what
 # deploy/docker-compose.yml's own healthcheck already uses (see
-# the Helm chart design decision 6). No startup probe: kurra's
+# the Helm chart design decision 6). Readiness hits /readyz: 200
+# while the instance accepts traffic, 503 while it is shutting down or
+# PostgreSQL does not answer. /readyz exists from the kurra release that
+# this chart's appVersion names (and later); with an older image.tag it
+# answers 404 and every pod stays unready — set probes.readiness.path
+# back to /healthz to run an older image. Both probes use scheme HTTPS
+# automatically when tls.enabled is true. No startup probe: kurra's
 # startup (migrations + job-queue registration) hasn't been observed
 # needing one — add one via extraEnv-style values changes later if a
 # real cluster shows otherwise, rather than guessing an
@@ -386,7 +392,7 @@ probes:
     timeoutSeconds: 5
     failureThreshold: 3
   readiness:
-    path: /healthz
+    path: /readyz
     initialDelaySeconds: 5
     periodSeconds: 10
     timeoutSeconds: 5

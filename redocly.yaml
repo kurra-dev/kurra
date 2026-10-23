@@ -85,7 +85,7 @@ rules:
   # require the trailing slash.
   no-path-trailing-slash: off
 
-  # Unauthenticated by design: /healthz, the OAuth sign-in endpoints, and
+  # Unauthenticated by design: /healthz, /readyz, the OAuth sign-in endpoints, and
   # Terraform's service-discovery document (terraform fetches it before it
   # has a token). Everything else authenticates via a @Security annotation,
   # which this rule can't tell apart from a deliberate omission.

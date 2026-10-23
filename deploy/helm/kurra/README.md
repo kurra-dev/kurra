@@ -156,7 +156,9 @@ kurra can terminate TLS in-process: set `tls.enabled: true` and
 `tls.secretName` to an existing `kubernetes.io/tls` Secret (see
 `values.yaml`'s `tls` block). Some TLS is not optional if you want
 cookie-based sign-in to work — the session cookie is always `Secure` —
-whether it terminates at your ingress or at kurra itself.
+whether it terminates at your ingress or at kurra itself. With
+`tls.enabled: true` the liveness and readiness probes use `scheme: HTTPS`
+automatically (kubelet does not verify the certificate).
 
 ### Client addresses behind an ingress
 
@@ -237,6 +239,12 @@ real Postgres advisory-style lock (`internal/db/migrate.go`) — safe for
 multiple replicas to start concurrently during a rolling upgrade, no
 separate migration Job needed (see the repo root `CLAUDE.md` and
 the Helm chart design decision 2).
+
+The readiness probe calls `/readyz`, which exists from the kurra release the
+chart's `appVersion` names. Upgrade the chart and the image together. A newer
+chart with an older `image.tag` answers 404 on `/readyz`, so the new pods never
+become ready and the rollout stalls (the old pods keep serving); set
+`probes.readiness.path: /healthz` to run the older image.
 
 ## Shutdown
 
