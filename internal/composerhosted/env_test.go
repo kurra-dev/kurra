@@ -37,7 +37,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
-	"github.com/kurra-dev/kurra/internal/registry"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -537,8 +536,7 @@ func newEnv(t *testing.T) *env {
 	e.upstream = newFakeUpstream(t, &e.upstreamHits)
 	upstream := e.upstream.Server
 
-	reg := registry.NewManager()
-	e.gateway = cache.New(reg, storagetest.Shared{Store: e.blobs})
+	e.gateway = cache.New(storagetest.Shared{Store: e.blobs})
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "corp"})
 	e.regs.add(registries.Registry{ID: secondID, TenantID: "t1", Kind: registries.KindHosted, Slug: otherSlug, DisplayName: "second"})
@@ -556,8 +554,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("CreateRole: %v", err)
 	}
 	e.deps = api.Deps{
-		Registry: reg,
-		Gateway:  e.gateway,
+		Gateway: e.gateway,
 		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
 			"kurra_test": {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},

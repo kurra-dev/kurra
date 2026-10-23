@@ -62,8 +62,7 @@ func newDetailAgeEnv(t *testing.T) *detailAgeEnv {
 	env.reg = reg
 	env.rec = catalog.Record{Ecosystem: "npm", Name: "lodash", Version: "4.17.21", Path: "lodash-4.17.21.tgz", UpstreamID: reg.ID}
 
-	mgr := registry.NewManager()
-	env.deps = Deps{Registry: mgr, Registries: env.store, Gateway: cache.New(mgr, storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(0, 0))}
+	env.deps = Deps{Registries: env.store, Gateway: cache.New(storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(0, 0))}
 	return env
 }
 

@@ -21,8 +21,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
-	rubygemsreg "github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -147,13 +145,10 @@ func newRubyGemsMirrorEnv(t *testing.T) *rubygemsMirrorEnv {
 	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL, UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
-	reg := registry.NewManager()
-	reg.Register(rubygemsreg.New())
-	gw := cache.New(reg, storagetest.Shared{Store: env.storage})
+	gw := cache.New(storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
-		Registry: reg,
-		Gateway:  gw,
+		Gateway: gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},

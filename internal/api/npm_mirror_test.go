@@ -18,8 +18,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -157,12 +155,9 @@ func newNpmMirrorEnv(t *testing.T) *npmMirrorEnv {
 	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.srv.URL + "/", UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
-	reg := registry.NewManager()
-	reg.Register(npm.New())
-	gw := cache.New(reg, storagetest.Shared{Store: env.storage})
+	gw := cache.New(storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
-		Registry:           reg,
 		Gateway:            gw,
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{

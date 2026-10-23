@@ -1,6 +1,5 @@
 // Package registry defines Adapter, the per-ecosystem upstream-fetch
-// contract, and Manager, which routes to the right one. See
-// the architecture doc for how this fits into the request flow.
+// contract. See the architecture doc for how this fits into the request flow.
 package registry
 
 import (
@@ -362,25 +361,4 @@ type ExistenceAdapter interface {
 	// not, and an error (an *ErrUpstreamStatus for any other status) when it
 	// cannot say. Read-only; cred is nil for an anonymous request.
 	Exists(ctx context.Context, a Artifact, cred *Credential) (bool, error)
-}
-
-// Manager routes requests to the adapter registered for an ecosystem.
-type Manager struct {
-	adapters map[string]Adapter
-}
-
-// NewManager returns an empty Manager; register adapters with Register.
-func NewManager() *Manager {
-	return &Manager{adapters: make(map[string]Adapter)}
-}
-
-// Register adds an adapter, keyed by its Name().
-func (m *Manager) Register(a Adapter) {
-	m.adapters[a.Name()] = a
-}
-
-// Adapter returns the adapter registered for ecosystem, or false if none is.
-func (m *Manager) Adapter(ecosystem string) (Adapter, bool) {
-	a, ok := m.adapters[ecosystem]
-	return a, ok
 }

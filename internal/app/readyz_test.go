@@ -8,13 +8,12 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/uptrace/bun"
 )
 
 func readyzStatus(t *testing.T, r *readiness) (int, string) {
 	t.Helper()
-	router := api.NewRouter(api.Deps{Registry: registry.NewManager(), Readiness: r})
+	router := api.NewRouter(api.Deps{Readiness: r})
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/readyz", nil))
 	return rec.Code, strings.TrimSpace(rec.Body.String())

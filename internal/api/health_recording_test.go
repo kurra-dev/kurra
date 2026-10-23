@@ -36,9 +36,8 @@ func newHealthTestContext(t *testing.T) (*gin.Context, *httptest.ResponseRecorde
 }
 
 func TestServeArtifact_CacheMissThenHit_RecordsHealthSuccessOnlyOnMiss(t *testing.T) {
-	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "docker", body: "manifest-bytes"}
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
 	gw.Health = tracker
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
@@ -69,9 +68,8 @@ func TestServeArtifact_CacheMissThenHit_RecordsHealthSuccessOnlyOnMiss(t *testin
 }
 
 func TestServeArtifact_NonOCIArtifact_NeverTouchesHealthTracker(t *testing.T) {
-	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "pypi", body: "clean-bytes"}
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
 	gw.Health = tracker
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}

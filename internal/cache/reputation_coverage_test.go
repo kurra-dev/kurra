@@ -58,7 +58,7 @@ func TestGateway_ReputationWithoutDataIsMarkedAndCounted(t *testing.T) {
 	defer func() { _ = tp.Shutdown(context.Background()) }()
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
-	gw := New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}, WithObservability(tp, mp))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithObservability(tp, mp))
 	gw.Reputation = namesFor{"npm": true}
 	principal := auth.Principal{TenantID: "t1"}
 
@@ -127,7 +127,7 @@ func TestGateway_ReputationWithoutCoverageInfoRecordsNothing(t *testing.T) {
 	defer func() { _ = tp.Shutdown(context.Background()) }()
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
-	gw := New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}, WithObservability(tp, mp))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithObservability(tp, mp))
 	gw.Reputation = allowAll{}
 	if _, err := gw.CheckReputation(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "cargo", Name: "x"}); err != nil {
 		t.Fatal(err)

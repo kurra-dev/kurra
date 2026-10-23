@@ -53,10 +53,8 @@ func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
 	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
 
-	gw := New(reg, storagetest.Shared{Store: store}, WithObservability(tp, mp))
+	gw := New(storagetest.Shared{Store: store}, WithObservability(tp, mp))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -107,10 +105,8 @@ func TestGateway_PopulateSpanIsChildOfTriggeringCaller(t *testing.T) {
 	defer func() { _ = tp.Shutdown(context.Background()) }()
 
 	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
 
-	gw := New(reg, storagetest.Shared{Store: store}, WithObservability(tp, sdkmetric.NewMeterProvider()))
+	gw := New(storagetest.Shared{Store: store}, WithObservability(tp, sdkmetric.NewMeterProvider()))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -154,9 +150,8 @@ func TestGateway_RecordsPromoteDuration(t *testing.T) {
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
-	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
 
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 	for range 2 { // a miss, then a hit: only the miss promotes

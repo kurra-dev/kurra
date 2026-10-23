@@ -33,8 +33,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
-	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/maven"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
@@ -257,9 +255,7 @@ func newEnv(t *testing.T) *env {
 	}))
 	t.Cleanup(upstream.Close)
 
-	reg := registry.NewManager()
-	reg.Register(&maven.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
-	e.gateway = cache.New(reg, storagetest.Shared{Store: e.blobs})
+	e.gateway = cache.New(storagetest.Shared{Store: e.blobs})
 
 	e.hosted, e.second, e.mirror = "00000000-0000-0000-0000-00000000a001", "00000000-0000-0000-0000-00000000a002", "00000000-0000-0000-0000-00000000a003"
 	e.regs.add(registries.Registry{ID: e.hosted, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
@@ -281,8 +277,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("CreateRole: %v", err)
 	}
 	e.deps = api.Deps{
-		Registry: reg,
-		Gateway:  e.gateway,
+		Gateway: e.gateway,
 		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
 			tokenA:       {TenantID: "t1", OrganizationID: "org1", UserID: "user-a", TokenID: "tok-a", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenB:       {TenantID: "t1", OrganizationID: "org1", UserID: "user-b", TokenID: "tok-b", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},

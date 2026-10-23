@@ -47,9 +47,7 @@ func (a *digestAdapter) ExpectedDigests(_ registry.Artifact, body []byte) (strin
 func digestGateway(t *testing.T, a *digestAdapter) (*Gateway, *memstore.Store) {
 	t.Helper()
 	store := memstore.New()
-	reg := registry.NewManager()
-	reg.Register(a)
-	return New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)), store
+	return New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)), store
 }
 
 func fetchAll(gw *Gateway, art registry.Artifact, a registry.Adapter, mode FetchMode) (string, bool, error) {
@@ -163,10 +161,8 @@ func TestGatewayFetch_ReusesCachedMetadataAndSkipsHits(t *testing.T) {
 
 func TestGatewayFetch_AdaptersWithoutDigestsAreUntouched(t *testing.T) {
 	a := &fakeAdapter{name: "cargo", body: "bytes"}
-	reg := registry.NewManager()
-	reg.Register(a)
 	store := memstore.New()
-	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	art := registry.Artifact{Ecosystem: "cargo", Name: "foo", Version: "1.0.0", Path: "foo-1.0.0.crate"}
 	if body, _, err := fetchAll(gw, art, a, FetchModeCacheFirst); err != nil || body != "bytes" {
 		t.Fatalf("body %q, err %v", body, err)

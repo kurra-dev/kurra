@@ -35,10 +35,8 @@ func mirrorOf(t *testing.T, td *testDB, served func(path string) []byte) mirror 
 	t.Cleanup(upstream.Close)
 
 	adapter := &Adapter{Upstream: upstream.URL, Client: upstream.Client(), ChecksumDB: td.db}
-	reg := registry.NewManager()
-	reg.Register(adapter)
 	store := memstore.New()
-	gw := cache.New(reg, storagetest.Shared{Store: store}, cache.WithUpstreamRateLimit(0, 0))
+	gw := cache.New(storagetest.Shared{Store: store}, cache.WithUpstreamRateLimit(0, 0))
 	gw.Signatures = signature.New(nil)
 	return mirror{gw: gw, adapter: adapter, store: store}
 }

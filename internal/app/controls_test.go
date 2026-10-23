@@ -5,13 +5,12 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // A gateway with nothing wired must not pass: the error names every control
 // the edition requires, so the missing assignment is easy to find.
 func TestVerifyControls_AnUnwiredGatewayFailsAndNamesWhatIsMissing(t *testing.T) {
-	gw := cache.New(registry.NewManager(), nil)
+	gw := cache.New(nil)
 	err := verifyControls(gw, baseRequiredControls)
 	if err == nil {
 		t.Fatal("a gateway with no controls passed verification")
@@ -24,7 +23,7 @@ func TestVerifyControls_AnUnwiredGatewayFailsAndNamesWhatIsMissing(t *testing.T)
 }
 
 func TestVerifyControls_NothingRequiredPasses(t *testing.T) {
-	if err := verifyControls(cache.New(registry.NewManager(), nil), nil); err != nil {
+	if err := verifyControls(cache.New(nil), nil); err != nil {
 		t.Fatal(err)
 	}
 }

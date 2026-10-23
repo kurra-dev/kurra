@@ -14,8 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
-	mavenreg "github.com/kurra-dev/kurra/internal/registry/maven"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -55,11 +53,8 @@ func newMavenRouterEnv(t *testing.T) *mavenRouterEnv {
 			t.Fatal(err)
 		}
 	}
-	reg := registry.NewManager()
-	reg.Register(&mavenreg.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
 	env.deps = Deps{
-		Registry: reg,
-		Gateway:  cache.New(reg, storagetest.Shared{Store: memstore.New()}),
+		Gateway: cache.New(storagetest.Shared{Store: memstore.New()}),
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
@@ -161,7 +156,7 @@ func TestMaven_NoHostedHandler(t *testing.T) {
 
 // Without a registry resolver no Maven route is registered.
 func TestMaven_NoRoutesWithoutResolver(t *testing.T) {
-	router := NewRouter(Deps{Registry: registry.NewManager()})
+	router := NewRouter(Deps{})
 	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodHead} {
 		req := httptest.NewRequest(method, "/maven/central/org/acme/lib/1.0/lib-1.0.jar", nil)
 		req.SetBasicAuth("ci", "kurra_sometoken")

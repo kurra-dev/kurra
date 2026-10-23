@@ -479,13 +479,11 @@ func newOCITestMirrors() *ociTestMirrors {
 func newOCITestDeps(t *testing.T) (Deps, *ociTestMirrors, *fakeOCIUsageStore) {
 	t.Helper()
 	store := memstore.New()
-	reg := registry.NewManager()
 	usageStore := &fakeOCIUsageStore{}
 	upstreams := newOCITestMirrors()
 
 	deps := Deps{
-		Registry: reg,
-		Gateway:  cache.New(reg, storagetest.Shared{Store: store}),
+		Gateway: cache.New(storagetest.Shared{Store: store}),
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},

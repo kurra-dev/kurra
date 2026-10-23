@@ -21,11 +21,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
-// Gateway ties the registry, storage, and tenancy layers together into the
+// Gateway ties the adapters, storage, and tenancy layers together into the
 // actual pull-through cache.
 type Gateway struct {
-	Registry *registry.Manager
-
 	// releasedAtMemo remembers publish times read for display (ReleasedAt).
 	releasedAtMu   sync.Mutex
 	releasedAtMemo map[string]releasedAtEntry
@@ -295,13 +293,12 @@ func WithGoroutines(g *safego.Group) Option {
 	}
 }
 
-// New returns a Gateway over the given registry, resolving each tenant's
-// store through buckets, and applies any options. With no
-// WithUpstreamRateLimit option, upstream requests are still rate-limited,
-// using package defaults — see defaultUpstreamRate.
-func New(reg *registry.Manager, buckets BucketResolver, opts ...Option) *Gateway {
+// New returns a Gateway that resolves each tenant's store through buckets,
+// and applies any options. With no WithUpstreamRateLimit option, upstream
+// requests are still rate-limited, using package defaults — see
+// defaultUpstreamRate.
+func New(buckets BucketResolver, opts ...Option) *Gateway {
 	g := &Gateway{
-		Registry:  reg,
 		Buckets:   buckets,
 		inflight:  newSingleflightGroup(),
 		limiter:   newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),

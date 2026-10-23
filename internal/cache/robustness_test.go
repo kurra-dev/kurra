@@ -57,9 +57,7 @@ func (failingDeleteStore) Delete(context.Context, string) error {
 
 func robustnessGateway(t testing.TB, store storage.Store, adapter registry.Adapter) *Gateway {
 	t.Helper()
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	return New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+	return New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 }
 
 // attestedGateway is robustnessGateway over an adapter that publishes a build

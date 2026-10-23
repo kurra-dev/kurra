@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // A hostname-addressed registry is served only by the registry hostname
@@ -21,7 +20,7 @@ func TestMainListener_RegistryHostnamesStay404(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deps := Deps{Registry: registry.NewManager(), Registries: store}
+	deps := Deps{Registries: store}
 	h := NewRouter(deps)
 
 	for _, path := range []string{"/v2/", "/v2/library/alpine/manifests/latest"} {

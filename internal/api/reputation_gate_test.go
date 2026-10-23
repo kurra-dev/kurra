@@ -88,9 +88,8 @@ func fakeArtifact() registry.Artifact {
 // short-circuit before Gateway.FetchWithAdapterAndMode — and therefore the
 // adapter — is ever reached.
 func TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter(t *testing.T) {
-	reg := registry.NewManager()
 	adapter := poisonAdapter{t: t, name: "pypi"}
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
@@ -109,9 +108,8 @@ func TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter(t *testing.T) 
 // Check error (the detection engine itself failing) gets the same 403
 // treatment as an explicit Block verdict — fail-secure, not fail-open.
 func TestCheckReputationGate_EngineError_FailsSecureWith403(t *testing.T) {
-	reg := registry.NewManager()
 	adapter := poisonAdapter{t: t, name: "pypi"}
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{err: context.DeadlineExceeded}
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
@@ -128,10 +126,8 @@ func TestCheckReputationGate_EngineError_FailsSecureWith403(t *testing.T) {
 // X-Kurra-Security-Warning, and — unlike the Block tests above — the
 // (ordinary, non-poison, in-memory-only) adapter is called normally.
 func TestCheckReputationGate_Suspicious_SetsHeaderAndStillServes(t *testing.T) {
-	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "pypi", body: "suspicious-but-served"}
-	reg.Register(adapter)
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Warn, Reasons: []string{"synthetic test verdict"}}}
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
@@ -156,10 +152,8 @@ func TestCheckReputationGate_Suspicious_SetsHeaderAndStillServes(t *testing.T) {
 // nothing flagged, no header, request proceeds exactly as if
 // Gateway.Reputation were nil.
 func TestCheckReputationGate_Allow_NoHeaderNoBlock(t *testing.T) {
-	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "pypi", body: "clean-bytes"}
-	reg.Register(adapter)
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
@@ -179,10 +173,8 @@ func TestCheckReputationGate_Allow_NoHeaderNoBlock(t *testing.T) {
 // in), and the request behaves exactly as it did before this feature
 // existed.
 func TestCheckReputationGate_NilReputation_NeverBlocks(t *testing.T) {
-	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "pypi", body: "clean-bytes"}
-	reg.Register(adapter)
-	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
+	deps := Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
 	serveArtifact(c, deps, fakeArtifact(), adapter)

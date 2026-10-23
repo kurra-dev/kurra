@@ -11,8 +11,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
-	pypireg "github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -48,9 +46,7 @@ func TestPypiSimpleHandler_LiveProxiedAndRewritten(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	reg := registry.NewManager()
-	reg.Register(pypireg.New())
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Gateway: cache.New(nil), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 	handler := pypiSimpleHandler(deps)
 
 	for i := range 2 {
@@ -84,9 +80,7 @@ func TestPypiSimpleHandler_RewriteFailureIs502(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	reg := registry.NewManager()
-	reg.Register(pypireg.New())
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Gateway: cache.New(nil), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 
 	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
 	rec := httptest.NewRecorder()
@@ -113,10 +107,7 @@ func TestPypiSimpleHandler_UsesRegistryCredential(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	reg := registry.NewManager()
-	reg.Register(pypireg.New())
-
-	gw := cache.New(reg, nil)
+	gw := cache.New(nil)
 	creds := &fakeUpstreamCreds{}
 	creds.put("t1", "cred-1", "basic", "pypi-token")
 	creds.creds["t1/cred-1"] = upstreamcred.Resolved{
@@ -125,7 +116,7 @@ func TestPypiSimpleHandler_UsesRegistryCredential(t *testing.T) {
 	}
 	gw.UpstreamCredentials = creds
 
-	deps := Deps{Registry: reg, Gateway: gw, Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 	handler := pypiSimpleHandler(deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/pypi/simple/left-pad/", nil)
@@ -150,15 +141,12 @@ func TestPypiSimpleHandler_RateLimitsUpstream(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	reg := registry.NewManager()
-	reg.Register(pypireg.New())
-
 	// burst 1: the second request (a different package, so it can't be
 	// served by pypiSimpleHandler's own per-name coalescing) must wait for
 	// a new token from the same per-upstream bucket a file download would
 	// use.
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(10, 1))
-	deps := Deps{Registry: reg, Gateway: gw, Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
+	gw := cache.New(storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(10, 1))
+	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 	handler := pypiSimpleHandler(deps)
 
 	start := time.Now()
@@ -230,9 +218,7 @@ func pypiNameTestDeps(t *testing.T) (Deps, *int, string) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	reg := registry.NewManager()
-	reg.Register(pypireg.New())
-	return Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}, calls, upstream.URL
+	return Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}, calls, upstream.URL
 }
 
 // TestPypiSimpleHandler_RejectsInvalidProjectName covers that a

@@ -42,7 +42,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
-	"github.com/kurra-dev/kurra/internal/registry"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
@@ -218,8 +217,7 @@ func newEnv(t *testing.T) *env {
 
 	e.store = aptpackagepg.New(database)
 	e.keys = signingkeyspg.New(database)
-	manager := registry.NewManager()
-	e.gateway = cache.New(manager, storagetest.Shared{Store: e.blobs})
+	e.gateway = cache.New(storagetest.Shared{Store: e.blobs})
 	e.audits = &recordingAudit{}
 	e.handler = &apthosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &usagetest.Store{}, Keys: e.keys, Entitlement: e.ent,
 		Governance: hosted.NewDefault(e.audits, nil, nil), Reservations: reservationspg.New(database), Now: e.now}
@@ -229,8 +227,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("CreateRole: %v", err)
 	}
 	e.deps = api.Deps{
-		Registry: manager,
-		Gateway:  e.gateway,
+		Gateway: e.gateway,
 		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
 			tokenMember:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},

@@ -103,7 +103,7 @@ func TestSpoolBudget_NeverExceededUnderConcurrency(t *testing.T) {
 }
 
 func TestSpoolBudget_TheGatewayHasADefaultAndAnOption(t *testing.T) {
-	gw := New(nil, nil)
+	gw := New(nil)
 	if gw.spoolBudget == nil || gw.spoolBudget.limit != defaultSpoolBudgetBytes {
 		t.Fatalf("default budget = %+v", gw.spoolBudget)
 	}

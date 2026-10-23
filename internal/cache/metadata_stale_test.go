@@ -36,7 +36,7 @@ func (a *outageAdapter) FetchMetadata(_ context.Context, _ registry.Artifact, _ 
 }
 
 func staleGateway(opts ...Option) *Gateway {
-	return New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}, append([]Option{WithUpstreamRateLimit(0, 0)}, opts...)...)
+	return New(storagetest.Shared{Store: memstore.New()}, append([]Option{WithUpstreamRateLimit(0, 0)}, opts...)...)
 }
 
 func status(code int) func() (registry.MetadataResult, error) {

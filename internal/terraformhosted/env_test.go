@@ -5,7 +5,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -38,8 +37,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
-	"github.com/kurra-dev/kurra/internal/registry"
-	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
@@ -587,12 +584,7 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 	})
 	t.Cleanup(func() { http.DefaultClient.Transport = previous })
 
-	reg := registry.NewManager()
-	reg.Register(&tfregistry.Adapter{Client: &http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
-		e.upstreamHits.Add(1)
-		return nil, errors.New("no upstream in tests")
-	})}})
-	e.gateway = cache.New(reg, storagetest.Shared{Store: e.blobs})
+	e.gateway = cache.New(storagetest.Shared{Store: e.blobs})
 
 	e.handler = &terraformhosted.Handler{
 		Store: e.modules, Providers: e.providers, SigningKeys: e.keys,
@@ -612,7 +604,6 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 		principals[tokenDeleter] = deleter
 	}
 	e.deps = api.Deps{
-		Registry:             reg,
 		Gateway:              e.gateway,
 		Tokens:               authtest.NewTokenStore(principals),
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),

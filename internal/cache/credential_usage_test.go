@@ -24,13 +24,11 @@ func (u *usageRecordingCredentials) MarkUsed(tenantID, id string) {
 
 func TestGatewayFetch_MarksCredentialUsedOnlyWhenApplied(t *testing.T) {
 	adapter := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "tarball-bytes"}}
-	reg := registry.NewManager()
-	reg.Register(adapter)
 
 	creds := &usageRecordingCredentials{fakeUpstreamCredentials: newFakeUpstreamCredentials()}
 	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "bearer"}, Secret: "s"})
 
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	principal := auth.Principal{TenantID: "t1"}
 
@@ -69,11 +67,9 @@ func TestGatewayFetch_MarksCredentialUsedOnlyWhenApplied(t *testing.T) {
 // A store without MarkUsed (any other implementation) is fine.
 func TestGatewayFetch_StoreWithoutUsageRecorderStillWorks(t *testing.T) {
 	adapter := &credentialedFakeAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "x"}}
-	reg := registry.NewManager()
-	reg.Register(adapter)
 	creds := newFakeUpstreamCredentials()
 	creds.set("t1", "c1", upstreamcred.Resolved{Credential: upstreamcred.Credential{Scheme: "raw"}, Secret: "s"})
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	art := registry.Artifact{Ecosystem: "npm", Name: "d", Version: "1.0.0", Path: "d-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
 	rc, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)

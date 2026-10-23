@@ -15,7 +15,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -105,12 +104,10 @@ type cosignMirrorEnv struct {
 func newCosignMirrorEnv(t *testing.T) *cosignMirrorEnv {
 	t.Helper()
 	env := &cosignMirrorEnv{storage: memstore.New(), up: newCosignUpstream(t)}
-	rm := registry.NewManager()
-	gw := cache.New(rm, storagetest.Shared{Store: env.storage})
+	gw := cache.New(storagetest.Shared{Store: env.storage})
 	gw.Signatures = signature.New(nil)
 	env.deps = Deps{
-		Registry: rm,
-		Gateway:  gw,
+		Gateway: gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},

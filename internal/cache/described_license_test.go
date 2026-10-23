@@ -35,9 +35,7 @@ func newLicenseGateway(t *testing.T, facts registry.PackageFacts, deny string) (
 	t.Helper()
 	store := memstore.New()
 	adapter := &describingAdapter{fakeAdapter: fakeAdapter{name: "rpm", body: "rpm-bytes"}, facts: facts}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	list := &licenseAwareBlocklist{deny: deny}
 	gw.Blocklist = NewCachedBlocklistChecker(list)
 	recorder := &fakeCatalogRecorder{}

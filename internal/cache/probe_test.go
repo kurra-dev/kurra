@@ -64,9 +64,7 @@ func TestProbeExists_FoundNotFoundAndCredential(t *testing.T) {
 	}))
 	defer srv.Close()
 	ad := &existsAdapter{httpAdapter: httpAdapter{url: srv.URL}, client: srv.Client()}
-	reg := registry.NewManager()
-	reg.Register(ad)
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = fakeUpstreamCreds{secret: "s3cret"}
 	p := auth.Principal{TenantID: "t1"}
 	art := func(n string) registry.Artifact {
@@ -105,9 +103,7 @@ func TestProbeExists_HonoursBackoffAndRateLimit(t *testing.T) {
 	}))
 	defer srv.Close()
 	ad := &existsAdapter{httpAdapter: httpAdapter{url: srv.URL}, client: srv.Client()}
-	reg := registry.NewManager()
-	reg.Register(ad)
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	p := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "x"}
 
@@ -124,7 +120,7 @@ func TestProbeExists_HonoursBackoffAndRateLimit(t *testing.T) {
 	}
 
 	// A probe waits for the per-upstream budget and gives up with its context.
-	slow := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0.01, 1))
+	slow := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0.01, 1))
 	other := auth.Principal{TenantID: "t2"}
 	srv2 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	defer srv2.Close()
@@ -141,7 +137,7 @@ func TestProbeExists_HonoursBackoffAndRateLimit(t *testing.T) {
 
 func TestProbeExists_AdapterWithoutExistence(t *testing.T) {
 	ad := &httpAdapter{}
-	gw := New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
+	gw := New(storagetest.Shared{Store: memstore.New()})
 	if _, err := gw.ProbeExists(context.Background(), auth.Principal{TenantID: "t"}, registry.Artifact{Name: "x"}, ad); err == nil {
 		t.Fatal("an adapter that cannot probe is an error")
 	}
@@ -149,9 +145,7 @@ func TestProbeExists_AdapterWithoutExistence(t *testing.T) {
 
 func TestMetadataCached_ReflectsLiveFetches(t *testing.T) {
 	ad := &fakeMetadataAdapter{fakeAdapter: fakeAdapter{name: "npm", body: `{}`}}
-	reg := registry.NewManager()
-	reg.Register(ad)
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	p := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", RegistryID: "r1"}
 

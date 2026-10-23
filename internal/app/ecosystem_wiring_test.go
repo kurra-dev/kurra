@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // newTestHostedEnv is a hostedEnv with no database behind it. Every store is
@@ -23,7 +22,7 @@ import (
 func newTestHostedEnv() hostedEnv {
 	return hostedEnv{
 		Cfg:           &config.Config{},
-		Gateway:       cache.New(registry.NewManager(), nil),
+		Gateway:       cache.New(nil),
 		Registries:    fakeRegistries{},
 		Entitlement:   entitlement.Static{},
 		Jobs:          jobqueue.NewRegistry(),

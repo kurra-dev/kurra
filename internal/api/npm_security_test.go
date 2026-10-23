@@ -11,8 +11,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
-	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
@@ -22,11 +20,8 @@ import (
 // npmSecurityHandler tests below. A non-empty upstreamURL is the upstream
 // of tenant t1's npm mirror; empty keeps the public one.
 func npmSecurityTestDeps(upstreamURL string) Deps {
-	reg := registry.NewManager()
-	reg.Register(npm.New())
 	deps := Deps{
-		Registry:           reg,
-		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
+		Gateway:            cache.New(storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",

@@ -9,7 +9,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/usage/usagetest"
@@ -67,7 +66,7 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
+	deps := Deps{Gateway: cache.New(nil), Usage: &usagetest.Store{}}
 	handler := goModHandler(deps)
 
 	for i := 0; i < 2; i++ {
@@ -114,7 +113,7 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 
 	store := memstore.New()
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), Usage: &usagetest.Store{}}
+	deps := Deps{Gateway: cache.New(storagetest.Shared{Store: store}), Usage: &usagetest.Store{}}
 	handler := goModHandler(deps)
 
 	const modPath = "github.com/pkg/errors/@v/v0.9.1.zip"
@@ -142,7 +141,7 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 }
 
 func TestGoModHandler_UnrecognizedSuffix404s(t *testing.T) {
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
+	deps := Deps{Gateway: cache.New(nil), Usage: &usagetest.Store{}}
 	handler := goModHandler(deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/go/github.com/pkg/errors", nil)
@@ -176,7 +175,7 @@ func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 				w.WriteHeader(tc.upstream)
 			}))
 			defer upstream.Close()
-			handler := goModHandler(Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}})
+			handler := goModHandler(Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}})
 
 			for _, file := range []string{"v1.0.0.info", "v1.0.0.mod", "v1.0.0.zip"} {
 				req := httptest.NewRequest(http.MethodGet, "/go/example.com/m/@v/"+file, nil)
@@ -194,7 +193,7 @@ func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 }
 
 func TestGoModHandler_RejectsPathTraversal(t *testing.T) {
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
+	deps := Deps{Gateway: cache.New(nil), Usage: &usagetest.Store{}}
 	handler := goModHandler(deps)
 
 	cases := []struct {
@@ -240,7 +239,7 @@ func goModNameTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
+	deps := Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
 
 	engine := gin.New()
 	engine.GET("/go/:slug/*module", func(c *gin.Context) { withTestGoMirrorAt(c, upstream.URL) }, goModHandler(deps))

@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -26,7 +25,7 @@ import (
 func deliveryEnv(t *testing.T, buckets cache.BucketResolver, tenantSettings map[string]any) *registryEnv {
 	t.Helper()
 	return newRegistryEnv(t, func(d *Deps) {
-		gw := cache.New(registry.NewManager(), buckets)
+		gw := cache.New(buckets)
 		if tenantSettings != nil {
 			gw.Settings = fakeSettingsResolver{settings: tenantSettings}
 		}

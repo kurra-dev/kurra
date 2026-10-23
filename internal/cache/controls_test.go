@@ -3,12 +3,10 @@ package cache
 import (
 	"slices"
 	"testing"
-
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 func TestActiveControls_NothingWiredMeansNothingActive(t *testing.T) {
-	gw := New(registry.NewManager(), nil)
+	gw := New(nil)
 	for _, c := range gw.ActiveControls() {
 		if c.Active {
 			t.Errorf("%s is active on a bare gateway", c.Name)
@@ -36,7 +34,7 @@ func TestActiveControls_EachFieldSwitchesOnItsControl(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(string(tc.control), func(t *testing.T) {
-			gw := New(registry.NewManager(), nil)
+			gw := New(nil)
 			tc.wire(gw)
 			active := map[Control]bool{}
 			for _, c := range gw.ActiveControls() {
@@ -58,7 +56,7 @@ func TestActiveControls_EachFieldSwitchesOnItsControl(t *testing.T) {
 // constructor that returns "no checker" as a typed nil would hide a missing
 // control. It must count as not wired.
 func TestActiveControls_ATypedNilIsNotWired(t *testing.T) {
-	gw := New(registry.NewManager(), nil)
+	gw := New(nil)
 	var checker *CachedBlocklistChecker
 	gw.Blocklist = checker
 	if got := gw.MissingControls(ControlBlocklist); len(got) != 1 {

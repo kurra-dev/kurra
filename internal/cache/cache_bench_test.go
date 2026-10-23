@@ -27,9 +27,7 @@ func newBenchGateway(b *testing.B) (*Gateway, *fakeAdapter) {
 	b.Helper()
 	store := memstore.New()
 	adapter := &fakeAdapter{name: "npm", body: "0123456789abcdef0123456789abcdef"} // 33 bytes, a stand-in tarball
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)) // rps<=0 disables rate limiting — see WithUpstreamRateLimit's doc
+	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))       // rps<=0 disables rate limiting — see WithUpstreamRateLimit's doc
 	return gw, adapter
 }
 

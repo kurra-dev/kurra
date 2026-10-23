@@ -73,9 +73,7 @@ func TestDeliver_RegistryModeYieldsToAnOrganizationPin(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			adapter := &fakeAdapter{name: "docker", body: "layer"}
-			reg := registry.NewManager()
-			reg.Register(adapter)
-			gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+			gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 			gw.Settings = tt.settings
 			art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aa", ExpectedSHA256: strings.Repeat("0", 64)}
 

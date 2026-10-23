@@ -143,7 +143,7 @@ func TestWriteRefusal_StatusAndShape(t *testing.T) {
 // A tenant that switched an ecosystem off gets the message, not a bare 403,
 // on the routes that check it before any fetch.
 func TestCheckEcosystemEnabled_RefusalCarriesTheMessage(t *testing.T) {
-	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Settings = disabledSettings{"npm"}
 	deps := Deps{Gateway: gw}
 

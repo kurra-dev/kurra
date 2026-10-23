@@ -50,7 +50,7 @@ func (f *fakeCatalogRecorder) RecordAccess(ctx context.Context, storageKey strin
 
 func TestGatewayPopulateFromBytes_WritesStorageAndCatalog(t *testing.T) {
 	store := memstore.New()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := New(storagetest.Shared{Store: store})
 	recorder := &fakeCatalogRecorder{}
 	gw.Catalog = recorder
 
@@ -89,7 +89,7 @@ func TestGatewayPopulateFromBytes_WritesStorageAndCatalog(t *testing.T) {
 // internal/api.ociProxyGetAuthenticated's doc.
 func TestGatewayPopulateFromBytes_IdempotentWhenAlreadyPopulated(t *testing.T) {
 	store := memstore.New()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := New(storagetest.Shared{Store: store})
 	recorder := &fakeCatalogRecorder{}
 	gw.Catalog = recorder
 
@@ -124,7 +124,7 @@ func TestGatewayPopulateFromBytes_IdempotentWhenAlreadyPopulated(t *testing.T) {
 // orphan and must be replaced, with the catalog re-recorded for the new bytes.
 func TestGatewayPutFromBytes_ExplicitStorageKeyHasNoTenantPrefix(t *testing.T) {
 	store := memstore.New()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := New(storagetest.Shared{Store: store})
 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm-published", Name: "left-pad", Path: "left-pad-1.0.0.tgz", StorageKey: "reg-1/npm/left-pad/left-pad-1.0.0.tgz"}
@@ -146,7 +146,7 @@ func TestGatewayPutFromBytes_ExplicitStorageKeyHasNoTenantPrefix(t *testing.T) {
 
 func TestGatewayPutFromBytes_OverwritesExistingKey(t *testing.T) {
 	store := memstore.New()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := New(storagetest.Shared{Store: store})
 	recorder := &fakeCatalogRecorder{}
 	gw.Catalog = recorder
 
@@ -177,7 +177,7 @@ func TestGatewayPutFromBytes_OverwritesExistingKey(t *testing.T) {
 
 func TestGatewayPopulateFromBytes_NilCatalogStillWritesStorage(t *testing.T) {
 	store := memstore.New()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store}) // Catalog left nil — OSS default
+	gw := New(storagetest.Shared{Store: store}) // Catalog left nil — OSS default
 
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "helm", Name: "charts/nginx", Path: "manifests/sha256:bbbb"}
@@ -200,7 +200,7 @@ func TestGatewayPopulateFromBytes_NilCatalogStillWritesStorage(t *testing.T) {
 // have nothing left to undo, only a bookkeeping gap to note.
 func TestGatewayPopulateFromBytes_CatalogErrorDoesNotFailThePopulate(t *testing.T) {
 	store := memstore.New()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := New(storagetest.Shared{Store: store})
 	recorder := &fakeCatalogRecorder{recErr: errors.New("db unavailable")}
 	gw.Catalog = recorder
 
@@ -237,7 +237,7 @@ func (f *failingReader) Read(p []byte) (int, error) {
 // fails, since another upload of the same content may rely on it.
 func TestGatewayPutBlob_KeepsExistingObjectAndNeverDeletesOnFailure(t *testing.T) {
 	store := memstore.New()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := New(storagetest.Shared{Store: store})
 	recorder := &fakeCatalogRecorder{}
 	gw.Catalog = recorder
 	principal := auth.Principal{TenantID: "t1"}

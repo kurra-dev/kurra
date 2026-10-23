@@ -30,9 +30,7 @@ func newHubGateway(t *testing.T) (*Gateway, *upstreamHostQuotaAdapter, *memQuota
 		quotaReportingFakeAdapter: quotaReportingFakeAdapter{fakeAdapter: fakeAdapter{name: "docker", body: "x"}},
 		host:                      "registry-1.docker.io",
 	}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	quota := newMemQuota()
 	gw.Quota = quota
 	return gw, adapter, quota
@@ -103,9 +101,7 @@ func TestUpstreamRateKey_PerCredentialForMirrorRegistries(t *testing.T) {
 // stream and refuses at its end: the read fails.
 func TestFetchMode_CacheFirstRefusesBeforeServingAndDirectAtEndOfStream(t *testing.T) {
 	adapter := &fakeAdapter{name: "docker", body: "layer"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	principal := auth.Principal{TenantID: "t1"}
 	sum := sha256.Sum256([]byte("layer"))
 	good := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:good", ExpectedSHA256: hex.EncodeToString(sum[:])}
