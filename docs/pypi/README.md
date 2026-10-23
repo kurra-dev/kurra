@@ -276,7 +276,7 @@ Removal, restore and purge are audited through the governance seam
 
 **Pending claims.** An upload that dies between its claim and its finish leaves
 a `pending` file row that answers `503` with `Retry-After` for its filename. A
-periodic job (`internal/pypipackage/reaper`, a River job, no entitlement check)
+periodic job (`internal/pendingreaper`, a River job, no entitlement check)
 deletes pending rows older than `KURRA_PYPI_PENDING_GRACE` (default 15m) every
 `KURRA_PYPI_REAPER_INTERVAL` (default 5m), with the release and project rows
 when nothing else is in them and the objects only the claim used (never one a

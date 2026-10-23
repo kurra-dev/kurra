@@ -323,7 +323,7 @@ purged.
 ### Pending uploads
 
 An upload that crashes after it claimed its version leaves a `pending` row. A
-periodic job (`internal/terraformpackage/reaper`) deletes pending module and
+periodic job (`internal/pendingreaper`) deletes pending module and
 provider rows older than a grace period, the module or provider row when nothing
 else is in it, and the objects nothing else references, which frees the version
 for a retry. It never touches a `ready`, `removed` or `purged` row, checks no

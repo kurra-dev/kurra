@@ -1,0 +1,3140 @@
+{
+  "cargo": {
+    "registration": {
+      "kind": "cargo.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/cargopackage/reaper",
+          "name": "cargo.pending.reaped",
+          "description": "Pending Cargo version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "cargo pending reaper: audit record failed",
+            "attrs": [
+              "version_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "cargo pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:cargo-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/cargopackage/reaper",
+          "name": "cargo.pending.reaped",
+          "description": "Pending Cargo version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "cargo pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:cargo-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "cargo pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/cargopackage/reaper",
+          "name": "cargo.pending.reaped",
+          "description": "Pending Cargo version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "cargo pending reaper: reap failed, will retry",
+            "attrs": [
+              "version_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "cargo pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:cargo-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:cargo-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-b\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/cargopackage/reaper",
+          "name": "cargo.pending.reaped",
+          "description": "Pending Cargo version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "cargo pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/cargopackage/reaper",
+          "name": "cargo.pending.reaped",
+          "description": "Pending Cargo version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "cargo pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:cargo-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "composer": {
+    "registration": {
+      "kind": "composer.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/composerpackage/reaper",
+          "name": "composer.pending.reaped",
+          "description": "Pending Composer version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "composer pending reaper: audit record failed",
+            "attrs": [
+              "version_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "composer pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:composer-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=composer package=\"acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/composerpackage/reaper",
+          "name": "composer.pending.reaped",
+          "description": "Pending Composer version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "composer pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:composer-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=composer package=\"acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "composer pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/composerpackage/reaper",
+          "name": "composer.pending.reaped",
+          "description": "Pending Composer version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "composer pending reaper: reap failed, will retry",
+            "attrs": [
+              "version_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "composer pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:composer-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=composer package=\"acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:composer-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=composer package=\"acme/b\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/composerpackage/reaper",
+          "name": "composer.pending.reaped",
+          "description": "Pending Composer version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "composer pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/composerpackage/reaper",
+          "name": "composer.pending.reaped",
+          "description": "Pending Composer version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "composer pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:composer-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=composer package=\"acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "go": {
+    "registration": {
+      "kind": "go.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/gomodpackage/reaper",
+          "name": "go.pending.reaped",
+          "description": "Pending Go module version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "go pending reaper: audit record failed",
+            "attrs": [
+              "version_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "go pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:go-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/a\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/gomodpackage/reaper",
+          "name": "go.pending.reaped",
+          "description": "Pending Go module version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "go pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:go-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/a\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "go pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/gomodpackage/reaper",
+          "name": "go.pending.reaped",
+          "description": "Pending Go module version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "go pending reaper: reap failed, will retry",
+            "attrs": [
+              "version_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "go pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:go-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/a\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:go-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/b\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/gomodpackage/reaper",
+          "name": "go.pending.reaped",
+          "description": "Pending Go module version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "go pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/gomodpackage/reaper",
+          "name": "go.pending.reaped",
+          "description": "Pending Go module version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "go pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:go-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/a\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "maven": {
+    "registration": {
+      "kind": "maven.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/mavenpackage/reaper",
+          "name": "maven.pending.reaped",
+          "description": "Pending Maven file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "maven pending reaper: audit record failed",
+            "attrs": [
+              "file_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "maven pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:maven-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:a\" version=\"1.0.0\" file=\"com/acme/a/1.0.0/a-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/mavenpackage/reaper",
+          "name": "maven.pending.reaped",
+          "description": "Pending Maven file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "maven pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:maven-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:a\" version=\"1.0.0\" file=\"com/acme/a/1.0.0/a-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "maven pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/mavenpackage/reaper",
+          "name": "maven.pending.reaped",
+          "description": "Pending Maven file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "maven pending reaper: reap failed, will retry",
+            "attrs": [
+              "file_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "maven pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:maven-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:a\" version=\"1.0.0\" file=\"com/acme/a/1.0.0/a-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:maven-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:b\" version=\"1.0.0\" file=\"com/acme/b/1.0.0/b-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/mavenpackage/reaper",
+          "name": "maven.pending.reaped",
+          "description": "Pending Maven file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "maven pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/mavenpackage/reaper",
+          "name": "maven.pending.reaped",
+          "description": "Pending Maven file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "maven pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:maven-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:a\" version=\"1.0.0\" file=\"com/acme/a/1.0.0/a-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "npm": {
+    "registration": {
+      "kind": "npm.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/npmpackage/reaper",
+          "name": "npm.pending.reaped",
+          "description": "Pending npm version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "npm pending reaper: audit record failed",
+            "attrs": [
+              "version_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "npm pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:npm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/npm/@acme/a/a-1.0.0.tgz"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/npmpackage/reaper",
+          "name": "npm.pending.reaped",
+          "description": "Pending npm version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "npm pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:npm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/npm/@acme/a/a-1.0.0.tgz"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "npm pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/npmpackage/reaper",
+          "name": "npm.pending.reaped",
+          "description": "Pending npm version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "npm pending reaper: reap failed, will retry",
+            "attrs": [
+              "version_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "npm pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:npm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:npm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/b\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/npm/@acme/a/a-1.0.0.tgz",
+          "t1:r1/npm/@acme/b/b-1.0.0.tgz"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/npmpackage/reaper",
+          "name": "npm.pending.reaped",
+          "description": "Pending npm version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "npm pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/npm/@acme/a/a-1.0.0.tgz"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/npmpackage/reaper",
+          "name": "npm.pending.reaped",
+          "description": "Pending npm version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "npm pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:npm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/npm/@acme/a/a-1.0.0.tgz"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "nuget": {
+    "registration": {
+      "kind": "nuget.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/nugetpackage/reaper",
+          "name": "nuget.pending.reaped",
+          "description": "Pending NuGet version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "nuget pending reaper: audit record failed",
+            "attrs": [
+              "version_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "nuget pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:nuget-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/nugetpackage/reaper",
+          "name": "nuget.pending.reaped",
+          "description": "Pending NuGet version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "nuget pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:nuget-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "nuget pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/nugetpackage/reaper",
+          "name": "nuget.pending.reaped",
+          "description": "Pending NuGet version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "nuget pending reaper: reap failed, will retry",
+            "attrs": [
+              "version_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "nuget pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:nuget-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:nuget-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.b\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/nugetpackage/reaper",
+          "name": "nuget.pending.reaped",
+          "description": "Pending NuGet version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "nuget pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/nugetpackage/reaper",
+          "name": "nuget.pending.reaped",
+          "description": "Pending NuGet version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "nuget pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:nuget-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "pypi": {
+    "registration": {
+      "kind": "pypi.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/pypipackage/reaper",
+          "name": "pypi.pending.reaped",
+          "description": "Pending PyPI file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "pypi pending reaper: audit record failed",
+            "attrs": [
+              "file_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "pypi pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:pypi-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-a.whl\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/pypipackage/reaper",
+          "name": "pypi.pending.reaped",
+          "description": "Pending PyPI file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "pypi pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:pypi-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-a.whl\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "pypi pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/pypipackage/reaper",
+          "name": "pypi.pending.reaped",
+          "description": "Pending PyPI file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "pypi pending reaper: reap failed, will retry",
+            "attrs": [
+              "file_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "pypi pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:pypi-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-a.whl\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:pypi-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-b.whl\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/pypipackage/reaper",
+          "name": "pypi.pending.reaped",
+          "description": "Pending PyPI file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "pypi pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/pypipackage/reaper",
+          "name": "pypi.pending.reaped",
+          "description": "Pending PyPI file claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "pypi pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:pypi-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-a.whl\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "rpm": {
+    "registration": {
+      "kind": "rpm.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rpmpackage/reaper",
+          "name": "rpm.pending.reaped",
+          "description": "Pending RPM package claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "rpm pending reaper: audit record failed",
+            "attrs": [
+              "package_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "rpm pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:rpm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rpm package=\"a\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rpmpackage/reaper",
+          "name": "rpm.pending.reaped",
+          "description": "Pending RPM package claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "rpm pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:rpm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rpm package=\"a\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "rpm pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rpmpackage/reaper",
+          "name": "rpm.pending.reaped",
+          "description": "Pending RPM package claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "rpm pending reaper: reap failed, will retry",
+            "attrs": [
+              "package_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "rpm pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:rpm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rpm package=\"a\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:rpm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rpm package=\"b\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rpmpackage/reaper",
+          "name": "rpm.pending.reaped",
+          "description": "Pending RPM package claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "rpm pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rpmpackage/reaper",
+          "name": "rpm.pending.reaped",
+          "description": "Pending RPM package claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "rpm pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:rpm-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rpm package=\"a\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "rubygems": {
+    "registration": {
+      "kind": "rubygems.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rubygemspackage/reaper",
+          "name": "rubygems.pending.reaped",
+          "description": "Pending RubyGems version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "rubygems pending reaper: audit record failed",
+            "attrs": [
+              "version_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "rubygems pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:rubygems-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-a\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rubygemspackage/reaper",
+          "name": "rubygems.pending.reaped",
+          "description": "Pending RubyGems version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "rubygems pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:rubygems-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-a\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 0,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": null,
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "rubygems pending reaper: list stale claims failed",
+            "attrs": [
+              "err=list down"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 4,
+          "Reaped": 2,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rubygemspackage/reaper",
+          "name": "rubygems.pending.reaped",
+          "description": "Pending RubyGems version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 2,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "rubygems pending reaper: reap failed, will retry",
+            "attrs": [
+              "version_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "rubygems pending reaper: run finished",
+            "attrs": [
+              "stale=4",
+              "reaped=2",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:rubygems-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-a\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:rubygems-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-b\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b"
+        ],
+        "cutoffs": [
+          "-20m0s"
+        ],
+        "limits": [
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rubygemspackage/reaper",
+          "name": "rubygems.pending.reaped",
+          "description": "Pending RubyGems version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "rubygems pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/rubygemspackage/reaper",
+          "name": "rubygems.pending.reaped",
+          "description": "Pending RubyGems version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "rubygems pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:rubygems-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-a\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      }
+    }
+  },
+  "terraform": {
+    "registration": {
+      "kind": "terraform.pending_reaper",
+      "queue": "default",
+      "max_attempts": 3,
+      "interval": "7m0s"
+    },
+    "scenarios": {
+      "audit_error": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 2,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/terraformpackage/reaper",
+          "name": "terraform.pending.reaped",
+          "description": "Pending Terraform version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 2
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "terraform pending reaper: audit record failed",
+            "attrs": [
+              "version_id=a",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "WARN",
+            "msg": "terraform pending reaper: audit record failed",
+            "attrs": [
+              "version_id=p",
+              "err=audit down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "terraform pending reaper: run finished",
+            "attrs": [
+              "stale=2",
+              "reaped=2",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/a/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=provider name=\"acme/random\" version=\"2.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-p"
+        ],
+        "cutoffs": [
+          "-15m0s",
+          "-15m0s"
+        ],
+        "limits": [
+          100,
+          100
+        ]
+      },
+      "cancelled": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 0,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "context canceled",
+        "counter": null,
+        "logs": null,
+        "events": [],
+        "deleted": [],
+        "cutoffs": [
+          "-15m0s"
+        ],
+        "limits": [
+          100
+        ]
+      },
+      "defaults": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 2,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/terraformpackage/reaper",
+          "name": "terraform.pending.reaped",
+          "description": "Pending Terraform version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 2
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "terraform pending reaper: run finished",
+            "attrs": [
+              "stale=2",
+              "reaped=2",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/a/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=provider name=\"acme/random\" version=\"2.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-p"
+        ],
+        "cutoffs": [
+          "-15m0s",
+          "-15m0s"
+        ],
+        "limits": [
+          100,
+          100
+        ]
+      },
+      "list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "list down",
+        "counter": {
+          "meter": "kurra/terraformpackage/reaper",
+          "name": "terraform.pending.reaped",
+          "description": "Pending Terraform version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "terraform pending reaper: list stale claims failed",
+            "attrs": [
+              "kind=module",
+              "err=list down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "terraform pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=provider name=\"acme/random\" version=\"2.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-p"
+        ],
+        "cutoffs": [
+          "-15m0s",
+          "-15m0s"
+        ],
+        "limits": [
+          100,
+          100
+        ]
+      },
+      "mixed": {
+        "result": {
+          "Stale": 5,
+          "Reaped": 3,
+          "Skipped": 1,
+          "Failed": 1
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/terraformpackage/reaper",
+          "name": "terraform.pending.reaped",
+          "description": "Pending Terraform version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "error": 1,
+            "ok": 3,
+            "skipped": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "WARN",
+            "msg": "terraform pending reaper: reap failed, will retry",
+            "attrs": [
+              "kind=module",
+              "version_id=d",
+              "tenant_id=t1",
+              "registry_id=r1",
+              "err=db down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "terraform pending reaper: run finished",
+            "attrs": [
+              "stale=5",
+              "reaped=3",
+              "skipped=1",
+              "failed=1"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/a/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/b/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          },
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=provider name=\"acme/random\" version=\"2.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-b",
+          "t1:r1/own-p"
+        ],
+        "cutoffs": [
+          "-20m0s",
+          "-20m0s"
+        ],
+        "limits": [
+          7,
+          7
+        ]
+      },
+      "nil_auditor": {
+        "result": {
+          "Stale": 2,
+          "Reaped": 2,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "",
+        "counter": {
+          "meter": "kurra/terraformpackage/reaper",
+          "name": "terraform.pending.reaped",
+          "description": "Pending Terraform version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 2
+          }
+        },
+        "logs": [
+          {
+            "level": "INFO",
+            "msg": "terraform pending reaper: run finished",
+            "attrs": [
+              "stale=2",
+              "reaped=2",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [],
+        "deleted": [
+          "t1:r1/own-a",
+          "t1:r1/own-p"
+        ],
+        "cutoffs": [
+          "-15m0s",
+          "-15m0s"
+        ],
+        "limits": [
+          100,
+          100
+        ]
+      },
+      "second_source_list_error": {
+        "result": {
+          "Stale": 1,
+          "Reaped": 1,
+          "Skipped": 0,
+          "Failed": 0
+        },
+        "err": "provider list down",
+        "counter": {
+          "meter": "kurra/terraformpackage/reaper",
+          "name": "terraform.pending.reaped",
+          "description": "Pending Terraform version claims the reaper handled, by result (ok, skipped, error)",
+          "by_result": {
+            "ok": 1
+          }
+        },
+        "logs": [
+          {
+            "level": "ERROR",
+            "msg": "terraform pending reaper: list stale claims failed",
+            "attrs": [
+              "kind=provider",
+              "err=provider list down"
+            ]
+          },
+          {
+            "level": "INFO",
+            "msg": "terraform pending reaper: run finished",
+            "attrs": [
+              "stale=1",
+              "reaped=1",
+              "skipped=0",
+              "failed=0"
+            ]
+          }
+        ],
+        "events": [
+          {
+            "actor": "system:terraform-pending-reaper",
+            "action": "hosted.pending_reaped",
+            "tenant_id": "t1",
+            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/a/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+          }
+        ],
+        "deleted": [
+          "t1:r1/own-a"
+        ],
+        "cutoffs": [
+          "-15m0s",
+          "-15m0s"
+        ],
+        "limits": [
+          100,
+          100
+        ]
+      }
+    }
+  }
+}

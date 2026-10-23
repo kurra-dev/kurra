@@ -128,7 +128,7 @@ back.
    bumps `rev`.
 
 A crash between the steps, or a failure of the last one, leaves a pending row
-and possibly a tarball. The reaper (`internal/npmpackage/reaper`, a periodic
+and possibly a tarball. The reaper (`internal/pendingreaper`, a periodic
 River job like the registry retention job, `KURRA_NPM_REAPER_INTERVAL`,
 default 5 minutes) removes pending rows older than `KURRA_NPM_PENDING_GRACE`
 (default 15 minutes, far longer than a publish is allowed to take) together

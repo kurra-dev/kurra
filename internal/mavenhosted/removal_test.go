@@ -14,7 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
-	"github.com/kurra-dev/kurra/internal/mavenpackage/reaper"
+	"github.com/kurra-dev/kurra/internal/pendingreaper"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
@@ -430,22 +430,26 @@ func TestRemoval_AllVersionsPurged(t *testing.T) {
 	})
 }
 
-// onlyTenant limits the reaper to the test tenant's claims: the shared
-// database may hold stale claims of other tenants that a test must not reap.
-type onlyTenant struct {
-	reaper.Store
-	tenantID string
-}
-
-func (s onlyTenant) ListStalePending(ctx context.Context, cutoff time.Time, _ int) ([]mavenpackage.PendingClaim, error) {
-	all, err := s.Store.ListStalePending(ctx, cutoff, 100000)
-	var mine []mavenpackage.PendingClaim
-	for _, c := range all {
-		if c.TenantID == s.tenantID {
-			mine = append(mine, c)
+// onlyTenant lists the test tenant's stale file claims as a reaper source: the
+// shared database may hold stale claims of other tenants that a test must not
+// reap.
+func onlyTenant(store mavenpackage.Store, tenantID string) pendingreaper.Source {
+	return pendingreaper.Source{List: func(ctx context.Context, cutoff time.Time, _ int) ([]pendingreaper.Claim, error) {
+		all, err := store.ListStalePending(ctx, cutoff, 100000)
+		var mine []pendingreaper.Claim
+		for _, c := range all {
+			if c.TenantID != tenantID {
+				continue
+			}
+			mine = append(mine, pendingreaper.Claim{
+				ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
+				Reap: func(ctx context.Context, cutoff time.Time, deleteKeys func(context.Context, []string) error) (bool, error) {
+					return store.ReapPending(ctx, c, cutoff, deleteKeys)
+				},
+			})
 		}
-	}
-	return mine, err
+		return mine, err
+	}}
 }
 
 // A deploy that died after claiming a file blocks nothing for long: the reaper
@@ -475,8 +479,9 @@ func TestRemoval_ReaperClearsAStalledDeploy(t *testing.T) {
 		// Another pipeline is held off by the crashed deploy's lease.
 		requireStatus(t, put(router, hostedURL+"/"+filePath("2.0.0", "billing-2.0.0.jar"), tokenB, []byte("jar-2.0.0")), http.StatusConflict)
 
-		job := &reaper.Job{
-			Store:   onlyTenant{Store: e.packages, tenantID: e.tenant},
+		job := &pendingreaper.Job{
+			Spec:    pendingreaper.Spec{Ecosystem: "maven"},
+			Sources: []pendingreaper.Source{onlyTenant(e.packages, e.tenant)},
 			Content: func(context.Context, string) (storage.Store, error) { return e.blobs, nil },
 			Grace:   15 * time.Minute,
 		}

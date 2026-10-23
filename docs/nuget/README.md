@@ -347,7 +347,7 @@ in every hosted NuGet registry of the tenant, is purged.
 ### Pending pushes
 
 A push that crashes after it claimed its version leaves a `pending` row. A
-periodic job (`internal/nugetpackage/reaper`) deletes pending rows older than a
+periodic job (`internal/pendingreaper`) deletes pending rows older than a
 grace period, their package row when nothing else is in it, and the `.nupkg`s
 nothing else references, which frees the version for a retry. It never touches a
 `ready`, `removed` or `purged` row, checks no license, and records each reap in

@@ -394,7 +394,7 @@ Caused by:
 
 A publish that dies between its claim and its finish leaves a `pending`
 version row that answers `409` with `Retry-After` for that version. A periodic
-job (`internal/cargopackage/reaper`, a River job, no entitlement check)
+job (`internal/pendingreaper`, a River job, no entitlement check)
 deletes pending rows older than `KURRA_CARGO_PENDING_GRACE` (default 15m)
 every `KURRA_CARGO_REAPER_INTERVAL` (default 5m), with the crate row when
 nothing else is in it and the objects only the claim used (never one a ready,

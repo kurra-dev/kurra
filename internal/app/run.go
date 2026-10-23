@@ -207,6 +207,7 @@ import (
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	orgaccesspg "github.com/kurra-dev/kurra/internal/orgaccess/postgres"
 	osvpg "github.com/kurra-dev/kurra/internal/osv/postgres"
+	"github.com/kurra-dev/kurra/internal/pendingreaper"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	pypipackagepg "github.com/kurra-dev/kurra/internal/pypipackage/postgres"
@@ -245,7 +246,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/terraformhosted"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	terraformpackagepg "github.com/kurra-dev/kurra/internal/terraformpackage/postgres"
-	terraformreaper "github.com/kurra-dev/kurra/internal/terraformpackage/reaper"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
@@ -836,15 +836,18 @@ func run(version string, ed Edition) int {
 
 	// Removes pending hosted-npm versions that crashed publishes left
 	// behind. No entitlement check.
-	newNpmReaperExtension(jobRegistry, npmPackages, gateway.TenantStorage, auditLogger, cfg.NpmPendingGrace, cfg.NpmReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, npmReaperArgs{}, npmReaperSpec, []pendingreaper.Source{npmReaperSource(npmPackages)},
+		gateway.TenantStorage, auditLogger, cfg.NpmPendingGrace, cfg.NpmReaperInterval, providers.MeterProvider)
 
 	// Removes pending hosted-PyPI file rows that crashed uploads left
 	// behind. No entitlement check.
-	newPyPIReaperExtension(jobRegistry, pypiPackages, gateway.TenantStorage, auditLogger, cfg.PyPIPendingGrace, cfg.PyPIReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, pypiReaperArgs{}, pypiReaperSpec, []pendingreaper.Source{pypiReaperSource(pypiPackages)},
+		gateway.TenantStorage, auditLogger, cfg.PyPIPendingGrace, cfg.PyPIReaperInterval, providers.MeterProvider)
 
 	// Removes pending hosted-Cargo version rows that crashed publishes left
 	// behind. No entitlement check.
-	newCargoReaperExtension(jobRegistry, cargoPackages, gateway.TenantStorage, auditLogger, cfg.CargoPendingGrace, cfg.CargoReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, cargoReaperArgs{}, cargoReaperSpec, []pendingreaper.Source{cargoReaperSource(cargoPackages)},
+		gateway.TenantStorage, auditLogger, cfg.CargoPendingGrace, cfg.CargoReaperInterval, providers.MeterProvider)
 
 	// The public base URL generated registry URLs are built on.
 	publicBaseURL, _ := resolveBaseURL(cfg.BaseURL)
@@ -924,14 +927,16 @@ func run(version string, ed Edition) int {
 
 	// Removes pending hosted-Maven file claims that crashed deploys left
 	// behind. No entitlement check.
-	newMavenReaperExtension(jobRegistry, mavenPackages, gateway.TenantStorage, auditLogger, cfg.MavenPendingGrace, cfg.MavenReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, mavenReaperArgs{}, mavenReaperSpec, []pendingreaper.Source{mavenReaperSource(mavenPackages)},
+		gateway.TenantStorage, auditLogger, cfg.MavenPendingGrace, cfg.MavenReaperInterval, providers.MeterProvider)
 	extendMavenRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		mavenHosted.RegisterRoutes(admin, d.Registries)
 	}
 
 	// Removes pending hosted-RubyGems version rows that crashed pushes left
 	// behind. No entitlement check.
-	newRubyGemsReaperExtension(jobRegistry, rubygemsPackages, gateway.TenantStorage, auditLogger, cfg.RubyGemsPendingGrace, cfg.RubyGemsReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, rubygemsReaperArgs{}, rubygemsReaperSpec, []pendingreaper.Source{rubygemsReaperSource(rubygemsPackages)},
+		gateway.TenantStorage, auditLogger, cfg.RubyGemsPendingGrace, cfg.RubyGemsReaperInterval, providers.MeterProvider)
 
 	// A tenant's own pushed NuGet packages. Pushes check the
 	// hosted-registry entitlement per request; NuGet's wire protocol unlists
@@ -952,7 +957,8 @@ func run(version string, ed Edition) int {
 
 	// Removes pending hosted-NuGet version rows that crashed pushes left
 	// behind. No entitlement check.
-	newNuGetReaperExtension(jobRegistry, nugetPackages, gateway.TenantStorage, auditLogger, cfg.NuGetPendingGrace, cfg.NuGetReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, nugetReaperArgs{}, nugetReaperSpec, []pendingreaper.Source{nugetReaperSource(nugetPackages)},
+		gateway.TenantStorage, auditLogger, cfg.NuGetPendingGrace, cfg.NuGetReaperInterval, providers.MeterProvider)
 	extendNuGetRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		nugetHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1020,7 +1026,8 @@ func run(version string, ed Edition) int {
 
 	// Removes pending hosted-Go version rows that crashed uploads left behind.
 	// No entitlement check.
-	newGoReaperExtension(jobRegistry, gomodPackages, gateway.TenantStorage, auditLogger, cfg.GoPendingGrace, cfg.GoReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, goReaperArgs{}, goReaperSpec, []pendingreaper.Source{goReaperSource(gomodPackages)},
+		gateway.TenantStorage, auditLogger, cfg.GoPendingGrace, cfg.GoReaperInterval, providers.MeterProvider)
 
 	// The modules and providers of hosted Terraform registries. Uploads check
 	// the hosted-registry entitlement per request. The registry protocols have
@@ -1089,8 +1096,8 @@ func run(version string, ed Edition) int {
 
 	// Removes pending hosted-Terraform version rows that crashed uploads left
 	// behind. No entitlement check.
-	newTerraformReaperExtension(jobRegistry,
-		[]terraformreaper.Source{{Kind: "module", Store: terraformModules}, {Kind: "provider", Store: terraformProviders}},
+	registerPendingReaper(jobRegistry, terraformReaperArgs{}, terraformReaperSpec,
+		[]pendingreaper.Source{terraformReaperSource("module", terraformModules), terraformReaperSource("provider", terraformProviders)},
 		gateway.TenantStorage, auditLogger, cfg.TerraformPendingGrace, cfg.TerraformReaperInterval, providers.MeterProvider)
 	extendTerraformRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		terraformHosted.RegisterRoutes(admin, d.Registries)
@@ -1118,7 +1125,8 @@ func run(version string, ed Edition) int {
 
 	// Removes pending hosted-Composer version rows that crashed uploads left
 	// behind. No entitlement check.
-	newComposerReaperExtension(jobRegistry, composerPackages, gateway.TenantStorage, auditLogger, cfg.ComposerPendingGrace, cfg.ComposerReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, composerReaperArgs{}, composerReaperSpec, []pendingreaper.Source{composerReaperSource(composerPackages)},
+		gateway.TenantStorage, auditLogger, cfg.ComposerPendingGrace, cfg.ComposerReaperInterval, providers.MeterProvider)
 
 	// A tenant's own hosted RPM registries. Uploads and signature
 	// activation check the hosted-registry entitlement per request; reads
@@ -1140,7 +1148,8 @@ func run(version string, ed Edition) int {
 
 	// Removes pending hosted-RPM package rows that crashed uploads left
 	// behind. No entitlement check.
-	newRPMReaperExtension(jobRegistry, rpmPackages, gateway.TenantStorage, auditLogger, cfg.RPMPendingGrace, cfg.RPMReaperInterval, providers.MeterProvider)
+	registerPendingReaper(jobRegistry, rpmReaperArgs{}, rpmReaperSpec, []pendingreaper.Source{rpmReaperSource(rpmPackages)},
+		gateway.TenantStorage, auditLogger, cfg.RPMPendingGrace, cfg.RPMReaperInterval, providers.MeterProvider)
 	extendRPMRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		rpmHosted.RegisterRoutes(admin, d.Registries)
 	}

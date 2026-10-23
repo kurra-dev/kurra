@@ -480,6 +480,8 @@ func TestStore_Reaper(t *testing.T) {
 	if _, err := f.store.GetPackage(ctx, f.tenant, f.b, group, artifact); !errors.Is(err, mavenpackage.ErrNotFound) {
 		t.Fatalf("the other registry's package of a reaped claim: %v", err)
 	}
+	// The freed version can be deployed again.
+	f.deploy(t, f.a, claimReq("1.0.0", "billing-1.0.0.jar", hexDigest("a"), p1))
 	for version, state := range map[string]string{"2.0.0": mavenpackage.StateReady, "3.0.0": mavenpackage.StateRemoved, "4.0.0": mavenpackage.StatePurged} {
 		v, err := f.store.GetVersion(ctx, f.tenant, f.a, group, artifact, version)
 		if err != nil || v.State != state {

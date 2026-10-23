@@ -13,10 +13,10 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/pendingreaper"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
-	"github.com/kurra-dev/kurra/internal/terraformpackage/reaper"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -502,22 +502,33 @@ func (b *blockingStore) Put(ctx context.Context, key string, r io.Reader) (int64
 	return b.Store.Put(ctx, key, r)
 }
 
-// tenantOnly limits a reaper source to one tenant: the shared database may
-// hold stale claims of other tenants that a test must not reap.
-type tenantOnly struct {
-	reaper.Store
-	tenantID string
+// stalePending is the part of terraformpackage.Store and
+// terraformpackage.ProviderStore a reaper source uses.
+type stalePending interface {
+	ListStalePending(ctx context.Context, cutoff time.Time, limit int) ([]terraformpackage.PendingClaim, error)
+	ReapPending(ctx context.Context, claim terraformpackage.PendingClaim, cutoff time.Time, deleteBlobs func(ctx context.Context, keys []string) error) (bool, error)
 }
 
-func (s tenantOnly) ListStalePending(ctx context.Context, cutoff time.Time, _ int) ([]terraformpackage.PendingClaim, error) {
-	all, err := s.Store.ListStalePending(ctx, cutoff, 100000)
-	var mine []terraformpackage.PendingClaim
-	for _, c := range all {
-		if c.TenantID == s.tenantID {
-			mine = append(mine, c)
+// tenantOnly lists one tenant's stale claims of a store as a reaper source:
+// the shared database may hold stale claims of other tenants that a test must
+// not reap.
+func tenantOnly(kind string, store stalePending, tenantID string) pendingreaper.Source {
+	return pendingreaper.Source{Kind: kind, List: func(ctx context.Context, cutoff time.Time, _ int) ([]pendingreaper.Claim, error) {
+		all, err := store.ListStalePending(ctx, cutoff, 100000)
+		var mine []pendingreaper.Claim
+		for _, c := range all {
+			if c.TenantID != tenantID {
+				continue
+			}
+			mine = append(mine, pendingreaper.Claim{
+				ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
+				Reap: func(ctx context.Context, cutoff time.Time, deleteKeys func(context.Context, []string) error) (bool, error) {
+					return store.ReapPending(ctx, c, cutoff, deleteKeys)
+				},
+			})
 		}
-	}
-	return mine, err
+		return mine, err
+	}}
 }
 
 // An upload that stalls leaves a pending claim. The reaper clears it once it
@@ -546,10 +557,11 @@ func TestRemoval_ReaperClearsAStalledUpload(t *testing.T) {
 			t.Fatal("an upload that found another in flight got no Retry-After")
 		}
 
-		job := &reaper.Job{
-			Sources: []reaper.Source{
-				{Kind: "module", Store: tenantOnly{Store: e.modules, tenantID: e.tenant}},
-				{Kind: "provider", Store: tenantOnly{Store: e.providers, tenantID: e.tenant}},
+		job := &pendingreaper.Job{
+			Spec: pendingreaper.Spec{Ecosystem: "terraform"},
+			Sources: []pendingreaper.Source{
+				tenantOnly("module", e.modules, e.tenant),
+				tenantOnly("provider", e.providers, e.tenant),
 			},
 			Content: func(context.Context, string) (storage.Store, error) { return e.blobs, nil },
 			Grace:   15 * time.Minute,
@@ -738,10 +750,11 @@ func TestRemoval_ProviderStalledUploadIsReaped(t *testing.T) {
 		}
 		store.block.Store(false)
 		e.backdatePending(time.Hour)
-		job := &reaper.Job{
-			Sources: []reaper.Source{
-				{Kind: "module", Store: tenantOnly{Store: e.modules, tenantID: e.tenant}},
-				{Kind: "provider", Store: tenantOnly{Store: e.providers, tenantID: e.tenant}},
+		job := &pendingreaper.Job{
+			Spec: pendingreaper.Spec{Ecosystem: "terraform"},
+			Sources: []pendingreaper.Source{
+				tenantOnly("module", e.modules, e.tenant),
+				tenantOnly("provider", e.providers, e.tenant),
 			},
 			Content: func(context.Context, string) (storage.Store, error) { return e.blobs, nil },
 			Grace:   15 * time.Minute,
