@@ -1,0 +1,105 @@
+{
+  "apk": {
+    "hosted": [
+      "architectures",
+      "repositories",
+      "signing"
+    ],
+    "mirror": [
+      "architectures",
+      "branches",
+      "repositories"
+    ]
+  },
+  "apt": {
+    "hosted": [
+      "architectures",
+      "label",
+      "origin",
+      "signing",
+      "valid_until_days"
+    ],
+    "mirror": [
+      "osv_release"
+    ]
+  },
+  "cargo": {
+    "hosted": [],
+    "mirror": []
+  },
+  "composer": {
+    "hosted": [],
+    "mirror": []
+  },
+  "docker": {
+    "hosted": [
+      "gc_grace_hours",
+      "untagged_retention_days"
+    ],
+    "mirror": [
+      "blob_fetch_mode"
+    ]
+  },
+  "go": {
+    "hosted": [],
+    "mirror": []
+  },
+  "helm": {
+    "hosted": [
+      "gc_grace_hours",
+      "oci",
+      "signature_policy",
+      "untagged_retention_days"
+    ],
+    "mirror": [
+      "chart_hosts",
+      "merge_pruned_versions",
+      "oci"
+    ]
+  },
+  "maven": {
+    "hosted": [
+      "attestation_publishers",
+      "attestations",
+      "signature_policy",
+      "version_policy"
+    ],
+    "mirror": []
+  },
+  "npm": {
+    "hosted": [
+      "attestation_publishers",
+      "attestations"
+    ],
+    "mirror": []
+  },
+  "nuget": {
+    "hosted": [],
+    "mirror": []
+  },
+  "pypi": {
+    "hosted": [
+      "attestation_publishers",
+      "attestations"
+    ],
+    "mirror": []
+  },
+  "rpm": {
+    "hosted": [
+      "signing"
+    ],
+    "mirror": [
+      "osv_release"
+    ]
+  },
+  "rubygems": {
+    "hosted": [],
+    "mirror": []
+  },
+  "terraform": {
+    "hosted": [],
+    "mirror": [
+      "module_passthrough"
+    ]
+  }
+}

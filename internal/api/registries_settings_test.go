@@ -66,13 +66,19 @@ func TestRegistries_PyPIAttestationSettings(t *testing.T) {
 		t.Fatalf("stored settings = %v", got.Settings)
 	}
 
-	// A mirror cannot be given one by update either; other ecosystems are
-	// not constrained.
+	// A mirror cannot be given one by update either, and no ecosystem takes a
+	// key it has no setting of.
 	m := e.mustCreate(t, map[string]any{"ecosystem": "pypi", "kind": "mirror", "slug": "pm", "upstream_url": publicUpstream})
 	if rec := e.do(http.MethodPatch, registriesPath+"/"+m.ID, "tok-admin", map[string]any{"settings": map[string]any{"attestations": "accept"}}); rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("mirror update: status %d", rec.Code)
 	}
-	e.mustCreate(t, map[string]any{"ecosystem": "cargo", "kind": "hosted", "slug": "n", "settings": map[string]any{"anything": 1}})
+	rec := e.do(http.MethodPost, registriesPath, "tok-admin", map[string]any{"ecosystem": "cargo", "kind": "hosted", "slug": "n", "settings": map[string]any{"anything": 1}})
+	if rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("cargo with an unknown setting: status %d: %s", rec.Code, rec.Body.String())
+	}
+	if b := decodeErr(t, rec); b.Error.Code != CodeValidationError || b.Error.Details[0].Field != "settings.anything" {
+		t.Fatalf("error = %+v, want field settings.anything", b.Error)
+	}
 
 	// Hosted npm and Maven take the same policy as PyPI.
 	e.mustCreate(t, map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "n2", "settings": map[string]any{"attestations": "require-valid"}})

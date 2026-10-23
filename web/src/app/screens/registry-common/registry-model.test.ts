@@ -2,6 +2,7 @@ import { i18n } from "@lingui/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import { CHOICES, choiceById, choiceIdOf, sortedChoices } from "./choices";
+import settingKeys from "./setting-keys.gen.json";
 import slugRules from "./slug-rules.json";
 import {
   RESERVED_LABELS,
@@ -20,6 +21,7 @@ import {
 import { REGISTRY_ECOSYSTEMS } from "../../lib/types-registries";
 import { reg } from "./registries-stub";
 import {
+  DELIVERY_KEY,
   deliveryField,
   fieldValue,
   mergeSettings,
@@ -265,23 +267,20 @@ describe("settings", () => {
     expect(fieldValue(held, field)).toBe("Debian:14");
   });
 
-  it("sets and clears the advisory release without touching other settings", () => {
+  it("sets and clears the advisory release", () => {
     const r = reg({
       id: "m",
       ecosystem: "apt",
       kind: "mirror",
-      settings: { architectures: ["amd64"] },
+      settings: {},
     });
     const fields = settingFields("apt", "mirror", r.settings);
     expect(mergeSettings(r, fields, { osv_release: "none" })).toBeUndefined();
     expect(mergeSettings(r, fields, { osv_release: "Debian:12" })).toEqual({
-      architectures: ["amd64"],
       osv_release: "Debian:12",
     });
     const set = { ...r, settings: { ...r.settings, osv_release: "Debian:12" } };
-    expect(mergeSettings(set, fields, { osv_release: "none" })).toEqual({
-      architectures: ["amd64"],
-    });
+    expect(mergeSettings(set, fields, { osv_release: "none" })).toEqual({});
   });
 
   it("offers per-ecosystem fields by kind", () => {
@@ -685,15 +684,15 @@ describe("settings", () => {
         id: "a",
         ecosystem: "apk",
         kind: "mirror",
-        settings: { branches: ["edge"], signing: "none" },
+        settings: { branches: ["edge"], architectures: ["x86_64"] },
       });
       const fields = settingFields("apk", "mirror", r.settings);
       expect(mergeSettings(r, fields, { branches: ["edge"] })).toBeUndefined();
       expect(
         mergeSettings(r, fields, { branches: ["edge", " v3.20 ", ""] }),
-      ).toEqual({ branches: ["edge", "v3.20"], signing: "none" });
+      ).toEqual({ branches: ["edge", "v3.20"], architectures: ["x86_64"] });
       expect(mergeSettings(r, fields, { branches: [] })).toEqual({
-        signing: "none",
+        architectures: ["x86_64"],
       });
       // An empty list for a key that was never set changes nothing.
       expect(mergeSettings(r, fields, { repositories: [] })).toBeUndefined();
@@ -809,28 +808,132 @@ describe("delivery mode", () => {
     const r = reg({
       id: "a",
       ecosystem: "npm",
-      settings: { delivery_mode: "redirect", keep: "me" },
+      kind: "hosted",
+      settings: { delivery_mode: "redirect", attestations: "ignore" },
     });
-    const fields = settingFields("npm", "mirror", r.settings, redirectable);
+    const fields = settingFields("npm", "hosted", r.settings, redirectable);
     expect(mergeSettings(r, fields, { delivery_mode: "inherit" })).toEqual({
-      keep: "me",
+      attestations: "ignore",
     });
     expect(
       mergeSettings(r, fields, { delivery_mode: "redirect" }),
     ).toBeUndefined();
-    const plain = reg({ id: "b", ecosystem: "npm", settings: { keep: "me" } });
+    const plain = reg({
+      id: "b",
+      ecosystem: "npm",
+      kind: "hosted",
+      settings: { attestations: "ignore" },
+    });
     expect(
       mergeSettings(plain, fields, { delivery_mode: "inherit" }),
     ).toBeUndefined();
     expect(mergeSettings(plain, fields, { delivery_mode: "redirect" })).toEqual(
       {
-        keep: "me",
+        attestations: "ignore",
         delivery_mode: "redirect",
       },
     );
     expect(mergeSettings(plain, fields, { delivery_mode: "proxy" })).toEqual({
-      keep: "me",
+      attestations: "ignore",
       delivery_mode: "proxy",
     });
+  });
+});
+
+describe("keys the server accepts", () => {
+  const kinds = ["mirror", "hosted"] as const;
+  const table = settingKeys as Record<string, Record<string, string[]>>;
+  const ctx: DeliveryContext = {
+    capability: { redirect: true },
+    inherited: "proxy",
+    storage: "ready",
+  };
+
+  it("lists every ecosystem and both kinds, sorted", () => {
+    expect(Object.keys(table).sort()).toEqual([...REGISTRY_ECOSYSTEMS].sort());
+    for (const eco of REGISTRY_ECOSYSTEMS)
+      for (const kind of kinds)
+        expect(table[eco]?.[kind], `${eco} ${kind}`).toEqual(
+          [...(table[eco]?.[kind] ?? [])].sort(),
+        );
+  });
+
+  it("covers every control the page offers", () => {
+    for (const eco of REGISTRY_ECOSYSTEMS)
+      for (const kind of kinds)
+        for (const settings of [{}, { oci: true }])
+          for (const f of settingFields(eco, kind, settings, ctx))
+            expect(
+              f.key === DELIVERY_KEY || table[eco]?.[kind]?.includes(f.key),
+              `${eco} ${kind}: ${f.key}`,
+            ).toBe(true);
+  });
+
+  // The five ecosystems with no settings of their own, and the mirrors of npm, PyPI and Maven.
+  const noneOfTheirOwn = [
+    ...(["cargo", "nuget", "go", "composer", "rubygems"] as const).flatMap(
+      (eco) => kinds.map((kind) => [eco, kind] as const),
+    ),
+    ...(["npm", "pypi", "maven"] as const).map(
+      (eco) => [eco, "mirror"] as const,
+    ),
+  ];
+
+  it.each(noneOfTheirOwn)(
+    "%s %s: drops a stored key the server refuses when the delivery mode changes",
+    (ecosystem, kind) => {
+      const r = reg({
+        id: "d",
+        ecosystem,
+        kind,
+        settings: { legacy_flag: true },
+      });
+      const fields = settingFields(ecosystem, kind, r.settings, ctx);
+      expect(
+        mergeSettings(r, fields, { delivery_mode: "inherit" }),
+      ).toBeUndefined();
+      expect(mergeSettings(r, fields, { delivery_mode: "redirect" })).toEqual({
+        delivery_mode: "redirect",
+      });
+    },
+  );
+
+  it("still carries a key the page has no control for but the server accepts", () => {
+    const apt = reg({
+      id: "a",
+      ecosystem: "apt",
+      kind: "hosted",
+      settings: { origin: "acme", legacy_flag: true },
+    });
+    expect(
+      mergeSettings(apt, settingFields("apt", "hosted", apt.settings, ctx), {
+        delivery_mode: "redirect",
+      }),
+    ).toEqual({ origin: "acme", delivery_mode: "redirect" });
+    const helm = reg({
+      id: "h",
+      ecosystem: "helm",
+      kind: "hosted",
+      settings: { oci: true },
+    });
+    expect(
+      mergeSettings(helm, settingFields("helm", "hosted", helm.settings, ctx), {
+        delivery_mode: "redirect",
+      }),
+    ).toEqual({ oci: true, delivery_mode: "redirect" });
+  });
+
+  it("drops a key that belongs to the other kind of registry", () => {
+    const r = reg({
+      id: "m",
+      ecosystem: "docker",
+      kind: "mirror",
+      settings: { blob_fetch_mode: "direct", gc_grace_hours: 48 },
+    });
+    expect(
+      mergeSettings(r, settingFields("docker", "mirror", r.settings, ctx), {
+        delivery_mode: "redirect",
+      }),
+    ).toEqual({ blob_fetch_mode: "direct", delivery_mode: "redirect" });
   });
 });

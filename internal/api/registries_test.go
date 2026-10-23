@@ -599,13 +599,13 @@ func TestRegistries_CRUDLifecycle(t *testing.T) {
 	}
 
 	rec = e.do(http.MethodPatch, registriesPath+"/"+r.ID, "tok-admin", map[string]any{
-		"display_name": "Public npm", "settings": map[string]any{"note": "x"}, "upstream_url": "https://93.184.216.35/",
+		"display_name": "Public npm", "settings": map[string]any{}, "upstream_url": "https://93.184.216.35/",
 	})
 	if rec.Code != http.StatusOK {
 		t.Fatalf("patch: %d %s", rec.Code, rec.Body.String())
 	}
 	got, _ := e.store.GetAny(t.Context(), "t1", r.ID)
-	if got.DisplayName != "Public npm" || got.UpstreamURL != "https://93.184.216.35/" || got.Settings["note"] != "x" || got.Slug != "npmjs" {
+	if got.DisplayName != "Public npm" || got.UpstreamURL != "https://93.184.216.35/" || len(got.Settings) != 0 || got.Slug != "npmjs" {
 		t.Fatalf("after patch: %+v", got)
 	}
 

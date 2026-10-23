@@ -42,6 +42,11 @@ ecosystem and kind.
 Setting `redirect` on a registry whose clients can't follow the redirect is refused with `422` `validation_error`,
 field `settings.delivery_mode`, naming the client limitation.
 
+Settings other than `delivery_mode` are checked against the registry's ecosystem and kind. Cargo, NuGet, Go, Composer and
+RubyGems registries, and mirrors of npm, PyPI and Maven, have no other setting, so any other key is refused with `422`
+`validation_error`, field `settings.<key>`. A registry that already holds such a key keeps working; send
+`PATCH {"settings":{}}` to remove it.
+
 ## What redirects
 
 Only a `GET` of an artifact file, cached in (or published to) the tenant's storage, at least `KURRA_REDIRECT_MIN_BYTES`
