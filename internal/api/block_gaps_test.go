@@ -35,7 +35,7 @@ func (b *namedBlocklist) Check(_ context.Context, _ auth.Principal, art registry
 }
 
 func blockedGateway(b *namedBlocklist) *cache.Gateway {
-	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Blocklist = b
 	return gw
 }

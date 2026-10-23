@@ -23,7 +23,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -187,11 +186,10 @@ func newAptMirrorEnv(t *testing.T) *aptMirrorEnv {
 	create(registries.Registry{TenantID: "t1", Ecosystem: registries.Apt, Kind: registries.KindMirror, Slug: "mirror-flat", DisplayName: "flat", UpstreamURL: env.a.srv.URL + "/flat"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
-	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: env.storage})
+	gw := cache.New(storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
-		Registry: registry.NewManager(),
-		Gateway:  gw,
+		Gateway: gw,
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "o1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},

@@ -73,7 +73,7 @@ func (r namedReputation) Check(_ context.Context, _ auth.Principal, art registry
 // withStore gives the env a fresh gateway over a store it can inspect.
 func (e *pypiMirrorEnv) withStore() *memstore.Store {
 	store := memstore.New()
-	e.deps.Gateway = cache.New(e.deps.Registry, storagetest.Shared{Store: store})
+	e.deps.Gateway = cache.New(storagetest.Shared{Store: store})
 	e.deps.Gateway.UpstreamCredentials = e.creds
 	return store
 }
@@ -424,7 +424,7 @@ func TestPypiMirror_StaleIndexCopyDoesNotRefuseANewFile(t *testing.T) {
 func TestPypiMirror_AliasNameOfBlockedProjectIsRefused(t *testing.T) {
 	env := newPyPIMirrorEnv(t)
 	list := &nameBlocklist{blocked: map[string]bool{"django-2fa": true}}
-	gw := cache.New(env.deps.Registry, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.UpstreamCredentials = env.creds
 	gw.Blocklist = list
 	env.deps.Gateway = gw

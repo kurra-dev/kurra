@@ -47,9 +47,7 @@ var _ registry.ListingDigestAdapter = (*listingAdapter)(nil)
 func adapterGateway(t *testing.T, a registry.Adapter) (*Gateway, *memstore.Store) {
 	t.Helper()
 	store := memstore.New()
-	reg := registry.NewManager()
-	reg.Register(a)
-	return New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)), store
+	return New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0)), store
 }
 
 func newListingAdapter(listed ...string) *listingAdapter {

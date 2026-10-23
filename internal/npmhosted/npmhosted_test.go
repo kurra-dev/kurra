@@ -33,7 +33,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -618,10 +617,8 @@ func (e *npmEnv) addHosted(tenantID, slug string) registries.Registry {
 func newNpmEnv(t *testing.T) *npmEnv {
 	t.Helper()
 	blobs := memstore.New()
-	reg := registry.NewManager()
-	reg.Register(npm.New())
 	packages := newFakeNpmPackageStore()
-	gw := cache.New(reg, storagetest.Shared{Store: blobs})
+	gw := cache.New(storagetest.Shared{Store: blobs})
 
 	regs := &fakeRegistries{}
 	regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
@@ -642,8 +639,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	ent := &fakeEntitlement{licensed: true}
 
 	deps := api.Deps{
-		Registry: reg,
-		Gateway:  gw,
+		Gateway: gw,
 		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
 			// RoleID set too — resolvePrincipalPermissions resolves by
 			// RoleID, and rbactest's system-role "id" is

@@ -8,12 +8,11 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 func aptTestDeps() Deps {
-	return Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
+	return Deps{Gateway: cache.New(nil), Usage: &usagetest.Store{}}
 }
 
 func TestAptHandler_UnknownRegistry(t *testing.T) {

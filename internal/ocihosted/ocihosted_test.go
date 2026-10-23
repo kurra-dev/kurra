@@ -36,7 +36,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -240,9 +239,8 @@ func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *sta
 	s.apiAudit = &auditLog{}
 	s.recorder = &flakyRecorder{inner: s.denier}
 
-	manager := registry.NewManager()
 	meta := ocipg.New(f.DB)
-	s.gateway = cache.New(manager, storagetest.Shared{Store: s.bucket})
+	s.gateway = cache.New(storagetest.Shared{Store: s.bucket})
 	s.gateway.Settings = stackSettings{s}
 	s.catalog = catalogpg.New(f.DB)
 	s.images = ociimagehostedpg.New(f.DB, func(context.Context, string) (storage.Store, error) { return s.bucket, nil })
@@ -265,7 +263,6 @@ func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *sta
 	hostedHandler := ocihosted.New(handler)
 	s.hostedHandler = hostedHandler
 	deps := api.Deps{
-		Registry:             manager,
 		Gateway:              s.gateway,
 		Tokens:               tokens{"member": publisher, "readonly": reader, "stranger": stranger, "admin": admin, "otheradmin": otherAdmin, "deleter": deleter},
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),

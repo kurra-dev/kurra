@@ -33,9 +33,7 @@ func (c credByID) Resolve(_ context.Context, _, id string) (upstreamcred.Resolve
 
 func newProber(t *testing.T) (*npmhosted.Prober, *fakeRegistries, *cache.Gateway) {
 	t.Helper()
-	reg := registry.NewManager()
-	reg.Register(npm.New())
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(0, 0))
+	gw := cache.New(storagetest.Shared{Store: memstore.New()}, cache.WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = credByID{"cred-a": "token-a", "cred-b": "token-b"}
 	regs := &fakeRegistries{}
 	return &npmhosted.Prober{Registries: regs, Gateway: gw, Client: http.DefaultClient, Timeout: time.Second}, regs, gw

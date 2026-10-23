@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -34,7 +33,7 @@ func hostedDownloadEnv(t *testing.T) (Deps, *fakeRegistryStore, registries.Regis
 	if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
 		t.Fatalf("seed store: %v", err)
 	}
-	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := cache.New(storagetest.Shared{Store: store})
 	return Deps{Catalog: reader, Registries: regs, NpmHosted: &servedNpm{served: true}, Gateway: gw, PresignTTL: time.Minute}, regs, reg, gw
 }
 

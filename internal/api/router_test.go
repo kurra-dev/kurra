@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // TestRouter_StaticVsWildcardPriority guards gin's route tree against a
@@ -25,12 +24,12 @@ import (
 // ever runs once the route itself has matched, so a 401 unambiguously
 // proves routing succeeded — unlike a bare "not 404" check, which
 // wouldn't distinguish an unmatched route from a matched one whose
-// handler legitimately 404s further down (e.g. an unregistered
-// ecosystem adapter in a minimal test registry.Manager).
+// handler legitimately 404s further down (e.g. a mirror with no
+// upstream configured in a minimal test setup).
 func TestRouter_StaticVsWildcardPriority(t *testing.T) {
 	// A resolver makes the registry-addressed routes register; auth runs
 	// before it, so it is never called.
-	deps := Deps{Registry: registry.NewManager(), RegistryResolver: registries.NewResolver(nil)}
+	deps := Deps{RegistryResolver: registries.NewResolver(nil)}
 	router := NewRouter(deps)
 
 	cases := []struct {

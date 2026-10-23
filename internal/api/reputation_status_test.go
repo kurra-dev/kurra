@@ -10,7 +10,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
@@ -33,8 +32,7 @@ func TestReputationForDetail_NoGatewayConfigured(t *testing.T) {
 }
 
 func TestReputationForDetail_NoReputationCheckerWired(t *testing.T) {
-	reg := registry.NewManager()
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	// gw.Reputation left nil — enterprise build with no checker wired, or
 	// OSS build.
 	deps := Deps{Gateway: gw}
@@ -50,8 +48,7 @@ func TestReputationForDetail_NoReputationCheckerWired(t *testing.T) {
 }
 
 func TestReputationForDetail_NotLicensed(t *testing.T) {
-	reg := registry.NewManager()
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"should never be reached"}}}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{}} // no features granted
 
@@ -66,8 +63,7 @@ func TestReputationForDetail_NotLicensed(t *testing.T) {
 }
 
 func TestReputationForDetail_EntitlementCheckErrors_DegradesField_NotWholeResponse(t *testing.T) {
-	reg := registry.NewManager()
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{err: errors.New("entitlement store unavailable")}}
 
@@ -91,8 +87,7 @@ func (p popularNamesFor) HasReputationData(ecosystem string) bool { return p.eco
 // and the checker is not asked, since its Allow would say nothing about the name;
 // an ecosystem it has names for is evaluated as before.
 func TestReputationForDetail_NoPopularNamesForTheEcosystem(t *testing.T) {
-	reg := registry.NewManager()
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = popularNamesFor{
 		fakeReputationChecker: fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"should never be reached"}}},
 		ecosystems:            map[string]bool{"pypi": true},
@@ -112,8 +107,7 @@ func TestReputationForDetail_NoPopularNamesForTheEcosystem(t *testing.T) {
 }
 
 func TestReputationForDetail_CheckReputationErrors_DegradesGracefully(t *testing.T) {
-	reg := registry.NewManager()
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{err: errors.New("popularity index unavailable")}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
 
@@ -138,8 +132,7 @@ func TestReputationForDetail_Evaluated_NoEntitlementCheckerWired(t *testing.T) {
 	// treats a nil Deps.Blocklist as "field defaults," except here the
 	// default must be not_available, never allow, so this only exercises
 	// the "entitlement check skipped, still evaluates" branch.
-	reg := registry.NewManager()
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	deps := Deps{Gateway: gw} // Entitlement left nil
 
@@ -154,8 +147,7 @@ func TestReputationForDetail_Evaluated_NoEntitlementCheckerWired(t *testing.T) {
 }
 
 func TestReputationForDetail_Evaluated_Allow_NoReasons(t *testing.T) {
-	reg := registry.NewManager()
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
 
@@ -180,8 +172,7 @@ func TestReputationForDetail_Evaluated_Allow_NoReasons(t *testing.T) {
 func TestReputationForDetail_RedactsRawDetectorReasons(t *testing.T) {
 	rawReason := `2 edit(s) from popular package "left-pad" (Damerau-Levenshtein)`
 
-	reg := registry.NewManager()
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{rawReason}}}
 	deps := Deps{Gateway: gw, Entitlement: &fakeEntitlementChecker{features: map[entitlement.Feature]bool{entitlement.FeatureTyposquatDetection: true}}}
 

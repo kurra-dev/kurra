@@ -62,7 +62,7 @@ func TestGovernance_SameAnswerWhetherRedirectedOrStreamed(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			store := storagetest.NewPresignStore()
-			gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+			gw := New(storagetest.Shared{Store: store})
 			if tc.blocklist != nil {
 				gw.Blocklist = tc.blocklist
 			}
@@ -105,7 +105,7 @@ func TestPresignGet_RecordsAccessAndSize(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Path: "left-pad/-/left-pad-1.0.0.tgz"}
 	store := storagetest.NewPresignStore()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := New(storagetest.Shared{Store: store})
 	access := &parityAccess{}
 	gw.Catalog = access
 	body := []byte("twelve bytes")
@@ -128,7 +128,7 @@ func TestPresignGet_RecordsAccessAndSize(t *testing.T) {
 // TestPresignGet_MissIsNotOK: a presign never populates.
 func TestPresignGet_MissIsNotOK(t *testing.T) {
 	store := storagetest.NewPresignStore()
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
+	gw := New(storagetest.Shared{Store: store})
 	_, ok, err := gw.PresignGet(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "x", Path: "x.tgz"}, storage.PresignOptions{})
 	if err != nil || ok || store.Len() != 0 {
 		t.Fatalf("miss: ok %v, err %v, objects %d", ok, err, store.Len())
@@ -141,8 +141,8 @@ func TestStorage_NoBucketNoFallback(t *testing.T) {
 	art := registry.Artifact{Ecosystem: "npm", Name: "x", Path: "x.tgz"}
 	principal := auth.Principal{TenantID: "t1"}
 	for name, gw := range map[string]*Gateway{
-		"tenant without a bucket": New(registry.NewManager(), storagetest.None{}),
-		"no resolver":             New(registry.NewManager(), nil),
+		"tenant without a bucket": New(storagetest.None{}),
+		"no resolver":             New(nil),
 	} {
 		t.Run(name, func(t *testing.T) {
 			if _, _, err := gw.PresignGet(context.Background(), principal, art, storage.PresignOptions{}); !errors.Is(err, ErrBucketNotConfigured) {

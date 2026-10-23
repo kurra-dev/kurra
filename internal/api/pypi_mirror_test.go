@@ -17,8 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
-	pypireg "github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -262,12 +260,9 @@ func newPyPIMirrorEnv(t *testing.T) *pypiMirrorEnv {
 	env.regB = create(registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "mirror-b", DisplayName: "b", UpstreamURL: env.b.index.URL + "/", UpstreamCredentialID: "cred-b"})
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
-	reg := registry.NewManager()
-	reg.Register(pypireg.New())
-	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.UpstreamCredentials = env.creds
 	env.deps = Deps{
-		Registry:           reg,
 		Gateway:            gw,
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
@@ -384,7 +379,7 @@ func TestPypiMirrors_IndexCacheIsPerRegistry(t *testing.T) {
 func TestPypiMirror_FilesAreStoredUnderTheRegistryPrefix(t *testing.T) {
 	env := newPyPIMirrorEnv(t)
 	store := memstore.New()
-	env.deps.Gateway = cache.New(env.deps.Registry, storagetest.Shared{Store: store})
+	env.deps.Gateway = cache.New(storagetest.Shared{Store: store})
 	env.deps.Gateway.UpstreamCredentials = env.creds
 
 	rec := env.get("/pypi/mirror-a/simple/foo/")
@@ -420,7 +415,7 @@ func TestPypiMirror_BytesThatMissTheIndexHashAreRefused(t *testing.T) {
 				env := newPyPIMirrorEnv(t)
 				env.a.html = html
 				store := memstore.New()
-				env.deps.Gateway = cache.New(env.deps.Registry, storagetest.Shared{Store: store})
+				env.deps.Gateway = cache.New(storagetest.Shared{Store: store})
 				env.deps.Gateway.UpstreamCredentials = env.creds
 
 				route := fileRoutes(t, env.get("/pypi/mirror-a/simple/foo/").Body.Bytes())[wheel] + suffix
@@ -700,7 +695,7 @@ func TestPypiMirror_FileHostLookupFailureIs502(t *testing.T) {
 	env := newPyPIMirrorEnv(t)
 	routes := fileRoutes(t, env.get("/pypi/mirror-a/simple/foo/").Body.Bytes())
 	// A fresh gateway has no stale copy to fall back on.
-	env.deps.Gateway = cache.New(env.deps.Registry, storagetest.Shared{Store: memstore.New()})
+	env.deps.Gateway = cache.New(storagetest.Shared{Store: memstore.New()})
 	env.deps.Gateway.UpstreamCredentials = env.creds
 	env.a.index.Close()
 

@@ -12,8 +12,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
-	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/usage/usagetest"
@@ -41,14 +39,12 @@ func cargoIntegrityFixture(t *testing.T, cksum string, crateBytes []byte) (Deps,
 	}))
 	t.Cleanup(srv.Close)
 
-	reg := registry.NewManager()
-	reg.Register(cargoreg.New())
 	store := memstore.New()
 	mirror := registries.Registry{
 		ID: "r1", TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "crates",
 		Addressing: registries.AddressingPath, UpstreamURL: srv.URL,
 	}
-	return Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: store}), Usage: &usagetest.Store{}}, store, mirror
+	return Deps{Gateway: cache.New(storagetest.Shared{Store: store}), Usage: &usagetest.Store{}}, store, mirror
 }
 
 func getCargoCrate(deps Deps, mirror registries.Registry) *httptest.ResponseRecorder {

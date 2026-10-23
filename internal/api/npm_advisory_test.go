@@ -16,8 +16,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
-	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
@@ -111,11 +109,8 @@ func (c *countingFetchBatch) callCount() int {
 // the mirror's upstream — used here to exercise the private-upstream-bypass
 // case.
 func npmAdvisoryTestDeps(store advisory.Store, fetch advisory.BatchFetchFunc, upstreamURL string) Deps {
-	reg := registry.NewManager()
-	reg.Register(npm.New())
 	deps := Deps{
-		Registry:           reg,
-		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
+		Gateway:            cache.New(storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",

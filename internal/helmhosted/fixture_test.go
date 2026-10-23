@@ -46,7 +46,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	reservationspg "github.com/kurra-dev/kurra/internal/reservations/postgres"
 	"github.com/kurra-dev/kurra/internal/signature"
@@ -314,8 +313,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 	s.charts = helmpg.New(database)
 	s.keys = signingkeyspg.New(database)
 	storageOf := func(context.Context, string) (storage.Store, error) { return s.bucket, nil }
-	manager := registry.NewManager()
-	s.gateway = cache.New(manager, storagetest.Shared{Store: s.bucket})
+	s.gateway = cache.New(storagetest.Shared{Store: s.bucket})
 	s.gateway.Settings = stackSettings{s}
 	s.catalog = catalogpg.New(database)
 	s.images = ociimagehostedpg.New(database, storageOf)
@@ -334,7 +332,6 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 	s.handler = helmhosted.New(cfg)
 
 	deps := api.Deps{
-		Registry:             manager,
 		Gateway:              s.gateway,
 		Tokens:               toks,
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),

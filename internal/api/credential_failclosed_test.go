@@ -14,7 +14,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	npmreg "github.com/kurra-dev/kurra/internal/registry/npm"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -46,7 +45,7 @@ func countingUpstream(t *testing.T) (*httptest.Server, *atomic.Int32) {
 // mavenCredentialDeps is the deps of a Maven mirror whose upstream credential
 // store fails every lookup.
 func mavenCredentialDeps(client *http.Client) Deps {
-	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
+	gw := cache.New(storagetest.Shared{Store: memstore.New()})
 	gw.UpstreamCredentials = failingUpstreamCredentials{}
 	return Deps{Gateway: gw, Usage: &usagetest.Store{}, UpstreamHTTPClient: client}
 }
@@ -81,7 +80,7 @@ func TestCredentialLookupError_FailsClosed(t *testing.T) {
 	t.Run("npm security live proxy", func(t *testing.T) {
 		srv, calls := countingUpstream(t)
 		adapter := &npmreg.Adapter{Upstream: srv.URL, Client: srv.Client()}
-		gw := cache.New(registry.NewManager(), nil)
+		gw := cache.New(nil)
 		gw.UpstreamCredentials = failingUpstreamCredentials{}
 		deps := Deps{Gateway: gw}
 		reg := registries.Registry{ID: "r1", UpstreamCredentialID: "cred1"}
@@ -100,7 +99,7 @@ func TestCredentialLookupError_FailsClosed(t *testing.T) {
 		adapter := ociregistry.New("docker", u.Host)
 		adapter.Scheme = "http"
 		adapter.Client = srv.Client()
-		gw := cache.New(registry.NewManager(), nil)
+		gw := cache.New(nil)
 		gw.UpstreamCredentials = failingUpstreamCredentials{}
 		deps := Deps{Gateway: gw}
 

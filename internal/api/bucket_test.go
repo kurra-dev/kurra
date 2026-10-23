@@ -21,7 +21,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -525,7 +524,7 @@ func TestGetBucket_ReportsCanPresignAndHasContent(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			deps := Deps{Buckets: store, TenantContent: tc.content, Gateway: cache.New(registry.NewManager(), tc.resolver)}
+			deps := Deps{Buckets: store, TenantContent: tc.content, Gateway: cache.New(tc.resolver)}
 			rec := bucketAdminRequest(getBucketHandler(deps), http.MethodGet, nil)
 			if rec.Code != http.StatusOK {
 				t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())

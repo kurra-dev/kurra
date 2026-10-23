@@ -43,7 +43,7 @@ func TestDownloadArtifact_HostedFileIsGovernedUnderItsRegistryEcosystem(t *testi
 // a package up in a public source can leave it alone.
 func TestHostedFileRefused_MarksTheArtifactHosted(t *testing.T) {
 	rec := catalog.Record{Ecosystem: "npm-published", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: storagetest.NewPresignStore()})
+	gw := cache.New(storagetest.Shared{Store: storagetest.NewPresignStore()})
 	checker := &fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
 	gw.Blocklist = checker
 	hostedFileRefused(context.Background(), Deps{Gateway: gw}, auth.Principal{TenantID: "t1"}, rec)
@@ -58,7 +58,7 @@ func TestHostedFileRefused_UnavailableBlocklist(t *testing.T) {
 	rec := catalog.Record{Ecosystem: "npm-published", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 	principal := auth.Principal{TenantID: "t1"}
 	build := func(settings map[string]any) Deps {
-		gw := cache.New(registry.NewManager(), storagetest.Shared{Store: storagetest.NewPresignStore()})
+		gw := cache.New(storagetest.Shared{Store: storagetest.NewPresignStore()})
 		gw.Blocklist = &fakeBlocklistChecker{err: errors.New("governance store down")}
 		gw.Settings = fakeSettingsResolver{settings: settings}
 		return Deps{Gateway: gw}
@@ -94,7 +94,7 @@ func TestGovernanceRefusal_Unavailable(t *testing.T) {
 // must too. apt and apk flag on their package serves, so those stay skipped.
 // Regression guard for the 2026-10-19c security audit Finding 6.
 func TestHostedFileRefused_RPMPackageIsBlockedButAptApkFlag(t *testing.T) {
-	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: storagetest.NewPresignStore()})
+	gw := cache.New(storagetest.Shared{Store: storagetest.NewPresignStore()})
 	gw.Blocklist = ecosystemBlocklist{ecosystem: registries.RPM}
 	deps := Deps{Gateway: gw}
 	principal := auth.Principal{TenantID: "t1"}

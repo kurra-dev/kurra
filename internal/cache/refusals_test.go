@@ -24,9 +24,7 @@ func (r *recordedRefusals) Record(_ context.Context, e blockindex.Event) {
 // the npm version recovered from the tarball path.
 func TestGatewayFetch_RefusalIsRecorded(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "never-fetched"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	recorded := &recordedRefusals{}
 	gw.Refusals = recorded
 	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{
@@ -60,9 +58,8 @@ func TestGatewayFetch_RefusalIsRecorded(t *testing.T) {
 
 // A verdict that names no gate is recorded under the call site's own gate.
 func TestGatewayFetch_RefusalWithoutGatesUsesFallback(t *testing.T) {
-	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "npm"}
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	recorded := &recordedRefusals{}
 	gw.Refusals = recorded
 	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block}}

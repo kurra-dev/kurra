@@ -17,9 +17,7 @@ import (
 // same upstream.
 func TestGatewayFetch_RateLimitIsolatesTenants(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "x"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(1, 2)) // 1/s, burst 2 per tenant
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(1, 2)) // 1/s, burst 2 per tenant
 
 	a := auth.Principal{TenantID: "tenant-a"}
 	for _, name := range []string{"a1", "a2"} {

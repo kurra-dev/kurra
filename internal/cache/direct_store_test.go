@@ -42,9 +42,7 @@ func (s finalizingStore) Put(ctx context.Context, key string, r io.Reader) (int6
 func TestFetchDirect_StoreSurvivesTheRequestEnding(t *testing.T) {
 	mem := memstore.New()
 	adapter := &fakeAdapter{name: "npm", body: "tarball bytes"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: finalizingStore{Store: mem, finalize: 100 * time.Millisecond}}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: finalizingStore{Store: mem, finalize: 100 * time.Millisecond}}, WithUpstreamRateLimit(0, 0))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
@@ -87,9 +85,7 @@ func waitStoreHas(t *testing.T, store storage.Store, key string) {
 func TestFetchDirect_AbandonedStreamStoresNothing(t *testing.T) {
 	mem := memstore.New()
 	adapter := &fakeAdapter{name: "npm", body: "tarball bytes that never finish downloading"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: finalizingStore{Store: mem, finalize: 20 * time.Millisecond}}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: finalizingStore{Store: mem, finalize: 20 * time.Millisecond}}, WithUpstreamRateLimit(0, 0))
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "2.0.0", Path: "left-pad-2.0.0.tgz"}
 

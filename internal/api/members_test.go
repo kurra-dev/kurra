@@ -19,7 +19,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -771,8 +770,8 @@ func TestMemberSessionRoutes_AreGatedAndOnlyRegisteredWithSessions(t *testing.T)
 		NewRouter(deps).ServeHTTP(rec, httptest.NewRequest(method, path, nil))
 		return rec.Code != http.StatusNotFound
 	}
-	with := Deps{Registry: registry.NewManager(), Tenancy: ft, RBAC: store, Sessions: &fakeAdminSessionStore{}}
-	without := Deps{Registry: registry.NewManager(), Tenancy: ft, RBAC: store}
+	with := Deps{Tenancy: ft, RBAC: store, Sessions: &fakeAdminSessionStore{}}
+	without := Deps{Tenancy: ft, RBAC: store}
 	for _, route := range [][2]string{
 		{http.MethodGet, "/api/v1/tenants/t1/users/" + uidBob + "/sessions"},
 		{http.MethodDelete, "/api/v1/tenants/t1/users/" + uidBob + "/sessions/s1"},

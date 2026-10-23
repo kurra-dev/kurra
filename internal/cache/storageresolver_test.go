@@ -35,14 +35,11 @@ func (f *fakeBucketResolver) ResolveStore(ctx context.Context, tenantID string) 
 
 var _ BucketResolver = (*fakeBucketResolver)(nil)
 
-// newTestGateway returns a Gateway with an npm adapter and no bucket
-// resolver; tests set Buckets themselves.
+// newTestGateway returns a Gateway with no bucket resolver; tests set
+// Buckets themselves.
 func newTestGateway(t *testing.T) *Gateway {
 	t.Helper()
-	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	return New(reg, nil, WithUpstreamRateLimit(0, 0))
+	return New(nil, WithUpstreamRateLimit(0, 0))
 }
 
 func TestGatewayFetch_TenantBucketUsedWhenConfigured(t *testing.T) {

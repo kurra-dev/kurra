@@ -10,7 +10,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/usage/usagetest"
@@ -105,9 +104,7 @@ func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	reg := registry.NewManager()
-
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Gateway: cache.New(nil), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 	handler := mavenHandler(deps)
 
 	for i := 0; i < 2; i++ {
@@ -139,11 +136,9 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	reg := registry.NewManager()
-
 	store := memstore.New()
 
-	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: store}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Gateway: cache.New(storagetest.Shared{Store: store}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 	handler := mavenHandler(deps)
 
 	const path = "com/google/code/gson/gson/2.10.1/gson-2.10.1.jar"
@@ -186,8 +181,7 @@ func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 				w.WriteHeader(tc.upstream)
 			}))
 			defer upstream.Close()
-			reg := registry.NewManager()
-			handler := mavenHandler(Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()})
+			handler := mavenHandler(Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()})
 
 			const path = "com/acme/lib/1.0/lib-1.0.jar"
 			req := httptest.NewRequest(http.MethodGet, "/maven/"+path, nil)
@@ -204,7 +198,7 @@ func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 }
 
 func TestMavenHandler_RejectsPathTraversal(t *testing.T) {
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
+	deps := Deps{Gateway: cache.New(nil), Usage: &usagetest.Store{}}
 	handler := mavenHandler(deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/maven/../../etc/passwd", nil)
@@ -235,8 +229,7 @@ func mavenPathTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	reg := registry.NewManager()
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 
 	engine := gin.New()
 	engine.GET("/maven/*path", func(c *gin.Context) { withTestMavenMirror(c, upstream.URL, "") }, mavenHandler(deps))

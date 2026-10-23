@@ -49,7 +49,7 @@ func newHostedRig(t *testing.T) *hostedRig {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := &hostedRig{t: t, store: storagetest.NewPresignStore(), body: []byte("0123456789abcdef")}
-	r.gw = cache.New(registry.NewManager(), storagetest.Shared{Store: r.store})
+	r.gw = cache.New(storagetest.Shared{Store: r.store})
 	r.gw.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
 	if _, err := r.store.Put(context.Background(), hostedRigKey, bytes.NewReader(r.body)); err != nil {
 		t.Fatalf("seed object: %v", err)

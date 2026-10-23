@@ -22,7 +22,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
-	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -224,11 +223,9 @@ func newTFMirrorEnv(t *testing.T) *tfMirrorEnv {
 	env.regB = env.addMirror(t, "mirror-b", env.b.api.URL, "cred-b", nil)
 	env.resolver = registries.NewResolver(env.store, registries.WithResolverTTL(time.Hour))
 
-	manager := registry.NewManager()
-	gw := cache.New(manager, storagetest.Shared{Store: env.storage})
+	gw := cache.New(storagetest.Shared{Store: env.storage})
 	gw.UpstreamCredentials = env.creds
 	env.deps = tfHostDeps(nil)
-	env.deps.Registry = manager
 	env.deps.Gateway = gw
 	env.deps.Usage = &fakeOCIUsageStore{}
 	env.deps.MirrorDenier = env.denier

@@ -60,9 +60,8 @@ func TestGatewayFetch_BacksOffThrottlingUpstream(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	reg := registry.NewManager()
 	adapter := &httpAdapter{url: srv.URL}
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	p := auth.Principal{TenantID: "t1"}
 	art := func(n string) registry.Artifact {
 		return registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"}
@@ -135,7 +134,7 @@ func TestBackoff_NotingAThrottleSweepsDueWindows(t *testing.T) {
 // A credential has a rate limit of its own at the upstream, so one tenant's
 // credential being throttled leaves another's, and the anonymous path, alone.
 func TestBackoff_IsPerCredentialNotPerTenant(t *testing.T) {
-	gw := New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	// An adapter that names its upstream host, as the real ones do: that is
 	// what lets a credential be told apart.
 	adapter := &upstreamHostQuotaAdapter{
@@ -170,9 +169,8 @@ func TestGateway_RecordsBackoffAndRateLimitMetrics(t *testing.T) {
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
-	reg := registry.NewManager()
 	adapter := &httpAdapter{url: srv.URL}
-	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
 	p := auth.Principal{TenantID: "t1"}
 	for _, n := range []string{"a", "b"} {
 		_, _, _ = gw.FetchWithAdapter(context.Background(), p, registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"}, adapter)

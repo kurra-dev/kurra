@@ -31,7 +31,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -386,18 +385,15 @@ type SettingsInvalidator interface {
 // "optional" field is one where nil is a supported configuration, or whose type
 // has no nil (a number, a string) or may be legitimately empty (a slice).
 type Deps struct {
-	Registry *registry.Manager `wire:"required"`
 	// UpstreamHTTPClient is the *http.Client every internal/registry/*
 	// adapter should fetch through — registry.NewUpstreamHTTPClient(),
 	// shared process-wide, tuned above net/http's stock
-	// MaxIdleConnsPerHost=2. cmd/kurra sets this on every centrally-registered
-	// adapter (Registry above) directly at startup; routes that build an
-	// adapter per request instead — internal/api/oci.go, apt.go, and
-	// npm.go's tenant-custom-upstream branch, all for the same
-	// "dispatched per-tenant at request time" reason registry.Manager
-	// can't hold them — read this field to do the same. A test Deps that
-	// doesn't exercise one of those three may leave it nil; each such call
-	// site then falls back to http.DefaultClient.
+	// MaxIdleConnsPerHost=2. Routes build an adapter per request — the
+	// mirrors, internal/api/oci.go, apt.go, and npm.go's tenant-custom-upstream
+	// branch, because the upstream is the tenant's own, resolved at request
+	// time — and read this field to do the same. A test Deps that doesn't
+	// exercise one of those may leave it nil; each such call site then falls
+	// back to http.DefaultClient.
 	UpstreamHTTPClient *http.Client    `wire:"required"`
 	Gateway            *cache.Gateway  `wire:"required"`
 	Tokens             auth.TokenStore `wire:"required"`

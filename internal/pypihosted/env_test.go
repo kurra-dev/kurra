@@ -33,8 +33,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/pypi"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -451,9 +449,7 @@ func newEnv(t *testing.T) *env {
 	e.upstream.setPublic("left-pad")
 	upstream := e.upstream.Server
 
-	reg := registry.NewManager()
-	reg.Register(&pypi.Adapter{Upstream: upstream.URL, Client: upstream.Client()})
-	gw := cache.New(reg, storagetest.Shared{Store: e.blobs})
+	gw := cache.New(storagetest.Shared{Store: e.blobs})
 
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "pypi", UpstreamURL: upstream.URL})
@@ -469,8 +465,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("CreateRole: %v", err)
 	}
 	e.deps = api.Deps{
-		Registry: reg,
-		Gateway:  gw,
+		Gateway: gw,
 		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
 			"kurra_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenOther:      {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},

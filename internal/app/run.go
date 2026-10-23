@@ -195,13 +195,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/registry/cargo"
-	"github.com/kurra-dev/kurra/internal/registry/gomod"
-	"github.com/kurra-dev/kurra/internal/registry/maven"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
-	"github.com/kurra-dev/kurra/internal/registry/nuget"
-	"github.com/kurra-dev/kurra/internal/registry/pypi"
-	"github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/registry/terraform"
 	terraformpg "github.com/kurra-dev/kurra/internal/registry/terraform/postgres"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -397,7 +391,6 @@ func run(version string, ed Edition) int {
 		log.Fatalf("migrate job queue: %v", err)
 	}
 
-	reg := registry.NewManager()
 	// upstreamHTTPClient replaces every adapter's own http.DefaultClient
 	// (MaxIdleConnsPerHost=2) — see the 2026-09-22 performance audit
 	// Finding 2 and registry.NewUpstreamHTTPClient's doc. One shared
@@ -407,34 +400,9 @@ func run(version string, ed Edition) int {
 	upstreamHTTPClient := registry.NewUpstreamHTTPClient()
 	npmAdapter := npm.New()
 	npmAdapter.Client = upstreamHTTPClient
-	reg.Register(npmAdapter)
-	pypiAdapter := pypi.New()
-	pypiAdapter.Client = upstreamHTTPClient
-	reg.Register(pypiAdapter)
-	nugetAdapter := nuget.New()
-	nugetAdapter.Client = upstreamHTTPClient
-	reg.Register(nugetAdapter)
-	rubygemsAdapter := rubygems.New()
-	rubygemsAdapter.Client = upstreamHTTPClient
-	reg.Register(rubygemsAdapter)
-	gomodAdapter := gomod.New()
-	gomodAdapter.Client = upstreamHTTPClient
-	reg.Register(gomodAdapter)
-	cargoAdapter := cargo.New()
-	cargoAdapter.Client = upstreamHTTPClient
-	reg.Register(cargoAdapter)
-	mavenAdapter := maven.New()
-	mavenAdapter.Client = upstreamHTTPClient
-	reg.Register(mavenAdapter)
-	terraformAdapter := terraform.New()
-	terraformAdapter.Client = upstreamHTTPClient
 	terraformAttestationStore := terraformpg.New(database)
-	terraformAdapter.Attestations = terraformAttestationStore
-	reg.Register(terraformAdapter)
-	// Docker/OCI + Helm are NOT registered here — a tenant defines its own
-	// registries via the admin API, dispatched by hostname at request time
-	// (the registry hostname listener), not a fixed set an operator
-	// configures at startup.
+	// Every other adapter is built per request from the mirror's own upstream,
+	// not once at startup.
 
 	if cfg.URLSigningKey != "" {
 		// Normalize to a fixed-length key regardless of what the operator
@@ -620,7 +588,7 @@ func run(version string, ed Edition) int {
 	// the editions (see RateLimitBackends's doc comment).
 	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
-	gateway := cache.New(reg, bucketResolver, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached))
+	gateway := cache.New(bucketResolver, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached))
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters
@@ -991,7 +959,6 @@ func run(version string, ed Edition) int {
 	ready := newReadiness(database)
 
 	deps := api.Deps{
-		Registry:              reg,
 		UpstreamHTTPClient:    upstreamHTTPClient,
 		Gateway:               gateway,
 		Tokens:                tokenStore,

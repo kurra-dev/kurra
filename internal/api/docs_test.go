@@ -4,8 +4,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // TestDocsRoutes guards /docs's three routes (index page, spec, vendored
@@ -13,7 +11,7 @@ import (
 // comment for why these are plain routes rather than a UI-library wildcard
 // handler.
 func TestDocsRoutes(t *testing.T) {
-	router := NewRouter(Deps{Registry: registry.NewManager()})
+	router := NewRouter(Deps{})
 
 	cases := []struct {
 		path        string

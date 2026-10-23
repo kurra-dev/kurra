@@ -6,12 +6,10 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 func TestHealthz(t *testing.T) {
-	router := NewRouter(Deps{Registry: registry.NewManager()})
+	router := NewRouter(Deps{})
 
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	rec := httptest.NewRecorder()
@@ -28,7 +26,6 @@ func (s stubReadiness) Ready(context.Context) bool { return s.ok }
 
 func getPath(t *testing.T, deps Deps, path string) *httptest.ResponseRecorder {
 	t.Helper()
-	deps.Registry = registry.NewManager()
 	rec := httptest.NewRecorder()
 	NewRouter(deps).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 	return rec

@@ -12,7 +12,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -72,11 +71,8 @@ func TestNpmMetadataGET_UsesRegistryUpstream(t *testing.T) {
 	}))
 	defer private.Close()
 
-	reg := registry.NewManager()
-	reg.Register(npm.New())
 	deps := Deps{
-		Registry:           reg,
-		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
+		Gateway:            cache.New(storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",
@@ -108,11 +104,8 @@ func TestNpmMetadataGET_UsesRegistryUpstream(t *testing.T) {
 // traversal check before this fix, even though they flow into a
 // storage key the same way maven's/apt's already-guarded routes do.
 func TestNpmTarballGET_RejectsPathTraversal(t *testing.T) {
-	reg := registry.NewManager()
-	reg.Register(npm.New())
 	deps := Deps{
-		Registry:           reg,
-		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
+		Gateway:            cache.New(storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",
@@ -149,11 +142,8 @@ func TestNpmMetadataGET_RewriteFailureIs502(t *testing.T) {
 	}))
 	defer private.Close()
 
-	reg := registry.NewManager()
-	reg.Register(npm.New())
 	deps := Deps{
-		Registry:           reg,
-		Gateway:            cache.New(reg, storagetest.Shared{Store: memstore.New()}),
+		Gateway:            cache.New(storagetest.Shared{Store: memstore.New()}),
 		PermissionResolver: testPermissionResolver(),
 		Tokens: &fakeOCITokenStore{
 			validToken: "kurra_test",

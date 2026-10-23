@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -36,9 +35,8 @@ func mirrorDownloadEnv(t *testing.T, ecosystem, upstreamURL, name, version, path
 	if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("abc"))); err != nil {
 		t.Fatalf("seed store: %v", err)
 	}
-	mgr := registry.NewManager()
-	gw := cache.New(mgr, storagetest.Shared{Store: store}, cache.WithUpstreamRateLimit(0, 0))
-	deps := Deps{Registry: mgr, Catalog: reader, Registries: regs, Gateway: gw, PresignTTL: time.Minute}
+	gw := cache.New(storagetest.Shared{Store: store}, cache.WithUpstreamRateLimit(0, 0))
+	deps := Deps{Catalog: reader, Registries: regs, Gateway: gw, PresignTTL: time.Minute}
 	return deps, reg, gw, rec
 }
 

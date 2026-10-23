@@ -47,9 +47,7 @@ func panicTestGateway(t *testing.T, store storage.Store, adapter registry.Adapte
 		t.Fatal(err)
 	}
 	group := safego.NewGroup(slog.New(slog.NewTextHandler(io.Discard, nil)), counter)
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	return New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0), WithGoroutines(group)), group, reader
+	return New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0), WithGoroutines(group)), group, reader
 }
 
 func requireGoroutinePanics(t *testing.T, reader *sdkmetric.ManualReader, name string, want int64) {

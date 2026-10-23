@@ -53,9 +53,7 @@ func newDescribedGateway(t *testing.T, facts registry.PackageFacts, refuse strin
 	t.Helper()
 	store := memstore.New()
 	adapter := &describingAdapter{fakeAdapter: fakeAdapter{name: "rpm", body: "rpm-bytes"}, facts: facts}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	list := &sourceAwareBlocklist{refuseSource: refuse}
 	// Through the real cache: the check made before the fetch is cached as an
 	// allow, and must not answer the better-informed one made after it.
