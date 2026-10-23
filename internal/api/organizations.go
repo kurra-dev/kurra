@@ -140,8 +140,7 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req updateOrganizationRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		req.Name = strings.TrimSpace(req.Name)

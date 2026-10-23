@@ -68,8 +68,7 @@ func npmAdminTarget(c *gin.Context, deps Deps, includeRemoved bool, needVersion 
 		WriteError(c, http.StatusConflict, CodeConflict, "registry is a mirror; only hosted registries hold removable content")
 		return reg, req, false
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+	if !BindJSON(c, &req) {
 		return reg, req, false
 	}
 	if _, err := tombstones.CanonicalName(registries.NPM, req.Name); err != nil || req.Name == "" {

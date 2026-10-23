@@ -12,7 +12,28 @@ linters:
     - unconvert # unnecessary type conversions
     - unparam   # unused function parameters
     - misspell  # comment/string typos
+    - forbidigo # request bodies are read through api.BindJSON / api.LimitBody
   settings:
+    forbidigo:
+      forbid:
+        - pattern: \.ShouldBindJSON$
+          msg: read a JSON body with api.BindJSON or api.BindJSONErr, which cap its size and read time
+        - pattern: \.ShouldBind$
+          msg: read a JSON body with api.BindJSON or api.BindJSONErr, which cap its size and read time
+        - pattern: \.ShouldBindWith$
+          msg: read a JSON body with api.BindJSON or api.BindJSONErr, which cap its size and read time
+        - pattern: \.ShouldBindBodyWith$
+          msg: read a JSON body with api.BindJSON or api.BindJSONErr, which cap its size and read time
+        - pattern: \.GetRawData$
+          msg: call api.LimitBody first, then add //nolint:forbidigo with the reason
+        - pattern: \.ParseForm$
+          msg: call api.LimitBody first, then add //nolint:forbidigo with the reason
+        - pattern: \.PostFormValue$
+          msg: call api.LimitBody first, then add //nolint:forbidigo with the reason
+        - pattern: \.PostForm$
+          msg: call api.LimitBody first, then add //nolint:forbidigo with the reason
+        - pattern: \.FormValue$
+          msg: call api.LimitBody first, then add //nolint:forbidigo with the reason
     gosec:
       # See .github/workflows/security.yml for why these are excluded here
       # too:
@@ -37,6 +58,16 @@ linters:
     paths:
       - bin
       - _test\.go
+    rules:
+      # api.BindJSON is where the bounded read lives.
+      - linters:
+          - forbidigo
+        path: ^internal/api/bind\.go$
+      # Only internal/ is held to this rule. enterprise/ shares the root
+      # module and is migrated separately.
+      - linters:
+          - forbidigo
+        path-except: ^internal/
 
 formatters:
   enable:

@@ -159,8 +159,7 @@ func (h *Handler) chartCall(c *gin.Context, regs RegistryLookup, includeRemoved 
 	if !ok {
 		return reg, req, "", nil, false
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+	if !api.BindJSON(c, &req) {
 		return reg, req, "", nil, false
 	}
 	if !ValidChartName(req.Name) {

@@ -90,8 +90,7 @@ func adminTarget(c *gin.Context, regs RegistryLookup, includeRemoved bool) (reg 
 	if !ok {
 		return reg, req, false
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+	if !api.BindJSON(c, &req) {
 		return reg, req, false
 	}
 	if msg := validateRef(req.Name, req.Version); msg != "" {
@@ -347,8 +346,7 @@ func membershipTarget(c *gin.Context, regs RegistryLookup) (reg registries.Regis
 		return reg, ref, nil, false
 	}
 	var req membershipRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+	if !api.BindJSON(c, &req) {
 		return reg, ref, nil, false
 	}
 	if msg := validateRef(req.Name, req.Version); msg != "" {

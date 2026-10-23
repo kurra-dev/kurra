@@ -12,6 +12,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/session"
 )
 
@@ -157,6 +158,20 @@ func TestSwitchHandler_RefusesNonPersona(t *testing.T) {
 				t.Errorf("a session was issued: created=%v", sessions.created)
 			}
 		})
+	}
+}
+
+func TestSwitchHandler_RefusesAnOversizedBody(t *testing.T) {
+	sessions := &fakeSessions{}
+	engine := newTestRouter(sessions, fakePersonas{list: testPersonas})
+
+	body := `{"user_id":"` + strings.Repeat("a", api.DefaultJSONBodyLimit) + `"}`
+	rec := do(engine, http.MethodPost, "/oauth/devlogin/switch", body, nil)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Errorf("status = %d, want 413", rec.Code)
+	}
+	if len(sessions.created) != 0 || sessionCookie(rec) != nil {
+		t.Errorf("a session was issued: created=%v", sessions.created)
 	}
 }
 

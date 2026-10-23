@@ -89,8 +89,7 @@ func bindAdmin(c *gin.Context, regs RegistryLookup, includeRemoved bool, req any
 	if !ok {
 		return reg, false
 	}
-	if err := c.ShouldBindJSON(req); err != nil {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+	if !api.BindJSON(c, req) {
 		return reg, false
 	}
 	return reg, true

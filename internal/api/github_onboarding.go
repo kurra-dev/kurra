@@ -101,8 +101,7 @@ type acceptInviteBody struct {
 func githubAcceptInviteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var body acceptInviteBody
-		if err := c.ShouldBindJSON(&body); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &body) {
 			return
 		}
 		ctx := c.Request.Context()
@@ -176,8 +175,7 @@ type completeOnboardingBody struct {
 func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var body completeOnboardingBody
-		if err := c.ShouldBindJSON(&body); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &body) {
 			return
 		}
 		orgName := strings.TrimSpace(body.OrgName)
@@ -362,8 +360,7 @@ type completeSelectOrganizationBody struct {
 func githubCompleteSelectOrganizationHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var body completeSelectOrganizationBody
-		if err := c.ShouldBindJSON(&body); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &body) {
 			return
 		}
 
@@ -435,8 +432,7 @@ type selectOrganizationNewOrgBody struct {
 func githubSelectOrganizationNewOrgHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var body selectOrganizationNewOrgBody
-		if err := c.ShouldBindJSON(&body); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &body) {
 			return
 		}
 

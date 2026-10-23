@@ -431,8 +431,8 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 	ctx := c.Request.Context()
 	principal := PrincipalFrom(c)
 
-	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, composerAdvisoryMaxRequest)
-	if err := c.Request.ParseForm(); err != nil {
+	LimitBody(c, composerAdvisoryMaxRequest)
+	if err := c.Request.ParseForm(); err != nil { //nolint:forbidigo // bounded and time-limited by the LimitBody call above
 		c.String(http.StatusBadRequest, "invalid advisory request")
 		return
 	}

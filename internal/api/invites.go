@@ -56,8 +56,7 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req createInviteRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if req.GitHubLogin == "" {

@@ -2,6 +2,7 @@ package devlogin
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -66,7 +67,12 @@ func (h *Handler) SwitchHandler() gin.HandlerFunc {
 		defer span.End()
 
 		var req switchRequest
-		if err := c.ShouldBindJSON(&req); err != nil || req.UserID == "" || req.TenantID == "" {
+		err := api.BindJSONErr(c, &req)
+		if errors.Is(err, api.ErrBodyTooLarge) {
+			api.WriteError(c, http.StatusRequestEntityTooLarge, api.CodeBadRequest, api.ErrBodyTooLarge.Error())
+			return
+		}
+		if err != nil || req.UserID == "" || req.TenantID == "" {
 			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "user_id and tenant_id are required")
 			return
 		}

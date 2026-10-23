@@ -138,8 +138,7 @@ func verifyUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		var req verifyUpstreamCredentialRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		req.RegistryID = strings.TrimSpace(req.RegistryID)

@@ -120,8 +120,7 @@ func setShadowOverrideHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		var req setShadowOverrideRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if !validateOverrideTarget(c, req.Ecosystem, req.Name) {

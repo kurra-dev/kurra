@@ -155,8 +155,7 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		var req addSigningKeyRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		ctx := c.Request.Context()

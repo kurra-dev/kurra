@@ -93,8 +93,7 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 		defer span.End()
 
 		var req loginRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+		if !api.BindJSON(c, &req) {
 			return
 		}
 

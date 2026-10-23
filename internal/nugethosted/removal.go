@@ -67,8 +67,7 @@ func adminTarget(c *gin.Context, regs RegistryLookup, includeRemoved, needVersio
 	if !ok {
 		return reg, req, false
 	}
-	if err := c.ShouldBindJSON(&req); err != nil {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+	if !api.BindJSON(c, &req) {
 		return reg, req, false
 	}
 	invalid := func(field, message string) {

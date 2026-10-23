@@ -113,8 +113,7 @@ func createUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		var req createUpstreamCredentialRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		req.Name = strings.TrimSpace(req.Name)
@@ -287,8 +286,7 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		var req updateUpstreamCredentialRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if req.Name == nil && req.Description == nil && req.Scheme == nil && req.Username == nil && req.Secret == nil && req.AllowedUpstreams == nil {

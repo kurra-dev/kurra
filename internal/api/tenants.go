@@ -86,8 +86,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req updateTenantRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		name, ok := validateTenantName(c, req.Name)
@@ -149,8 +148,7 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req updateTenantRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		name, ok := validateTenantName(c, req.Name)
@@ -292,8 +290,7 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req grantOrgTenantMemberRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if req.Email == "" {
@@ -593,7 +590,11 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		var req restoreTenantRequest
 		if c.Request.ContentLength != 0 {
-			if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+			if err := BindJSONErr(c, &req); err != nil && !errors.Is(err, io.EOF) {
+				if errors.Is(err, ErrBodyTooLarge) {
+					WriteError(c, http.StatusRequestEntityTooLarge, CodeBadRequest, ErrBodyTooLarge.Error())
+					return
+				}
 				WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 				return
 			}

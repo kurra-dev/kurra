@@ -224,8 +224,7 @@ func createServicePrincipalHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		var req createServicePrincipalRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		name, ok := validServicePrincipalName(c, req.Name)
@@ -370,8 +369,7 @@ func updateServicePrincipalHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		var req updateServicePrincipalRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if req.Name == nil && req.Description == nil && req.Role == nil && req.Disabled == nil {
@@ -524,8 +522,12 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req createServicePrincipalTokenRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
+		if err := BindJSONErr(c, &req); err != nil {
 			refused("invalid_request", "")
+			if errors.Is(err, ErrBodyTooLarge) {
+				WriteError(c, http.StatusRequestEntityTooLarge, CodeBadRequest, ErrBodyTooLarge.Error())
+				return
+			}
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}

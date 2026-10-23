@@ -298,6 +298,37 @@ func TestTerraformAuthorizeHandler_RejectsMalformedJSON(t *testing.T) {
 	}
 }
 
+func TestTerraformAuthorizeHandler_RefusesAnOversizedBody(t *testing.T) {
+	body := `{"redirect_uri":"` + strings.Repeat("a", DefaultJSONBodyLimit) + `"}`
+	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/authorize", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	c := newTestContext(rec, req)
+	c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "u1"})
+	callHandler(c, terraformAuthorizeHandler(Deps{}))
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413 (body: %.200s)", rec.Code, rec.Body.String())
+	}
+}
+
+// The token endpoint speaks RFC 6749, which has no 413: an oversized form is
+// the same invalid_request as any other unreadable form.
+func TestTerraformTokenHandler_RefusesAnOversizedForm(t *testing.T) {
+	form := "grant_type=authorization_code&code=" + strings.Repeat("a", 64<<10)
+	req := httptest.NewRequest(http.MethodPost, "/oauth/terraform/token", strings.NewReader(form))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	rec := httptest.NewRecorder()
+	terraformTokenHandler(Deps{Tokens: newFakeTokenStore()})(newTestContext(rec, req))
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 (body: %.200s)", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), `"error":"invalid_request"`) {
+		t.Fatalf("body = %.200s, want the RFC 6749 invalid_request error", rec.Body.String())
+	}
+}
+
 func TestTerraformOAuthExchange_EndToEnd(t *testing.T) {
 	tokens := newFakeTokenStore()
 

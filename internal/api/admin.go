@@ -139,8 +139,7 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req createTenantUserRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if req.Email == "" {
@@ -374,8 +373,7 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req putTenantUserRoleRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		ctx := c.Request.Context()
@@ -714,8 +712,7 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req createTenantRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		name, ok := validateTenantName(c, req.Name)
@@ -847,8 +844,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req settingsRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) || !validateDeliveryModeSetting(c, req.Settings) ||
@@ -1178,8 +1174,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req settingsRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if !validateAdvisorySeveritySetting(c, req.Settings) || !validateSeverityFloors(c, deps, tenantID, req.Settings) {

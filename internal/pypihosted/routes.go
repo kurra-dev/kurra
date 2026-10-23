@@ -203,8 +203,7 @@ func (e *Handler) setYanked(regs RegistryLookup, yank bool) gin.HandlerFunc {
 		}
 		var req YankRequest
 		if yank && c.Request.ContentLength != 0 {
-			if err := c.ShouldBindJSON(&req); err != nil {
-				api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+			if !api.BindJSON(c, &req) {
 				return
 			}
 			if len(req.Reason) > maxYankReasonLength || !utf8.ValidString(req.Reason) {

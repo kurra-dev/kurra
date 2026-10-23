@@ -87,8 +87,7 @@ type createMyTokenRequest struct {
 func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		var req createMyTokenRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		if fe := tokenNameProblem(req.Name); fe != nil {

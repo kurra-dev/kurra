@@ -178,7 +178,11 @@ func (e *Handler) setDeprecation(regs RegistryLookup, deprecate bool) gin.Handle
 		var d *nugetpackage.Deprecation
 		if deprecate {
 			var req DeprecationRequest
-			if err := c.ShouldBindJSON(&req); err != nil {
+			if err := api.BindJSONErr(c, &req); err != nil {
+				if errors.Is(err, api.ErrBodyTooLarge) {
+					w.fail(http.StatusRequestEntityTooLarge, hosted.OutcomeRefused, api.ErrBodyTooLarge.Error())
+					return
+				}
 				w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "invalid request body")
 				return
 			}
