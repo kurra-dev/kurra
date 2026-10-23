@@ -18,6 +18,7 @@ import (
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -30,7 +31,7 @@ const DefaultMaxPerRule = 20000
 
 // Rule says how long a kind of cached file may go unused.
 type Rule struct {
-	Ecosystem string
+	Ecosystem ecosystem.Ecosystem
 	// PathContains and PathExcludes narrow the rule to files whose
 	// repository path does (not) contain the text.
 	PathContains, PathExcludes string
@@ -116,7 +117,7 @@ func (j *Job) Run(ctx context.Context) (Result, error) {
 				return res, err
 			}
 			page, err := j.Source.ListIdle(ctx, catalog.IdleFilter{
-				TenantID: j.TenantID, Ecosystem: rule.Ecosystem, IdleBefore: idleBefore,
+				TenantID: j.TenantID, Ecosystem: string(rule.Ecosystem), IdleBefore: idleBefore,
 				PathContains: rule.PathContains, PathExcludes: rule.PathExcludes,
 				AfterKey: after, Limit: batch,
 			})

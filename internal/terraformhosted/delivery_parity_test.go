@@ -22,7 +22,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(ecosystem.Terraform),
+		Ecosystem: ecosystem.Terraform,
 		Do: hostedparity.Sender(e.host, "", func(r *http.Request) {
 			r.Host = e.hosted.Hostname
 			r.Header.Set("Authorization", "Bearer "+tokenOwner)

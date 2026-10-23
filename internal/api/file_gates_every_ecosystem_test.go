@@ -232,7 +232,10 @@ func TestMinimumAge_EveryCoveredEcosystemHasACase(t *testing.T) {
 		have = append(have, tc.ecosystem)
 	}
 	slices.Sort(have)
-	want := slices.Clone(controlcoverage.CoveredBy(controlcoverage.MinimumAge))
+	var want []string
+	for _, eco := range controlcoverage.CoveredBy(controlcoverage.MinimumAge) {
+		want = append(want, string(eco))
+	}
 	slices.Sort(want)
 	if !slices.Equal(have, want) {
 		t.Errorf("cases cover %v, the minimum age covers %v", have, want)

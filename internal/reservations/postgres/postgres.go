@@ -43,7 +43,8 @@ func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdB
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// FOR SHARE keeps the registry from being removed while the
 		// reservation is added.
-		var eco, kind, state, orgID string
+		var eco ecosystem.Ecosystem
+		var kind, state, orgID string
 		err := tx.NewRaw(`SELECT r.ecosystem, r.kind, r.state, t.organization_id
 			FROM registries r JOIN tenants t ON t.id = r.tenant_id
 			WHERE r.id = ? AND r.tenant_id = ? FOR SHARE OF r`, registryID, tenantID).
@@ -60,7 +61,7 @@ func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdB
 		case state != string(registries.StateActive):
 			return reservations.ErrRegistryInactive
 		}
-		normalized, err := reservations.NormalizePattern(ecosystem.Ecosystem(eco), pattern)
+		normalized, err := reservations.NormalizePattern(eco, pattern)
 		if err != nil {
 			return err
 		}
@@ -68,7 +69,7 @@ func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdB
 		// One reservation at a time per organisation and ecosystem, so
 		// the overlap check below cannot race another insert.
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
-			LockKey(orgID, ecosystem.Ecosystem(eco))); err != nil {
+			LockKey(orgID, eco)); err != nil {
 			return err
 		}
 		var existing []dbReservation
@@ -82,7 +83,7 @@ func (s *Store) add(ctx context.Context, tenantID, registryID, pattern, createdB
 			if e.TenantOnly && e.TenantID != tenantID {
 				continue
 			}
-			if reservations.Overlaps(ecosystem.Ecosystem(eco), normalized, e.PatternNormalized) {
+			if reservations.Overlaps(eco, normalized, e.PatternNormalized) {
 				return &reservations.ConflictError{With: e.toDomain()}
 			}
 		}

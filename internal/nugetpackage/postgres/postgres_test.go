@@ -407,7 +407,7 @@ func TestPurgeHook_DeletesRegistryRows(t *testing.T) {
 		}
 	}
 	hook := nugetpackage.NewPurgeHook(f.store)
-	if hook.Ecosystem() != string(ecosystem.NuGet) {
+	if hook.Ecosystem() != ecosystem.NuGet {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}
 	reg, err := f.regs.Get(ctx, f.tenant, f.a)

@@ -25,7 +25,7 @@ func (f *fakeTombstoneStore) add(tenant, registry string, eco ecosystem.Ecosyste
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rows = append(f.rows, tombstones.Tombstone{
-		ID: name + "@" + version, TenantID: tenant, RegistryID: registry, Ecosystem: string(eco),
+		ID: name + "@" + version, TenantID: tenant, RegistryID: registry, Ecosystem: eco,
 		NameKey: name, VersionKey: version, Kind: kind, Reason: "r", CreatedBy: "u", CreatedAt: time.Now(),
 	})
 }

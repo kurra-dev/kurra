@@ -52,10 +52,10 @@ func Snapshot() Document {
 	return doc
 }
 
-func rowOf(eco ecosystem.Ecosystem, controls []Control, entry func(string, Control) Entry) Row {
+func rowOf(eco ecosystem.Ecosystem, controls []Control, entry func(ecosystem.Ecosystem, Control) Entry) Row {
 	row := Row{Ecosystem: eco, Controls: make([]Cell, 0, len(controls))}
 	for _, c := range controls {
-		e := entry(string(eco), c)
+		e := entry(eco, c)
 		cell := Cell{Control: string(c), Name: c.Name(), Level: string(e.Level), Cause: string(e.Cause), Detail: e.Detail}
 		for _, n := range e.Needs {
 			cell.Needs = append(cell.Needs, string(n))

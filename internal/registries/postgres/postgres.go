@@ -137,7 +137,7 @@ func (s *Store) prepare(r registries.Registry) (*dbRegistry, error) {
 		SeedKey:              strPtr(r.SeedKey),
 		RetentionDays:        r.RetentionDays,
 		TenantID:             r.TenantID,
-		Ecosystem:            string(r.Ecosystem),
+		Ecosystem:            r.Ecosystem,
 		Kind:                 string(r.Kind),
 		Addressing:           string(addressing),
 		Slug:                 r.Slug,
@@ -361,7 +361,7 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 			row.DisplayName = *u.DisplayName
 		}
 		if u.Settings != nil {
-			addressing, _ := registries.AddressingFor(ecosystem.Ecosystem(row.Ecosystem), u.Settings)
+			addressing, _ := registries.AddressingFor(row.Ecosystem, u.Settings)
 			if string(addressing) != row.Addressing {
 				return registries.ErrAddressingChange
 			}

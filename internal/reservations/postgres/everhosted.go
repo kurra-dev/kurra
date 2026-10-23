@@ -17,16 +17,16 @@ import (
 type dbEverHosted struct {
 	bun.BaseModel `bun:"table:ever_hosted_names,alias:eh"`
 
-	TenantID         string    `bun:"tenant_id,type:uuid,pk"`
-	Ecosystem        string    `bun:"ecosystem,pk"`
-	NameKey          string    `bun:"name_key,pk"`
-	FirstRegistryID  string    `bun:"first_registry_id,type:uuid,notnull"`
-	FirstPublishedAt time.Time `bun:"first_published_at,notnull,default:now()"`
+	TenantID         string              `bun:"tenant_id,type:uuid,pk"`
+	Ecosystem        ecosystem.Ecosystem `bun:"ecosystem,pk"`
+	NameKey          string              `bun:"name_key,pk"`
+	FirstRegistryID  string              `bun:"first_registry_id,type:uuid,notnull"`
+	FirstPublishedAt time.Time           `bun:"first_published_at,notnull,default:now()"`
 }
 
 func (r dbEverHosted) toDomain() reservations.EverHosted {
 	return reservations.EverHosted{
-		TenantID: r.TenantID, Ecosystem: ecosystem.Ecosystem(r.Ecosystem), Name: r.NameKey,
+		TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.NameKey,
 		FirstRegistryID: r.FirstRegistryID, FirstPublishedAt: r.FirstPublishedAt,
 	}
 }
@@ -110,7 +110,7 @@ func (s *EverHostedStore) List(ctx context.Context, tenantID string, filter rese
 	}
 	if hasMore {
 		last := rows[len(rows)-1]
-		page.NextCursor = pagination.Encode(last.Ecosystem, last.NameKey)
+		page.NextCursor = pagination.Encode(string(last.Ecosystem), last.NameKey)
 	}
 	return page, nil
 }

@@ -2,6 +2,7 @@ package cacheprune
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"sort"
 	"strings"
@@ -243,6 +244,18 @@ func TestJob_ListFailureIsAnError(t *testing.T) {
 	job := &Job{Source: src, Content: func(context.Context, string) (storage.Store, error) { return memstore.New(), nil }, Rules: rules(), Now: func() time.Time { return now }}
 	if _, err := job.Run(context.Background()); err == nil {
 		t.Fatal("want an error")
+	}
+}
+
+// The job's River payload is stored in the queue; its kind and body must not
+// drift.
+func TestArgs_WireIsStable(t *testing.T) {
+	b, err := json.Marshal(Args{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != "{}" || (Args{}).Kind() != "registries.cacheprune" {
+		t.Fatalf("args = %s kind %q", b, (Args{}).Kind())
 	}
 }
 

@@ -116,10 +116,10 @@ func Matrix() string {
 		b.WriteString(" :-: |")
 	}
 	b.WriteString("\n")
-	for _, name := range ecosystem.Names() {
-		b.WriteString("| " + name + " |")
+	for _, eco := range ecosystem.All {
+		b.WriteString("| " + string(eco) + " |")
 		for _, c := range Controls {
-			b.WriteString(" " + symbol(For(name, c)) + " |")
+			b.WriteString(" " + symbol(For(eco, c)) + " |")
 		}
 		b.WriteString("\n")
 	}
@@ -135,10 +135,10 @@ func Matrix() string {
 		b.WriteString(" :-: |")
 	}
 	b.WriteString("\n")
-	for _, name := range ecosystem.Names() {
-		b.WriteString("| " + name + " |")
+	for _, eco := range ecosystem.All {
+		b.WriteString("| " + string(eco) + " |")
 		for _, c := range HostedControls {
-			b.WriteString(" " + symbol(ForHosted(name, c)) + " |")
+			b.WriteString(" " + symbol(ForHosted(eco, c)) + " |")
 		}
 		b.WriteString("\n")
 	}
@@ -150,19 +150,19 @@ const hostedNote = "A hosted registry checks these when a file is published, aga
 
 // ForEcosystem is the coverage of one ecosystem, one row per control, with
 // what each needs and the detail that says how it is covered or why it is not.
-func ForEcosystem(ecosystem string) string {
+func ForEcosystem(eco ecosystem.Ecosystem) string {
 	var b strings.Builder
 	b.WriteString(generatedNote + "\n\n")
 	b.WriteString("A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.\n\n")
 	b.WriteString("| Control | Coverage | Needs | Detail |\n| --- | --- | --- | --- |\n")
 	for _, c := range Controls {
-		e := For(ecosystem, c)
+		e := For(eco, c)
 		b.WriteString("| " + c.Name() + " | " + symbol(e) + " " + word(e) + " | " + needs(e) + " | " + e.Detail + " |\n")
 	}
 	b.WriteString("\n### Hosted registry\n\n" + hostedNote + "\n\n")
 	b.WriteString("| Control | Coverage | Needs | Detail |\n| --- | --- | --- | --- |\n")
 	for _, c := range HostedControls {
-		e := ForHosted(ecosystem, c)
+		e := ForHosted(eco, c)
 		b.WriteString("| " + c.Name() + " | " + symbol(e) + " " + word(e) + " | " + needs(e) + " | " + e.Detail + " |\n")
 	}
 	b.WriteString("\n" + shortLegend)

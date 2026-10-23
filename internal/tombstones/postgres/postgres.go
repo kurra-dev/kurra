@@ -19,16 +19,16 @@ import (
 type dbTombstone struct {
 	bun.BaseModel `bun:"table:registry_tombstones,alias:ts"`
 
-	ID         string    `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	TenantID   string    `bun:"tenant_id,type:uuid,notnull"`
-	RegistryID string    `bun:"registry_id,type:uuid,notnull"`
-	Ecosystem  string    `bun:"ecosystem,notnull"`
-	NameKey    string    `bun:"name_key,notnull"`
-	VersionKey string    `bun:"version_key,notnull"`
-	Kind       string    `bun:"kind,notnull"`
-	Reason     string    `bun:"reason,notnull"`
-	CreatedBy  string    `bun:"created_by,notnull"`
-	CreatedAt  time.Time `bun:"created_at,notnull,default:now()"`
+	ID         string              `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	TenantID   string              `bun:"tenant_id,type:uuid,notnull"`
+	RegistryID string              `bun:"registry_id,type:uuid,notnull"`
+	Ecosystem  ecosystem.Ecosystem `bun:"ecosystem,notnull"`
+	NameKey    string              `bun:"name_key,notnull"`
+	VersionKey string              `bun:"version_key,notnull"`
+	Kind       string              `bun:"kind,notnull"`
+	Reason     string              `bun:"reason,notnull"`
+	CreatedBy  string              `bun:"created_by,notnull"`
+	CreatedAt  time.Time           `bun:"created_at,notnull,default:now()"`
 }
 
 func (r dbTombstone) toDomain() tombstones.Tombstone {
@@ -62,11 +62,11 @@ func (s *Store) Add(ctx context.Context, tenantID, registryID string, ecosystem 
 
 // Add is Store.Add on any bun connection, so a package store can write the
 // tombstone in the same transaction as the state change it records.
-func Add(ctx context.Context, db bun.IDB, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string, kind tombstones.Kind, reason, createdBy string) (tombstones.Tombstone, bool, error) {
+func Add(ctx context.Context, db bun.IDB, tenantID, registryID string, eco ecosystem.Ecosystem, name, version string, kind tombstones.Kind, reason, createdBy string) (tombstones.Tombstone, bool, error) {
 	if !kind.Valid() {
 		return tombstones.Tombstone{}, false, tombstones.ErrInvalidKind
 	}
-	nameKey, versionKey, err := keys(ecosystem, name, version)
+	nameKey, versionKey, err := keys(eco, name, version)
 	if err != nil {
 		return tombstones.Tombstone{}, false, err
 	}
@@ -79,7 +79,7 @@ func Add(ctx context.Context, db bun.IDB, tenantID, registryID string, ecosystem
 		ID         string
 		TenantID   string
 		RegistryID string
-		Ecosystem  string
+		Ecosystem  ecosystem.Ecosystem
 		NameKey    string
 		VersionKey string
 		Kind       string
@@ -96,7 +96,7 @@ func Add(ctx context.Context, db bun.IDB, tenantID, registryID string, ecosystem
 			SET kind = CASE WHEN EXCLUDED.kind = 'purged' THEN 'purged' ELSE registry_tombstones.kind END
 		RETURNING id, tenant_id, registry_id, ecosystem, name_key, version_key, kind, reason, created_by, created_at,
 			(xmax = 0) AS created`,
-		nameKey, versionKey, string(kind), reason, createdBy, registryID, tenantID, ecosystem).Scan(ctx, &row)
+		nameKey, versionKey, string(kind), reason, createdBy, registryID, tenantID, eco).Scan(ctx, &row)
 	switch {
 	case errors.Is(err, sql.ErrNoRows), isPgError(err, "22P02"):
 		return tombstones.Tombstone{}, false, tombstones.ErrNotFound
@@ -155,7 +155,7 @@ func (s *Store) List(ctx context.Context, tenantID, registryID string, filter to
 	if filter.Kind != "" && !filter.Kind.Valid() {
 		return tombstones.Page{}, tombstones.ErrInvalidKind
 	}
-	var eco string
+	var eco ecosystem.Ecosystem
 	err := s.db.NewSelect().Model((*registryRow)(nil)).Column("ecosystem").
 		Where("id = ? AND tenant_id = ?", registryID, tenantID).Scan(ctx, &eco)
 	if errors.Is(err, sql.ErrNoRows) || isPgError(err, "22P02") {
@@ -172,7 +172,7 @@ func (s *Store) List(ctx context.Context, tenantID, registryID string, filter to
 		q = q.Where("kind = ?", string(filter.Kind))
 	}
 	if filter.Name != "" {
-		nameKey, err := tombstones.CanonicalName(ecosystem.Ecosystem(eco), filter.Name)
+		nameKey, err := tombstones.CanonicalName(eco, filter.Name)
 		if err != nil {
 			return tombstones.Page{}, nil
 		}
@@ -208,9 +208,9 @@ func (s *Store) List(ctx context.Context, tenantID, registryID string, filter to
 type registryRow struct {
 	bun.BaseModel `bun:"table:registries,alias:r"`
 
-	ID        string `bun:"id,pk,type:uuid"`
-	TenantID  string `bun:"tenant_id,type:uuid"`
-	Ecosystem string `bun:"ecosystem"`
+	ID        string              `bun:"id,pk,type:uuid"`
+	TenantID  string              `bun:"tenant_id,type:uuid"`
+	Ecosystem ecosystem.Ecosystem `bun:"ecosystem"`
 }
 
 func isPgError(err error, code string) bool {

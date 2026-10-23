@@ -27,16 +27,16 @@ func (k Kind) Valid() bool { return k == KindRemoved || k == KindPurged }
 // bytes behind existing lockfiles, so the registry refuses it. Name and
 // version are the canonical keys, not the spellings clients used.
 type Tombstone struct {
-	ID         string    `json:"id"`
-	TenantID   string    `json:"tenant_id"`
-	RegistryID string    `json:"registry_id"`
-	Ecosystem  string    `json:"ecosystem"`
-	NameKey    string    `json:"name_key"`
-	VersionKey string    `json:"version_key"`
-	Kind       Kind      `json:"kind" enums:"removed,purged"`
-	Reason     string    `json:"reason"`
-	CreatedBy  string    `json:"created_by"`
-	CreatedAt  time.Time `json:"created_at"`
+	ID         string              `json:"id"`
+	TenantID   string              `json:"tenant_id"`
+	RegistryID string              `json:"registry_id"`
+	Ecosystem  ecosystem.Ecosystem `json:"ecosystem" swaggertype:"string"`
+	NameKey    string              `json:"name_key"`
+	VersionKey string              `json:"version_key"`
+	Kind       Kind                `json:"kind" enums:"removed,purged"`
+	Reason     string              `json:"reason"`
+	CreatedBy  string              `json:"created_by"`
+	CreatedAt  time.Time           `json:"created_at"`
 } //@name Tombstone
 
 // ErrNotFound is returned when the registry is not a registry of the
