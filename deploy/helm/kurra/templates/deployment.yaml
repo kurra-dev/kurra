@@ -26,6 +26,9 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       serviceAccountName: {{ include "kurra.serviceAccountName" . }}
+      # preStop delay + shutdown budget + 8s: bounded observability flush and
+      # slack after the budget. The grace period starts at pod deletion.
+      terminationGracePeriodSeconds: {{ add (int .Values.lifecycle.preStop.sleepSeconds) (int .Values.shutdown.timeout) 8 }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       containers:
@@ -64,6 +67,8 @@ spec:
               value: {{ .Values.env.otelExporterEndpoint | quote }}
             - name: KURRA_METRICS_ADDR
               value: {{ .Values.env.metricsAddr | quote }}
+            - name: KURRA_SHUTDOWN_TIMEOUT
+              value: {{ printf "%ds" (int .Values.shutdown.timeout) | quote }}
             {{- with .Values.env.trustedProxies }}
             - name: KURRA_TRUSTED_PROXIES
               value: {{ join "," . | quote }}

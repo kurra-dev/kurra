@@ -139,6 +139,9 @@ services:
       retries: 10
       start_period: 10s
     restart: unless-stopped
+    # Longer than KURRA_SHUTDOWN_TIMEOUT (25s by default) plus a few seconds,
+    # so a draining kurra is not killed at Compose's 10s default.
+    stop_grace_period: 40s
 
 volumes:
   kurra-postgres:

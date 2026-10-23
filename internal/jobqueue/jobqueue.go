@@ -148,26 +148,34 @@ func New(pool *pgxpool.Pool, workers *river.Workers, extraQueues map[string]rive
 }
 
 func newClient(pool *pgxpool.Pool, workers *river.Workers, extraQueues map[string]river.QueueConfig, tp trace.TracerProvider, logger *slog.Logger, errorHandler river.ErrorHandler, opts Options) (*river.Client[pgx.Tx], error) {
+	client, err := river.NewClient(riverpgxv5.New(pool), riverConfig(workers, extraQueues, tp, logger, errorHandler, opts))
+	if err != nil {
+		return nil, fmt.Errorf("jobqueue: build client: %w", err)
+	}
+	return client, nil
+}
+
+// riverConfig is the River configuration newClient builds a client from.
+// River's client exposes no accessor for its configuration, so it is built
+// here, where a test can read it.
+func riverConfig(workers *river.Workers, extraQueues map[string]river.QueueConfig, tp trace.TracerProvider, logger *slog.Logger, errorHandler river.ErrorHandler, opts Options) *river.Config {
 	queues := map[string]river.QueueConfig{
 		river.QueueDefault: {MaxWorkers: defaultQueueMaxWorkers},
 	}
 	maps.Copy(queues, extraQueues)
 
-	client, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
+	return &river.Config{
 		Logger:                      logger,
 		Workers:                     workers,
 		ErrorHandler:                errorHandler,
 		Queues:                      queues,
 		CompletedJobRetentionPeriod: opts.CompletedJobRetention,
+		SoftStopTimeout:             opts.SoftStopTimeout,
 		Middleware: []rivertype.Middleware{
 			&tracingMiddleware{tracer: tp.Tracer("kurra/jobqueue")},
 			&tenantMiddleware{},
 		},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("jobqueue: build client: %w", err)
 	}
-	return client, nil
 }
 
 // defaultQueueMaxWorkers bounds how many jobs this process runs

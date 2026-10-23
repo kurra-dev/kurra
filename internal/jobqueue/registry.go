@@ -55,6 +55,11 @@ type Options struct {
 	// CompletedJobRetention is how long completed jobs stay listable. Zero
 	// keeps River's default.
 	CompletedJobRetention time.Duration
+	// SoftStopTimeout is how long running jobs may keep going once the
+	// context given to Start ends or Stop is called, before their contexts
+	// are cancelled. Zero keeps River's default, where ending the Start
+	// context cancels running jobs at once.
+	SoftStopTimeout time.Duration
 }
 
 func NewRegistry() *Registry {

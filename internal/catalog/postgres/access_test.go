@@ -33,7 +33,7 @@ func TestAccessBatcher_CountsEveryHitUnderConcurrency(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-	batcher.Close()
+	batcher.Close(context.Background())
 
 	page, err := store.List(ctx, tenant, catalog.ListFilter{Ecosystem: ecosystem})
 	if err != nil || len(page.Records) != 1 {

@@ -146,8 +146,9 @@ func (b *AccessBatcher) Start() {
 	}()
 }
 
-// Close stops the background flushing and writes what is left.
-func (b *AccessBatcher) Close() {
+// Close stops the background flushing and writes what is left, giving up when
+// ctx ends.
+func (b *AccessBatcher) Close(ctx context.Context) {
 	select {
 	case <-b.stop:
 		return
@@ -155,10 +156,13 @@ func (b *AccessBatcher) Close() {
 		close(b.stop)
 	}
 	if b.started.Load() {
-		<-b.done
+		select {
+		case <-b.done:
+		case <-ctx.Done():
+			slog.Warn("could not record cache hits at shutdown", "err", ctx.Err())
+			return
+		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
 	if err := b.Flush(ctx); err != nil {
 		slog.Warn("could not record cache hits at shutdown", "err", err)
 	}

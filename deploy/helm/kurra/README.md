@@ -238,6 +238,15 @@ multiple replicas to start concurrently during a rolling upgrade, no
 separate migration Job needed (see the repo root `CLAUDE.md` and
 the Helm chart design decision 2).
 
+## Shutdown
+
+On SIGTERM kurra drains requests and lets running background jobs finish for
+up to `shutdown.timeout` seconds (default 25, passed as
+`KURRA_SHUTDOWN_TIMEOUT`, at least 10). The chart sets the pod's
+`terminationGracePeriodSeconds` to `lifecycle.preStop.sleepSeconds +
+shutdown.timeout + 8`; a grace period you override by other means must stay at
+least that long, or Kubernetes kills the pod mid-drain.
+
 ## Verification
 
 `helm lint` and `helm template` (rendering default values, an

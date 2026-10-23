@@ -125,7 +125,7 @@ func TestAccessBatcher_RunFlushesOnAnIntervalAndCloseFlushesTheRest(t *testing.T
 		}
 	}
 	_ = b.RecordAccess(context.Background(), "b")
-	b.Close()
+	b.Close(context.Background())
 	if f.counts()["b"] != 1 {
 		t.Fatal("Close did not flush the pending count")
 	}

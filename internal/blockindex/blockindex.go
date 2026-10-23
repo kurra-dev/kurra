@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -202,6 +203,10 @@ type Recorder struct {
 	mu      sync.Mutex
 	pending map[key]*pendingEntry
 	now     func() time.Time
+
+	// writeTimeout bounds one store write, in nanoseconds; atomic so it can
+	// change while the Recorder runs.
+	writeTimeout atomic.Int64
 }
 
 type key struct {
@@ -218,9 +223,15 @@ type pendingEntry struct {
 // FlushInterval is how often Run writes held-back counts.
 const FlushInterval = 15 * time.Second
 
+// defaultWriteTimeout bounds one store write, so a stuck database cannot hold
+// a request, the periodic flush or a shutdown for ever.
+const defaultWriteTimeout = 5 * time.Second
+
 // NewRecorder builds a Recorder over store.
 func NewRecorder(store Store, logger *slog.Logger) *Recorder {
-	return &Recorder{Store: store, Logger: logger, pending: map[key]*pendingEntry{}, now: time.Now}
+	r := &Recorder{Store: store, Logger: logger, pending: map[key]*pendingEntry{}, now: time.Now}
+	r.writeTimeout.Store(int64(defaultWriteTimeout))
+	return r
 }
 
 // Record indexes e, writing at most once per recordInterval per entry.
@@ -277,7 +288,14 @@ func (r *Recorder) add(ctx context.Context, k key, e Event) {
 }
 
 func (r *Recorder) write(ctx context.Context, e Event, count int64, at time.Time) {
-	ctx = context.WithoutCancel(ctx)
+	// A refusal is recorded even when its request has ended, so the write
+	// outlives ctx's cancellation and deadline; it is bounded on its own.
+	timeout := time.Duration(r.writeTimeout.Load())
+	if timeout <= 0 {
+		timeout = defaultWriteTimeout
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), timeout)
+	defer cancel()
 	if err := r.Store.Upsert(ctx, e, count, at); err != nil && r.Logger != nil {
 		r.Logger.WarnContext(ctx, "blockindex: record refusal", "tenant_id", e.TenantID, "ecosystem", e.Ecosystem,
 			"name", e.Name, "gate", e.Gate, "err", err)

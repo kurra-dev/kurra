@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -272,4 +274,110 @@ func TestRecorder_DropsAnUnknownGate(t *testing.T) {
 	if !strings.Contains(logs.String(), "unknown gate") {
 		t.Fatalf("no log of the dropped refusal: %q", logs.String())
 	}
+}
+
+// stuckStore is a Store whose writes wait for their context to end, like a
+// database that has stopped answering.
+type stuckStore struct {
+	*fakeStore
+	stuck       atomic.Bool
+	attempts    atomic.Int32
+	sawDeadline atomic.Bool
+}
+
+func (s *stuckStore) Upsert(ctx context.Context, e Event, count int64, at time.Time) error {
+	if !s.stuck.Load() {
+		return s.fakeStore.Upsert(ctx, e, count, at)
+	}
+	s.attempts.Add(1)
+	if _, ok := ctx.Deadline(); ok {
+		s.sawDeadline.Store(true)
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func TestRecorder_AbandonsAStuckStoreWrite(t *testing.T) {
+	refusal := Event{TenantID: "t1", Ecosystem: "npm", Name: "multer", Version: "2.2.0", Gate: policy.GateAdvisory, Decision: policy.Block}
+	cancelled, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	cases := []struct {
+		name string
+		// run drives the Recorder against a store that is stuck from the start
+		// of the call; it returns when the Recorder does.
+		run func(r *Recorder, s *stuckStore)
+	}{
+		{"a refusal on the request path", func(r *Recorder, s *stuckStore) {
+			s.stuck.Store(true)
+			r.Record(context.Background(), refusal)
+		}},
+		{"a refusal whose request was already cancelled", func(r *Recorder, s *stuckStore) {
+			s.stuck.Store(true)
+			r.Record(cancelled, refusal)
+		}},
+		{"a flush of held-back counts", func(r *Recorder, s *stuckStore) {
+			r.Record(context.Background(), refusal) // written
+			r.Record(context.Background(), refusal) // held back
+			s.stuck.Store(true)
+			r.Flush(context.Background())
+		}},
+		{"the final flush when Run's context ends", func(r *Recorder, s *stuckStore) {
+			r.Record(context.Background(), refusal)
+			r.Record(context.Background(), refusal)
+			s.stuck.Store(true)
+			ctx, stop := context.WithCancel(context.Background())
+			stop()
+			r.Run(ctx)
+		}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &stuckStore{fakeStore: &fakeStore{}}
+			r := NewRecorder(store, nil)
+			r.writeTimeout.Store(int64(50 * time.Millisecond))
+
+			start := time.Now()
+			done := make(chan struct{})
+			go func() { defer close(done); tc.run(r, store) }()
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("the Recorder is still waiting on a stuck store")
+			}
+			if took := time.Since(start); took < 40*time.Millisecond {
+				t.Errorf("returned after %v: the write was not attempted against the stuck store", took)
+			}
+			if store.attempts.Load() == 0 {
+				t.Error("no write reached the stuck store")
+			}
+			if !store.sawDeadline.Load() {
+				t.Error("the write ran without a deadline")
+			}
+		})
+	}
+}
+
+func TestRecorder_WriteTimeoutDefaultsAndMayChangeWhileRunning(t *testing.T) {
+	r := NewRecorder(&fakeStore{}, nil)
+	if got := time.Duration(r.writeTimeout.Load()); got != defaultWriteTimeout {
+		t.Fatalf("default write timeout = %v, want %v", got, defaultWriteTimeout)
+	}
+	// Read and written from different goroutines, for the race detector.
+	var wg sync.WaitGroup
+	wg.Add(2)
+	go func() {
+		defer wg.Done()
+		for range 100 {
+			r.writeTimeout.Store(int64(time.Second))
+		}
+	}()
+	go func() {
+		defer wg.Done()
+		e := Event{TenantID: "t1", Ecosystem: "npm", Name: "n", Version: "1", Gate: policy.GateAdvisory, Decision: policy.Block}
+		for range 100 {
+			r.Record(context.Background(), e)
+		}
+	}()
+	wg.Wait()
 }
