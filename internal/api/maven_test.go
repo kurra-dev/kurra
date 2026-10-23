@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -14,7 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 func TestMavenParsePath(t *testing.T) {
@@ -55,17 +54,6 @@ func TestMavenIsMetadataPath(t *testing.T) {
 			t.Errorf("mavenIsMetadataPath(%q) = %v, want %v", c.path, got, c.want)
 		}
 	}
-}
-
-// fakeUsageStore discards RecordRequest calls; only Recorder is exercised
-// by serveArtifact, so TenantUsage is never actually called here.
-type fakeUsageStore struct{}
-
-func (fakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
-	return nil
-}
-func (fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
-	return nil, nil
 }
 
 // newTestContext builds a *gin.Context for a direct handler-invocation test
@@ -119,7 +107,7 @@ func TestMavenHandler_MetadataLiveProxied(t *testing.T) {
 
 	reg := registry.NewManager()
 
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, nil), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 	handler := mavenHandler(deps)
 
 	for i := 0; i < 2; i++ {
@@ -155,7 +143,7 @@ func TestMavenHandler_ArtifactCachedThroughGateway(t *testing.T) {
 
 	store := memstore.New()
 
-	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: store}), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: store}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 	handler := mavenHandler(deps)
 
 	const path = "com/google/code/gson/gson/2.10.1/gson-2.10.1.jar"
@@ -199,7 +187,7 @@ func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 			}))
 			defer upstream.Close()
 			reg := registry.NewManager()
-			handler := mavenHandler(Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()})
+			handler := mavenHandler(Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()})
 
 			const path = "com/acme/lib/1.0/lib-1.0.jar"
 			req := httptest.NewRequest(http.MethodGet, "/maven/"+path, nil)
@@ -216,7 +204,7 @@ func TestMavenHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 }
 
 func TestMavenHandler_RejectsPathTraversal(t *testing.T) {
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
 	handler := mavenHandler(deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/maven/../../etc/passwd", nil)
@@ -248,7 +236,7 @@ func mavenPathTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	t.Cleanup(upstream.Close)
 
 	reg := registry.NewManager()
-	deps := Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: fakeUsageStore{}, UpstreamHTTPClient: upstream.Client()}
+	deps := Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}, UpstreamHTTPClient: upstream.Client()}
 
 	engine := gin.New()
 	engine.GET("/maven/*path", func(c *gin.Context) { withTestMavenMirror(c, upstream.URL, "") }, mavenHandler(deps))

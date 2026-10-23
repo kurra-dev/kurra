@@ -13,6 +13,7 @@ import (
 	rubygemsreg "github.com/kurra-dev/kurra/internal/registry/rubygems"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // versionedAge refuses what it can place at a version, as the minimum age check
@@ -63,7 +64,7 @@ func gemDeps(srv *httptest.Server, age cache.AgeChecker) Deps {
 	reg.Register(rubygemsreg.New())
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Age = age
-	return Deps{Registry: reg, Gateway: gw, Usage: gomodFakeUsageStore{}, UpstreamHTTPClient: srv.Client()}
+	return Deps{Registry: reg, Gateway: gw, Usage: &usagetest.Store{}, UpstreamHTTPClient: srv.Client()}
 }
 
 // The cache's checks judge a gem file by its package, so a gem file reaches

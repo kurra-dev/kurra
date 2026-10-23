@@ -20,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // failingUpstreamCredentials is an upstream credential store whose lookup
@@ -47,7 +48,7 @@ func countingUpstream(t *testing.T) (*httptest.Server, *atomic.Int32) {
 func mavenCredentialDeps(client *http.Client) Deps {
 	gw := cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()})
 	gw.UpstreamCredentials = failingUpstreamCredentials{}
-	return Deps{Gateway: gw, Usage: fakeUsageStore{}, UpstreamHTTPClient: client}
+	return Deps{Gateway: gw, Usage: &usagetest.Store{}, UpstreamHTTPClient: client}
 }
 
 // serveMaven serves path from a mirror of upstreamURL that references the

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
@@ -74,11 +75,10 @@ func newPostgresNpmEnv(t *testing.T) *npmEnv {
 	}
 
 	env := newNpmEnv(t)
-	tokens := env.deps.Tokens.(*fakeTokenStore)
-	tokens.principal.TenantID = tenant.ID
-	for token, p := range tokens.others {
+	tokens := env.deps.Tokens.(*authtest.TokenStore)
+	for token, p := range tokens.Principals() {
 		p.TenantID = tenant.ID
-		tokens.others[token] = p
+		tokens.Set(token, p)
 	}
 	env.deps.RegistryResolver = registries.NewResolver(registryStore)
 	env.deps.Registries = registryStore
