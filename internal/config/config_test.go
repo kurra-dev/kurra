@@ -112,6 +112,38 @@ func TestLoad_SettingsCacheTTL(t *testing.T) {
 	}
 }
 
+func TestValidate_ShutdownTimeout(t *testing.T) {
+	cases := []struct {
+		name, env string
+		want      time.Duration
+		wantErr   bool
+	}{
+		{"unset uses the default", "", DefaultShutdownTimeout, false},
+		{"explicit", "40s", 40 * time.Second, false},
+		{"exactly the minimum", "10s", MinShutdownTimeout, false},
+		{"below the minimum", "9s", 9 * time.Second, true},
+		{"zero", "0", 0, true},
+		{"negative", "-5s", -5 * time.Second, true},
+		{"unparseable", "soon", -1, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KURRA_SHUTDOWN_TIMEOUT", tc.env)
+			c := Load()
+			if c.ShutdownTimeout != tc.want {
+				t.Fatalf("ShutdownTimeout = %v, want %v", c.ShutdownTimeout, tc.want)
+			}
+			err := c.Validate()
+			switch {
+			case tc.wantErr && (err == nil || !strings.Contains(err.Error(), "KURRA_SHUTDOWN_TIMEOUT")):
+				t.Fatalf("Validate() = %v, want an error naming KURRA_SHUTDOWN_TIMEOUT", err)
+			case !tc.wantErr && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			}
+		})
+	}
+}
+
 func TestLoad_MirrorCachePrune(t *testing.T) {
 	for _, k := range []string{"KURRA_MIRROR_CACHE_PRUNE_INTERVAL", "KURRA_APT_CACHE_IDLE", "KURRA_APT_BYHASH_IDLE"} {
 		t.Setenv(k, "")

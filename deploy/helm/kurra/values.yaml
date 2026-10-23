@@ -326,6 +326,18 @@ serviceAccount:
   #   eks.amazonaws.com/role-arn: arn:aws:iam::123456789012:role/kurra
 
 # -----------------------------------------------------------------------
+# Graceful shutdown — on SIGTERM kurra stops accepting work, lets requests
+# and running background jobs finish for up to `timeout` seconds in total
+# (the last few seconds are kept for final writes and closing the database),
+# then exits. Passed as KURRA_SHUTDOWN_TIMEOUT, which must be at least 10s.
+# The pod's terminationGracePeriodSeconds is derived as
+# lifecycle.preStop.sleepSeconds + timeout + 8, so a larger timeout also
+# lengthens how long Kubernetes waits before killing the pod.
+# -----------------------------------------------------------------------
+shutdown:
+  timeout: 25
+
+# -----------------------------------------------------------------------
 # Security contexts — default to non-root, matching deploy/Dockerfile's
 # fixed uid/gid exactly (addgroup -g 10001 kurra && adduser -D -u 10001
 # -G kurra kurra, USER kurra:kurra). Don't change runAsUser/runAsGroup
@@ -379,6 +391,18 @@ probes:
     periodSeconds: 10
     timeoutSeconds: 5
     failureThreshold: 3
+
+# -----------------------------------------------------------------------
+# Lifecycle — preStop.sleepSeconds delays SIGTERM by that many seconds
+# (a `sleep` in the container) so load balancers and kube-proxy that
+# have not yet seen the pod leave the endpoints keep a working server
+# for a moment longer. 0 (the default) adds no hook. The sleep counts
+# against the pod's termination grace period; keep that period at least
+# sleepSeconds plus kurra's shutdown budget plus 8 seconds.
+# -----------------------------------------------------------------------
+lifecycle:
+  preStop:
+    sleepSeconds: 0
 
 # -----------------------------------------------------------------------
 # Escape hatches for anything else the chart doesn't model directly.

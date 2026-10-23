@@ -252,15 +252,6 @@ import (
 	"github.com/kurra-dev/kurra/web"
 )
 
-// shutdownTimeout bounds how long a SIGINT/SIGTERM waits for in-flight
-// requests to drain before the listener is forced closed. Comfortably
-// above any single upstream fetch kurra itself is likely to be
-// mid-way through (see internal/cache's rate limiter/timeouts), short
-// enough that an orchestrator's own termination grace period (Kubernetes'
-// default is 30s) doesn't get eaten entirely by kurra waiting on its
-// own drain.
-const shutdownTimeout = 20 * time.Second
-
 // readHeaderTimeout bounds how long a connection can take sending request
 // headers before the server drops it — the standard Slowloris mitigation
 // for a bare http.Server.
@@ -274,13 +265,18 @@ const readHeaderTimeout = 10 * time.Second
 // config knobs in internal/config/config.go.
 const advisoryOnChangeAsyncTimeout = 30 * time.Second
 
-// detachedDrainTimeout bounds how long shutdown waits for background work a
-// request left behind, such as a direct-mode write still finishing.
-const detachedDrainTimeout = 10 * time.Second
-
 // Run starts the server for ed and returns once it has shut down. version is
-// the release version stamped into the binary.
+// the release version stamped into the binary. A failure after startup exits
+// with a non-zero status once the deferred cleanup in run has finished.
 func Run(version string, ed Edition) {
+	if code := run(version, ed); code != 0 {
+		os.Exit(code)
+	}
+}
+
+// run is Run's body. It returns the process exit code instead of exiting, so
+// its deferred shutdown steps run on a failure too.
+func run(version string, ed Edition) int {
 	cfg := config.Load()
 	if err := cfg.Validate(); err != nil {
 		log.Fatalf("invalid configuration: %v", err)
@@ -308,6 +304,10 @@ func Run(version string, ed Edition) {
 	// the graceful-shutdown trigger.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	// clock fixes the one shutdown deadline every step below draws on; it
+	// starts when the first shutdown step asks for it.
+	clock := newShutdownClock(cfg.ShutdownTimeout)
 
 	// auditLogger only wraps logger — no DB or other dependency — so it's
 	// built this early specifically to give the license check below a
@@ -354,7 +354,10 @@ func Run(version string, ed Edition) {
 		log.Fatalf("set up observability: %v", err)
 	}
 	defer func() {
-		if err := shutdownObservability(context.Background()); err != nil {
+		// Outside the budget, so a slow exporter cannot eat the steps before it.
+		obsCtx, cancel := context.WithTimeout(context.Background(), observabilityTimeout)
+		defer cancel()
+		if err := shutdownObservability(obsCtx); err != nil {
 			slog.Error("shut down observability providers", "err", err)
 		}
 	}()
@@ -363,7 +366,11 @@ func Run(version string, ed Edition) {
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
-	defer func() { _ = database.Close() }()
+	defer func() {
+		closeCtx, cancel := clock.Share(1, flushFloor)
+		defer cancel()
+		closeWithin(closeCtx, "database", database.Close)
+	}()
 
 	// internal/jobqueue (River) gets its own pgx pool rather than reusing
 	// database's *sql.DB above — see db.ConnectPGX's doc for why.
@@ -371,7 +378,13 @@ func Run(version string, ed Edition) {
 	if err != nil {
 		log.Fatalf("connect job queue database: %v", err)
 	}
-	defer jobqueuePool.Close()
+	defer func() {
+		// Half the time left, so a pool held open by a job that outlived Stop
+		// cannot take the database's whole window.
+		closeCtx, cancel := clock.Share(2, flushFloor)
+		defer cancel()
+		closeWithin(closeCtx, "job queue pool", func() error { jobqueuePool.Close(); return nil })
+	}()
 	// bunotel is bun's own OTel integration (same maintainers) — every
 	// query gets a span + duration histogram, and (via its Init hook)
 	// connection-pool stats. A genuine no-op when tracing/metrics are
@@ -546,7 +559,11 @@ func Run(version string, ed Edition) {
 	// from the cache never waits on the database to record itself.
 	accessBatcher := catalog.NewAccessBatcher(catalogStore, 5*time.Second)
 	accessBatcher.Start()
-	defer accessBatcher.Close()
+	defer func() {
+		closeCtx, cancel := clock.Ctx(flushFloor)
+		defer cancel()
+		accessBatcher.Close(closeCtx)
+	}()
 	ociImageStore := ociimagepg.New(database)
 	// Organization memberships are the only source of org-scoped
 	// permissions, in every build; see internal/orgaccess.
@@ -660,7 +677,12 @@ func Run(version string, ed Edition) {
 	// configured (enterprise), on every other instance too.
 	invalidationHub := invalidation.NewHub(rl.InvalidationBus, logger)
 	invalidationHub.SetSettings(settingsCache)
-	go background.Supervise(ctx, "invalidation.hub", invalidationHub.Run)
+	// Its own context, ended by a defer registered here so that it runs before
+	// rl.Close (deferred above) and the database closes: the hub only touches
+	// in-process caches and the bus rl owns.
+	hubCtx, stopHub := context.WithCancel(context.Background())
+	defer stopHub()
+	go background.Supervise(hubCtx, "invalidation.hub", invalidationHub.Run)
 
 	// The shared, non-tenant-scoped npm advisory cache in front of
 	// proxyNpmSecurity's advisories/bulk and audits/quick handling — see
@@ -1233,7 +1255,9 @@ func Run(version string, ed Edition) {
 	blockedArtifacts := blockindexpg.New(database)
 	refusalRecorder := blockindex.NewRecorder(blockedArtifacts, logger)
 	gateway.Refusals = refusalRecorder
-	recorderCtx, stopRecorder := context.WithCancel(ctx)
+	// Not derived from the signal context: refusals recorded while the
+	// listeners drain must be flushed after them, by the defer below.
+	recorderCtx, stopRecorder := context.WithCancel(context.Background())
 	recorderDone := make(chan struct{})
 	go func() {
 		defer close(recorderDone)
@@ -1241,14 +1265,16 @@ func Run(version string, ed Edition) {
 	}()
 	defer func() {
 		stopRecorder()
-		<-recorderDone
+		flushCtx, cancel := clock.Ctx(flushFloor)
+		defer cancel()
+		closeWithin(flushCtx, "refusal recorder final flush", func() error { <-recorderDone; return nil })
 	}()
 	// Registered after the recorder's defer and before the job client's, so on
 	// the way out the job client stops first (and starts no more detached work),
 	// then the work still running is waited for, then the recorder flushes what
 	// that work recorded.
 	defer func() {
-		drainCtx, cancel := context.WithTimeout(context.Background(), detachedDrainTimeout)
+		drainCtx, cancel := clock.Ctx(flushFloor)
 		defer cancel()
 		_ = detached.Wait(drainCtx) // Wait logs the names of what it gave up on
 	}()
@@ -1302,15 +1328,17 @@ func Run(version string, ed Edition) {
 
 	// Last job extension: build the one shared client every extension above
 	// registered on, run the BeforeStart hooks, and start it.
-	jobClient, err := jobRegistry.Build(ctx, jobqueuePool, providers.TracerProvider, logger, jobqueue.Options{CompletedJobRetention: cfg.JobsCompletedRetention})
+	jobClient, err := jobRegistry.Build(ctx, jobqueuePool, providers.TracerProvider, logger, jobqueue.Options{
+		CompletedJobRetention: cfg.JobsCompletedRetention,
+		SoftStopTimeout:       softStopTimeout(cfg.ShutdownTimeout),
+	})
 	if err != nil {
 		log.Fatalf("build job queue client: %v", err)
 	}
-	if err := jobClient.Start(ctx); err != nil {
-		log.Fatalf("start job queue client: %v", err)
-	}
+	// Started just before the listeners (below), once everything a job can
+	// reach is wired. Stop on a client that never started returns nil.
 	defer func() {
-		stopCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		stopCtx, cancel := clock.CtxBefore(stopMargin, flushFloor)
 		defer cancel()
 		if err := jobClient.Stop(stopCtx); err != nil {
 			slog.Error("job queue client stop timed out", "err", err)
@@ -1506,15 +1534,42 @@ func Run(version string, ed Edition) {
 		log.Fatalf("%v", err)
 	}
 
+	// The client's workers can only run once advisoryResolver.OnChange is set
+	// and the rest of the wiring above is done. Ending ctx begins a soft stop:
+	// running jobs get SoftStopTimeout to finish, in parallel with the listener
+	// drain below.
+	if err := jobClient.Start(ctx); err != nil {
+		slog.Error("start job queue client", "err", err)
+		return 1
+	}
+
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
 	server := &http.Server{Addr: cfg.Addr, Handler: api.NewRouter(deps), ReadHeaderTimeout: readHeaderTimeout}
 	serveErr := startServer(server, "kurra", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
+	mainListener := &listener{srv: server, errc: serveErr, forcedMsg: "graceful shutdown timed out, forcing remaining connections closed"}
+	listeners := []*listener{mainListener}
 
-	// registryServer/registryServeErr stay nil unless
-	// KURRA_REGISTRY_LISTEN_ADDR is set: the listener for hostname-addressed
-	// registries (<slug>.<KURRA_REGISTRY_BASE_DOMAIN>).
-	var registryServer *http.Server
-	var registryServeErr chan error
+	// failServing logs why a serving process must stop, drains every listener
+	// started so far and returns the exit code, so a failure never leaves a
+	// listener serving while the deferred closes run. exited is the listener
+	// whose error the caller already read, if any.
+	failServing := func(msg string, err error, exited *listener) int {
+		slog.Error(msg, "err", err)
+		if exited != nil {
+			exited.exited = true
+		}
+		clock.Deadline()
+		stop() // begin the jobs' soft stop now, as a signal would
+		listenCtx, cancel := clock.CtxBefore(flushReserve, flushFloor)
+		defer cancel()
+		shutdownListeners(listenCtx, listeners...)
+		return 1
+	}
+
+	// registryListener stays nil unless KURRA_REGISTRY_LISTEN_ADDR is set: the
+	// listener for hostname-addressed registries
+	// (<slug>.<KURRA_REGISTRY_BASE_DOMAIN>).
+	var registryListener *listener
 	// Terraform, Docker and OCI Helm registries are addressed by hostname, so
 	// the listener is the only way to reach them.
 	hostlistener.RegisterHostnameHandler(registries.Terraform, func(hostlistener.Env) http.Handler {
@@ -1531,112 +1586,98 @@ func Run(version string, ed Edition) {
 			Addr: cfg.RegistryListenAddr, BaseDomain: registryBaseDomain, Resolver: registryResolver,
 			TLSCertFile: cfg.RegistryTLSCertFile, TLSKeyFile: cfg.RegistryTLSKeyFile,
 		}
-		registryServer, err = hostlistener.New(registryCfg)
+		registryServer, err := hostlistener.New(registryCfg)
 		if err != nil {
-			log.Fatalf("registry listener: %v", err)
+			return failServing("registry listener", err, nil)
 		}
-		registryServeErr = startServer(registryServer, "kurra-registry", cfg.Environment, registryCfg.TLS(), registryCfg.TLSCertFile, registryCfg.TLSKeyFile)
+		registryListener = &listener{
+			srv:       registryServer,
+			errc:      startServer(registryServer, "kurra-registry", cfg.Environment, registryCfg.TLS(), registryCfg.TLSCertFile, registryCfg.TLSKeyFile),
+			forcedMsg: "registry listener shutdown timed out, forcing remaining connections closed",
+		}
+		listeners = append(listeners, registryListener)
 	}
 
-	// metricsServer/metricsServeErr stay nil unless KURRA_METRICS_ADDR is
-	// set — see Config.MetricsAddr's doc comment. Same off-by-default,
-	// the same optional-http.Server pattern as the registry listener above;
-	// this one always serves the same handler (observability.NewDebugMux)
-	// regardless of Host, since it's not multiplexing anything Host-based.
-	var metricsServer *http.Server
-	var metricsServeErr chan error
+	// metricsListener stays nil unless KURRA_METRICS_ADDR is set — see
+	// Config.MetricsAddr's doc comment. Same off-by-default, the same
+	// optional-listener pattern as the registry listener above; this one always
+	// serves the same handler (observability.NewDebugMux) regardless of Host,
+	// since it's not multiplexing anything Host-based.
+	var metricsListener *listener
 	if cfg.MetricsAddr != "" {
 		warnIfExposed("metrics", cfg.MetricsAddr)
-		metricsServer = &http.Server{Addr: cfg.MetricsAddr, Handler: observability.NewDebugMux(providers), ReadHeaderTimeout: readHeaderTimeout}
-		metricsServeErr = startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", "")
+		metricsServer := &http.Server{Addr: cfg.MetricsAddr, Handler: observability.NewDebugMux(providers), ReadHeaderTimeout: readHeaderTimeout}
+		metricsListener = &listener{
+			srv:       metricsServer,
+			errc:      startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", ""),
+			forcedMsg: "metrics listener shutdown timed out, forcing remaining connections closed",
+		}
+		listeners = append(listeners, metricsListener)
 	}
 
-	// riverUIServer/riverUIServeErr stay nil unless KURRA_RIVERUI_ADDR is
-	// set — see Config.RiverUIAddr's doc comment. Deliberately no auth
-	// wrapper: local-testing scaffolding, revisit before this goes
-	// anywhere near a shared/production deployment (see
-	// the SBOM design).
-	var riverUIServer *http.Server
-	var riverUIServeErr chan error
+	// riverUIListener stays nil unless KURRA_RIVERUI_ADDR is set — see
+	// Config.RiverUIAddr's doc comment. Deliberately no auth wrapper:
+	// local-testing scaffolding, revisit before this goes anywhere near a
+	// shared/production deployment (see the SBOM design).
+	var riverUIListener *listener
 	if cfg.RiverUIAddr != "" {
 		warnIfExposed("riverui", cfg.RiverUIAddr)
 		riverUIClient, err := jobqueue.New(jobqueuePool, river.NewWorkers(), nil, providers.TracerProvider, logger, nil)
 		if err != nil {
-			log.Fatalf("build job queue client for riverui: %v", err)
+			return failServing("build job queue client for riverui", err, nil)
 		}
 		riverUIHandler, err := riverui.NewHandler(&riverui.HandlerOpts{
 			Endpoints: riverui.NewEndpoints(riverUIClient, nil),
 			Logger:    logger,
 		})
 		if err != nil {
-			log.Fatalf("build riverui handler: %v", err)
+			return failServing("build riverui handler", err, nil)
 		}
 		if err := riverUIHandler.Start(ctx); err != nil {
-			log.Fatalf("start riverui handler: %v", err)
+			return failServing("start riverui handler", err, nil)
 		}
-		riverUIServer = &http.Server{Addr: cfg.RiverUIAddr, Handler: riverUIHandler, ReadHeaderTimeout: readHeaderTimeout}
-		riverUIServeErr = startServer(riverUIServer, "kurra-riverui", cfg.Environment, false, "", "")
+		riverUIServer := &http.Server{Addr: cfg.RiverUIAddr, Handler: riverUIHandler, ReadHeaderTimeout: readHeaderTimeout}
+		riverUIListener = &listener{
+			srv:       riverUIServer,
+			errc:      startServer(riverUIServer, "kurra-riverui", cfg.Environment, false, "", ""),
+			forcedMsg: "riverui listener shutdown timed out, forcing remaining connections closed",
+		}
+		listeners = append(listeners, riverUIListener)
 	}
 
 	recordLifecycle(ctx, auditLogger, audit.ActionSystemStart, version)
 
 	select {
-	case err := <-serveErr:
+	case err := <-mainListener.done():
 		if err != nil {
-			log.Fatalf("serve: %v", err)
+			return failServing("serve", err, mainListener)
 		}
-	case err := <-registryServeErr: // nil channel when registryServer isn't running — this case never fires
+	case err := <-registryListener.done(): // nil channel when the registry listener isn't running — this case never fires
 		if err != nil {
-			log.Fatalf("serve (registry): %v", err)
+			return failServing("serve (registry)", err, registryListener)
 		}
-	case err := <-metricsServeErr: // nil channel when metricsServer isn't running — this case never fires
+	case err := <-metricsListener.done(): // nil channel when the metrics listener isn't running — this case never fires
 		if err != nil {
-			log.Fatalf("serve (metrics): %v", err)
+			return failServing("serve (metrics)", err, metricsListener)
 		}
-	case err := <-riverUIServeErr: // nil channel when riverUIServer isn't running — this case never fires
+	case err := <-riverUIListener.done(): // nil channel when the riverui listener isn't running — this case never fires
 		if err != nil {
-			log.Fatalf("serve (riverui): %v", err)
+			return failServing("serve (riverui)", err, riverUIListener)
 		}
 	case <-ctx.Done():
 		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
-		slog.Info("shutdown signal received, draining in-flight requests", "timeout", shutdownTimeout)
+		clock.Deadline()
+		slog.Info("shutdown signal received, draining in-flight requests", "timeout", cfg.ShutdownTimeout)
 
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		listenCtx, cancel := clock.CtxBefore(flushReserve, flushFloor)
 		defer cancel()
-		if err := server.Shutdown(shutdownCtx); err != nil {
-			slog.Error("graceful shutdown timed out, forcing remaining connections closed", "err", err)
-			_ = server.Close()
-		} else {
+		if shutdownListeners(listenCtx, listeners...) {
 			slog.Info("kurra stopped cleanly")
-		}
-		<-serveErr // wait for the ListenAndServe(TLS) goroutine to actually return
-
-		if registryServer != nil {
-			if err := registryServer.Shutdown(shutdownCtx); err != nil {
-				slog.Error("registry listener shutdown timed out, forcing remaining connections closed", "err", err)
-				_ = registryServer.Close()
-			}
-			<-registryServeErr
-		}
-
-		if metricsServer != nil {
-			if err := metricsServer.Shutdown(shutdownCtx); err != nil {
-				slog.Error("metrics listener shutdown timed out, forcing remaining connections closed", "err", err)
-				_ = metricsServer.Close()
-			}
-			<-metricsServeErr
-		}
-
-		if riverUIServer != nil {
-			if err := riverUIServer.Shutdown(shutdownCtx); err != nil {
-				slog.Error("riverui listener shutdown timed out, forcing remaining connections closed", "err", err)
-				_ = riverUIServer.Close()
-			}
-			<-riverUIServeErr
 		}
 
 		recordLifecycle(ctx, auditLogger, audit.ActionSystemStop, version)
 	}
+	return 0
 }
 
 // startServer runs server in a background goroutine — TLS if certFile/

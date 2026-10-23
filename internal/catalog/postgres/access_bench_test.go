@@ -84,5 +84,5 @@ func BenchmarkRecordAccess_Batched(b *testing.B) {
 		}
 	})
 	b.StopTimer()
-	batcher.Close()
+	batcher.Close(context.Background())
 }

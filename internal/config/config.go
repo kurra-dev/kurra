@@ -154,6 +154,13 @@ type Config struct {
 	// the request path. Greater than zero.
 	SettingsCacheTTL time.Duration
 
+	// ShutdownTimeout is the whole time a SIGINT/SIGTERM gives shutdown:
+	// listeners and running jobs drain within it, and the last part is kept
+	// for the final writes and closing the database. At least
+	// MinShutdownTimeout. An orchestrator's termination grace period must
+	// outlast it, plus any pre-stop delay and a few seconds.
+	ShutdownTimeout time.Duration
+
 	// AdvisoryCacheTTL bounds how long a cached npm_advisory_cache row
 	// (internal/advisory) is served without a fresh upstream check —
 	// operational/cost tuning, not a per-tenant policy knob (the cache
@@ -465,6 +472,9 @@ func (c Config) Validate() error {
 	if c.SettingsCacheTTL <= 0 {
 		errs = append(errs, errors.New("KURRA_SETTINGS_CACHE_TTL must be a duration greater than zero, such as 30s"))
 	}
+	if c.ShutdownTimeout < MinShutdownTimeout {
+		errs = append(errs, fmt.Errorf("KURRA_SHUTDOWN_TIMEOUT must be a duration of at least %s, such as 25s", MinShutdownTimeout))
+	}
 	for _, p := range c.TrustedProxies {
 		if _, _, err := net.ParseCIDR(p); err == nil || net.ParseIP(p) != nil {
 			continue
@@ -640,6 +650,7 @@ func Load() Config {
 		AllowPrivateUpstreams:   getEnvBool("KURRA_ALLOW_PRIVATE_UPSTREAMS"),
 		PresignTTL:              getEnvDurationChecked("KURRA_PRESIGN_TTL", DefaultPresignTTL),
 		SettingsCacheTTL:        getEnvDurationChecked("KURRA_SETTINGS_CACHE_TTL", DefaultSettingsCacheTTL),
+		ShutdownTimeout:         getEnvDurationChecked("KURRA_SHUTDOWN_TIMEOUT", DefaultShutdownTimeout),
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
 
@@ -830,6 +841,13 @@ const (
 	DefaultSettingsCacheTTL = 30 * time.Second
 	MaxPresignTTL           = 7 * 24 * time.Hour
 	DefaultRedirectMinBytes = 1 << 20
+
+	// DefaultShutdownTimeout is the default shutdown budget. The Helm chart
+	// derives the pod's termination grace period from it. MinShutdownTimeout
+	// keeps every window derived from the budget positive: the flush reserve
+	// (5s) and the job stop margin (3s) come out of it, with 2s to spare.
+	DefaultShutdownTimeout = 25 * time.Second
+	MinShutdownTimeout     = 10 * time.Second
 )
 
 func getEnvDuration(key string, fallback time.Duration) time.Duration {

@@ -133,12 +133,12 @@ func TestRequiredDepsAreAssignedByRun(t *testing.T) {
 	}
 	var body *ast.BlockStmt
 	for _, d := range file.Decls {
-		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "Run" {
+		if fn, ok := d.(*ast.FuncDecl); ok && fn.Recv == nil && fn.Name.Name == "run" {
 			body = fn.Body
 		}
 	}
 	if body == nil {
-		t.Fatal("run.go has no func Run")
+		t.Fatal("run.go has no func run")
 	}
 
 	defs := map[string][]ast.Expr{}

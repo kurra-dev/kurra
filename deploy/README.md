@@ -137,6 +137,7 @@ handle it (a 307 to a short-lived presigned URL). See
 | `KURRA_PRESIGN_TTL` | `15m` | How long a presigned URL stays valid; greater than zero, at most `168h`. |
 | `KURRA_REDIRECT_MIN_BYTES` | `1048576` | Smallest artifact a registry in redirect mode sends to storage. |
 | `KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT` | `false` | Allow a plain-http bucket public endpoint (dev and test only). |
+| `KURRA_SHUTDOWN_TIMEOUT` | `25s` | Total time a stop signal gives shutdown (drain, running jobs, final writes); at least `10s`. Keep the orchestrator's grace period at least this plus 8s (plus any preStop delay). |
 
 ## TLS
 
