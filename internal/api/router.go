@@ -379,182 +379,185 @@ type SettingsInvalidator interface {
 }
 
 // Deps holds every dependency the API layer routes requests to.
+//
+// Each field carries a wire tag. A "required" field is one app.Run always sets
+// to a value that is not nil; the server refuses to start when one is unset.
+// NewRouter itself tolerates a nil one, so tests can build a partial Deps. An
+// "optional" field is one where nil is a supported configuration, or whose type
+// has no nil (a number, a string) or may be legitimately empty (a slice).
 type Deps struct {
-	Registry *registry.Manager
+	Registry *registry.Manager `wire:"required"`
 	// UpstreamHTTPClient is the *http.Client every internal/registry/*
 	// adapter should fetch through — registry.NewUpstreamHTTPClient(),
 	// shared process-wide, tuned above net/http's stock
-	// MaxIdleConnsPerHost=2 (see the 2026-09-22 performance audit
-	// Finding 2). cmd/kurra sets this on every centrally-registered
+	// MaxIdleConnsPerHost=2. cmd/kurra sets this on every centrally-registered
 	// adapter (Registry above) directly at startup; routes that build an
 	// adapter per request instead — internal/api/oci.go, apt.go, and
 	// npm.go's tenant-custom-upstream branch, all for the same
 	// "dispatched per-tenant at request time" reason registry.Manager
-	// can't hold them — read this field to do the same. nil only in a
-	// test Deps that doesn't exercise one of those three; falls back to
-	// http.DefaultClient at each such call site exactly like before this
-	// field existed.
-	UpstreamHTTPClient *http.Client
-	Gateway            *cache.Gateway
-	Tokens             auth.TokenStore
-	// ServicePrincipals backs the service principals admin API. Nil leaves
-	// those routes answering 501; cmd/kurra always wires it.
-	ServicePrincipals auth.ServicePrincipalStore
-	Tenancy           tenancy.Store
-	Org               org.Store
+	// can't hold them — read this field to do the same. A test Deps that
+	// doesn't exercise one of those three may leave it nil; each such call
+	// site then falls back to http.DefaultClient.
+	UpstreamHTTPClient *http.Client    `wire:"required"`
+	Gateway            *cache.Gateway  `wire:"required"`
+	Tokens             auth.TokenStore `wire:"required"`
+	// ServicePrincipals backs the service principals admin API. Without it
+	// those routes answer 501 (tests only).
+	ServicePrincipals auth.ServicePrincipalStore `wire:"required"`
+	Tenancy           tenancy.Store              `wire:"required"`
+	Org               org.Store                  `wire:"required"`
 	// UpstreamCredentials is the named, encrypted credential object
 	// mirror registries reference (internal/upstreamcred).
-	UpstreamCredentials upstreamcred.Store
+	UpstreamCredentials upstreamcred.Store `wire:"required"`
 	// Registries backs the registries admin API (internal/registries).
-	// Nil leaves those routes unable to serve; cmd/kurra always wires it.
-	Registries registries.Store
+	// Without it those routes cannot serve (tests only).
+	Registries registries.Store `wire:"required"`
 	// RegistryInvalidator is told about every registry the admin API
 	// changes, so the request-resolution cache (registries.Resolver) never
-	// serves a stale row. Nil is fine when nothing caches.
-	RegistryInvalidator registries.Invalidator
+	// serves a stale row. A test with no resolver cache may leave it nil.
+	RegistryInvalidator registries.Invalidator `wire:"required"`
 	// Reservations backs the per-registry name reservation routes
 	// (internal/reservations).
-	Reservations reservations.Store
+	Reservations reservations.Store `wire:"required"`
 	// EverHosted backs the ever-hosted name routes: the tenant's record of
 	// every name published to a hosted registry.
-	EverHosted reservations.EverHostedStore
+	EverHosted reservations.EverHostedStore `wire:"required"`
 	// EverHostedPurgeCheck says whether every version of a name has been
 	// purged, which lets an ever-hosted name be released without an
 	// explicit confirmation. Each ecosystem registers its own checker in a
-	// reservations.PurgeCheckers; nil means the confirmation is always
-	// needed.
-	EverHostedPurgeCheck reservations.PurgeChecker
+	// reservations.PurgeCheckers; a test that leaves it nil always needs the
+	// confirmation.
+	EverHostedPurgeCheck reservations.PurgeChecker `wire:"required"`
 	// ShadowOverrides backs the per-name guardrail overrides.
-	ShadowOverrides reservations.OverrideStore
+	ShadowOverrides reservations.OverrideStore `wire:"required"`
 	// Guardrail checks a new exact-name reservation against the names the
-	// tenant's mirrors serve (reservations.Guardrail). Nil skips the check.
-	Guardrail ReservationGuardrail
+	// tenant's mirrors serve (reservations.Guardrail). A test that leaves it
+	// nil skips the check; a server must never run that way.
+	Guardrail ReservationGuardrail `wire:"required"`
 	// HostedNameFinders refuse a reservation that covers a name another
 	// hosted registry already holds: of the tenant, or of the organization
 	// for an organization-wide reservation (reservations.HostedNameFinders).
-	// Nil skips the check.
-	HostedNameFinders HostedNameFinder
+	// A test that leaves it nil skips the check; a server must never run that
+	// way.
+	HostedNameFinders HostedNameFinder `wire:"required"`
 	// SettingsInvalidator is told when a tenant's or an organization's settings
 	// are written, so what was computed from them (effective settings, block
 	// decisions) is dropped at once, on every instance, rather than when it
-	// expires. Nil is fine when nothing caches.
-	SettingsInvalidator SettingsInvalidator
+	// expires. A test with nothing cached may leave it nil.
+	SettingsInvalidator SettingsInvalidator `wire:"required"`
 	// DenyInvalidator is told about reservation and ever-hosted changes so
-	// cached mirror deny decisions are dropped at once. Nil is fine when
-	// nothing caches.
-	DenyInvalidator reservations.Invalidator
+	// cached mirror deny decisions are dropped at once. A test with nothing
+	// cached may leave it nil.
+	DenyInvalidator reservations.Invalidator `wire:"required"`
 	// MirrorDenier decides which names a mirror registry must refuse
 	// (reserved by a hosted registry or ever hosted in the tenant). The
 	// mirrors of most ecosystems, Maven included, consult it before any cache
-	// or upstream access; nil disables the check.
-	MirrorDenier MirrorDenier
+	// or upstream access. A test that leaves it nil disables the check; a
+	// server must never run that way.
+	MirrorDenier MirrorDenier `wire:"required"`
 	// NpmMaxMetadataBytes caps an npm mirror's buffered upstream metadata
 	// body; zero means registry.DefaultMaxMetadataBytes.
-	NpmMaxMetadataBytes int64
+	NpmMaxMetadataBytes int64 `wire:"optional"`
 	// MavenMaxMetadataBytes is the same cap for a Maven mirror's
 	// maven-metadata.xml and its checksums.
-	MavenMaxMetadataBytes int64
+	MavenMaxMetadataBytes int64 `wire:"optional"`
 	// OAuthCodes records redeemed Terraform login authorization codes,
-	// shared across replicas. Nil falls back to a per-process set.
-	OAuthCodes oauthcode.Store
+	// shared across replicas. A test may leave it nil, which falls back to a
+	// per-process set.
+	OAuthCodes oauthcode.Store `wire:"required"`
 	// SigningKeys backs the public signing keys registered on hosted
 	// registries (internal/signingkeys).
-	SigningKeys signingkeys.Store
+	SigningKeys signingkeys.Store `wire:"required"`
 	// OCILineage remembers which manifests a verified image index lists, so
-	// they inherit its verification. Nil means each manifest stands alone.
-	OCILineage ociregistry.Lineage
+	// they inherit its verification. Without it each manifest stands alone
+	// (tests only).
+	OCILineage ociregistry.Lineage `wire:"required"`
 	// Tombstones backs the tombstone listing of a registry.
-	Tombstones tombstones.Store
+	Tombstones tombstones.Store `wire:"required"`
 	// RegistryContent resolves the blob store holding a tenant's registry
-	// content, for purging a removed registry. Nil makes purge fail with
-	// 501, as does a store without storage.PrefixStore.
-	RegistryContent func(ctx context.Context, tenantID string) (storage.Store, error)
+	// content, for purging a removed registry. A store without
+	// storage.PrefixStore makes purge fail with 501, as does nil (tests only).
+	RegistryContent func(ctx context.Context, tenantID string) (storage.Store, error) `wire:"required"`
 	// RegistryPurgeHooks delete the per-ecosystem rows of a purged registry
 	// (registries.Purger.Hooks).
-	RegistryPurgeHooks []registries.PurgeHook
+	RegistryPurgeHooks []registries.PurgeHook `wire:"optional"`
 	// TenantPurgeStart asks for the job that finishes tenant purges to run
-	// now. Nil, or a failure, leaves it to the job's scheduled run.
-	TenantPurgeStart func(ctx context.Context) error
+	// now. A failure, or nil in a test, leaves it to the job's scheduled run.
+	TenantPurgeStart func(ctx context.Context) error `wire:"required"`
 	// TenantRestoreHooks clean up grants an edition keeps outside the core
 	// schema after a tenant is restored (enterprise trust policies, SSO
 	// mapping rules). Empty on OSS. Run after the restore commits.
-	TenantRestoreHooks []tenancy.TenantRestoreHook
+	TenantRestoreHooks []tenancy.TenantRestoreHook `wire:"optional"`
 	// RegistryResolver maps a request's path slug to a registry for the
-	// path-addressed ecosystem routes (npm). Nil leaves those routes
-	// unregistered.
-	RegistryResolver *registries.Resolver
+	// path-addressed ecosystem routes (npm). Without it those routes are
+	// unregistered (tests only).
+	RegistryResolver *registries.Resolver `wire:"required"`
 	// TrustedProxies are the proxies (IPs or CIDRs) whose X-Forwarded-For is
 	// believed when working out a client's address. Empty trusts none, so
 	// the client is the connection's own peer.
-	TrustedProxies []string
+	TrustedProxies []string `wire:"optional"`
 	// BaseURL is this instance's public base URL (KURRA_BASE_URL), used
 	// to build the registry URLs written into generated metadata. Empty
 	// (tests only) falls back to the request's own scheme and host.
-	BaseURL string
-	Usage   usage.Store
+	BaseURL string      `wire:"optional"`
+	Usage   usage.Store `wire:"required"`
 
-	// Catalog backs artifact search/inspect (internal/api/artifacts.go) —
-	// nil until cmd/kurra wires a postgres-backed catalog.Store, in which
-	// case the endpoints degrade to an empty result/404 rather than a
-	// 500, same posture as every other optional Deps field below.
-	Catalog catalog.Reader
+	// Catalog backs artifact search/inspect (internal/api/artifacts.go).
+	// A test that leaves it nil gets an empty result/404 from the endpoints
+	// rather than a 500.
+	Catalog catalog.Reader `wire:"required"`
 
 	// OCIImages backs the OCI-specific tag/manifest-structure bookkeeping
 	// internal/api/oci.go records at its three manifest touch points (a
 	// tag-addressed pull, a digest-addressed pull, and a push) and
 	// internal/api/oci_images.go reads back — see internal/ociimage's
-	// package doc for why this is separate from Catalog. nil until
-	// cmd/kurra wires a postgres-backed ociimage.Store, in which case
-	// recording is skipped and the oci-images endpoints degrade to an
-	// empty result, same posture as Catalog above.
-	OCIImages ociimage.Store
+	// package doc for why this is separate from Catalog. A test that leaves
+	// it nil skips recording and gets an empty result from the oci-images
+	// endpoints, as with Catalog above.
+	OCIImages ociimage.Store `wire:"required"`
 	// OCIHostedImages backs the same endpoints for an image or chart
 	// published to a hosted registry, which keeps its own tags and manifests.
-	// nil answers those requests empty.
-	OCIHostedImages ociimage.HostedSource
+	// A test that leaves it nil gets empty answers.
+	OCIHostedImages ociimage.HostedSource `wire:"required"`
 
 	// Advisory backs the shared, non-tenant-scoped npm advisory cache in
 	// front of proxyNpmSecurity's advisories/bulk and audits/quick
 	// handling (internal/api/npm.go) — see internal/advisory's package
-	// doc. nil (the default) means every npm audit call live-proxies
-	// uncached, unchanged from before this existed — same posture as
-	// Catalog/OCIImages above. Even when non-nil, it's only ever
-	// consulted for a mirror of the public npm registry — a mirror of
-	// any other upstream always takes the uncached live-proxy path,
-	// since a private upstream's advisory data isn't safe to fold into
-	// this shared cache. See proxyNpmSecurity's doc.
-	Advisory *advisory.Resolver
+	// doc. A test that leaves it nil live-proxies every npm audit call
+	// uncached. Even when non-nil, it's only ever consulted for a mirror
+	// of the public npm registry — a mirror of any other upstream always
+	// takes the uncached live-proxy path, since a private upstream's
+	// advisory data isn't safe to fold into this shared cache. See
+	// proxyNpmSecurity's doc.
+	Advisory *advisory.Resolver `wire:"required"`
 
 	// OSV backs the generic, ecosystem-agnostic vulnerability check in
 	// vulnerabilitiesForDetail for every ecosystem npm's own separate
 	// Advisory system doesn't cover — see internal/osv's package doc
 	// and vulnerabilitiesForDetail's own doc for exactly which
-	// ecosystems that is today. nil (the default) means every one of
-	// those ecosystems reports not_available, same degrade-gracefully
-	// posture as Catalog/OCIImages above. Even non-nil, a given
+	// ecosystems that is today. A test that leaves it nil makes every one
+	// of those ecosystems report not_available. Even non-nil, a given
 	// ecosystem still reports not_checked until its own OSV sync has
 	// completed at least once (GetSyncState) — proactive ingestion is
 	// an enterprise-only capability (enterprise/osvingest), so an OSS
 	// build's Store, though real and unconditionally wired, normally
 	// stays empty forever; this is what keeps that from silently
 	// reading as a fabricated "no known advisories."
-	OSV osv.Store
+	OSV osv.Store `wire:"required"`
 
 	// TerraformAttestations backs the Terraform-specific signature
 	// verification result artifacts.go's lookupArtifactHandler reads back
 	// into artifactDetail.Attestations — see
 	// internal/registry/terraform's package doc for where the write side
-	// (registry/terraform.Adapter.Fetch) records it. nil until
-	// cmd/kurra wires a postgres-backed store, in which case Attestations
-	// always reports notAvailableAttestations, same posture as Catalog
-	// above.
-	TerraformAttestations terraform.AttestationReader
+	// (registry/terraform.Adapter.Fetch) records it. A test that leaves it
+	// nil always gets notAvailableAttestations.
+	TerraformAttestations terraform.AttestationReader `wire:"required"`
 
 	// TerraformAttestationRecorder is the write side: the Terraform mirror
 	// handlers hand it to the adapter they build per registry, which records
-	// each provider archive whose signature it verified. nil records
-	// nothing; the archive is still verified.
-	TerraformAttestationRecorder terraform.AttestationRecorder
+	// each provider archive whose signature it verified. A test that leaves
+	// it nil records nothing; the archive is still verified.
+	TerraformAttestationRecorder terraform.AttestationRecorder `wire:"required"`
 
 	// Provenance backs SLSA/in-toto build-provenance verification status
 	// for a self-produced artifact — artifacts.go's lookupArtifactHandler
@@ -565,7 +568,7 @@ type Deps struct {
 	// notAvailableAttestations if that's nil too), same
 	// degrade-gracefully posture as TerraformAttestations itself. See
 	// the SLSA attestation design.
-	Provenance ProvenanceReader
+	Provenance ProvenanceReader `wire:"optional"`
 
 	// Blocklist optionally reports an artifact's current manual
 	// governance status (denylist/isolate) on the detail response — see
@@ -573,89 +576,90 @@ type Deps struct {
 	// artifact reports "allow": the same Gateway.Blocklist instance
 	// cmd/kurra wires into the fetch path, reused here for read-only
 	// status display rather than a second enterprise-specific interface.
-	Blocklist cache.BlocklistChecker
+	Blocklist cache.BlocklistChecker `wire:"optional"`
 
 	// HelmHosted serves the Helm registries of kind hosted, on their
 	// hostname and under /helm/<slug>/. cmd/kurra always sets it; when nil
 	// (router tests that don't exercise hosted registries) a hosted
 	// registry answers 404.
-	HelmHosted HelmHosted
+	HelmHosted HelmHosted `wire:"required"`
 
 	// NpmHosted serves the npm registries of kind hosted under /npm/<slug>/.
 	// cmd/kurra always sets it; when nil (router tests that don't exercise
 	// hosted registries) a hosted registry answers 404.
-	NpmHosted NpmHosted
+	NpmHosted NpmHosted `wire:"required"`
 
 	// MavenHosted serves the Maven registries of kind hosted under
 	// /maven/<slug>/. cmd/kurra always sets it; when nil (router tests that
 	// don't exercise hosted registries) a hosted registry answers 404 on
 	// reads and 405 on writes.
-	MavenHosted MavenHosted
+	MavenHosted MavenHosted `wire:"required"`
 
 	// NuGetHosted serves the NuGet registries of kind hosted under
 	// /nuget/<slug>/. cmd/kurra always sets it; when nil (router tests that
 	// don't exercise hosted registries) a hosted registry answers 404.
-	NuGetHosted NuGetHosted
+	NuGetHosted NuGetHosted `wire:"required"`
 
 	// CargoHosted serves the Cargo registries of kind hosted under
 	// /cargo/<slug>/. cmd/kurra always sets it; when nil (router tests that
 	// don't exercise hosted registries) a hosted registry answers 404 on
 	// reads and 405 on writes.
-	CargoHosted CargoHosted
+	CargoHosted CargoHosted `wire:"required"`
 
 	// PyPIHosted serves the PyPI registries of kind hosted under
 	// /pypi/<slug>/. cmd/kurra always sets it; when nil (router tests that
 	// don't exercise hosted registries) a hosted registry answers 404 on
 	// reads and 405 on upload.
-	PyPIHosted PyPIHosted
+	PyPIHosted PyPIHosted `wire:"required"`
 
 	// GoModuleHosted serves the Go registries of kind hosted under
 	// /go/<slug>/. cmd/kurra always sets it; when nil (router tests that
 	// don't exercise hosted registries) a hosted registry answers 404.
-	GoModuleHosted GoModuleHosted
+	GoModuleHosted GoModuleHosted `wire:"required"`
 
 	// TerraformHosted serves the Terraform registries of kind hosted on
 	// their registry hostnames (NewTerraformHostHandler). cmd/kurra always
 	// sets it; when nil (tests that don't exercise hosted registries) a
 	// hosted registry answers 404.
-	TerraformHosted TerraformHosted
+	TerraformHosted TerraformHosted `wire:"required"`
 
 	// OCIHosted serves the Docker registries of kind hosted on their
 	// registry hostnames (NewOCIHostHandler). cmd/kurra always sets it; when
 	// nil (tests that don't exercise hosted registries) a hosted registry
 	// answers 404.
-	OCIHosted OCIHosted
+	OCIHosted OCIHosted `wire:"required"`
 
 	// ComposerHosted serves the Composer registries of kind hosted under
 	// /composer/<slug>/. cmd/kurra always sets it; when nil (router tests
 	// that don't exercise hosted registries) a hosted registry answers 404.
-	ComposerHosted ComposerHosted
+	ComposerHosted ComposerHosted `wire:"required"`
 
 	// RubyGemsHosted serves the RubyGems registries of kind hosted under
 	// /rubygems/<slug>/. cmd/kurra always sets it; when nil (router tests that
 	// don't exercise hosted registries) a hosted registry answers 404 on reads
 	// and 405 on writes.
-	RubyGemsHosted RubyGemsHosted
+	RubyGemsHosted RubyGemsHosted `wire:"required"`
 
 	// RubyGemsVersions remembers each RubyGems mirror's `versions` document
 	// for a short time, so serving a cached gem can check it against upstream
-	// yanks without a request to the upstream each time. Nil checks the
-	// upstream on every cached download.
-	RubyGemsVersions *RubyGemsVersionsCache
+	// yanks without a request to the upstream each time. A test that leaves
+	// it nil checks the upstream on every cached download.
+	RubyGemsVersions *RubyGemsVersionsCache `wire:"required"`
 
 	// RPMHosted serves the RPM registries of kind hosted under
 	// /rpm/<slug>/. cmd/kurra always sets it; when nil (router tests that
 	// don't exercise hosted registries) a hosted registry answers 404.
-	RPMHosted RPMHosted
+	RPMHosted RPMHosted `wire:"required"`
 
 	// AptHosted serves the apt registries of kind hosted under
 	// /apt/<slug>/. cmd/kurra always sets it; when nil (router tests that
 	// don't exercise hosted registries) a hosted registry answers 404.
-	AptHosted AptHosted
+	AptHosted AptHosted `wire:"required"`
 
 	// ApkHosted serves the apk registries of kind hosted under
-	// /apk/<slug>/. When nil a hosted registry answers 404.
-	ApkHosted ApkHosted
+	// /apk/<slug>/. app.Run always sets it; when nil (tests that don't
+	// exercise hosted registries) a hosted registry answers 404.
+	ApkHosted ApkHosted `wire:"required"`
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
@@ -667,19 +671,18 @@ type Deps struct {
 	// below aren't registered at all. Unlike HelmHosted/NpmPublish
 	// above, this isn't an enterprise-only capability — it's core OSS
 	// behavior that just happens to be off until configured.
-	GitHubAuth *githubauth.Handler
+	GitHubAuth *githubauth.Handler `wire:"optional"`
 	// GitHubUsers resolves an invited GitHub login to the numeric id the
 	// invite is bound to. nil uses GitHubAuth; with neither, invites cannot
 	// be created.
-	GitHubUsers GitHubUserResolver
+	GitHubUsers GitHubUserResolver `wire:"optional"`
 
 	// Sessions backs the browser-cookie half of withAdminAuth (see
-	// internal/session) — nil (the default) means the admin API accepts
-	// bearer tokens only, and /oauth/logout isn't registered at all. Non-nil once
-	// cmd/kurra wires a session.Store up; independent of GitHubAuth,
-	// since any login flow (GitHub today, an enterprise SSO callback
-	// later) creates sessions through the same Store.
-	Sessions session.Store
+	// internal/session). A test that leaves it nil gets an admin API that
+	// accepts bearer tokens only, and /oauth/logout isn't registered at all.
+	// Independent of GitHubAuth, since any login flow (GitHub today, an
+	// enterprise SSO callback later) creates sessions through the same Store.
+	Sessions session.Store `wire:"required"`
 
 	// SessionMaxLifetime/SessionIdleTimeout are the deployment's
 	// configured session lifetime defaults (config.Config's own fields
@@ -688,19 +691,17 @@ type Deps struct {
 	// does, since it isn't itself a githubauth.Handler method. Zero
 	// value only if Sessions is also nil (switching is unreachable
 	// without a session store anyway).
-	SessionMaxLifetime time.Duration
-	SessionIdleTimeout time.Duration
+	SessionMaxLifetime time.Duration `wire:"optional"`
+	SessionIdleTimeout time.Duration `wire:"optional"`
 
 	// Audit records admin-API security actions — currently just
-	// revokeUserSessionsHandler's "log this user out everywhere".
-	// Optional; nil just means those
-	// events go unrecorded, same posture as githubauth.Handler.Audit.
-	Audit *audit.Logger
+	// revokeUserSessionsHandler's "log this user out everywhere". A test
+	// that leaves it nil just leaves those events unrecorded.
+	Audit *audit.Logger `wire:"required"`
 	// AuditStore is the durable read side — internal/api/audit_events.go's
 	// listAuditEventsHandler. Audit above is the write/log side; both
-	// are backed by the same postgres.Store when configured, see
-	// app.Run.
-	AuditStore audit.Store
+	// are backed by the same postgres.Store, see app.Run.
+	AuditStore audit.Store `wire:"required"`
 
 	// DevLoginRoutes optionally mounts the dev-only login and persona
 	// switcher routes (/oauth/devlogin/*) for local Playwright e2e runs
@@ -712,51 +713,52 @@ type Deps struct {
 	// linked into every build that imports this one — i.e. every build,
 	// period — instead of only a binary built with `-tags devlogin` (see
 	// internal/app/devlogin_enabled.go/devlogin_disabled.go).
-	DevLoginRoutes func(gin.IRoutes)
+	DevLoginRoutes func(gin.IRoutes) `wire:"optional"`
 
 	// Buckets is the admin-CRUD store for tenant-owned S3 buckets —
 	// distinct from cache.Gateway.Buckets, the request-path resolver
 	// built on top of it. See internal/bucket.
-	Buckets bucket.Store
+	Buckets bucket.Store `wire:"required"`
 	// BucketCache is the request path's cache of bucket configs, dropped
-	// for a tenant when its bucket is set or deleted. nil: changes apply
-	// once the cache expires.
-	BucketCache interface{ Invalidate(tenantID string) }
+	// for a tenant when its bucket is set or deleted. Without it (tests
+	// only) changes apply once the cache expires.
+	BucketCache interface{ Invalidate(tenantID string) } `wire:"required"`
 	// BucketTester backs the admin console's "Test connection" action
 	// (internal/api/bucket.go's bucketTestConnectionHandler) — a real
 	// connectivity round trip against the tenant's already-saved bucket
 	// config, never a client-supplied one — and the check that changed
-	// connection settings still reach the same bucket. nil means the test
-	// route reports not_found. See internal/bucket.Tester's doc.
-	BucketTester bucket.Tester
+	// connection settings still reach the same bucket. Without it (tests
+	// only) the test route reports not_found. See internal/bucket.Tester's
+	// doc.
+	BucketTester bucket.Tester `wire:"required"`
 	// TenantContent reports whether a tenant has anything in storage, which
 	// freezes its bucket: the name can't change and the config can't be
-	// deleted. nil is treated as "has content", the safe answer.
-	TenantContent catalog.ContentChecker
+	// deleted. In a test, nil is treated as "has content", the safe answer.
+	TenantContent catalog.ContentChecker `wire:"required"`
 	// MirrorCache answers whether a mirror has cached content and forgets it
-	// when the cache is purged. nil is treated as "has content", the safe
-	// answer for an upstream change, and makes the cache purge a 501.
-	MirrorCache MirrorCache
+	// when the cache is purged. In a test, nil is treated as "has content",
+	// the safe answer for an upstream change, and makes the cache purge a 501.
+	MirrorCache MirrorCache `wire:"required"`
 	// MirrorUpstreamChanged, when set, is called before a mirror's upstream
 	// URL or upstream credential is changed, so state learned from the old
 	// upstream (first-seen times) is dropped. An error stops the change. Other
 	// replicas keep what they remember until it expires.
-	MirrorUpstreamChanged func(ctx context.Context, r registries.Registry) error
+	MirrorUpstreamChanged func(ctx context.Context, r registries.Registry) error `wire:"optional"`
 	// AWSAssumerRoleARN is kurra's own IAM role ARN, templated into
 	// PUT .../bucket's trust-policy response — see internal/api/bucket.go.
-	AWSAssumerRoleARN string
+	AWSAssumerRoleARN string `wire:"optional"`
 	// PresignTTL bounds a presigned download URL's lifetime.
-	PresignTTL time.Duration
+	PresignTTL time.Duration `wire:"optional"`
 	// RedirectMinBytes is the smallest object a registry in redirect
 	// delivery mode sends to storage; smaller objects stream.
-	RedirectMinBytes int64
+	RedirectMinBytes int64 `wire:"optional"`
 	// AllowHTTPPublicEndpoint permits a plain-http bucket public_endpoint
 	// (dev and test stacks only).
-	AllowHTTPPublicEndpoint bool
+	AllowHTTPPublicEndpoint bool `wire:"optional"`
 	// RegistryBaseDomain is the domain hostname-addressed registries live
 	// under. A bucket's public endpoint may not be on it, or on BaseURL's
 	// host: clients forward their kurra credentials to those hosts.
-	RegistryBaseDomain string
+	RegistryBaseDomain string `wire:"optional"`
 
 	// RateLimitTokens/RateLimitConcurrency back TenantRateLimit — shared
 	// across every request, not per-route state, so they're built once in
@@ -764,24 +766,24 @@ type Deps struct {
 	// concurrency) comes from Gateway.Settings (tenancy.EffectiveSettings);
 	// RateLimitDefault* are only the fallback for a tenant with no
 	// override configured — see the architecture doc.
-	RateLimitTokens             ratelimit.Limiter
-	RateLimitConcurrency        ratelimit.Concurrency
-	RateLimitDefaultRPS         float64
-	RateLimitDefaultBurst       int
-	RateLimitDefaultConcurrency int
+	RateLimitTokens             ratelimit.Limiter     `wire:"required"`
+	RateLimitConcurrency        ratelimit.Concurrency `wire:"required"`
+	RateLimitDefaultRPS         float64               `wire:"optional"`
+	RateLimitDefaultBurst       int                   `wire:"optional"`
+	RateLimitDefaultConcurrency int                   `wire:"optional"`
 	// RateLimitTokensDistributed/RateLimitConcurrencyDistributed are the
 	// Valkey-backed alternative to RateLimitTokens/RateLimitConcurrency
 	// above — non-nil only when enterprise + KURRA_VALKEY_ADDR is
 	// configured. checkTenantRateLimit picks between the two per request
 	// via entitlement.FeatureDistributedRuntime, since a single process
 	// serves organizations on both sides of that license — see its doc.
-	RateLimitTokensDistributed      ratelimit.Limiter
-	RateLimitConcurrencyDistributed ratelimit.Concurrency
+	RateLimitTokensDistributed      ratelimit.Limiter     `wire:"optional"`
+	RateLimitConcurrencyDistributed ratelimit.Concurrency `wire:"optional"`
 	// RateLimitRejections counts requests checkTenantRateLimit rejected —
 	// see its doc. Built once in cmd/kurra alongside RateLimitTokens/
 	// RateLimitConcurrency; a real no-op (never nil) when metrics are
 	// disabled, same posture as TracerProvider/MeterProvider below.
-	RateLimitRejections metric.Int64Counter
+	RateLimitRejections metric.Int64Counter `wire:"required"`
 
 	// TracerProvider/MeterProvider back TracingMiddleware and every other
 	// package's own instrumentation (internal/cache.WithObservability,
@@ -789,50 +791,53 @@ type Deps struct {
 	// internal/observability.Setup. Never nil: cmd/kurra always passes
 	// Providers's fields, genuine no-ops when tracing/metrics are
 	// disabled.
-	TracerProvider trace.TracerProvider
-	MeterProvider  metric.MeterProvider
+	TracerProvider trace.TracerProvider `wire:"required"`
+	MeterProvider  metric.MeterProvider `wire:"required"`
 
 	// UpstreamAccess optionally restricts which principal/source IP
 	// combinations may reach a tenant-configured upstream — see
 	// UpstreamAccessChecker's doc. nil (the OSS default) applies no
 	// restriction beyond ordinary tenant-role gating.
-	UpstreamAccess UpstreamAccessChecker
+	UpstreamAccess UpstreamAccessChecker `wire:"optional"`
 
 	// Entitlement resolves what a deployment is actually licensed for —
 	// see internal/entitlement. Never nil: app.Run always wires at least
 	// entitlement.Static{} (the OSS default, which never overrides
 	// anything). A real, license-key-checked Checker is an enterprise-only
 	// capability.
-	Entitlement entitlement.Checker
+	Entitlement entitlement.Checker `wire:"required"`
 
 	// Edition is what this build is: EditionOSS, EditionEnterprise or
 	// EditionSaaS, reported on the entitlements response. Empty means OSS.
-	Edition string
+	Edition string `wire:"optional"`
 
-	// Jobs backs the background job routes. nil answers them with 501.
-	Jobs JobAdmin
+	// Jobs backs the background job routes. In a test, nil answers them
+	// with 501.
+	Jobs JobAdmin `wire:"required"`
 
-	// BlockedArtifacts lists artifacts a gate refused. nil lists nothing.
-	BlockedArtifacts blockindex.Store
+	// BlockedArtifacts lists artifacts a gate refused. In a test, nil lists
+	// nothing.
+	BlockedArtifacts blockindex.Store `wire:"required"`
 	// BlockRechecker re-evaluates one blocked artifact on request. nil
 	// answers a re-check with 501.
-	BlockRechecker blockindex.Rechecker
+	BlockRechecker blockindex.Rechecker `wire:"optional"`
 
-	// OrgMemberships backs the organization membership routes. nil leaves
-	// them unregistered. Org-scoped permissions are resolved from the
-	// memberships by PermissionResolver (WithOrgMemberships), not here.
-	OrgMemberships orgaccess.Store
+	// OrgMemberships backs the organization membership routes, which a test
+	// that leaves it nil does not get. Org-scoped permissions are resolved
+	// from the memberships by PermissionResolver (WithOrgMemberships), not
+	// here.
+	OrgMemberships orgaccess.Store `wire:"required"`
 
 	// Profile optionally resolves a signed-in principal's display
 	// metadata (avatar, name, login handle) for meHandler — see
 	// ProfileResolver's doc. nil means meResponse just omits those
 	// fields, same as a resolver that found nothing.
-	Profile ProfileResolver
+	Profile ProfileResolver `wire:"optional"`
 
 	// SSOProfile resolves a user's SSO identity, if any. A user who has one
 	// never matches a user of another organization by email: the IdP that
 	// asserted it belongs to the organization's owner. nil means no SSO.
-	SSOProfile ProfileResolver
+	SSOProfile ProfileResolver `wire:"optional"`
 
 	// PermissionResolver resolves a principal's role to its permission
 	// set at token-verification time — see PermissionResolver's doc. nil
@@ -843,7 +848,7 @@ type Deps struct {
 	// denies unconditionally — see HasPermission's doc; internal/rbac/
 	// rbactest is the fixture tests should wire instead. cmd/kurra wires
 	// a real, Postgres-backed one.
-	PermissionResolver *PermissionResolver
+	PermissionResolver *PermissionResolver `wire:"required"`
 
 	// RBAC resolves role names against the roles table — used by
 	// putTenantUserRoleHandler (and, via the exported
@@ -856,20 +861,20 @@ type Deps struct {
 	// ValidateRoleName's doc. cmd/kurra wires a real, Postgres-backed one;
 	// a test exercising any of the above must wire internal/rbac/rbactest's
 	// fixture.
-	RBAC rbac.Store
+	RBAC rbac.Store `wire:"required"`
 
 	// WebUI, if non-nil, is the built web console (web/embed.go),
 	// served at /dashboard/* by registerSPARoutes. cmd/kurra always sets it;
 	// nil registers no console routes. Rooted at the build's contents, not
 	// "dist-app" itself: the caller fs.Sub's that off first.
-	WebUI fs.FS
+	WebUI fs.FS `wire:"optional"`
 
 	// ExtendRoutes, if non-nil, lets a build register additional routes
 	// after core setup — e.g. the hosted-Helm-registry admin CRUD
 	// endpoints, whose handlers need a full gin.RouterGroup (shared
 	// middleware chain), not just a nil-checked Deps field the way
 	// NpmPublish's PUT/DELETE are. nil registers nothing.
-	ExtendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps Deps)
+	ExtendRoutes func(engine *gin.Engine, admin *gin.RouterGroup, deps Deps) `wire:"optional"`
 }
 
 // init sets gin's release mode as soon as this package loads, not just

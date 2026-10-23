@@ -1482,6 +1482,10 @@ func Run(version string, ed Edition) {
 	if err := verifyControls(gateway, requiredControls); err != nil {
 		log.Fatalf("%v", err)
 	}
+	// Refuse to serve if a dependency the API layer needs was left unset.
+	if err := verifyDeps(deps); err != nil {
+		log.Fatalf("%v", err)
+	}
 
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
 	server := &http.Server{Addr: cfg.Addr, Handler: api.NewRouter(deps), ReadHeaderTimeout: readHeaderTimeout}
