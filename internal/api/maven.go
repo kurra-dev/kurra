@@ -267,7 +267,7 @@ func checkMavenMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal,
 			return false
 		}
 		if den.Denied {
-			writeRefusal(c, registry.Artifact{Ecosystem: registries.Maven}, den.Status, reservedMessage("this group or artifact"))
+			writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Maven)}, den.Status, reservedMessage("this group or artifact"))
 			return false
 		}
 	}

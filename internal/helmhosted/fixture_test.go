@@ -348,7 +348,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 		EverHosted:           s.everHosted,
 		ShadowOverrides:      overrides,
 		Guardrail: &reservations.Guardrail{
-			Probers:    map[string]reservations.Prober{registries.Helm: reservations.NoProbe{}},
+			Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.Helm: reservations.NoProbe{}},
 			Overrides:  overrides,
 			EverHosted: s.everHosted,
 		},

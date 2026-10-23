@@ -624,7 +624,7 @@ func TestEcosystemCheckMatchesList(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read constraint: %v", err)
 	}
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.Names() {
 		if !strings.Contains(def, "'"+eco+"'") {
 			t.Errorf("check constraint lacks %q: %s", eco, def)
 		}

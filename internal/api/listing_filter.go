@@ -74,7 +74,7 @@ func (m *listingMarks) Mark(key string, releasedAt time.Time) string {
 	}
 	a := m.art
 	a.Version = ""
-	if a.Ecosystem == registries.PyPI {
+	if a.Ecosystem == string(registries.PyPI) {
 		a.Path = key
 	} else {
 		a.Version = key

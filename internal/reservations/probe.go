@@ -90,7 +90,7 @@ const (
 // trail, when it lets an action through.
 type Warning struct {
 	Kind              WarningKind         `json:"kind"`
-	Ecosystem         ecosystem.Ecosystem `json:"ecosystem"`
+	Ecosystem         ecosystem.Ecosystem `json:"ecosystem" swaggertype:"string"`
 	Name              string              `json:"name"`
 	MirrorRegistryIDs []string            `json:"mirror_registry_ids,omitempty"`
 	Message           string              `json:"message"`

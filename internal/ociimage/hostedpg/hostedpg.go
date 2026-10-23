@@ -40,7 +40,7 @@ func New(database *bun.DB, bucket func(ctx context.Context, tenantID string) (st
 func (s *Store) repoIDs(ctx context.Context, tenantID, ecosystem, name string) ([]string, error) {
 	var ids []string
 	var err error
-	if ecosystem == registries.Helm {
+	if ecosystem == string(registries.Helm) {
 		err = s.db.NewRaw(`SELECT r.id FROM helm_chart_repos c
 			JOIN registries g ON g.id = c.registry_id
 			JOIN oci_repos r ON r.registry_id = c.registry_id AND r.name = c.repo

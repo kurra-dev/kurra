@@ -34,7 +34,7 @@ func (m *memOverrides) Get(_ context.Context, tenantID string, ecosystem ecosyst
 
 func newGuardrail(p Prober) (*Guardrail, *memEverHosted, *memOverrides) {
 	eh, ov := &memEverHosted{}, &memOverrides{names: map[string]bool{}}
-	return &Guardrail{Probers: map[string]Prober{registries.NPM: p}, Overrides: ov, EverHosted: eh}, eh, ov
+	return &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: p}, Overrides: ov, EverHosted: eh}, eh, ov
 }
 
 func TestGuardrail_CheckName(t *testing.T) {
@@ -202,24 +202,24 @@ func TestGuardrail_MissingProbers(t *testing.T) {
 	tests := []struct {
 		name string
 		g    *Guardrail
-		want []string
+		want []ecosystem.Ecosystem
 		out  []string
 	}{
-		{"all present", &Guardrail{Probers: map[string]Prober{registries.NPM: NoProbe{}, registries.PyPI: NoProbe{}}},
-			[]string{registries.NPM, registries.PyPI}, nil},
-		{"one missing", &Guardrail{Probers: map[string]Prober{registries.NPM: NoProbe{}}},
-			[]string{registries.NPM, registries.PyPI}, []string{registries.PyPI}},
-		{"sorted whatever the order wanted", &Guardrail{Probers: map[string]Prober{}},
-			[]string{registries.RubyGems, registries.Apk, registries.Go}, []string{registries.Apk, registries.Go, registries.RubyGems}},
-		{"a nil entry is missing, as CheckName skips it", &Guardrail{Probers: map[string]Prober{registries.NPM: nil}},
-			[]string{registries.NPM}, []string{registries.NPM}},
+		{"all present", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: NoProbe{}, registries.PyPI: NoProbe{}}},
+			[]ecosystem.Ecosystem{registries.NPM, registries.PyPI}, nil},
+		{"one missing", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: NoProbe{}}},
+			[]ecosystem.Ecosystem{registries.NPM, registries.PyPI}, []string{"pypi"}},
+		{"sorted whatever the order wanted", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{}},
+			[]ecosystem.Ecosystem{registries.RubyGems, registries.Apk, registries.Go}, []string{"apk", "go", "rubygems"}},
+		{"a nil entry is missing, as CheckName skips it", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: nil}},
+			[]ecosystem.Ecosystem{registries.NPM}, []string{"npm"}},
 		{"a nil map is missing everything", &Guardrail{},
-			[]string{registries.Go}, []string{registries.Go}},
+			[]ecosystem.Ecosystem{registries.Go}, []string{"go"}},
 		{"a nil guardrail is missing everything", nil,
-			[]string{registries.Go}, []string{registries.Go}},
+			[]ecosystem.Ecosystem{registries.Go}, []string{"go"}},
 		{"nothing wanted", &Guardrail{}, nil, nil},
-		{"an extra prober is fine", &Guardrail{Probers: map[string]Prober{registries.NPM: NoProbe{}, registries.Go: NoProbe{}}},
-			[]string{registries.NPM}, nil},
+		{"an extra prober is fine", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: NoProbe{}, registries.Go: NoProbe{}}},
+			[]ecosystem.Ecosystem{registries.NPM}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -233,8 +233,8 @@ func TestGuardrail_MissingProbers(t *testing.T) {
 // The check must agree with the guardrail: an ecosystem it reports missing is
 // the one CheckName lets through unprobed.
 func TestGuardrail_MissingProbersMatchesWhatCheckNameSkips(t *testing.T) {
-	g := &Guardrail{Probers: map[string]Prober{}}
-	if got := g.MissingProbers([]string{registries.NPM}); !slices.Equal(got, []string{registries.NPM}) {
+	g := &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{}}
+	if got := g.MissingProbers([]ecosystem.Ecosystem{registries.NPM}); !slices.Equal(got, []string{"npm"}) {
 		t.Fatalf("MissingProbers = %v, want [npm]", got)
 	}
 	v, err := g.CheckName(context.Background(), "o", "t", registries.NPM, "left-pad")

@@ -11,15 +11,15 @@ import (
 // each ecosystem registers the one for its version store. An ecosystem
 // without a checker reports false: nothing is known to be purged, and
 // releasing a name needs the explicit confirmation.
-type PurgeCheckers map[string]PurgeChecker
+type PurgeCheckers map[ecosystem.Ecosystem]PurgeChecker
 
 // AllVersionsPurged implements PurgeChecker.
-func (m PurgeCheckers) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	c, ok := m[string(ecosystem)]
+func (m PurgeCheckers) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	c, ok := m[eco]
 	if !ok {
 		return false, nil
 	}
-	return c.AllVersionsPurged(ctx, tenantID, ecosystem, name)
+	return c.AllVersionsPurged(ctx, tenantID, eco, name)
 }
 
 var _ PurgeChecker = PurgeCheckers(nil)
@@ -79,11 +79,11 @@ type HostedNameFinder interface {
 
 // HostedNameFinders routes the search to the ecosystem's own finder. An
 // ecosystem without one finds nothing.
-type HostedNameFinders map[string]HostedNameFinder
+type HostedNameFinders map[ecosystem.Ecosystem]HostedNameFinder
 
 // FindForPattern finds a package covered by the reservation pattern.
 func (m HostedNameFinders) FindForPattern(ctx context.Context, scope NameScope, tenantID string, eco ecosystem.Ecosystem, pattern, excludeRegistryID string) (HostedName, bool, error) {
-	f, ok := m[string(eco)]
+	f, ok := m[eco]
 	if !ok {
 		return HostedName{}, false, nil
 	}

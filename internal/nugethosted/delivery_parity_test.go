@@ -25,7 +25,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: registries.NuGet,
+		Ecosystem: string(registries.NuGet),
 		Do:        hostedparity.Sender(router, hostedURL, hostedparity.Bearer("kurra_test")),
 		Artifact:  "/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg",
 		Body:      nupkg,

@@ -278,7 +278,7 @@ func checkPypiMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, 
 			return false
 		}
 		if den.Denied {
-			writeRefusal(c, registry.Artifact{Ecosystem: registries.PyPI}, den.Status, reservedNameMessage("project", name))
+			writeRefusal(c, registry.Artifact{Ecosystem: string(registries.PyPI)}, den.Status, reservedNameMessage("project", name))
 			return false
 		}
 	}

@@ -202,7 +202,7 @@ func (e *env) enableNamespace(t *testing.T, repoNames ...string) *namespaceWirin
 	n.denier = reservations.NewDenier(n.reservations, n.everHosted, reservations.WithDenyTTL(0))
 	n.prober = &rpmhosted.Prober{Registries: e.deps.Registries, Gateway: e.gateway, Client: http.DefaultClient}
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[string]reservations.Prober{registries.RPM: n.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.RPM: n.prober},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}

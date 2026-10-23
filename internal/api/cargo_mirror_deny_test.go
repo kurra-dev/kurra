@@ -53,7 +53,7 @@ func TestCargoMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 		t.Fatal("no deny lookup was made")
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != registries.Cargo || c.name != "foo" || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(registries.Cargo) || c.name != "foo" || c.addressing != registries.AddressingPath {
 			t.Fatalf("deny lookup = %+v", c)
 		}
 	}

@@ -196,7 +196,7 @@ func TestApkMirror_DeniedNameIs403(t *testing.T) {
 	}
 	var found bool
 	for _, c := range den.calls {
-		if c.name == "evil" && c.tenantID == "t1" && c.ecosystem == registries.Apk {
+		if c.name == "evil" && c.tenantID == "t1" && c.ecosystem == string(registries.Apk) {
 			found = true
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -20,10 +21,10 @@ import (
 func TestOSVTables_MappedEcosystemsAreKnownAndEvaluable(t *testing.T) {
 	comparators := osv.ComparatorEcosystems()
 	for _, eco := range osv.MappedEcosystems() {
-		if !slices.Contains(registries.Ecosystems, eco) {
+		if _, ok := ecosystem.Parse(eco); !ok {
 			t.Errorf("an OSV family maps to %q, which is not a registries.Ecosystems entry", eco)
 		}
-		if eco != registries.NPM && !slices.Contains(comparators, eco) {
+		if eco != string(registries.NPM) && !slices.Contains(comparators, eco) {
 			t.Errorf("an OSV family maps to %q, which has no version comparator", eco)
 		}
 	}
@@ -34,7 +35,7 @@ func TestOSVTables_MappedEcosystemsAreKnownAndEvaluable(t *testing.T) {
 func TestOSVTables_ComparatorsAreKnownAndReachable(t *testing.T) {
 	mapped := osv.MappedEcosystems()
 	for _, eco := range osv.ComparatorEcosystems() {
-		if !slices.Contains(registries.Ecosystems, eco) {
+		if _, ok := ecosystem.Parse(eco); !ok {
 			t.Errorf("a comparator is keyed by %q, which is not a registries.Ecosystems entry", eco)
 		}
 		if !slices.Contains(mapped, eco) {
@@ -55,11 +56,11 @@ func TestOSVTables_IndexedEcosystemsAreTheComparators(t *testing.T) {
 // An ecosystem with an OSV family is either indexed or npm; a new family would
 // otherwise ingest advisories that nothing ever matches.
 func TestOSVTables_EveryEcosystemWithAFamilyIsIndexedOrNPM(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.Names() {
 		if len(osv.OSVFamilies(eco)) == 0 {
 			continue
 		}
-		if eco != registries.NPM && !slices.Contains(advisory.OSVIndexedEcosystems, eco) {
+		if eco != string(registries.NPM) && !slices.Contains(advisory.OSVIndexedEcosystems, eco) {
 			t.Errorf("%s has OSV families %v but is not in advisory.OSVIndexedEcosystems", eco, osv.OSVFamilies(eco))
 		}
 	}

@@ -16,23 +16,22 @@ import "slices"
 type Ecosystem string
 
 // The ecosystem identifiers. They match the internal/registry adapter names,
-// except OCI, which kurra calls "docker". The constants are untyped so they
-// assign to both string and Ecosystem while the codebase migrates.
+// except OCI, which kurra calls "docker".
 const (
-	NPM       = "npm"
-	PyPI      = "pypi"
-	Maven     = "maven"
-	NuGet     = "nuget"
-	Go        = "go"
-	Cargo     = "cargo"
-	RubyGems  = "rubygems"
-	Composer  = "composer"
-	Terraform = "terraform"
-	Apt       = "apt"
-	RPM       = "rpm"
-	Apk       = "apk"
-	Docker    = "docker"
-	Helm      = "helm"
+	NPM       Ecosystem = "npm"
+	PyPI      Ecosystem = "pypi"
+	Maven     Ecosystem = "maven"
+	NuGet     Ecosystem = "nuget"
+	Go        Ecosystem = "go"
+	Cargo     Ecosystem = "cargo"
+	RubyGems  Ecosystem = "rubygems"
+	Composer  Ecosystem = "composer"
+	Terraform Ecosystem = "terraform"
+	Apt       Ecosystem = "apt"
+	RPM       Ecosystem = "rpm"
+	Apk       Ecosystem = "apk"
+	Docker    Ecosystem = "docker"
+	Helm      Ecosystem = "helm"
 )
 
 // HostnameMode is whether an ecosystem's registries get a host of their own
@@ -158,8 +157,8 @@ var index = func() map[Ecosystem]int {
 	return m
 }()
 
-// Names is All as plain strings, for code that has not moved to Ecosystem.
-// Each call returns a new slice.
+// Names is All as plain strings, for rendering the list and for code that
+// works on wire values. Each call returns a new slice.
 func Names() []string {
 	out := make([]string, len(All))
 	for i, e := range All {

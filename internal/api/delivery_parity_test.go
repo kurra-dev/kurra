@@ -524,7 +524,7 @@ func TestDeliveryParity(t *testing.T) {
 	for _, row := range rows {
 		have[string(row.ecosystem)] = true
 	}
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.Names() {
 		if !have[eco] {
 			t.Errorf("ecosystem %q has no row in the delivery parity table", eco)
 		}

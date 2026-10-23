@@ -10,18 +10,18 @@ import (
 // The order of Ecosystems is a contract: delivery capability rows and the
 // control coverage table follow it.
 func TestEcosystemsOrder(t *testing.T) {
-	want := []string{
+	want := []ecosystem.Ecosystem{
 		"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer",
 		"terraform", "apt", "rpm", "apk", "docker", "helm",
 	}
 	if !slices.Equal(Ecosystems, want) {
 		t.Errorf("Ecosystems = %v, want %v", Ecosystems, want)
 	}
-	if got := []string{NPM, PyPI, Maven, NuGet, Go, Cargo, RubyGems, Composer, Terraform, Apt, RPM, Apk, Docker, Helm}; !slices.Equal(got, want) {
+	if got := []ecosystem.Ecosystem{NPM, PyPI, Maven, NuGet, Go, Cargo, RubyGems, Composer, Terraform, Apt, RPM, Apk, Docker, Helm}; !slices.Equal(got, want) {
 		t.Errorf("the ecosystem constants are %v, want %v", got, want)
 	}
-	if !slices.Equal(Ecosystems, ecosystem.Names()) {
-		t.Errorf("Ecosystems = %v, but ecosystem.Names() = %v", Ecosystems, ecosystem.Names())
+	if !slices.Equal(Ecosystems, ecosystem.All) {
+		t.Errorf("Ecosystems = %v, but ecosystem.All = %v", Ecosystems, ecosystem.All)
 	}
 }
 
@@ -43,12 +43,12 @@ func addressingByName(eco ecosystem.Ecosystem, settings map[string]any) (Address
 }
 
 func TestAddressingForAgreesWithTheNamedRules(t *testing.T) {
-	names := append(slices.Clone(Ecosystems), "", "oci", "NPM", "Helm", "pypi-published", "terraform-modules")
+	names := append(ecosystem.Names(), "", "oci", "NPM", "Helm", "pypi-published", "terraform-modules")
 	settings := []map[string]any{
 		nil, {}, {"oci": true}, {"oci": false}, {"oci": "true"}, {"other": true},
 	}
 	for _, eco := range names {
-		if got, want := ValidEcosystem(eco), slices.Contains(Ecosystems, eco); got != want {
+		if got, want := ValidEcosystem(eco), slices.Contains(Ecosystems, ecosystem.Ecosystem(eco)); got != want {
 			t.Errorf("ValidEcosystem(%q) = %v, want %v", eco, got, want)
 		}
 		for _, s := range settings {
@@ -91,7 +91,7 @@ func TestAddressingFor(t *testing.T) {
 
 func TestEveryEcosystemHasAddressing(t *testing.T) {
 	for _, e := range Ecosystems {
-		if _, ok := AddressingFor(ecosystem.Ecosystem(e), nil); !ok {
+		if _, ok := AddressingFor(e, nil); !ok {
 			t.Errorf("ecosystem %q has no addressing rule", e)
 		}
 	}

@@ -3,7 +3,7 @@ package controlcoverage
 import (
 	"strings"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // Markers bracket the generated text in a document. TestDocsMatchTable keeps
@@ -116,7 +116,7 @@ func Matrix() string {
 		b.WriteString(" :-: |")
 	}
 	b.WriteString("\n")
-	for _, name := range registries.Ecosystems {
+	for _, name := range ecosystem.Names() {
 		b.WriteString("| " + name + " |")
 		for _, c := range Controls {
 			b.WriteString(" " + symbol(For(name, c)) + " |")
@@ -135,7 +135,7 @@ func Matrix() string {
 		b.WriteString(" :-: |")
 	}
 	b.WriteString("\n")
-	for _, name := range registries.Ecosystems {
+	for _, name := range ecosystem.Names() {
 		b.WriteString("| " + name + " |")
 		for _, c := range HostedControls {
 			b.WriteString(" " + symbol(ForHosted(name, c)) + " |")

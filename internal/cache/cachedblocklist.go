@@ -223,7 +223,7 @@ func (c *CachedBlocklistChecker) Invalidate(tenantID, ecosystem, name string) {
 // affected by a change to name's override. A Go module's override applies to
 // its escaped and its real spelling, and a block to every letter case.
 func sameInvalidationName(eco, entryName, name string) bool {
-	if eco == ecosystem.Go {
+	if eco == string(ecosystem.Go) {
 		return strings.EqualFold(gomodpath.Canonical(entryName), gomodpath.Canonical(name))
 	}
 	return entryName == name

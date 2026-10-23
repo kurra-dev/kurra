@@ -86,7 +86,7 @@ func TestTerraformHostRead_NeedsPullPermission(t *testing.T) {
 // Every path-addressed ecosystem refuses a role without its pull permission
 // and serves one with it.
 func TestPathEcosystemsRead_NeedPullPermission(t *testing.T) {
-	ecosystems := []string{
+	ecosystems := []ecosystem.Ecosystem{
 		registries.NPM, registries.PyPI, registries.Maven, registries.NuGet, registries.Go,
 		registries.Cargo, registries.RubyGems, registries.Composer, registries.Apt,
 		registries.RPM, registries.Apk,
@@ -98,16 +98,16 @@ func TestPathEcosystemsRead_NeedPullPermission(t *testing.T) {
 	tokens.tokens["tok-sm"] = asSecurityManager(auth.Principal{TenantID: "t1", OrganizationID: "o1"})
 	permissions := testPermissionResolver()
 	for _, eco := range ecosystems {
-		e.create(t, "t1", ecosystem.Ecosystem(eco), "main")
-		g := engine.Group("/"+eco+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, ecosystem.Ecosystem(eco), "slug"))
+		e.create(t, "t1", eco, "main")
+		g := engine.Group("/"+string(eco)+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, eco, "slug"))
 		g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	}
 	for _, eco := range ecosystems {
 		path := "/" + eco + "/main/x"
-		if rec := e.request(engine, http.MethodGet, path, "tok-publisher"); rec.Code != http.StatusOK {
+		if rec := e.request(engine, http.MethodGet, string(path), "tok-publisher"); rec.Code != http.StatusOK {
 			t.Errorf("%s with the publisher role: status = %d, want 200", eco, rec.Code)
 		}
-		if rec := e.request(engine, http.MethodGet, path, "tok-sm"); rec.Code != http.StatusForbidden {
+		if rec := e.request(engine, http.MethodGet, string(path), "tok-sm"); rec.Code != http.StatusForbidden {
 			t.Errorf("%s without a pull permission: status = %d, want 403", eco, rec.Code)
 		}
 	}

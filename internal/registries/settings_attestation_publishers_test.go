@@ -34,10 +34,10 @@ func TestValidateSettings_AttestationPublishers(t *testing.T) {
 		{"too many patterns", registries.KindHosted, map[string]any{"attestation_publishers": tooMany}, false},
 		{"on a mirror", registries.KindMirror, map[string]any{"attestation_publishers": []any{"https://github.com/acme/*"}}, false},
 	}
-	for _, eco := range []string{registries.PyPI, registries.NPM, registries.Maven} {
+	for _, eco := range []ecosystem.Ecosystem{registries.PyPI, registries.NPM, registries.Maven} {
 		for _, tc := range cases {
-			t.Run(eco+"/"+tc.name, func(t *testing.T) {
-				err := registries.ValidateSettings(ecosystem.Ecosystem(eco), tc.kind, tc.settings)
+			t.Run(string(eco)+"/"+tc.name, func(t *testing.T) {
+				err := registries.ValidateSettings(eco, tc.kind, tc.settings)
 				if (err == nil) != tc.ok {
 					t.Fatalf("err = %v, want ok = %v", err, tc.ok)
 				}

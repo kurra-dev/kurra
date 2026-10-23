@@ -10,6 +10,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
@@ -34,7 +35,7 @@ func newTestHostedEnv() hostedEnv {
 }
 
 // depsFieldOf is the api.Deps field each ecosystem's handler is attached to.
-var depsFieldOf = map[string]string{
+var depsFieldOf = map[ecosystem.Ecosystem]string{
 	registries.NPM:       "NpmHosted",
 	registries.PyPI:      "PyPIHosted",
 	registries.Maven:     "MavenHosted",
@@ -64,7 +65,7 @@ func TestEveryEcosystemIsWired(t *testing.T) {
 		got = append(got, string(w.Eco))
 	}
 	slices.Sort(got)
-	want := slices.Sorted(slices.Values(registries.Ecosystems))
+	want := slices.Sorted(slices.Values(ecosystem.Names()))
 	if !slices.Equal(got, want) {
 		t.Fatalf("wired ecosystems = %v, want %v", got, want)
 	}
@@ -84,7 +85,7 @@ func TestEveryEcosystemIsWired(t *testing.T) {
 		if w.Prober == nil {
 			t.Errorf("%s: nil prober", w.Eco)
 		}
-		if wired.Guardrail.Probers[string(w.Eco)] != w.Prober {
+		if wired.Guardrail.Probers[w.Eco] != w.Prober {
 			t.Errorf("%s: guardrail prober is not the wiring's", w.Eco)
 		}
 		if w.Attach == nil {
@@ -105,8 +106,8 @@ func TestEveryEcosystemIsWired(t *testing.T) {
 			t.Errorf("%s: Attach set %v, want exactly one Deps field", w.Eco, set)
 			continue
 		}
-		if set[0] != depsFieldOf[string(w.Eco)] {
-			t.Errorf("%s: Attach set %s, want %s", w.Eco, set[0], depsFieldOf[string(w.Eco)])
+		if set[0] != depsFieldOf[w.Eco] {
+			t.Errorf("%s: Attach set %s, want %s", w.Eco, set[0], depsFieldOf[w.Eco])
 		}
 		if other, dup := fieldsSeen[set[0]]; dup {
 			t.Errorf("%s and %s attach the same Deps field %s", w.Eco, other, set[0])
@@ -116,10 +117,10 @@ func TestEveryEcosystemIsWired(t *testing.T) {
 			t.Errorf("%s: Deps.%s is not the wiring's handler", w.Eco, set[0])
 		}
 
-		if _, ok := wired.Hosted.purge[string(w.Eco)]; !ok {
+		if _, ok := wired.Hosted.purge[w.Eco]; !ok {
 			t.Errorf("%s: not in the purge lookup", w.Eco)
 		}
-		if _, ok := wired.Hosted.names[string(w.Eco)]; !ok {
+		if _, ok := wired.Hosted.names[w.Eco]; !ok {
 			t.Errorf("%s: not in the hosted-name lookup", w.Eco)
 		}
 	}
@@ -160,11 +161,11 @@ func TestWireEcosystemsRouteOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
+	var got []ecosystem.Ecosystem
 	for _, r := range wired.Routes {
 		got = append(got, r.Eco)
 	}
-	want := []string{
+	want := []ecosystem.Ecosystem{
 		registries.Helm, registries.Maven, registries.PyPI, registries.Cargo, registries.NuGet,
 		registries.RubyGems, registries.Go, registries.Terraform, registries.Docker, registries.Composer,
 		registries.RPM, registries.Apt, registries.Apk,

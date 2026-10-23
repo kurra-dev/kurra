@@ -13,7 +13,7 @@ import (
 // would silently drop out of the console. Every ecosystem gets one, unless it
 // is listed here with what that costs.
 func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
-	knownGaps := map[string]string{
+	knownGaps := map[ecosystem.Ecosystem]string{
 		registries.Terraform: "the console builds no adapter for a Terraform mirror, so a cached file shows no release age and no signature status",
 	}
 
@@ -22,13 +22,13 @@ func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
 		reg  registries.Registry
 	}
 	var shapes []shape
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.All {
 		reg := registries.Registry{
-			ID: "r1", TenantID: "t1", Ecosystem: ecosystem.Ecosystem(eco), Kind: registries.KindMirror,
+			ID: "r1", TenantID: "t1", Ecosystem: eco, Kind: registries.KindMirror,
 			UpstreamURL: "https://x.test",
 		}
-		reg.Addressing, _ = registries.AddressingFor(ecosystem.Ecosystem(eco), reg.Settings)
-		shapes = append(shapes, shape{eco, reg})
+		reg.Addressing, _ = registries.AddressingFor(eco, reg.Settings)
+		shapes = append(shapes, shape{string(eco), reg})
 	}
 	// A Helm mirror is a classic chart repository or, with "oci", an OCI
 	// registry; the factories take a different branch for each.
@@ -42,7 +42,7 @@ func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
 	for _, s := range shapes {
 		t.Run(s.name, func(t *testing.T) {
 			adapter, ok := mirrorVerifierAdapter(Deps{}, s.reg)
-			reason, gap := knownGaps[string(s.reg.Ecosystem)]
+			reason, gap := knownGaps[s.reg.Ecosystem]
 			switch {
 			case gap && (ok || adapter != nil):
 				t.Errorf("%s now has an adapter; remove it from knownGaps (%s)", s.name, reason)
@@ -55,7 +55,7 @@ func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
 	}
 
 	for eco := range knownGaps {
-		if !registries.ValidEcosystem(eco) {
+		if !registries.ValidEcosystem(string(eco)) {
 			t.Errorf("knownGaps names %q, which is not an ecosystem", eco)
 		}
 	}

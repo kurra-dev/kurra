@@ -6,8 +6,7 @@
 package controlcoverage
 
 import (
-	"slices"
-
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -176,7 +175,7 @@ const (
 )
 
 // table is the coverage of every ecosystem in registries.Ecosystems.
-var table = map[string]map[Control]Entry{
+var table = map[ecosystem.Ecosystem]map[Control]Entry{
 	registries.NPM: {
 		DigestCheck:       covered("The dist.integrity (SHA-512, or SHA-256) in the package's metadata."),
 		Reputation:        covered(""),
@@ -317,7 +316,7 @@ var HostedControls = []Control{RegistrySignature, BuildAttestation}
 // hostedTable is what each ecosystem's hosted registry checks when a file is
 // published and keeps for the package page. It lists every ecosystem in
 // registries.Ecosystems.
-var hostedTable = map[string]map[Control]Entry{
+var hostedTable = map[ecosystem.Ecosystem]map[Control]Entry{
 	registries.NPM: {
 		RegistrySignature: ecosystemLacks("An npm publish carries no publisher signature to check."),
 		BuildAttestation:  partial("The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature.").with(NeedsEnterprise),
@@ -378,8 +377,8 @@ var hostedTable = map[string]map[Control]Entry{
 
 // ForHosted returns c's coverage of ecosystem's hosted registries. A control
 // or ecosystem the table does not list is not covered.
-func ForHosted(ecosystem string, c Control) Entry {
-	if e, ok := hostedTable[ecosystem][c]; ok {
+func ForHosted(eco string, c Control) Entry {
+	if e, ok := hostedTable[ecosystem.Ecosystem(eco)][c]; ok {
 		return e
 	}
 	return Entry{Level: NotCovered, Detail: "This control does not run on a hosted registry."}
@@ -387,8 +386,8 @@ func ForHosted(ecosystem string, c Control) Entry {
 
 // For returns c's coverage of ecosystem. An ecosystem the table does not
 // list is not covered.
-func For(ecosystem string, c Control) Entry {
-	if e, ok := table[ecosystem][c]; ok {
+func For(eco string, c Control) Entry {
+	if e, ok := table[ecosystem.Ecosystem(eco)][c]; ok {
 		return e
 	}
 	return Entry{Level: NotCovered, Detail: "This ecosystem is not known."}
@@ -401,7 +400,7 @@ func Applies(ecosystem string, c Control) bool { return For(ecosystem, c).Level 
 // registries.Ecosystems.
 func CoveredBy(c Control) []string {
 	var out []string
-	for _, name := range registries.Ecosystems {
+	for _, name := range ecosystem.Names() {
 		if Applies(name, c) {
 			out = append(out, name)
 		}
@@ -410,4 +409,7 @@ func CoveredBy(c Control) []string {
 }
 
 // Known reports whether ecosystem is one the table lists.
-func Known(ecosystem string) bool { return slices.Contains(registries.Ecosystems, ecosystem) }
+func Known(name string) bool {
+	_, ok := ecosystem.Parse(name)
+	return ok
+}

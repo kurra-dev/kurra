@@ -16,7 +16,7 @@ import (
 // (the mirrors already refuse it, nothing is left to protect) or carries an
 // override. An ecosystem with no Prober is not checked.
 type Guardrail struct {
-	Probers    map[string]Prober
+	Probers    map[ecosystem.Ecosystem]Prober
 	Overrides  OverrideStore
 	EverHosted EverHostedStore
 }
@@ -52,14 +52,15 @@ func mirrorSlugs(refs []MirrorRef) string {
 	return strings.Join(slugs, ", ")
 }
 
-// MissingProbers returns, sorted, the ecosystems in want that have no Prober.
-// CheckName and CheckReservation skip such an ecosystem without a word, so a
-// build that serves hosted registries checks this once at startup.
-func (g *Guardrail) MissingProbers(want []string) []string {
+// MissingProbers returns the names, sorted, of the ecosystems in want that
+// have no Prober. CheckName and CheckReservation skip such an ecosystem
+// without a word, so a build that serves hosted registries checks this once
+// at startup.
+func (g *Guardrail) MissingProbers(want []ecosystem.Ecosystem) []string {
 	var missing []string
 	for _, eco := range want {
 		if g == nil || g.Probers[eco] == nil {
-			missing = append(missing, eco)
+			missing = append(missing, string(eco))
 		}
 	}
 	slices.Sort(missing)
@@ -68,7 +69,7 @@ func (g *Guardrail) MissingProbers(want []string) []string {
 
 // CheckName applies the guardrail to publishing or reserving the exact name.
 func (g *Guardrail) CheckName(ctx context.Context, organizationID, tenantID string, eco ecosystem.Ecosystem, name string) (Verdict, error) {
-	prober := g.Probers[string(eco)]
+	prober := g.Probers[eco]
 	if prober == nil {
 		return Verdict{}, nil
 	}
@@ -118,7 +119,7 @@ func (g *Guardrail) CheckName(ctx context.Context, organizationID, tenantID stri
 // has no exact-name endpoint to ask, so it only produces a warning that the
 // mirrors will refuse everything it covers.
 func (g *Guardrail) CheckReservation(ctx context.Context, organizationID, tenantID string, eco ecosystem.Ecosystem, pattern string) (Verdict, error) {
-	if g.Probers[string(eco)] == nil {
+	if g.Probers[eco] == nil {
 		return Verdict{}, nil
 	}
 	if IsExactName(eco, pattern) {

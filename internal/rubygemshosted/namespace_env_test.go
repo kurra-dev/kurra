@@ -20,6 +20,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -226,7 +227,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 		n.prober.Cache = catalogpg.New(e.database)
 	}
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[string]reservations.Prober{registries.RubyGems: n.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.RubyGems: n.prober},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}

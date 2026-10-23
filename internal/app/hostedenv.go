@@ -126,7 +126,7 @@ type hostedWiring struct {
 
 // ecosystemRoute is one ecosystem's admin routes, named for the tests.
 type ecosystemRoute struct {
-	Eco  string
+	Eco  ecosystem.Ecosystem
 	Func RouteFunc
 }
 
@@ -160,7 +160,7 @@ func (w wiredEcosystems) RouteFuncs() []RouteFunc {
 // routeOrder is the order the ecosystems' admin routes are registered in. It
 // is not the order they are wired in, and registering routes in another order
 // can make gin panic on a conflict, so it is spelled out.
-var routeOrder = []string{
+var routeOrder = []ecosystem.Ecosystem{
 	registries.Helm, registries.Maven, registries.PyPI, registries.Cargo, registries.NuGet,
 	registries.RubyGems, registries.Go, registries.Terraform, registries.Docker, registries.Composer,
 	registries.RPM, registries.Apt, registries.Apk,
@@ -205,12 +205,12 @@ func wireEcosystems(env hostedEnv) (wiredEcosystems, error) {
 	// the tenant's mirrors' upstreams whether a name is already public before
 	// it is published or reserved.
 	hostedReg := newHostedRegistry()
-	e.guardrail.Probers = make(map[string]reservations.Prober, len(wirings))
-	byEco := make(map[string]hostedWiring, len(wirings))
+	e.guardrail.Probers = make(map[ecosystem.Ecosystem]reservations.Prober, len(wirings))
+	byEco := make(map[ecosystem.Ecosystem]hostedWiring, len(wirings))
 	for _, w := range wirings {
 		hostedReg.add(w.Eco, w.Handler)
-		e.guardrail.Probers[string(w.Eco)] = w.Prober
-		byEco[string(w.Eco)] = w
+		e.guardrail.Probers[w.Eco] = w.Prober
+		byEco[w.Eco] = w
 	}
 	// A hosted ecosystem left out of the lookups or the guardrail would be
 	// silently skipped by both; refuse to serve instead.

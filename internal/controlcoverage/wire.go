@@ -26,7 +26,7 @@ type Cell struct {
 
 // Row is every control's coverage of one ecosystem.
 type Row struct {
-	Ecosystem ecosystem.Ecosystem `json:"ecosystem"`
+	Ecosystem ecosystem.Ecosystem `json:"ecosystem" swaggertype:"string"`
 	Controls  []Cell              `json:"controls"`
 } //@name ControlCoverageEcosystem
 
@@ -46,8 +46,8 @@ type Document struct {
 func Snapshot() Document {
 	doc := Document{Data: make([]Row, 0, len(registries.Ecosystems)), Hosted: make([]Row, 0, len(registries.Ecosystems))}
 	for _, eco := range registries.Ecosystems {
-		doc.Data = append(doc.Data, rowOf(ecosystem.Ecosystem(eco), Controls, For))
-		doc.Hosted = append(doc.Hosted, rowOf(ecosystem.Ecosystem(eco), HostedControls, ForHosted))
+		doc.Data = append(doc.Data, rowOf(eco, Controls, For))
+		doc.Hosted = append(doc.Hosted, rowOf(eco, HostedControls, ForHosted))
 	}
 	return doc
 }

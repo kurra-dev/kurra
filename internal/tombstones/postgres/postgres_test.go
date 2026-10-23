@@ -94,7 +94,7 @@ func TestAddAndIsTombstoned(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("Add: %+v, created=%v, %v", got, created, err)
 	}
-	if got.ID == "" || got.TenantID != tenantID || got.RegistryID != reg.ID || got.Ecosystem != registries.PyPI ||
+	if got.ID == "" || got.TenantID != tenantID || got.RegistryID != reg.ID || got.Ecosystem != string(registries.PyPI) ||
 		got.NameKey != "friendly-bard" || got.VersionKey != "1" || got.Kind != tombstones.KindRemoved ||
 		got.Reason != "bad release" || got.CreatedBy != "user-1" || got.CreatedAt.IsZero() {
 		t.Fatalf("Add returned %+v", got)

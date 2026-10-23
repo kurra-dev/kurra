@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -206,7 +207,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 		n.prober.Cache = catalogpg.New(e.database)
 	}
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[string]reservations.Prober{registries.PyPI: n.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.PyPI: n.prober},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}

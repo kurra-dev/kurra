@@ -156,7 +156,7 @@ func TestHostedReads_HonourGovernanceInBothModes(t *testing.T) {
 	}
 
 	s.gateway.Blocklist = nil
-	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{registries.Docker}}
+	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{string(registries.Docker)}}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("read with docker disabled = %d, want 403", rec.Code)
 	}

@@ -68,7 +68,7 @@ func checkGoMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, re
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.Go}, den.Status, reservedNameMessage("module", modulePath))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Go)}, den.Status, reservedNameMessage("module", modulePath))
 		return false
 	}
 	return true

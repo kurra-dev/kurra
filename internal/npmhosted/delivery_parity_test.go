@@ -28,7 +28,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: registries.NPM,
+		Ecosystem: string(registries.NPM),
 		Do:        hostedparity.Sender(router, "/npm/"+hostedSlug, hostedparity.Bearer("kurra_test")),
 		Artifact:  "/left-pad/-/left-pad-1.0.0.tgz",
 		Body:      []byte(tarball),

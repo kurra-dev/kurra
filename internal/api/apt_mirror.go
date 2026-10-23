@@ -206,7 +206,7 @@ func checkAptFilenameDenied(c *gin.Context, deps Deps, principal auth.Principal,
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.Apt}, den.Status, aptDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Apt)}, den.Status, aptDeniedMessage)
 		return false
 	}
 	return true
@@ -346,7 +346,7 @@ func aptControlAllowed(c *gin.Context, control []byte, denied func(string) bool,
 	}
 	for _, n := range names {
 		if denied(n) {
-			writeRefusal(c, registry.Artifact{Ecosystem: registries.Apt}, http.StatusForbidden, aptDeniedMessage)
+			writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Apt)}, http.StatusForbidden, aptDeniedMessage)
 			return false
 		}
 	}

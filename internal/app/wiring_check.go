@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/api"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/wirecheck"
 )
@@ -29,10 +29,10 @@ func verifyDeps(deps api.Deps) error {
 // optional feature and silent for a protection.
 func verifyHosted(reg *hostedRegistry, guardrail *reservations.Guardrail) error {
 	var problems []string
-	if err := reg.verify(registries.Ecosystems); err != nil {
+	if err := reg.verify(ecosystem.All); err != nil {
 		problems = append(problems, err.Error())
 	}
-	if missing := guardrail.MissingProbers(registries.Ecosystems); len(missing) > 0 {
+	if missing := guardrail.MissingProbers(ecosystem.All); len(missing) > 0 {
 		problems = append(problems, "the shadow guardrail has no prober for: "+strings.Join(missing, ", "))
 	}
 	if p := reg.governanceProblem(); p != "" {

@@ -30,16 +30,16 @@ func (*stubHosted) FindHostedName(context.Context, reservations.NameScope, strin
 // fullHostedRegistry has a handler for every ecosystem a registry can have.
 func fullHostedRegistry() *hostedRegistry {
 	r := newHostedRegistry()
-	for _, eco := range registries.Ecosystems {
-		r.add(ecosystem.Ecosystem(eco), &stubHosted{id: eco})
+	for _, eco := range ecosystem.All {
+		r.add(eco, &stubHosted{id: string(eco)})
 	}
 	return r
 }
 
 // fullGuardrail has a prober for every ecosystem a registry can have.
 func fullGuardrail() *reservations.Guardrail {
-	probers := map[string]reservations.Prober{}
-	for _, eco := range registries.Ecosystems {
+	probers := map[ecosystem.Ecosystem]reservations.Prober{}
+	for _, eco := range ecosystem.All {
 		probers[eco] = reservations.NoProbe{}
 	}
 	return &reservations.Guardrail{Probers: probers}
@@ -89,21 +89,21 @@ func TestHostedRegistry_AddPanics(t *testing.T) {
 func TestHostedRegistry_Verify(t *testing.T) {
 	tests := []struct {
 		name    string
-		added   []string
-		want    []string
+		added   []ecosystem.Ecosystem
+		want    []ecosystem.Ecosystem
 		wantErr string // empty: no error
 	}{
-		{"complete", []string{registries.NPM, registries.PyPI}, []string{registries.NPM, registries.PyPI}, ""},
+		{"complete", []ecosystem.Ecosystem{registries.NPM, registries.PyPI}, []ecosystem.Ecosystem{registries.NPM, registries.PyPI}, ""},
 		{"nothing wanted", nil, nil, ""},
-		{"one missing", []string{registries.NPM}, []string{registries.NPM, registries.PyPI}, "hosted ecosystems not registered: pypi"},
-		{"every missing is named, sorted", []string{registries.NPM}, []string{registries.RubyGems, registries.NPM, registries.Apk, registries.Go}, "hosted ecosystems not registered: apk, go, rubygems"},
-		{"an extra added ecosystem is fine", []string{registries.NPM, registries.Helm}, []string{registries.NPM}, ""},
+		{"one missing", []ecosystem.Ecosystem{registries.NPM}, []ecosystem.Ecosystem{registries.NPM, registries.PyPI}, "hosted ecosystems not registered: pypi"},
+		{"every missing is named, sorted", []ecosystem.Ecosystem{registries.NPM}, []ecosystem.Ecosystem{registries.RubyGems, registries.NPM, registries.Apk, registries.Go}, "hosted ecosystems not registered: apk, go, rubygems"},
+		{"an extra added ecosystem is fine", []ecosystem.Ecosystem{registries.NPM, registries.Helm}, []ecosystem.Ecosystem{registries.NPM}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newHostedRegistry()
 			for _, eco := range tt.added {
-				r.add(ecosystem.Ecosystem(eco), &stubHosted{})
+				r.add(eco, &stubHosted{})
 			}
 			err := r.verify(tt.want)
 			switch {
@@ -122,7 +122,7 @@ func TestHostedRegistry_VerifyNeedsBothLookups(t *testing.T) {
 		purge: reservations.PurgeCheckers{registries.NPM: &stubHosted{}},
 		names: reservations.HostedNameFinders{},
 	}
-	if err := r.verify([]string{registries.NPM}); err == nil || !strings.Contains(err.Error(), "npm") {
+	if err := r.verify([]ecosystem.Ecosystem{registries.NPM}); err == nil || !strings.Contains(err.Error(), "npm") {
 		t.Fatalf("verify = %v, want an error naming npm", err)
 	}
 }

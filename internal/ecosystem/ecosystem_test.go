@@ -6,12 +6,6 @@ import (
 	"testing"
 )
 
-// The constants stay untyped until every signature has moved to Ecosystem.
-var (
-	_ string    = NPM
-	_ Ecosystem = NPM
-)
-
 // wantAll is the order delivery capability rows and the control coverage
 // table follow, and the wire value of each ecosystem.
 var wantAll = []string{
@@ -36,10 +30,10 @@ func TestAllIsTheCanonicalOrder(t *testing.T) {
 
 func TestConstantsHoldTheWireValues(t *testing.T) {
 	for _, tt := range []struct{ got, want string }{
-		{NPM, "npm"}, {PyPI, "pypi"}, {Maven, "maven"}, {NuGet, "nuget"},
-		{Go, "go"}, {Cargo, "cargo"}, {RubyGems, "rubygems"}, {Composer, "composer"},
-		{Terraform, "terraform"}, {Apt, "apt"}, {RPM, "rpm"}, {Apk, "apk"},
-		{Docker, "docker"}, {Helm, "helm"},
+		{string(NPM), "npm"}, {string(PyPI), "pypi"}, {string(Maven), "maven"}, {string(NuGet), "nuget"},
+		{string(Go), "go"}, {string(Cargo), "cargo"}, {string(RubyGems), "rubygems"}, {string(Composer), "composer"},
+		{string(Terraform), "terraform"}, {string(Apt), "apt"}, {string(RPM), "rpm"}, {string(Apk), "apk"},
+		{string(Docker), "docker"}, {string(Helm), "helm"},
 	} {
 		if tt.got != tt.want {
 			t.Errorf("constant = %q, want %q", tt.got, tt.want)

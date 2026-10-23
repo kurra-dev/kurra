@@ -26,6 +26,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -753,13 +754,13 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		ecosystem, err := addressedEcosystem(c)
+		eco, err := addressedEcosystem(c)
 		if err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
 			return
 		}
 		name, version, path := c.Query("name"), c.Query("version"), c.Query("path")
-		if ecosystem == "" || name == "" || path == "" {
+		if eco == "" || name == "" || path == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and path query parameters are required")
 			return
 		}
@@ -770,15 +771,16 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		// mirrors'. Checked before the catalog lookup so a refusal reveals
 		// nothing about what is cached.
 		principal := PrincipalFrom(c)
-		pullEcosystem, _ := catalog.SplitEcosystem(ecosystem)
+		base, _ := catalog.SplitEcosystem(eco)
+		pullEcosystem, known := ecosystem.Parse(base)
 		pull, mapped := registryReadPermissions[pullEcosystem]
-		if !mapped || !HasPermission(principal, pull) {
+		if !known || !mapped || !HasPermission(principal, pull) {
 			WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission to download this ecosystem's artifacts")
 			return
 		}
 
 		ctx := c.Request.Context()
-		rec, ok := lookupCatalogRecord(c, deps, tenantID, ecosystem, name, version, path)
+		rec, ok := lookupCatalogRecord(c, deps, tenantID, eco, name, version, path)
 		if !ok {
 			return
 		}
@@ -794,7 +796,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 		// The catalogued storage key is the object's real key: a mirror's
 		// key carries its registry, which the ecosystem/name/path alone
 		// can't reconstruct.
-		art := registry.Artifact{Ecosystem: ecosystem, Name: rec.Name, Version: version, Path: path, UpstreamID: rec.UpstreamID, StorageKey: rec.StorageKey}
+		art := registry.Artifact{Ecosystem: eco, Name: rec.Name, Version: version, Path: path, UpstreamID: rec.UpstreamID, StorageKey: rec.StorageKey}
 
 		// A URL to the cached bytes is a download, so the console runs the same
 		// gates the wire read runs. The verifying adapter judges the cached
@@ -872,13 +874,13 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			event.TenantID = tenantID
 			event.OrganizationID = principal.OrganizationID
 			event.Artifact = art.CacheKey()
-			event.Detail = fmt.Sprintf("ecosystem=%s name=%s version=%s path=%s", ecosystem, name, version, path)
+			event.Detail = fmt.Sprintf("ecosystem=%s name=%s version=%s path=%s", eco, name, version, path)
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
 
-		slog.InfoContext(ctx, "artifact download presigned", "ecosystem", ecosystem, "name", name, "presign_host", p.Host)
+		slog.InfoContext(ctx, "artifact download presigned", "ecosystem", eco, "name", name, "presign_host", p.Host)
 		c.JSON(http.StatusOK, artifactDownloadResponse{
 			Status:    "ok",
 			URL:       p.URL,
@@ -920,7 +922,7 @@ func hostedFileServed(c *gin.Context, deps Deps, tenantID string, rec catalog.Re
 		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
 		return false
 	}
-	if ecosystem == registries.Docker || ecosystem == registries.Helm {
+	if ecosystem == string(registries.Docker) || ecosystem == string(registries.Helm) {
 		return true
 	}
 	checker := hostedFileChecker(deps, ecosystem)
@@ -1025,14 +1027,14 @@ func mirrorReservationDenied(c *gin.Context, deps Deps, principal auth.Principal
 // set it on their package serves; rpm sets it only on its metadata serve, so a
 // denied rpm package IS refused on the wire and must be here too.
 func ecosystemFlagsNotBlocks(eco string) bool {
-	return eco == registries.Apt || eco == registries.Apk
+	return eco == string(registries.Apt) || eco == string(registries.Apk)
 }
 
 // hostedFileChecker is the HostedFileChecker of ecosystem's hosted registries,
 // or nil.
-func hostedFileChecker(deps Deps, ecosystem string) HostedFileChecker {
+func hostedFileChecker(deps Deps, eco string) HostedFileChecker {
 	var ext any
-	switch ecosystem {
+	switch ecosystem.Ecosystem(eco) {
 	case registries.NPM:
 		ext = deps.NpmHosted
 	case registries.PyPI:
@@ -1075,7 +1077,7 @@ func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, ecosystem, name, v
 	// older link or row carries is tried second.
 	type spelling struct{ name, version string }
 	spellings := []spelling{{name, version}}
-	if base, _ := catalog.SplitEcosystem(ecosystem); base == registries.Go {
+	if base, _ := catalog.SplitEcosystem(ecosystem); base == string(registries.Go) {
 		if cn, cv := gomodpath.Canonical(name), gomodpath.Canonical(version); cn != name || cv != version {
 			spellings = []spelling{{cn, cv}, {name, version}}
 		}

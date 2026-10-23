@@ -383,7 +383,7 @@ func TestPurgeHook_DeletesModuleAndProviderRows(t *testing.T) {
 		}
 	}
 	hook := terraformpackage.NewPurgeHook(f.store, f.providers)
-	if hook.Ecosystem() != registries.Terraform {
+	if hook.Ecosystem() != string(registries.Terraform) {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}
 	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: registries.Terraform}); err != nil {

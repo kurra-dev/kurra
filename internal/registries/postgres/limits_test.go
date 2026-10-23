@@ -85,8 +85,8 @@ func TestCreateDoesNotCheckLimit(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	a := e.tenant(t)
-	for i, eco := range []string{registries.NPM, registries.PyPI, registries.Maven} {
-		if _, err := e.store.Create(ctx, mirror(a, ecosystem.Ecosystem(eco), "m"+string(rune('a'+i)))); err != nil {
+	for i, eco := range []ecosystem.Ecosystem{registries.NPM, registries.PyPI, registries.Maven} {
+		if _, err := e.store.Create(ctx, mirror(a, eco, "m"+string(rune('a'+i)))); err != nil {
 			t.Fatal(err)
 		}
 	}

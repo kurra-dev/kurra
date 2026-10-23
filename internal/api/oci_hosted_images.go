@@ -33,7 +33,7 @@ func ociReadsFor(deps Deps, ecosystem string) (ociReads, string) {
 		}
 		return deps.OCIImages, ecosystem
 	}
-	if deps.OCIHostedImages == nil || (base != registries.Docker && base != registries.Helm) {
+	if deps.OCIHostedImages == nil || (base != string(registries.Docker) && base != string(registries.Helm)) {
 		return nil, base
 	}
 	return hostedOCIReads{deps.OCIHostedImages}, base
@@ -46,7 +46,7 @@ func ociReadsFor(deps Deps, ecosystem string) (ociReads, string) {
 func hostedOCIFile(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, path string) (string, string) {
 	base, hosted := catalog.SplitEcosystem(ecosystem)
 	digest, isManifest := strings.CutPrefix(path, "manifests/")
-	if !hosted || version != "" || !isManifest || deps.OCIHostedImages == nil || (base != registries.Docker && base != registries.Helm) {
+	if !hosted || version != "" || !isManifest || deps.OCIHostedImages == nil || (base != string(registries.Docker) && base != string(registries.Helm)) {
 		return version, path
 	}
 	tags, err := deps.OCIHostedImages.TagsOf(ctx, tenantID, base, name, digest)
@@ -57,7 +57,7 @@ func hostedOCIFile(ctx context.Context, deps Deps, tenantID, ecosystem, name, ve
 	if len(tags) == 0 {
 		return version, path
 	}
-	if base == registries.Helm {
+	if base == string(registries.Helm) {
 		// A chart's tag is its version with the plus sign written as an
 		// underscore, which a semantic version cannot otherwise contain.
 		v := strings.ReplaceAll(tags[0], "_", "+")

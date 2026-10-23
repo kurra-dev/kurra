@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
@@ -18,7 +19,7 @@ const maxSigningKeyLabelLen = 200
 // mirrorKeyEcosystems are the ecosystems whose mirrors check what the upstream
 // publishes against keys the tenant registers, because the upstream has no
 // published list of its own (npm, NuGet and Go publish theirs).
-var mirrorKeyEcosystems = map[string]bool{
+var mirrorKeyEcosystems = map[ecosystem.Ecosystem]bool{
 	registries.Apt: true, registries.RPM: true, registries.Apk: true, registries.Maven: true, registries.Helm: true,
 	registries.Docker: true,
 }
@@ -27,7 +28,7 @@ var mirrorKeyEcosystems = map[string]bool{
 // registry, whose keys verify uploads, or a mirror of an ecosystem in
 // mirrorKeyEcosystems, whose keys verify what its upstream publishes.
 func signingKeysApply(reg registries.Registry) bool {
-	return reg.Kind == registries.KindHosted || mirrorKeyEcosystems[string(reg.Ecosystem)]
+	return reg.Kind == registries.KindHosted || mirrorKeyEcosystems[reg.Ecosystem]
 }
 
 // imageKeysApply reports whether reg is a mirror whose images or charts are

@@ -15,7 +15,7 @@ import (
 // a tenant. It outlives the content, the version and the registry.
 type EverHosted struct {
 	TenantID  string              `json:"tenant_id"`
-	Ecosystem ecosystem.Ecosystem `json:"ecosystem"`
+	Ecosystem ecosystem.Ecosystem `json:"ecosystem" swaggertype:"string"`
 	// Name is the normalised name key: groupId:artifactId for Maven.
 	Name             string    `json:"name"`
 	FirstRegistryID  string    `json:"first_registry_id"`

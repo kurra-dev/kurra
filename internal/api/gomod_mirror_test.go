@@ -484,7 +484,7 @@ func TestGoMirrorDeny_RefusesEveryRoute(t *testing.T) {
 		t.Fatalf("deny lookups = %d, want one per request", len(den.calls))
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != registries.Go || c.name != "github.com/Acme/Priv" || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(registries.Go) || c.name != "github.com/Acme/Priv" || c.addressing != registries.AddressingPath {
 			t.Fatalf("deny lookup = %+v", c)
 		}
 	}

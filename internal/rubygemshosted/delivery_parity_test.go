@@ -26,7 +26,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: registries.RubyGems,
+		Ecosystem: string(registries.RubyGems),
 		Do: hostedparity.Sender(router, hostedURL, func(r *http.Request) {
 			r.Header.Set("Authorization", "kurra_test")
 		}),

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -13,7 +14,7 @@ import (
 func TestGuardrail_NoProbeOnlyWarnsAboutNamespaces(t *testing.T) {
 	ctx := context.Background()
 	g := &Guardrail{
-		Probers:    map[string]Prober{registries.Terraform: NoProbe{}},
+		Probers:    map[ecosystem.Ecosystem]Prober{registries.Terraform: NoProbe{}},
 		Overrides:  &memOverrides{names: map[string]bool{}},
 		EverHosted: &memEverHosted{},
 	}

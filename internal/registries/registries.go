@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,7 +39,7 @@ const (
 // Ecosystems lists every ecosystem a registry can have, in
 // ecosystem.All's order. The migration's check constraint repeats it;
 // TestEcosystemCheckMatchesList in the postgres package keeps them in step.
-var Ecosystems = ecosystem.Names()
+var Ecosystems = slices.Clone(ecosystem.All)
 
 // Kind is what a registry is.
 type Kind string
@@ -119,7 +120,7 @@ func AddressingFor(eco ecosystem.Ecosystem, settings map[string]any) (Addressing
 type Registry struct {
 	ID          string              `json:"id"`
 	TenantID    string              `json:"tenant_id"`
-	Ecosystem   ecosystem.Ecosystem `json:"ecosystem"`
+	Ecosystem   ecosystem.Ecosystem `json:"ecosystem" swaggertype:"string"`
 	Kind        Kind                `json:"kind"`
 	Addressing  Addressing          `json:"addressing"`
 	Slug        string              `json:"slug"`

@@ -133,7 +133,7 @@ func exactUnit(re *regexp.Regexp) func(string) ([]string, error) {
 	}
 }
 
-var rules = map[string]rule{
+var rules = map[ecosystem.Ecosystem]rule{
 	// npm: "@acme" reserves a scope (every @acme/x); "@acme/x" and "x"
 	// reserve one name; an unscoped name may be a glob.
 	registries.NPM: {norm: lower, key: identity, globs: func(p string) ([]string, error) {
@@ -228,16 +228,16 @@ var rules = map[string]rule{
 }
 
 // ValidPatternEcosystem reports whether reservations exist for ecosystem.
-func ValidPatternEcosystem(ecosystem ecosystem.Ecosystem) bool {
-	_, ok := rules[string(ecosystem)]
+func ValidPatternEcosystem(eco ecosystem.Ecosystem) bool {
+	_, ok := rules[eco]
 	return ok
 }
 
 // compile normalises and validates a pattern and expands it to its globs.
-func compile(ecosystem ecosystem.Ecosystem, pattern string) (normalized string, globs []string, err error) {
-	r, ok := rules[string(ecosystem)]
+func compile(eco ecosystem.Ecosystem, pattern string) (normalized string, globs []string, err error) {
+	r, ok := rules[eco]
 	if !ok {
-		return "", nil, fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidPattern, ecosystem)
+		return "", nil, fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidPattern, eco)
 	}
 	pattern = strings.TrimSpace(pattern)
 	if pattern == "" || len(pattern) > MaxPatternLen {
@@ -282,16 +282,16 @@ func Globs(ecosystem ecosystem.Ecosystem, pattern string) ([]string, error) {
 // kind of reservation whose name a mirror upstream can be asked about; an npm
 // scope expands to two globs and is not exact, and a Composer vendor or a
 // Terraform namespace is a namespace even though it has no wildcard.
-func IsExactName(ecosystem ecosystem.Ecosystem, pattern string) bool {
-	_, globs, err := compile(ecosystem, pattern)
-	return err == nil && !rules[string(ecosystem)].unit && len(globs) == 1 && !strings.Contains(globs[0], "*")
+func IsExactName(eco ecosystem.Ecosystem, pattern string) bool {
+	_, globs, err := compile(eco, pattern)
+	return err == nil && !rules[eco].unit && len(globs) == 1 && !strings.Contains(globs[0], "*")
 }
 
 // NormalizeName returns a package name in the ecosystem's canonical form
 // (PyPI's PEP 503 name, a lowercase npm name, ...). An unknown ecosystem
 // leaves the name unchanged.
-func NormalizeName(ecosystem ecosystem.Ecosystem, name string) string {
-	r, ok := rules[string(ecosystem)]
+func NormalizeName(eco ecosystem.Ecosystem, name string) string {
+	r, ok := rules[eco]
 	if !ok {
 		return name
 	}
@@ -301,12 +301,12 @@ func NormalizeName(ecosystem ecosystem.Ecosystem, name string) string {
 // Covers reports whether a reservation of pattern covers the package name.
 // An invalid pattern or unknown ecosystem covers nothing; callers validate
 // patterns when they are created.
-func Covers(ecosystem ecosystem.Ecosystem, pattern, name string) bool {
-	_, globs, err := compile(ecosystem, pattern)
+func Covers(eco ecosystem.Ecosystem, pattern, name string) bool {
+	_, globs, err := compile(eco, pattern)
 	if err != nil {
 		return false
 	}
-	return coversGlobs(rules[string(ecosystem)], globs, name)
+	return coversGlobs(rules[eco], globs, name)
 }
 
 func coversGlobs(r rule, globs []string, name string) bool {

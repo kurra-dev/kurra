@@ -87,7 +87,7 @@ func checkApkNameDenied(c *gin.Context, deps Deps, reg registries.Registry, name
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.Apk}, den.Status, apkDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Apk)}, den.Status, apkDeniedMessage)
 		return false
 	}
 	return true

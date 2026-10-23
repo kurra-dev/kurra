@@ -435,7 +435,7 @@ func checkCargoMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal,
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.Cargo}, den.Status, reservedMessage(fmt.Sprintf("crate %q", name)))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Cargo)}, den.Status, reservedMessage(fmt.Sprintf("crate %q", name)))
 		return false
 	}
 	return true

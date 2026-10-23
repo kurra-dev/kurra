@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -20,7 +21,7 @@ type publishParityEntry struct {
 	runs int
 }
 
-var hostedPublishParityTests = map[string]publishParityEntry{
+var hostedPublishParityTests = map[ecosystem.Ecosystem]publishParityEntry{
 	registries.Cargo:     {"../cargohosted/publish_parity_test.go", 1},
 	registries.NPM:       {"../npmhosted/publish_parity_test.go", 1},
 	registries.PyPI:      {"../pypihosted/publish_parity_test.go", 1},
@@ -40,10 +41,10 @@ var hostedPublishParityTests = map[string]publishParityEntry{
 // hostedPublishParityPending are hosted ecosystems whose publish parity test is
 // not written yet: the test fails once the file exists, so the entry cannot go
 // stale.
-var hostedPublishParityPending = map[string]publishParityEntry{}
+var hostedPublishParityPending = map[ecosystem.Ecosystem]publishParityEntry{}
 
 func TestHostedPublishParityCoversEveryHostedEcosystem(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.All {
 		_, covered := hostedPublishParityTests[eco]
 		_, pending := hostedPublishParityPending[eco]
 		if !covered && !pending {

@@ -137,7 +137,7 @@ func checkRubyGemsMirrorDenied(c *gin.Context, deps Deps, principal auth.Princip
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.RubyGems}, den.Status, reservedNameMessage("gem", name))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.RubyGems)}, den.Status, reservedNameMessage("gem", name))
 		return false
 	}
 	return true

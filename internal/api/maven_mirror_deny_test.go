@@ -65,7 +65,7 @@ func TestMavenMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 		t.Fatalf("a denied artifact reached the upstream %d times", n)
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != registries.Maven || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(registries.Maven) || c.addressing != registries.AddressingPath {
 			t.Fatalf("deny lookup = %+v", c)
 		}
 	}

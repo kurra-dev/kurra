@@ -41,7 +41,7 @@ func (s keyScope) kinds() string {
 // with an empty entry has no settings of its own; one with no entry is unknown.
 // The ecosystem's validator checks the values and may narrow a key further
 // (a classic Helm mirror only takes chart_hosts and merge_pruned_versions).
-var settingKeys = map[string]map[string]keyScope{
+var settingKeys = map[ecosystem.Ecosystem]map[string]keyScope{
 	NPM: {
 		SettingAttestations:          scopeHosted,
 		SettingAttestationPublishers: scopeHosted,
@@ -100,7 +100,7 @@ var settingKeys = map[string]map[string]keyScope{
 // its own and for one that is unknown.
 func SettingKeys(eco ecosystem.Ecosystem, kind Kind) []string {
 	var keys []string
-	for key, scope := range settingKeys[string(eco)] {
+	for key, scope := range settingKeys[eco] {
 		if scope.covers(kind) {
 			keys = append(keys, key)
 		}
@@ -115,7 +115,7 @@ func SettingKeys(eco ecosystem.Ecosystem, kind Kind) []string {
 // validator, whose messages are more specific where it has them; for an
 // ecosystem with no validator of its own it is the only check.
 func validateSettingKeys(eco ecosystem.Ecosystem, kind Kind, settings map[string]any) error {
-	own, known := settingKeys[string(eco)]
+	own, known := settingKeys[eco]
 	if !known {
 		return fmt.Errorf("registries: no settings table for ecosystem %q", eco)
 	}

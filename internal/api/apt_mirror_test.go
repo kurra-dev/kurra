@@ -761,7 +761,7 @@ func TestAptMirrorDeny_RefusesAPackageByFileName(t *testing.T) {
 	}
 	var found bool
 	for _, c := range den.calls {
-		if c.name == "bash" && c.tenantID == "t1" && c.ecosystem == registries.Apt {
+		if c.name == "bash" && c.tenantID == "t1" && c.ecosystem == string(registries.Apt) {
 			found = true
 		}
 	}
@@ -970,7 +970,7 @@ func TestAptMirrorDeny_ForeignTenantNamesAreNotConsulted(t *testing.T) {
 		t.Fatalf("status = %d, want 403", rec.Code)
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != registries.Apt {
+		if c.tenantID != "t1" || c.ecosystem != string(registries.Apt) {
 			t.Fatalf("lookup for %+v, want tenant t1 and apt only", c)
 		}
 	}

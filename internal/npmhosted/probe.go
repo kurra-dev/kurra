@@ -182,7 +182,7 @@ func (p *Prober) probeGroup(ctx context.Context, principal auth.Principal, g pro
 // mirror's own fetches use, so its cache records are found under it.
 func mirrorArtifact(m registries.Registry, name string) registry.Artifact {
 	return registry.Artifact{
-		Ecosystem: registries.NPM, Name: name, RegistryID: m.ID, UpstreamCredentialID: m.UpstreamCredentialID,
+		Ecosystem: string(registries.NPM), Name: name, RegistryID: m.ID, UpstreamCredentialID: m.UpstreamCredentialID,
 	}
 }
 
@@ -195,7 +195,7 @@ func (p *Prober) hasCacheRecord(ctx context.Context, principal auth.Principal, m
 	if p.Cache == nil {
 		return false
 	}
-	prefix := registries.MirrorPrefix(m) + registries.NPM + "/" + name + "/"
+	prefix := registries.MirrorPrefix(m) + string(registries.NPM) + "/" + name + "/"
 	ok, err := p.Cache.HasPrefix(ctx, principal.TenantID, prefix)
 	if err != nil {
 		slog.WarnContext(ctx, "npm name probe: cache lookup failed", "registry_id", m.ID, "name", name, "err", err)

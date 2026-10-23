@@ -49,7 +49,7 @@ func TestTerraformMirrorDeny_RefusesEveryRoute(t *testing.T) {
 		t.Fatal("no deny lookup was made")
 	}
 	for _, c := range env.denier.calls {
-		if c.tenantID != tfHostTenant || c.ecosystem != registries.Terraform || c.addressing != registries.AddressingHostname {
+		if c.tenantID != tfHostTenant || c.ecosystem != string(registries.Terraform) || c.addressing != registries.AddressingHostname {
 			t.Fatalf("deny lookup = %+v, want the tenant's, for terraform, hostname addressed", c)
 		}
 	}
