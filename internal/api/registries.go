@@ -111,15 +111,20 @@ func validationFailure(c *gin.Context, field, message string) {
 }
 
 // checkRegistrySettings writes a 422 naming the offending setting and returns
-// false when the ecosystem does not accept settings.
+// false when the ecosystem does not accept settings. Any other error is not
+// the caller's doing: it writes a 500 and returns false.
 func checkRegistrySettings(c *gin.Context, ecosystem string, kind registries.Kind, settings map[string]any) bool {
 	err := registries.ValidateSettings(ecosystem, kind, settings)
+	if err == nil {
+		return true
+	}
 	var bad *registries.SettingsError
-	if errors.As(err, &bad) {
-		validationFailure(c, "settings."+bad.Key, bad.Message)
+	if !errors.As(err, &bad) {
+		WriteInternalError(c, err, "validate registry settings")
 		return false
 	}
-	return true
+	validationFailure(c, "settings."+bad.Key, bad.Message)
+	return false
 }
 
 // writeRegistryError maps the store's sentinel errors to the admin API's
