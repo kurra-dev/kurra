@@ -5652,10 +5652,10 @@ info:
 
     # Authentication
 
-    Every route except `GET /healthz`, the OAuth sign-in endpoints and the
-    Terraform service-discovery document requires a credential. kurra accepts the
-    same token three different ways, because each ecosystem's real client sends it
-    differently.
+    Every route except `GET /healthz` and `GET /readyz`, the OAuth sign-in
+    endpoints and the Terraform service-discovery document requires a credential.
+    kurra accepts the same token three different ways, because each ecosystem's
+    real client sends it differently.
 
     ## Bearer token
 
@@ -21906,6 +21906,24 @@ paths:
       summary: PyPI simple index
       tags:
       - pypi
+  /readyz:
+    get:
+      description: 200 while the instance accepts traffic; 503 while it is shutting
+        down or its database does not answer.
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: '{status: ok}'
+          schema:
+            type: object
+        "503":
+          description: '{status: unavailable}'
+          schema:
+            type: object
+      summary: Readiness check
+      tags:
+      - health
   /rpm/{slug}/{path}:
     get:
       description: |-
@@ -23217,8 +23235,8 @@ tags:
 - description: 'The rest of the GitHub OAuth journey: onboarding a brand-new user,
     and choosing (or creating) the organization a sign-in resolves to.'
   name: oauth
-- description: Unauthenticated liveness probe. The only endpoint safe to point a load
-    balancer or uptime check at.
+- description: Unauthenticated liveness and readiness probes. The only endpoints safe
+    to point a load balancer or uptime check at.
   name: health
 - description: 'The signed-in caller''s own account: identity, personal API tokens,
     active sessions, recent activity, and starting a new organization.'

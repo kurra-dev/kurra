@@ -22,10 +22,10 @@ distinct HTTP surfaces served by the same binary:
 
 # Authentication
 
-Every route except `GET /healthz`, the OAuth sign-in endpoints and the
-Terraform service-discovery document requires a credential. kurra accepts the
-same token three different ways, because each ecosystem's real client sends it
-differently.
+Every route except `GET /healthz` and `GET /readyz`, the OAuth sign-in
+endpoints and the Terraform service-discovery document requires a credential.
+kurra accepts the same token three different ways, because each ecosystem's
+real client sends it differently.
 
 ## Bearer token
 

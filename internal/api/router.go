@@ -794,6 +794,11 @@ type Deps struct {
 	TracerProvider trace.TracerProvider `wire:"required"`
 	MeterProvider  metric.MeterProvider `wire:"required"`
 
+	// Readiness backs GET /readyz. Never nil in a running server: app.Run
+	// always wires it. A nil value answers /readyz with 503, so a Deps built
+	// without one is reported unready rather than ready.
+	Readiness ReadinessChecker `wire:"required"`
+
 	// UpstreamAccess optionally restricts which principal/source IP
 	// combinations may reach a tenant-configured upstream — see
 	// UpstreamAccessChecker's doc. nil (the OSS default) applies no
@@ -902,6 +907,7 @@ func NewRouter(deps Deps) http.Handler {
 	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), AbortConnection(), gin.Recovery(), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
 
 	engine.GET("/healthz", handleHealth)
+	engine.GET("/readyz", handleReadyz(deps.Readiness))
 
 	// The web console, see Deps.WebUI's doc. No-op when nil.
 	registerSPARoutes(engine, deps.WebUI)
