@@ -12,34 +12,33 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // Ecosystem names match the internal/registry adapter names, except OCI,
-// which kurra calls "docker".
+// which kurra calls "docker". They are internal/ecosystem's constants.
 const (
-	NPM       = "npm"
-	PyPI      = "pypi"
-	Maven     = "maven"
-	NuGet     = "nuget"
-	Go        = "go"
-	Cargo     = "cargo"
-	RubyGems  = "rubygems"
-	Composer  = "composer"
-	Terraform = "terraform"
-	Apt       = "apt"
-	RPM       = "rpm"
-	Apk       = "apk"
-	Docker    = "docker"
-	Helm      = "helm"
+	NPM       = ecosystem.NPM
+	PyPI      = ecosystem.PyPI
+	Maven     = ecosystem.Maven
+	NuGet     = ecosystem.NuGet
+	Go        = ecosystem.Go
+	Cargo     = ecosystem.Cargo
+	RubyGems  = ecosystem.RubyGems
+	Composer  = ecosystem.Composer
+	Terraform = ecosystem.Terraform
+	Apt       = ecosystem.Apt
+	RPM       = ecosystem.RPM
+	Apk       = ecosystem.Apk
+	Docker    = ecosystem.Docker
+	Helm      = ecosystem.Helm
 )
 
-// Ecosystems lists every ecosystem a registry can have. The migration's
-// check constraint repeats it; TestEcosystemCheckMatchesList in the postgres
-// package keeps them in step.
-var Ecosystems = []string{
-	NPM, PyPI, Maven, NuGet, Go, Cargo, RubyGems, Composer,
-	Terraform, Apt, RPM, Apk, Docker, Helm,
-}
+// Ecosystems lists every ecosystem a registry can have, in
+// ecosystem.All's order. The migration's check constraint repeats it;
+// TestEcosystemCheckMatchesList in the postgres package keeps them in step.
+var Ecosystems = ecosystem.Names()
 
 // Kind is what a registry is.
 type Kind string
@@ -87,33 +86,32 @@ const SettingHelmOCI = "oci"
 
 // ValidEcosystem reports whether e is a known ecosystem.
 func ValidEcosystem(e string) bool {
-	for _, known := range Ecosystems {
-		if e == known {
-			return true
-		}
-	}
-	return false
+	_, ok := ecosystem.Parse(e)
+	return ok
 }
 
-// AddressingFor decides how a registry of ecosystem is addressed.
+// AddressingFor decides how a registry of eco is addressed.
 // OCI and Terraform need a host of their own (OCI fixes /v2/ at the host
 // root, Terraform discovery is per host); everything else shares the
 // path-prefixed API host. Helm depends on its settings. The second result
 // is false for an unknown ecosystem.
-func AddressingFor(ecosystem string, settings map[string]any) (Addressing, bool) {
-	switch ecosystem {
-	case Docker, Terraform:
+func AddressingFor(eco string, settings map[string]any) (Addressing, bool) {
+	e, ok := ecosystem.Parse(eco)
+	if !ok {
+		return "", false
+	}
+	d, _ := ecosystem.Get(e)
+	switch d.Hostname {
+	case ecosystem.HostnameAlways:
 		return AddressingHostname, true
-	case Helm:
+	case ecosystem.HostnamePerRegistry:
+		// Helm is the one such ecosystem: an OCI registry has a host of its
+		// own, a classic chart repository a path prefix.
 		if oci, _ := settings[SettingHelmOCI].(bool); oci {
 			return AddressingHostname, true
 		}
-		return AddressingPath, true
 	}
-	if ValidEcosystem(ecosystem) {
-		return AddressingPath, true
-	}
-	return "", false
+	return AddressingPath, true
 }
 
 // Registry is one registry of a tenant. The identity fields (tenant,

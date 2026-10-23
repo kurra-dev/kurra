@@ -1,6 +1,65 @@
 package registries
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
+)
+
+// The order of Ecosystems is a contract: delivery capability rows and the
+// control coverage table follow it.
+func TestEcosystemsOrder(t *testing.T) {
+	want := []string{
+		"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer",
+		"terraform", "apt", "rpm", "apk", "docker", "helm",
+	}
+	if !slices.Equal(Ecosystems, want) {
+		t.Errorf("Ecosystems = %v, want %v", Ecosystems, want)
+	}
+	if got := []string{NPM, PyPI, Maven, NuGet, Go, Cargo, RubyGems, Composer, Terraform, Apt, RPM, Apk, Docker, Helm}; !slices.Equal(got, want) {
+		t.Errorf("the ecosystem constants are %v, want %v", got, want)
+	}
+	if !slices.Equal(Ecosystems, ecosystem.Names()) {
+		t.Errorf("Ecosystems = %v, but ecosystem.Names() = %v", Ecosystems, ecosystem.Names())
+	}
+}
+
+// addressingByName states the addressing rules by ecosystem name;
+// AddressingFor derives them from the descriptors and must agree.
+func addressingByName(eco string, settings map[string]any) (Addressing, bool) {
+	switch eco {
+	case "docker", "terraform":
+		return AddressingHostname, true
+	case "helm":
+		if oci, _ := settings["oci"].(bool); oci {
+			return AddressingHostname, true
+		}
+		return AddressingPath, true
+	case "npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "apt", "rpm", "apk":
+		return AddressingPath, true
+	}
+	return "", false
+}
+
+func TestAddressingForAgreesWithTheNamedRules(t *testing.T) {
+	names := append(slices.Clone(Ecosystems), "", "oci", "NPM", "Helm", "pypi-published", "terraform-modules")
+	settings := []map[string]any{
+		nil, {}, {"oci": true}, {"oci": false}, {"oci": "true"}, {"other": true},
+	}
+	for _, eco := range names {
+		if got, want := ValidEcosystem(eco), slices.Contains(Ecosystems, eco); got != want {
+			t.Errorf("ValidEcosystem(%q) = %v, want %v", eco, got, want)
+		}
+		for _, s := range settings {
+			got, gotOK := AddressingFor(eco, s)
+			want, wantOK := addressingByName(eco, s)
+			if got != want || gotOK != wantOK {
+				t.Errorf("AddressingFor(%q, %v) = %q, %v; want %q, %v", eco, s, got, gotOK, want, wantOK)
+			}
+		}
+	}
+}
 
 func TestAddressingFor(t *testing.T) {
 	tests := []struct {

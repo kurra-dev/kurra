@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signature"
@@ -173,7 +174,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// than trust that alone. See SBOMTrigger's doc for why art's own
 	// content (a blob vs. a manifest) is enterprise/sbom's call, not
 	// this package's.
-	if g.Jobs != nil && (art.Ecosystem == "docker" || art.Ecosystem == "helm") {
+	if g.Jobs != nil && (art.Ecosystem == ecosystem.Docker || art.Ecosystem == ecosystem.Helm) {
 		g.Jobs.Trigger(ctx, principal, art)
 	}
 
