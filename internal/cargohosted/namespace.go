@@ -101,6 +101,29 @@ func (w *writeCall) checkGuardrail(name string) bool {
 	return true
 }
 
+// checkGovernance asks the registry's governance whether the publish may go
+// on: a refusal is a 403 naming the check, and a decision that could not be
+// made is a 503 to retry, whose cause is only logged. It reports whether the
+// publish may continue.
+func (w *writeCall) checkGovernance(name, version string, size int64, digest string) bool {
+	ctx := w.c.Request.Context()
+	outcome, dec, _ := hosted.Review(ctx, w.h.Governance, hosted.Request{
+		Registry: w.reg, Operation: hosted.OpPublish, Name: name, Version: version, Size: size, Digest: digest,
+		Actor: principalActor(w.principal), OrganizationID: w.principal.OrganizationID,
+		Checks: hosted.ChecksFor(w.reg, hosted.OpPublish),
+	})
+	switch outcome {
+	case hosted.Refused:
+		w.fail(http.StatusForbidden, hosted.OutcomeRefused, hosted.RefusalMessage(dec)+". Nothing was published.")
+		return false
+	case hosted.Unavailable:
+		w.c.Header("Retry-After", cargoPublishRetryAfter)
+		w.fail(http.StatusServiceUnavailable, hosted.OutcomeFailed, "publish checks are unavailable; retry shortly. Nothing was published.")
+		return false
+	}
+	return true
+}
+
 // recordEverHosted records the published crate name in the tenant's
 // ever-hosted record, which makes the tenant's mirrors refuse it. It runs
 // after the version is ready, not inside its claim: the record is another

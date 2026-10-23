@@ -119,6 +119,9 @@ type Handler struct {
 	ClaimGrace time.Duration
 }
 
+// Governed reports whether the handler was built with a Governance.
+func (e *Handler) Governed() bool { return e.Governance != nil }
+
 func (e *Handler) maxDeployBytes() int64 {
 	if e.MaxDeployBytes > 0 {
 		return e.MaxDeployBytes

@@ -172,6 +172,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/invalidation"
 	"github.com/kurra-dev/kurra/internal/jobadmin"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
@@ -794,6 +795,11 @@ func run(version string, ed Edition) int {
 	// The public base URL generated registry URLs are built on.
 	publicBaseURL, _ := resolveBaseURL(cfg.BaseURL)
 
+	// The one governance every hosted handler audits, meters and asks through.
+	// Built here, after the durable audit logger and the edition's checkers
+	// exist, and shared: it holds no per-request state.
+	hostedGovernance := hosted.NewDefault(auditLogger, usageStore, ext.HostedCheckers)
+
 	// The handler, background jobs and guardrail prober of every hosted
 	// ecosystem. Its Deps fields are filled below, from hostedDeps.
 	wired, err := wireEcosystems(hostedEnv{
@@ -814,6 +820,7 @@ func run(version string, ed Edition) int {
 		PublicBaseURL:  publicBaseURL,
 		Ext:            ext,
 		Stores:         stores,
+		Governance:     hostedGovernance,
 	})
 	if err != nil {
 		log.Fatalf("%v", err)

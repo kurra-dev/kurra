@@ -72,6 +72,9 @@ type Handler struct {
 	MaxPushBytes int64
 }
 
+// Governed reports whether the handler was built with a Governance.
+func (e *Handler) Governed() bool { return e.Governance != nil }
+
 func (e *Handler) maxPushBytes() int64 {
 	if e.MaxPushBytes > 0 {
 		return e.MaxPushBytes

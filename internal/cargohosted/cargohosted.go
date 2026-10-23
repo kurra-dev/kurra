@@ -116,6 +116,9 @@ func principalActor(p auth.Principal) string {
 	return p.Actor()
 }
 
+// Governed reports whether the handler was built with a Governance.
+func (e *Handler) Governed() bool { return e.Governance != nil }
+
 // report records ev through the governance seam. An audit failure is logged:
 // it cannot undo the write that already happened.
 func (e *Handler) report(ctx context.Context, reg registries.Registry, p auth.Principal, ev hosted.Event) {

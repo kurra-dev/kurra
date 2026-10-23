@@ -97,6 +97,9 @@ type hostedEnv struct {
 	PublicBaseURL  string
 	Ext            *Extensions
 	Stores         hostedStores
+	// Governance is the one governance every hosted handler audits, meters
+	// and asks through.
+	Governance hosted.Governance
 
 	// Set by wireEcosystems and read by the wireX functions.
 	guardrail  *reservations.Guardrail
@@ -105,7 +108,7 @@ type hostedEnv struct {
 
 // governance is the hosted governance every ecosystem publishes through.
 func (e *hostedEnv) governance() hosted.Governance {
-	return hosted.NewDefault(e.Audit, e.Usage, nil)
+	return e.Governance
 }
 
 // hostedWiring is one ecosystem as wireEcosystems collects it.

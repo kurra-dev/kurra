@@ -11,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -29,6 +30,7 @@ func newTestHostedEnv() hostedEnv {
 		Meter:         noop.NewMeterProvider(),
 		PublicBaseURL: "http://kurra.test",
 		Ext:           &Extensions{},
+		Governance:    hosted.NewDefault(nil, nil, nil),
 	}
 }
 
@@ -76,6 +78,9 @@ func TestEveryEcosystemIsWired(t *testing.T) {
 	for _, w := range wired.Wirings {
 		if w.Handler == nil {
 			t.Errorf("%s: nil handler", w.Eco)
+		}
+		if w.Handler != nil && !w.Handler.Governed() {
+			t.Errorf("%s: handler built without governance", w.Eco)
 		}
 		if w.Prober == nil {
 			t.Errorf("%s: nil prober", w.Eco)

@@ -206,6 +206,23 @@ func TestDecide(t *testing.T) {
 			t.Fatalf("Decide = %+v, %v", dec, err)
 		}
 	})
+	t.Run("the checkers map is copied", func(t *testing.T) {
+		checkers := map[Check]Checker{CheckScan: &fakeChecker{allowed: true}}
+		d := NewDefault(nil, nil, checkers)
+		checkers[CheckLicense] = &fakeChecker{reason: "added later"}
+		delete(checkers, CheckScan)
+		dec, err := d.Decide(ctx, req(CheckScan, CheckLicense))
+		if err != nil || !dec.Allowed || len(dec.Skipped) != 1 || dec.Skipped[0] != CheckLicense {
+			t.Fatalf("Decide = %+v, %v; the caller's later edits leaked in", dec, err)
+		}
+	})
+	t.Run("delete is accepted", func(t *testing.T) {
+		del := req()
+		del.Operation = OpDelete
+		if dec, err := NewDefault(nil, nil, nil).Decide(ctx, del); err != nil || !dec.Allowed {
+			t.Fatalf("Decide = %+v, %v", dec, err)
+		}
+	})
 	t.Run("mirrors and unknown operations are refused", func(t *testing.T) {
 		mirror := hostedReg
 		mirror.Kind = registries.KindMirror

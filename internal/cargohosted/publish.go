@@ -325,7 +325,7 @@ func (e *Handler) HandlePublish(c *gin.Context) {
 
 	// Checked once the whole body has been read, so cargo is still
 	// listening when the refusal arrives.
-	if !w.checkReserved(name) || !w.checkGuardrail(name) {
+	if !w.checkReserved(name) || !w.checkGuardrail(name) || !w.checkGovernance(name, version, crate.size, crate.sha256) {
 		return
 	}
 

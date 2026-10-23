@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/invalidation"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
@@ -147,6 +148,11 @@ type Extensions struct {
 
 	AdvisoryOnChange AdvisoryOnChange
 	SBOMTrigger      cache.SBOMTrigger
+
+	// HostedCheckers evaluate the policy checks hosted publishes opt into
+	// (see hosted.ChecksFor); a check with no entry is skipped and logged.
+	// Run copies the map. Nil, the open-source default, runs none.
+	HostedCheckers map[hosted.Check]hosted.Checker
 
 	// HostedOCIPublished hears of every image or chart pushed under a tag to a
 	// hosted Docker or Helm registry.

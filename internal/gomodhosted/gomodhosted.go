@@ -81,6 +81,9 @@ type Handler struct {
 
 var _ api.GoModuleHosted = (*Handler)(nil)
 
+// Governed reports whether the handler was built with a Governance.
+func (e *Handler) Governed() bool { return e.Governance != nil }
+
 func (e *Handler) maxZipBytes() int64 {
 	if e.MaxUploadBytes > 0 {
 		return e.MaxUploadBytes

@@ -80,6 +80,9 @@ type Handler struct {
 
 var _ api.RPMHosted = (*Handler)(nil)
 
+// Governed reports whether the handler was built with a Governance.
+func (h *Handler) Governed() bool { return h.Governance != nil }
+
 func (h *Handler) maxUploadBytes() int64 {
 	if h.MaxUploadBytes > 0 {
 		return h.MaxUploadBytes
