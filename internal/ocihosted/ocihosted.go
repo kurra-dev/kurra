@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -37,7 +38,7 @@ import (
 // ecosystem whose registries are OCI registries under the hood (Helm).
 type Handler struct {
 	// Ecosystem is the ecosystem of the registries served; docker when empty.
-	Ecosystem string
+	Ecosystem ecosystem.Ecosystem
 	// PushPermission is the permission a write needs; oci:publish when empty.
 	PushPermission rbac.Permission
 	// DeletePermission is the permission deleting a manifest, tag or blob
@@ -163,7 +164,7 @@ func (h *Handler) NewEngine(ctx context.Context, reg registries.Registry) (*ocir
 	return h.newEngine(ctx, reg)
 }
 
-func (h *Handler) ecosystem() string {
+func (h *Handler) ecosystem() ecosystem.Ecosystem {
 	if h.Ecosystem == "" {
 		return registries.Docker
 	}

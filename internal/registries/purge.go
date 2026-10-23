@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -32,15 +33,15 @@ type PurgeHook interface {
 }
 
 type purgeHookFunc struct {
-	ecosystem string
+	ecosystem ecosystem.Ecosystem
 	fn        func(ctx context.Context, r Registry) error
 }
 
-func (h purgeHookFunc) Ecosystem() string                                   { return h.ecosystem }
+func (h purgeHookFunc) Ecosystem() string                                   { return string(h.ecosystem) }
 func (h purgeHookFunc) PurgeRegistry(ctx context.Context, r Registry) error { return h.fn(ctx, r) }
 
 // NewPurgeHook adapts fn to a PurgeHook for the ecosystem.
-func NewPurgeHook(ecosystem string, fn func(ctx context.Context, r Registry) error) PurgeHook {
+func NewPurgeHook(ecosystem ecosystem.Ecosystem, fn func(ctx context.Context, r Registry) error) PurgeHook {
 	return purgeHookFunc{ecosystem: ecosystem, fn: fn}
 }
 
@@ -84,7 +85,7 @@ func (p Purger) Purge(ctx context.Context, r Registry) (Registry, int, error) {
 		return purged, 0, fmt.Errorf("registries: delete content of %s: %w", purged.ID, err)
 	}
 	for _, hook := range p.Hooks {
-		if hook.Ecosystem() != purged.Ecosystem {
+		if hook.Ecosystem() != string(purged.Ecosystem) {
 			continue
 		}
 		if err := hook.PurgeRegistry(ctx, purged); err != nil {

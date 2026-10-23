@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -38,7 +39,7 @@ type deliveryRig struct {
 // deliveryRow is one ecosystem in the parity table.
 type deliveryRow struct {
 	name      string
-	ecosystem string
+	ecosystem ecosystem.Ecosystem
 	// proxyOnly rows never redirect, whatever the tenant's delivery_mode.
 	proxyOnly bool
 	build     func(t *testing.T) *deliveryRig
@@ -521,7 +522,7 @@ func TestDeliveryParity(t *testing.T) {
 
 	have := map[string]bool{}
 	for _, row := range rows {
-		have[row.ecosystem] = true
+		have[string(row.ecosystem)] = true
 	}
 	for _, eco := range registries.Ecosystems {
 		if !have[eco] {

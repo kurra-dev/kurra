@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -447,7 +448,7 @@ func TestRemoval_ConcurrentRemovalAndUploads(t *testing.T) {
 func TestRemoval_AllVersionsPurged(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		ctx := context.Background()
-		check := func(ecosystem, name string) bool {
+		check := func(ecosystem ecosystem.Ecosystem, name string) bool {
 			t.Helper()
 			purged, err := e.handler.AllVersionsPurged(ctx, e.tenant, ecosystem, name)
 			if err != nil {

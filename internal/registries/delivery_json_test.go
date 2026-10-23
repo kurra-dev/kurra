@@ -15,13 +15,13 @@ func TestDeliveryCapabilities_ListsEveryEcosystemKindAndAddressing(t *testing.T)
 	seen := map[key]int{}
 	helm := 0
 	for _, e := range DeliveryCapabilities() {
-		seen[key{e.Ecosystem, e.Kind, e.Addressing}]++
+		seen[key{string(e.Ecosystem), e.Kind, e.Addressing}]++
 		if e.Ecosystem == Helm {
 			helm++
 		}
 	}
 	for _, r := range deliveryShapes() {
-		if n := seen[key{r.Ecosystem, r.Kind, r.Addressing}]; n != 1 {
+		if n := seen[key{string(r.Ecosystem), r.Kind, r.Addressing}]; n != 1 {
 			t.Errorf("%s %s (%s) listed %d times, want 1", r.Ecosystem, r.Kind, r.Addressing, n)
 		}
 	}

@@ -3,6 +3,8 @@ package reservations
 import (
 	"context"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // PurgeCheckers routes the purge check to the ecosystem's own checker, so
@@ -12,8 +14,8 @@ import (
 type PurgeCheckers map[string]PurgeChecker
 
 // AllVersionsPurged implements PurgeChecker.
-func (m PurgeCheckers) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
-	c, ok := m[ecosystem]
+func (m PurgeCheckers) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
+	c, ok := m[string(ecosystem)]
 	if !ok {
 		return false, nil
 	}
@@ -80,12 +82,12 @@ type HostedNameFinder interface {
 type HostedNameFinders map[string]HostedNameFinder
 
 // FindForPattern finds a package covered by the reservation pattern.
-func (m HostedNameFinders) FindForPattern(ctx context.Context, scope NameScope, tenantID, ecosystem, pattern, excludeRegistryID string) (HostedName, bool, error) {
-	f, ok := m[ecosystem]
+func (m HostedNameFinders) FindForPattern(ctx context.Context, scope NameScope, tenantID string, eco ecosystem.Ecosystem, pattern, excludeRegistryID string) (HostedName, bool, error) {
+	f, ok := m[string(eco)]
 	if !ok {
 		return HostedName{}, false, nil
 	}
-	globs, err := Globs(ecosystem, pattern)
+	globs, err := Globs(eco, pattern)
 	if err != nil {
 		return HostedName{}, false, err
 	}

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -166,7 +167,7 @@ type PublishResult struct {
 type PublishRig struct {
 	*Fixture
 	// Ecosystem is the registry's ecosystem.
-	Ecosystem string
+	Ecosystem ecosystem.Ecosystem
 	// Gov is the governance the handler under test was built with.
 	Gov *RecordingGovernance
 	// Publish sends one publish request that is valid and accepted when

@@ -164,7 +164,7 @@ func (j *Job) audit(ctx context.Context, reg registries.Registry, action string,
 		Actor:    ociregistry.GCActor,
 		Action:   action,
 		TenantID: reg.TenantID,
-		Detail:   "registry_id=" + reg.ID + " ecosystem=" + reg.Ecosystem + " name=" + strconv.Quote(m.Repo) + " version=" + strconv.Quote(m.Digest) + " " + detail,
+		Detail:   "registry_id=" + reg.ID + " ecosystem=" + string(reg.Ecosystem) + " name=" + strconv.Quote(m.Repo) + " version=" + strconv.Quote(m.Digest) + " " + detail,
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "oci gc: audit record failed", "registry_id", reg.ID, "err", err)

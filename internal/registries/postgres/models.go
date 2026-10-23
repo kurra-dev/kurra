@@ -5,6 +5,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -39,7 +40,7 @@ func (r dbRegistry) toDomain() registries.Registry {
 	return registries.Registry{
 		ID:                   r.ID,
 		TenantID:             r.TenantID,
-		Ecosystem:            r.Ecosystem,
+		Ecosystem:            ecosystem.Ecosystem(r.Ecosystem),
 		Kind:                 registries.Kind(r.Kind),
 		Addressing:           registries.Addressing(r.Addressing),
 		Slug:                 r.Slug,

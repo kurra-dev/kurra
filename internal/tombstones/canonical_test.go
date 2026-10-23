@@ -4,17 +4,19 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 type versionCase struct {
-	eco, in, want string
+	eco      ecosystem.Ecosystem
+	in, want string
 }
 
 func TestCanonicalVersionEqual(t *testing.T) {
 	// Each group lists spellings of one release; all must share a key.
 	groups := []struct {
-		eco  string
+		eco  ecosystem.Ecosystem
 		same []string
 	}{
 		{registries.PyPI, []string{"1.0", "1.0.0", "1.0.0.0", "v1.0", "01.00", "0!1.0", " 1.0 "}},
@@ -112,7 +114,10 @@ func TestCanonicalVersionKeys(t *testing.T) {
 
 func TestCanonicalVersionDistinct(t *testing.T) {
 	// Spellings that look alike but are different releases must not share a key.
-	for _, c := range []struct{ eco, a, b string }{
+	for _, c := range []struct {
+		eco  ecosystem.Ecosystem
+		a, b string
+	}{
 		{registries.PyPI, "1.0", "1.0.post0"},
 		{registries.PyPI, "1.0", "1.0.0.1"},
 		{registries.PyPI, "1.0", "1.0+local"},
@@ -154,7 +159,10 @@ func TestCanonicalVersionDistinct(t *testing.T) {
 }
 
 func TestCanonicalVersionNotTombstonable(t *testing.T) {
-	for _, c := range []struct{ eco, v string }{
+	for _, c := range []struct {
+		eco ecosystem.Ecosystem
+		v   string
+	}{
 		{registries.Maven, "1.0-SNAPSHOT"},
 		{registries.Maven, "1.0-snapshot"},
 		{registries.Maven, "SNAPSHOT"},
@@ -180,7 +188,10 @@ func TestCanonicalVersionInvalid(t *testing.T) {
 	for i := range long {
 		long[i] = '1'
 	}
-	for _, c := range []struct{ eco, v string }{
+	for _, c := range []struct {
+		eco ecosystem.Ecosystem
+		v   string
+	}{
 		{registries.PyPI, ""},
 		{registries.PyPI, "abc"},
 		{registries.PyPI, "1.0.foo"},
@@ -227,7 +238,10 @@ func TestCanonicalVersionInvalid(t *testing.T) {
 }
 
 func TestCanonicalName(t *testing.T) {
-	for _, c := range []struct{ eco, in, want string }{
+	for _, c := range []struct {
+		eco      ecosystem.Ecosystem
+		in, want string
+	}{
 		{registries.PyPI, "Foo_Bar.baz", "foo-bar-baz"},
 		{registries.PyPI, "foo--bar", "foo-bar"},
 		{registries.Cargo, "Serde_Json", "serde-json"},
@@ -247,7 +261,10 @@ func TestCanonicalName(t *testing.T) {
 			t.Errorf("%s %q = %q, %v; want %q", c.eco, c.in, got, err, c.want)
 		}
 	}
-	for _, c := range []struct{ eco, in string }{
+	for _, c := range []struct {
+		eco ecosystem.Ecosystem
+		in  string
+	}{
 		{registries.Maven, "lib"},
 		{registries.PyPI, " "},
 		{"unknown", "x"},
@@ -260,7 +277,7 @@ func TestCanonicalName(t *testing.T) {
 
 func TestCanonicalVersionCoversEveryEcosystem(t *testing.T) {
 	for _, eco := range registries.Ecosystems {
-		_, err := CanonicalVersion(eco, "x")
+		_, err := CanonicalVersion(ecosystem.Ecosystem(eco), "x")
 		if err != nil && !errors.Is(err, ErrInvalidVersion) && !errors.Is(err, ErrNotTombstonable) {
 			t.Errorf("%s: unexpected error %v", eco, err)
 		}

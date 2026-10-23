@@ -9,6 +9,7 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -393,7 +394,7 @@ func (st *Store) HostedRegistries(ctx context.Context, afterID string, limit int
 	out := make([]registries.Registry, len(rows))
 	for i, r := range rows {
 		out[i] = registries.Registry{ID: r.ID, TenantID: r.TenantID, Slug: r.Slug, RetentionDays: r.RetentionDays,
-			Ecosystem: r.Ecosystem, Kind: registries.KindHosted}
+			Ecosystem: ecosystem.Ecosystem(r.Ecosystem), Kind: registries.KindHosted}
 		if err := json.Unmarshal([]byte(r.Settings), &out[i].Settings); err != nil {
 			return nil, err
 		}

@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -301,7 +302,7 @@ func (e *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 // AllVersionsPurged implements reservations.PurgeChecker for NuGet: true when
 // every version of the package, in every hosted NuGet registry of the tenant,
 // is purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	if ecosystem != registries.NuGet {
 		return false, nil
 	}

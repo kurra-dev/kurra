@@ -3,6 +3,8 @@ package registries
 import (
 	"slices"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // An ecosystem added to Ecosystems fails here until it has a row in
@@ -31,7 +33,7 @@ func TestSettingKeys_EveryEcosystemHasARow(t *testing.T) {
 func TestSettingKeys_AreSortedAndDistinct(t *testing.T) {
 	for _, eco := range Ecosystems {
 		for _, kind := range []Kind{KindMirror, KindHosted} {
-			keys := SettingKeys(eco, kind)
+			keys := SettingKeys(ecosystem.Ecosystem(eco), kind)
 			if !slices.IsSorted(keys) || len(slices.Compact(slices.Clone(keys))) != len(keys) {
 				t.Errorf("%s %s: SettingKeys = %v, want sorted and distinct", eco, kind, keys)
 			}
@@ -44,7 +46,7 @@ func TestWithArticle(t *testing.T) {
 		NPM: "an npm", RPM: "an rpm", Apt: "an apt", Apk: "an apk", Cargo: "a cargo", Go: "a go", PyPI: "a pypi",
 		NuGet: "a nuget", Maven: "a maven", Docker: "a docker", Helm: "a helm", Terraform: "a terraform", "": "a ",
 	} {
-		if got := withArticle(eco); got != want {
+		if got := withArticle(ecosystem.Ecosystem(eco)); got != want {
 			t.Errorf("withArticle(%q) = %q, want %q", eco, got, want)
 		}
 	}

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -18,7 +19,7 @@ type stubHosted struct {
 
 func (s *stubHosted) Governed() bool { return !s.ungoverned }
 
-func (*stubHosted) AllVersionsPurged(context.Context, string, string, string) (bool, error) {
+func (*stubHosted) AllVersionsPurged(context.Context, string, ecosystem.Ecosystem, string) (bool, error) {
 	return true, nil
 }
 
@@ -30,7 +31,7 @@ func (*stubHosted) FindHostedName(context.Context, reservations.NameScope, strin
 func fullHostedRegistry() *hostedRegistry {
 	r := newHostedRegistry()
 	for _, eco := range registries.Ecosystems {
-		r.add(eco, &stubHosted{id: eco})
+		r.add(ecosystem.Ecosystem(eco), &stubHosted{id: eco})
 	}
 	return r
 }
@@ -102,7 +103,7 @@ func TestHostedRegistry_Verify(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			r := newHostedRegistry()
 			for _, eco := range tt.added {
-				r.add(eco, &stubHosted{})
+				r.add(ecosystem.Ecosystem(eco), &stubHosted{})
 			}
 			err := r.verify(tt.want)
 			switch {

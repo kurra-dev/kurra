@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -104,7 +105,7 @@ func (f *fakeReservationStore) Remove(_ context.Context, tenantID, registryID, i
 	return reservations.Reservation{}, reservations.ErrNotFound
 }
 
-func (f *fakeReservationStore) ListForOrgOf(_ context.Context, tenantID, ecosystem string) ([]reservations.Reservation, error) {
+func (f *fakeReservationStore) ListForOrgOf(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem) ([]reservations.Reservation, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	var out []reservations.Reservation

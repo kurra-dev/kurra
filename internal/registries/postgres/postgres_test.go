@@ -13,6 +13,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -68,7 +69,7 @@ func uniq(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
-func mirror(tenantID, ecosystem, slug string) registries.Registry {
+func mirror(tenantID string, ecosystem ecosystem.Ecosystem, slug string) registries.Registry {
 	return registries.Registry{
 		TenantID: tenantID, Ecosystem: ecosystem, Kind: registries.KindMirror,
 		Slug: slug, DisplayName: slug, UpstreamURL: "https://upstream.example.com",
@@ -79,7 +80,7 @@ const baseDomain = "registry.example.com"
 
 // hostMirror is a mirror of a hostname-addressed ecosystem; the store
 // derives its hostname.
-func hostMirror(tenantID, ecosystem, slug string) registries.Registry {
+func hostMirror(tenantID string, ecosystem ecosystem.Ecosystem, slug string) registries.Registry {
 	return mirror(tenantID, ecosystem, slug)
 }
 

@@ -11,6 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -20,10 +21,10 @@ import (
 // ecosystemBlocklist blocks every artifact of one ecosystem, as a governance
 // override or advisory block on a hosted package does on the wire, where the
 // registry's own ecosystem is checked.
-type ecosystemBlocklist struct{ ecosystem string }
+type ecosystemBlocklist struct{ ecosystem ecosystem.Ecosystem }
 
 func (b ecosystemBlocklist) Check(_ context.Context, _ auth.Principal, art registry.Artifact) (policy.Verdict, error) {
-	if art.Ecosystem == b.ecosystem {
+	if art.Ecosystem == string(b.ecosystem) {
 		return policy.Verdict{Decision: policy.Block}, nil
 	}
 	return policy.Verdict{Decision: policy.Allow}, nil

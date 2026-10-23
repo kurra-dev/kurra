@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -25,7 +26,7 @@ import (
 // EverHostedRecorder is the ever-hosted record's write side
 // (*reservations.Denier, which also drops its cached deny decisions).
 type EverHostedRecorder interface {
-	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error)
+	RecordPublish(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, error)
 }
 
 // everHostedRetries and everHostedRetryDelay bound how hard an upload tries to
@@ -42,7 +43,7 @@ func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameSco
 
 // AllVersionsPurged implements reservations.PurgeChecker for apt: true when no
 // package of that name is stored in any hosted apt registry of the tenant.
-func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	if ecosystem != registries.Apt {
 		return false, nil
 	}

@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
@@ -39,7 +40,7 @@ func presignEnv(t *testing.T, tenantSettings map[string]any) *registryEnv {
 	return deliveryEnv(t, storagetest.Shared{Store: storagetest.NewPresignStore()}, tenantSettings)
 }
 
-func deliveryBody(ecosystem string, kind string, slug string, settings map[string]any) map[string]any {
+func deliveryBody(ecosystem ecosystem.Ecosystem, kind string, slug string, settings map[string]any) map[string]any {
 	body := map[string]any{"ecosystem": ecosystem, "kind": kind, "slug": slug, "settings": settings}
 	if kind == "mirror" {
 		body["upstream_url"] = publicUpstream
@@ -291,7 +292,7 @@ func TestRegistries_EveryEcosystemAcceptsProxyDelivery(t *testing.T) {
 					settings[k] = v
 				}
 				slug := eco + "-" + kind + "-" + string(rune('a'+i))
-				rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(eco, kind, slug, settings))
+				rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(ecosystem.Ecosystem(eco), kind, slug, settings))
 				if rec.Code != http.StatusCreated {
 					t.Fatalf("%s %s %v: status %d: %s", eco, kind, extra, rec.Code, rec.Body.String())
 				}
@@ -324,7 +325,7 @@ func TestRegistries_EveryEcosystemAcceptsRedirectWhereCapable(t *testing.T) {
 		if entry.Ecosystem == registries.Helm && entry.Addressing == registries.AddressingHostname {
 			settings["oci"] = true
 		}
-		slug := entry.Ecosystem + "-" + string(entry.Kind) + "-" + string(entry.Addressing)
+		slug := string(entry.Ecosystem) + "-" + string(entry.Kind) + "-" + string(entry.Addressing)
 		rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(entry.Ecosystem, string(entry.Kind), slug, settings))
 		if entry.Capability.Redirect != (rec.Code == http.StatusCreated) {
 			t.Fatalf("%s: capability redirect = %v but create status %d: %s", slug, entry.Capability.Redirect, rec.Code, rec.Body.String())
@@ -660,7 +661,7 @@ func TestDeliveryCapabilitiesEndpoint(t *testing.T) {
 		t.Fatal(err)
 	}
 	type key struct {
-		eco  string
+		eco  ecosystem.Ecosystem
 		kind registries.Kind
 		addr registries.Addressing
 	}
@@ -677,13 +678,13 @@ func TestDeliveryCapabilitiesEndpoint(t *testing.T) {
 		if eco == registries.Helm {
 			addressings = append(addressings, registries.AddressingPath, registries.AddressingHostname)
 		} else {
-			a, _ := registries.AddressingFor(eco, nil)
+			a, _ := registries.AddressingFor(ecosystem.Ecosystem(eco), nil)
 			addressings = append(addressings, a)
 		}
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			for _, a := range addressings {
 				want++
-				c, ok := got[key{eco, kind, a}]
+				c, ok := got[key{ecosystem.Ecosystem(eco), kind, a}]
 				if !ok {
 					t.Errorf("no entry for %s %s (%s)", eco, kind, a)
 					continue

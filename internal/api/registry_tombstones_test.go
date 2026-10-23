@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
@@ -20,11 +21,11 @@ type fakeTombstoneStore struct {
 	err  error
 }
 
-func (f *fakeTombstoneStore) add(tenant, registry, eco, name, version string, kind tombstones.Kind) {
+func (f *fakeTombstoneStore) add(tenant, registry string, eco ecosystem.Ecosystem, name, version string, kind tombstones.Kind) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.rows = append(f.rows, tombstones.Tombstone{
-		ID: name + "@" + version, TenantID: tenant, RegistryID: registry, Ecosystem: eco,
+		ID: name + "@" + version, TenantID: tenant, RegistryID: registry, Ecosystem: string(eco),
 		NameKey: name, VersionKey: version, Kind: kind, Reason: "r", CreatedBy: "u", CreatedAt: time.Now(),
 	})
 }
@@ -57,15 +58,15 @@ func (f *fakeTombstoneStore) List(_ context.Context, tenantID, registryID string
 	return page, nil
 }
 
-func (f *fakeTombstoneStore) Add(context.Context, string, string, string, string, string, tombstones.Kind, string, string) (tombstones.Tombstone, bool, error) {
+func (f *fakeTombstoneStore) Add(context.Context, string, string, ecosystem.Ecosystem, string, string, tombstones.Kind, string, string) (tombstones.Tombstone, bool, error) {
 	panic("not used")
 }
 
-func (f *fakeTombstoneStore) IsTombstoned(context.Context, string, string, string, string, string) (bool, error) {
+func (f *fakeTombstoneStore) IsTombstoned(context.Context, string, string, ecosystem.Ecosystem, string, string) (bool, error) {
 	panic("not used")
 }
 
-func (f *fakeTombstoneStore) ClearRemoved(context.Context, string, string, string, string, string) (bool, error) {
+func (f *fakeTombstoneStore) ClearRemoved(context.Context, string, string, ecosystem.Ecosystem, string, string) (bool, error) {
 	panic("not used")
 }
 

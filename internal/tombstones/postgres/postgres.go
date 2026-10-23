@@ -11,6 +11,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
@@ -47,7 +48,7 @@ type Store struct {
 func New(database *bun.DB) *Store { return &Store{db: database} }
 
 // keys canonicalises the name and version of a call.
-func keys(ecosystem, name, version string) (nameKey, versionKey string, err error) {
+func keys(ecosystem ecosystem.Ecosystem, name, version string) (nameKey, versionKey string, err error) {
 	if nameKey, err = tombstones.CanonicalName(ecosystem, name); err != nil {
 		return "", "", fmt.Errorf("%w: %w", tombstones.ErrInvalidName, err)
 	}
@@ -55,13 +56,13 @@ func keys(ecosystem, name, version string) (nameKey, versionKey string, err erro
 	return nameKey, versionKey, err
 }
 
-func (s *Store) Add(ctx context.Context, tenantID, registryID, ecosystem, name, version string, kind tombstones.Kind, reason, createdBy string) (tombstones.Tombstone, bool, error) {
+func (s *Store) Add(ctx context.Context, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string, kind tombstones.Kind, reason, createdBy string) (tombstones.Tombstone, bool, error) {
 	return Add(ctx, s.db, tenantID, registryID, ecosystem, name, version, kind, reason, createdBy)
 }
 
 // Add is Store.Add on any bun connection, so a package store can write the
 // tombstone in the same transaction as the state change it records.
-func Add(ctx context.Context, db bun.IDB, tenantID, registryID, ecosystem, name, version string, kind tombstones.Kind, reason, createdBy string) (tombstones.Tombstone, bool, error) {
+func Add(ctx context.Context, db bun.IDB, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string, kind tombstones.Kind, reason, createdBy string) (tombstones.Tombstone, bool, error) {
 	if !kind.Valid() {
 		return tombstones.Tombstone{}, false, tombstones.ErrInvalidKind
 	}
@@ -109,12 +110,12 @@ func Add(ctx context.Context, db bun.IDB, tenantID, registryID, ecosystem, name,
 	}.toDomain(), row.Created, nil
 }
 
-func (s *Store) IsTombstoned(ctx context.Context, tenantID, registryID, ecosystem, name, version string) (bool, error) {
+func (s *Store) IsTombstoned(ctx context.Context, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string) (bool, error) {
 	return IsTombstoned(ctx, s.db, tenantID, registryID, ecosystem, name, version)
 }
 
 // IsTombstoned is Store.IsTombstoned on any bun connection.
-func IsTombstoned(ctx context.Context, db bun.IDB, tenantID, registryID, ecosystem, name, version string) (bool, error) {
+func IsTombstoned(ctx context.Context, db bun.IDB, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string) (bool, error) {
 	nameKey, versionKey, err := keys(ecosystem, name, version)
 	if errors.Is(err, tombstones.ErrNotTombstonable) {
 		return false, nil
@@ -127,12 +128,12 @@ func IsTombstoned(ctx context.Context, db bun.IDB, tenantID, registryID, ecosyst
 		Exists(ctx)
 }
 
-func (s *Store) ClearRemoved(ctx context.Context, tenantID, registryID, ecosystem, name, version string) (bool, error) {
+func (s *Store) ClearRemoved(ctx context.Context, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string) (bool, error) {
 	return ClearRemoved(ctx, s.db, tenantID, registryID, ecosystem, name, version)
 }
 
 // ClearRemoved is Store.ClearRemoved on any bun connection.
-func ClearRemoved(ctx context.Context, db bun.IDB, tenantID, registryID, ecosystem, name, version string) (bool, error) {
+func ClearRemoved(ctx context.Context, db bun.IDB, tenantID, registryID string, ecosystem ecosystem.Ecosystem, name, version string) (bool, error) {
 	nameKey, versionKey, err := keys(ecosystem, name, version)
 	if errors.Is(err, tombstones.ErrNotTombstonable) {
 		return false, nil
@@ -154,9 +155,9 @@ func (s *Store) List(ctx context.Context, tenantID, registryID string, filter to
 	if filter.Kind != "" && !filter.Kind.Valid() {
 		return tombstones.Page{}, tombstones.ErrInvalidKind
 	}
-	var ecosystem string
+	var eco string
 	err := s.db.NewSelect().Model((*registryRow)(nil)).Column("ecosystem").
-		Where("id = ? AND tenant_id = ?", registryID, tenantID).Scan(ctx, &ecosystem)
+		Where("id = ? AND tenant_id = ?", registryID, tenantID).Scan(ctx, &eco)
 	if errors.Is(err, sql.ErrNoRows) || isPgError(err, "22P02") {
 		return tombstones.Page{}, tombstones.ErrNotFound
 	}
@@ -171,7 +172,7 @@ func (s *Store) List(ctx context.Context, tenantID, registryID string, filter to
 		q = q.Where("kind = ?", string(filter.Kind))
 	}
 	if filter.Name != "" {
-		nameKey, err := tombstones.CanonicalName(ecosystem, filter.Name)
+		nameKey, err := tombstones.CanonicalName(ecosystem.Ecosystem(eco), filter.Name)
 		if err != nil {
 			return tombstones.Page{}, nil
 		}

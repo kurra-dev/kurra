@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -829,10 +830,10 @@ func postAdvisories(deps Deps, form string) *httptest.ResponseRecorder {
 // test path that would use the per-name lookup instead.
 type bulkDenier struct{ denied map[string]bool }
 
-func (b *bulkDenier) MirrorDenied(context.Context, string, string, string, registries.Addressing) (reservations.Denial, error) {
+func (b *bulkDenier) MirrorDenied(context.Context, string, ecosystem.Ecosystem, string, registries.Addressing) (reservations.Denial, error) {
 	return reservations.Denial{}, errors.New("per-name lookup used")
 }
 
-func (b *bulkDenier) MirrorDenyFilter(context.Context, string, string, registries.Addressing) (func(string) bool, error) {
+func (b *bulkDenier) MirrorDenyFilter(context.Context, string, ecosystem.Ecosystem, registries.Addressing) (func(string) bool, error) {
 	return func(name string) bool { return b.denied[name] }, nil
 }

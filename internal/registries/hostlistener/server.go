@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -25,7 +26,7 @@ type Config struct {
 	TLSKeyFile  string
 	// Factories overrides the handlers added with RegisterHostnameHandler
 	// when non-nil; for tests.
-	Factories map[string]HandlerFactory
+	Factories map[ecosystem.Ecosystem]HandlerFactory
 }
 
 // TLS reports whether the listener serves TLS.
@@ -66,7 +67,7 @@ func NewHandler(cfg Config) http.Handler {
 	if factories == nil {
 		factories = registeredFactories()
 	}
-	built := make(map[string]http.Handler, len(factories))
+	built := make(map[ecosystem.Ecosystem]http.Handler, len(factories))
 	for eco, f := range factories {
 		built[eco] = f(Env{BaseDomain: cfg.BaseDomain})
 	}
@@ -91,7 +92,7 @@ func NewHandler(cfg Config) http.Handler {
 		h, ok := built[reg.Ecosystem]
 		if !ok {
 			writeError(w, http.StatusNotImplemented, "not_implemented",
-				"this server cannot serve "+reg.Ecosystem+" registries on a registry hostname yet")
+				"this server cannot serve "+string(reg.Ecosystem)+" registries on a registry hostname yet")
 			return
 		}
 		h.ServeHTTP(w, r.WithContext(registries.NewContext(r.Context(), reg)))

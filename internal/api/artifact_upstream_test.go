@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -36,7 +37,7 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pathMirror := func(eco, slug, name, upstreamURL string) registries.Registry {
+	pathMirror := func(eco ecosystem.Ecosystem, slug, name, upstreamURL string) registries.Registry {
 		reg, err := regs.Create(ctx, registries.Registry{
 			TenantID: "t1", Ecosystem: eco, Kind: registries.KindMirror,
 			Slug: slug, DisplayName: name, UpstreamURL: upstreamURL,

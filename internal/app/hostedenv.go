@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
 	helmhostedpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
@@ -113,7 +114,7 @@ func (e *hostedEnv) governance() hosted.Governance {
 
 // hostedWiring is one ecosystem as wireEcosystems collects it.
 type hostedWiring struct {
-	Eco     string
+	Eco     ecosystem.Ecosystem
 	Handler hostedHandler
 	// Prober is the shadow guardrail's prober for the ecosystem.
 	Prober reservations.Prober
@@ -208,8 +209,8 @@ func wireEcosystems(env hostedEnv) (wiredEcosystems, error) {
 	byEco := make(map[string]hostedWiring, len(wirings))
 	for _, w := range wirings {
 		hostedReg.add(w.Eco, w.Handler)
-		e.guardrail.Probers[w.Eco] = w.Prober
-		byEco[w.Eco] = w
+		e.guardrail.Probers[string(w.Eco)] = w.Prober
+		byEco[string(w.Eco)] = w
 	}
 	// A hosted ecosystem left out of the lookups or the guardrail would be
 	// silently skipped by both; refuse to serve instead.

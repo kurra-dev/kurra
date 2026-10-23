@@ -1,6 +1,10 @@
 package reservations
 
-import "context"
+import (
+	"context"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
+)
 
 // The guardrail against locking a public package out of a tenant: before an
 // exact name is reserved or first published, the tenant's mirror upstreams
@@ -52,7 +56,7 @@ type ProbeResult struct {
 // organizationID is the tenant's organisation, which selects the
 // private-network allowlist the upstream requests are checked against.
 type Prober interface {
-	Probe(ctx context.Context, organizationID, tenantID, ecosystem, name string) (ProbeResult, error)
+	Probe(ctx context.Context, organizationID, tenantID string, ecosystem ecosystem.Ecosystem, name string) (ProbeResult, error)
 }
 
 // NoProbe is the Prober of an ecosystem whose names cannot be asked of a
@@ -62,7 +66,7 @@ type Prober interface {
 type NoProbe struct{}
 
 // Probe implements Prober.
-func (NoProbe) Probe(context.Context, string, string, string, string) (ProbeResult, error) {
+func (NoProbe) Probe(context.Context, string, string, ecosystem.Ecosystem, string) (ProbeResult, error) {
 	return ProbeResult{Outcome: ProbeNotPublic}, nil
 }
 
@@ -85,9 +89,9 @@ const (
 // Warning is what the guardrail reports, in the API response and the audit
 // trail, when it lets an action through.
 type Warning struct {
-	Kind              WarningKind `json:"kind"`
-	Ecosystem         string      `json:"ecosystem"`
-	Name              string      `json:"name"`
-	MirrorRegistryIDs []string    `json:"mirror_registry_ids,omitempty"`
-	Message           string      `json:"message"`
+	Kind              WarningKind         `json:"kind"`
+	Ecosystem         ecosystem.Ecosystem `json:"ecosystem"`
+	Name              string              `json:"name"`
+	MirrorRegistryIDs []string            `json:"mirror_registry_ids,omitempty"`
+	Message           string              `json:"message"`
 } //@name GuardrailWarning

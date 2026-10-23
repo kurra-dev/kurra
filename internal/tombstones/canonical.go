@@ -16,6 +16,7 @@ import (
 	gosemver "golang.org/x/mod/semver"
 
 	"github.com/kurra-dev/kurra/internal/apkversion"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -37,7 +38,7 @@ const maxVersionLen = 256
 // CanonicalName returns the ecosystem's canonical package name key: the
 // name the ever-hosted record uses (PEP 503 for PyPI, folded case where the
 // ecosystem is case-insensitive, groupId:artifactId for Maven).
-func CanonicalName(ecosystem, name string) (string, error) {
+func CanonicalName(ecosystem ecosystem.Ecosystem, name string) (string, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return "", err
@@ -61,7 +62,7 @@ func CanonicalName(ecosystem, name string) (string, error) {
 //
 // ErrNotTombstonable is returned for Maven SNAPSHOT versions and Composer
 // dev versions; ErrInvalidVersion for anything unparsable.
-func CanonicalVersion(ecosystem, version string) (string, error) {
+func CanonicalVersion(ecosystem ecosystem.Ecosystem, version string) (string, error) {
 	version = strings.TrimSpace(version)
 	if version == "" || len(version) > maxVersionLen {
 		return "", fmt.Errorf("%w: must be 1 to %d characters", ErrInvalidVersion, maxVersionLen)

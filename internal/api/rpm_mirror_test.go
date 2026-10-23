@@ -19,6 +19,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -733,7 +734,7 @@ func TestRPMMirrorDeny_BlocksACachedProvider(t *testing.T) {
 // at once, as reservations.Denier does; no denied name means a nil predicate.
 type rpmBulkDenier struct{ *fakeMirrorDenier }
 
-func (b rpmBulkDenier) MirrorDenyFilter(_ context.Context, _, _ string, _ registries.Addressing) (func(string) bool, error) {
+func (b rpmBulkDenier) MirrorDenyFilter(_ context.Context, _ string, _ ecosystem.Ecosystem, _ registries.Addressing) (func(string) bool, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if len(b.denied) == 0 {

@@ -7,6 +7,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -33,7 +34,7 @@ type Denial struct {
 // DeniedStatus is the status a mirror answers with for a denied name: 403,
 // except for NuGet, whose clients treat a 404 as "not in this source" and
 // move on to the next one.
-func DeniedStatus(ecosystem string) int {
+func DeniedStatus(ecosystem ecosystem.Ecosystem) int {
 	if ecosystem == registries.NuGet {
 		return http.StatusNotFound
 	}
@@ -52,7 +53,7 @@ func IsGoToolchain(module string) bool {
 // namespace, so a name hosted in one cannot shadow the same name on a
 // mirror's host) and classic Helm repositories. Explicit reservations still
 // deny there.
-func ignoresEverHosted(ecosystem string, addressing registries.Addressing) bool {
+func ignoresEverHosted(ecosystem ecosystem.Ecosystem, addressing registries.Addressing) bool {
 	return addressing == registries.AddressingHostname || ecosystem == registries.Helm
 }
 
@@ -67,7 +68,7 @@ const (
 // drops the ecosystem's decisions for every tenant, which is what an
 // organisation-wide reservation change needs.
 type Invalidator interface {
-	Invalidate(tenantID, ecosystem string)
+	Invalidate(tenantID string, ecosystem ecosystem.Ecosystem)
 }
 
 // DenierOption tunes NewDenier.
@@ -97,7 +98,9 @@ type Denier struct {
 }
 
 type denyKey struct {
-	tenantID, ecosystem, name string
+	tenantID  string
+	ecosystem ecosystem.Ecosystem
+	name      string
 	// reservationsOnly: the decision ignored the ever-hosted record.
 	reservationsOnly bool
 }
@@ -135,30 +138,30 @@ func NewDenier(rs Store, eh EverHostedStore, opts ...DenierOption) *Denier {
 // chart name: the index entry's name in a classic repository, the last
 // segment of the repository path in an OCI one. golang.org/toolchain and the paths below it are never
 // denied: the go command downloads its own toolchains through the proxy.
-func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (Denial, error) {
-	if ecosystem == registries.Go && IsGoToolchain(name) {
+func (d *Denier) MirrorDenied(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string, addressing registries.Addressing) (Denial, error) {
+	if eco == registries.Go && IsGoToolchain(name) {
 		return Denial{}, nil
 	}
-	norm := NormalizeName(ecosystem, name)
-	ignore := ignoresEverHosted(ecosystem, addressing)
-	key := denyKey{tenantID, ecosystem, norm, ignore}
+	norm := NormalizeName(eco, name)
+	ignore := ignoresEverHosted(eco, addressing)
+	key := denyKey{tenantID, eco, norm, ignore}
 	if den, ok := d.cached(key); ok {
 		return den, nil
 	}
 
 	den := Denial{}
-	rs, err := d.reservations.ListForOrgOf(ctx, tenantID, ecosystem)
+	rs, err := d.reservations.ListForOrgOf(ctx, tenantID, eco)
 	if err != nil {
 		return Denial{}, err
 	}
 	for _, r := range rs {
-		if Covers(ecosystem, r.NormalizedPattern, name) {
+		if Covers(eco, r.NormalizedPattern, name) {
 			den = Denial{Denied: true, Reason: DenyReserved}
 			break
 		}
 	}
 	if !den.Denied && !ignore {
-		hosted, err := d.hosted(ctx, tenantID, ecosystem, name)
+		hosted, err := d.hosted(ctx, tenantID, eco, name)
 		if err != nil {
 			return Denial{}, err
 		}
@@ -167,7 +170,7 @@ func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name str
 		}
 	}
 	if den.Denied {
-		den.Status = DeniedStatus(ecosystem)
+		den.Status = DeniedStatus(eco)
 	}
 	d.put(key, den)
 	return den, nil
@@ -179,20 +182,20 @@ func (d *Denier) MirrorDenied(ctx context.Context, tenantID, ecosystem, name str
 // ever-hosted record instead of one lookup per name. A nil predicate means
 // nothing is denied. It is not cached: the sets are read on every call, and an
 // error means the caller must refuse the index.
-func (d *Denier) MirrorDenyFilter(ctx context.Context, tenantID, ecosystem string, addressing registries.Addressing) (func(name string) bool, error) {
-	rs, err := d.reservations.ListForOrgOf(ctx, tenantID, ecosystem)
+func (d *Denier) MirrorDenyFilter(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, addressing registries.Addressing) (func(name string) bool, error) {
+	rs, err := d.reservations.ListForOrgOf(ctx, tenantID, eco)
 	if err != nil {
 		return nil, err
 	}
 	var globs [][]string
 	for _, r := range rs {
-		if _, g, err := compile(ecosystem, r.NormalizedPattern); err == nil {
+		if _, g, err := compile(eco, r.NormalizedPattern); err == nil {
 			globs = append(globs, g)
 		}
 	}
 	hosted := map[string]struct{}{}
-	if !ignoresEverHosted(ecosystem, addressing) {
-		filter := EverHostedFilter{Ecosystem: ecosystem, Limit: 1000}
+	if !ignoresEverHosted(eco, addressing) {
+		filter := EverHostedFilter{Ecosystem: eco, Limit: 1000}
 		for {
 			page, err := d.everHosted.List(ctx, tenantID, filter)
 			if err != nil {
@@ -210,9 +213,9 @@ func (d *Denier) MirrorDenyFilter(ctx context.Context, tenantID, ecosystem strin
 	if len(globs) == 0 && len(hosted) == 0 {
 		return nil, nil
 	}
-	rule := rules[ecosystem]
+	rule := rules[string(eco)]
 	return func(name string) bool {
-		if _, ok := hosted[NormalizeName(ecosystem, name)]; ok {
+		if _, ok := hosted[NormalizeName(eco, name)]; ok {
 			return true
 		}
 		for _, g := range globs {
@@ -227,7 +230,7 @@ func (d *Denier) MirrorDenyFilter(ctx context.Context, tenantID, ecosystem strin
 // hosted looks the name up in the ever-hosted record. A name the record
 // cannot hold (a bare Maven groupId, which a directory listing asks about)
 // is not in it.
-func (d *Denier) hosted(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (d *Denier) hosted(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	if _, err := NameKey(ecosystem, name); err != nil {
 		return false, nil
 	}
@@ -239,13 +242,13 @@ func (d *Denier) hosted(ctx context.Context, tenantID, ecosystem, name string) (
 // every accepted publish; it is idempotent.
 //
 // Not yet called by the hosted publish handlers.
-func (d *Denier) RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (EverHosted, error) {
-	rec, created, err := d.everHosted.RecordPublish(ctx, tenantID, ecosystem, name, registryID)
+func (d *Denier) RecordPublish(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name, registryID string) (EverHosted, error) {
+	rec, created, err := d.everHosted.RecordPublish(ctx, tenantID, eco, name, registryID)
 	if err != nil {
 		return EverHosted{}, err
 	}
 	if created {
-		d.Invalidate(tenantID, ecosystem)
+		d.Invalidate(tenantID, eco)
 	}
 	return rec, nil
 }
@@ -292,7 +295,7 @@ func (d *Denier) put(key denyKey, den Denial) {
 
 // Invalidate drops cached decisions for the ecosystem: the tenant's, or
 // every tenant's when tenantID is empty. Safe on a nil Denier.
-func (d *Denier) Invalidate(tenantID, ecosystem string) {
+func (d *Denier) Invalidate(tenantID string, ecosystem ecosystem.Ecosystem) {
 	if d == nil {
 		return
 	}

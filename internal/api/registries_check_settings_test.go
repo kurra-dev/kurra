@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -18,7 +19,7 @@ func TestCheckRegistrySettings(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	cases := []struct {
 		name      string
-		ecosystem string
+		ecosystem ecosystem.Ecosystem
 		kind      registries.Kind
 		settings  map[string]any
 		wantOK    bool

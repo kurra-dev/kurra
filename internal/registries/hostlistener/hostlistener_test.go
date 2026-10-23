@@ -22,6 +22,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -89,14 +90,14 @@ func (f *fakeStore) FindByHostname(_ context.Context, hostname string) (registri
 	return registries.Registry{}, registries.ErrNotFound
 }
 
-func hostReg(id, ecosystem, slug string, state registries.State) registries.Registry {
+func hostReg(id string, ecosystem ecosystem.Ecosystem, slug string, state registries.State) registries.Registry {
 	return registries.Registry{
 		ID: id, TenantID: "tenant-" + id, Ecosystem: ecosystem, Slug: slug, Addressing: registries.AddressingHostname,
 		Hostname: slug + "." + string(base), State: state,
 	}
 }
 
-func newTestHandler(store registries.Store, factories map[string]HandlerFactory) http.Handler {
+func newTestHandler(store registries.Store, factories map[ecosystem.Ecosystem]HandlerFactory) http.Handler {
 	return NewHandler(Config{
 		Addr: ":0", BaseDomain: base, Resolver: registries.NewResolver(store), Factories: factories,
 	})
@@ -116,7 +117,7 @@ func TestHandler_DispatchesByEcosystem(t *testing.T) {
 		hostReg("t1", registries.Terraform, "modules", registries.StateActive),
 	}}
 	var envSeen Env
-	h := newTestHandler(store, map[string]HandlerFactory{
+	h := newTestHandler(store, map[ecosystem.Ecosystem]HandlerFactory{
 		registries.Docker: func(env Env) http.Handler {
 			envSeen = env
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +153,7 @@ func TestHandler_NotFound(t *testing.T) {
 		hostReg("d3", registries.Docker, "purged", registries.StatePurged),
 	}}
 	called := false
-	h := newTestHandler(store, map[string]HandlerFactory{
+	h := newTestHandler(store, map[ecosystem.Ecosystem]HandlerFactory{
 		registries.Docker: func(Env) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true })
 		},
@@ -172,7 +173,7 @@ func TestHandler_NotFound(t *testing.T) {
 }
 
 func TestHandler_StoreFailureIs500(t *testing.T) {
-	h := newTestHandler(&fakeStore{err: errors.New("db down")}, map[string]HandlerFactory{})
+	h := newTestHandler(&fakeStore{err: errors.New("db down")}, map[ecosystem.Ecosystem]HandlerFactory{})
 	rec := get(h, "images.registry.example.com", "/v2/")
 	if rec.Code != http.StatusInternalServerError || strings.Contains(rec.Body.String(), "db down") {
 		t.Fatalf("%d %q, want a generic 500", rec.Code, rec.Body.String())
@@ -182,7 +183,7 @@ func TestHandler_StoreFailureIs500(t *testing.T) {
 func TestRegisterHostnameHandler(t *testing.T) {
 	handlersMu.Lock()
 	saved := handlers
-	handlers = map[string]HandlerFactory{}
+	handlers = map[ecosystem.Ecosystem]HandlerFactory{}
 	handlersMu.Unlock()
 	t.Cleanup(func() {
 		handlersMu.Lock()
@@ -229,12 +230,12 @@ func TestRegisterHostnameHandlerAcceptsOnlyHostnameEcosystems(t *testing.T) {
 	hostnameAddressed := []string{registries.Docker, registries.Helm, registries.Terraform}
 	for _, eco := range append(slices.Clone(registries.Ecosystems), "", "oci") {
 		handlersMu.Lock()
-		handlers = map[string]HandlerFactory{}
+		handlers = map[ecosystem.Ecosystem]HandlerFactory{}
 		handlersMu.Unlock()
 
 		panicked := func() (p bool) {
 			defer func() { p = recover() != nil }()
-			RegisterHostnameHandler(eco, factory)
+			RegisterHostnameHandler(ecosystem.Ecosystem(eco), factory)
 			return false
 		}()
 		if want := !slices.Contains(hostnameAddressed, eco); panicked != want {
@@ -278,7 +279,7 @@ func TestConfigValidate(t *testing.T) {
 	}
 }
 
-func testServer(t *testing.T, factories map[string]HandlerFactory, rows ...registries.Registry) *http.Server {
+func testServer(t *testing.T, factories map[ecosystem.Ecosystem]HandlerFactory, rows ...registries.Registry) *http.Server {
 	t.Helper()
 	srv, err := New(Config{
 		Addr: "127.0.0.1:0", BaseDomain: base, Resolver: registries.NewResolver(&fakeStore{rows: rows}), Factories: factories,
@@ -291,7 +292,7 @@ func testServer(t *testing.T, factories map[string]HandlerFactory, rows ...regis
 
 func TestServer_GracefulShutdown(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
-	srv := testServer(t, map[string]HandlerFactory{
+	srv := testServer(t, map[ecosystem.Ecosystem]HandlerFactory{
 		registries.Docker: func(Env) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				close(started)
@@ -353,7 +354,7 @@ func TestServer_GracefulShutdown(t *testing.T) {
 
 func TestServer_ServesTLS(t *testing.T) {
 	certFile, keyFile := writeSelfSignedCert(t)
-	srv := testServer(t, map[string]HandlerFactory{
+	srv := testServer(t, map[ecosystem.Ecosystem]HandlerFactory{
 		registries.Docker: func(Env) http.Handler {
 			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "tls ok") })
 		},

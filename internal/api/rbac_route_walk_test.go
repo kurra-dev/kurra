@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -163,7 +164,7 @@ func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *Permission
 	for _, eco := range pathEcosystems {
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			slug := string(kind)
-			r := registries.Registry{TenantID: walkTenant, Ecosystem: eco, Kind: kind, Slug: slug, DisplayName: slug}
+			r := registries.Registry{TenantID: walkTenant, Ecosystem: ecosystem.Ecosystem(eco), Kind: kind, Slug: slug, DisplayName: slug}
 			if kind == registries.KindMirror {
 				r.UpstreamURL = "https://upstream.invalid"
 			}
@@ -195,7 +196,7 @@ func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *Permission
 
 // ecosystemAuthorization is the Authorization value the ecosystem's real
 // client sends for the walk token.
-func ecosystemAuthorization(eco string) string {
+func ecosystemAuthorization(eco ecosystem.Ecosystem) string {
 	switch eco {
 	case registries.Cargo:
 		return walkToken
@@ -321,7 +322,7 @@ func TestRouteWalk_EcosystemRoutesDenyEmptyPermissions(t *testing.T) {
 				want = status
 				ruleHits[rule]++
 			}
-			rec := env.call(r.Method, fillParams(r.Path, slug, wildcard), ecosystemAuthorization(eco))
+			rec := env.call(r.Method, fillParams(r.Path, slug, wildcard), ecosystemAuthorization(ecosystem.Ecosystem(eco)))
 			if rec.Code != want {
 				failures = append(failures, fmt.Sprintf("%s (%s registry) answered %d, want %d (body: %s)", routeKey(r), kind, rec.Code, want, strings.TrimSpace(rec.Body.String())))
 			}

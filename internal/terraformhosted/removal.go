@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -561,7 +562,7 @@ func (e *Handler) purgeProviderHandler(regs RegistryLookup) gin.HandlerFunc {
 // when every version of the module (namespace/name/system) or provider
 // (namespace/type) named, in every hosted Terraform registry of the tenant,
 // is purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	if ecosystem != registries.Terraform {
 		return false, nil
 	}

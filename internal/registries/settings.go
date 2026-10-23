@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // SettingAttestations is a hosted PyPI, npm or Maven registry's policy for
@@ -813,7 +815,7 @@ func (e *SettingsError) Error() string { return fmt.Sprintf("settings.%s %s", e.
 // registry (see SettingKeys); any other is refused, so an ecosystem with no
 // settings of its own accepts nothing but delivery_mode. An ecosystem the
 // package does not know is an error that is not a *SettingsError.
-func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) error {
+func ValidateSettings(ecosystem ecosystem.Ecosystem, kind Kind, settings map[string]any) error {
 	if value, set := settings[SettingDeliveryMode]; set {
 		addressing, _ := AddressingFor(ecosystem, settings)
 		if err := validateDeliverySetting(ecosystem, kind, addressing, value); err != nil {
@@ -828,7 +830,7 @@ func ValidateSettings(ecosystem string, kind Kind, settings map[string]any) erro
 	return validateSettingKeys(ecosystem, kind, settings)
 }
 
-func validateEcosystemSettings(ecosystem string, kind Kind, settings map[string]any) error {
+func validateEcosystemSettings(ecosystem ecosystem.Ecosystem, kind Kind, settings map[string]any) error {
 	switch ecosystem {
 	case Maven:
 		return validateMavenSettings(kind, settings)

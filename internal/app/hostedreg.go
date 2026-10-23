@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -37,17 +38,17 @@ func newHostedRegistry() *hostedRegistry {
 
 // add registers h for eco. A nil handler or a second add for the same
 // ecosystem is a wiring mistake, so it panics at boot.
-func (r *hostedRegistry) add(eco string, h hostedHandler) {
+func (r *hostedRegistry) add(eco ecosystem.Ecosystem, h hostedHandler) {
 	if h == nil {
 		panic(fmt.Sprintf("app: nil hosted handler for ecosystem %q", eco))
 	}
-	if _, dup := r.purge[eco]; dup {
+	if _, dup := r.purge[string(eco)]; dup {
 		panic(fmt.Sprintf("app: hosted ecosystem %q added twice", eco))
 	}
-	r.purge[eco] = h
-	r.names[eco] = h
+	r.purge[string(eco)] = h
+	r.names[string(eco)] = h
 	if !h.Governed() {
-		r.ungoverned = append(r.ungoverned, eco)
+		r.ungoverned = append(r.ungoverned, string(eco))
 	}
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
@@ -71,10 +72,10 @@ func (e env) tenant(t *testing.T) string {
 	return tn.ID
 }
 
-func (e env) hosted(t *testing.T, tenantID, ecosystem string) registries.Registry {
+func (e env) hosted(t *testing.T, tenantID string, eco ecosystem.Ecosystem) registries.Registry {
 	t.Helper()
 	r, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: tenantID, Ecosystem: ecosystem, Kind: registries.KindHosted,
+		TenantID: tenantID, Ecosystem: eco, Kind: registries.KindHosted,
 		Slug: uniq("h"), DisplayName: "Hosted",
 	})
 	if err != nil {

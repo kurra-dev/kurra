@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -192,11 +193,11 @@ func TestNuGetMirrorDeny_LookupFailureIs502(t *testing.T) {
 // failingDenier is a MirrorDenier with the bulk filter whose lookups all fail.
 type failingDenier struct{}
 
-func (failingDenier) MirrorDenied(context.Context, string, string, string, registries.Addressing) (reservations.Denial, error) {
+func (failingDenier) MirrorDenied(context.Context, string, ecosystem.Ecosystem, string, registries.Addressing) (reservations.Denial, error) {
 	return reservations.Denial{}, errors.New("db down")
 }
 
-func (failingDenier) MirrorDenyFilter(context.Context, string, string, registries.Addressing) (func(string) bool, error) {
+func (failingDenier) MirrorDenyFilter(context.Context, string, ecosystem.Ecosystem, registries.Addressing) (func(string) bool, error) {
 	return nil, errors.New("db down")
 }
 

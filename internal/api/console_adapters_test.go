@@ -3,6 +3,7 @@ package api
 import (
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -23,10 +24,10 @@ func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
 	var shapes []shape
 	for _, eco := range registries.Ecosystems {
 		reg := registries.Registry{
-			ID: "r1", TenantID: "t1", Ecosystem: eco, Kind: registries.KindMirror,
+			ID: "r1", TenantID: "t1", Ecosystem: ecosystem.Ecosystem(eco), Kind: registries.KindMirror,
 			UpstreamURL: "https://x.test",
 		}
-		reg.Addressing, _ = registries.AddressingFor(eco, reg.Settings)
+		reg.Addressing, _ = registries.AddressingFor(ecosystem.Ecosystem(eco), reg.Settings)
 		shapes = append(shapes, shape{eco, reg})
 	}
 	// A Helm mirror is a classic chart repository or, with "oci", an OCI
@@ -41,7 +42,7 @@ func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
 	for _, s := range shapes {
 		t.Run(s.name, func(t *testing.T) {
 			adapter, ok := mirrorVerifierAdapter(Deps{}, s.reg)
-			reason, gap := knownGaps[s.reg.Ecosystem]
+			reason, gap := knownGaps[string(s.reg.Ecosystem)]
 			switch {
 			case gap && (ok || adapter != nil):
 				t.Errorf("%s now has an adapter; remove it from knownGaps (%s)", s.name, reason)

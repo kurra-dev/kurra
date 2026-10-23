@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -27,14 +28,14 @@ func newFakeEverHostedStore() *fakeEverHostedStore {
 	return &fakeEverHostedStore{rows: map[[3]string]reservations.EverHosted{}}
 }
 
-func (f *fakeEverHostedStore) RecordPublish(_ context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, bool, error) {
+func (f *fakeEverHostedStore) RecordPublish(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, bool, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.EverHosted{}, false, err
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	if rec, ok := f.rows[k]; ok {
 		return rec, false, nil
 	}
@@ -43,7 +44,7 @@ func (f *fakeEverHostedStore) RecordPublish(_ context.Context, tenantID, ecosyst
 	return rec, true, nil
 }
 
-func (f *fakeEverHostedStore) Has(_ context.Context, tenantID, ecosystem, name string) (bool, error) {
+func (f *fakeEverHostedStore) Has(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -53,7 +54,7 @@ func (f *fakeEverHostedStore) Has(_ context.Context, tenantID, ecosystem, name s
 	if err != nil {
 		return false, nil
 	}
-	_, ok := f.rows[[3]string{tenantID, ecosystem, key}]
+	_, ok := f.rows[[3]string{tenantID, string(ecosystem), key}]
 	return ok, nil
 }
 
@@ -73,7 +74,7 @@ func (f *fakeEverHostedStore) List(_ context.Context, tenantID string, filter re
 		}
 	}
 	sort.Slice(recs, func(i, j int) bool {
-		return recs[i].Ecosystem+"\x00"+recs[i].Name < recs[j].Ecosystem+"\x00"+recs[j].Name
+		return string(recs[i].Ecosystem)+"\x00"+recs[i].Name < string(recs[j].Ecosystem)+"\x00"+recs[j].Name
 	})
 	limit := filter.Limit
 	if limit <= 0 {
@@ -86,14 +87,14 @@ func (f *fakeEverHostedStore) List(_ context.Context, tenantID string, filter re
 	return page, nil
 }
 
-func (f *fakeEverHostedStore) Remove(_ context.Context, tenantID, ecosystem, name string) (reservations.EverHosted, error) {
+func (f *fakeEverHostedStore) Remove(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.EverHosted, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.EverHosted{}, reservations.ErrNotFound
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	rec, ok := f.rows[k]
 	if !ok {
 		return reservations.EverHosted{}, reservations.ErrNotFound
@@ -110,22 +111,22 @@ type fakePurgeCheck struct {
 	calls  int
 }
 
-func (f *fakePurgeCheck) AllVersionsPurged(context.Context, string, string, string) (bool, error) {
+func (f *fakePurgeCheck) AllVersionsPurged(context.Context, string, ecosystem.Ecosystem, string) (bool, error) {
 	f.calls++
 	return f.purged, f.err
 }
 
 type recordingDenyInvalidator struct{ calls [][2]string }
 
-func (r *recordingDenyInvalidator) Invalidate(tenantID, ecosystem string) {
-	r.calls = append(r.calls, [2]string{tenantID, ecosystem})
+func (r *recordingDenyInvalidator) Invalidate(tenantID string, ecosystem ecosystem.Ecosystem) {
+	r.calls = append(r.calls, [2]string{tenantID, string(ecosystem)})
 }
 
 func everHostedPath(tenant string) string { return "/api/v1/tenants/" + tenant + "/ever-hosted" }
 
-func (e *registryEnv) seedEverHosted(t *testing.T, tenant, ecosystem, name string) {
+func (e *registryEnv) seedEverHosted(t *testing.T, tenant string, eco ecosystem.Ecosystem, name string) {
 	t.Helper()
-	if _, _, err := e.eh.RecordPublish(context.Background(), tenant, ecosystem, name, "reg-1"); err != nil {
+	if _, _, err := e.eh.RecordPublish(context.Background(), tenant, eco, name, "reg-1"); err != nil {
 		t.Fatalf("seed %s: %v", name, err)
 	}
 }
@@ -147,7 +148,7 @@ func TestEverHosted_List(t *testing.T) {
 	}
 	got := map[string]bool{}
 	for _, r := range body.Data {
-		got[r.Ecosystem+"/"+r.Name] = true
+		got[string(r.Ecosystem)+"/"+r.Name] = true
 		if r.TenantID != "t1" {
 			t.Errorf("another tenant's row: %+v", r)
 		}
@@ -230,7 +231,7 @@ func TestEverHosted_ReleaseGuard(t *testing.T) {
 	release := func(query string) *httptest.ResponseRecorder {
 		return e.do(http.MethodDelete, everHostedPath("t1")+"?"+query, "tok-admin", nil)
 	}
-	has := func(eco, name string) bool {
+	has := func(eco ecosystem.Ecosystem, name string) bool {
 		ok, _ := e.eh.Has(context.Background(), "t1", eco, name)
 		return ok
 	}

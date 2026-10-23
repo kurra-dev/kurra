@@ -10,8 +10,8 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pagination"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -21,7 +21,7 @@ func recordEverHostedAudit(c *gin.Context, deps Deps, action string, rec reserva
 	}
 	event := newAuditEvent(c, action)
 	event.TenantID = rec.TenantID
-	event.Detail = "ecosystem=" + rec.Ecosystem + " name=" + strconv.Quote(rec.Name) + extra
+	event.Detail = "ecosystem=" + string(rec.Ecosystem) + " name=" + strconv.Quote(rec.Name) + extra
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}
@@ -53,10 +53,14 @@ func listEverHostedHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		filter := reservations.EverHostedFilter{Ecosystem: c.Query("ecosystem"), Cursor: c.Query("cursor")}
-		if filter.Ecosystem != "" && !registries.ValidEcosystem(filter.Ecosystem) {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "unknown ecosystem")
-			return
+		filter := reservations.EverHostedFilter{Cursor: c.Query("cursor")}
+		if raw := c.Query("ecosystem"); raw != "" {
+			eco, ok := ecosystem.Parse(raw)
+			if !ok {
+				WriteError(c, http.StatusBadRequest, CodeBadRequest, "unknown ecosystem")
+				return
+			}
+			filter.Ecosystem = eco
 		}
 		filter.Limit, _ = strconv.Atoi(c.Query("limit"))
 		page, err := deps.EverHosted.List(c.Request.Context(), tenantID, filter)
@@ -108,12 +112,13 @@ func releaseEverHostedHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem, name := c.Query("ecosystem"), c.Query("name")
-		if !registries.ValidEcosystem(ecosystem) {
-			validationFailure(c, "ecosystem", "must be one of "+strings.Join(registries.Ecosystems, ", "))
+		name := c.Query("name")
+		eco, ok := ecosystem.Parse(c.Query("ecosystem"))
+		if !ok {
+			validationFailure(c, "ecosystem", "must be one of "+strings.Join(ecosystem.Names(), ", "))
 			return
 		}
-		if _, err := reservations.NameKey(ecosystem, name); err != nil {
+		if _, err := reservations.NameKey(eco, name); err != nil {
 			validationFailure(c, "name", "is required and must be a valid package name for the ecosystem (Maven: groupId:artifactId)")
 			return
 		}
@@ -127,7 +132,7 @@ func releaseEverHostedHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		hosted, err := deps.EverHosted.Has(ctx, tenantID, ecosystem, name)
+		hosted, err := deps.EverHosted.Has(ctx, tenantID, eco, name)
 		if err != nil {
 			WriteInternalError(c, err, "release ever-hosted name")
 			return
@@ -141,7 +146,7 @@ func releaseEverHostedHandler(deps Deps) gin.HandlerFunc {
 		// only an explicit confirmation releases the name.
 		allPurged := false
 		if deps.EverHostedPurgeCheck != nil {
-			if allPurged, err = deps.EverHostedPurgeCheck.AllVersionsPurged(ctx, tenantID, ecosystem, name); err != nil {
+			if allPurged, err = deps.EverHostedPurgeCheck.AllVersionsPurged(ctx, tenantID, eco, name); err != nil {
 				WriteInternalError(c, err, "check purged versions")
 				return
 			}
@@ -153,7 +158,7 @@ func releaseEverHostedHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		rec, err := deps.EverHosted.Remove(ctx, tenantID, ecosystem, name)
+		rec, err := deps.EverHosted.Remove(ctx, tenantID, eco, name)
 		if errors.Is(err, reservations.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "name is not in the ever-hosted record")
 			return
@@ -163,7 +168,7 @@ func releaseEverHostedHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if deps.DenyInvalidator != nil {
-			deps.DenyInvalidator.Invalidate(tenantID, ecosystem)
+			deps.DenyInvalidator.Invalidate(tenantID, eco)
 		}
 		recordEverHostedAudit(c, deps, audit.ActionEverHostedRelease, rec,
 			" all_versions_purged="+strconv.FormatBool(allPurged)+" confirmed="+strconv.FormatBool(confirm))

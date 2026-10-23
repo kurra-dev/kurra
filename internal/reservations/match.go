@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -227,14 +228,14 @@ var rules = map[string]rule{
 }
 
 // ValidPatternEcosystem reports whether reservations exist for ecosystem.
-func ValidPatternEcosystem(ecosystem string) bool {
-	_, ok := rules[ecosystem]
+func ValidPatternEcosystem(ecosystem ecosystem.Ecosystem) bool {
+	_, ok := rules[string(ecosystem)]
 	return ok
 }
 
 // compile normalises and validates a pattern and expands it to its globs.
-func compile(ecosystem, pattern string) (normalized string, globs []string, err error) {
-	r, ok := rules[ecosystem]
+func compile(ecosystem ecosystem.Ecosystem, pattern string) (normalized string, globs []string, err error) {
+	r, ok := rules[string(ecosystem)]
 	if !ok {
 		return "", nil, fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidPattern, ecosystem)
 	}
@@ -254,14 +255,14 @@ func compile(ecosystem, pattern string) (normalized string, globs []string, err 
 
 // ValidatePattern reports whether pattern is a valid reservation for the
 // ecosystem. The error wraps ErrInvalidPattern.
-func ValidatePattern(ecosystem, pattern string) error {
+func ValidatePattern(ecosystem ecosystem.Ecosystem, pattern string) error {
 	_, _, err := compile(ecosystem, pattern)
 	return err
 }
 
 // NormalizePattern validates pattern and returns its canonical form, the
 // string that is stored and compared.
-func NormalizePattern(ecosystem, pattern string) (string, error) {
+func NormalizePattern(ecosystem ecosystem.Ecosystem, pattern string) (string, error) {
 	n, _, err := compile(ecosystem, pattern)
 	return n, err
 }
@@ -271,7 +272,7 @@ func NormalizePattern(ecosystem, pattern string) (string, error) {
 // Match keys are not names for ecosystems that match a leading unit of the
 // name (Maven, Composer), so use it where a pattern is matched against the
 // whole name, as npm does.
-func Globs(ecosystem, pattern string) ([]string, error) {
+func Globs(ecosystem ecosystem.Ecosystem, pattern string) ([]string, error) {
 	_, globs, err := compile(ecosystem, pattern)
 	return globs, err
 }
@@ -281,16 +282,16 @@ func Globs(ecosystem, pattern string) ([]string, error) {
 // kind of reservation whose name a mirror upstream can be asked about; an npm
 // scope expands to two globs and is not exact, and a Composer vendor or a
 // Terraform namespace is a namespace even though it has no wildcard.
-func IsExactName(ecosystem, pattern string) bool {
+func IsExactName(ecosystem ecosystem.Ecosystem, pattern string) bool {
 	_, globs, err := compile(ecosystem, pattern)
-	return err == nil && !rules[ecosystem].unit && len(globs) == 1 && !strings.Contains(globs[0], "*")
+	return err == nil && !rules[string(ecosystem)].unit && len(globs) == 1 && !strings.Contains(globs[0], "*")
 }
 
 // NormalizeName returns a package name in the ecosystem's canonical form
 // (PyPI's PEP 503 name, a lowercase npm name, ...). An unknown ecosystem
 // leaves the name unchanged.
-func NormalizeName(ecosystem, name string) string {
-	r, ok := rules[ecosystem]
+func NormalizeName(ecosystem ecosystem.Ecosystem, name string) string {
+	r, ok := rules[string(ecosystem)]
 	if !ok {
 		return name
 	}
@@ -300,12 +301,12 @@ func NormalizeName(ecosystem, name string) string {
 // Covers reports whether a reservation of pattern covers the package name.
 // An invalid pattern or unknown ecosystem covers nothing; callers validate
 // patterns when they are created.
-func Covers(ecosystem, pattern, name string) bool {
+func Covers(ecosystem ecosystem.Ecosystem, pattern, name string) bool {
 	_, globs, err := compile(ecosystem, pattern)
 	if err != nil {
 		return false
 	}
-	return coversGlobs(rules[ecosystem], globs, name)
+	return coversGlobs(rules[string(ecosystem)], globs, name)
 }
 
 func coversGlobs(r rule, globs []string, name string) bool {
@@ -320,7 +321,7 @@ func coversGlobs(r rule, globs []string, name string) bool {
 
 // Overlaps reports whether two reservations could cover the same name.
 // Invalid patterns overlap nothing.
-func Overlaps(ecosystem, a, b string) bool {
+func Overlaps(ecosystem ecosystem.Ecosystem, a, b string) bool {
 	_, ga, err := compile(ecosystem, a)
 	if err != nil {
 		return false

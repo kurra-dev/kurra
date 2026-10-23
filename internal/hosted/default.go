@@ -115,11 +115,11 @@ func (d *Default) Report(ctx context.Context, ev Event) error {
 		return nil
 	}
 
-	detail := "registry_id=" + r.ID + " slug=" + strconv.Quote(r.Slug) + " ecosystem=" + r.Ecosystem + " kind=" + string(r.Kind)
+	detail := "registry_id=" + r.ID + " slug=" + strconv.Quote(r.Slug) + " ecosystem=" + string(r.Ecosystem) + " kind=" + string(r.Kind)
 	artifact := ""
 	if ev.Name != "" {
 		detail += " name=" + strconv.Quote(ev.Name)
-		artifact = r.Ecosystem + "/" + r.Slug + "/" + ev.Name
+		artifact = string(r.Ecosystem) + "/" + r.Slug + "/" + ev.Name
 		if ev.Version != "" {
 			detail += " version=" + strconv.Quote(ev.Version)
 			artifact += "@" + ev.Version
@@ -156,11 +156,11 @@ func record(ctx context.Context, u usage.Recorder, r registries.Registry, bytes 
 	rr, canRedirect := u.(usage.RedirectRecorder)
 	switch {
 	case redirected && canRedirect:
-		err = rr.RecordRedirect(ctx, r.TenantID, r.Ecosystem, bytes, hit)
+		err = rr.RecordRedirect(ctx, r.TenantID, string(r.Ecosystem), bytes, hit)
 	case redirected:
-		err = u.RecordRequest(ctx, r.TenantID, r.Ecosystem, 0, hit)
+		err = u.RecordRequest(ctx, r.TenantID, string(r.Ecosystem), 0, hit)
 	default:
-		err = u.RecordRequest(ctx, r.TenantID, r.Ecosystem, bytes, hit)
+		err = u.RecordRequest(ctx, r.TenantID, string(r.Ecosystem), bytes, hit)
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "usage record failed", "err", err)

@@ -5,22 +5,23 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // shape is one ecosystem and kind of registry.
 type shape struct {
-	ecosystem string
+	ecosystem ecosystem.Ecosystem
 	kind      registries.Kind
 }
 
-func (s shape) String() string { return s.ecosystem + "/" + string(s.kind) }
+func (s shape) String() string { return string(s.ecosystem) + "/" + string(s.kind) }
 
 func allShapes() []shape {
 	var out []shape
 	for _, eco := range registries.Ecosystems {
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
-			out = append(out, shape{eco, kind})
+			out = append(out, shape{ecosystem.Ecosystem(eco), kind})
 		}
 	}
 	return out

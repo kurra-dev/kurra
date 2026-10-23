@@ -135,15 +135,15 @@ func hostedReadAllowed(c *gin.Context, gw *cache.Gateway, principal auth.Princip
 	ctx := c.Request.Context()
 	eco := f.Registry.Ecosystem
 	if gw.Settings != nil {
-		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, eco) {
-			WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: eco})
+		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, string(eco)) {
+			WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(eco)})
 			return false
 		}
 	}
 	if h.OwnBlocklistPolicy {
 		return true
 	}
-	art := registry.Artifact{Ecosystem: eco, Name: f.Name, Version: f.Version, Path: f.Artifact.Path, Hosted: true}
+	art := registry.Artifact{Ecosystem: string(eco), Name: f.Name, Version: f.Version, Path: f.Artifact.Path, Hosted: true}
 	return !WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
 }
 

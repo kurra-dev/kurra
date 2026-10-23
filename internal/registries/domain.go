@@ -63,5 +63,5 @@ func PublicURL(r Registry, apiBaseURL string) string {
 	if r.Addressing == AddressingHostname {
 		return HostnameScheme(apiBaseURL) + "://" + r.Hostname
 	}
-	return apiBaseURL + "/" + r.Ecosystem + "/" + r.Slug
+	return apiBaseURL + "/" + string(r.Ecosystem) + "/" + r.Slug
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -193,7 +194,7 @@ func TestOCIMirror_EverHostedNameIsNotDenied(t *testing.T) {
 
 type erroringDenier struct{}
 
-func (erroringDenier) MirrorDenied(context.Context, string, string, string, registries.Addressing) (reservations.Denial, error) {
+func (erroringDenier) MirrorDenied(context.Context, string, ecosystem.Ecosystem, string, registries.Addressing) (reservations.Denial, error) {
 	return reservations.Denial{}, errors.New("database unavailable")
 }
 

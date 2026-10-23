@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -23,7 +24,7 @@ type fakeOverrideStore struct {
 	err  error
 }
 
-func (f *fakeOverrideStore) Set(_ context.Context, tenantID, ecosystem, name, by string) (reservations.Override, error) {
+func (f *fakeOverrideStore) Set(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, by string) (reservations.Override, error) {
 	key, err := reservations.NameKey(ecosystem, name)
 	if err != nil {
 		return reservations.Override{}, err
@@ -36,7 +37,7 @@ func (f *fakeOverrideStore) Set(_ context.Context, tenantID, ecosystem, name, by
 	if f.rows == nil {
 		f.rows = map[[3]string]reservations.Override{}
 	}
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	if o, ok := f.rows[k]; ok {
 		return o, nil
 	}
@@ -45,19 +46,19 @@ func (f *fakeOverrideStore) Set(_ context.Context, tenantID, ecosystem, name, by
 	return o, nil
 }
 
-func (f *fakeOverrideStore) Get(_ context.Context, tenantID, ecosystem, name string) (reservations.Override, bool, error) {
+func (f *fakeOverrideStore) Get(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.Override, bool, error) {
 	key, _ := reservations.NameKey(ecosystem, name)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	o, ok := f.rows[[3]string{tenantID, ecosystem, key}]
+	o, ok := f.rows[[3]string{tenantID, string(ecosystem), key}]
 	return o, ok, nil
 }
 
-func (f *fakeOverrideStore) Remove(_ context.Context, tenantID, ecosystem, name string) (reservations.Override, error) {
+func (f *fakeOverrideStore) Remove(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (reservations.Override, error) {
 	key, _ := reservations.NameKey(ecosystem, name)
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	k := [3]string{tenantID, ecosystem, key}
+	k := [3]string{tenantID, string(ecosystem), key}
 	o, ok := f.rows[k]
 	if !ok {
 		return reservations.Override{}, reservations.ErrNotFound
@@ -66,7 +67,7 @@ func (f *fakeOverrideStore) Remove(_ context.Context, tenantID, ecosystem, name 
 	return o, nil
 }
 
-func (f *fakeOverrideStore) List(_ context.Context, tenantID, ecosystem string) ([]reservations.Override, error) {
+func (f *fakeOverrideStore) List(_ context.Context, tenantID string, ecosystem ecosystem.Ecosystem) ([]reservations.Override, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.err != nil {
@@ -87,8 +88,8 @@ type fakeGuardrail struct {
 	calls   []string
 }
 
-func (f *fakeGuardrail) CheckReservation(_ context.Context, org, tenant, ecosystem, pattern string) (reservations.Verdict, error) {
-	f.calls = append(f.calls, org+"|"+tenant+"|"+ecosystem+"|"+pattern)
+func (f *fakeGuardrail) CheckReservation(_ context.Context, org, tenant string, ecosystem ecosystem.Ecosystem, pattern string) (reservations.Verdict, error) {
+	f.calls = append(f.calls, org+"|"+tenant+"|"+string(ecosystem)+"|"+pattern)
 	return f.verdict, f.err
 }
 
@@ -99,8 +100,8 @@ type fakeFinder struct {
 	calls []string
 }
 
-func (f *fakeFinder) FindForPattern(_ context.Context, scope reservations.NameScope, tenantID, ecosystem, pattern, exclude string) (reservations.HostedName, bool, error) {
-	f.calls = append(f.calls, strconv.Itoa(int(scope))+"|"+tenantID+"|"+ecosystem+"|"+pattern+"|"+exclude)
+func (f *fakeFinder) FindForPattern(_ context.Context, scope reservations.NameScope, tenantID string, ecosystem ecosystem.Ecosystem, pattern, exclude string) (reservations.HostedName, bool, error) {
+	f.calls = append(f.calls, strconv.Itoa(int(scope))+"|"+tenantID+"|"+string(ecosystem)+"|"+pattern+"|"+exclude)
 	return f.found, f.ok, f.err
 }
 

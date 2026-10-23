@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -27,15 +28,15 @@ type denyCall struct {
 	addressing                registries.Addressing
 }
 
-func (f *fakeMirrorDenier) MirrorDenied(_ context.Context, tenantID, ecosystem, name string, addressing registries.Addressing) (reservations.Denial, error) {
+func (f *fakeMirrorDenier) MirrorDenied(_ context.Context, tenantID string, eco ecosystem.Ecosystem, name string, addressing registries.Addressing) (reservations.Denial, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls = append(f.calls, denyCall{tenantID, ecosystem, name, addressing})
+	f.calls = append(f.calls, denyCall{tenantID, string(eco), name, addressing})
 	if f.err != nil {
 		return reservations.Denial{}, f.err
 	}
 	if f.denied[name] {
-		return reservations.Denial{Denied: true, Reason: reservations.DenyReserved, Status: reservations.DeniedStatus(ecosystem)}, nil
+		return reservations.Denial{Denied: true, Reason: reservations.DenyReserved, Status: reservations.DeniedStatus(eco)}, nil
 	}
 	return reservations.Denial{}, nil
 }

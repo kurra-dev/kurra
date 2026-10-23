@@ -916,7 +916,7 @@ func hostedFileServed(c *gin.Context, deps Deps, tenantID string, rec catalog.Re
 		return false
 	}
 	reg, err := deps.Registries.Get(ctx, tenantID, registryID)
-	if err != nil || reg.Kind != registries.KindHosted || reg.Ecosystem != ecosystem {
+	if err != nil || reg.Kind != registries.KindHosted || string(reg.Ecosystem) != ecosystem {
 		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
 		return false
 	}

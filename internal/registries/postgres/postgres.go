@@ -13,6 +13,7 @@ import (
 	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/uptrace/bun/driver/pgdriver"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -136,7 +137,7 @@ func (s *Store) prepare(r registries.Registry) (*dbRegistry, error) {
 		SeedKey:              strPtr(r.SeedKey),
 		RetentionDays:        r.RetentionDays,
 		TenantID:             r.TenantID,
-		Ecosystem:            r.Ecosystem,
+		Ecosystem:            string(r.Ecosystem),
 		Kind:                 string(r.Kind),
 		Addressing:           string(addressing),
 		Slug:                 r.Slug,
@@ -203,7 +204,7 @@ func (s *Store) Get(ctx context.Context, tenantID, id string) (registries.Regist
 	return s.one(ctx, "id = ? AND tenant_id = ?", id, tenantID)
 }
 
-func (s *Store) GetBySlug(ctx context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+func (s *Store) GetBySlug(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (registries.Registry, error) {
 	return s.one(ctx, "tenant_id = ? AND ecosystem = ? AND slug = ?", tenantID, ecosystem, slug)
 }
 
@@ -211,7 +212,7 @@ func (s *Store) GetByHostname(ctx context.Context, hostname string) (registries.
 	return s.one(ctx, "addressing = 'hostname' AND hostname = ?", hostname)
 }
 
-func (s *Store) FindBySlug(ctx context.Context, tenantID, ecosystem, slug string) (registries.Registry, error) {
+func (s *Store) FindBySlug(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (registries.Registry, error) {
 	return s.find(ctx, false, "tenant_id = ? AND ecosystem = ? AND slug = ?", tenantID, ecosystem, slug)
 }
 
@@ -360,7 +361,7 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 			row.DisplayName = *u.DisplayName
 		}
 		if u.Settings != nil {
-			addressing, _ := registries.AddressingFor(row.Ecosystem, u.Settings)
+			addressing, _ := registries.AddressingFor(ecosystem.Ecosystem(row.Ecosystem), u.Settings)
 			if string(addressing) != row.Addressing {
 				return registries.ErrAddressingChange
 			}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -20,7 +21,7 @@ import (
 // EverHostedRecorder is the ever-hosted record's write side
 // (*reservations.Denier, which also drops its cached deny decisions).
 type EverHostedRecorder interface {
-	RecordPublish(ctx context.Context, tenantID, ecosystem, name, registryID string) (reservations.EverHosted, error)
+	RecordPublish(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name, registryID string) (reservations.EverHosted, error)
 }
 
 // everHostedRetries and everHostedRetryDelay bound how hard an upload tries to

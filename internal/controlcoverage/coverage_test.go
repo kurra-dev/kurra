@@ -6,6 +6,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/controlcoverage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/apk"
@@ -280,7 +281,7 @@ func TestNeedsAreOnlyOnEntriesThatRun(t *testing.T) {
 func TestNeedsOfSignatureAndAttestationEntries(t *testing.T) {
 	for _, tc := range []struct {
 		hosted    bool
-		ecosystem string
+		ecosystem ecosystem.Ecosystem
 		control   controlcoverage.Control
 		want      []controlcoverage.Need
 	}{
@@ -299,9 +300,9 @@ func TestNeedsOfSignatureAndAttestationEntries(t *testing.T) {
 		{true, registries.Maven, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
 		{true, registries.Terraform, controlcoverage.RegistrySignature, []controlcoverage.Need{controlcoverage.NeedsKeys}},
 	} {
-		got := controlcoverage.For(tc.ecosystem, tc.control)
+		got := controlcoverage.For(string(tc.ecosystem), tc.control)
 		if tc.hosted {
-			got = controlcoverage.ForHosted(tc.ecosystem, tc.control)
+			got = controlcoverage.ForHosted(string(tc.ecosystem), tc.control)
 		}
 		if !slices.Equal(got.Needs, tc.want) {
 			t.Errorf("hosted=%v %s %s: needs %v, want %v", tc.hosted, tc.ecosystem, tc.control, got.Needs, tc.want)
@@ -317,7 +318,7 @@ func TestCausesOfSignatureAndAttestationEntries(t *testing.T) {
 	const eco, kurra = controlcoverage.EcosystemLacks, controlcoverage.KurraLacks
 	for _, tc := range []struct {
 		hosted    bool
-		ecosystem string
+		ecosystem ecosystem.Ecosystem
 		control   controlcoverage.Control
 		want      controlcoverage.Cause
 		why       string
@@ -341,10 +342,10 @@ func TestCausesOfSignatureAndAttestationEntries(t *testing.T) {
 		{true, registries.Docker, controlcoverage.BuildAttestation, kurra, "attestations pushed with an image are not judged"},
 		{true, registries.Cargo, controlcoverage.RegistrySignature, eco, "a crate is published without a signature"},
 	} {
-		got := controlcoverage.For(tc.ecosystem, tc.control)
+		got := controlcoverage.For(string(tc.ecosystem), tc.control)
 		where := "mirror"
 		if tc.hosted {
-			got = controlcoverage.ForHosted(tc.ecosystem, tc.control)
+			got = controlcoverage.ForHosted(string(tc.ecosystem), tc.control)
 			where = "hosted"
 		}
 		if got.Cause != tc.want {
