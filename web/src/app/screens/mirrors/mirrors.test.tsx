@@ -1014,7 +1014,7 @@ describe("Mirrors: delivery mode", () => {
 
     it("removes the key when the mode goes back to inherit, keeping the other settings", async () => {
       const fn = stubRegistriesApi(
-        withMode({ delivery_mode: "redirect", keep: "me" }),
+        withMode({ delivery_mode: "redirect", blob_fetch_mode: "direct" }),
       );
       const { user } = renderPage(admin, { edit: "hub" });
       const page = await formPage("Edit Docker Hub");
@@ -1027,7 +1027,9 @@ describe("Mirrors: delivery mode", () => {
         within(page).getByRole("button", { name: "Save changes" }),
       );
       await waitFor(() =>
-        expect(patch(fn, "hub")).toEqual([{ settings: { keep: "me" } }]),
+        expect(patch(fn, "hub")).toEqual([
+          { settings: { blob_fetch_mode: "direct" } },
+        ]),
       );
     });
 
@@ -1635,7 +1637,10 @@ describe("Mirrors: edit", () => {
             display_name: "Docker Hub",
             slug: "hub",
             upstream_url: "https://registry-1.docker.io",
-            settings: { blob_fetch_mode: "cache_first", keep: "me" },
+            settings: {
+              blob_fetch_mode: "cache_first",
+              delivery_mode: "proxy",
+            },
           }),
         ],
       }),
@@ -1660,7 +1665,7 @@ describe("Mirrors: edit", () => {
       expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/hub")).toEqual([
         {
           retention_days: 90,
-          settings: { blob_fetch_mode: "direct", keep: "me" },
+          settings: { blob_fetch_mode: "direct", delivery_mode: "proxy" },
         },
       ]),
     );

@@ -564,7 +564,8 @@ test.describe("delivery mode", () => {
     await page.getByRole("option", { name: /^Inherit from tenant/ }).click();
     await form.getByRole("button", { name: "Save changes" }).click();
     await expect(page).not.toHaveURL(/edit=/);
-    expect(world.patches[0]!.body).toEqual({ settings: { keep: "me" } });
+    // keep is not a setting of an npm mirror, so the save leaves it out.
+    expect(world.patches[0]!.body).toEqual({ settings: {} });
   });
 
   test("edit: the server's refusal is shown on the control and keeps the form", async ({

@@ -1,5 +1,6 @@
 // The per-ecosystem settings the pages edit (internal/registries/settings.go). Other keys of a registry's settings (the
 // apt origin and label, which apt asks to confirm when they change) are carried through untouched: PATCH replaces the whole object.
+// A key the server has no setting of for the registry's ecosystem and kind is dropped instead, because the server refuses it.
 import { t } from "@lingui/core/macro";
 
 import type {
@@ -8,6 +9,7 @@ import type {
   Registry,
   RegistryKind,
 } from "../../lib/types-registries";
+import settingKeys from "./setting-keys.gen.json";
 
 export interface SettingOption {
   value: string;
@@ -1043,8 +1045,24 @@ export function validateInt(v: string, field: SettingField): IntProblem {
 }
 
 /**
+ * The keys the server accepts in the settings of a registry of this ecosystem and kind, besides the delivery mode
+ * (setting-keys.gen.json, written from internal/registries.SettingKeys). Undefined for a pair it does not list.
+ */
+function acceptedKeys(
+  ecosystem: string,
+  kind: RegistryKind,
+): ReadonlySet<string> | undefined {
+  const byKind: Record<string, readonly string[]> | undefined = (
+    settingKeys as Record<string, Record<string, readonly string[]>>
+  )[ecosystem];
+  const keys = byKind?.[kind];
+  return keys ? new Set(keys) : undefined;
+}
+
+/**
  * The settings object to send: the registry's own with every edited field applied. An int left empty removes its key (the
- * server then uses the default or "off"), and so does an emptied list. Returns undefined when nothing changed, so the PATCH leaves settings alone.
+ * server then uses the default or "off"), and so does an emptied list. A stored key the server no longer accepts for this
+ * ecosystem and kind is left out, so it cannot make the save fail. Returns undefined when nothing changed, so the PATCH leaves settings alone.
  */
 export function mergeSettings(
   registry: Registry,
@@ -1052,6 +1070,10 @@ export function mergeSettings(
   inputs: Readonly<Record<string, FieldInput>>,
 ): Record<string, unknown> | undefined {
   const next: Record<string, unknown> = { ...registry.settings };
+  const accepted = acceptedKeys(registry.ecosystem, registry.kind);
+  if (accepted)
+    for (const key of Object.keys(next))
+      if (key !== DELIVERY_KEY && !accepted.has(key)) delete next[key];
   let changed = false;
   for (const f of fields) {
     const input = inputs[f.key];

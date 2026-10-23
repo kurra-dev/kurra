@@ -138,7 +138,7 @@ state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay 
   fetch mode, Terraform module passthrough, Helm merge pruned versions and other chart hosts, apk branches, repositories and architectures). Chart hosts
   and branches are free-form chips; repositories (checkboxes) and architectures (a multi-select) come from a fixed set, and a value the server holds that
   the set doesn't list stays choosable. An emptied list removes its key. Only changed fields are sent; settings are sent whole with the keys the page does
-  not edit carried through. Identity fields are not offered (stated in the description).
+  not edit carried through, except a key the server has no setting of for the registry's ecosystem and kind (`setting-keys.gen.json`), which is left out. Identity fields are not offered (stated in the description).
 - **Remove** is a soft delete: a typed confirm (it cuts clients off at once, G-57) that states the effect, the restore window in days ("You can restore it
   for 30 days from now. After that its stored content is purged"), that the slug stays taken, and the client impact. **Restore** is one action with a
   toast (409 "retention ended" is explained). **Purge** (hard delete) is a typed confirm saying it cannot be undone and what stays.

@@ -65,6 +65,17 @@ type createRegistryRequest struct {
 	// lists, and "chart_hosts", a list of other hosts the upstream's index may
 	// point chart downloads at; both changes are audited.
 	//
+	// Any other key is a 422 naming it, on every ecosystem and kind. A Terraform
+	// mirror accepts "module_passthrough": "allow" (the default) or "block". An apt
+	// or RPM mirror accepts "osv_release", the OSV release its packages are matched
+	// against, such as "Debian:12". A hosted RPM registry accepts "signing": "none"
+	// (the default) or "tenant"; a hosted apt registry also "architectures",
+	// "origin", "label" and "valid_until_days". An apk mirror accepts "branches",
+	// "repositories" and "architectures"; a hosted apk registry "repositories",
+	// "architectures" and "signing". Cargo, NuGet, Go, Composer and RubyGems
+	// registries, and mirrors of npm, PyPI and Maven, accept no setting but
+	// delivery_mode.
+	//
 	// Every registry accepts "delivery_mode": "proxy" (artifact bytes stream
 	// through kurra) or "redirect" (a GET for a large artifact file — a blob,
 	// wheel, tarball, jar, crate, zip, package — answers 307 to a short-lived
@@ -92,7 +103,7 @@ type createRegistryRequest struct {
 // kind and addressing are immutable; sending any of them is a 422.
 type updateRegistryRequest struct {
 	DisplayName *string `json:"display_name,omitempty"`
-	// Settings replaces the settings object; see createRegistryRequest.
+	// Settings replaces the settings object; see createRegistryRequest. A key its ecosystem does not accept for the registry's kind is a 422, even one the registry already holds.
 	Settings map[string]any `json:"settings,omitempty"`
 	// UpstreamURL changes a mirror's upstream.
 	UpstreamURL *string `json:"upstream_url,omitempty"`
