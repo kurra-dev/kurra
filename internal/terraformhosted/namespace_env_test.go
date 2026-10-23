@@ -72,7 +72,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	}
 	n.denier = reservations.NewDenier(n.reservations, n.everHosted, reservations.WithDenyTTL(0))
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[string]reservations.Prober{registries.Terraform: reservations.NoProbe{}},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.Terraform: reservations.NoProbe{}},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}

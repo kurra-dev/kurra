@@ -671,7 +671,7 @@ func TestRPMMirrorDeny_RefusesAPackageByFileName(t *testing.T) {
 	// The lookup is for the package name of the file, for this tenant.
 	var found bool
 	for _, c := range den.calls {
-		if c.name == "bash" && c.tenantID == "t1" && c.ecosystem == registries.RPM {
+		if c.name == "bash" && c.tenantID == "t1" && c.ecosystem == string(registries.RPM) {
 			found = true
 		}
 	}

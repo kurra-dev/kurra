@@ -282,7 +282,7 @@ func TestServeHostedFile_Governance(t *testing.T) {
 		var got registry.Artifact
 		r.gw.Blocklist = blocklistFunc(func(art registry.Artifact) policy.Verdict { got = art; return policy.Verdict{} })
 		r.do(http.MethodGet, nil)
-		if got.Ecosystem != registries.NPM || got.Name != "left-pad" || got.Version != "1.0.0" {
+		if got.Ecosystem != string(registries.NPM) || got.Name != "left-pad" || got.Version != "1.0.0" {
 			t.Fatalf("blocklist asked about %+v, want npm left-pad 1.0.0", got)
 		}
 		if !got.Hosted {
@@ -305,7 +305,7 @@ func TestServeHostedFile_Governance(t *testing.T) {
 	t.Run("a disabled ecosystem is 403 even with its own policy", func(t *testing.T) {
 		r := newHostedRig(t)
 		r.ownBlocklist = true
-		r.tenantSettings(map[string]any{"disabled_ecosystems": []any{registries.NPM}})
+		r.tenantSettings(map[string]any{"disabled_ecosystems": []any{string(registries.NPM)}})
 		rec := r.do(http.MethodGet, nil)
 		if rec.Code != http.StatusForbidden {
 			t.Fatalf("status = %d, want 403", rec.Code)
@@ -316,7 +316,7 @@ func TestServeHostedFile_Governance(t *testing.T) {
 	})
 	t.Run("another ecosystem's disabled setting does not apply", func(t *testing.T) {
 		r := newHostedRig(t)
-		r.tenantSettings(map[string]any{"disabled_ecosystems": []any{registries.PyPI}})
+		r.tenantSettings(map[string]any{"disabled_ecosystems": []any{string(registries.PyPI)}})
 		r.wantStream(r.do(http.MethodGet, nil))
 	})
 }

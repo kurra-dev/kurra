@@ -62,7 +62,7 @@ func TestControlCoverageEndpoint(t *testing.T) {
 		t.Fatalf("%d ecosystems, want %d", len(body.Data), len(registries.Ecosystems))
 	}
 	for i, row := range body.Data {
-		if row.Ecosystem != registries.Ecosystems[i] {
+		if row.Ecosystem != string(registries.Ecosystems[i]) {
 			t.Errorf("row %d is %s, want %s: the order is registries.Ecosystems", i, row.Ecosystem, registries.Ecosystems[i])
 		}
 		if len(row.Controls) != len(controlcoverage.Controls) {

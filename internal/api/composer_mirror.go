@@ -114,7 +114,7 @@ func checkComposerMirrorDenied(c *gin.Context, deps Deps, principal auth.Princip
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.Composer}, den.Status, reservedMessage(fmt.Sprintf("package %q", name)))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Composer)}, den.Status, reservedMessage(fmt.Sprintf("package %q", name)))
 		return false
 	}
 	return true

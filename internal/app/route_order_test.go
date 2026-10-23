@@ -98,7 +98,7 @@ func ecosystemRoutesUnderTest(t *testing.T) []namedRoute {
 	}
 	routes := make([]namedRoute, len(wired.Routes))
 	for i, r := range wired.Routes {
-		routes[i] = namedRoute{Eco: r.Eco, Func: r.Func}
+		routes[i] = namedRoute{Eco: string(r.Eco), Func: r.Func}
 	}
 	return routes
 }

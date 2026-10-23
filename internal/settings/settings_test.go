@@ -202,3 +202,28 @@ func TestAccessors(t *testing.T) {
 		t.Error("StringList of a string")
 	}
 }
+
+// A list read from stored JSON holds plain strings. One that holds any other
+// type, even a named string type, is not a string list at all: the whole list
+// reads as empty, so a caller building settings by hand converts each value.
+func TestStringList_AnyListNeedsPlainStrings(t *testing.T) {
+	type name string
+	for _, tt := range []struct {
+		desc string
+		v    any
+		want []string
+	}{
+		{"plain strings", []any{"npm", "pypi"}, []string{"npm", "pypi"}},
+		{"a named string type", []any{name("npm")}, nil},
+		{"a named string type after a plain one", []any{"pypi", name("npm")}, nil},
+		{"a string slice", []string{"npm"}, []string{"npm"}},
+		{"a named string slice", []name{"npm"}, nil},
+	} {
+		t.Run(tt.desc, func(t *testing.T) {
+			got := StringList(map[string]any{"k": tt.v}, "k")
+			if !slices.Equal(got, tt.want) {
+				t.Errorf("StringList = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

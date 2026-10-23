@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/controlcoverage"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 var update = flag.Bool("update", false, "rewrite the generated coverage text in the docs and the console's snapshot")
@@ -71,7 +71,7 @@ func check(t *testing.T, path, text string, appendIfMissing bool) {
 // says: they are written from the same table.
 func TestDocsMatchTable(t *testing.T) {
 	check(t, filepath.Join(docsDir, "gateway", "controls.md"), controlcoverage.Matrix(), false)
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.Names() {
 		check(t, filepath.Join(docsDir, eco, "README.md"), controlcoverage.ForEcosystem(eco), true)
 	}
 }

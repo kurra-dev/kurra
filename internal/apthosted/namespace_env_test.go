@@ -221,7 +221,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	n.denier = reservations.NewDenier(n.reservations, n.everHosted, reservations.WithDenyTTL(0))
 	n.prober = &apthosted.Prober{Registries: e.deps.Registries, Gateway: e.gateway, Client: http.DefaultClient}
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[string]reservations.Prober{registries.Apt: n.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.Apt: n.prober},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}

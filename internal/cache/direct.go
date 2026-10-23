@@ -196,7 +196,7 @@ func (g *Gateway) recordDirect(ctx context.Context, principal auth.Principal, ar
 	if !d.ok {
 		return
 	}
-	if g.Jobs != nil && (art.Ecosystem == ecosystem.Docker || art.Ecosystem == ecosystem.Helm) {
+	if g.Jobs != nil && (art.Ecosystem == string(ecosystem.Docker) || art.Ecosystem == string(ecosystem.Helm)) {
 		g.Jobs.Trigger(ctx, principal, art)
 	}
 	if g.Catalog != nil {

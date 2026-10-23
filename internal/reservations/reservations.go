@@ -17,7 +17,7 @@ type Reservation struct {
 	// OrganizationID is the organisation the uniqueness rule spans. It is
 	// never returned by the API.
 	OrganizationID string              `json:"-"`
-	Ecosystem      ecosystem.Ecosystem `json:"ecosystem"`
+	Ecosystem      ecosystem.Ecosystem `json:"ecosystem" swaggertype:"string"`
 	// Pattern is what the admin entered; NormalizedPattern is the form that
 	// is stored, compared and matched.
 	Pattern           string    `json:"pattern"`

@@ -39,7 +39,7 @@ func RegistryFrom(c *gin.Context) registries.Registry {
 }
 
 // registryReadPermissions are the permissions each ecosystem's pulls need.
-var registryReadPermissions = map[string]rbac.Permission{
+var registryReadPermissions = map[ecosystem.Ecosystem]rbac.Permission{
 	registries.Docker:    rbac.PermissionOCIPull,
 	registries.Helm:      rbac.PermissionHelmPull,
 	registries.NPM:       rbac.PermissionNPMPull,
@@ -58,7 +58,7 @@ var registryReadPermissions = map[string]rbac.Permission{
 
 // registryWritePermissions are the publish permissions the ecosystem routes
 // already enforce.
-var registryWritePermissions = map[string]rbac.Permission{
+var registryWritePermissions = map[ecosystem.Ecosystem]rbac.Permission{
 	registries.NPM:       rbac.PermissionNPMPublish,
 	registries.PyPI:      rbac.PermissionPyPIPublish,
 	registries.Maven:     rbac.PermissionMavenPublish,
@@ -78,12 +78,12 @@ var registryWritePermissions = map[string]rbac.Permission{
 // write permission otherwise. An empty permission with ok true means a read
 // the ecosystem maps no permission for, which a valid token suffices for. ok
 // false means a write with no mapped permission, which nobody may do.
-func RegistryPermission(ecosystem ecosystem.Ecosystem, method string) (perm rbac.Permission, ok bool) {
+func RegistryPermission(eco ecosystem.Ecosystem, method string) (perm rbac.Permission, ok bool) {
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
-		return registryReadPermissions[string(ecosystem)], true
+		return registryReadPermissions[eco], true
 	}
-	perm, ok = registryWritePermissions[string(ecosystem)]
+	perm, ok = registryWritePermissions[eco]
 	return perm, ok
 }
 

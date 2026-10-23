@@ -665,7 +665,7 @@ func TestComposerMirrorDeny_RefusesEveryRoute(t *testing.T) {
 		t.Fatalf("a denied package reached an upstream (%d, %d)", env.a.hits.Load(), env.a.distHits.Load())
 	}
 	for _, call := range den.calls {
-		if call.ecosystem != registries.Composer || call.tenantID != "t1" {
+		if call.ecosystem != string(registries.Composer) || call.tenantID != "t1" {
 			t.Fatalf("unexpected lookup %+v", call)
 		}
 	}

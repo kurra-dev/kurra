@@ -141,7 +141,7 @@ func helmMirrorDenied(c *gin.Context, deps Deps, reg registries.Registry, name s
 		return true
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.Helm}, den.Status, reservedNameMessage("chart", name))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Helm)}, den.Status, reservedNameMessage("chart", name))
 		return true
 	}
 	return false

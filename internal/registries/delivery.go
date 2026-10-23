@@ -212,7 +212,7 @@ func DeliveryCapabilityFor(ecosystem ecosystem.Ecosystem, kind Kind, addressing 
 
 // DeliveryCapabilityEntry is one row of the capability table.
 type DeliveryCapabilityEntry struct {
-	Ecosystem  ecosystem.Ecosystem `json:"ecosystem"`
+	Ecosystem  ecosystem.Ecosystem `json:"ecosystem" swaggertype:"string"`
 	Kind       Kind                `json:"kind"`
 	Addressing Addressing          `json:"addressing"`
 	Capability DeliveryCapability  `json:"capability"`
@@ -227,13 +227,13 @@ func DeliveryCapabilities() []DeliveryCapabilityEntry {
 		if eco == Helm {
 			addressings = append(addressings, AddressingPath, AddressingHostname)
 		} else {
-			a, _ := AddressingFor(ecosystem.Ecosystem(eco), nil)
+			a, _ := AddressingFor(eco, nil)
 			addressings = append(addressings, a)
 		}
 		for _, kind := range []Kind{KindMirror, KindHosted} {
 			for _, a := range addressings {
-				if c, ok := DeliveryCapabilityFor(ecosystem.Ecosystem(eco), kind, a); ok {
-					out = append(out, DeliveryCapabilityEntry{Ecosystem: ecosystem.Ecosystem(eco), Kind: kind, Addressing: a, Capability: c})
+				if c, ok := DeliveryCapabilityFor(eco, kind, a); ok {
+					out = append(out, DeliveryCapabilityEntry{Ecosystem: eco, Kind: kind, Addressing: a, Capability: c})
 				}
 			}
 		}

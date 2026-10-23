@@ -29,7 +29,7 @@ func tagKey(registryID, repo, tag string) string {
 
 func tagArtifact(repo, tag string) registry.Artifact {
 	return registry.Artifact{
-		Ecosystem: catalog.HostedEcosystem(registries.Docker),
+		Ecosystem: catalog.HostedEcosystem(string(registries.Docker)),
 		Name:      repo,
 		Version:   tag,
 		Path:      "manifests/" + tag,
@@ -61,7 +61,7 @@ func (h *Handler) syncCatalog(ctx context.Context, reg registries.Registry, repo
 		}
 		last = tags[len(tags)-1]
 	}
-	h.Gateway.ForgetHostedFilesExcept(ctx, reg.TenantID, reg.ID, catalog.HostedEcosystem(registries.Docker), repo, keep)
+	h.Gateway.ForgetHostedFilesExcept(ctx, reg.TenantID, reg.ID, catalog.HostedEcosystem(string(registries.Docker)), repo, keep)
 }
 
 // syncTag records the row of one tag, or drops it when the tag points at

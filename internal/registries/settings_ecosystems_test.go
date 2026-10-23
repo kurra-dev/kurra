@@ -13,10 +13,10 @@ import (
 // empty object is accepted for any kind, so a new ecosystem cannot slip in
 // without a decision about its settings.
 func TestValidateSettings_EveryEcosystemHasRules(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.All {
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			for _, settings := range []map[string]any{nil, {}} {
-				if err := registries.ValidateSettings(ecosystem.Ecosystem(eco), kind, settings); err != nil {
+				if err := registries.ValidateSettings(eco, kind, settings); err != nil {
 					t.Errorf("%s %s with %v: %v", eco, kind, settings, err)
 				}
 			}

@@ -9,7 +9,7 @@ import (
 )
 
 // The three ecosystems whose mirrors used to take any key at all.
-var keyCheckedMirrors = []string{registries.NPM, registries.PyPI, registries.Maven}
+var keyCheckedMirrors = []ecosystem.Ecosystem{registries.NPM, registries.PyPI, registries.Maven}
 
 // legacyKey is a setting no code reads, as an older kurra accepted it.
 const legacyKey = "legacy_flag"
@@ -45,11 +45,11 @@ func (e *registryEnv) storedSettings(t *testing.T, id string) map[string]any {
 // naming the key, whatever the ecosystem and kind.
 func TestRegistries_EveryShapeRefusesAnUnknownSetting(t *testing.T) {
 	e := newRegistryEnv(t)
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.All {
 		for _, kind := range []string{"mirror", "hosted"} {
-			t.Run(eco+"/"+kind, func(t *testing.T) {
+			t.Run(string(eco)+"/"+kind, func(t *testing.T) {
 				rec := e.do(http.MethodPost, registriesPath, "tok-admin",
-					deliveryBody(ecosystem.Ecosystem(eco), kind, "zz-"+eco+"-"+kind, map[string]any{"no_such_setting": 1}))
+					deliveryBody(eco, kind, "zz-"+string(eco)+"-"+kind, map[string]any{"no_such_setting": 1}))
 				requireDeliveryFieldError(t, rec, "settings.no_such_setting")
 			})
 		}
@@ -64,17 +64,17 @@ func TestRegistries_EveryShapeRefusesAnUnknownSetting(t *testing.T) {
 // create and on update, and a refusal changes nothing.
 func TestRegistries_MirrorsOfNPMPyPIMavenTakeOnlyDeliveryMode(t *testing.T) {
 	for _, eco := range keyCheckedMirrors {
-		t.Run(eco, func(t *testing.T) {
+		t.Run(string(eco), func(t *testing.T) {
 			e := newRegistryEnv(t)
-			wantMessage := "is not a setting of " + map[string]string{"npm": "an npm", "pypi": "a pypi", "maven": "a maven"}[eco] +
+			wantMessage := "is not a setting of " + map[string]string{"npm": "an npm", "pypi": "a pypi", "maven": "a maven"}[string(eco)] +
 				" registry; the only one is delivery_mode"
 
-			rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(ecosystem.Ecosystem(eco), "mirror", "bad", map[string]any{"note": "x"}))
+			rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(eco, "mirror", "bad", map[string]any{"note": "x"}))
 			if apiErr := requireDeliveryFieldError(t, rec, "settings.note"); apiErr.Details[0].Message != wantMessage {
 				t.Fatalf("message = %q, want %q", apiErr.Details[0].Message, wantMessage)
 			}
 
-			r := e.mustCreate(t, deliveryBody(ecosystem.Ecosystem(eco), "mirror", "ok", map[string]any{"delivery_mode": "proxy"}))
+			r := e.mustCreate(t, deliveryBody(eco, "mirror", "ok", map[string]any{"delivery_mode": "proxy"}))
 			path := registriesPath + "/" + r.ID
 			for _, tc := range []struct {
 				settings map[string]any
@@ -101,9 +101,9 @@ func TestRegistries_MirrorsOfNPMPyPIMavenTakeOnlyDeliveryMode(t *testing.T) {
 // Hosted registries of the same three ecosystems keep taking their own keys.
 func TestRegistries_HostedNPMPyPIMavenKeepTheirKeys(t *testing.T) {
 	for _, eco := range keyCheckedMirrors {
-		t.Run(eco, func(t *testing.T) {
+		t.Run(string(eco), func(t *testing.T) {
 			e := newRegistryEnv(t)
-			r := e.mustCreate(t, deliveryBody(ecosystem.Ecosystem(eco), "hosted", "h", map[string]any{"attestations": "require-valid", "delivery_mode": "proxy"}))
+			r := e.mustCreate(t, deliveryBody(eco, "hosted", "h", map[string]any{"attestations": "require-valid", "delivery_mode": "proxy"}))
 			if got := e.storedSettings(t, r.ID); got["attestations"] != "require-valid" {
 				t.Fatalf("stored settings = %v", got)
 			}
@@ -115,9 +115,9 @@ func TestRegistries_HostedNPMPyPIMavenKeepTheirKeys(t *testing.T) {
 // write of its settings is checked, and the repair is a write without the key.
 func TestRegistries_StoredKeysOfNPMPyPIMavenMirrorsAreGrandfathered(t *testing.T) {
 	for _, eco := range keyCheckedMirrors {
-		t.Run(eco, func(t *testing.T) {
+		t.Run(string(eco), func(t *testing.T) {
 			e := newRegistryEnv(t)
-			r := e.seedDirty(t, eco, "mirror", "dirty")
+			r := e.seedDirty(t, string(eco), "mirror", "dirty")
 			path := registriesPath + "/" + r.ID
 
 			if rec := e.do(http.MethodPatch, path, "tok-admin", map[string]any{"display_name": "renamed"}); rec.Code != http.StatusOK {

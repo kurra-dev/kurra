@@ -83,7 +83,7 @@ func TestNpmMirrorDeny_RefusesEveryReadRoute(t *testing.T) {
 
 	// The lookup is tenant-scoped and made for the npm ecosystem.
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != registries.NPM || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(registries.NPM) || c.addressing != registries.AddressingPath {
 			t.Fatalf("unexpected deny lookup %+v", c)
 		}
 	}

@@ -119,7 +119,7 @@ func TestProber_FailedUpstreamsUseCacheRecords(t *testing.T) {
 	}
 
 	// An in-memory packument record of the failed mirror.
-	art := registry.Artifact{Ecosystem: registries.NPM, Name: "pkg", RegistryID: m1.ID}
+	art := registry.Artifact{Ecosystem: string(registries.NPM), Name: "pkg", RegistryID: m1.ID}
 	broken.setStatus("pkg", 0)
 	broken.setPublic("pkg")
 	adapter := npm.NewForUpstream(broken.URL, nil)

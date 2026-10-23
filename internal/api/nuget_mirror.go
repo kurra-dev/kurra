@@ -172,7 +172,7 @@ func (m *nugetMirror) denied(c *gin.Context, principal auth.Principal, reg regis
 		return true
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.NuGet}, den.Status, reservedMessage(fmt.Sprintf("package %q", id)))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.NuGet)}, den.Status, reservedMessage(fmt.Sprintf("package %q", id)))
 		return true
 	}
 	return false

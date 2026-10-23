@@ -6,6 +6,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/controlcoverage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/signature"
 )
@@ -38,14 +39,14 @@ func TestHostedSignedFile(t *testing.T) {
 // A hosted file the detail page reports a signature for belongs to an ecosystem
 // the coverage table says checks signatures at publish.
 func TestHostedSignedFileIsInTheCoverageTable(t *testing.T) {
-	for label, eco := range map[string]string{
-		"maven-published":               registries.Maven,
-		"rpm-published":                 registries.RPM,
-		"apk-published":                 registries.Apk,
-		"helm-published":                registries.Helm,
-		"terraform-providers-published": registries.Terraform,
+	for label, eco := range map[ecosystem.Ecosystem]string{
+		"maven-published":               string(registries.Maven),
+		"rpm-published":                 string(registries.RPM),
+		"apk-published":                 string(registries.Apk),
+		"helm-published":                string(registries.Helm),
+		"terraform-providers-published": string(registries.Terraform),
 	} {
-		if !hostedSignedFile(catalog.Record{Ecosystem: label, Path: "f", Platform: "linux_amd64"}) {
+		if !hostedSignedFile(catalog.Record{Ecosystem: string(label), Path: "f", Platform: "linux_amd64"}) {
 			t.Errorf("%s: no signature is reported for it", label)
 		}
 		if got := controlcoverage.ForHosted(eco, controlcoverage.RegistrySignature).Level; got == controlcoverage.NotCovered {

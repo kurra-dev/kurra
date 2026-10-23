@@ -142,9 +142,9 @@ func TestScopedToken_ReadsOnlyWhatItWasGiven(t *testing.T) {
 	}
 	engine := gin.New()
 	permissions := testPermissionResolver()
-	for _, eco := range []string{registries.NPM, registries.PyPI} {
-		e.create(t, "t1", ecosystem.Ecosystem(eco), "main")
-		g := engine.Group("/"+eco+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, ecosystem.Ecosystem(eco), "slug"))
+	for _, eco := range []ecosystem.Ecosystem{registries.NPM, registries.PyPI} {
+		e.create(t, "t1", eco, "main")
+		g := engine.Group("/"+string(eco)+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, eco, "slug"))
 		g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	}
 

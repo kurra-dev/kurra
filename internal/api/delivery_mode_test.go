@@ -280,10 +280,10 @@ func TestRegistries_RedirectRefusedWhereClientsCannotFollowIt(t *testing.T) {
 func TestRegistries_EveryEcosystemAcceptsProxyDelivery(t *testing.T) {
 	e := presignEnv(t, nil)
 	n := 0
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.All {
 		for _, kind := range []string{"mirror", "hosted"} {
 			variants := []map[string]any{{}}
-			if eco == registries.Helm {
+			if string(eco) == string(registries.Helm) {
 				variants = append(variants, map[string]any{"oci": true})
 			}
 			for i, extra := range variants {
@@ -291,8 +291,8 @@ func TestRegistries_EveryEcosystemAcceptsProxyDelivery(t *testing.T) {
 				for k, v := range extra {
 					settings[k] = v
 				}
-				slug := eco + "-" + kind + "-" + string(rune('a'+i))
-				rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(ecosystem.Ecosystem(eco), kind, slug, settings))
+				slug := string(eco) + "-" + kind + "-" + string(rune('a'+i))
+				rec := e.do(http.MethodPost, registriesPath, "tok-admin", deliveryBody(eco, kind, slug, settings))
 				if rec.Code != http.StatusCreated {
 					t.Fatalf("%s %s %v: status %d: %s", eco, kind, extra, rec.Code, rec.Body.String())
 				}
@@ -673,23 +673,23 @@ func TestDeliveryCapabilitiesEndpoint(t *testing.T) {
 		t.Fatalf("duplicate entries in %d rows", len(body.Data))
 	}
 	want := 0
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.All {
 		addressings := []registries.Addressing{}
-		if eco == registries.Helm {
+		if string(eco) == string(registries.Helm) {
 			addressings = append(addressings, registries.AddressingPath, registries.AddressingHostname)
 		} else {
-			a, _ := registries.AddressingFor(ecosystem.Ecosystem(eco), nil)
+			a, _ := registries.AddressingFor(eco, nil)
 			addressings = append(addressings, a)
 		}
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			for _, a := range addressings {
 				want++
-				c, ok := got[key{ecosystem.Ecosystem(eco), kind, a}]
+				c, ok := got[key{eco, kind, a}]
 				if !ok {
 					t.Errorf("no entry for %s %s (%s)", eco, kind, a)
 					continue
 				}
-				if eco == registries.Apk && (c.Redirect || c.ProxyOnlyReason == "") {
+				if string(eco) == string(registries.Apk) && (c.Redirect || c.ProxyOnlyReason == "") {
 					t.Errorf("apk %s: %+v, want redirect false with a proxy_only_reason", kind, c)
 				}
 				if !c.Redirect && c.ProxyOnlyReason == "" {

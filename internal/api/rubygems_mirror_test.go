@@ -641,7 +641,7 @@ func TestRubyGemsMirrorDeny_RefusesEveryGemRoute(t *testing.T) {
 		t.Fatalf("a denied gem reached the upstream %d times", env.a.hits.Load())
 	}
 	for _, c := range den.calls {
-		if c.tenantID != "t1" || c.ecosystem != registries.RubyGems || c.name != "foo" || c.addressing != registries.AddressingPath {
+		if c.tenantID != "t1" || c.ecosystem != string(registries.RubyGems) || c.name != "foo" || c.addressing != registries.AddressingPath {
 			t.Fatalf("deny lookup = %+v", c)
 		}
 	}

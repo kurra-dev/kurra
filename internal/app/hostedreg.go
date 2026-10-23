@@ -42,11 +42,11 @@ func (r *hostedRegistry) add(eco ecosystem.Ecosystem, h hostedHandler) {
 	if h == nil {
 		panic(fmt.Sprintf("app: nil hosted handler for ecosystem %q", eco))
 	}
-	if _, dup := r.purge[string(eco)]; dup {
+	if _, dup := r.purge[eco]; dup {
 		panic(fmt.Sprintf("app: hosted ecosystem %q added twice", eco))
 	}
-	r.purge[string(eco)] = h
-	r.names[string(eco)] = h
+	r.purge[eco] = h
+	r.names[eco] = h
 	if !h.Governed() {
 		r.ungoverned = append(r.ungoverned, string(eco))
 	}
@@ -66,13 +66,13 @@ func (r *hostedRegistry) governanceProblem() string {
 // verify returns an error naming, sorted, every ecosystem in want that was
 // not added. An ecosystem without a handler would otherwise read as "nothing
 // purged" and "no such name".
-func (r *hostedRegistry) verify(want []string) error {
+func (r *hostedRegistry) verify(want []ecosystem.Ecosystem) error {
 	var missing []string
 	for _, eco := range want {
 		_, purge := r.purge[eco]
 		_, names := r.names[eco]
 		if !purge || !names {
-			missing = append(missing, eco)
+			missing = append(missing, string(eco))
 		}
 	}
 	if len(missing) == 0 {

@@ -258,8 +258,8 @@ func TestResolveRegistry_UpdateInvalidatesCache(t *testing.T) {
 // A new ecosystem must come with a pull permission, or its reads would need
 // nothing beyond a valid token and no token could be limited from them.
 func TestEveryEcosystemHasAPullPermission(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
-		if perm, _ := RegistryPermission(ecosystem.Ecosystem(eco), http.MethodGet); perm == "" {
+	for _, eco := range ecosystem.All {
+		if perm, _ := RegistryPermission(eco, http.MethodGet); perm == "" {
 			t.Errorf("ecosystem %q has no pull permission", eco)
 		}
 	}
@@ -268,7 +268,7 @@ func TestEveryEcosystemHasAPullPermission(t *testing.T) {
 // Ecosystems with no write permission mapped. The list should shrink: an
 // ecosystem leaves it when it gains a wire write route, and a new ecosystem
 // must not join it.
-var ecosystemsWithoutWritePermission = map[string]string{
+var ecosystemsWithoutWritePermission = map[ecosystem.Ecosystem]string{
 	// No wire write route exists today; uploads go through the admin API.
 	registries.Apt: "no wire write route",
 	// No wire write route exists today; uploads go through the admin API.
@@ -276,7 +276,7 @@ var ecosystemsWithoutWritePermission = map[string]string{
 }
 
 func TestRegistryPermissionMaps_CoverEveryEcosystem(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.All {
 		if _, ok := registryReadPermissions[eco]; !ok {
 			t.Errorf("ecosystem %q has no entry in registryReadPermissions", eco)
 		}
@@ -290,19 +290,19 @@ func TestRegistryPermissionMaps_CoverEveryEcosystem(t *testing.T) {
 		}
 	}
 	for eco := range ecosystemsWithoutWritePermission {
-		if !isKnownEcosystem(ecosystem.Ecosystem(eco)) {
+		if !isKnownEcosystem(eco) {
 			t.Errorf("exempt ecosystem %q is not a known ecosystem", eco)
 		}
 	}
 }
 
 func TestRegistryPermissionMaps_KeysAreKnownEcosystems(t *testing.T) {
-	for name, m := range map[string]map[string]rbac.Permission{
+	for name, m := range map[string]map[ecosystem.Ecosystem]rbac.Permission{
 		"registryReadPermissions":  registryReadPermissions,
 		"registryWritePermissions": registryWritePermissions,
 	} {
 		for eco := range m {
-			if !isKnownEcosystem(ecosystem.Ecosystem(eco)) {
+			if !isKnownEcosystem(eco) {
 				t.Errorf("%s has a key %q that is not a known ecosystem", name, eco)
 			}
 		}
@@ -314,7 +314,7 @@ func TestRegistryPermissionMaps_ValuesAreRegistryScoped(t *testing.T) {
 	for _, p := range rbac.RegistryScopedPermissions() {
 		scoped[p] = true
 	}
-	for name, m := range map[string]map[string]rbac.Permission{
+	for name, m := range map[string]map[ecosystem.Ecosystem]rbac.Permission{
 		"registryReadPermissions":  registryReadPermissions,
 		"registryWritePermissions": registryWritePermissions,
 	} {
@@ -327,7 +327,7 @@ func TestRegistryPermissionMaps_ValuesAreRegistryScoped(t *testing.T) {
 }
 
 func isKnownEcosystem(eco ecosystem.Ecosystem) bool {
-	return slices.Contains(registries.Ecosystems, string(eco))
+	return slices.Contains(registries.Ecosystems, eco)
 }
 
 // A write on an ecosystem with no write permission mapped is refused for

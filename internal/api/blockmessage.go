@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -108,7 +109,7 @@ func writeRefusal(c *gin.Context, art registry.Artifact, status int, msg string)
 	defer c.Abort()
 	msg = oneLine(msg)
 	head := c.Request != nil && c.Request.Method == http.MethodHead
-	switch art.Ecosystem {
+	switch ecosystem.Ecosystem(art.Ecosystem) {
 	case advisory.EcosystemNPM:
 		c.JSON(status, gin.H{"error": msg})
 	case registries.Docker:

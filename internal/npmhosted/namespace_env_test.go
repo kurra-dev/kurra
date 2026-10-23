@@ -380,7 +380,7 @@ func (e *npmEnv) wireNamespace(res reservations.Store, eh reservations.EverHoste
 	h := e.deps.NpmHosted.(*npmhosted.Handler)
 	e.prober = &npmhosted.Prober{Registries: e.deps.Registries, Gateway: e.deps.Gateway, Client: http.DefaultClient, Timeout: 2 * time.Second}
 	e.guardrail = &reservations.Guardrail{
-		Probers:    map[string]reservations.Prober{registries.NPM: e.prober},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.NPM: e.prober},
 		Overrides:  ov,
 		EverHosted: eh,
 	}

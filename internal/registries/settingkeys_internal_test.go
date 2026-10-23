@@ -10,13 +10,13 @@ import (
 // An ecosystem added to Ecosystems fails here until it has a row in
 // settingKeys, even if that row is empty.
 func TestSettingKeys_EveryEcosystemHasARow(t *testing.T) {
-	for _, eco := range Ecosystems {
+	for _, eco := range ecosystem.All {
 		if _, ok := settingKeys[eco]; !ok {
 			t.Errorf("ecosystem %q has no row in settingKeys", eco)
 		}
 	}
 	for eco, keys := range settingKeys {
-		if !ValidEcosystem(eco) {
+		if !ValidEcosystem(string(eco)) {
 			t.Errorf("settingKeys has a row for %q, which is not an ecosystem", eco)
 		}
 		for key, scope := range keys {
@@ -33,7 +33,7 @@ func TestSettingKeys_EveryEcosystemHasARow(t *testing.T) {
 func TestSettingKeys_AreSortedAndDistinct(t *testing.T) {
 	for _, eco := range Ecosystems {
 		for _, kind := range []Kind{KindMirror, KindHosted} {
-			keys := SettingKeys(ecosystem.Ecosystem(eco), kind)
+			keys := SettingKeys(eco, kind)
 			if !slices.IsSorted(keys) || len(slices.Compact(slices.Clone(keys))) != len(keys) {
 				t.Errorf("%s %s: SettingKeys = %v, want sorted and distinct", eco, kind, keys)
 			}
@@ -42,11 +42,11 @@ func TestSettingKeys_AreSortedAndDistinct(t *testing.T) {
 }
 
 func TestWithArticle(t *testing.T) {
-	for eco, want := range map[string]string{
+	for eco, want := range map[ecosystem.Ecosystem]string{
 		NPM: "an npm", RPM: "an rpm", Apt: "an apt", Apk: "an apk", Cargo: "a cargo", Go: "a go", PyPI: "a pypi",
 		NuGet: "a nuget", Maven: "a maven", Docker: "a docker", Helm: "a helm", Terraform: "a terraform", "": "a ",
 	} {
-		if got := withArticle(ecosystem.Ecosystem(eco)); got != want {
+		if got := withArticle(eco); got != want {
 			t.Errorf("withArticle(%q) = %q, want %q", eco, got, want)
 		}
 	}

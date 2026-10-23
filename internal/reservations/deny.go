@@ -213,7 +213,7 @@ func (d *Denier) MirrorDenyFilter(ctx context.Context, tenantID string, eco ecos
 	if len(globs) == 0 && len(hosted) == 0 {
 		return nil, nil
 	}
-	rule := rules[string(eco)]
+	rule := rules[eco]
 	return func(name string) bool {
 		if _, ok := hosted[NormalizeName(eco, name)]; ok {
 			return true

@@ -18,11 +18,11 @@ func deliveryShapes() []Registry {
 			if eco == Helm {
 				addressings = append(addressings, AddressingPath, AddressingHostname)
 			} else {
-				a, _ := AddressingFor(ecosystem.Ecosystem(eco), nil)
+				a, _ := AddressingFor(eco, nil)
 				addressings = append(addressings, a)
 			}
 			for _, a := range addressings {
-				out = append(out, Registry{Ecosystem: ecosystem.Ecosystem(eco), Kind: kind, Addressing: a})
+				out = append(out, Registry{Ecosystem: eco, Kind: kind, Addressing: a})
 			}
 		}
 	}

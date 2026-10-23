@@ -365,7 +365,7 @@ func (h *Handler) flagBlocked(c *gin.Context, reg registries.Registry, pkg apkpa
 		return
 	}
 	ctx := c.Request.Context()
-	art := registry.Artifact{Ecosystem: registries.Apk, Name: pkg.Name, Version: pkg.Version, Hosted: true}
+	art := registry.Artifact{Ecosystem: string(registries.Apk), Name: pkg.Name, Version: pkg.Version, Hosted: true}
 	verdict, err := h.Gateway.Blocklist.Check(ctx, api.PrincipalFrom(c), art)
 	if err != nil || verdict.Decision == policy.Allow {
 		return

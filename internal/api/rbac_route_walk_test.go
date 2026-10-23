@@ -111,7 +111,7 @@ func ecosystemExceptionFor(method, path string, kind registries.Kind) (int, int,
 }
 
 // pathEcosystems are the path-addressed ecosystems the second walk covers.
-var pathEcosystems = []string{
+var pathEcosystems = []ecosystem.Ecosystem{
 	registries.NPM, registries.PyPI, registries.NuGet, registries.Maven, registries.Cargo,
 	registries.RubyGems, registries.Go, registries.Composer, registries.RPM, registries.Apk,
 	registries.Apt, registries.Helm,
@@ -164,7 +164,7 @@ func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *Permission
 	for _, eco := range pathEcosystems {
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			slug := string(kind)
-			r := registries.Registry{TenantID: walkTenant, Ecosystem: ecosystem.Ecosystem(eco), Kind: kind, Slug: slug, DisplayName: slug}
+			r := registries.Registry{TenantID: walkTenant, Ecosystem: eco, Kind: kind, Slug: slug, DisplayName: slug}
 			if kind == registries.KindMirror {
 				r.UpstreamURL = "https://upstream.invalid"
 			}
@@ -297,7 +297,7 @@ func TestRouteWalk_EcosystemRoutesDenyEmptyPermissions(t *testing.T) {
 	env := newRouteWalkEnv(t)
 	prefixes := map[string]bool{}
 	for _, eco := range pathEcosystems {
-		prefixes["/"+eco+"/"] = true
+		prefixes["/"+string(eco)+"/"] = true
 	}
 	reached := map[string]int{}
 	ruleHits := make([]int, len(ecosystemExceptions))
@@ -314,7 +314,7 @@ func TestRouteWalk_EcosystemRoutesDenyEmptyPermissions(t *testing.T) {
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			slug := string(kind)
 			wildcard := "x/y"
-			if eco == registries.Apt {
+			if eco == string(registries.Apt) {
 				wildcard = slug + "/dists/x"
 			}
 			want := http.StatusForbidden
@@ -334,7 +334,7 @@ func TestRouteWalk_EcosystemRoutesDenyEmptyPermissions(t *testing.T) {
 		t.Error(f)
 	}
 	for _, eco := range pathEcosystems {
-		if reached[eco] == 0 {
+		if reached[string(eco)] == 0 {
 			t.Logf("skipped %s: no routes registered with the fake Deps", eco)
 		}
 	}

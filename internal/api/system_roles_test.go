@@ -172,7 +172,7 @@ func TestSystemRoles_TenantReadBoundaries(t *testing.T) {
 // auditor and security_manager pull from no registry; reader and publisher
 // pull from every one.
 func TestSystemRoles_Pull(t *testing.T) {
-	ecosystems := []string{
+	ecosystems := []ecosystem.Ecosystem{
 		registries.NPM, registries.PyPI, registries.Maven, registries.NuGet, registries.Go,
 		registries.Cargo, registries.RubyGems, registries.Composer, registries.Apt,
 		registries.RPM, registries.Apk, registries.Helm,
@@ -185,8 +185,8 @@ func TestSystemRoles_Pull(t *testing.T) {
 	}
 	permissions := testPermissionResolver()
 	for _, eco := range ecosystems {
-		e.create(t, "t1", ecosystem.Ecosystem(eco), "main")
-		g := engine.Group("/"+eco+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, ecosystem.Ecosystem(eco), "slug"))
+		e.create(t, "t1", eco, "main")
+		g := engine.Group("/"+string(eco)+"/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(e.resolver, eco, "slug"))
 		g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 	}
 	for _, eco := range ecosystems {
@@ -195,7 +195,7 @@ func TestSystemRoles_Pull(t *testing.T) {
 			if role == tenancy.RoleAuditor || role == tenancy.RoleSecurityManager {
 				want = http.StatusForbidden
 			}
-			if rec := e.request(engine, http.MethodGet, "/"+eco+"/main/x", "tok-"+string(role)); rec.Code != want {
+			if rec := e.request(engine, http.MethodGet, "/"+string(eco)+"/main/x", "tok-"+string(role)); rec.Code != want {
 				t.Errorf("%s as %s: status = %d, want %d", eco, role, rec.Code, want)
 			}
 		}

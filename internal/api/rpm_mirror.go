@@ -225,7 +225,7 @@ func checkRPMMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, r
 			return false
 		}
 		if den.Denied {
-			writeRefusal(c, registry.Artifact{Ecosystem: registries.RPM}, den.Status, rpmDeniedMessage)
+			writeRefusal(c, registry.Artifact{Ecosystem: string(registries.RPM)}, den.Status, rpmDeniedMessage)
 			return false
 		}
 	}
@@ -239,7 +239,7 @@ func checkRPMMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, r
 		return false
 	}
 	if _, denied := locations[path]; denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: registries.RPM}, reservations.DeniedStatus(registries.RPM), rpmDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.RPM)}, reservations.DeniedStatus(registries.RPM), rpmDeniedMessage)
 		return false
 	}
 	return true

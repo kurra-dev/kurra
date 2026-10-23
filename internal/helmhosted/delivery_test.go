@@ -104,7 +104,7 @@ func TestHostedChart_ClassicHonoursGovernance(t *testing.T) {
 	}
 
 	s.gateway.Blocklist = nil
-	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{registries.Helm}}
+	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{string(registries.Helm)}}
 	if rec := s.classic(http.MethodGet, url, "member", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("classic chart with helm disabled = %d, want 403", rec.Code)
 	}

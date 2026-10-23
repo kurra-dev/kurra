@@ -174,7 +174,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// than trust that alone. See SBOMTrigger's doc for why art's own
 	// content (a blob vs. a manifest) is enterprise/sbom's call, not
 	// this package's.
-	if g.Jobs != nil && (art.Ecosystem == ecosystem.Docker || art.Ecosystem == ecosystem.Helm) {
+	if g.Jobs != nil && (art.Ecosystem == string(ecosystem.Docker) || art.Ecosystem == string(ecosystem.Helm)) {
 		g.Jobs.Trigger(ctx, principal, art)
 	}
 

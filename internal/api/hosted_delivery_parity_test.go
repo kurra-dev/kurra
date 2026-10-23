@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -17,7 +18,7 @@ import (
 //
 // docker and helm are OCI registries, which serve through the OCI wire
 // protocol and are covered by their own packages.
-var hostedParityTests = map[string]string{
+var hostedParityTests = map[ecosystem.Ecosystem]string{
 	registries.NPM:       "../npmhosted/delivery_parity_test.go",
 	registries.PyPI:      "../pypihosted/delivery_parity_test.go",
 	registries.Maven:     "../mavenhosted/delivery_parity_test.go",
@@ -34,12 +35,12 @@ var hostedParityTests = map[string]string{
 
 // hostedParityPending are hosted ecosystems whose parity test is not written
 // yet: the test fails once the file exists, so the entry cannot go stale.
-var hostedParityPending = map[string]string{}
+var hostedParityPending = map[ecosystem.Ecosystem]string{}
 
-var hostedParityOCI = map[string]bool{registries.Docker: true, registries.Helm: true}
+var hostedParityOCI = map[ecosystem.Ecosystem]bool{registries.Docker: true, registries.Helm: true}
 
 func TestHostedDeliveryParityCoversEveryHostedEcosystem(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.All {
 		if hostedParityOCI[eco] {
 			continue
 		}

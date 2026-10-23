@@ -13,7 +13,7 @@ import (
 // the decision is a stored per-name setting that later publishes find.
 type Override struct {
 	TenantID  string              `json:"tenant_id"`
-	Ecosystem ecosystem.Ecosystem `json:"ecosystem"`
+	Ecosystem ecosystem.Ecosystem `json:"ecosystem" swaggertype:"string"`
 	// Name is the normalised name key.
 	Name string `json:"name"`
 	// OverrideBy is the user or token that set the override and

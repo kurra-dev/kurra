@@ -633,7 +633,7 @@ func TestPurgeHook_DeletesRowsAndKeepsTombstones(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hook.Ecosystem() != registries.PyPI {
+	if hook.Ecosystem() != string(registries.PyPI) {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}
 	for i := 0; i < 2; i++ { // idempotent

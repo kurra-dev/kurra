@@ -227,8 +227,8 @@ func TestRegisterHostnameHandlerAcceptsOnlyHostnameEcosystems(t *testing.T) {
 	})
 
 	factory := func(Env) http.Handler { return http.NotFoundHandler() }
-	hostnameAddressed := []string{registries.Docker, registries.Helm, registries.Terraform}
-	for _, eco := range append(slices.Clone(registries.Ecosystems), "", "oci") {
+	hostnameAddressed := []ecosystem.Ecosystem{registries.Docker, registries.Helm, registries.Terraform}
+	for _, eco := range append(ecosystem.Names(), "", "oci") {
 		handlersMu.Lock()
 		handlers = map[ecosystem.Ecosystem]HandlerFactory{}
 		handlersMu.Unlock()
@@ -238,7 +238,7 @@ func TestRegisterHostnameHandlerAcceptsOnlyHostnameEcosystems(t *testing.T) {
 			RegisterHostnameHandler(ecosystem.Ecosystem(eco), factory)
 			return false
 		}()
-		if want := !slices.Contains(hostnameAddressed, eco); panicked != want {
+		if want := !slices.Contains(hostnameAddressed, ecosystem.Ecosystem(eco)); panicked != want {
 			t.Errorf("RegisterHostnameHandler(%q) panicked = %v, want %v", eco, panicked, want)
 		}
 	}

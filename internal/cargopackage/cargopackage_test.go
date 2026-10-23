@@ -116,7 +116,7 @@ func (p *purgeRecorder) DeleteRegistryRows(_ context.Context, tenantID, registry
 func TestPurgeHook_DeletesTheRegistrysRows(t *testing.T) {
 	rec := &purgeRecorder{}
 	hook := cargopackage.NewPurgeHook(rec)
-	if hook.Ecosystem() != registries.Cargo {
+	if hook.Ecosystem() != string(registries.Cargo) {
 		t.Fatalf("hook ecosystem = %q, want cargo", hook.Ecosystem())
 	}
 	if err := hook.PurgeRegistry(context.Background(), registries.Registry{ID: "r1", TenantID: "t1", Ecosystem: registries.Cargo}); err != nil {

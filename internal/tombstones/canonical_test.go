@@ -276,12 +276,12 @@ func TestCanonicalName(t *testing.T) {
 }
 
 func TestCanonicalVersionCoversEveryEcosystem(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
-		_, err := CanonicalVersion(ecosystem.Ecosystem(eco), "x")
+	for _, eco := range ecosystem.All {
+		_, err := CanonicalVersion(eco, "x")
 		if err != nil && !errors.Is(err, ErrInvalidVersion) && !errors.Is(err, ErrNotTombstonable) {
 			t.Errorf("%s: unexpected error %v", eco, err)
 		}
-		if err != nil && err.Error() == "tombstones: invalid version: unknown ecosystem \""+eco+"\"" {
+		if err != nil && err.Error() == "tombstones: invalid version: unknown ecosystem \""+string(eco)+"\"" {
 			t.Errorf("%s has no canonical version rule", eco)
 		}
 	}

@@ -27,8 +27,8 @@ import (
 
 // adapters are the adapters that serve each ecosystem. Helm has two: classic
 // chart repositories and OCI charts.
-func adapters() map[string][]registry.Adapter {
-	return map[string][]registry.Adapter{
+func adapters() map[ecosystem.Ecosystem][]registry.Adapter {
+	return map[ecosystem.Ecosystem][]registry.Adapter{
 		registries.NPM:       {npm.NewForUpstream("", nil)},
 		registries.PyPI:      {pypi.NewForUpstream("", nil)},
 		registries.Maven:     {maven.NewForUpstream("", nil)},
@@ -41,8 +41,8 @@ func adapters() map[string][]registry.Adapter {
 		registries.Apt:       {apt.NewForUpstream("", nil)},
 		registries.RPM:       {rpm.NewForUpstream("", nil)},
 		registries.Apk:       {apk.NewForUpstream("", nil)},
-		registries.Docker:    {oci.New(registries.Docker, "")},
-		registries.Helm:      {helmrepo.NewForUpstream("", nil), oci.New(registries.Helm, "")},
+		registries.Docker:    {oci.New(string(registries.Docker), "")},
+		registries.Helm:      {helmrepo.NewForUpstream("", nil), oci.New(string(registries.Helm), "")},
 	}
 }
 
@@ -117,8 +117,8 @@ func TestAdapterCapabilitiesMatchTheTable(t *testing.T) {
 	} {
 		for eco, as := range adapters() {
 			want := levelOf(as, tc.has)
-			got := controlcoverage.For(eco, tc.control).Level
-			if _, partial := formsNotYetChecked[eco+"/"+string(tc.control)]; partial && want == controlcoverage.Covered && got == controlcoverage.Partial {
+			got := controlcoverage.For(string(eco), tc.control).Level
+			if _, partial := formsNotYetChecked[string(eco)+"/"+string(tc.control)]; partial && want == controlcoverage.Covered && got == controlcoverage.Partial {
 				continue
 			}
 			if got != want {
@@ -148,10 +148,10 @@ func holdsToDigest(a registry.Adapter) bool {
 // its upstream publishes, and refuses a mismatch in its own way
 // (TestMirror_RefusesAModuleTheChecksumDatabaseNamesAnotherHashFor).
 func TestDigestAdaptersMatchTheTable(t *testing.T) {
-	setByHandler := []string{registries.Cargo, registries.RubyGems, registries.Docker, registries.Helm, registries.Go}
+	setByHandler := []ecosystem.Ecosystem{registries.Cargo, registries.RubyGems, registries.Docker, registries.Helm, registries.Go}
 	for eco, as := range adapters() {
 		held := levelOf(as, holdsToDigest) != controlcoverage.NotCovered
-		listed := controlcoverage.Applies(eco, controlcoverage.DigestCheck)
+		listed := controlcoverage.Applies(string(eco), controlcoverage.DigestCheck)
 		switch {
 		case held && !listed:
 			t.Errorf("%s: an adapter publishes digests to the gateway, but the table says no digest check covers it", eco)
@@ -165,8 +165,8 @@ func TestDigestAdaptersMatchTheTable(t *testing.T) {
 // ecosystem the OSV index holds.
 func TestAdvisoryCoverageIsNPMAndTheOSVIndex(t *testing.T) {
 	want := slices.Clone(advisory.OSVIndexedEcosystems)
-	want = append(want, registries.NPM)
-	for _, eco := range registries.Ecosystems {
+	want = append(want, string(registries.NPM))
+	for _, eco := range ecosystem.Names() {
 		if got := controlcoverage.Applies(eco, controlcoverage.Advisory); got != slices.Contains(want, eco) {
 			t.Errorf("%s: advisory coverage is %v, but the OSV index and npm say %v", eco, got, !got)
 		}
@@ -174,7 +174,7 @@ func TestAdvisoryCoverageIsNPMAndTheOSVIndex(t *testing.T) {
 }
 
 func TestTableIsComplete(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.Names() {
 		if !controlcoverage.Known(eco) {
 			t.Fatalf("%s is not known", eco)
 		}
@@ -203,7 +203,7 @@ func TestTableIsComplete(t *testing.T) {
 }
 
 func TestHostedTableIsComplete(t *testing.T) {
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.Names() {
 		for _, c := range controlcoverage.HostedControls {
 			e := controlcoverage.ForHosted(eco, c)
 			switch e.Level {
@@ -263,7 +263,7 @@ func TestNeedsAreOnlyOnEntriesThatRun(t *testing.T) {
 			}
 		}
 	}
-	for _, eco := range registries.Ecosystems {
+	for _, eco := range ecosystem.Names() {
 		for _, c := range controlcoverage.Controls {
 			check(eco+" "+string(c), controlcoverage.For(eco, c))
 		}

@@ -20,7 +20,7 @@ import (
 // chartArtifact is how the catalog names the chart version v.
 func chartArtifact(v Version) registry.Artifact {
 	return registry.Artifact{
-		Ecosystem: catalog.HostedEcosystem(registries.Helm),
+		Ecosystem: catalog.HostedEcosystem(string(registries.Helm)),
 		Name:      v.Name,
 		Version:   v.Version,
 		Path:      helmrepo.ChartFile(v.Name, v.Version),
