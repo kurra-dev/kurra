@@ -3,6 +3,7 @@ package reservations
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -194,4 +195,49 @@ type stubPurge bool
 
 func (s stubPurge) AllVersionsPurged(context.Context, string, string, string) (bool, error) {
 	return bool(s), nil
+}
+
+func TestGuardrail_MissingProbers(t *testing.T) {
+	tests := []struct {
+		name string
+		g    *Guardrail
+		want []string
+		out  []string
+	}{
+		{"all present", &Guardrail{Probers: map[string]Prober{registries.NPM: NoProbe{}, registries.PyPI: NoProbe{}}},
+			[]string{registries.NPM, registries.PyPI}, nil},
+		{"one missing", &Guardrail{Probers: map[string]Prober{registries.NPM: NoProbe{}}},
+			[]string{registries.NPM, registries.PyPI}, []string{registries.PyPI}},
+		{"sorted whatever the order wanted", &Guardrail{Probers: map[string]Prober{}},
+			[]string{registries.RubyGems, registries.Apk, registries.Go}, []string{registries.Apk, registries.Go, registries.RubyGems}},
+		{"a nil entry is missing, as CheckName skips it", &Guardrail{Probers: map[string]Prober{registries.NPM: nil}},
+			[]string{registries.NPM}, []string{registries.NPM}},
+		{"a nil map is missing everything", &Guardrail{},
+			[]string{registries.Go}, []string{registries.Go}},
+		{"a nil guardrail is missing everything", nil,
+			[]string{registries.Go}, []string{registries.Go}},
+		{"nothing wanted", &Guardrail{}, nil, nil},
+		{"an extra prober is fine", &Guardrail{Probers: map[string]Prober{registries.NPM: NoProbe{}, registries.Go: NoProbe{}}},
+			[]string{registries.NPM}, nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.g.MissingProbers(tt.want); !slices.Equal(got, tt.out) {
+				t.Errorf("MissingProbers(%v) = %v, want %v", tt.want, got, tt.out)
+			}
+		})
+	}
+}
+
+// The check must agree with the guardrail: an ecosystem it reports missing is
+// the one CheckName lets through unprobed.
+func TestGuardrail_MissingProbersMatchesWhatCheckNameSkips(t *testing.T) {
+	g := &Guardrail{Probers: map[string]Prober{}}
+	if got := g.MissingProbers([]string{registries.NPM}); !slices.Equal(got, []string{registries.NPM}) {
+		t.Fatalf("MissingProbers = %v, want [npm]", got)
+	}
+	v, err := g.CheckName(context.Background(), "o", "t", registries.NPM, "left-pad")
+	if err != nil || v.Refused || len(v.Warnings) != 0 {
+		t.Fatalf("CheckName with no prober = %+v, %v; want the silent skip", v, err)
+	}
 }

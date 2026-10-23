@@ -859,8 +859,8 @@ func Run(version string, ed Edition) {
 	// Each ecosystem with hosted content registers how it answers "is every
 	// version of this name purged" and "does this name exist in another
 	// hosted registry".
-	everHostedPurgeCheck := reservations.PurgeCheckers{registries.NPM: npmHosted}
-	hostedNameFinders := reservations.HostedNameFinders{registries.NPM: npmHosted}
+	hostedReg := newHostedRegistry()
+	hostedReg.add(registries.NPM, npmHosted)
 
 	// A tenant's own deployed Maven artifacts. Deploys check the
 	// hosted-registry entitlement per request; the provenance ingester is
@@ -881,8 +881,7 @@ func Run(version string, ed Edition) {
 		Provenance:     ext.MavenProvenance,
 		MaxDeployBytes: cfg.PublishLimits.Maven,
 	}
-	everHostedPurgeCheck[registries.Maven] = mavenHosted
-	hostedNameFinders[registries.Maven] = mavenHosted
+	hostedReg.add(registries.Maven, mavenHosted)
 
 	// Removes pending hosted-Maven file claims that crashed deploys left
 	// behind. No entitlement check.
@@ -910,8 +909,7 @@ func Run(version string, ed Edition) {
 		Guardrail:    guardrail,
 		MaxPushBytes: cfg.PublishLimits.NuGet,
 	}
-	everHostedPurgeCheck[registries.NuGet] = nugetHosted
-	hostedNameFinders[registries.NuGet] = nugetHosted
+	hostedReg.add(registries.NuGet, nugetHosted)
 
 	// Removes pending hosted-NuGet version rows that crashed pushes left
 	// behind. No entitlement check.
@@ -934,8 +932,7 @@ func Run(version string, ed Edition) {
 		Guardrail:       guardrail,
 		MaxPublishBytes: cfg.PublishLimits.Cargo,
 	}
-	everHostedPurgeCheck[registries.Cargo] = cargoHosted
-	hostedNameFinders[registries.Cargo] = cargoHosted
+	hostedReg.add(registries.Cargo, cargoHosted)
 	extendCargoRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		cargoHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -958,8 +955,7 @@ func Run(version string, ed Edition) {
 		MaxUploadBytes: cfg.PublishLimits.PyPI,
 		BaseURL:        publicBaseURL,
 	}
-	everHostedPurgeCheck[registries.PyPI] = pypiHosted
-	hostedNameFinders[registries.PyPI] = pypiHosted
+	hostedReg.add(registries.PyPI, pypiHosted)
 	extendPyPIRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		pypiHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -978,8 +974,7 @@ func Run(version string, ed Edition) {
 		Guardrail:      guardrail,
 		MaxUploadBytes: cfg.PublishLimits.Go,
 	}
-	everHostedPurgeCheck[registries.Go] = goModuleHosted
-	hostedNameFinders[registries.Go] = goModuleHosted
+	hostedReg.add(registries.Go, goModuleHosted)
 	extendGoModuleRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		goModuleHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1018,8 +1013,7 @@ func Run(version string, ed Edition) {
 		Gateway:      gateway,
 		Published:    ext.HostedOCIPublished,
 	})
-	everHostedPurgeCheck[registries.Docker] = ociHosted
-	hostedNameFinders[registries.Docker] = ociHosted
+	hostedReg.add(registries.Docker, ociHosted)
 
 	// The Helm registries of kind hosted: charts as OCI artifacts in the same
 	// engine, listed by a classic chart repository under /helm/<slug>/.
@@ -1040,13 +1034,11 @@ func Run(version string, ed Edition) {
 		Published:     ext.HostedOCIPublished,
 		SigningKeys:   signingkeyspg.New(database),
 	})
-	everHostedPurgeCheck[registries.Helm] = helmHosted
-	hostedNameFinders[registries.Helm] = helmHosted
+	hostedReg.add(registries.Helm, helmHosted)
 	extendHelmRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, _ api.Deps) {
 		helmHosted.RegisterRoutes(admin)
 	}
-	everHostedPurgeCheck[registries.Terraform] = terraformHosted
-	hostedNameFinders[registries.Terraform] = terraformHosted
+	hostedReg.add(registries.Terraform, terraformHosted)
 
 	// Housekeeping of hosted Docker registries: upload sessions, retention
 	// purges, untagged cleanup and blob collection. No entitlement check.
@@ -1080,8 +1072,7 @@ func Run(version string, ed Edition) {
 		MaxUploadBytes: cfg.PublishLimits.Composer,
 		BaseURL:        publicBaseURL,
 	}
-	everHostedPurgeCheck[registries.Composer] = composerHosted
-	hostedNameFinders[registries.Composer] = composerHosted
+	hostedReg.add(registries.Composer, composerHosted)
 	extendComposerRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		composerHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1106,8 +1097,7 @@ func Run(version string, ed Edition) {
 		Guardrail:      guardrail,
 		MaxUploadBytes: cfg.PublishLimits.RPM,
 	}
-	everHostedPurgeCheck[registries.RPM] = rpmHosted
-	hostedNameFinders[registries.RPM] = rpmHosted
+	hostedReg.add(registries.RPM, rpmHosted)
 
 	// Removes pending hosted-RPM package rows that crashed uploads left
 	// behind. No entitlement check.
@@ -1131,8 +1121,7 @@ func Run(version string, ed Edition) {
 		Guardrail:      guardrail,
 		MaxUploadBytes: cfg.PublishLimits.Apt,
 	}
-	everHostedPurgeCheck[registries.Apt] = aptHosted
-	hostedNameFinders[registries.Apt] = aptHosted
+	hostedReg.add(registries.Apt, aptHosted)
 
 	// Deletes the .deb files of hosted apt registries that no package
 	// references. No entitlement check.
@@ -1156,8 +1145,7 @@ func Run(version string, ed Edition) {
 		Guardrail:      guardrail,
 		MaxUploadBytes: cfg.PublishLimits.Apk,
 	}
-	everHostedPurgeCheck[registries.Apk] = apkHosted
-	hostedNameFinders[registries.Apk] = apkHosted
+	hostedReg.add(registries.Apk, apkHosted)
 
 	// Deletes the .apk files of hosted apk registries that no package
 	// references. No entitlement check.
@@ -1180,8 +1168,13 @@ func Run(version string, ed Edition) {
 		Guardrail:    guardrail,
 		MaxPushBytes: cfg.PublishLimits.RubyGems,
 	}
-	everHostedPurgeCheck[registries.RubyGems] = rubygemsHosted
-	hostedNameFinders[registries.RubyGems] = rubygemsHosted
+	hostedReg.add(registries.RubyGems, rubygemsHosted)
+
+	// A hosted ecosystem left out of the lookups or the guardrail would be
+	// silently skipped by both; refuse to serve instead.
+	if err := verifyHosted(hostedReg, guardrail); err != nil {
+		log.Fatalf("%v", err)
+	}
 	extendRubyGemsRoutes := func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
 		rubygemsHosted.RegisterRoutes(admin, d.Registries)
 	}
@@ -1363,10 +1356,10 @@ func Run(version string, ed Edition) {
 		BaseURL:               publicBaseURL,
 		Reservations:          reservationStore,
 		EverHosted:            everHostedStore,
-		EverHostedPurgeCheck:  everHostedPurgeCheck,
+		EverHostedPurgeCheck:  hostedReg.purge,
 		ShadowOverrides:       shadowOverrideStore,
 		Guardrail:             guardrail,
-		HostedNameFinders:     hostedNameFinders,
+		HostedNameFinders:     hostedReg.names,
 		DenyInvalidator:       mirrorDenier,
 		MirrorDenier:          mirrorDenier,
 		OAuthCodes:            oauthcodepg.New(database),
