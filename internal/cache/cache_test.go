@@ -17,7 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -148,18 +147,6 @@ type fakeSettingsResolver struct {
 
 func (f fakeSettingsResolver) EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error) {
 	return f.settings, f.err
-}
-
-// fixedScanner always returns the same scan.Report, regardless of content.
-type fixedScanner struct {
-	report scan.Report
-}
-
-func (s fixedScanner) Name() string { return "fixed" }
-
-func (s fixedScanner) Scan(ctx context.Context, r io.Reader) (scan.Report, error) {
-	io.Copy(io.Discard, r) // Scanner implementations must fully consume r
-	return s.report, nil
 }
 
 // slowAdapter serves its body through an io.Pipe in two chunks, the
@@ -829,93 +816,6 @@ func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T)
 	}
 }
 
-// TestGatewayFetch_ScanPolicyGate_Allows checks that a clean scan result
-// still serves the artifact normally.
-func TestGatewayFetch_ScanPolicyGate_Allows(t *testing.T) {
-	store := memstore.New()
-
-	adapter := &fakeAdapter{name: "npm", body: "clean-bytes"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-
-	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	gw.Scanner = fixedScanner{report: scan.Report{}}
-	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-
-	rc, _, err := gw.Fetch(context.Background(), principal, art)
-	if err != nil {
-		t.Fatalf("Fetch: %v", err)
-	}
-	body, _ := io.ReadAll(rc)
-	rc.Close()
-	if string(body) != "clean-bytes" {
-		t.Fatalf("unexpected body: %q", body)
-	}
-}
-
-// TestGatewayFetch_ScanPolicyGate_Blocks checks that a policy verdict
-// other than Allow prevents the artifact from being served, and doesn't
-// leave it cached for a later request either.
-func TestGatewayFetch_ScanPolicyGate_Blocks(t *testing.T) {
-	store := memstore.New()
-
-	adapter := &fakeAdapter{name: "npm", body: "malicious-bytes"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-
-	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{
-		{Source: "vuln-db", Severity: scan.SeverityCritical, Summary: "CVE-2026-0001"},
-	}}}
-	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-
-	_, _, err := gw.Fetch(context.Background(), principal, art)
-	var blocked *ErrArtifactBlocked
-	if !errors.As(err, &blocked) {
-		t.Fatalf("expected an ErrArtifactBlocked, got %v", err)
-	}
-	if blocked.Verdict.Decision != policy.Block {
-		t.Fatalf("unexpected decision: %v", blocked.Verdict.Decision)
-	}
-
-	key := storageKey(principal, art)
-	if exists, _ := store.Exists(context.Background(), key); exists {
-		t.Fatal("expected the blocked artifact to not be left in storage")
-	}
-}
-
-// TestGatewayFetch_DirectModeIgnoresPolicyGate checks that FetchModeDirect
-// never consults Scanner/Policy — the documented tradeoff of that mode.
-func TestGatewayFetch_DirectModeIgnoresPolicyGate(t *testing.T) {
-	store := memstore.New()
-
-	adapter := &fakeAdapter{name: "npm", body: "would-be-blocked"}
-	reg := registry.NewManager()
-	reg.Register(adapter)
-
-	gw := New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{
-		{Severity: scan.SeverityCritical},
-	}}}
-	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-
-	rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
-	if err != nil {
-		t.Fatalf("expected no error — direct mode must not be gated, got %v", err)
-	}
-	body, _ := io.ReadAll(rc)
-	rc.Close()
-	if string(body) != "would-be-blocked" {
-		t.Fatalf("unexpected body: %q", body)
-	}
-}
-
 // --- Gateway.Blocklist (manual denylist + automated advisory block
 // gate) --------------------------------------------------
 //
@@ -1003,11 +903,10 @@ func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T)
 // the bug fetchDirect's doc comment now documents: an isolated/
 // denylisted artifact must not stream straight through to
 // the caller just because a tenant's fetch_mode is "direct". Unlike
-// Scanner/Policy (deliberately skipped in direct mode — see
-// TestGatewayFetch_DirectModeIgnoresPolicyGate — because that gate needs
-// the full artifact bytes before it can decide), Blocklist is a
-// name/version lookup with no such excuse, and fetchMode's hit branch/
-// populate already enforce it — fetchDirect must too.
+// the checks that need the full artifact bytes (run at the end of the
+// stream in direct mode), Blocklist is a name/version lookup with no such
+// excuse, and fetchMode's hit branch/populate already enforce it —
+// fetchDirect must too.
 func TestGatewayFetch_DirectModeBlocklistGated(t *testing.T) {
 	store := memstore.New()
 

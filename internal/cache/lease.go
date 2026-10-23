@@ -58,7 +58,7 @@ const (
 type RefusalKind string
 
 const (
-	// RefusalPolicy: governance, age, signature, attestation, reputation or scan.
+	// RefusalPolicy: governance, age, signature, attestation or reputation.
 	RefusalPolicy RefusalKind = "policy"
 	// RefusalIntegrity: the bytes did not match what the upstream's metadata states.
 	RefusalIntegrity RefusalKind = "integrity"

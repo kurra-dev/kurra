@@ -13,11 +13,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/safego"
-	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/telemetry"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -131,7 +129,7 @@ type Gateway struct {
 	// Entitlement resolves whether a request's own organization is
 	// licensed for QuotaDistributed — nil (the default) means
 	// QuotaDistributed is never consulted even if set, same "unset means
-	// off" posture as Scanner/Policy/Blocklist/Reputation/Jobs/Catalog
+	// off" posture as Blocklist/Reputation/Jobs/Catalog
 	// below. Set via WithEntitlement.
 	Entitlement entitlement.Checker
 
@@ -152,19 +150,10 @@ type Gateway struct {
 	// configured.
 	HealthDistributed HealthTracker
 
-	// Scanner and Policy gate a cache_first-mode miss before it's ever
-	// served — see populate. Both nil by default (no real scan.Scanner
-	// ships with kurra yet; this is the seam Phase 2 plugs into, per
-	// the product scope doc). Either being nil disables the gate entirely.
-	// Never applied to FetchModeDirect — see FetchMode's doc comment.
-	Scanner scan.Scanner
-	Policy  policy.Evaluator
-
-	// Blocklist optionally overrides Scanner/Policy's verdict with a
-	// manually-set one (an admin's denylist/isolate action — see
-	// BlocklistChecker's doc). Nil by default, meaning no override is
-	// possible — an enterprise-only capability, unlike Scanner/Policy
-	// this is checked unconditionally, at all three fetchMode call
+	// Blocklist optionally applies a manually-set verdict (an admin's
+	// denylist/isolate action — see BlocklistChecker's doc). Nil by
+	// default, meaning no override is possible — an enterprise-only
+	// capability. It is checked unconditionally, at all three fetchMode call
 	// sites — a cache hit (fetchMode), a cache_first-mode miss
 	// (populate), and a direct-mode miss (fetchDirect) — since "prevent
 	// further downloads" has to also stop an artifact that was already
@@ -182,7 +171,7 @@ type Gateway struct {
 	// the typosquatting design. Nil by default (no-op); checked before
 	// Blocklist at all three call sites (see Blocklist's doc) since it's
 	// pure in-memory string comparison, cheaper than any
-	// BlocklistChecker implementation. Unlike Blocklist/Scanner/Policy's
+	// BlocklistChecker implementation. Unlike Blocklist's
 	// fail-open error handling elsewhere in this file, a Reputation.Check
 	// error fails secure — see checkReputation's doc comment.
 	Reputation ReputationChecker
@@ -208,8 +197,8 @@ type Gateway struct {
 	Attestation AttestationChecker
 
 	// Jobs optionally requests SBOM generation after a docker/helm miss
-	// clears the Scanner/Policy gate — see SBOMTrigger's doc. Nil by
-	// default (no-op), an enterprise-only capability like Blocklist.
+	// is cached — see SBOMTrigger's doc. Nil by default (no-op), an
+	// enterprise-only capability like Blocklist.
 	Jobs SBOMTrigger
 
 	// Catalog optionally records per-artifact cache metadata (checksums,

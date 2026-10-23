@@ -15,8 +15,7 @@ import (
 
 // ReputationChecker evaluates a not-yet-fetched artifact's name for
 // typo-squatting/name-abuse risk — see the typosquatting design. Distinct from
-// BlocklistChecker (a manual admin decision) and from Scanner/Policy
-// (post-fetch content scanning, needs the bytes): this runs pre-fetch,
+// BlocklistChecker (a manual admin decision): this runs pre-fetch,
 // on the name alone, at the same two call sites BlocklistChecker does —
 // checkReputation is what enforces it, with an explicitly different
 // (fail-secure) error posture than checkBlocklist's. The real
@@ -37,11 +36,8 @@ type ReputationCoverage interface {
 
 // BlocklistChecker resolves a manual admin override for an artifact — the
 // enterprise-only "denylist"/"isolate" governance capability (see
-// the architecture doc's "Extending kurra" section). Distinct from the
-// Scanner+Policy gate: that pair evaluates a scan report and is nil by
-// default because no scanner ships with kurra yet, while this is a
-// direct admin decision that has nothing to do with scanning, and must
-// still work in a build with no Scanner/Policy configured at all. A
+// the architecture doc's "Extending kurra" section). It is a direct
+// admin decision, made from the artifact's name and version. A
 // Verdict of policy.Allow (the default when nothing is configured) means
 // no override is in effect.
 //

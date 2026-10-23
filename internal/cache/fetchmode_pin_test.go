@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
@@ -52,14 +51,17 @@ func (o orgAwareSettings) OrgSettings(context.Context, string) (map[string]any, 
 }
 
 // A mode a registry asks for beats the tenant's, but never an organization's
-// pin: direct would stream a layer past the scanning and policy gate.
+// pin: direct would stream a layer to the client before its digest is checked.
+// The layer here does not match its digest, so direct mode is in force exactly
+// when the read fails at the end of the stream, and cache-first mode when
+// Deliver itself refuses.
 func TestDeliver_RegistryModeYieldsToAnOrganizationPin(t *testing.T) {
 	direct := FetchModeDirect
 	pinned := map[string]any{"fetch_mode_overrides": map[string]any{"docker": "cache_first"}}
 	tests := []struct {
 		name       string
 		settings   SettingsResolver
-		wantServed bool
+		wantServed bool // direct mode is in force
 	}{
 		{"no resolver", nil, true},
 		{"resolver without the organization view", fakeSettingsResolver{}, true},
@@ -74,10 +76,8 @@ func TestDeliver_RegistryModeYieldsToAnOrganizationPin(t *testing.T) {
 			reg := registry.NewManager()
 			reg.Register(adapter)
 			gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
-			gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{{Severity: scan.SeverityCritical}}}}
-			gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
 			gw.Settings = tt.settings
-			art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aa"}
+			art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aa", ExpectedSHA256: strings.Repeat("0", 64)}
 
 			d, err := gw.Deliver(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter, DeliverOptions{Mode: &direct})
 			if !tt.wantServed {
@@ -85,15 +85,18 @@ func TestDeliver_RegistryModeYieldsToAnOrganizationPin(t *testing.T) {
 					_ = d.Body.Close()
 					t.Fatal("a registry's direct mode got a layer past the organization's pin")
 				}
+				if !errors.Is(err, ErrIntegrity) {
+					t.Fatalf("Deliver: %v, want the integrity refusal before any byte", err)
+				}
 				return
 			}
 			if err != nil {
 				t.Fatalf("Deliver: %v", err)
 			}
-			body, _ := io.ReadAll(d.Body)
+			_, readErr := io.ReadAll(d.Body)
 			_ = d.Body.Close()
-			if string(body) != "layer" {
-				t.Fatalf("body = %q", body)
+			if !errors.Is(readErr, ErrIntegrity) {
+				t.Fatalf("read error = %v, want the integrity refusal at the end of the stream", readErr)
 			}
 		})
 	}

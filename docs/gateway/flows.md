@@ -141,8 +141,7 @@ flowchart TD
 
     subgraph post["After the bytes are stored, before the first byte is served"]
         put --> integ{"Digest matches<br/>the expected one?"}
-        integ -- yes --> scan["Scan and policy<br/>if configured"]
-        scan --> sig["Registry signature:<br/>verify, keep the record, apply policy"]
+        integ -- yes --> sig["Registry signature:<br/>verify, keep the record, apply policy"]
         sig --> att["Build attestation:<br/>verify, keep the record, apply policy"]
         att --> facts["Blocklist again, on what the<br/>file states about itself"]
     end
@@ -159,8 +158,7 @@ flowchart TD
     cr -->|configured but unresolvable| x502b(["502: not contacted,<br/>no anonymous fallback"])
     fetch -->|upstream error| x502c(["502, or a relayed status<br/>such as a probed 404"])
     integ -->|no| x502d(["502: staged file discarded"])
-    scan -->|block| x451b(["451: staged file discarded"])
-    sig -->|block| x451b
+    sig -->|block| x451b(["451: staged file discarded"])
     att -->|block| x451b
     facts -->|block| x451b
 ```
@@ -190,7 +188,7 @@ Things the diagram does not say on its own:
   than 2 h.
 - **What "refused" means.** The staged file is discarded before anyone is served and no catalog row is written. What
   the next request does depends on the gate. A blocklist refusal stores a verdict, so the next request stops at the
-  name-only checks without fetching. Scan, signature and attestation refusals store nothing, so the next request
+  name-only checks without fetching. Signature and attestation refusals store nothing, so the next request
   fetches and checks the file again.
 - **The second blocklist check.** The first one had only the name. A package file can say more: an RPM's or Alpine
   package's source package, a `.deb`'s epoch. Advisories are filed against those, so once the file has been read the
@@ -354,7 +352,7 @@ the organization sets for the ecosystem: the organization's pin applies instead.
 | Reputation, blocklist, minimum age | Before the fetch | Before the fetch |
 | Signature and attestation policy | After the file is stored, from a fresh record | Before the fetch, with no record kept |
 | Expected digest | Checked after storing, before serving | Checked at end of stream; a mismatch fails the read and nothing is cached |
-| Scan and policy, package-facts re-check | Run | **Not run**: the client already has the bytes |
+| Package-facts re-check | Run | **Not run**: the client already has the bytes |
 | Catalog row | Written | **Not written** |
 | Redirect | Possible once stored | Not possible: bytes are already flowing |
 

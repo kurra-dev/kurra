@@ -21,12 +21,11 @@ var ErrUnknownEcosystem = errors.New("cache: unknown ecosystem")
 // anonymous fallback.
 var ErrCredentialUnavailable = errors.New("cache: upstream credential unavailable")
 
-// ErrArtifactBlocked is returned when Gateway.Policy rejects a
-// newly-fetched artifact, or Gateway.Blocklist rejects one either on a
-// miss or a hit — nil by default (both gates disabled, so this never
-// fires out of the box; see the architecture doc). A populate-path block
-// (miss) is not left in storage; a fetchMode-path block (hit) leaves the
-// existing blob alone — see BlocklistChecker's doc.
+// ErrArtifactBlocked is returned when Gateway.Blocklist rejects an
+// artifact, either on a miss or a hit — nil by default (the gate is
+// disabled, so this never fires out of the box; see the architecture doc).
+// A populate-path block (miss) is not left in storage; a fetchMode-path
+// block (hit) leaves the existing blob alone — see BlocklistChecker's doc.
 type ErrArtifactBlocked struct {
 	Artifact registry.Artifact
 	Verdict  policy.Verdict

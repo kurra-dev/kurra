@@ -13,32 +13,39 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/scan"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
 
-// gatedScanner blocks every scan until release is closed, signalling entered
-// once the first scan has started.
-type gatedScanner struct {
+// gatedAttestation holds the build-attestation check until release is closed,
+// signalling entered once the first check has started, and then refuses the
+// file. The file is staged but not yet promoted while the check waits.
+type gatedAttestation struct {
 	entered chan struct{}
 	release chan struct{}
-	report  scan.Report
 	once    sync.Once
 }
 
-func newGatedScanner(report scan.Report) *gatedScanner {
-	return &gatedScanner{entered: make(chan struct{}), release: make(chan struct{}), report: report}
+func newGatedAttestation() *gatedAttestation {
+	return &gatedAttestation{entered: make(chan struct{}), release: make(chan struct{})}
 }
 
-func (s *gatedScanner) Name() string { return "gated" }
+func (a *gatedAttestation) CheckAttestation(context.Context, auth.Principal, registry.Artifact, AttestationLookup) (SignatureVerdict, error) {
+	a.once.Do(func() { close(a.entered) })
+	<-a.release
+	return SignatureVerdict{Blocked: true, Reason: "the build provenance does not verify"}, nil
+}
 
-func (s *gatedScanner) Scan(ctx context.Context, r io.Reader) (scan.Report, error) {
-	_, _ = io.Copy(io.Discard, r)
-	s.once.Do(func() { close(s.entered) })
-	<-s.release
-	return s.report, nil
+// waitEntered fails the test if the check is never reached.
+func (a *gatedAttestation) waitEntered(t *testing.T) {
+	t.Helper()
+	select {
+	case <-a.entered:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the attestation check was never reached")
+	}
 }
 
 // failingDeleteStore is a store whose Delete always fails.
@@ -48,13 +55,23 @@ func (failingDeleteStore) Delete(context.Context, string) error {
 	return errors.New("delete unavailable")
 }
 
-var criticalReport = scan.Report{Findings: []scan.Finding{{Source: "vuln-db", Severity: scan.SeverityCritical, Summary: "CVE-2026-0001"}}}
-
 func robustnessGateway(t testing.TB, store storage.Store, adapter registry.Adapter) *Gateway {
 	t.Helper()
 	reg := registry.NewManager()
 	reg.Register(adapter)
 	return New(reg, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+}
+
+// attestedGateway is robustnessGateway over an adapter that publishes a build
+// attestation in the given state, with attestation records kept. Setting
+// Gateway.Attestation then makes the post-stage attestation check the trigger
+// for a refusal.
+func attestedGateway(t testing.TB, store storage.Store, state registry.VerificationState) (*Gateway, *attestingAdapter) {
+	t.Helper()
+	adapter := &attestingAdapter{fakeAdapter: &fakeAdapter{name: "npm", body: "tarball-bytes"}, has: true, state: state}
+	gw := robustnessGateway(t, store, adapter)
+	gw.Signatures = signature.New(nil)
+	return gw, adapter
 }
 
 var (
@@ -82,46 +99,44 @@ func fetchAsync(gw *Gateway, ctx context.Context) <-chan fetchResult {
 	return out
 }
 
-// A request that arrives while a cold fetch is still being scanned must not
-// be handed the bytes the scan is about to refuse.
-func TestPopulate_BytesAreNotServedBeforeTheScanGatePasses(t *testing.T) {
+// A request that arrives while a cold fetch is still being checked must not
+// be handed the bytes the checks are about to refuse.
+func TestPopulate_BytesAreNotServedBeforeTheChecksPass(t *testing.T) {
 	store := memstore.New()
-	gw := robustnessGateway(t, store, &fakeAdapter{name: "npm", body: "malicious-bytes"})
-	scanner := newGatedScanner(criticalReport)
-	gw.Scanner = scanner
-	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
+	gw, _ := attestedGateway(t, store, registry.VerificationInvalid)
+	gate := newGatedAttestation()
+	gw.Attestation = gate
 
 	first := fetchAsync(gw, context.Background())
-	<-scanner.entered
+	gate.waitEntered(t)
 
 	second := fetchAsync(gw, context.Background())
 	select {
 	case r := <-second:
 		if r.err == nil {
-			t.Fatalf("served %q to a second request while the scan was still running", r.body)
+			t.Fatalf("served %q to a second request while the checks were still running", r.body)
 		}
 	case <-time.After(300 * time.Millisecond):
 		// Still waiting on the first fetch's verdict: acceptable.
 	}
 
-	close(scanner.release)
-	if r := <-first; !errors.As(r.err, new(*ErrArtifactBlocked)) {
-		t.Fatalf("first request: expected ErrArtifactBlocked, got body=%q err=%v", r.body, r.err)
+	close(gate.release)
+	if r := <-first; !errors.As(r.err, new(*ErrAttestationBlocked)) {
+		t.Fatalf("first request: expected ErrAttestationBlocked, got body=%q err=%v", r.body, r.err)
 	}
 	if r := <-second; r.err == nil {
-		t.Fatalf("second request was served %q after the scan refused it", r.body)
+		t.Fatalf("second request was served %q after the checks refused it", r.body)
 	}
 }
 
 // A refused file whose removal fails must still never be served.
 func TestPopulate_RefusedFileIsNotServedWhenItsDeleteFails(t *testing.T) {
 	store := memstore.New()
-	gw := robustnessGateway(t, failingDeleteStore{store}, &fakeAdapter{name: "npm", body: "malicious-bytes"})
-	gw.Scanner = fixedScanner{report: criticalReport}
-	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
+	gw, _ := attestedGateway(t, failingDeleteStore{store}, registry.VerificationInvalid)
+	gw.Attestation = &attEnforcing{}
 
-	if _, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact); !errors.As(err, new(*ErrArtifactBlocked)) {
-		t.Fatalf("first fetch: expected ErrArtifactBlocked, got %v", err)
+	if _, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact); !errors.As(err, new(*ErrAttestationBlocked)) {
+		t.Fatalf("first fetch: expected ErrAttestationBlocked, got %v", err)
 	}
 	rc, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
 	if err == nil {
@@ -131,31 +146,24 @@ func TestPopulate_RefusedFileIsNotServedWhenItsDeleteFails(t *testing.T) {
 	}
 }
 
-// A scanner that errors must not leave an unscanned file to be served.
-func TestPopulate_FileIsNotServedAfterTheScanErrors(t *testing.T) {
+// A check that errors must not leave an unchecked file to be served.
+func TestPopulate_FileIsNotServedAfterTheCheckErrors(t *testing.T) {
 	store := memstore.New()
-	gw := robustnessGateway(t, store, &fakeAdapter{name: "npm", body: "unscanned-bytes"})
-	gw.Scanner = errScanner{}
-	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
+	gw, _ := attestedGateway(t, store, registry.VerificationVerified)
+	gw.Attestation = &attEnforcing{err: errors.New("checker unavailable")}
 
-	if _, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact); err == nil {
-		t.Fatal("first fetch: expected the scan error")
+	if _, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact); !errors.As(err, new(*ErrAttestationBlocked)) {
+		t.Fatalf("first fetch: expected the check to fail closed with ErrAttestationBlocked, got %v", err)
 	}
 	rc, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
 	if err == nil {
 		b, _ := io.ReadAll(rc)
 		_ = rc.Close()
-		t.Fatalf("second fetch served an unscanned file: %q", b)
+		t.Fatalf("second fetch served an unchecked file: %q", b)
 	}
-}
-
-type errScanner struct{}
-
-func (errScanner) Name() string { return "err" }
-
-func (errScanner) Scan(_ context.Context, r io.Reader) (scan.Report, error) {
-	_, _ = io.Copy(io.Discard, r)
-	return scan.Report{}, errors.New("scanner unavailable")
+	if store.Len() != 0 {
+		t.Fatalf("a refused file left %d object(s) in storage", store.Len())
+	}
 }
 
 // panicOnceAdapter panics on its first Fetch and serves normally afterwards.

@@ -11,14 +11,15 @@ import (
 type FetchMode int
 
 const (
-	// FetchModeCacheFirst fetches fully into storage — gated by
-	// Gateway.Scanner/Gateway.Policy when configured — before serving.
-	// The default; matches every existing Fetch/FetchWithAdapter caller.
+	// FetchModeCacheFirst fetches fully into storage and checks the file
+	// before serving. The default; matches every existing
+	// Fetch/FetchWithAdapter caller.
 	FetchModeCacheFirst FetchMode = iota
 	// FetchModeDirect streams the upstream response directly to the
-	// caller while writing it to storage concurrently. Never gated by
-	// Scanner/Policy — the caller already has the bytes by the time a
-	// scan could finish — which is the actual tradeoff this mode is for.
+	// caller while writing it to storage concurrently. The checks that need
+	// the whole file run at the end of the stream, after the caller already
+	// has the bytes, and a failure aborts the delivery — which is the
+	// actual tradeoff this mode is for.
 	FetchModeDirect
 )
 
