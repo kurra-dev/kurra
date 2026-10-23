@@ -115,6 +115,9 @@ func New(h Handler) *Handler {
 	return hp
 }
 
+// Governed reports whether the handler was built with a Governance.
+func (h *Handler) Governed() bool { return h.Governance != nil }
+
 // engine builds the engine of the registry the request resolved to.
 func (h *Handler) engine(r *http.Request) (*ociregistry.Engine, error) {
 	reg, ok := registries.FromContext(r.Context())

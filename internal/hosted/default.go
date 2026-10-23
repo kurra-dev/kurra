@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"strconv"
 
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -34,11 +35,17 @@ type Default struct {
 }
 
 // NewDefault returns the default Governance. checkers maps a check to the
-// Checker that evaluates it; checks with no entry are skipped.
+// Checker that evaluates it; checks with no entry are skipped. The map is
+// copied, so the caller may keep using its own. A Default holds no per-request
+// state, so one is shared by every ecosystem.
 func NewDefault(a AuditRecorder, u usage.Recorder, checkers map[Check]Checker) *Default {
-	return &Default{audit: a, usage: u, checkers: checkers}
+	return &Default{audit: a, usage: u, checkers: maps.Clone(checkers)}
 }
 
+// Decide runs the checks req asks for, in order, and stops at the first
+// refusal. A check nobody registered a Checker for is skipped and listed in
+// Decision.Skipped. It accepts OpPublish and OpDelete, though no delete path
+// calls it, and fails with ErrNotHosted for a registry that is not hosted.
 func (d *Default) Decide(ctx context.Context, req Request) (Decision, error) {
 	if req.Registry.Kind != registries.KindHosted {
 		return Decision{}, ErrNotHosted

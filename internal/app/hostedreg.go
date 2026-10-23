@@ -5,15 +5,17 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
 // hostedHandler is what a hosted ecosystem's handler offers the reservation
 // rules: whether every version of a name is purged, and whether a name exists
-// in one of its hosted registries.
+// in one of its hosted registries, and whether it was built with governance.
 type hostedHandler interface {
 	reservations.PurgeChecker
 	reservations.HostedNameFinder
+	hosted.Governed
 }
 
 // hostedRegistry collects the hosted ecosystems at boot and routes the two
@@ -22,6 +24,8 @@ type hostedHandler interface {
 type hostedRegistry struct {
 	purge reservations.PurgeCheckers
 	names reservations.HostedNameFinders
+	// ungoverned are the ecosystems whose handler was built without governance.
+	ungoverned []string
 }
 
 func newHostedRegistry() *hostedRegistry {
@@ -42,6 +46,20 @@ func (r *hostedRegistry) add(eco string, h hostedHandler) {
 	}
 	r.purge[eco] = h
 	r.names[eco] = h
+	if !h.Governed() {
+		r.ungoverned = append(r.ungoverned, eco)
+	}
+}
+
+// governanceProblem names, sorted, the ecosystems whose handler was built
+// without governance, or is empty.
+func (r *hostedRegistry) governanceProblem() string {
+	if len(r.ungoverned) == 0 {
+		return ""
+	}
+	names := slices.Clone(r.ungoverned)
+	slices.Sort(names)
+	return "hosted handlers built without governance: " + strings.Join(names, ", ")
 }
 
 // verify returns an error naming, sorted, every ecosystem in want that was

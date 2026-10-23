@@ -11,7 +11,12 @@ import (
 
 // stubHosted satisfies hostedHandler. It is a pointer type so a test can tell
 // which handler a lookup was routed to.
-type stubHosted struct{ id string }
+type stubHosted struct {
+	id         string
+	ungoverned bool
+}
+
+func (s *stubHosted) Governed() bool { return !s.ungoverned }
 
 func (*stubHosted) AllVersionsPurged(context.Context, string, string, string) (bool, error) {
 	return true, nil
@@ -121,6 +126,20 @@ func TestHostedRegistry_VerifyNeedsBothLookups(t *testing.T) {
 	}
 }
 
+func TestHostedRegistryFlagsUngoverned(t *testing.T) {
+	reg := newHostedRegistry()
+	reg.add(registries.Cargo, &stubHosted{ungoverned: true})
+	reg.add(registries.NPM, &stubHosted{})
+	reg.add(registries.Apt, &stubHosted{ungoverned: true})
+	got := reg.governanceProblem()
+	if got != "hosted handlers built without governance: apt, cargo" {
+		t.Fatalf("problem = %q", got)
+	}
+	if p := fullHostedRegistry().governanceProblem(); p != "" {
+		t.Fatalf("problem = %q for a fully governed registry", p)
+	}
+}
+
 func TestVerifyHosted(t *testing.T) {
 	t.Run("complete", func(t *testing.T) {
 		if err := verifyHosted(fullHostedRegistry(), fullGuardrail()); err != nil {
@@ -145,6 +164,16 @@ func TestVerifyHosted(t *testing.T) {
 		err := verifyHosted(fullHostedRegistry(), g)
 		if err == nil || !strings.Contains(err.Error(), "no prober for: cargo") {
 			t.Fatalf("verifyHosted = %v, want it to name cargo", err)
+		}
+	})
+	t.Run("a handler without governance is reported", func(t *testing.T) {
+		r := fullHostedRegistry()
+		delete(r.purge, registries.RPM)
+		delete(r.names, registries.RPM)
+		r.add(registries.RPM, &stubHosted{ungoverned: true})
+		err := verifyHosted(r, fullGuardrail())
+		if err == nil || !strings.Contains(err.Error(), "hosted handlers built without governance: rpm") {
+			t.Fatalf("verifyHosted = %v, want it to name rpm", err)
 		}
 	})
 	t.Run("both are reported together", func(t *testing.T) {

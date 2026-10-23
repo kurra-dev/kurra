@@ -2,8 +2,9 @@
 // (publish, read, delete) and the governance around them: policy checks,
 // audit and usage metering. An ecosystem's hosted handlers call
 // Governance instead of reaching for the audit log, the usage recorder or a
-// scanner themselves, so every ecosystem reports the same events and opts
-// into the same checks.
+// scanner themselves, so every ecosystem reports the same events. Which
+// checks a request asks for is decided in one place, ChecksFor, and Review is
+// how a publish path turns the answer into proceed, refuse or retry later.
 package hosted
 
 import (
@@ -16,8 +17,13 @@ import (
 type Operation string
 
 const (
+	// OpPublish is asked about by every hosted publish path, through Review.
 	OpPublish Operation = "publish"
-	OpDelete  Operation = "delete"
+	// OpDelete is accepted by Decide but no delete path asks: a check that
+	// fails closed on delete would stop an operator removing a malicious
+	// package whenever the checker is down. A caller that ever asks must
+	// treat an error as permission to proceed.
+	OpDelete Operation = "delete"
 )
 
 // Check names a policy check a caller can opt into for an operation. Each
@@ -37,20 +43,37 @@ const (
 
 // Request describes an operation a caller wants a decision on, before
 // doing it.
+//
+// A publish request is one accepted publish request that has reached the
+// point of claiming a version, not one publish: an ecosystem that takes a
+// version in several requests asks once per request (Maven per content file,
+// PyPI per file, Docker per manifest, Terraform per module and per
+// provider). The decision is made before the store reports a duplicate, so
+// an identical re-push is evaluated again.
 type Request struct {
 	Registry registries.Registry
 	// Operation is what is about to happen.
 	Operation Operation
 	Name      string
 	Version   string
-	// Size is the content size in bytes when known, for quota checks.
+	// Size is the content size in bytes; 0 means unknown.
 	Size int64
-	// Checks are the policy checks this ecosystem opts into for this
-	// operation, in the order to run them. Empty asks for no checks.
+	// Actor is the authenticated identity making the request.
+	Actor          string
+	OrganizationID string
+	// File names the file being published, for an ecosystem whose version
+	// spans several; empty otherwise.
+	File string
+	// Digest is the hex sha256 of the content, once it has been read; empty
+	// when not yet known.
+	Digest string
+	// Checks are the policy checks this request opts into, in the order to
+	// run them (see ChecksFor). Empty asks for no checks.
 	Checks []Check
 }
 
-// Decision is the outcome of Decide.
+// Decision is the outcome of Decide. The zero value is a refusal: a fake
+// that allows must set Allowed.
 type Decision struct {
 	Allowed bool
 	// Check is the check that refused, and Reason says why. Both are empty
@@ -63,8 +86,8 @@ type Decision struct {
 
 // Checker evaluates one policy check. It returns allowed=false with a
 // reason to refuse the operation. An error means the check could not run;
-// Decide treats that as a refusal to proceed, not as a pass, so a broken
-// scanner cannot let content through.
+// Decide returns it, which Review reports as Unavailable and never as a
+// pass, so a broken scanner cannot let content through.
 type Checker interface {
 	Check(ctx context.Context, req Request) (allowed bool, reason string, err error)
 }
@@ -137,7 +160,8 @@ type Event struct {
 type Governance interface {
 	// Decide runs the request's opted-in checks and says whether to go
 	// ahead. A non-nil error means no decision could be made and the
-	// caller must not proceed.
+	// caller must not proceed. Callers go through Review rather than call
+	// Decide directly.
 	Decide(ctx context.Context, req Request) (Decision, error)
 	// Report records an event. An error means the audit record could not
 	// be written; metering failures are logged, not returned, as for

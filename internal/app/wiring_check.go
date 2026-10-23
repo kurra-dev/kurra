@@ -23,8 +23,10 @@ func verifyDeps(deps api.Deps) error {
 }
 
 // verifyHosted fails when a hosted ecosystem was left out of the reservation
-// lookups or the shadow guardrail. Both treat a missing ecosystem as "nothing
-// found", which is right for an optional feature and silent for a protection.
+// lookups or the shadow guardrail, or its handler was built without
+// governance. The lookups treat a missing ecosystem as "nothing found" and a
+// handler without governance publishes unaudited, which is right for an
+// optional feature and silent for a protection.
 func verifyHosted(reg *hostedRegistry, guardrail *reservations.Guardrail) error {
 	var problems []string
 	if err := reg.verify(registries.Ecosystems); err != nil {
@@ -32,6 +34,9 @@ func verifyHosted(reg *hostedRegistry, guardrail *reservations.Guardrail) error 
 	}
 	if missing := guardrail.MissingProbers(registries.Ecosystems); len(missing) > 0 {
 		problems = append(problems, "the shadow guardrail has no prober for: "+strings.Join(missing, ", "))
+	}
+	if p := reg.governanceProblem(); p != "" {
+		problems = append(problems, p)
 	}
 	if len(problems) == 0 {
 		return nil

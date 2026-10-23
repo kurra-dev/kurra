@@ -100,6 +100,9 @@ const (
 	npmDistTagMaxBytes int64 = 4 << 10
 )
 
+// Governed reports whether the handler was built with a Governance.
+func (e *Handler) Governed() bool { return e.Governance != nil }
+
 func (e *Handler) maxTarballBytes() int64 {
 	if e.MaxPublishBytes > 0 {
 		return e.MaxPublishBytes

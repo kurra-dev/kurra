@@ -124,6 +124,9 @@ func New(cfg Config) *Handler {
 	return h
 }
 
+// Governed reports whether the handler was built with a Governance.
+func (h *Handler) Governed() bool { return h.cfg.Governance != nil }
+
 // Serve answers the OCI request of a hosted Helm registry on its hostname.
 func (h *Handler) Serve(c *gin.Context, reg registries.Registry) { h.oci.Serve(c, reg) }
 
