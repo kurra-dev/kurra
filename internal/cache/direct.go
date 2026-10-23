@@ -7,6 +7,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"sync"
@@ -20,6 +21,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
+
+// errBackgroundPutIncomplete is what the pipe's writer sees when the background
+// write ended without finishing, which only a panic in it can cause.
+var errBackgroundPutIncomplete = errors.New("cache: background put did not complete")
 
 // fetchDirect streams adapter's response to the caller and to storage
 // concurrently (io.Pipe + io.TeeReader), so the caller sees the first
@@ -61,19 +66,35 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 	var tail directTail
 
 	pr, pw := io.Pipe()
-	go func() {
-		// Keeps ctx's values (the trace) but not its cancellation, like
-		// populate: the request ends the moment the client has the last
-		// byte, which is while the object store is still finishing this
-		// write, and cancelling it then would leave nothing cached for the
-		// next request. An incomplete download is still not stored — the
-		// reader's Close hands the pipe the error that makes the Put fail.
-		putCtx, span := g.tracer.Start(context.WithoutCancel(ctx), "cache.background_put", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	// Keeps ctx's values (the trace) but not its cancellation, like
+	// populate: the request ends the moment the client has the last
+	// byte, which is while the object store is still finishing this
+	// write, and cancelling it then would leave nothing cached for the
+	// next request. An incomplete download is still not stored — the
+	// reader's Close hands the pipe the error that makes the Put fail.
+	g.goroutines.Go(context.WithoutCancel(ctx), "cache.background_put", func(bgCtx context.Context) {
+		var putErr error
+		completed := false
+		// Registered first, so it runs last. A panic unwinds this function's
+		// deferred calls before safego's recover runs, so this cannot see the
+		// panic and must not wait for it: completed says whether the body ran
+		// to its end. Without it a panic would leave the writer blocked on a
+		// pipe nobody reads, and the client's download would hang.
+		defer func() {
+			err := putErr
+			if !completed && err == nil {
+				err = errBackgroundPutIncomplete
+			}
+			_ = pr.CloseWithError(err) // unblock a writer stuck on a Put that returned early
+		}()
+		putCtx, span := g.tracer.Start(bgCtx, "cache.background_put", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+		defer span.End()
 		// Staged and promoted only once the whole body arrived intact, so an
 		// aborted download never touches key (a late cleanup of it could
 		// otherwise remove a good copy another request has stored since).
 		staged := pendingKey(key)
-		size, putErr := store.Put(putCtx, staged, pr)
+		var size int64
+		size, putErr = store.Put(putCtx, staged, pr)
 		if putErr == nil {
 			putErr = g.promote(putCtx, store, staged, key, art.Ecosystem)
 		}
@@ -84,9 +105,8 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		} else {
 			g.recordDirect(putCtx, principal, art, key, size, &tail)
 		}
-		span.End()
-		_ = pr.CloseWithError(putErr) // unblock a writer stuck on a Put that returned early
-	}()
+		completed = true
+	})
 
 	// Every check below is verified at EOF: a failure surfaces as the final
 	// read's error, so the client's delivery is aborted (see streamFetched)

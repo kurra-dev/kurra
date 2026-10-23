@@ -233,6 +233,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rubygemshosted"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	rubygemspackagepg "github.com/kurra-dev/kurra/internal/rubygemspackage/postgres"
+	"github.com/kurra-dev/kurra/internal/safego"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/signature"
 	signaturepg "github.com/kurra-dev/kurra/internal/signature/postgres"
@@ -272,6 +273,10 @@ const readHeaderTimeout = 10 * time.Second
 // one. Unmeasured starting default, same posture as the Advisory*
 // config knobs in internal/config/config.go.
 const advisoryOnChangeAsyncTimeout = 30 * time.Second
+
+// detachedDrainTimeout bounds how long shutdown waits for background work a
+// request left behind, such as a direct-mode write still finishing.
+const detachedDrainTimeout = 10 * time.Second
 
 // Run starts the server for ed and returns once it has shut down. version is
 // the release version stamped into the binary.
@@ -556,17 +561,29 @@ func Run(version string, ed Edition) {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
+	// Work that outlives its caller runs on one of two groups, so a panic in
+	// it is logged and counted instead of ending the process. detached holds
+	// work a request or job leaves behind, and is waited for at shutdown (see
+	// the Wait defer below). background holds one-shot work and supervised
+	// loops, which end with ctx.
+	goroutinePanics, err := safego.PanicCounter(providers.MeterProvider)
+	if err != nil {
+		log.Fatalf("build goroutine panic counter: %v", err)
+	}
+	detached := safego.NewGroup(logger, goroutinePanics)
+	background := safego.NewGroup(logger, goroutinePanics)
+
 	// Gives every existing tenant (the bootstrap one included) its default
 	// mirror registries. Idempotent and best-effort, so it runs in the
 	// background and a failure never blocks startup.
-	go func() {
+	background.Go(ctx, "registries.seed_backfill", func(ctx context.Context) {
 		created, failed, err := registries.BackfillSeedMirrors(ctx, registryStore)
 		if err != nil {
 			slog.Error("default registry backfill stopped", "created", created, "failed_tenants", failed, "error", err)
 			return
 		}
 		slog.Info("default registry backfill done", "created", created, "failed_tenants", failed)
-	}()
+	})
 
 	// auditLogger was already built near the top of Run, ahead of the
 	// license checks — see the comment there.
@@ -598,7 +615,7 @@ func Run(version string, ed Edition) {
 			KurraVersion:   version,
 			DeploymentKind: telemetryDeploymentKind,
 		}
-		go telemetryReporter.Run(ctx)
+		go background.Supervise(ctx, "telemetry.reporter", telemetryReporter.Run)
 	}
 
 	// Rate limiting, quota tracking, and session storage: in-process/
@@ -614,7 +631,7 @@ func Run(version string, ed Edition) {
 	// the editions (see RateLimitBackends's doc comment).
 	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
-	gateway := cache.New(reg, bucketResolver, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker))
+	gateway := cache.New(reg, bucketResolver, rl.UpstreamOption, cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached))
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters
@@ -643,7 +660,7 @@ func Run(version string, ed Edition) {
 	// configured (enterprise), on every other instance too.
 	invalidationHub := invalidation.NewHub(rl.InvalidationBus, logger)
 	invalidationHub.SetSettings(settingsCache)
-	go invalidationHub.Run(ctx)
+	go background.Supervise(ctx, "invalidation.hub", invalidationHub.Run)
 
 	// The shared, non-tenant-scoped npm advisory cache in front of
 	// proxyNpmSecurity's advisories/bulk and audits/quick handling — see
@@ -739,7 +756,7 @@ func Run(version string, ed Edition) {
 	// (this checker, a live npm audit request, a sweep tick) only ever
 	// waits on its own fetch. See the architecture doc and
 	// the first-pull advisory gate design.
-	advisoryResolver.OnChange = asyncAdvisoryOnChange(ext.AdvisoryOnChange, logger)
+	advisoryResolver.OnChange = asyncAdvisoryOnChange(ext.AdvisoryOnChange, logger, detached)
 
 	// kurra's first periodic background job: a recurring sweep that
 	// re-resolves advisories for every npm (package, version) ever
@@ -1225,6 +1242,15 @@ func Run(version string, ed Edition) {
 	defer func() {
 		stopRecorder()
 		<-recorderDone
+	}()
+	// Registered after the recorder's defer and before the job client's, so on
+	// the way out the job client stops first (and starts no more detached work),
+	// then the work still running is waited for, then the recorder flushes what
+	// that work recorded.
+	defer func() {
+		drainCtx, cancel := context.WithTimeout(context.Background(), detachedDrainTimeout)
+		defer cancel()
+		_ = detached.Wait(drainCtx) // Wait logs the names of what it gave up on
 	}()
 	// The governance, reputation and signature checkers re-evaluate open
 	// entries in an edition that has them; the OSS edition only resolves aged

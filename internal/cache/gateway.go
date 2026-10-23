@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -15,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/safego"
 	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/telemetry"
@@ -227,6 +229,11 @@ type Gateway struct {
 	rateLimitWait         metric.Float64Histogram
 	promoteDuration       metric.Float64Histogram
 	backoffEvents         metric.Int64Counter
+
+	// goroutines runs the work a fetch leaves behind after its response, such
+	// as a direct-mode write that finishes after the client has its last byte.
+	// Never nil — see WithGoroutines.
+	goroutines *safego.Group
 }
 
 // Option configures optional Gateway behavior. See New.
@@ -287,6 +294,18 @@ func WithEntitlement(checker entitlement.Checker) Option {
 	}
 }
 
+// WithGoroutines runs the Gateway's detached background work on g, so a
+// shutdown can wait for it with g.Wait and a panic in it is logged and counted
+// instead of ending the process. Without it the Gateway uses a private group
+// that nothing waits on. A nil g is ignored.
+func WithGoroutines(g *safego.Group) Option {
+	return func(gw *Gateway) {
+		if g != nil {
+			gw.goroutines = g
+		}
+	}
+}
+
 // New returns a Gateway over the given registry, resolving each tenant's
 // store through buckets, and applies any options. With no
 // WithUpstreamRateLimit option, upstream requests are still rate-limited,
@@ -302,6 +321,7 @@ func New(reg *registry.Manager, buckets BucketResolver, opts ...Option) *Gateway
 		metaCache: newMetadataCache(defaultMetadataCacheSize),
 
 		spoolBudget: newSpoolBudget(defaultSpoolBudgetBytes),
+		goroutines:  safego.NewGroup(slog.Default(), nil),
 	}
 	defaultObservability(g)
 	for _, opt := range opts {
