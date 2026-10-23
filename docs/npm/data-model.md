@@ -188,5 +188,5 @@ for the catalog, usage and provenance records, and carries the explicit
 tenant-prefixed key. Written via `cache.Gateway.PutFromBytes` between the
 publish's two transactions and read via `GetDirect` only after a lookup of the
 `ready` version row the file name maps to (`npmpackage.VersionFromTarball`):
-no upstream to defer to, so none of `cache.Gateway.Fetch`'s populate-on-miss
+no upstream to defer to, so none of `cache.Gateway.Deliver`'s populate-on-miss
 machinery applies, and a blob with no ready row is a 404.

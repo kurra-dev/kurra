@@ -61,21 +61,21 @@ func TestGatewayFetch_BacksOffThrottlingUpstream(t *testing.T) {
 	defer srv.Close()
 
 	reg := registry.NewManager()
-	reg.Register(&httpAdapter{url: srv.URL})
+	adapter := &httpAdapter{url: srv.URL}
 	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	p := auth.Principal{TenantID: "t1"}
 	art := func(n string) registry.Artifact {
 		return registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"}
 	}
 
-	_, _, err := gw.Fetch(context.Background(), p, art("a"))
+	_, _, err := gw.FetchWithAdapter(context.Background(), p, art("a"), adapter)
 	var st *registry.ErrUpstreamStatus
 	if !errors.As(err, &st) || st.StatusCode != http.StatusTooManyRequests || st.RetryAfter != 30*time.Second {
 		t.Fatalf("first fetch err = %v, want 429 with Retry-After 30s", err)
 	}
 
 	// A different artifact on the same upstream must not reach it.
-	_, _, err = gw.Fetch(context.Background(), p, art("b"))
+	_, _, err = gw.FetchWithAdapter(context.Background(), p, art("b"), adapter)
 	var bo *ErrUpstreamBackoff
 	if !errors.As(err, &bo) {
 		t.Fatalf("second fetch err = %v, want ErrUpstreamBackoff", err)
@@ -91,7 +91,7 @@ func TestGatewayFetch_BacksOffThrottlingUpstream(t *testing.T) {
 	// anonymous fetch from the same upstream waits out the same window instead
 	// of drawing its own 429.
 	throttle.Store(false)
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t2"}, art("c")); !errors.As(err, &bo) {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t2"}, art("c"), adapter); !errors.As(err, &bo) {
 		t.Fatalf("other tenant, same anonymous upstream: err = %v, want ErrUpstreamBackoff", err)
 	}
 	if got := hits.Load(); got != 1 {
@@ -171,11 +171,11 @@ func TestGateway_RecordsBackoffAndRateLimitMetrics(t *testing.T) {
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
 	reg := registry.NewManager()
-	reg.Register(&httpAdapter{url: srv.URL})
+	adapter := &httpAdapter{url: srv.URL}
 	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
 	p := auth.Principal{TenantID: "t1"}
 	for _, n := range []string{"a", "b"} {
-		_, _, _ = gw.Fetch(context.Background(), p, registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"})
+		_, _, _ = gw.FetchWithAdapter(context.Background(), p, registry.Artifact{Ecosystem: "npm", Name: n, Version: "1.0.0", Path: n + ".tgz"}, adapter)
 	}
 
 	var rm metricdata.ResourceMetrics

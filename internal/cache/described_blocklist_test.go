@@ -73,7 +73,7 @@ func TestGatewayFetch_RefusesOnWhatTheFileStatesBeforeServingIt(t *testing.T) {
 	gw, adapter, list, recorder, store := newDescribedGateway(t, registry.PackageFacts{Version: "1:3.0.1-43.el9_0", SourceName: "openssl"}, "openssl")
 	principal := auth.Principal{TenantID: "t1"}
 
-	_, _, err := gw.Fetch(context.Background(), principal, describedArt)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, describedArt, adapter)
 	var blocked *ErrArtifactBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("Fetch error = %v, want ErrArtifactBlocked", err)
@@ -95,9 +95,9 @@ func TestGatewayFetch_RefusesOnWhatTheFileStatesBeforeServingIt(t *testing.T) {
 // A package whose file raises nothing is served and catalogued with what the
 // file states.
 func TestGatewayFetch_ServesAndCataloguesWhenTheFilesFactsAreClean(t *testing.T) {
-	gw, _, list, recorder, _ := newDescribedGateway(t, registry.PackageFacts{Version: "1:3.0.1-43.el9_0", SourceName: "openssl"}, "something-else")
+	gw, adapter, list, recorder, _ := newDescribedGateway(t, registry.PackageFacts{Version: "1:3.0.1-43.el9_0", SourceName: "openssl"}, "something-else")
 
-	rc, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, describedArt)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, describedArt, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -127,7 +127,7 @@ func TestGatewayFetch_AnUnreadableFileIsCheckedAgainAndCanBeRefused(t *testing.T
 			list.refuseUnreadable = tc.failClosed
 			principal := auth.Principal{TenantID: "t1"}
 
-			rc, _, err := gw.Fetch(context.Background(), principal, describedArt)
+			rc, _, err := gw.FetchWithAdapter(context.Background(), principal, describedArt, adapter)
 			var blocked *ErrArtifactBlocked
 			refused := errors.As(err, &blocked)
 			if rc != nil {
@@ -149,9 +149,9 @@ func TestGatewayFetch_AnUnreadableFileIsCheckedAgainAndCanBeRefused(t *testing.T
 
 // An adapter with nothing to read from its file is checked once, as before.
 func TestGatewayFetch_NoSecondCheckWithoutFacts(t *testing.T) {
-	gw, _, list, _, _ := newDescribedGateway(t, registry.PackageFacts{}, "openssl")
+	gw, adapter, list, _, _ := newDescribedGateway(t, registry.PackageFacts{}, "openssl")
 
-	rc, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, describedArt)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, describedArt, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}

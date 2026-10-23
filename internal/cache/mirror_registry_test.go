@@ -46,7 +46,7 @@ func TestQuotaKey_AnonymousMirrorsShareOneBudgetAcrossTenants(t *testing.T) {
 	quota.set("dockerhub-quota:anonymous:registry-1.docker.io", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	for _, tenant := range []string{"tenant-a", "tenant-b"} {
-		_, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: tenant}, hubMirrorArtifact("reg-"+tenant, ""))
+		_, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: tenant}, hubMirrorArtifact("reg-"+tenant, ""), adapter)
 		var quotaErr *ErrUpstreamQuotaExhausted
 		if !errors.As(err, &quotaErr) {
 			t.Fatalf("%s: error = %v, want the shared anonymous budget to be exhausted", tenant, err)
@@ -64,7 +64,7 @@ func TestQuotaKey_CredentialedMirrorHasItsOwnBudget(t *testing.T) {
 	quota.set("dockerhub-quota:anonymous:registry-1.docker.io", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 	quota.set("dockerhub-quota:credential:cred-other", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, hubMirrorArtifact("reg-1", "cred-1")); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, hubMirrorArtifact("reg-1", "cred-1"), adapter); err != nil {
 		t.Fatalf("credentialed fetch: %v, want it unaffected by other budgets", err)
 	}
 	if adapter.calls != 1 {
@@ -74,7 +74,7 @@ func TestQuotaKey_CredentialedMirrorHasItsOwnBudget(t *testing.T) {
 	quota.set("dockerhub-quota:credential:cred-1", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 	art := hubMirrorArtifact("reg-1", "cred-1")
 	art.Path = "manifests/other"
-	_, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
 	var quotaErr *ErrUpstreamQuotaExhausted
 	if !errors.As(err, &quotaErr) {
 		t.Fatalf("error = %v, want the credential's own budget to be exhausted", err)

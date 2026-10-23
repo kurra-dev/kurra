@@ -61,10 +61,10 @@ func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
 	// Miss, then hit.
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("Fetch (miss): %v", err)
 	}
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("Fetch (hit): %v", err)
 	}
 
@@ -121,7 +121,7 @@ func TestGateway_PopulateSpanIsChildOfTriggeringCaller(t *testing.T) {
 	// story in one trace (see populate's doc comment).
 	tracer := tp.Tracer("test")
 	ctx, callerSpan := tracer.Start(context.Background(), "test-request")
-	if _, _, err := gw.Fetch(ctx, principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(ctx, principal, art, adapter); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
 	callerSpan.End()
@@ -155,12 +155,12 @@ func TestGateway_RecordsPromoteDuration(t *testing.T) {
 	defer func() { _ = mp.Shutdown(context.Background()) }()
 
 	reg := registry.NewManager()
-	reg.Register(&fakeAdapter{name: "npm", body: "tarball-bytes"})
+	adapter := &fakeAdapter{name: "npm", body: "tarball-bytes"}
 	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
 
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 	for range 2 { // a miss, then a hit: only the miss promotes
-		if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art); err != nil {
+		if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter); err != nil {
 			t.Fatal(err)
 		}
 	}

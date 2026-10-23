@@ -53,7 +53,7 @@ func TestGatewayFetch_TenantBucketUsedWhenConfigured(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	rc, hit, err := gw.Fetch(context.Background(), principal, art)
+	rc, hit, err := gw.FetchWithAdapter(context.Background(), principal, art, &fakeAdapter{name: "npm", body: "tarball-bytes"})
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -88,7 +88,7 @@ func TestGatewayFetch_NoBucketConfiguredFails(t *testing.T) {
 			gw := newTestGateway(t)
 			gw.Buckets = tc.resolver
 
-			_, _, err := gw.Fetch(context.Background(), principal, art)
+			_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, &fakeAdapter{name: "npm", body: "tarball-bytes"})
 			if !errors.Is(err, ErrBucketNotConfigured) {
 				t.Fatalf("Fetch: got %v, want ErrBucketNotConfigured", err)
 			}
@@ -105,7 +105,7 @@ func TestGatewayFetch_BucketResolveErrorFails(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, &fakeAdapter{name: "npm", body: "tarball-bytes"})
 	if err == nil || errors.Is(err, ErrBucketNotConfigured) {
 		t.Fatalf("Fetch: got %v, want the wrapped resolver error (not ErrBucketNotConfigured — a lookup failure isn't the same as a real 'not configured')", err)
 	}

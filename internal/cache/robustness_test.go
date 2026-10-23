@@ -84,10 +84,10 @@ type fetchResult struct {
 	err  error
 }
 
-func fetchAsync(gw *Gateway, ctx context.Context) <-chan fetchResult {
+func fetchAsync(gw *Gateway, adapter registry.Adapter, ctx context.Context) <-chan fetchResult {
 	out := make(chan fetchResult, 1)
 	go func() {
-		rc, _, err := gw.Fetch(ctx, robustnessPrincipal, robustnessArtifact)
+		rc, _, err := gw.FetchWithAdapter(ctx, robustnessPrincipal, robustnessArtifact, adapter)
 		if err != nil {
 			out <- fetchResult{err: err}
 			return
@@ -103,14 +103,14 @@ func fetchAsync(gw *Gateway, ctx context.Context) <-chan fetchResult {
 // be handed the bytes the checks are about to refuse.
 func TestPopulate_BytesAreNotServedBeforeTheChecksPass(t *testing.T) {
 	store := memstore.New()
-	gw, _ := attestedGateway(t, store, registry.VerificationInvalid)
+	gw, adapter := attestedGateway(t, store, registry.VerificationInvalid)
 	gate := newGatedAttestation()
 	gw.Attestation = gate
 
-	first := fetchAsync(gw, context.Background())
+	first := fetchAsync(gw, adapter, context.Background())
 	gate.waitEntered(t)
 
-	second := fetchAsync(gw, context.Background())
+	second := fetchAsync(gw, adapter, context.Background())
 	select {
 	case r := <-second:
 		if r.err == nil {
@@ -132,13 +132,13 @@ func TestPopulate_BytesAreNotServedBeforeTheChecksPass(t *testing.T) {
 // A refused file whose removal fails must still never be served.
 func TestPopulate_RefusedFileIsNotServedWhenItsDeleteFails(t *testing.T) {
 	store := memstore.New()
-	gw, _ := attestedGateway(t, failingDeleteStore{store}, registry.VerificationInvalid)
+	gw, adapter := attestedGateway(t, failingDeleteStore{store}, registry.VerificationInvalid)
 	gw.Attestation = &attEnforcing{}
 
-	if _, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact); !errors.As(err, new(*ErrAttestationBlocked)) {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), robustnessPrincipal, robustnessArtifact, adapter); !errors.As(err, new(*ErrAttestationBlocked)) {
 		t.Fatalf("first fetch: expected ErrAttestationBlocked, got %v", err)
 	}
-	rc, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), robustnessPrincipal, robustnessArtifact, adapter)
 	if err == nil {
 		b, _ := io.ReadAll(rc)
 		_ = rc.Close()
@@ -149,13 +149,13 @@ func TestPopulate_RefusedFileIsNotServedWhenItsDeleteFails(t *testing.T) {
 // A check that errors must not leave an unchecked file to be served.
 func TestPopulate_FileIsNotServedAfterTheCheckErrors(t *testing.T) {
 	store := memstore.New()
-	gw, _ := attestedGateway(t, store, registry.VerificationVerified)
+	gw, adapter := attestedGateway(t, store, registry.VerificationVerified)
 	gw.Attestation = &attEnforcing{err: errors.New("checker unavailable")}
 
-	if _, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact); !errors.As(err, new(*ErrAttestationBlocked)) {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), robustnessPrincipal, robustnessArtifact, adapter); !errors.As(err, new(*ErrAttestationBlocked)) {
 		t.Fatalf("first fetch: expected the check to fail closed with ErrAttestationBlocked, got %v", err)
 	}
-	rc, _, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), robustnessPrincipal, robustnessArtifact, adapter)
 	if err == nil {
 		b, _ := io.ReadAll(rc)
 		_ = rc.Close()
@@ -191,11 +191,11 @@ func TestSingleflight_APanicDoesNotWedgeTheKey(t *testing.T) {
 
 	func() {
 		defer func() { _ = recover() }()
-		_, _, _ = gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
+		_, _, _ = gw.FetchWithAdapter(context.Background(), robustnessPrincipal, robustnessArtifact, adapter)
 	}()
 
 	select {
-	case r := <-fetchAsync(gw, context.Background()):
+	case r := <-fetchAsync(gw, adapter, context.Background()):
 		if r.err != nil {
 			t.Fatalf("fetch after the panic: %v", r.err)
 		}
@@ -211,7 +211,7 @@ func TestSingleflight_AFollowerHonoursItsOwnContext(t *testing.T) {
 	defer close(adapter.release)
 	gw := robustnessGateway(t, memstore.New(), adapter)
 
-	_ = fetchAsync(gw, context.Background())
+	_ = fetchAsync(gw, adapter, context.Background())
 	for adapter.calls.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
@@ -219,7 +219,7 @@ func TestSingleflight_AFollowerHonoursItsOwnContext(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	select {
-	case r := <-fetchAsync(gw, ctx):
+	case r := <-fetchAsync(gw, adapter, ctx):
 		if !errors.Is(r.err, context.DeadlineExceeded) {
 			t.Fatalf("expected the follower's deadline error, got body=%q err=%v", r.body, r.err)
 		}
@@ -241,11 +241,12 @@ func (a *stallingAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.
 // coalesced behind it, open for ever.
 func TestPopulate_AStalledUpstreamIsGivenUpOn(t *testing.T) {
 	store := memstore.New()
-	gw := robustnessGateway(t, store, &stallingAdapter{fakeAdapter{name: "npm"}})
+	adapter := &stallingAdapter{fakeAdapter{name: "npm"}}
+	gw := robustnessGateway(t, store, adapter)
 	WithUpstreamIdleTimeout(100 * time.Millisecond)(gw)
 
 	select {
-	case r := <-fetchAsync(gw, context.Background()):
+	case r := <-fetchAsync(gw, adapter, context.Background()):
 		if !errors.Is(r.err, ErrUpstreamStalled) {
 			t.Fatalf("expected ErrUpstreamStalled, got body=%q err=%v", r.body, r.err)
 		}
@@ -280,12 +281,13 @@ func (a *trickleAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.R
 // on throughput ends it.
 func TestPopulate_ATrickleBelowTheMinimumRateIsGivenUpOn(t *testing.T) {
 	store := memstore.New()
-	gw := robustnessGateway(t, store, &trickleAdapter{fakeAdapter{name: "npm"}, 5 * time.Millisecond})
+	adapter := &trickleAdapter{fakeAdapter{name: "npm"}, 5 * time.Millisecond}
+	gw := robustnessGateway(t, store, adapter)
 	WithUpstreamIdleTimeout(time.Second)(gw)
 	WithUpstreamMinRate(10_000, 50*time.Millisecond)(gw)
 
 	select {
-	case r := <-fetchAsync(gw, context.Background()):
+	case r := <-fetchAsync(gw, adapter, context.Background()):
 		if !errors.Is(r.err, ErrUpstreamStalled) {
 			t.Fatalf("expected ErrUpstreamStalled, got body=%q err=%v", r.body, r.err)
 		}
@@ -299,11 +301,12 @@ func TestPopulate_ATrickleBelowTheMinimumRateIsGivenUpOn(t *testing.T) {
 
 // A body that is fast enough but never ends is cut off at the overall cap.
 func TestPopulate_AFetchPastTheOverallCapIsGivenUpOn(t *testing.T) {
-	gw := robustnessGateway(t, memstore.New(), &endlessAdapter{fakeAdapter{name: "npm"}})
+	adapter := &endlessAdapter{fakeAdapter{name: "npm"}}
+	gw := robustnessGateway(t, memstore.New(), adapter)
 	WithUpstreamMaxFetchTime(100 * time.Millisecond)(gw)
 
 	select {
-	case r := <-fetchAsync(gw, context.Background()):
+	case r := <-fetchAsync(gw, adapter, context.Background()):
 		if !errors.Is(r.err, ErrUpstreamStalled) {
 			t.Fatalf("expected ErrUpstreamStalled, got err=%v", r.err)
 		}
@@ -327,10 +330,11 @@ func (endlessReader) Read(p []byte) (int, error) {
 
 // A healthy download is left alone by both limits.
 func TestPopulate_AFastEnoughDownloadIsNotCut(t *testing.T) {
-	gw := robustnessGateway(t, memstore.New(), &fakeAdapter{name: "npm", body: "tarball"})
+	adapter := &fakeAdapter{name: "npm", body: "tarball"}
+	gw := robustnessGateway(t, memstore.New(), adapter)
 	WithUpstreamMinRate(1000, time.Hour)(gw)
 	WithUpstreamMaxFetchTime(time.Minute)(gw)
-	if r := <-fetchAsync(gw, context.Background()); r.err != nil {
+	if r := <-fetchAsync(gw, adapter, context.Background()); r.err != nil {
 		t.Fatalf("fetch: %v", r.err)
 	}
 }

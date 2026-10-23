@@ -13,7 +13,7 @@ type FetchMode int
 const (
 	// FetchModeCacheFirst fetches fully into storage and checks the file
 	// before serving. The default; matches every existing
-	// Fetch/FetchWithAdapter caller.
+	// FetchWithAdapter caller.
 	FetchModeCacheFirst FetchMode = iota
 	// FetchModeDirect streams the upstream response directly to the
 	// caller while writing it to storage concurrently. The checks that need

@@ -19,13 +19,13 @@ import (
 // reputation_gate_test.go uses for its own analogous property.
 func TestCheckEcosystemEnabled_Disabled_Returns403AndNeverCallsAdapter(t *testing.T) {
 	reg := registry.NewManager()
-	reg.Register(poisonAdapter{t: t, name: "pypi"})
+	adapter := poisonAdapter{t: t, name: "pypi"}
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Settings = fakeSettingsResolver{settings: map[string]any{"disabled_ecosystems": []any{"pypi"}}}
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
@@ -46,7 +46,7 @@ func TestCheckEcosystemEnabled_NotListed_StillServes(t *testing.T) {
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -66,7 +66,7 @@ func TestCheckEcosystemEnabled_NilSettings_NeverBlocks(t *testing.T) {
 	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -88,7 +88,7 @@ func TestCheckEcosystemEnabled_SettingsLookupError_FailsOpen(t *testing.T) {
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)

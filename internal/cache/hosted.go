@@ -115,7 +115,7 @@ func (g *Gateway) HostedVerification(ctx context.Context, tenantID, key string) 
 
 // CheckBlocklist runs art through the manual governance override (deny,
 // isolate), returning *ErrArtifactBlocked when it refuses art.
-// Hosted reads call it themselves, since they don't go through Fetch.
+// Hosted reads call it themselves, since they don't go through FetchWithAdapter.
 func (g *Gateway) CheckBlocklist(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
 	return g.checkBlocklist(ctx, principal, art)
 }

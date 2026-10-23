@@ -31,7 +31,7 @@ func (l *licenseAwareBlocklist) Check(_ context.Context, _ auth.Principal, art r
 	return policy.Verdict{Decision: policy.Allow}, nil
 }
 
-func newLicenseGateway(t *testing.T, facts registry.PackageFacts, deny string) (*Gateway, *licenseAwareBlocklist, *fakeCatalogRecorder, *memstore.Store) {
+func newLicenseGateway(t *testing.T, facts registry.PackageFacts, deny string) (*Gateway, *describingAdapter, *licenseAwareBlocklist, *fakeCatalogRecorder, *memstore.Store) {
 	t.Helper()
 	store := memstore.New()
 	adapter := &describingAdapter{fakeAdapter: fakeAdapter{name: "rpm", body: "rpm-bytes"}, facts: facts}
@@ -42,17 +42,17 @@ func newLicenseGateway(t *testing.T, facts registry.PackageFacts, deny string) (
 	gw.Blocklist = NewCachedBlocklistChecker(list)
 	recorder := &fakeCatalogRecorder{}
 	gw.Catalog = recorder
-	return gw, list, recorder, store
+	return gw, adapter, list, recorder, store
 }
 
 // A package whose file states only a license (no source package, no fuller
 // version) is still checked again once it is read, so the license check can
 // refuse it before it is served or kept.
 func TestGatewayFetch_RefusesOnTheLicenseTheFileStates(t *testing.T) {
-	gw, list, recorder, store := newLicenseGateway(t, registry.PackageFacts{License: "GPL-3.0-only"}, "GPL-3.0-only")
+	gw, adapter, list, recorder, store := newLicenseGateway(t, registry.PackageFacts{License: "GPL-3.0-only"}, "GPL-3.0-only")
 	principal := auth.Principal{TenantID: "t1"}
 
-	_, _, err := gw.Fetch(context.Background(), principal, describedArt)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, describedArt, adapter)
 	var blocked *ErrArtifactBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("Fetch error = %v, want ErrArtifactBlocked", err)
@@ -69,8 +69,8 @@ func TestGatewayFetch_RefusesOnTheLicenseTheFileStates(t *testing.T) {
 }
 
 func TestGatewayFetch_ServesAPackageWhoseLicenseIsNotDenied(t *testing.T) {
-	gw, list, recorder, _ := newLicenseGateway(t, registry.PackageFacts{License: "MIT"}, "GPL-3.0-only")
-	rc, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, describedArt)
+	gw, adapter, list, recorder, _ := newLicenseGateway(t, registry.PackageFacts{License: "MIT"}, "GPL-3.0-only")
+	rc, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, describedArt, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -85,8 +85,8 @@ func TestGatewayFetch_ServesAPackageWhoseLicenseIsNotDenied(t *testing.T) {
 
 // A file that states no license has nothing more to ask the blocklist.
 func TestGatewayFetch_AFileThatStatesNothingIsNotCheckedAgain(t *testing.T) {
-	gw, list, _, _ := newLicenseGateway(t, registry.PackageFacts{}, "GPL-3.0-only")
-	rc, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, describedArt)
+	gw, adapter, list, _, _ := newLicenseGateway(t, registry.PackageFacts{}, "GPL-3.0-only")
+	rc, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, describedArt, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
