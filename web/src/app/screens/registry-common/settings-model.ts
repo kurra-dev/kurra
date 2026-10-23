@@ -590,7 +590,7 @@ function ecosystemFields(
           help: t({
             id: "registry-common.settings.fetch-mode-help",
             message:
-              "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, and skips scanning and policy for that pull. If the organization sets a fetch mode, that applies instead. Changes to this setting are recorded in the audit log.",
+              "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, so the layer's digest, signature and attestation are checked at the end of the stream, not before the first byte. A layer that fails a check is not cached and the pull fails. If the organization sets a fetch mode, that applies instead. Changes to this setting are recorded in the audit log.",
             comment:
               "Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first and Direct are the two option names.",
           }),
@@ -608,9 +608,9 @@ function ecosystemFields(
               "direct",
               t({
                 id: "registry-common.settings.fetch-mode-direct",
-                message: "Direct (skips scanning and policy)",
+                message: "Direct (checked at end of stream)",
                 comment:
-                  "Option of the fetch mode setting: stream the layer from the upstream. It skips checks, which the label must say.",
+                  "Option of the fetch mode setting: stream the layer from the upstream. The checks run once the stream ends, which the label must say.",
               }),
             ],
           ),

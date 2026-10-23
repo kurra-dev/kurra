@@ -3480,18 +3480,6 @@ msgstr "Name reputation"
 msgid "blocked-packages.gate-reputation-explain"
 msgstr "The package name looks like a typosquat or has a poor reputation."
 
-#. Name of the check that refused a package: scanning the file's contents found something the policy blocks.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.gate-scan"
-msgstr "Content scan"
-
-#. One-line explanation of the content scan check, in the drawer.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.gate-scan-explain"
-msgstr "Scanning this version's contents found something your policy blocks. It is served again if a later scan passes."
-
 #. Name of the check that refused a package: what its upstream registry publishes for it (a signature or a checksum) is missing, does not match, or could not be checked.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -17401,17 +17389,17 @@ msgstr "Open object storage"
 msgid "registry-common.settings.fetch-mode-cache-first"
 msgstr "Cache first (default)"
 
-#. Option of the fetch mode setting: stream the layer from the upstream. It skips checks, which the label must say.
+#. Option of the fetch mode setting: stream the layer from the upstream. The checks run once the stream ends, which the label must say.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.fetch-mode-direct"
-msgstr "Direct (skips scanning and policy)"
+msgstr "Direct (checked at end of stream)"
 
 #. Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first and Direct are the two option names.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.fetch-mode-help"
-msgstr "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, and skips scanning and policy for that pull. If the organization sets a fetch mode, that applies instead. Changes to this setting are recorded in the audit log."
+msgstr "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, so the layer's digest, signature and attestation are checked at the end of the stream, not before the first byte. A layer that fails a check is not cached and the pull fails. If the organization sets a fetch mode, that applies instead. Changes to this setting are recorded in the audit log."
 
 #. Label of the setting that decides how a Docker mirror gets image layers from its upstream.
 #. js-lingui-explicit-id

@@ -3480,18 +3480,6 @@ msgstr ""
 msgid "blocked-packages.gate-reputation-explain"
 msgstr ""
 
-#. Name of the check that refused a package: scanning the file's contents found something the policy blocks.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.gate-scan"
-msgstr ""
-
-#. One-line explanation of the content scan check, in the drawer.
-#. js-lingui-explicit-id
-#: src/app/screens/blocked-packages/blocked-packages.messages.ts
-msgid "blocked-packages.gate-scan-explain"
-msgstr ""
-
 #. Name of the check that refused a package: what its upstream registry publishes for it (a signature or a checksum) is missing, does not match, or could not be checked.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -17399,7 +17387,7 @@ msgstr ""
 msgid "registry-common.settings.fetch-mode-cache-first"
 msgstr ""
 
-#. Option of the fetch mode setting: stream the layer from the upstream. It skips checks, which the label must say.
+#. Option of the fetch mode setting: stream the layer from the upstream. The checks run once the stream ends, which the label must say.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.fetch-mode-direct"

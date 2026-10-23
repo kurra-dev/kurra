@@ -192,15 +192,16 @@ beforeAll(() => {
 });
 
 describe("settings", () => {
-  it("says on the fetch mode that Direct skips scanning and policy", () => {
+  it("says on the fetch mode that Direct checks the layer at the end of the stream", () => {
     const [mode] = settingFields("docker", "mirror", {});
     if (mode?.type !== "select") throw new Error("expected a select");
     expect(mode.label).toBe("Fetch mode");
     expect(mode.options.map((o) => o.label)).toEqual([
       "Cache first (default)",
-      "Direct (skips scanning and policy)",
+      "Direct (checked at end of stream)",
     ]);
-    expect(mode.help).toMatch(/skips scanning and policy/);
+    expect(mode.help).toMatch(/checked at the end of the stream/);
+    expect(mode.help).not.toMatch(/skips/);
   });
 
   it("offers the advisory release on apt and rpm mirrors", () => {

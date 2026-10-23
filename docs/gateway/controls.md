@@ -679,7 +679,7 @@ steerable at its own network.
 
 | What | Where | Notes |
 | --- | --- | --- |
-| Refusal index | [`recordRefusal`](../../internal/cache/refusals.go) → `blocked_artifacts` | One row per tenant, artifact and gate, with a block count, reasons and references. A refused pull never reaches the catalog, so this is the only record of it. Written for every gate: reputation, blocklist, minimum-age, signature, attestation and scan. Designed not to block the request |
+| Refusal index | [`recordRefusal`](../../internal/cache/refusals.go) → `blocked_artifacts` | One row per tenant, artifact and gate, with a block count, reasons and references. A refused pull never reaches the catalog, so this is the only record of it. Written for every gate: reputation, blocklist, minimum-age, signature and attestation. Designed not to block the request |
 | Catalog | `catalog.Recorder` → `cached_artifacts` | Name, version, checksums, size, access count, source package. Best effort |
 | Audit | `audit` events | Minimum-age, signature and attestation refusals are audited as they happen. An advisory verdict *transition* is audited as `advisory.block` / `advisory.allow`, with the actor `system:advisory-first-pull` or `system:advisory-sweep`. Reputation and blocklist refusals are logged and indexed, not audited as events |
 | Usage | [`streamFetched`](../../internal/api/gateway.go) | Requests and bytes per tenant and ecosystem; redirected bytes counted separately |
@@ -695,7 +695,7 @@ steerable at its own network.
 | `404` | Unknown or removed registry. Some ecosystems also relay the upstream's own `404` or `410` for an absent file: Go and Maven clients probe for files that legitimately do not exist | Front door, handler relay list |
 | `424` | The tenant has no storage configured | Gateway |
 | `429` | Tenant rate limit; upstream quota exhausted; the upstream throttled | Front door, gateway |
-| `451` | Refused by the blocklist, minimum age, signature policy, attestation policy, scan, or the facts re-check | Gateway |
+| `451` | Refused by the blocklist, minimum age, signature policy, attestation policy, or the facts re-check | Gateway |
 | `500` | A lookup in the front door itself failed: registry resolution or the IP-allowlist check | Front door |
 | `502` | Upstream error, integrity failure, unresolvable credential, a failed denial check or digest lookup. An upstream `404` is a `502` unless the ecosystem's handler relays it (npm tarballs, for one, do not) | Gateway, handler |
 | `503` | The upstream throttled with `503`, relayed with `Retry-After`; or kurra's own rate limit toward the upstream stayed saturated past its bound | Gateway |

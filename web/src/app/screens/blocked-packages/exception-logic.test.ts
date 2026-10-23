@@ -48,6 +48,7 @@ describe("exceptionSupported", () => {
       ].every(exceptionSupported),
     ).toBe(true);
     expect(exceptionSupported("mystery")).toBe(false);
+    expect(exceptionSupported("scan")).toBe(false);
   });
 });
 

@@ -73,7 +73,6 @@ const (
 	GateMinAge              = "min_age"
 	GateSignature           = "signature"
 	GateAttestation         = "attestation"
-	GateScan                = "scan"
 )
 
 // Gates lists every gate name. It is the single list the blocked-artifact
@@ -81,7 +80,7 @@ const (
 // text, so adding a gate is a constant and an entry here, not a migration.
 var Gates = []string{
 	GateGovernance, GateAdvisory, GateAdvisoryUnavailable, GateLicense, GateReputation,
-	GateMinAge, GateSignature, GateAttestation, GateScan,
+	GateMinAge, GateSignature, GateAttestation,
 }
 
 // ValidGate reports whether g is one of Gates.

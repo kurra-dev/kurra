@@ -40,8 +40,8 @@ Create (`POST`, `registries:admin`, audited as `registry.create`)
   a `422` on `upstream_url` ("must be a public, resolvable host: not loopback, link-local, or a private address"); a malformed URL is a `422`
   on the same field with a different message. There is **no quota on mirrors** any more (`max_upstreams` no longer applies to this endpoint);
   `403 quota_exceeded` happens only for hosted registries.
-- `settings` that apply to mirrors: Docker `blob_fetch_mode` (`cache_first` default, or `direct`: the first pull of a layer is streamed, not
-  checked or held by policy; the change is audited), Terraform `module_passthrough` (`allow` default or `block`), Helm `oci` (fixed at creation:
+- `settings` that apply to mirrors: Docker `blob_fetch_mode` (`cache_first` default, or `direct`: the first pull of a layer is streamed and its digest, signature and
+  attestation are checked at the end of the stream; the change is audited), Terraform `module_passthrough` (`allow` default or `block`), Helm `oci` (fixed at creation:
   OCI chart registry on its own hostname, or a classic chart repository at `/helm/<slug>/`), and for a classic Helm mirror
   `merge_pruned_versions` (bool) and `chart_hosts` (up to 32 hosts). Anything else is `422 settings.<key>`.
 

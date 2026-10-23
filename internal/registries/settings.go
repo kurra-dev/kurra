@@ -183,13 +183,14 @@ const SettingBlobFetchMode = "blob_fetch_mode"
 
 // Blob fetch modes.
 const (
-	// BlobFetchCacheFirst downloads the layer into storage and runs the
-	// scanning and policy gates before the first byte reaches the client
-	// (the default).
+	// BlobFetchCacheFirst downloads the layer into storage and runs every
+	// check before the first byte reaches the client (the default).
 	BlobFetchCacheFirst = "cache_first"
-	// BlobFetchDirect streams the layer to the client while it is stored, so
-	// the first pull of a layer is not scanned or held by policy before it is
-	// served.
+	// BlobFetchDirect streams the layer to the client while it is stored. The
+	// checks that need the whole layer (its digest, signature and attestation)
+	// run at the end of the stream, so the client has the bytes before they
+	// finish; a layer that fails one ends the stream with an error and is not
+	// stored.
 	BlobFetchDirect = "direct"
 )
 

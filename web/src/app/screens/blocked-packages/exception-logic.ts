@@ -28,8 +28,7 @@ export const DEFAULT_EXPIRY: ExceptionExpiry = "90d";
 
 /**
  * What can be done about an entry of each gate. One row per gate the server names, so a new gate fails the build here
- * until someone decides. Release age resolves by itself once `available_at` passes; a content scan refusal resolves
- * when the file later passes, and no exception covers it.
+ * until someone decides. Release age resolves by itself once `available_at` passes.
  */
 const GATE_ACTIONS: Record<
   BlockGate,
@@ -43,7 +42,6 @@ const GATE_ACTIONS: Record<
   min_age: { exception: true, recheck: false },
   signature: { exception: true, recheck: true },
   attestation: { exception: true, recheck: true },
-  scan: { exception: false, recheck: false },
 };
 
 const actionsOf = (gate: string) =>

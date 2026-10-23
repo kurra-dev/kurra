@@ -1650,7 +1650,7 @@ describe("Mirrors: edit", () => {
     );
     await user.click(
       await screen.findByRole("option", {
-        name: "Direct (skips scanning and policy)",
+        name: "Direct (checked at end of stream)",
       }),
     );
     await user.click(
