@@ -16,6 +16,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -70,7 +71,7 @@ const (
 // (tombstones.CanonicalVersion), the form a version is stored and compared
 // under.
 func VersionKey(version string) (string, error) {
-	return tombstones.CanonicalVersion(registries.Go, version)
+	return tombstones.CanonicalVersion(ecosystem.Go, version)
 }
 
 // BlobPrefix is where a registry's module zips live: content-addressed objects
@@ -88,7 +89,7 @@ func BlobKey(registryID, sha256Hex string) string {
 // NewPurgeHook is the hook that deletes the modules and versions of a purged
 // Go registry; register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.Go, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.Go, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

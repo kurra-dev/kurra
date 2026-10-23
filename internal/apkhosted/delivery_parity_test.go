@@ -6,8 +6,8 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/apkpackage"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted apk registry always streams: apk-tools cannot follow a redirect
@@ -25,7 +25,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.Apk),
+		Ecosystem: string(ecosystem.Apk),
 		Do: hostedparity.Sender(e.router, "/apk/"+hostedSlug+"/"+branch+"/main/x86_64", func(r *http.Request) {
 			r.SetBasicAuth("token", tokenMember)
 		}),

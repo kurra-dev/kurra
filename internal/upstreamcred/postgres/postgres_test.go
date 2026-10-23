@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -88,7 +89,7 @@ func (e env) create(t *testing.T, tenantID, name string) upstreamcred.Credential
 
 func (e env) mirror(tenantID, slug, credentialID string) (registries.Registry, error) {
 	return e.regs.Create(context.Background(), registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror,
 		Slug: slug, DisplayName: slug, UpstreamURL: testUpstream,
 		UpstreamCredentialID: credentialID,
 	})

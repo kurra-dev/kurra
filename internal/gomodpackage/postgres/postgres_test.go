@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -67,7 +68,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	regs := registriespg.New(database, "")
 	create := func(slug string) string {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Go, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Go, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 		if err != nil {
 			t.Fatalf("create registry: %v", err)
 		}
@@ -244,7 +245,7 @@ func TestStore_ModulePathCase(t *testing.T) {
 func TestStore_TombstoneRefusesReupload(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, registries.Go, modBar, "v1.0.0", tombstones.KindRemoved, "test", ""); err != nil {
+	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, ecosystem.Go, modBar, "v1.0.0", tombstones.KindRemoved, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	called := false

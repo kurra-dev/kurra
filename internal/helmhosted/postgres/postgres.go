@@ -14,8 +14,8 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/signature"
@@ -131,7 +131,7 @@ func (st *Store) Record(ctx context.Context, v helmhosted.Version) error {
 		if err := lockVersion(ctx, tx, v.RegistryID, v.Name, v.VersionKey); err != nil {
 			return err
 		}
-		removed, err := tombstonespg.IsTombstoned(ctx, tx, v.TenantID, v.RegistryID, registries.Helm, v.Name, v.Version)
+		removed, err := tombstonespg.IsTombstoned(ctx, tx, v.TenantID, v.RegistryID, ecosystem.Helm, v.Name, v.Version)
 		if err != nil {
 			return err
 		}

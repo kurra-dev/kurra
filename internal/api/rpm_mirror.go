@@ -19,6 +19,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	rpmregistry "github.com/kurra-dev/kurra/internal/registry/rpm"
@@ -218,14 +219,14 @@ func checkRPMMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, r
 	}
 	ctx := c.Request.Context()
 	for _, name := range rpmFilenameNames(path) {
-		den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, registries.RPM, name, reg.Addressing)
+		den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, ecosystem.RPM, name, reg.Addressing)
 		if err != nil {
 			slog.WarnContext(ctx, "rpm mirror deny lookup failed", "name", name, "err", err)
 			c.String(http.StatusBadGateway, "could not check whether this package name is reserved")
 			return false
 		}
 		if den.Denied {
-			writeRefusal(c, registry.Artifact{Ecosystem: string(registries.RPM)}, den.Status, rpmDeniedMessage)
+			writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.RPM)}, den.Status, rpmDeniedMessage)
 			return false
 		}
 	}
@@ -239,7 +240,7 @@ func checkRPMMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, r
 		return false
 	}
 	if _, denied := locations[path]; denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.RPM)}, reservations.DeniedStatus(registries.RPM), rpmDeniedMessage)
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.RPM)}, reservations.DeniedStatus(ecosystem.RPM), rpmDeniedMessage)
 		return false
 	}
 	return true
@@ -333,7 +334,7 @@ func (x *rpmDeniedIndex) deniedLocations(c *gin.Context, deps Deps, principal au
 // and cannot fail later; others are asked per distinct name.
 func rpmDenyPredicate(ctx context.Context, deps Deps, principal auth.Principal, reg registries.Registry) (denied func(string) bool, failed func() error, err error) {
 	if f, ok := deps.MirrorDenier.(mirrorDenyFilter); ok {
-		denied, err = f.MirrorDenyFilter(ctx, principal.TenantID, registries.RPM, reg.Addressing)
+		denied, err = f.MirrorDenyFilter(ctx, principal.TenantID, ecosystem.RPM, reg.Addressing)
 		return denied, func() error { return nil }, err
 	}
 	seen := map[string]bool{}
@@ -342,7 +343,7 @@ func rpmDenyPredicate(ctx context.Context, deps Deps, principal auth.Principal, 
 			if d, ok := seen[name]; ok {
 				return d
 			}
-			den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, registries.RPM, name, reg.Addressing)
+			den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, ecosystem.RPM, name, reg.Addressing)
 			if err != nil && firstErr == nil {
 				firstErr = err
 			}

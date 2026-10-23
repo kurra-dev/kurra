@@ -43,8 +43,8 @@ func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameSco
 
 // AllVersionsPurged implements reservations.PurgeChecker for apk: true when no
 // package of that name is stored in any hosted apk registry of the tenant.
-func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.Apk {
+func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.Apk {
 		return false, nil
 	}
 	return h.Store.AllVersionsPurged(ctx, tenantID, name)
@@ -163,7 +163,7 @@ func (h *Handler) checkGuardrail(c *gin.Context, reg registries.Registry, name s
 		return true
 	}
 	ctx := c.Request.Context()
-	verdict, err := h.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, registries.Apk, name)
+	verdict, err := h.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, ecosystem.Apk, name)
 	if err != nil {
 		slog.ErrorContext(ctx, "apk upload: public name check failed", "name", name, "registry_id", reg.ID, "err", err)
 		h.refuseUpload(c, reg, name, http.StatusInternalServerError, api.CodeInternalError, "public name check failed")
@@ -198,7 +198,7 @@ func (h *Handler) recordEverHosted(c *gin.Context, reg registries.Registry, name
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, registries.Apk, name, reg.ID); err == nil {
+		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, ecosystem.Apk, name, reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

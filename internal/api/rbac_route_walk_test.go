@@ -112,9 +112,9 @@ func ecosystemExceptionFor(method, path string, kind registries.Kind) (int, int,
 
 // pathEcosystems are the path-addressed ecosystems the second walk covers.
 var pathEcosystems = []ecosystem.Ecosystem{
-	registries.NPM, registries.PyPI, registries.NuGet, registries.Maven, registries.Cargo,
-	registries.RubyGems, registries.Go, registries.Composer, registries.RPM, registries.Apk,
-	registries.Apt, registries.Helm,
+	ecosystem.NPM, ecosystem.PyPI, ecosystem.NuGet, ecosystem.Maven, ecosystem.Cargo,
+	ecosystem.RubyGems, ecosystem.Go, ecosystem.Composer, ecosystem.RPM, ecosystem.Apk,
+	ecosystem.Apt, ecosystem.Helm,
 }
 
 // routeWalkEnv is a router built with every fake Deps the existing tests
@@ -198,9 +198,9 @@ func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *Permission
 // client sends for the walk token.
 func ecosystemAuthorization(eco ecosystem.Ecosystem) string {
 	switch eco {
-	case registries.Cargo:
+	case ecosystem.Cargo:
 		return walkToken
-	case registries.PyPI, registries.RPM, registries.Apk, registries.Apt:
+	case ecosystem.PyPI, ecosystem.RPM, ecosystem.Apk, ecosystem.Apt:
 		return "Basic " + base64.StdEncoding.EncodeToString([]byte("walk:"+walkToken))
 	default:
 		return "Bearer " + walkToken
@@ -314,7 +314,7 @@ func TestRouteWalk_EcosystemRoutesDenyEmptyPermissions(t *testing.T) {
 		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
 			slug := string(kind)
 			wildcard := "x/y"
-			if eco == string(registries.Apt) {
+			if eco == string(ecosystem.Apt) {
 				wildcard = slug + "/dists/x"
 			}
 			want := http.StatusForbidden

@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -48,14 +47,14 @@ func fullGuardrail() *reservations.Guardrail {
 func TestHostedRegistry_AddRegistersBothLookups(t *testing.T) {
 	r := newHostedRegistry()
 	h := &stubHosted{id: "npm"}
-	r.add(registries.NPM, h)
-	if got := r.purge[registries.NPM]; got != reservations.PurgeChecker(h) {
+	r.add(ecosystem.NPM, h)
+	if got := r.purge[ecosystem.NPM]; got != reservations.PurgeChecker(h) {
 		t.Errorf("purge[npm] = %v, want the added handler", got)
 	}
-	if got := r.names[registries.NPM]; got != reservations.HostedNameFinder(h) {
+	if got := r.names[ecosystem.NPM]; got != reservations.HostedNameFinder(h) {
 		t.Errorf("names[npm] = %v, want the added handler", got)
 	}
-	if ok, err := r.purge.AllVersionsPurged(context.Background(), "t", registries.NPM, "x"); err != nil || !ok {
+	if ok, err := r.purge.AllVersionsPurged(context.Background(), "t", ecosystem.NPM, "x"); err != nil || !ok {
 		t.Errorf("AllVersionsPurged through the registry = %v, %v; want true, nil", ok, err)
 	}
 }
@@ -67,10 +66,10 @@ func TestHostedRegistry_AddPanics(t *testing.T) {
 		want string
 	}{
 		{"duplicate", func(r *hostedRegistry) {
-			r.add(registries.Maven, &stubHosted{})
-			r.add(registries.Maven, &stubHosted{})
+			r.add(ecosystem.Maven, &stubHosted{})
+			r.add(ecosystem.Maven, &stubHosted{})
 		}, `"maven" added twice`},
-		{"nil handler", func(r *hostedRegistry) { r.add(registries.Maven, nil) }, `nil hosted handler for ecosystem "maven"`},
+		{"nil handler", func(r *hostedRegistry) { r.add(ecosystem.Maven, nil) }, `nil hosted handler for ecosystem "maven"`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -93,11 +92,11 @@ func TestHostedRegistry_Verify(t *testing.T) {
 		want    []ecosystem.Ecosystem
 		wantErr string // empty: no error
 	}{
-		{"complete", []ecosystem.Ecosystem{registries.NPM, registries.PyPI}, []ecosystem.Ecosystem{registries.NPM, registries.PyPI}, ""},
+		{"complete", []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI}, []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI}, ""},
 		{"nothing wanted", nil, nil, ""},
-		{"one missing", []ecosystem.Ecosystem{registries.NPM}, []ecosystem.Ecosystem{registries.NPM, registries.PyPI}, "hosted ecosystems not registered: pypi"},
-		{"every missing is named, sorted", []ecosystem.Ecosystem{registries.NPM}, []ecosystem.Ecosystem{registries.RubyGems, registries.NPM, registries.Apk, registries.Go}, "hosted ecosystems not registered: apk, go, rubygems"},
-		{"an extra added ecosystem is fine", []ecosystem.Ecosystem{registries.NPM, registries.Helm}, []ecosystem.Ecosystem{registries.NPM}, ""},
+		{"one missing", []ecosystem.Ecosystem{ecosystem.NPM}, []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI}, "hosted ecosystems not registered: pypi"},
+		{"every missing is named, sorted", []ecosystem.Ecosystem{ecosystem.NPM}, []ecosystem.Ecosystem{ecosystem.RubyGems, ecosystem.NPM, ecosystem.Apk, ecosystem.Go}, "hosted ecosystems not registered: apk, go, rubygems"},
+		{"an extra added ecosystem is fine", []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.Helm}, []ecosystem.Ecosystem{ecosystem.NPM}, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -119,19 +118,19 @@ func TestHostedRegistry_Verify(t *testing.T) {
 // An ecosystem present in only one of the two lookups is still missing.
 func TestHostedRegistry_VerifyNeedsBothLookups(t *testing.T) {
 	r := &hostedRegistry{
-		purge: reservations.PurgeCheckers{registries.NPM: &stubHosted{}},
+		purge: reservations.PurgeCheckers{ecosystem.NPM: &stubHosted{}},
 		names: reservations.HostedNameFinders{},
 	}
-	if err := r.verify([]ecosystem.Ecosystem{registries.NPM}); err == nil || !strings.Contains(err.Error(), "npm") {
+	if err := r.verify([]ecosystem.Ecosystem{ecosystem.NPM}); err == nil || !strings.Contains(err.Error(), "npm") {
 		t.Fatalf("verify = %v, want an error naming npm", err)
 	}
 }
 
 func TestHostedRegistryFlagsUngoverned(t *testing.T) {
 	reg := newHostedRegistry()
-	reg.add(registries.Cargo, &stubHosted{ungoverned: true})
-	reg.add(registries.NPM, &stubHosted{})
-	reg.add(registries.Apt, &stubHosted{ungoverned: true})
+	reg.add(ecosystem.Cargo, &stubHosted{ungoverned: true})
+	reg.add(ecosystem.NPM, &stubHosted{})
+	reg.add(ecosystem.Apt, &stubHosted{ungoverned: true})
 	got := reg.governanceProblem()
 	if got != "hosted handlers built without governance: apt, cargo" {
 		t.Fatalf("problem = %q", got)
@@ -149,8 +148,8 @@ func TestVerifyHosted(t *testing.T) {
 	})
 	t.Run("a handler is missing", func(t *testing.T) {
 		r := fullHostedRegistry()
-		delete(r.purge, registries.Helm)
-		delete(r.names, registries.Helm)
+		delete(r.purge, ecosystem.Helm)
+		delete(r.names, ecosystem.Helm)
 		err := verifyHosted(r, fullGuardrail())
 		if err == nil || !strings.Contains(err.Error(), "hosted ecosystems not registered: helm") {
 			t.Fatalf("verifyHosted = %v, want it to name helm", err)
@@ -161,7 +160,7 @@ func TestVerifyHosted(t *testing.T) {
 	})
 	t.Run("a prober is missing", func(t *testing.T) {
 		g := fullGuardrail()
-		delete(g.Probers, registries.Cargo)
+		delete(g.Probers, ecosystem.Cargo)
 		err := verifyHosted(fullHostedRegistry(), g)
 		if err == nil || !strings.Contains(err.Error(), "no prober for: cargo") {
 			t.Fatalf("verifyHosted = %v, want it to name cargo", err)
@@ -169,9 +168,9 @@ func TestVerifyHosted(t *testing.T) {
 	})
 	t.Run("a handler without governance is reported", func(t *testing.T) {
 		r := fullHostedRegistry()
-		delete(r.purge, registries.RPM)
-		delete(r.names, registries.RPM)
-		r.add(registries.RPM, &stubHosted{ungoverned: true})
+		delete(r.purge, ecosystem.RPM)
+		delete(r.names, ecosystem.RPM)
+		r.add(ecosystem.RPM, &stubHosted{ungoverned: true})
 		err := verifyHosted(r, fullGuardrail())
 		if err == nil || !strings.Contains(err.Error(), "hosted handlers built without governance: rpm") {
 			t.Fatalf("verifyHosted = %v, want it to name rpm", err)
@@ -179,9 +178,9 @@ func TestVerifyHosted(t *testing.T) {
 	})
 	t.Run("both are reported together", func(t *testing.T) {
 		r := fullHostedRegistry()
-		delete(r.purge, registries.Apt)
+		delete(r.purge, ecosystem.Apt)
 		g := fullGuardrail()
-		delete(g.Probers, registries.Go)
+		delete(g.Probers, ecosystem.Go)
 		err := verifyHosted(r, g)
 		if err == nil || !strings.Contains(err.Error(), "apt") || !strings.Contains(err.Error(), "no prober for: go") {
 			t.Fatalf("verifyHosted = %v, want both apt and go named", err)

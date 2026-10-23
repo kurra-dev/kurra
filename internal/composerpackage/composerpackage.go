@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -118,7 +119,7 @@ func ParseVersion(version string) (key string, dev bool, err error) {
 		strings.Contains(version, "..") || strings.Contains(version, "//") || strings.HasSuffix(version, "/") {
 		return "", false, fmt.Errorf("%q is not a valid Composer version", version)
 	}
-	key, err = tombstones.CanonicalVersion(registries.Composer, version)
+	key, err = tombstones.CanonicalVersion(ecosystem.Composer, version)
 	switch {
 	case err == nil:
 		return key, false, nil
@@ -182,7 +183,7 @@ func BlobKey(registryID, sha256Hex string) string {
 // NewPurgeHook is the hook that deletes the packages and versions of a purged
 // Composer registry; register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.Composer, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.Composer, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

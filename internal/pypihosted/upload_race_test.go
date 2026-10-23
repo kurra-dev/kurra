@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	pypipackagepg "github.com/kurra-dev/kurra/internal/pypipackage/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
@@ -53,7 +54,7 @@ func newPostgresEnv(t *testing.T) *env {
 	}
 	regStore := registriespg.New(database, "")
 	off := false
-	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main", StrictMode: &off})
+	hostedReg, err := regStore.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.PyPI, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main", StrictMode: &off})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
 	}
@@ -174,7 +175,7 @@ func TestUpload_Postgres_RemovalTombstonesTheRelease(t *testing.T) {
 	router := e.router()
 	mustUpload(t, router, uploadSpec{name: "gone-pkg", content: []byte("bytes")})
 
-	reg, err := e.deps.Registries.FindBySlug(t.Context(), e.tenant, registries.PyPI, hostedSlug)
+	reg, err := e.deps.Registries.FindBySlug(t.Context(), e.tenant, ecosystem.PyPI, hostedSlug)
 	if err != nil {
 		t.Fatal(err)
 	}

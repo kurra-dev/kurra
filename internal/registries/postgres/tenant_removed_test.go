@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
@@ -25,22 +26,22 @@ func TestRemovedTenantRegistriesDoNotResolve(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pathMirror, err := e.store.Create(ctx, mirror(tn.ID, registries.NPM, uniq("npm-mirror")))
+	pathMirror, err := e.store.Create(ctx, mirror(tn.ID, ecosystem.NPM, uniq("npm-mirror")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	pathHosted, err := e.store.Create(ctx, registries.Registry{
-		TenantID: tn.ID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: uniq("npm-hosted"), DisplayName: "hosted",
+		TenantID: tn.ID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: uniq("npm-hosted"), DisplayName: "hosted",
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	hostMirrorReg, err := e.store.Create(ctx, hostMirror(tn.ID, registries.Docker, uniq("docker-mirror")))
+	hostMirrorReg, err := e.store.Create(ctx, hostMirror(tn.ID, ecosystem.Docker, uniq("docker-mirror")))
 	if err != nil {
 		t.Fatal(err)
 	}
 	hostHosted, err := e.store.Create(ctx, registries.Registry{
-		TenantID: tn.ID, Ecosystem: registries.Docker, Kind: registries.KindHosted, Slug: uniq("docker-hosted"), DisplayName: "hosted",
+		TenantID: tn.ID, Ecosystem: ecosystem.Docker, Kind: registries.KindHosted, Slug: uniq("docker-hosted"), DisplayName: "hosted",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -48,7 +49,7 @@ func TestRemovedTenantRegistriesDoNotResolve(t *testing.T) {
 
 	// One registry of the tenant is removed on its own, which does not stop
 	// the purge from listing it.
-	removed, err := e.store.Create(ctx, mirror(tn.ID, registries.PyPI, uniq("pypi-mirror")))
+	removed, err := e.store.Create(ctx, mirror(tn.ID, ecosystem.PyPI, uniq("pypi-mirror")))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -58,8 +59,8 @@ func TestRemovedTenantRegistriesDoNotResolve(t *testing.T) {
 
 	resolveAll := func(r *registries.Resolver) map[string]error {
 		out := map[string]error{}
-		_, out["path mirror"] = r.ResolvePath(ctx, tn.ID, registries.NPM, pathMirror.Slug)
-		_, out["path hosted"] = r.ResolvePath(ctx, tn.ID, registries.NPM, pathHosted.Slug)
+		_, out["path mirror"] = r.ResolvePath(ctx, tn.ID, ecosystem.NPM, pathMirror.Slug)
+		_, out["path hosted"] = r.ResolvePath(ctx, tn.ID, ecosystem.NPM, pathHosted.Slug)
 		_, out["host mirror"] = r.ResolveHost(ctx, hostMirrorReg.Hostname)
 		_, out["host hosted"] = r.ResolveHost(ctx, hostHosted.Hostname)
 		return out

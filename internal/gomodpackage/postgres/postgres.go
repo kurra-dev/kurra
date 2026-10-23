@@ -12,8 +12,8 @@ import (
 	"github.com/uptrace/bun"
 	"golang.org/x/mod/module"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -246,7 +246,7 @@ func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, escapedModu
 		if err := lockPackage(ctx, tx, tenantID, registryID, escapedModule, &pkgRow); err != nil {
 			return err
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.Go, modulePath, v.Version)
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.Go, modulePath, v.Version)
 		if err != nil {
 			return err
 		}

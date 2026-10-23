@@ -8,7 +8,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -59,7 +59,7 @@ func removeTx(ctx context.Context, tx bun.Tx, pkg dbPackage, v *dbVersion, by, r
 		Returning("*").Exec(ctx); err != nil {
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, pkg.TenantID, pkg.RegistryID, registries.Terraform,
+	_, _, err := tombstonespg.Add(ctx, tx, pkg.TenantID, pkg.RegistryID, ecosystem.Terraform,
 		terraformpackage.ModuleName(pkg.Namespace, pkg.Name, pkg.System), v.VersionKey, tombstones.KindRemoved, reason, by)
 	return err
 }
@@ -153,7 +153,7 @@ func (s *Store) RestoreVersion(ctx context.Context, tenantID, registryID, namesp
 			Where("id = ?", row.ID).Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.Terraform,
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.Terraform,
 			terraformpackage.ModuleName(pkg.Namespace, pkg.Name, pkg.System), row.VersionKey); err != nil {
 			return err
 		}
@@ -180,7 +180,7 @@ func purgeTx(ctx context.Context, tx bun.Tx, pkg dbPackage, v *dbVersion, by str
 		Where("id = ?", v.ID).Returning("*").Exec(ctx); err != nil {
 		return err
 	}
-	_, _, err := tombstonespg.Add(ctx, tx, pkg.TenantID, pkg.RegistryID, registries.Terraform,
+	_, _, err := tombstonespg.Add(ctx, tx, pkg.TenantID, pkg.RegistryID, ecosystem.Terraform,
 		terraformpackage.ModuleName(pkg.Namespace, pkg.Name, pkg.System), v.VersionKey, tombstones.KindPurged, "purged", by)
 	return err
 }

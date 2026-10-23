@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -29,7 +30,7 @@ func tagKey(registryID, repo, tag string) string {
 
 func tagArtifact(repo, tag string) registry.Artifact {
 	return registry.Artifact{
-		Ecosystem: catalog.HostedEcosystem(string(registries.Docker)),
+		Ecosystem: catalog.HostedEcosystem(string(ecosystem.Docker)),
 		Name:      repo,
 		Version:   tag,
 		Path:      "manifests/" + tag,
@@ -61,7 +62,7 @@ func (h *Handler) syncCatalog(ctx context.Context, reg registries.Registry, repo
 		}
 		last = tags[len(tags)-1]
 	}
-	h.Gateway.ForgetHostedFilesExcept(ctx, reg.TenantID, reg.ID, catalog.HostedEcosystem(string(registries.Docker)), repo, keep)
+	h.Gateway.ForgetHostedFilesExcept(ctx, reg.TenantID, reg.ID, catalog.HostedEcosystem(string(ecosystem.Docker)), repo, keep)
 }
 
 // syncTag records the row of one tag, or drops it when the tag points at

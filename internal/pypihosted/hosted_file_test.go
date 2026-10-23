@@ -6,6 +6,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -53,7 +54,7 @@ func TestHostedFileServed_RemovedAndKept(t *testing.T) {
 			t.Fatalf("yank: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 
-		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.PyPI, Kind: registries.KindHosted}
+		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.PyPI, Kind: registries.KindHosted}
 		served := func(version, path, key string) bool {
 			t.Helper()
 			got, err := e.handler.HostedFileServed(t.Context(), reg, pypiRecord("my-package", version, path, key))
@@ -116,7 +117,7 @@ func TestHostedFileServed_Provenance(t *testing.T) {
 		}
 		const wheel = "pip-25.2-py3-none-any.whl"
 		blob, meta, prov := fileKeys(t, e, "pip", wheel)
-		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.PyPI, Kind: registries.KindHosted}
+		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.PyPI, Kind: registries.KindHosted}
 		check := func(want bool) {
 			t.Helper()
 			for path, key := range map[string]string{wheel: blob, wheel + ".metadata": meta, wheel + ".provenance": prov} {

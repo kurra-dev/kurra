@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -434,7 +435,7 @@ func TestPypiMirror_AliasNameOfBlockedProjectIsRefused(t *testing.T) {
 		_, _ = w.Write([]byte("sdist-bytes"))
 	}))
 	t.Cleanup(up.Close)
-	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "mirror-c", DisplayName: "c", UpstreamURL: up.URL}); err != nil {
+	if _, err := env.store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "mirror-c", DisplayName: "c", UpstreamURL: up.URL}); err != nil {
 		t.Fatal(err)
 	}
 	host := strings.TrimPrefix(up.URL, "http://")
@@ -508,7 +509,7 @@ func TestMirrorReservationDenied_PyPIReadsEveryReading(t *testing.T) {
 	denier := &fakeMirrorDenier{}
 	denier.setDenied("django-2fa")
 	deps := Deps{MirrorDenier: denier}
-	mirror := registries.Registry{TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: "m", Addressing: registries.AddressingPath}
+	mirror := registries.Registry{TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: "m", Addressing: registries.AddressingPath}
 	principal := auth.Principal{TenantID: "t1"}
 
 	for _, tc := range []struct {
@@ -534,9 +535,9 @@ func TestMirrorDownload_PyPIFileIsJudgedLikeTheWire(t *testing.T) {
 	const sdist = "https/files.example/packages/django-2fa-1.0.tar.gz"
 	download := func(t *testing.T, name, path string, setup func(*cache.Gateway)) artifactDownloadResponse {
 		t.Helper()
-		deps, _, gw, _ := mirrorDownloadEnv(t, registries.PyPI, "https://pypi.example", name, "1.0", path)
+		deps, _, gw, _ := mirrorDownloadEnv(t, ecosystem.PyPI, "https://pypi.example", name, "1.0", path)
 		setup(gw)
-		code, body := mirrorDownload(t, deps, registries.PyPI, name, "1.0", path)
+		code, body := mirrorDownload(t, deps, ecosystem.PyPI, name, "1.0", path)
 		if code != http.StatusOK {
 			t.Fatalf("status = %d", code)
 		}

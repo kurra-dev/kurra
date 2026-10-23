@@ -243,7 +243,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 	}
 	regs := registriespg.New(database, baseDomain)
 	create := func(slug string, settings map[string]any) registries.Registry {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Helm, Kind: registries.KindHosted,
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Helm, Kind: registries.KindHosted,
 			Slug: slug, DisplayName: slug, Settings: settings})
 		if err != nil {
 			t.Fatalf("create registry %s: %v", slug, err)
@@ -348,14 +348,14 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 		EverHosted:           s.everHosted,
 		ShadowOverrides:      overrides,
 		Guardrail: &reservations.Guardrail{
-			Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.Helm: reservations.NoProbe{}},
+			Probers:    map[ecosystem.Ecosystem]reservations.Prober{ecosystem.Helm: reservations.NoProbe{}},
 			Overrides:  overrides,
 			EverHosted: s.everHosted,
 		},
 		MirrorDenier:         denier,
 		DenyInvalidator:      denier,
-		EverHostedPurgeCheck: reservations.PurgeCheckers{registries.Helm: s.handler},
-		HostedNameFinders:    reservations.HostedNameFinders{registries.Helm: s.handler},
+		EverHostedPurgeCheck: reservations.PurgeCheckers{ecosystem.Helm: s.handler},
+		HostedNameFinders:    reservations.HostedNameFinders{ecosystem.Helm: s.handler},
 		Audit:                audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: s.apiAudit}),
 		ExtendRoutes: func(_ *gin.Engine, adminGroup *gin.RouterGroup, _ api.Deps) {
 			s.handler.RegisterRoutes(adminGroup)
@@ -365,7 +365,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 	s.oci = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: base, Resolver: s.resolver,
 		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
-			registries.Helm: func(hostlistener.Env) http.Handler { return api.NewOCIHostHandler(deps) },
+			ecosystem.Helm: func(hostlistener.Env) http.Handler { return api.NewOCIHostHandler(deps) },
 		},
 	})
 	return s

@@ -12,7 +12,7 @@ import (
 
 	"github.com/uptrace/bun"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -238,7 +238,7 @@ func (s *Store) claimOnce(ctx context.Context, tenantID, registryID, namespace, 
 		if err := lockPackage(ctx, tx, tenantID, registryID, namespace, name, system, &pkgRow); err != nil {
 			return err
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.Terraform, terraformpackage.ModuleName(namespace, name, system), v.VersionKey)
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.Terraform, terraformpackage.ModuleName(namespace, name, system), v.VersionKey)
 		if err != nil {
 			return err
 		}

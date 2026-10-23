@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -158,7 +159,7 @@ func (g *gate) CheckManifest(ctx context.Context, p ociregistry.ManifestPush) er
 	if bound && repo != p.Repo {
 		return denied("the chart %q lives in the repository %q of this registry; a chart name has one repository", md.Name, repo)
 	}
-	removed, err := g.h.cfg.Tombstones.IsTombstoned(ctx, t, rs, registries.Helm, md.Name, md.Version)
+	removed, err := g.h.cfg.Tombstones.IsTombstoned(ctx, t, rs, ecosystem.Helm, md.Name, md.Version)
 	if err != nil {
 		return err
 	}
@@ -336,7 +337,7 @@ func (g *gate) ManifestStored(ctx context.Context, _ ociregistry.ManifestPush) {
 	// tag move, which also brings a removed manifest back; the manifest is
 	// removed again so the removal holds.
 	if tagged != nil {
-		removed, err := g.h.cfg.Tombstones.IsTombstoned(ctx, g.reg.TenantID, g.reg.ID, registries.Helm, tagged.Name, tagged.Version)
+		removed, err := g.h.cfg.Tombstones.IsTombstoned(ctx, g.reg.TenantID, g.reg.ID, ecosystem.Helm, tagged.Name, tagged.Version)
 		if err != nil {
 			slog.ErrorContext(ctx, "helm push: checking the version tombstone failed", "name", tagged.Name, "version", tagged.Version, "registry_id", g.reg.ID, "err", err)
 		}
@@ -369,7 +370,7 @@ func (g *gate) ManifestRemoved(ctx context.Context, repo, digest string) {
 	}
 	g.h.uncatalogChart(ctx, v)
 	// Tombstoned before the other pushes are read, as removeVersion does.
-	if _, _, err := g.h.cfg.Tombstones.Add(ctx, g.reg.TenantID, g.reg.ID, registries.Helm, v.Name, v.Version,
+	if _, _, err := g.h.cfg.Tombstones.Add(ctx, g.reg.TenantID, g.reg.ID, ecosystem.Helm, v.Name, v.Version,
 		tombstones.KindRemoved, "removed with a registry DELETE request", ociregistry.ActorFrom(ctx)); err != nil {
 		slog.ErrorContext(ctx, "helm delete: writing the version tombstone failed", "name", v.Name, "version", v.Version,
 			"registry_id", g.reg.ID, "err", err)

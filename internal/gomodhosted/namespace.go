@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -97,7 +96,7 @@ func (u *uploadCall) checkGuardrail(modulePath string) bool {
 		return true
 	}
 	ctx := u.c.Request.Context()
-	verdict, err := e.Guardrail.CheckName(withSpelling(ctx, modulePath), u.principal.OrganizationID, u.reg.TenantID, registries.Go, modulePath)
+	verdict, err := e.Guardrail.CheckName(withSpelling(ctx, modulePath), u.principal.OrganizationID, u.reg.TenantID, ecosystem.Go, modulePath)
 	if err != nil {
 		slog.ErrorContext(ctx, "go module upload: public name check failed", "module", modulePath, "registry_id", u.reg.ID, "err", err)
 		u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "public name check failed")
@@ -134,7 +133,7 @@ func (u *uploadCall) recordEverHosted(modulePath string) {
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = e.EverHosted.RecordPublish(ctx, u.reg.TenantID, registries.Go, modulePath, u.reg.ID); err == nil {
+		if _, err = e.EverHosted.RecordPublish(ctx, u.reg.TenantID, ecosystem.Go, modulePath, u.reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

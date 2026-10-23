@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	"github.com/kurra-dev/kurra/internal/debfile"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -114,7 +115,7 @@ func (s *Store) RemovePackage(ctx context.Context, tenantID, registryID string, 
 			Returning("*").Exec(ctx); err != nil {
 			return err
 		}
-		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Apt, row.Name,
+		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Apt, row.Name,
 			tombstoneVersion(row), tombstones.KindRemoved, reason, by); err != nil {
 			return err
 		}
@@ -155,7 +156,7 @@ func (s *Store) RestorePackage(ctx context.Context, tenantID, registryID string,
 			Where("id = ?", row.ID).Exec(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.Apt, row.Name, tombstoneVersion(row)); err != nil {
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.Apt, row.Name, tombstoneVersion(row)); err != nil {
 			return err
 		}
 		// Versions were published into the suites while the package was
@@ -250,7 +251,7 @@ func (s *Store) PurgePackage(ctx context.Context, tenantID, registryID string, r
 				Where("id = ?", row.ID).Returning("*").Exec(ctx); err != nil {
 				return err
 			}
-			if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Apt, row.Name,
+			if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Apt, row.Name,
 				tombstoneVersion(row), tombstones.KindPurged, "purged", by); err != nil {
 				return err
 			}
@@ -285,7 +286,7 @@ func (s *Store) ListPoolRegistries(ctx context.Context, after string, limit int)
 	}
 	q := s.db.NewSelect().TableExpr("registries").
 		Column("id", "tenant_id").
-		Where("ecosystem = ?", registries.Apt).
+		Where("ecosystem = ?", ecosystem.Apt).
 		Where("kind = ?", registries.KindHosted).
 		Where("state = 'active'").
 		Order("id").Limit(limit)

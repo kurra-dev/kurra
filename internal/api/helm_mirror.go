@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/helmrepo"
@@ -134,14 +135,14 @@ func helmMirrorDenied(c *gin.Context, deps Deps, reg registries.Registry, name s
 	if deps.MirrorDenier == nil {
 		return false
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), PrincipalFrom(c).TenantID, registries.Helm, name, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), PrincipalFrom(c).TenantID, ecosystem.Helm, name, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "helm mirror deny lookup failed", "chart", name, "err", err)
 		c.String(http.StatusBadGateway, "could not check whether this chart is reserved")
 		return true
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Helm)}, den.Status, reservedNameMessage("chart", name))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.Helm)}, den.Status, reservedNameMessage("chart", name))
 		return true
 	}
 	return false
@@ -162,7 +163,7 @@ func helmDeniedSet(c *gin.Context, deps Deps, reg registries.Registry, names []s
 		return nil, false
 	}
 	if f, ok := deps.MirrorDenier.(mirrorDenyFilter); ok {
-		pred, err := f.MirrorDenyFilter(ctx, tenantID, registries.Helm, reg.Addressing)
+		pred, err := f.MirrorDenyFilter(ctx, tenantID, ecosystem.Helm, reg.Addressing)
 		if err != nil {
 			return fail(err)
 		}
@@ -176,7 +177,7 @@ func helmDeniedSet(c *gin.Context, deps Deps, reg registries.Registry, names []s
 		return denied, true
 	}
 	for _, n := range names {
-		den, err := deps.MirrorDenier.MirrorDenied(ctx, tenantID, registries.Helm, n, reg.Addressing)
+		den, err := deps.MirrorDenier.MirrorDenied(ctx, tenantID, ecosystem.Helm, n, reg.Addressing)
 		if err != nil {
 			return fail(err)
 		}

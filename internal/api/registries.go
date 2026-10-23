@@ -391,11 +391,11 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		if req.StrictMode != nil {
 			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, created, " strict_mode="+strconv.FormatBool(*req.StrictMode))
 		}
-		if created.Ecosystem == registries.Docker && registries.DockerBlobFetchMode(created.Settings) != registries.BlobFetchCacheFirst {
+		if created.Ecosystem == ecosystem.Docker && registries.DockerBlobFetchMode(created.Settings) != registries.BlobFetchCacheFirst {
 			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, created, " blob_fetch_mode="+registries.DockerBlobFetchMode(created.Settings))
 		}
 		auditDeliveryMode(c, deps, registries.Registry{}, created)
-		if created.Ecosystem == registries.Helm {
+		if created.Ecosystem == ecosystem.Helm {
 			auditHelmMirrorSettings(c, deps, registries.Registry{}, created)
 		}
 		auditAttestationPublishers(c, deps, registries.Registry{}, created)
@@ -602,7 +602,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if req.Settings != nil && !checkRegistrySettings(c, current.Ecosystem, current.Kind, req.Settings) {
 			return
 		}
-		if req.Settings != nil && current.Ecosystem == registries.Helm {
+		if req.Settings != nil && current.Ecosystem == ecosystem.Helm {
 			wasOCI, _ := current.Settings[registries.SettingHelmOCI].(bool)
 			if isOCI, _ := req.Settings[registries.SettingHelmOCI].(bool); isOCI != wasOCI {
 				validationFailure(c, "settings."+registries.SettingHelmOCI, "cannot be changed after the registry is created")
@@ -683,12 +683,12 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if req.StrictMode != nil {
 			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, updated, " strict_mode="+strconv.FormatBool(*req.StrictMode))
 		}
-		if mode := registries.DockerBlobFetchMode(updated.Settings); updated.Ecosystem == registries.Docker &&
+		if mode := registries.DockerBlobFetchMode(updated.Settings); updated.Ecosystem == ecosystem.Docker &&
 			mode != registries.DockerBlobFetchMode(current.Settings) {
 			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, updated, " blob_fetch_mode="+mode)
 		}
 		auditDeliveryMode(c, deps, current, updated)
-		if updated.Ecosystem == registries.Helm {
+		if updated.Ecosystem == ecosystem.Helm {
 			auditHelmMirrorSettings(c, deps, current, updated)
 		}
 		auditAttestationPublishers(c, deps, current, updated)

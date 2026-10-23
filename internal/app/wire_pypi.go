@@ -4,9 +4,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // wirePyPI builds the handler for a tenant's own uploaded PyPI releases.
@@ -35,7 +35,7 @@ func wirePyPI(e *hostedEnv) hostedWiring {
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.PyPIPendingGrace, e.Cfg.PyPIReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.PyPI,
+		Eco:     ecosystem.PyPI,
 		Handler: h,
 		Prober:  &pypihosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient, Cache: e.Catalog},
 		Routes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {

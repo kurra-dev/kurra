@@ -148,8 +148,8 @@ var _ api.NpmHosted = (*Handler)(nil)
 // AllVersionsPurged implements reservations.PurgeChecker for npm: true when
 // every version of the name, in every hosted npm registry of the tenant, is
 // purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.NPM {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.NPM {
 		return false, nil
 	}
 	return e.Store.AllVersionsPurged(ctx, tenantID, name)

@@ -161,9 +161,9 @@ func (w wiredEcosystems) RouteFuncs() []RouteFunc {
 // is not the order they are wired in, and registering routes in another order
 // can make gin panic on a conflict, so it is spelled out.
 var routeOrder = []ecosystem.Ecosystem{
-	registries.Helm, registries.Maven, registries.PyPI, registries.Cargo, registries.NuGet,
-	registries.RubyGems, registries.Go, registries.Terraform, registries.Docker, registries.Composer,
-	registries.RPM, registries.Apt, registries.Apk,
+	ecosystem.Helm, ecosystem.Maven, ecosystem.PyPI, ecosystem.Cargo, ecosystem.NuGet,
+	ecosystem.RubyGems, ecosystem.Go, ecosystem.Terraform, ecosystem.Docker, ecosystem.Composer,
+	ecosystem.RPM, ecosystem.Apt, ecosystem.Apk,
 }
 
 // wireEcosystems builds the handler of every hosted ecosystem and registers its

@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
@@ -56,7 +57,7 @@ func New(t *testing.T) Fixture {
 	}
 	regs := registriespg.New(database, "oci.test")
 	create := func(slug string) ociregistry.Scope {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Docker, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Docker, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 		if err != nil {
 			t.Fatalf("create registry: %v", err)
 		}

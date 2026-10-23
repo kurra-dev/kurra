@@ -15,7 +15,7 @@ func deliveryShapes() []Registry {
 	for _, eco := range Ecosystems {
 		for _, kind := range []Kind{KindMirror, KindHosted} {
 			addressings := []Addressing{}
-			if eco == Helm {
+			if eco == ecosystem.Helm {
 				addressings = append(addressings, AddressingPath, AddressingHostname)
 			} else {
 				a, _ := AddressingFor(eco, nil)
@@ -51,11 +51,11 @@ func TestDeliveryCapability_ProxyOnlyEcosystems(t *testing.T) {
 		addressing Addressing
 		redirect   bool
 	}{
-		{Apk, AddressingPath, false},
-		{Helm, AddressingPath, false},
-		{Helm, AddressingHostname, true},
-		{Docker, AddressingHostname, true},
-		{PyPI, AddressingPath, true},
+		{ecosystem.Apk, AddressingPath, false},
+		{ecosystem.Helm, AddressingPath, false},
+		{ecosystem.Helm, AddressingHostname, true},
+		{ecosystem.Docker, AddressingHostname, true},
+		{ecosystem.PyPI, AddressingPath, true},
 	}
 	for _, tc := range cases {
 		for _, kind := range []Kind{KindMirror, KindHosted} {
@@ -71,7 +71,7 @@ func TestValidateSettings_DeliveryMode(t *testing.T) {
 	for _, r := range deliveryShapes() {
 		settings := func(mode any) map[string]any {
 			s := map[string]any{SettingDeliveryMode: mode}
-			if r.Ecosystem == Helm && r.Addressing == AddressingHostname {
+			if r.Ecosystem == ecosystem.Helm && r.Addressing == AddressingHostname {
 				s[SettingHelmOCI] = true
 			}
 			return s
@@ -103,12 +103,12 @@ func TestValidateSettings_DeliveryMode(t *testing.T) {
 }
 
 func TestEffectiveDeliveryMode(t *testing.T) {
-	docker := Registry{Ecosystem: Docker, Kind: KindMirror, Addressing: AddressingHostname}
+	docker := Registry{Ecosystem: ecosystem.Docker, Kind: KindMirror, Addressing: AddressingHostname}
 	withMode := func(r Registry, mode string) Registry {
 		r.Settings = map[string]any{SettingDeliveryMode: mode}
 		return r
 	}
-	apk := Registry{Ecosystem: Apk, Kind: KindHosted, Addressing: AddressingPath}
+	apk := Registry{Ecosystem: ecosystem.Apk, Kind: KindHosted, Addressing: AddressingPath}
 	tenantRedirect := map[string]any{SettingDeliveryMode: DeliveryRedirect}
 	tenantProxy := map[string]any{SettingDeliveryMode: DeliveryProxy}
 
@@ -146,7 +146,7 @@ func TestEffectiveDeliveryMode(t *testing.T) {
 	})
 	t.Run("an inherited redirect on a proxy-only registry is proxied with the client reason", func(t *testing.T) {
 		got := EffectiveDeliveryMode(apk, tenantRedirect, true)
-		c, _ := DeliveryCapabilityFor(Apk, KindHosted, AddressingPath)
+		c, _ := DeliveryCapabilityFor(ecosystem.Apk, KindHosted, AddressingPath)
 		if got.Source != DeliverySourceTenant || got.Effective != DeliveryProxy || got.Reason != c.ProxyOnlyReason {
 			t.Fatalf("got %+v", got)
 		}
@@ -154,7 +154,7 @@ func TestEffectiveDeliveryMode(t *testing.T) {
 }
 
 func TestRedirectsRequest_ClientExceptions(t *testing.T) {
-	npmRedirect := Registry{Ecosystem: NPM, Kind: KindMirror, Addressing: AddressingPath,
+	npmRedirect := Registry{Ecosystem: ecosystem.NPM, Kind: KindMirror, Addressing: AddressingPath,
 		Settings: map[string]any{SettingDeliveryMode: DeliveryRedirect}}
 	cases := []struct {
 		userAgent string
@@ -173,12 +173,12 @@ func TestRedirectsRequest_ClientExceptions(t *testing.T) {
 			t.Errorf("RedirectsRequest(npm, %q) = %v, want %v", tc.userAgent, got, tc.redirect)
 		}
 	}
-	if reason, ok := ClientAlwaysStreamed(NPM, "yarn/1.22.22 npm/? node/v20.18.0 linux x64"); !ok || !strings.Contains(reason, "Yarn 1") {
+	if reason, ok := ClientAlwaysStreamed(ecosystem.NPM, "yarn/1.22.22 npm/? node/v20.18.0 linux x64"); !ok || !strings.Contains(reason, "Yarn 1") {
 		t.Fatalf("ClientAlwaysStreamed(yarn 1) = %q, %v", reason, ok)
 	}
 
 	t.Run("the exception is per ecosystem", func(t *testing.T) {
-		pypi := Registry{Ecosystem: PyPI, Kind: KindMirror, Addressing: AddressingPath,
+		pypi := Registry{Ecosystem: ecosystem.PyPI, Kind: KindMirror, Addressing: AddressingPath,
 			Settings: map[string]any{SettingDeliveryMode: DeliveryRedirect}}
 		if !RedirectsRequest(pypi, nil, "yarn/1.22.22") {
 			t.Fatal("a Yarn 1 User-Agent on a PyPI registry should not change its delivery")

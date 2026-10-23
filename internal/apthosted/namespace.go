@@ -43,8 +43,8 @@ func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameSco
 
 // AllVersionsPurged implements reservations.PurgeChecker for apt: true when no
 // package of that name is stored in any hosted apt registry of the tenant.
-func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.Apt {
+func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.Apt {
 		return false, nil
 	}
 	return h.Store.AllVersionsPurged(ctx, tenantID, name)
@@ -163,7 +163,7 @@ func (h *Handler) checkGuardrail(c *gin.Context, reg registries.Registry, name s
 		return true
 	}
 	ctx := c.Request.Context()
-	verdict, err := h.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, registries.Apt, name)
+	verdict, err := h.Guardrail.CheckName(ctx, api.PrincipalFrom(c).OrganizationID, reg.TenantID, ecosystem.Apt, name)
 	if err != nil {
 		slog.ErrorContext(ctx, "apt upload: public name check failed", "name", name, "registry_id", reg.ID, "err", err)
 		h.refuseUpload(c, reg, name, http.StatusInternalServerError, api.CodeInternalError, "public name check failed")
@@ -198,7 +198,7 @@ func (h *Handler) recordEverHosted(c *gin.Context, reg registries.Registry, name
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, registries.Apt, name, reg.ID); err == nil {
+		if _, err = h.EverHosted.RecordPublish(ctx, reg.TenantID, ecosystem.Apt, name, reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

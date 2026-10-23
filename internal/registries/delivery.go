@@ -101,90 +101,90 @@ var deliveryCapabilities = func() map[deliveryKey]DeliveryCapability {
 			table[k] = v
 		}
 	}
-	add(both(Docker, "", oci))
-	add(both(Helm, variantHelmOCI, oci))
-	add(both(Helm, variantHelmClassic, DeliveryCapability{
+	add(both(ecosystem.Docker, "", oci))
+	add(both(ecosystem.Helm, variantHelmOCI, oci))
+	add(both(ecosystem.Helm, variantHelmClassic, DeliveryCapability{
 		ProxyOnlyReason: "Helm sends its credentials again to a redirect target on the same host and another port, and does not check a chart's digest, so classic chart repositories always stream through kurra.",
 	}))
-	add(both(PyPI, "", DeliveryCapability{
+	add(both(ecosystem.PyPI, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"wheel and sdist files"},
 		AlwaysProxied:      []string{"simple index pages", ".metadata files", "provenance"},
 	}))
-	add(both(NPM, "", DeliveryCapability{
+	add(both(ecosystem.NPM, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"package tarballs (<name>/-/<file>.tgz)"},
 		AlwaysProxied:      []string{"package documents", "tarballs requested by Yarn 1 (classic), which would send its registry token to storage"},
 	}))
-	add(both(Maven, "", DeliveryCapability{
+	add(both(ecosystem.Maven, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"jars and other artifact files"},
 		AlwaysProxied:      []string{"checksum files (.sha1, .md5, .sha256, .sha512)", "signatures (.asc)", "POMs", "maven-metadata.xml"},
 	}))
-	add(both(NuGet, "", DeliveryCapability{
+	add(both(ecosystem.NuGet, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{".nupkg packages"},
 		AlwaysProxied:      []string{".nuspec files", "service index and registration pages"},
 		Warnings:           []string{noHashAnchorWarning},
 	}))
-	add(both(Cargo, "", DeliveryCapability{
+	add(both(ecosystem.Cargo, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"crate downloads (.crate)"},
 		AlwaysProxied:      []string{"the index"},
 	}))
-	table[deliveryKey{Go, KindMirror, ""}] = DeliveryCapability{
+	table[deliveryKey{ecosystem.Go, KindMirror, ""}] = DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"module zips (@v/<version>.zip)"},
 		AlwaysProxied:      []string{".info, .mod, list and latest", "checksum database requests"},
 		Warnings:           []string{httpsStorageWarning},
 	}
-	table[deliveryKey{Go, KindHosted, ""}] = DeliveryCapability{
+	table[deliveryKey{ecosystem.Go, KindHosted, ""}] = DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"module zips (@v/<version>.zip)"},
 		AlwaysProxied:      []string{".info, .mod, list and latest"},
 		Warnings: []string{httpsStorageWarning,
 			"Hosted modules are not in the public checksum database, so the go command has no checksum to verify a redirected zip against."},
 	}
-	add(both(RubyGems, "", DeliveryCapability{
+	add(both(ecosystem.RubyGems, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"gem files (gems/*.gem)"},
 		AlwaysProxied:      []string{"the compact index and specs"},
 	}))
-	table[deliveryKey{Composer, KindMirror, ""}] = DeliveryCapability{
+	table[deliveryKey{ecosystem.Composer, KindMirror, ""}] = DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"dist archives"},
 		AlwaysProxied:      []string{"package metadata"},
 		Warnings:           []string{"Mirrored package metadata often carries no dist checksum, so a redirected dist's integrity rests on trusting the bucket."},
 	}
-	table[deliveryKey{Composer, KindHosted, ""}] = DeliveryCapability{
+	table[deliveryKey{ecosystem.Composer, KindHosted, ""}] = DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"dist archives"},
 		AlwaysProxied:      []string{"package metadata"},
 	}
-	add(both(Terraform, "", DeliveryCapability{
+	add(both(ecosystem.Terraform, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"provider zips", "module archives"},
 		AlwaysProxied:      []string{"SHA256SUMS and their signatures", "version listings and discovery"},
 	}))
-	table[deliveryKey{Apt, KindMirror, ""}] = DeliveryCapability{
+	table[deliveryKey{ecosystem.Apt, KindMirror, ""}] = DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"package files in pool/ (.deb)"},
 		AlwaysProxied:      []string{"dists/, Release files and by-hash indexes"},
 		Warnings: []string{httpsStorageWarning,
 			"A mirror with a package deny list still streams .deb files, because kurra reads each package's control file before serving it."},
 	}
-	table[deliveryKey{Apt, KindHosted, ""}] = DeliveryCapability{
+	table[deliveryKey{ecosystem.Apt, KindHosted, ""}] = DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"package files in pool/ (.deb)"},
 		AlwaysProxied:      []string{"dists/, Release files and by-hash indexes"},
 		Warnings:           []string{httpsStorageWarning},
 	}
-	add(both(RPM, "", DeliveryCapability{
+	add(both(ecosystem.RPM, "", DeliveryCapability{
 		Redirect:           true,
 		RedirectableRoutes: []string{"package files (.rpm, .drpm)"},
 		AlwaysProxied:      []string{"repodata"},
 	}))
-	add(both(Apk, "", DeliveryCapability{
+	add(both(ecosystem.Apk, "", DeliveryCapability{
 		ProxyOnlyReason: "apk-tools sends its credentials again to the redirect target, which object storage rejects, so apk registries always stream through kurra.",
 	}))
 	return table
@@ -192,8 +192,8 @@ var deliveryCapabilities = func() map[deliveryKey]DeliveryCapability {
 
 // deliveryVariant is the variant a registry of ecosystem with addressing
 // belongs to.
-func deliveryVariant(ecosystem ecosystem.Ecosystem, addressing Addressing) string {
-	if ecosystem != Helm {
+func deliveryVariant(eco ecosystem.Ecosystem, addressing Addressing) string {
+	if eco != ecosystem.Helm {
 		return ""
 	}
 	if addressing == AddressingHostname {
@@ -224,7 +224,7 @@ func DeliveryCapabilities() []DeliveryCapabilityEntry {
 	var out []DeliveryCapabilityEntry
 	for _, eco := range Ecosystems {
 		addressings := []Addressing{}
-		if eco == Helm {
+		if eco == ecosystem.Helm {
 			addressings = append(addressings, AddressingPath, AddressingHostname)
 		} else {
 			a, _ := AddressingFor(eco, nil)
@@ -338,7 +338,7 @@ type clientException struct {
 // header on the other host.
 var clientExceptions = []clientException{
 	{
-		ecosystem:       NPM,
+		ecosystem:       ecosystem.NPM,
 		userAgentPrefix: "yarn/1.",
 		reason:          "Yarn 1 sends its registry token to a redirect target, so kurra streams to it.",
 	},

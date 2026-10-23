@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -18,7 +19,7 @@ import (
 
 func helmMirrorRegistry() registries.Registry {
 	return registries.Registry{
-		ID: "33333333-3333-4333-8333-333333333333", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindMirror,
+		ID: "33333333-3333-4333-8333-333333333333", TenantID: "t1", Ecosystem: ecosystem.Helm, Kind: registries.KindMirror,
 		Slug: "charts", Addressing: registries.AddressingHostname, Hostname: "charts.registry.test", UpstreamURL: "https://ghcr.io",
 		Settings: map[string]any{registries.SettingHelmOCI: true},
 	}
@@ -154,7 +155,7 @@ func TestOCIHost_HostedHelmAndDockerAreServedByTheirOwnHandlers(t *testing.T) {
 	if rec := serveOCIHost(deps, dockerHosted, ociGet("/v2/team/app/manifests/v1", "kurra_test")); rec.Code != http.StatusTeapot {
 		t.Fatalf("hosted Docker = %d", rec.Code)
 	}
-	if len(helmFake.served) != 1 || helmFake.served[0].Ecosystem != registries.Helm || len(dockerFake.served) != 1 || dockerFake.served[0].Ecosystem != registries.Docker {
+	if len(helmFake.served) != 1 || helmFake.served[0].Ecosystem != ecosystem.Helm || len(dockerFake.served) != 1 || dockerFake.served[0].Ecosystem != ecosystem.Docker {
 		t.Fatalf("served: helm %v, docker %v", helmFake.served, dockerFake.served)
 	}
 }
@@ -175,9 +176,9 @@ func helmRouteDeps(t *testing.T, perms ...rbac.Permission) (http.Handler, *fakeH
 		deps = withPermissions(t, deps, perms...)
 	}
 	mirror := helmMirrorRegistry()
-	hostedOCI := registries.Registry{ID: "44444444-4444-4444-8444-444444444444", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindHosted,
+	hostedOCI := registries.Registry{ID: "44444444-4444-4444-8444-444444444444", TenantID: "t1", Ecosystem: ecosystem.Helm, Kind: registries.KindHosted,
 		Slug: "team", Addressing: registries.AddressingHostname, Hostname: "team.registry.test"}
-	classicOnly := registries.Registry{ID: "55555555-5555-4555-8555-555555555555", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindHosted,
+	classicOnly := registries.Registry{ID: "55555555-5555-4555-8555-555555555555", TenantID: "t1", Ecosystem: ecosystem.Helm, Kind: registries.KindHosted,
 		Slug: "path", Addressing: registries.AddressingPath}
 	removed := classicOnly
 	removed.ID, removed.Slug, removed.State = "66666666-6666-4666-8666-666666666666", "gone", registries.StateRemoved
@@ -258,7 +259,7 @@ func TestHelmRoutes_RefuseWhatIsNotAHostedRegistryOfTheTenant(t *testing.T) {
 	}
 	// Without a handler a hosted registry is a 404.
 	deps, _, _ := newOCITestDeps(t)
-	deps.RegistryResolver = helmResolver(registries.Registry{ID: "x", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindHosted,
+	deps.RegistryResolver = helmResolver(registries.Registry{ID: "x", TenantID: "t1", Ecosystem: ecosystem.Helm, Kind: registries.KindHosted,
 		Slug: "team", Addressing: registries.AddressingPath, State: registries.StateActive})
 	if rec := helmDo(NewRouter(deps), http.MethodGet, "/helm/team/index.yaml", true); rec.Code != http.StatusNotFound {
 		t.Fatalf("hosted Helm without a handler = %d", rec.Code)
@@ -292,7 +293,7 @@ func TestHelmRoutes_ReadsNeedHelmReadAndWritesAreLeftToTheHandler(t *testing.T) 
 // upload, helm:delete to delete) before it is refused as unsupported, so a
 // token without it cannot tell a mirror from a hosted registry.
 func TestHelmRoutes_MirrorWriteChecksPushBeforeRefusing(t *testing.T) {
-	mirror := registries.Registry{ID: "88888888-8888-4888-8888-888888888888", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindMirror,
+	mirror := registries.Registry{ID: "88888888-8888-4888-8888-888888888888", TenantID: "t1", Ecosystem: ecosystem.Helm, Kind: registries.KindMirror,
 		Slug: "classic", Addressing: registries.AddressingPath, UpstreamURL: "https://charts.example.com", State: registries.StateActive}
 	const upload, remove = "/helm/classic/api/charts", "/helm/classic/api/charts/nginx/1.0.0"
 	for _, tc := range []struct {

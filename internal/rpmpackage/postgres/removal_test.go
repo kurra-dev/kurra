@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -44,7 +44,7 @@ func (f fixture) tombstone(t *testing.T, registryID, name, version string) (tomb
 		t.Fatal(err)
 	}
 	for _, r := range page.Records {
-		if key, err := tombstones.CanonicalVersion(registries.RPM, version); err == nil && r.VersionKey == key {
+		if key, err := tombstones.CanonicalVersion(ecosystem.RPM, version); err == nil && r.VersionKey == key {
 			return r.Kind, true
 		}
 	}

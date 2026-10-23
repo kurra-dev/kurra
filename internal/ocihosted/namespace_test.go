@@ -94,7 +94,7 @@ func (s *stack) mustReserve(regID, pattern string) {
 
 func (s *stack) everHostedHas(name string) bool {
 	s.t.Helper()
-	ok, err := s.everHosted.Has(context.Background(), s.tenantID, registries.Docker, name)
+	ok, err := s.everHosted.Has(context.Background(), s.tenantID, ecosystem.Docker, name)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -290,7 +290,7 @@ func TestPushRecordsTheRepositoryAfterTheManifestIsStored(t *testing.T) {
 	if rec := s.do(s.hostA, http.MethodPut, "/v2/team/app/manifests/v1-again", "member", img.manifest, "Content-Type", ociregistry.MediaTypeOCIManifest); rec.Code != http.StatusCreated {
 		t.Fatalf("second tag = %d", rec.Code)
 	}
-	page, err := s.everHosted.List(context.Background(), s.tenantID, reservations.EverHostedFilter{Ecosystem: registries.Docker, Limit: 10})
+	page, err := s.everHosted.List(context.Background(), s.tenantID, reservations.EverHostedFilter{Ecosystem: ecosystem.Docker, Limit: 10})
 	if err != nil || len(page.Records) != 1 || page.Records[0].Name != "team/app" || page.Records[0].FirstRegistryID != s.regA.ID {
 		t.Fatalf("ever-hosted records = %+v, %v", page.Records, err)
 	}
@@ -348,7 +348,7 @@ func TestMirrorsRefuseOnlyReservedRepositories(t *testing.T) {
 	}
 	denied := func(name string) bool {
 		t.Helper()
-		d, err := s.denier.MirrorDenied(ctx, s.tenantID, registries.Docker, name, registries.AddressingHostname)
+		d, err := s.denier.MirrorDenied(ctx, s.tenantID, ecosystem.Docker, name, registries.AddressingHostname)
 		if err != nil {
 			t.Fatal(err)
 		}

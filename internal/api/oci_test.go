@@ -514,7 +514,7 @@ func ociTestHostRouter(deps Deps, mirrors *ociTestMirrors) http.Handler {
 		}
 		eco := up.Ecosystem
 		if eco == "" {
-			eco = registries.Docker
+			eco = ecosystem.Docker
 		}
 		reg := registries.Registry{
 			ID: up.ID, TenantID: up.TenantID, Ecosystem: eco, Kind: registries.KindMirror,

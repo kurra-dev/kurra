@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
@@ -82,7 +82,7 @@ func checkRestorable(state, removed, purged string, removedAt *time.Time, notBef
 }
 
 func (f *fakeStore) release(key, version string) (*pypipackage.Release, error) {
-	canonical, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	canonical, err := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if err != nil {
 		return nil, pypipackage.ErrNotFound
 	}

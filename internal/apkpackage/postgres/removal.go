@@ -7,6 +7,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/apkpackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -116,7 +117,7 @@ func (s *Store) RemovePackage(ctx context.Context, tenantID, registryID string, 
 			Returning("*").Scan(ctx); err != nil {
 			return err
 		}
-		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Apk, live[0].Name,
+		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Apk, live[0].Name,
 			live[0].Version, tombstones.KindRemoved, reason, by); err != nil {
 			return err
 		}
@@ -168,7 +169,7 @@ func (s *Store) RestorePackage(ctx context.Context, tenantID, registryID string,
 			Returning("*").Scan(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.Apk, removed[0].Name, removed[0].Version); err != nil {
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.Apk, removed[0].Name, removed[0].Version); err != nil {
 			return err
 		}
 		return bumpRepos(ctx, tx, registryID, repos)
@@ -242,7 +243,7 @@ func (s *Store) PurgePackage(ctx context.Context, tenantID, registryID string, r
 			Returning("*").Scan(ctx); err != nil {
 			return err
 		}
-		_, _, err = tombstonespg.Add(ctx, tx, tenantID, registryID, registries.Apk, rows[0].Name,
+		_, _, err = tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.Apk, rows[0].Name,
 			rows[0].Version, tombstones.KindPurged, "purged", by)
 		return err
 	})
@@ -273,7 +274,7 @@ func (s *Store) ListPoolRegistries(ctx context.Context, after string, limit int)
 	}
 	q := s.db.NewSelect().TableExpr("registries").
 		Column("id", "tenant_id").
-		Where("ecosystem = ?", registries.Apk).
+		Where("ecosystem = ?", ecosystem.Apk).
 		Where("kind = ?", registries.KindHosted).
 		Where("state = 'active'").
 		Order("id").Limit(limit)

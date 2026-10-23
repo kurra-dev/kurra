@@ -81,6 +81,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -590,7 +591,7 @@ func terraformLoginAllowed(c *gin.Context, deps Deps, principal auth.Principal, 
 		WriteInternalError(c, err, "resolve registry for terraform login")
 		return registries.Registry{}, false
 	}
-	if reg.Ecosystem != registries.Terraform {
+	if reg.Ecosystem != ecosystem.Terraform {
 		WriteError(c, http.StatusNotFound, CodeNotFound, "registry not found")
 		return registries.Registry{}, false
 	}

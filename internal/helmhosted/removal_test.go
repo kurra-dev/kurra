@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/ociregistry/gc"
@@ -77,7 +78,7 @@ func TestRestoreEndsWithTheRetentionPeriodAndCollectionMakesTheTombstonePermanen
 		t.Fatalf("collection = %+v, %v", res, err)
 	}
 	tombs := tombstonespg.New(s.database)
-	if cleared, err := tombs.ClearRemoved(ctx, s.tenantID, s.regA.ID, registries.Helm, "mychart", "1.0.0"); err != nil || cleared {
+	if cleared, err := tombs.ClearRemoved(ctx, s.tenantID, s.regA.ID, ecosystem.Helm, "mychart", "1.0.0"); err != nil || cleared {
 		t.Fatalf("a purged tombstone was cleared: %v %v", cleared, err)
 	}
 	if rec := s.api(http.MethodPost, path+"/restore", "admin", body); rec.Code != http.StatusConflict {
@@ -148,7 +149,7 @@ func TestARemovedVersionCannotComeBackUnderAnotherRepositoryPath(t *testing.T) {
 	// The key is the chart name and version, whatever the path: the store's
 	// tombstone answers for the name alone.
 	tombs := tombstonespg.New(s.database)
-	if gone, err := tombs.IsTombstoned(context.Background(), s.tenantID, s.regA.ID, registries.Helm, "mychart", "1.0.0"); err != nil || !gone {
+	if gone, err := tombs.IsTombstoned(context.Background(), s.tenantID, s.regA.ID, ecosystem.Helm, "mychart", "1.0.0"); err != nil || !gone {
 		t.Fatalf("tombstoned = %v %v", gone, err)
 	}
 }
@@ -168,7 +169,7 @@ func TestPurgingARegistryKeepsTheTombstonesOfItsChartVersions(t *testing.T) {
 		t.Fatal(err)
 	}
 	tombs := tombstonespg.New(s.database)
-	if gone, err := tombs.IsTombstoned(ctx, s.tenantID, s.regA.ID, registries.Helm, "mychart", "1.0.0"); err != nil || !gone {
+	if gone, err := tombs.IsTombstoned(ctx, s.tenantID, s.regA.ID, ecosystem.Helm, "mychart", "1.0.0"); err != nil || !gone {
 		t.Fatalf("the tombstone did not survive the registry purge: %v %v", gone, err)
 	}
 	if _, bound, _ := s.charts.ChartRepo(ctx, s.tenantID, s.regA.ID, "mychart"); bound {

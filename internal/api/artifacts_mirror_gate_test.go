@@ -60,9 +60,9 @@ func mirrorDownload(t *testing.T, deps Deps, ecosystem ecosystem.Ecosystem, name
 // allowlist the wire read applies: a caller the allowlist excludes gets no URL.
 // Regression guard for the 2026-10-19c security audit Finding 8.
 func TestMirrorDownload_UpstreamAccessAllowlistIsApplied(t *testing.T) {
-	deps, _, _, _ := mirrorDownloadEnv(t, registries.NPM, "", "left-pad", "1.3.0", "left-pad-1.3.0.tgz")
+	deps, _, _, _ := mirrorDownloadEnv(t, ecosystem.NPM, "", "left-pad", "1.3.0", "left-pad-1.3.0.tgz")
 	deps.UpstreamAccess = &fakeUpstreamAccessChecker{allow: false}
-	if code, body := mirrorDownload(t, deps, registries.NPM, "left-pad", "1.3.0", "left-pad-1.3.0.tgz"); code == http.StatusOK && body.Status == "ok" {
+	if code, body := mirrorDownload(t, deps, ecosystem.NPM, "left-pad", "1.3.0", "left-pad-1.3.0.tgz"); code == http.StatusOK && body.Status == "ok" {
 		t.Fatalf("a mirror download from a disallowed client IP was handed a URL: %+v", body)
 	}
 }
@@ -72,12 +72,12 @@ func TestMirrorDownload_UpstreamAccessAllowlistIsApplied(t *testing.T) {
 // maven path whose group:artifact (a secondary name) is reserved is refused.
 // Regression guard for the 2026-10-19c security audit Finding 8.
 func TestMirrorDownload_ReservationDenyUsesSecondaryNames(t *testing.T) {
-	deps, _, _, _ := mirrorDownloadEnv(t, registries.Maven, "https://repo1.example", "com.acme:lib", "1.0", "com/acme/lib/1.0/lib-1.0.jar")
+	deps, _, _, _ := mirrorDownloadEnv(t, ecosystem.Maven, "https://repo1.example", "com.acme:lib", "1.0", "com/acme/lib/1.0/lib-1.0.jar")
 	denier := &fakeMirrorDenier{}
 	denier.setDenied("com.acme:lib") // the group:artifact, which rec.Name alone would miss
 	deps.MirrorDenier = denier
 
-	if code, body := mirrorDownload(t, deps, registries.Maven, "com.acme:lib", "1.0", "com/acme/lib/1.0/lib-1.0.jar"); code == http.StatusOK && body.Status == "ok" {
+	if code, body := mirrorDownload(t, deps, ecosystem.Maven, "com.acme:lib", "1.0", "com/acme/lib/1.0/lib-1.0.jar"); code == http.StatusOK && body.Status == "ok" {
 		t.Fatalf("a mirror download of a reserved group:artifact was handed a URL: %+v", body)
 	}
 	var sawSecondary bool
@@ -96,7 +96,7 @@ func TestMirrorDownload_ReservationDenyUsesSecondaryNames(t *testing.T) {
 // with an unsigned record under signatures:require, the download is refused.
 // Regression guard for the 2026-10-19c security audit Finding 7.
 func TestMirrorDownload_RPMSignaturePolicyIsEnforced(t *testing.T) {
-	deps, _, gw, rec := mirrorDownloadEnv(t, registries.RPM, "https://rpm.example/repo", "nginx", "1.0.0", "Packages/nginx-1.0.0.x86_64.rpm")
+	deps, _, gw, rec := mirrorDownloadEnv(t, ecosystem.RPM, "https://rpm.example/repo", "nginx", "1.0.0", "Packages/nginx-1.0.0.x86_64.rpm")
 	gw.Signatures = signature.New(nil)
 	gw.Signature = sigPolicy{}
 	gw.Settings = sigSettings{tenancy.SignaturePolicyKey: "require"}
@@ -104,7 +104,7 @@ func TestMirrorDownload_RPMSignaturePolicyIsEnforced(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if code, body := mirrorDownload(t, deps, registries.RPM, "nginx", "1.0.0", "Packages/nginx-1.0.0.x86_64.rpm"); code == http.StatusOK && body.Status == "ok" {
+	if code, body := mirrorDownload(t, deps, ecosystem.RPM, "nginx", "1.0.0", "Packages/nginx-1.0.0.x86_64.rpm"); code == http.StatusOK && body.Status == "ok" {
 		t.Fatalf("an unsigned rpm mirror file under signatures:require was handed a URL: %+v", body)
 	}
 }
@@ -119,14 +119,14 @@ func TestMirrorDownload_RPMSignaturePolicyIsEnforced(t *testing.T) {
 // Regression guard for the 2026-10-19c security audit Finding 7.
 func TestMirrorDownload_AptSignaturePolicyIsEnforcedWithoutAStoredRecord(t *testing.T) {
 	aptSuiteSightings = &aptSightings{seen: map[string]map[string]time.Time{}}
-	deps, _, gw, _ := mirrorDownloadEnv(t, registries.Apt, "https://deb.example/repo", "bash", "1.0", "pool/main/b/bash/bash_1.0_amd64.deb")
+	deps, _, gw, _ := mirrorDownloadEnv(t, ecosystem.Apt, "https://deb.example/repo", "bash", "1.0", "pool/main/b/bash/bash_1.0_amd64.deb")
 	deps.SigningKeys = staticKeyStore{}
 	gw.Signatures = signature.New(nil)
 	gw.Signature = sigPolicy{}
 	gw.Settings = sigSettings{tenancy.SignaturePolicyKey: "require"}
 	// No stored record, and no Release fetched for the mirror.
 
-	if code, body := mirrorDownload(t, deps, registries.Apt, "bash", "1.0", "pool/main/b/bash/bash_1.0_amd64.deb"); code == http.StatusOK && body.Status == "ok" {
+	if code, body := mirrorDownload(t, deps, ecosystem.Apt, "bash", "1.0", "pool/main/b/bash/bash_1.0_amd64.deb"); code == http.StatusOK && body.Status == "ok" {
 		t.Fatalf("an unverifiable apt mirror .deb under signatures:require was handed a URL: %+v", body)
 	}
 }

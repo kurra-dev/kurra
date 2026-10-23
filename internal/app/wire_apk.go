@@ -5,7 +5,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/apkhosted"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 )
 
@@ -32,7 +32,7 @@ func wireApk(e *hostedEnv) hostedWiring {
 	newApkReaperExtension(e.Jobs, e.Stores.Apk, e.Gateway.TenantStorage, e.Audit, e.Cfg.ApkPoolGrace, e.Cfg.ApkReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.Apk,
+		Eco:     ecosystem.Apk,
 		Handler: h,
 		Prober:  &apkhosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient},
 		Routes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {

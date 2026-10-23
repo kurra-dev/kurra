@@ -75,7 +75,7 @@ func hostedCargoRegistry(c *gin.Context, regs RegistryLookup, what string, inclu
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, c.Param("registry_id"))
-	if err != nil || reg.Ecosystem != registries.Cargo {
+	if err != nil || reg.Ecosystem != ecosystem.Cargo {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, what+" registry lookup")
 			return reg, false
@@ -334,8 +334,8 @@ func (e *Handler) purgeCrateHandler(regs RegistryLookup) gin.HandlerFunc {
 // AllVersionsPurged implements reservations.PurgeChecker for Cargo: true when
 // every version of the crate, in every hosted Cargo registry of the tenant, is
 // purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.Cargo {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.Cargo {
 		return false, nil
 	}
 	return e.Store.AllVersionsPurged(ctx, tenantID, name)

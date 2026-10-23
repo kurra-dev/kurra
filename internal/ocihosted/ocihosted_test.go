@@ -278,14 +278,14 @@ func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *sta
 		EverHosted:           s.everHosted,
 		ShadowOverrides:      overrides,
 		Guardrail: &reservations.Guardrail{
-			Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.Docker: reservations.NoProbe{}},
+			Probers:    map[ecosystem.Ecosystem]reservations.Prober{ecosystem.Docker: reservations.NoProbe{}},
 			Overrides:  overrides,
 			EverHosted: s.everHosted,
 		},
 		MirrorDenier:         s.denier,
 		DenyInvalidator:      s.denier,
-		EverHostedPurgeCheck: reservations.PurgeCheckers{registries.Docker: hostedHandler},
-		HostedNameFinders:    reservations.HostedNameFinders{registries.Docker: hostedHandler},
+		EverHostedPurgeCheck: reservations.PurgeCheckers{ecosystem.Docker: hostedHandler},
+		HostedNameFinders:    reservations.HostedNameFinders{ecosystem.Docker: hostedHandler},
 		Audit:                audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: s.apiAudit}),
 		ExtendRoutes: func(_ *gin.Engine, adminGroup *gin.RouterGroup, d api.Deps) {
 			hostedHandler.RegisterRoutes(adminGroup, d.Registries)
@@ -295,7 +295,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *sta
 	s.handler = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: base, Resolver: s.resolver,
 		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
-			registries.Docker: func(hostlistener.Env) http.Handler { return api.NewOCIHostHandler(deps) },
+			ecosystem.Docker: func(hostlistener.Env) http.Handler { return api.NewOCIHostHandler(deps) },
 		},
 	})
 	return s

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
@@ -25,7 +26,7 @@ func (e env) boundCredential(t *testing.T, tenantID string, allowed ...string) u
 }
 
 func credentialed(tenantID, slug, url, credentialID string) registries.Registry {
-	r := mirror(tenantID, registries.NPM, slug)
+	r := mirror(tenantID, ecosystem.NPM, slug)
 	r.UpstreamURL, r.UpstreamCredentialID = url, credentialID
 	return r
 }

@@ -13,6 +13,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	mavenpackagepg "github.com/kurra-dev/kurra/internal/mavenpackage/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -64,7 +65,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	regs := registriespg.New(database, "")
 	create := func(slug string) string {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Maven, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Maven, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 		if err != nil {
 			t.Fatalf("create registry: %v", err)
 		}
@@ -430,13 +431,13 @@ func TestStore_RemoveVersion(t *testing.T) {
 	if _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, group, artifact, "1.0.0", "user", "", nil); !errors.Is(err, mavenpackage.ErrNotFound) {
 		t.Fatalf("removing twice: %v, want ErrNotFound", err)
 	}
-	if ok, err := f.tombs.IsTombstoned(ctx, f.tenant, f.a, registries.Maven, group+":"+artifact, "1.0.0"); err != nil || !ok {
+	if ok, err := f.tombs.IsTombstoned(ctx, f.tenant, f.a, ecosystem.Maven, group+":"+artifact, "1.0.0"); err != nil || !ok {
 		t.Fatalf("tombstone = %v, %v", ok, err)
 	}
 
 	// A tombstone left by another route (a purge) refuses a version that has
 	// no row at all.
-	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, registries.Maven, group+":"+artifact, "2.0.0", tombstones.KindPurged, "test", ""); err != nil {
+	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, ecosystem.Maven, group+":"+artifact, "2.0.0", tombstones.KindPurged, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.store.ClaimFile(ctx, f.tenant, f.a, claimReq("2.0.0", "billing-2.0.0.jar", "aa", p1)); !errors.Is(err, mavenpackage.ErrVersionRemoved) {
@@ -597,10 +598,10 @@ func TestStore_PurgeHookDeletesRegistryRows(t *testing.T) {
 	}
 
 	hook := mavenpackage.NewPurgeHook(f.store)
-	if hook.Ecosystem() != string(registries.Maven) {
+	if hook.Ecosystem() != string(ecosystem.Maven) {
 		t.Fatalf("the hook is for %q, want maven", hook.Ecosystem())
 	}
-	purged := registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: registries.Maven}
+	purged := registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: ecosystem.Maven}
 	if err := hook.PurgeRegistry(ctx, purged); err != nil {
 		t.Fatalf("PurgeRegistry: %v", err)
 	}

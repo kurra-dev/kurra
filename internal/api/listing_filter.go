@@ -8,8 +8,8 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/blockindex"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -74,7 +74,7 @@ func (m *listingMarks) Mark(key string, releasedAt time.Time) string {
 	}
 	a := m.art
 	a.Version = ""
-	if a.Ecosystem == string(registries.PyPI) {
+	if a.Ecosystem == string(ecosystem.PyPI) {
 		a.Path = key
 	} else {
 		a.Version = key

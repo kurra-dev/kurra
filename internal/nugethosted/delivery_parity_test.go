@@ -5,9 +5,9 @@ import (
 	"encoding/hex"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted NuGet registry serves its .nupkg like every hosted ecosystem
@@ -25,7 +25,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.NuGet),
+		Ecosystem: string(ecosystem.NuGet),
 		Do:        hostedparity.Sender(router, hostedURL, hostedparity.Bearer("kurra_test")),
 		Artifact:  "/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg",
 		Body:      nupkg,

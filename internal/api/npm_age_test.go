@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -39,7 +40,7 @@ func npmAgeEnv(t *testing.T, rule ageTestRule, withRule bool) *npmMirrorEnv {
 		})
 	}))
 	t.Cleanup(srv.Close)
-	reg := registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: npmAgeSlug, DisplayName: "age", UpstreamURL: srv.URL}
+	reg := registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: npmAgeSlug, DisplayName: "age", UpstreamURL: srv.URL}
 	if _, err := env.store.Create(context.Background(), reg); err != nil {
 		t.Fatal(err)
 	}

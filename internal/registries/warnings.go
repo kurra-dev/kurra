@@ -5,6 +5,8 @@ import (
 	"net"
 	"net/url"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // packagistHost is the host of the public Packagist repository, whose dist
@@ -41,7 +43,7 @@ const dockerAnonymousHubWarning = "Pulls from Docker Hub are anonymous: Docker H
 
 // credentialRecommended reports a Docker Hub mirror that fetches anonymously.
 func (r Registry) credentialRecommended() bool {
-	if r.Ecosystem != Docker || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
+	if r.Ecosystem != ecosystem.Docker || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
 		return false
 	}
 	u, err := url.Parse(strings.TrimSpace(r.UpstreamURL))
@@ -68,7 +70,7 @@ func (r Registry) computeWarnings() []string {
 	if r.credentialRecommended() {
 		return append(warnings, dockerAnonymousHubWarning)
 	}
-	if r.Ecosystem != Composer || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
+	if r.Ecosystem != ecosystem.Composer || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
 		return warnings
 	}
 	u, err := url.Parse(strings.TrimSpace(r.UpstreamURL))

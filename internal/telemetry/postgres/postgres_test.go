@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -130,7 +131,7 @@ func TestCountsSource_Counts(t *testing.T) {
 		t.Fatalf("CreateTenant: %v", err)
 	}
 	if _, err := registriespg.New(database, "").Create(t.Context(), registries.Registry{
-		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		TenantID: tenant.ID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror,
 		Slug: "counted", DisplayName: "counted", UpstreamURL: "https://registry.example.test",
 	}); err != nil {
 		t.Fatalf("Create mirror registry: %v", err)

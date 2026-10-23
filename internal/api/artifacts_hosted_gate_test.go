@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -22,7 +23,7 @@ import (
 func hostedDownloadEnv(t *testing.T) (Deps, *fakeRegistryStore, registries.Registry, *cache.Gateway) {
 	t.Helper()
 	regs := newFakeRegistryStore()
-	reg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "internal", Ecosystem: registries.NPM, Kind: registries.KindHosted})
+	reg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "internal", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted})
 	if err != nil {
 		t.Fatalf("create registry: %v", err)
 	}
@@ -65,7 +66,7 @@ func TestDownloadArtifact_RemovedHostedRegistryGetsNoURL(t *testing.T) {
 	}
 
 	// A Docker hosted row, whose catalog follows its tags, is refused too.
-	dockerReg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "images", Ecosystem: registries.Docker, Kind: registries.KindHosted})
+	dockerReg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "images", Ecosystem: ecosystem.Docker, Kind: registries.KindHosted})
 	if err != nil {
 		t.Fatalf("create registry: %v", err)
 	}

@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/debfile"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -84,7 +85,7 @@ func hostedAptRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool)
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, id)
-	if err != nil || reg.Ecosystem != registries.Apt {
+	if err != nil || reg.Ecosystem != ecosystem.Apt {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "apt registry lookup")
 			return reg, false

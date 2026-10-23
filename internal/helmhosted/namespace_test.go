@@ -73,7 +73,7 @@ func (s *stack) mustReserve(regID, pattern string) {
 
 func (s *stack) everHostedHas(name string) bool {
 	s.t.Helper()
-	ok, err := s.everHosted.Has(context.Background(), s.tenantID, registries.Helm, name)
+	ok, err := s.everHosted.Has(context.Background(), s.tenantID, ecosystem.Helm, name)
 	if err != nil {
 		s.t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestPublishRecordsTheChartNameAfterItIsStored(t *testing.T) {
 	if rec := s.push(host, "member", "charts/acme-web", c, created2); rec.Code != http.StatusCreated {
 		t.Fatalf("second push = %d %s", rec.Code, rec.Body)
 	}
-	page, err := s.everHosted.List(context.Background(), s.tenantID, reservations.EverHostedFilter{Ecosystem: registries.Helm, Limit: 10})
+	page, err := s.everHosted.List(context.Background(), s.tenantID, reservations.EverHostedFilter{Ecosystem: ecosystem.Helm, Limit: 10})
 	if err != nil || len(page.Records) != 2 {
 		t.Fatalf("ever-hosted records = %+v, %v", page.Records, err)
 	}
@@ -309,7 +309,7 @@ func TestOnlyReservationsMakeMirrorsRefuseAChartName(t *testing.T) {
 	}
 	denied := func(name string, addressing registries.Addressing) bool {
 		t.Helper()
-		d, err := s.denier.MirrorDenied(ctx, s.tenantID, registries.Helm, name, addressing)
+		d, err := s.denier.MirrorDenied(ctx, s.tenantID, ecosystem.Helm, name, addressing)
 		if err != nil {
 			t.Fatal(err)
 		}

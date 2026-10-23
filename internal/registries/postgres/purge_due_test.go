@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -14,7 +15,7 @@ import (
 func (e env) removedAgo(t *testing.T, tenantID string, retentionDays int, ago time.Duration) registries.Registry {
 	t.Helper()
 	ctx := context.Background()
-	r := mirror(tenantID, registries.NPM, uniq("rm"))
+	r := mirror(tenantID, ecosystem.NPM, uniq("rm"))
 	r.RetentionDays = retentionDays
 	created, err := e.store.Create(ctx, r)
 	if err != nil {
@@ -55,7 +56,7 @@ func TestListPurgeDueAndMarkContentDeleted(t *testing.T) {
 	pastA := e.removedAgo(t, a, 7, 8*day)
 	pastB := e.removedAgo(t, b, 1, 2*day)
 	within := e.removedAgo(t, a, 30, 5*day)
-	active, err := e.store.Create(ctx, mirror(a, registries.NPM, uniq("act")))
+	active, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, uniq("act")))
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}

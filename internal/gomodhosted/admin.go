@@ -300,8 +300,8 @@ func (e *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 // AllVersionsPurged implements reservations.PurgeChecker for Go: true when
 // every version of the module path, in every hosted Go registry of the tenant,
 // is purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.Go {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.Go {
 		return false, nil
 	}
 	return e.Store.AllVersionsPurged(ctx, tenantID, name)

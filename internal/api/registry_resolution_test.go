@@ -72,16 +72,16 @@ func newResolutionEnv(t *testing.T) *resolutionEnv {
 		}
 		c.String(http.StatusOK, reg.ID)
 	}
-	npm := engine.Group("/npm/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.NPM, "slug"))
+	npm := engine.Group("/npm/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, ecosystem.NPM, "slug"))
 	npm.GET("/*path", handler)
 	npm.PUT("/*path", handler)
-	helm := engine.Group("/helm/:reg", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.Helm, "reg"))
+	helm := engine.Group("/helm/:reg", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, ecosystem.Helm, "reg"))
 	helm.GET("/*path", handler)
 	// Docker is hostname-addressed, so it can never resolve by path.
-	docker := engine.Group("/docker/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.Docker, "slug"))
+	docker := engine.Group("/docker/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, ecosystem.Docker, "slug"))
 	docker.GET("/*path", handler)
 	// Apt has a read permission and no write permission mapped.
-	apt := engine.Group("/apt/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, registries.Apt, "slug"))
+	apt := engine.Group("/apt/:slug", withNpmAuth(tokens, permissions), ResolveRegistry(resolver, ecosystem.Apt, "slug"))
 	apt.GET("/*path", handler)
 	apt.PUT("/*path", handler)
 	e.eco = engine
@@ -112,8 +112,8 @@ func (e *resolutionEnv) request(h http.Handler, method, path, token string) *htt
 
 func TestResolveRegistry_ResolvesForPrincipalTenant(t *testing.T) {
 	e := newResolutionEnv(t)
-	r1 := e.create(t, "t1", registries.NPM, "main")
-	r2 := e.create(t, "t2", registries.NPM, "main")
+	r1 := e.create(t, "t1", ecosystem.NPM, "main")
+	r2 := e.create(t, "t2", ecosystem.NPM, "main")
 
 	rec := e.request(e.eco, http.MethodGet, "/npm/main/left-pad", "tok-admin")
 	if rec.Code != http.StatusOK || rec.Body.String() != r1.ID {
@@ -127,7 +127,7 @@ func TestResolveRegistry_ResolvesForPrincipalTenant(t *testing.T) {
 
 func TestResolveRegistry_OtherTenantsRegistryIs404(t *testing.T) {
 	e := newResolutionEnv(t)
-	e.create(t, "t2", registries.NPM, "private")
+	e.create(t, "t2", ecosystem.NPM, "private")
 
 	rec := e.request(e.eco, http.MethodGet, "/npm/private/x", "tok-admin")
 	assertRegistryNotFound(t, rec)
@@ -151,20 +151,20 @@ func TestResolveRegistry_UnknownSlug404(t *testing.T) {
 
 func TestResolveRegistry_WrongEcosystem404(t *testing.T) {
 	e := newResolutionEnv(t)
-	e.create(t, "t1", registries.PyPI, "main")
+	e.create(t, "t1", ecosystem.PyPI, "main")
 	assertRegistryNotFound(t, e.request(e.eco, http.MethodGet, "/npm/main/x", "tok-admin"))
 }
 
 func TestResolveRegistry_HostnameAddressedNotReachableByPath(t *testing.T) {
 	e := newResolutionEnv(t)
-	e.create(t, "t1", registries.Docker, "images")
+	e.create(t, "t1", ecosystem.Docker, "images")
 	assertRegistryNotFound(t, e.request(e.eco, http.MethodGet, "/docker/images/x", "tok-admin"))
 }
 
 func TestResolveRegistry_Authz(t *testing.T) {
 	e := newResolutionEnv(t)
-	e.create(t, "t1", registries.NPM, "main")
-	e.create(t, "t1", registries.Helm, "charts")
+	e.create(t, "t1", ecosystem.NPM, "main")
+	e.create(t, "t1", ecosystem.Helm, "charts")
 
 	cases := []struct {
 		name, method, path, token string
@@ -196,7 +196,7 @@ func TestResolveRegistry_Authz(t *testing.T) {
 
 func TestResolveRegistry_NoPrincipalIs401(t *testing.T) {
 	engine := gin.New()
-	engine.GET("/npm/:slug", ResolveRegistry(registries.NewResolver(newFakeRegistryStore()), registries.NPM, "slug"), func(c *gin.Context) {
+	engine.GET("/npm/:slug", ResolveRegistry(registries.NewResolver(newFakeRegistryStore()), ecosystem.NPM, "slug"), func(c *gin.Context) {
 		c.Status(http.StatusOK)
 	})
 	rec := httptest.NewRecorder()
@@ -208,7 +208,7 @@ func TestResolveRegistry_NoPrincipalIs401(t *testing.T) {
 
 func TestResolveRegistry_RemovedRestoredThroughAdminAPI(t *testing.T) {
 	e := newResolutionEnv(t)
-	r := e.create(t, "t1", registries.NPM, "main")
+	r := e.create(t, "t1", ecosystem.NPM, "main")
 	adminPath := "/api/v1/tenants/t1/registries/" + r.ID
 
 	// Warm the (one hour) cache.
@@ -238,7 +238,7 @@ func TestResolveRegistry_RemovedRestoredThroughAdminAPI(t *testing.T) {
 
 func TestResolveRegistry_UpdateInvalidatesCache(t *testing.T) {
 	e := newResolutionEnv(t)
-	r := e.create(t, "t1", registries.NPM, "main")
+	r := e.create(t, "t1", ecosystem.NPM, "main")
 	e.request(e.eco, http.MethodGet, "/npm/main/x", "tok-admin")
 
 	rec := httptest.NewRecorder()
@@ -270,9 +270,9 @@ func TestEveryEcosystemHasAPullPermission(t *testing.T) {
 // must not join it.
 var ecosystemsWithoutWritePermission = map[ecosystem.Ecosystem]string{
 	// No wire write route exists today; uploads go through the admin API.
-	registries.Apt: "no wire write route",
+	ecosystem.Apt: "no wire write route",
 	// No wire write route exists today; uploads go through the admin API.
-	registries.Apk: "no wire write route",
+	ecosystem.Apk: "no wire write route",
 }
 
 func TestRegistryPermissionMaps_CoverEveryEcosystem(t *testing.T) {
@@ -334,9 +334,9 @@ func isKnownEcosystem(eco ecosystem.Ecosystem) bool {
 // every principal, an admin included; reads still resolve.
 func TestResolveRegistry_UnmappedWriteIsDenied(t *testing.T) {
 	e := newResolutionEnv(t)
-	e.create(t, "t1", registries.Apt, "main")
+	e.create(t, "t1", ecosystem.Apt, "main")
 
-	if _, exempt := ecosystemsWithoutWritePermission[registries.Apt]; !exempt {
+	if _, exempt := ecosystemsWithoutWritePermission[ecosystem.Apt]; !exempt {
 		t.Fatal("apt is expected to have no write permission")
 	}
 	rec := e.request(e.eco, http.MethodPut, "/apt/main/pool/x.deb", "tok-admin")
@@ -358,26 +358,26 @@ func TestRegistryPermission(t *testing.T) {
 		method string
 		want   string // "" means no permission is needed; deniedWrite means refused
 	}{
-		{registries.Docker, http.MethodGet, string(rbac.PermissionOCIPull)},
-		{registries.Docker, http.MethodPut, string(rbac.PermissionOCIPublish)},
-		{registries.Helm, http.MethodHead, string(rbac.PermissionHelmPull)},
-		{registries.Helm, http.MethodPost, string(rbac.PermissionHelmPublish)},
-		{registries.NPM, http.MethodGet, string(rbac.PermissionNPMPull)},
-		{registries.NPM, http.MethodPut, string(rbac.PermissionNPMPublish)},
-		{registries.PyPI, http.MethodGet, string(rbac.PermissionPyPIPull)},
-		{registries.Maven, http.MethodHead, string(rbac.PermissionMavenPull)},
-		{registries.NuGet, http.MethodGet, string(rbac.PermissionNuGetPull)},
-		{registries.Go, http.MethodGet, string(rbac.PermissionGoPull)},
-		{registries.Cargo, http.MethodGet, string(rbac.PermissionCargoPull)},
-		{registries.RubyGems, http.MethodGet, string(rbac.PermissionRubyGemsPull)},
-		{registries.Composer, http.MethodGet, string(rbac.PermissionComposerPull)},
-		{registries.Terraform, http.MethodGet, string(rbac.PermissionTerraformPull)},
-		{registries.Apt, http.MethodGet, string(rbac.PermissionAptPull)},
-		{registries.Apt, http.MethodPut, deniedWrite},
-		{registries.Apt, http.MethodDelete, deniedWrite},
-		{registries.Apk, http.MethodPost, deniedWrite},
-		{registries.RPM, http.MethodGet, string(rbac.PermissionRPMPull)},
-		{registries.Apk, http.MethodGet, string(rbac.PermissionApkPull)},
+		{ecosystem.Docker, http.MethodGet, string(rbac.PermissionOCIPull)},
+		{ecosystem.Docker, http.MethodPut, string(rbac.PermissionOCIPublish)},
+		{ecosystem.Helm, http.MethodHead, string(rbac.PermissionHelmPull)},
+		{ecosystem.Helm, http.MethodPost, string(rbac.PermissionHelmPublish)},
+		{ecosystem.NPM, http.MethodGet, string(rbac.PermissionNPMPull)},
+		{ecosystem.NPM, http.MethodPut, string(rbac.PermissionNPMPublish)},
+		{ecosystem.PyPI, http.MethodGet, string(rbac.PermissionPyPIPull)},
+		{ecosystem.Maven, http.MethodHead, string(rbac.PermissionMavenPull)},
+		{ecosystem.NuGet, http.MethodGet, string(rbac.PermissionNuGetPull)},
+		{ecosystem.Go, http.MethodGet, string(rbac.PermissionGoPull)},
+		{ecosystem.Cargo, http.MethodGet, string(rbac.PermissionCargoPull)},
+		{ecosystem.RubyGems, http.MethodGet, string(rbac.PermissionRubyGemsPull)},
+		{ecosystem.Composer, http.MethodGet, string(rbac.PermissionComposerPull)},
+		{ecosystem.Terraform, http.MethodGet, string(rbac.PermissionTerraformPull)},
+		{ecosystem.Apt, http.MethodGet, string(rbac.PermissionAptPull)},
+		{ecosystem.Apt, http.MethodPut, deniedWrite},
+		{ecosystem.Apt, http.MethodDelete, deniedWrite},
+		{ecosystem.Apk, http.MethodPost, deniedWrite},
+		{ecosystem.RPM, http.MethodGet, string(rbac.PermissionRPMPull)},
+		{ecosystem.Apk, http.MethodGet, string(rbac.PermissionApkPull)},
 		{"unknown", http.MethodGet, ""},
 		{"unknown", http.MethodPut, deniedWrite},
 	}

@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -44,7 +45,7 @@ func TestHostedPublishParity_NativePush(t *testing.T) {
 
 	hostedparity.RunPublish(t, &hostedparity.PublishRig{
 		Fixture:   fx,
-		Ecosystem: registries.Helm,
+		Ecosystem: ecosystem.Helm,
 		Gov:       gov,
 		Stored:    func() int { return s.liveCharts(s.regA) },
 		Prepare: func(t *testing.T, n int) {
@@ -77,7 +78,7 @@ func TestHostedPublishParity_Upload(t *testing.T) {
 
 	hostedparity.RunPublish(t, &hostedparity.PublishRig{
 		Fixture:   fx,
-		Ecosystem: registries.Helm,
+		Ecosystem: ecosystem.Helm,
 		Gov:       gov,
 		Stored:    func() int { return s.liveCharts(s.regA) },
 		Publish: func(t *testing.T, n int) hostedparity.PublishResult {

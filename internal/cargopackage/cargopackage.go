@@ -14,6 +14,7 @@ import (
 
 	"github.com/Masterminds/semver/v3"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -138,7 +139,7 @@ func ParseVersion(version string) (key string, err error) {
 	if _, err := semver.StrictNewVersion(version); err != nil {
 		return "", fmt.Errorf("%q is not a semantic version: %w", version, err)
 	}
-	return tombstones.CanonicalVersion(registries.Cargo, version)
+	return tombstones.CanonicalVersion(ecosystem.Cargo, version)
 }
 
 // BlobPrefix is where a registry's crate files live: content-addressed
@@ -157,7 +158,7 @@ func BlobKey(registryID, sha256Hex string) string {
 // NewPurgeHook is the hook that deletes the crates and versions of a purged
 // Cargo registry; register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.Cargo, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.Cargo, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

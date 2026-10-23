@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/cargopackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -116,10 +117,10 @@ func (p *purgeRecorder) DeleteRegistryRows(_ context.Context, tenantID, registry
 func TestPurgeHook_DeletesTheRegistrysRows(t *testing.T) {
 	rec := &purgeRecorder{}
 	hook := cargopackage.NewPurgeHook(rec)
-	if hook.Ecosystem() != string(registries.Cargo) {
+	if hook.Ecosystem() != string(ecosystem.Cargo) {
 		t.Fatalf("hook ecosystem = %q, want cargo", hook.Ecosystem())
 	}
-	if err := hook.PurgeRegistry(context.Background(), registries.Registry{ID: "r1", TenantID: "t1", Ecosystem: registries.Cargo}); err != nil {
+	if err := hook.PurgeRegistry(context.Background(), registries.Registry{ID: "r1", TenantID: "t1", Ecosystem: ecosystem.Cargo}); err != nil {
 		t.Fatal(err)
 	}
 	if rec.tenant != "t1" || rec.registry != "r1" {

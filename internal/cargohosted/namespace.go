@@ -83,7 +83,7 @@ func (w *writeCall) checkGuardrail(name string) bool {
 		return true
 	}
 	ctx := w.c.Request.Context()
-	verdict, err := e.Guardrail.CheckName(ctx, w.principal.OrganizationID, w.reg.TenantID, registries.Cargo, name)
+	verdict, err := e.Guardrail.CheckName(ctx, w.principal.OrganizationID, w.reg.TenantID, ecosystem.Cargo, name)
 	if err != nil {
 		slog.ErrorContext(ctx, "cargo publish: public name check failed", "name", name, "registry_id", w.reg.ID, "err", err)
 		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, "public name check failed")
@@ -143,7 +143,7 @@ func (w *writeCall) recordEverHosted(name string) {
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = e.EverHosted.RecordPublish(ctx, w.reg.TenantID, registries.Cargo, name, w.reg.ID); err == nil {
+		if _, err = e.EverHosted.RecordPublish(ctx, w.reg.TenantID, ecosystem.Cargo, name, w.reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {
@@ -190,7 +190,7 @@ func (e *Handler) shadowedDependencyWarnings(ctx context.Context, reg registries
 			continue
 		}
 		seen[name] = true
-		den, err := e.MirrorDenier.MirrorDenied(ctx, reg.TenantID, registries.Cargo, name, registries.AddressingPath)
+		den, err := e.MirrorDenier.MirrorDenied(ctx, reg.TenantID, ecosystem.Cargo, name, registries.AddressingPath)
 		if err != nil {
 			slog.WarnContext(ctx, "cargo publish: dependency name check failed", "dependency", name, "registry_id", reg.ID, "err", err)
 			continue

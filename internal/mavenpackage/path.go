@@ -8,7 +8,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -209,7 +209,7 @@ func (p *Path) matchLayout(name string) bool {
 // coordinates). A snapshot version is mutable by design: it has no canonical
 // key to tombstone and its key is the literal version.
 func ParseVersion(version string) (key string, snapshot bool, err error) {
-	key, err = tombstones.CanonicalVersion(registries.Maven, version)
+	key, err = tombstones.CanonicalVersion(ecosystem.Maven, version)
 	switch {
 	case err == nil:
 		return key, false, nil

@@ -391,7 +391,7 @@ type fakeRegistries struct {
 func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	r.Ecosystem = registries.Terraform
+	r.Ecosystem = ecosystem.Terraform
 	r.Addressing = registries.AddressingHostname
 	r.Hostname = r.Slug + "." + baseDomain
 	r.State = registries.StateActive
@@ -627,7 +627,7 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 	e.host = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: parsed, Resolver: resolver,
 		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
-			registries.Terraform: func(hostlistener.Env) http.Handler { return api.NewTerraformHostHandler(e.deps) },
+			ecosystem.Terraform: func(hostlistener.Env) http.Handler { return api.NewTerraformHostHandler(e.deps) },
 		},
 	})
 }
@@ -668,7 +668,7 @@ func newPostgresEnv(t *testing.T) *env {
 	regStore := registriespg.New(database, parsed)
 	off := false
 	create := func(kind registries.Kind, slug string) registries.Registry {
-		reg := registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Terraform, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: map[bool]string{true: "https://registry.terraform.io"}[kind == registries.KindMirror]}
+		reg := registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Terraform, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: map[bool]string{true: "https://registry.terraform.io"}[kind == registries.KindMirror]}
 		if kind == registries.KindHosted {
 			reg.StrictMode = &off
 		}
@@ -691,12 +691,12 @@ func newPostgresEnv(t *testing.T) *env {
 	e.mirror = create(registries.KindMirror, "tfm-"+suffix)
 	tombs := tombstonespg.New(database)
 	e.tombstoneModule = func(ns, name, system, version string) {
-		if _, _, err := tombs.Add(ctx, tenant.ID, e.hosted.ID, registries.Terraform, terraformpackage.ModuleName(ns, name, system), terraformpackage.DisplayVersion(version), tombstones.KindPurged, "test", ""); err != nil {
+		if _, _, err := tombs.Add(ctx, tenant.ID, e.hosted.ID, ecosystem.Terraform, terraformpackage.ModuleName(ns, name, system), terraformpackage.DisplayVersion(version), tombstones.KindPurged, "test", ""); err != nil {
 			t.Fatalf("add tombstone: %v", err)
 		}
 	}
 	e.tombstoneProvider = func(ns, typ, version string) {
-		if _, _, err := tombs.Add(ctx, tenant.ID, e.hosted.ID, registries.Terraform, terraformpackage.ProviderName(ns, typ), terraformpackage.DisplayVersion(version), tombstones.KindPurged, "test", ""); err != nil {
+		if _, _, err := tombs.Add(ctx, tenant.ID, e.hosted.ID, ecosystem.Terraform, terraformpackage.ProviderName(ns, typ), terraformpackage.DisplayVersion(version), tombstones.KindPurged, "test", ""); err != nil {
 			t.Fatalf("add tombstone: %v", err)
 		}
 	}

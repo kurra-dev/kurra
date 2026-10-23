@@ -30,6 +30,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -365,7 +366,7 @@ func (h *Handler) flagBlocked(c *gin.Context, reg registries.Registry, pkg apkpa
 		return
 	}
 	ctx := c.Request.Context()
-	art := registry.Artifact{Ecosystem: string(registries.Apk), Name: pkg.Name, Version: pkg.Version, Hosted: true}
+	art := registry.Artifact{Ecosystem: string(ecosystem.Apk), Name: pkg.Name, Version: pkg.Version, Hosted: true}
 	verdict, err := h.Gateway.Blocklist.Check(ctx, api.PrincipalFrom(c), art)
 	if err != nil || verdict.Decision == policy.Allow {
 		return

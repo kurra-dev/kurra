@@ -5,6 +5,7 @@ import (
 	"sort"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	registriespg "github.com/kurra-dev/kurra/internal/registries/postgres"
 )
@@ -61,7 +62,7 @@ func TestEnsureSeedMirrorsAgainstPostgres(t *testing.T) {
 	}
 
 	// A removed default stays removed.
-	npmjs, err := e.store.GetBySlug(ctx, tenantID, registries.NPM, "npmjs")
+	npmjs, err := e.store.GetBySlug(ctx, tenantID, ecosystem.NPM, "npmjs")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -117,7 +118,7 @@ func TestEnsureSeedMirrorsLeavesAdminRowAlone(t *testing.T) {
 	ctx := context.Background()
 	tenantID := e.tenant(t)
 
-	own, err := e.store.Create(ctx, mirror(tenantID, registries.PyPI, "pypi"))
+	own, err := e.store.Create(ctx, mirror(tenantID, ecosystem.PyPI, "pypi"))
 	if err != nil {
 		t.Fatal(err)
 	}

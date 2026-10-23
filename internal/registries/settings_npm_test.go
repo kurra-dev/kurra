@@ -4,6 +4,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -27,7 +28,7 @@ func TestValidateSettings_NPM(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			err := registries.ValidateSettings(registries.NPM, tc.kind, tc.settings)
+			err := registries.ValidateSettings(ecosystem.NPM, tc.kind, tc.settings)
 			if (err == nil) != tc.ok {
 				t.Fatalf("err = %v, want ok = %v", err, tc.ok)
 			}

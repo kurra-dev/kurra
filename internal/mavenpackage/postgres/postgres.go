@@ -13,8 +13,8 @@ import (
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -498,7 +498,7 @@ func (s *Store) ClaimFile(ctx context.Context, tenantID, registryID string, req 
 		switch {
 		case errors.Is(err, mavenpackage.ErrNotFound):
 			if !req.Snapshot {
-				tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.Maven, req.GroupID+":"+req.ArtifactID, req.Version)
+				tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.Maven, req.GroupID+":"+req.ArtifactID, req.Version)
 				if err != nil {
 					return err
 				}

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -12,11 +13,11 @@ func boolPtr(b bool) *bool { return &b }
 
 func TestDecide(t *testing.T) {
 	rs := []Reservation{
-		{ID: "r1", Ecosystem: registries.NPM, NormalizedPattern: "@acme"},
-		{ID: "r2", Ecosystem: registries.NPM, NormalizedPattern: "left-pad"},
+		{ID: "r1", Ecosystem: ecosystem.NPM, NormalizedPattern: "@acme"},
+		{ID: "r2", Ecosystem: ecosystem.NPM, NormalizedPattern: "left-pad"},
 	}
 	hosted := func(strict *bool) registries.Registry {
-		return registries.Registry{Ecosystem: registries.NPM, Kind: registries.KindHosted, StrictMode: strict}
+		return registries.Registry{Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, StrictMode: strict}
 	}
 	tests := []struct {
 		name        string
@@ -33,7 +34,7 @@ func TestDecide(t *testing.T) {
 		{"strict is the default when unset", hosted(nil), rs, "@other/web", false, ""},
 		{"not strict, not covered", hosted(boolPtr(false)), rs, "@other/web", true, ""},
 		{"not strict, covered", hosted(boolPtr(false)), rs, "@acme/web", true, "r1"},
-		{"mirror never accepts a publish", registries.Registry{Ecosystem: registries.NPM, Kind: registries.KindMirror}, rs, "@acme/web", false, ""},
+		{"mirror never accepts a publish", registries.Registry{Ecosystem: ecosystem.NPM, Kind: registries.KindMirror}, rs, "@acme/web", false, ""},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,7 +64,7 @@ type listStore struct {
 func (l listStore) List(context.Context, string, string) ([]Reservation, error) { return l.rs, l.err }
 
 func TestCheckPublish(t *testing.T) {
-	reg := registries.Registry{ID: "g", TenantID: "t", Ecosystem: registries.PyPI, Kind: registries.KindHosted}
+	reg := registries.Registry{ID: "g", TenantID: "t", Ecosystem: ecosystem.PyPI, Kind: registries.KindHosted}
 	s := listStore{rs: []Reservation{{ID: "r", NormalizedPattern: "acme-*"}}}
 
 	if d, err := CheckPublish(context.Background(), s, reg, "Acme_Tools"); err != nil || !d.Allowed {

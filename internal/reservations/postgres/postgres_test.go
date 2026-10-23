@@ -92,14 +92,14 @@ func TestAddListRemove(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	tenantID := e.tenant(t, e.organization(t))
-	reg := e.hosted(t, tenantID, registries.NPM)
+	reg := e.hosted(t, tenantID, ecosystem.NPM)
 
 	r, err := e.rs.Add(ctx, tenantID, reg.ID, "@Acme", "user-1")
 	if err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 	if r.ID == "" || r.RegistryID != reg.ID || r.TenantID != tenantID || r.OrganizationID == "" ||
-		r.Ecosystem != registries.NPM || r.Pattern != "@Acme" || r.NormalizedPattern != "@acme" ||
+		r.Ecosystem != ecosystem.NPM || r.Pattern != "@Acme" || r.NormalizedPattern != "@acme" ||
 		r.CreatedBy != "user-1" || r.CreatedAt.IsZero() {
 		t.Fatalf("Add: unexpected row %+v", r)
 	}
@@ -128,7 +128,7 @@ func TestAddValidation(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	tenantID := e.tenant(t, e.organization(t))
-	reg := e.hosted(t, tenantID, registries.Maven)
+	reg := e.hosted(t, tenantID, ecosystem.Maven)
 
 	if _, err := e.rs.Add(ctx, tenantID, reg.ID, "com..acme", ""); !errors.Is(err, reservations.ErrInvalidPattern) {
 		t.Fatalf("invalid pattern: got %v", err)
@@ -137,7 +137,7 @@ func TestAddValidation(t *testing.T) {
 		t.Fatalf("bad registry id: got %v", err)
 	}
 	mirror, err := e.regs.Create(ctx, registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.Maven, Kind: registries.KindMirror,
+		TenantID: tenantID, Ecosystem: ecosystem.Maven, Kind: registries.KindMirror,
 		Slug: uniq("m"), DisplayName: "m", UpstreamURL: "https://upstream.example.com",
 	})
 	if err != nil {
@@ -159,7 +159,7 @@ func TestOverlapAcrossOrganisation(t *testing.T) {
 	ctx := context.Background()
 	orgID := e.organization(t)
 	t1, t2 := e.tenant(t, orgID), e.tenant(t, orgID)
-	r1, r2 := e.hosted(t, t1, registries.Maven), e.hosted(t, t2, registries.Maven)
+	r1, r2 := e.hosted(t, t1, ecosystem.Maven), e.hosted(t, t2, ecosystem.Maven)
 
 	first, err := e.rs.Add(ctx, t1, r1.ID, "com.acme", "")
 	if err != nil {
@@ -167,7 +167,7 @@ func TestOverlapAcrossOrganisation(t *testing.T) {
 	}
 	// Another registry of the same tenant, and another tenant of the same
 	// organisation, both conflict, in either direction.
-	other := e.hosted(t, t1, registries.Maven)
+	other := e.hosted(t, t1, ecosystem.Maven)
 	for _, tc := range []struct{ tenant, reg, pattern string }{
 		{t1, other.ID, "com.acme.billing"},
 		{t2, r2.ID, "com.acme"},
@@ -193,7 +193,7 @@ func TestOverlapAcrossOrganisation(t *testing.T) {
 		t.Fatalf("sibling groupId: %v", err)
 	}
 	// Another ecosystem does not interfere.
-	npm := e.hosted(t, t1, registries.NPM)
+	npm := e.hosted(t, t1, ecosystem.NPM)
 	if _, err := e.rs.Add(ctx, t1, npm.ID, "@acme", ""); err != nil {
 		t.Fatalf("other ecosystem: %v", err)
 	}
@@ -203,7 +203,7 @@ func TestOrganisationsAreIndependent(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	t1, t2 := e.tenant(t, e.organization(t)), e.tenant(t, e.organization(t))
-	r1, r2 := e.hosted(t, t1, registries.NPM), e.hosted(t, t2, registries.NPM)
+	r1, r2 := e.hosted(t, t1, ecosystem.NPM), e.hosted(t, t2, ecosystem.NPM)
 
 	if _, err := e.rs.Add(ctx, t1, r1.ID, "@acme", ""); err != nil {
 		t.Fatalf("org 1: %v", err)
@@ -240,17 +240,17 @@ func TestListForOrgOf(t *testing.T) {
 			t.Fatalf("Add %s: %v", pattern, err)
 		}
 	}
-	mustAdd(t1, registries.NPM, "@one")
-	mustAdd(t2, registries.NPM, "@two")
-	mustAdd(t1, registries.PyPI, "three")
-	mustAdd(outsider, registries.NPM, "@outside")
+	mustAdd(t1, ecosystem.NPM, "@one")
+	mustAdd(t2, ecosystem.NPM, "@two")
+	mustAdd(t1, ecosystem.PyPI, "three")
+	mustAdd(outsider, ecosystem.NPM, "@outside")
 
-	got, err := e.rs.ListForOrgOf(ctx, t1, registries.NPM)
+	got, err := e.rs.ListForOrgOf(ctx, t1, ecosystem.NPM)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("ListForOrgOf: %+v, %v", got, err)
 	}
 	for _, r := range got {
-		if r.NormalizedPattern == "@outside" || r.Ecosystem != registries.NPM {
+		if r.NormalizedPattern == "@outside" || r.Ecosystem != ecosystem.NPM {
 			t.Fatalf("ListForOrgOf leaked %+v", r)
 		}
 	}
@@ -267,7 +267,7 @@ func TestConcurrentOverlappingAddsOneWins(t *testing.T) {
 	targets := make([]target, n)
 	for i := range targets {
 		tenant := e.tenant(t, orgID)
-		targets[i] = target{tenant, e.hosted(t, tenant, registries.NuGet).ID}
+		targets[i] = target{tenant, e.hosted(t, tenant, ecosystem.NuGet).ID}
 	}
 	// Every pair overlaps: they are all on one chain of prefixes.
 	patterns := []string{"Contoso", "Contoso.Core", "contoso.core.utils", "CONTOSO.Core", "Contoso", "contoso.core",
@@ -299,7 +299,7 @@ func TestConcurrentOverlappingAddsOneWins(t *testing.T) {
 	if wins != 1 {
 		t.Fatalf("%d concurrent overlapping reservations succeeded, want exactly 1", wins)
 	}
-	all, err := e.rs.ListForOrgOf(ctx, targets[0].tenant, registries.NuGet)
+	all, err := e.rs.ListForOrgOf(ctx, targets[0].tenant, ecosystem.NuGet)
 	if err != nil || len(all) != 1 {
 		t.Fatalf("stored reservations: %+v, %v", all, err)
 	}
@@ -312,8 +312,8 @@ func TestAddWaitsForOrganisationLock(t *testing.T) {
 	ctx := context.Background()
 	orgID := e.organization(t)
 	tenantID := e.tenant(t, orgID)
-	reg := e.hosted(t, tenantID, registries.NPM)
-	other := e.hosted(t, tenantID, registries.NPM)
+	reg := e.hosted(t, tenantID, ecosystem.NPM)
+	other := e.hosted(t, tenantID, ecosystem.NPM)
 
 	// Another ecosystem's lock does not hold it up.
 	pypiHeld, err := e.db.BeginTx(ctx, nil)
@@ -322,7 +322,7 @@ func TestAddWaitsForOrganisationLock(t *testing.T) {
 	}
 	defer pypiHeld.Rollback()
 	if _, err := pypiHeld.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
-		reservationspg.LockKey(orgID, registries.PyPI)); err != nil {
+		reservationspg.LockKey(orgID, ecosystem.PyPI)); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
 	if _, err := e.rs.Add(ctx, tenantID, reg.ID, "@free", ""); err != nil {
@@ -335,7 +335,7 @@ func TestAddWaitsForOrganisationLock(t *testing.T) {
 	}
 	defer held.Rollback()
 	if _, err := held.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`,
-		reservationspg.LockKey(orgID, registries.NPM)); err != nil {
+		reservationspg.LockKey(orgID, ecosystem.NPM)); err != nil {
 		t.Fatalf("lock: %v", err)
 	}
 	done := make(chan error, 1)
@@ -367,7 +367,7 @@ func TestConcurrentDisjointAddsAllWin(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	tenantID := e.tenant(t, e.organization(t))
-	reg := e.hosted(t, tenantID, registries.Maven)
+	reg := e.hosted(t, tenantID, ecosystem.Maven)
 
 	const n = 8
 	var wg sync.WaitGroup
@@ -392,7 +392,7 @@ func TestStrictModeColumn(t *testing.T) {
 	ctx := context.Background()
 	tenantID := e.tenant(t, e.organization(t))
 
-	reg := e.hosted(t, tenantID, registries.NPM)
+	reg := e.hosted(t, tenantID, ecosystem.NPM)
 	if reg.StrictMode == nil || !*reg.StrictMode {
 		t.Fatalf("hosted registry strict mode = %v, want default true", reg.StrictMode)
 	}
@@ -402,7 +402,7 @@ func TestStrictModeColumn(t *testing.T) {
 		t.Fatalf("Update strict_mode=false: %+v, %v", updated.StrictMode, err)
 	}
 	explicitOff, err := e.regs.Create(ctx, registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted,
+		TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted,
 		Slug: uniq("h"), DisplayName: "x", StrictMode: &off,
 	})
 	if err != nil || explicitOff.StrictMode == nil || *explicitOff.StrictMode {
@@ -410,7 +410,7 @@ func TestStrictModeColumn(t *testing.T) {
 	}
 
 	mirror, err := e.regs.Create(ctx, registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror,
 		Slug: uniq("m"), DisplayName: "m", UpstreamURL: "https://upstream.example.com",
 	})
 	if err != nil || mirror.StrictMode != nil {
@@ -434,7 +434,7 @@ func TestReservationIntegrity(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	tenantID := e.tenant(t, e.organization(t))
-	reg := e.hosted(t, tenantID, registries.NPM)
+	reg := e.hosted(t, tenantID, ecosystem.NPM)
 	if _, err := e.rs.Add(ctx, tenantID, reg.ID, "@acme", ""); err != nil {
 		t.Fatalf("Add: %v", err)
 	}

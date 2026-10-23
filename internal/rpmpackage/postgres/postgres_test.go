@@ -14,6 +14,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -70,7 +71,7 @@ func setup(t *testing.T) fixture {
 	regs := registriespg.New(database, "")
 	off := false
 	create := func(tenantID, slug string) string {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenantID, Ecosystem: registries.RPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &off})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.RPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug, StrictMode: &off})
 		if err != nil {
 			t.Fatalf("create registry %s: %v", slug, err)
 		}
@@ -250,7 +251,7 @@ func TestPublishPackage_TombstonedPackageIsRefused(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	tombs := tombstonespg.New(f.database)
-	if _, _, err := tombs.Add(ctx, f.tenant, f.registry, registries.RPM, "tool", rpmpackage.TombstoneVersion("1.0", "1", "x86_64"), tombstones.KindRemoved, "test", ""); err != nil {
+	if _, _, err := tombs.Add(ctx, f.tenant, f.registry, ecosystem.RPM, "tool", rpmpackage.TombstoneVersion("1.0", "1", "x86_64"), tombstones.KindRemoved, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.store.PublishPackage(ctx, f.tenant, f.registry, testPackage(t, "tool", 3), noStore); !errors.Is(err, rpmpackage.ErrPackageRemoved) {

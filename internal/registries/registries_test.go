@@ -17,7 +17,7 @@ func TestEcosystemsOrder(t *testing.T) {
 	if !slices.Equal(Ecosystems, want) {
 		t.Errorf("Ecosystems = %v, want %v", Ecosystems, want)
 	}
-	if got := []ecosystem.Ecosystem{NPM, PyPI, Maven, NuGet, Go, Cargo, RubyGems, Composer, Terraform, Apt, RPM, Apk, Docker, Helm}; !slices.Equal(got, want) {
+	if got := []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI, ecosystem.Maven, ecosystem.NuGet, ecosystem.Go, ecosystem.Cargo, ecosystem.RubyGems, ecosystem.Composer, ecosystem.Terraform, ecosystem.Apt, ecosystem.RPM, ecosystem.Apk, ecosystem.Docker, ecosystem.Helm}; !slices.Equal(got, want) {
 		t.Errorf("the ecosystem constants are %v, want %v", got, want)
 	}
 	if !slices.Equal(Ecosystems, ecosystem.All) {
@@ -68,16 +68,16 @@ func TestAddressingFor(t *testing.T) {
 		want      Addressing
 		ok        bool
 	}{
-		{NPM, nil, AddressingPath, true},
-		{Maven, nil, AddressingPath, true},
-		{Apt, nil, AddressingPath, true},
-		{Apk, nil, AddressingPath, true},
-		{Docker, nil, AddressingHostname, true},
-		{Terraform, nil, AddressingHostname, true},
-		{Helm, nil, AddressingPath, true},
-		{Helm, map[string]any{SettingHelmOCI: false}, AddressingPath, true},
-		{Helm, map[string]any{SettingHelmOCI: true}, AddressingHostname, true},
-		{Helm, map[string]any{SettingHelmOCI: "true"}, AddressingPath, true},
+		{ecosystem.NPM, nil, AddressingPath, true},
+		{ecosystem.Maven, nil, AddressingPath, true},
+		{ecosystem.Apt, nil, AddressingPath, true},
+		{ecosystem.Apk, nil, AddressingPath, true},
+		{ecosystem.Docker, nil, AddressingHostname, true},
+		{ecosystem.Terraform, nil, AddressingHostname, true},
+		{ecosystem.Helm, nil, AddressingPath, true},
+		{ecosystem.Helm, map[string]any{SettingHelmOCI: false}, AddressingPath, true},
+		{ecosystem.Helm, map[string]any{SettingHelmOCI: true}, AddressingHostname, true},
+		{ecosystem.Helm, map[string]any{SettingHelmOCI: "true"}, AddressingPath, true},
 		{"oci", nil, "", false},
 		{"", nil, "", false},
 	}

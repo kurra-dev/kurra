@@ -4,9 +4,9 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/nugethosted"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // wireNuGet builds the handler for a tenant's own pushed NuGet packages.
@@ -32,7 +32,7 @@ func wireNuGet(e *hostedEnv) hostedWiring {
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.NuGetPendingGrace, e.Cfg.NuGetReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.NuGet,
+		Eco:     ecosystem.NuGet,
 		Handler: h,
 		Prober:  &nugethosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient, Cache: e.Catalog},
 		Routes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {

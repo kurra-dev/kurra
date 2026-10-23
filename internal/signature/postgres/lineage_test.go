@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry/oci"
 	signaturepg "github.com/kurra-dev/kurra/internal/signature/postgres"
@@ -14,7 +15,7 @@ func TestLineage_RoundTripAndIsolation(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
 	mk := func(slug string) registries.Registry {
-		r, err := f.registry.Create(ctx, registries.Registry{TenantID: f.tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: slug + f.tenantID[:8], DisplayName: slug, UpstreamURL: "https://registry.example.test"})
+		r, err := f.registry.Create(ctx, registries.Registry{TenantID: f.tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: slug + f.tenantID[:8], DisplayName: slug, UpstreamURL: "https://registry.example.test"})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -67,7 +68,7 @@ func TestLineage_RoundTripAndIsolation(t *testing.T) {
 func TestLineage_KindsAreKeptApart(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
-	reg, err := f.registry.Create(ctx, registries.Registry{TenantID: f.tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: "kinds" + f.tenantID[:8], DisplayName: "kinds", UpstreamURL: "https://registry.example.test"})
+	reg, err := f.registry.Create(ctx, registries.Registry{TenantID: f.tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: "kinds" + f.tenantID[:8], DisplayName: "kinds", UpstreamURL: "https://registry.example.test"})
 	if err != nil {
 		t.Fatal(err)
 	}

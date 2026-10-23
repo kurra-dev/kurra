@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -63,7 +64,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	regs := registriespg.New(database, "tf.test")
 	create := func(slug string) string {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.Terraform, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.Terraform, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 		if err != nil {
 			t.Fatalf("create registry: %v", err)
 		}
@@ -241,7 +242,7 @@ func TestStore_RowsCarryTenantAndRegistry(t *testing.T) {
 func TestStore_TombstoneRefusesReupload(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, registries.Terraform, "acme/vpc/aws", "1.0.0", tombstones.KindRemoved, "test", ""); err != nil {
+	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, ecosystem.Terraform, "acme/vpc/aws", "1.0.0", tombstones.KindRemoved, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	called := false
@@ -383,10 +384,10 @@ func TestPurgeHook_DeletesModuleAndProviderRows(t *testing.T) {
 		}
 	}
 	hook := terraformpackage.NewPurgeHook(f.store, f.providers)
-	if hook.Ecosystem() != string(registries.Terraform) {
+	if hook.Ecosystem() != string(ecosystem.Terraform) {
 		t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 	}
-	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: registries.Terraform}); err != nil {
+	if err := hook.PurgeRegistry(ctx, registries.Registry{ID: f.a, TenantID: f.tenant, Ecosystem: ecosystem.Terraform}); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := f.store.ListVersions(ctx, f.tenant, f.a, ns, name, sys); !errors.Is(err, terraformpackage.ErrNotFound) {

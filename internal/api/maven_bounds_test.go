@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -21,7 +22,7 @@ import (
 func mavenBoundsRouter(body *countingBody, limit int64) http.Handler {
 	store := newFakeRegistryStore()
 	if _, err := store.Create(context.Background(), registries.Registry{
-		TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "central", DisplayName: "central", UpstreamURL: "http://upstream.invalid/maven2",
+		TenantID: "t1", Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, Slug: "central", DisplayName: "central", UpstreamURL: "http://upstream.invalid/maven2",
 	}); err != nil {
 		panic(err)
 	}

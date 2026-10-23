@@ -32,34 +32,34 @@ func allShapes() []shape {
 // validators accepted before the key table existed; the rest are the shapes
 // that used to accept anything and now accept nothing.
 var acceptedKeys = map[shape][]string{
-	{registries.NPM, registries.KindMirror}:       nil,
-	{registries.NPM, registries.KindHosted}:       {"attestation_publishers", "attestations"},
-	{registries.PyPI, registries.KindMirror}:      nil,
-	{registries.PyPI, registries.KindHosted}:      {"attestation_publishers", "attestations"},
-	{registries.Maven, registries.KindMirror}:     nil,
-	{registries.Maven, registries.KindHosted}:     {"attestation_publishers", "attestations", "signature_policy", "version_policy"},
-	{registries.NuGet, registries.KindMirror}:     nil,
-	{registries.NuGet, registries.KindHosted}:     nil,
-	{registries.Go, registries.KindMirror}:        nil,
-	{registries.Go, registries.KindHosted}:        nil,
-	{registries.Cargo, registries.KindMirror}:     nil,
-	{registries.Cargo, registries.KindHosted}:     nil,
-	{registries.RubyGems, registries.KindMirror}:  nil,
-	{registries.RubyGems, registries.KindHosted}:  nil,
-	{registries.Composer, registries.KindMirror}:  nil,
-	{registries.Composer, registries.KindHosted}:  nil,
-	{registries.Terraform, registries.KindMirror}: {"module_passthrough"},
-	{registries.Terraform, registries.KindHosted}: nil,
-	{registries.Apt, registries.KindMirror}:       {"osv_release"},
-	{registries.Apt, registries.KindHosted}:       {"architectures", "label", "origin", "signing", "valid_until_days"},
-	{registries.RPM, registries.KindMirror}:       {"osv_release"},
-	{registries.RPM, registries.KindHosted}:       {"signing"},
-	{registries.Apk, registries.KindMirror}:       {"architectures", "branches", "repositories"},
-	{registries.Apk, registries.KindHosted}:       {"architectures", "repositories", "signing"},
-	{registries.Docker, registries.KindMirror}:    {"blob_fetch_mode"},
-	{registries.Docker, registries.KindHosted}:    {"gc_grace_hours", "untagged_retention_days"},
-	{registries.Helm, registries.KindMirror}:      {"chart_hosts", "merge_pruned_versions", "oci"},
-	{registries.Helm, registries.KindHosted}:      {"gc_grace_hours", "oci", "signature_policy", "untagged_retention_days"},
+	{ecosystem.NPM, registries.KindMirror}:       nil,
+	{ecosystem.NPM, registries.KindHosted}:       {"attestation_publishers", "attestations"},
+	{ecosystem.PyPI, registries.KindMirror}:      nil,
+	{ecosystem.PyPI, registries.KindHosted}:      {"attestation_publishers", "attestations"},
+	{ecosystem.Maven, registries.KindMirror}:     nil,
+	{ecosystem.Maven, registries.KindHosted}:     {"attestation_publishers", "attestations", "signature_policy", "version_policy"},
+	{ecosystem.NuGet, registries.KindMirror}:     nil,
+	{ecosystem.NuGet, registries.KindHosted}:     nil,
+	{ecosystem.Go, registries.KindMirror}:        nil,
+	{ecosystem.Go, registries.KindHosted}:        nil,
+	{ecosystem.Cargo, registries.KindMirror}:     nil,
+	{ecosystem.Cargo, registries.KindHosted}:     nil,
+	{ecosystem.RubyGems, registries.KindMirror}:  nil,
+	{ecosystem.RubyGems, registries.KindHosted}:  nil,
+	{ecosystem.Composer, registries.KindMirror}:  nil,
+	{ecosystem.Composer, registries.KindHosted}:  nil,
+	{ecosystem.Terraform, registries.KindMirror}: {"module_passthrough"},
+	{ecosystem.Terraform, registries.KindHosted}: nil,
+	{ecosystem.Apt, registries.KindMirror}:       {"osv_release"},
+	{ecosystem.Apt, registries.KindHosted}:       {"architectures", "label", "origin", "signing", "valid_until_days"},
+	{ecosystem.RPM, registries.KindMirror}:       {"osv_release"},
+	{ecosystem.RPM, registries.KindHosted}:       {"signing"},
+	{ecosystem.Apk, registries.KindMirror}:       {"architectures", "branches", "repositories"},
+	{ecosystem.Apk, registries.KindHosted}:       {"architectures", "repositories", "signing"},
+	{ecosystem.Docker, registries.KindMirror}:    {"blob_fetch_mode"},
+	{ecosystem.Docker, registries.KindHosted}:    {"gc_grace_hours", "untagged_retention_days"},
+	{ecosystem.Helm, registries.KindMirror}:      {"chart_hosts", "merge_pruned_versions", "oci"},
+	{ecosystem.Helm, registries.KindHosted}:      {"gc_grace_hours", "oci", "signature_policy", "untagged_retention_days"},
 }
 
 // validValue is a value the setting accepts on the shape that has it.
@@ -88,7 +88,7 @@ func validValue(s shape, key string) any {
 	case "signing":
 		return "none"
 	case "architectures":
-		if s.ecosystem == registries.Apk {
+		if s.ecosystem == ecosystem.Apk {
 			return []any{"x86_64"}
 		}
 		return []any{"amd64"}
@@ -99,7 +99,7 @@ func validValue(s shape, key string) any {
 	case "origin", "label":
 		return "acme"
 	case "osv_release":
-		if s.ecosystem == registries.RPM {
+		if s.ecosystem == ecosystem.RPM {
 			return "Rocky Linux:9"
 		}
 		return "Debian:12"
@@ -206,14 +206,14 @@ func TestValidateSettings_UnknownKeyMessage(t *testing.T) {
 		shape
 		want string
 	}{
-		{shape{registries.Cargo, registries.KindMirror}, "is not a setting of a cargo registry; the only one is delivery_mode"},
-		{shape{registries.NuGet, registries.KindHosted}, "is not a setting of a nuget registry; the only one is delivery_mode"},
-		{shape{registries.Go, registries.KindHosted}, "is not a setting of a go registry; the only one is delivery_mode"},
-		{shape{registries.Composer, registries.KindMirror}, "is not a setting of a composer registry; the only one is delivery_mode"},
-		{shape{registries.RubyGems, registries.KindHosted}, "is not a setting of a rubygems registry; the only one is delivery_mode"},
-		{shape{registries.NPM, registries.KindMirror}, "is not a setting of an npm registry; the only one is delivery_mode"},
-		{shape{registries.PyPI, registries.KindMirror}, "is not a setting of a pypi registry; the only one is delivery_mode"},
-		{shape{registries.Maven, registries.KindMirror}, "is not a setting of a maven registry; the only one is delivery_mode"},
+		{shape{ecosystem.Cargo, registries.KindMirror}, "is not a setting of a cargo registry; the only one is delivery_mode"},
+		{shape{ecosystem.NuGet, registries.KindHosted}, "is not a setting of a nuget registry; the only one is delivery_mode"},
+		{shape{ecosystem.Go, registries.KindHosted}, "is not a setting of a go registry; the only one is delivery_mode"},
+		{shape{ecosystem.Composer, registries.KindMirror}, "is not a setting of a composer registry; the only one is delivery_mode"},
+		{shape{ecosystem.RubyGems, registries.KindHosted}, "is not a setting of a rubygems registry; the only one is delivery_mode"},
+		{shape{ecosystem.NPM, registries.KindMirror}, "is not a setting of an npm registry; the only one is delivery_mode"},
+		{shape{ecosystem.PyPI, registries.KindMirror}, "is not a setting of a pypi registry; the only one is delivery_mode"},
+		{shape{ecosystem.Maven, registries.KindMirror}, "is not a setting of a maven registry; the only one is delivery_mode"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.String(), func(t *testing.T) {
@@ -228,12 +228,12 @@ func TestValidateSettings_UnknownKeyMessage(t *testing.T) {
 // tableOnlyShapes are the shapes no validator of their own looks at the keys
 // of: the table's answer is the only one.
 var tableOnlyShapes = []shape{
-	{registries.NPM, registries.KindMirror}, {registries.PyPI, registries.KindMirror}, {registries.Maven, registries.KindMirror},
-	{registries.NuGet, registries.KindMirror}, {registries.NuGet, registries.KindHosted},
-	{registries.Go, registries.KindMirror}, {registries.Go, registries.KindHosted},
-	{registries.Cargo, registries.KindMirror}, {registries.Cargo, registries.KindHosted},
-	{registries.RubyGems, registries.KindMirror}, {registries.RubyGems, registries.KindHosted},
-	{registries.Composer, registries.KindMirror}, {registries.Composer, registries.KindHosted},
+	{ecosystem.NPM, registries.KindMirror}, {ecosystem.PyPI, registries.KindMirror}, {ecosystem.Maven, registries.KindMirror},
+	{ecosystem.NuGet, registries.KindMirror}, {ecosystem.NuGet, registries.KindHosted},
+	{ecosystem.Go, registries.KindMirror}, {ecosystem.Go, registries.KindHosted},
+	{ecosystem.Cargo, registries.KindMirror}, {ecosystem.Cargo, registries.KindHosted},
+	{ecosystem.RubyGems, registries.KindMirror}, {ecosystem.RubyGems, registries.KindHosted},
+	{ecosystem.Composer, registries.KindMirror}, {ecosystem.Composer, registries.KindHosted},
 }
 
 // With two bad keys the table reports the smallest, whatever the map's order.
@@ -258,11 +258,11 @@ func TestValidateSettings_KeyOfTheOtherKind(t *testing.T) {
 		key  string
 		want string
 	}{
-		{shape{registries.NPM, registries.KindMirror}, "attestations", "applies to hosted registries only"},
-		{shape{registries.Maven, registries.KindMirror}, "version_policy", "applies to hosted registries only"},
-		{shape{registries.Terraform, registries.KindHosted}, "module_passthrough", "applies to mirror registries only"},
-		{shape{registries.Docker, registries.KindHosted}, "blob_fetch_mode", "applies to mirror registries only"},
-		{shape{registries.Apk, registries.KindHosted}, "branches", ""},
+		{shape{ecosystem.NPM, registries.KindMirror}, "attestations", "applies to hosted registries only"},
+		{shape{ecosystem.Maven, registries.KindMirror}, "version_policy", "applies to hosted registries only"},
+		{shape{ecosystem.Terraform, registries.KindHosted}, "module_passthrough", "applies to mirror registries only"},
+		{shape{ecosystem.Docker, registries.KindHosted}, "blob_fetch_mode", "applies to mirror registries only"},
+		{shape{ecosystem.Apk, registries.KindHosted}, "branches", ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.String()+"/"+tc.key, func(t *testing.T) {

@@ -7,7 +7,6 @@ package controlcoverage
 
 import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // Control is a check that runs on the mirror pull path and can cover some
@@ -176,7 +175,7 @@ const (
 
 // table is the coverage of every ecosystem in registries.Ecosystems.
 var table = map[ecosystem.Ecosystem]map[Control]Entry{
-	registries.NPM: {
+	ecosystem.NPM: {
 		DigestCheck:       covered("The dist.integrity (SHA-512, or SHA-256) in the package's metadata."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
@@ -185,7 +184,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Registry signature: the registry's signature over the package metadata. npm has no publisher signature on a tarball."),
 		BuildAttestation:  covered("Sigstore build provenance" + publicRegistry).with(NeedsPublicUpstream),
 	},
-	registries.PyPI: {
+	ecosystem.PyPI: {
 		DigestCheck:       covered("The SHA-256 of each file in the project's simple index, and of each .metadata file."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
@@ -194,7 +193,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: ecosystemLacks("PyPI signs nothing. It stopped accepting publisher PGP signatures in 2023 (old .asc files are still served), and signed repository metadata (PEP 458) is not deployed. It publishes build attestations instead."),
 		BuildAttestation:  covered("PEP 740 attestation" + publicRegistry).with(NeedsPublicUpstream),
 	},
-	registries.RubyGems: {
+	ecosystem.RubyGems: {
 		DigestCheck:       covered("The SHA-256 of each file in the compact index."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
@@ -203,7 +202,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: kurraLacks("Package signature: a gem can carry its author's signature (gem cert), which kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature."),
 		BuildAttestation:  covered("Sigstore attestation" + publicRegistry).with(NeedsPublicUpstream),
 	},
-	registries.Cargo: {
+	ecosystem.Cargo: {
 		DigestCheck:       covered("The cksum (SHA-256) in the sparse index."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
@@ -212,7 +211,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: ecosystemLacks("Cargo registries publish nothing to verify a crate against."),
 		BuildAttestation:  ecosystemLacks("crates.io publishes no build attestations: its trusted publishing design leaves provenance verification out of scope."),
 	},
-	registries.Composer: {
+	ecosystem.Composer: {
 		DigestCheck:       ecosystemLacks("The dist.shasum in Packagist's metadata is empty for its GitHub archives, so there is nothing to hold a file to."),
 		Reputation:        covered(""),
 		MinimumAge:        covered("The later of the commit time in the package's metadata and Packagist's published-time. The commit time is the publisher's to choose, so a version is also held for the age after this registry first saw it. A dist the repository gives no reference for is outside the check."),
@@ -221,7 +220,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: ecosystemLacks("Packagist publishes nothing to verify a package against."),
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
-	registries.Go: {
+	ecosystem.Go: {
 		DigestCheck:       partial("The upstream publishes no digest per file. A module's zip and go.mod are held to the hash the Go checksum database records for them, and a mismatch is refused before the file is stored, whatever the tenant's policies. A module the database has no hash for, a mirror of a private upstream (not asked, so as not to send module names to a third party) and the .info file are not held."),
 		Reputation:        covered(""),
 		MinimumAge:        covered("The commit time in the module's .info. A publisher can backdate it, so a version is also held for the age after this registry first saw it; a version cached before the policy was enabled counts from when it was cached."),
@@ -230,7 +229,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Registry signature: the Go checksum database, a signed transparency log of module hashes. Go modules have no publisher signature."),
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
-	registries.Maven: {
+	ecosystem.Maven: {
 		DigestCheck:       partial("A released file is held to the .sha256 beside it. A file with none (older releases on Maven Central) is not held: a .sha1 or .md5 is not used for a decision, and a .sha512 alone is not asked for."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
@@ -239,7 +238,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Package signature: the OpenPGP signature beside each file" + byMirrorKeys + " Maven Central does not sign its metadata.").with(NeedsKeys),
 		BuildAttestation:  covered("The Sigstore bundle (.sigstore.json) beside a file, where the publisher deployed one; Maven Central serves them, optionally, since January 2025. A file with no bundle is recorded as unsigned."),
 	},
-	registries.NuGet: {
+	ecosystem.NuGet: {
 		DigestCheck:       covered("The SHA-512 packageHash in the catalog entry a registration leaf links to. A feed with no catalog entry states none, and the file is fetched without one."),
 		Reputation:        covered(""),
 		MinimumAge:        covered(""),
@@ -248,7 +247,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Registry signature: the repository signature on each package. A package can also carry its author's signature: it must hold, but no author certificate is trusted, so only the repository vouches."),
 		BuildAttestation:  ecosystemLacks("NuGet's protocol carries no build attestation with a package."),
 	},
-	registries.Apt: {
+	ecosystem.Apt: {
 		DigestCheck:       covered("A by-hash path carries its hash. A .deb is held to the SHA-256 in the Packages index that the Release file lists, for a suite the mirror has served a Release for."),
 		Reputation:        ecosystemLacks(distroNames),
 		MinimumAge:        covered("The Last-Modified of the package file in the repository. A new security update is refused like any other new version."),
@@ -257,7 +256,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Registry signature: the signed Release file and the package indexes it lists" + byMirrorKeys + " A .deb carries no signature that apt's repository protocol checks; debsig exists outside it, and archives do not use it.").with(NeedsKeys),
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
-	registries.Apk: {
+	ecosystem.Apk: {
 		DigestCheck:       kurraLacks("APKINDEX lists a SHA-1 of each package's control segment, which kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy."),
 		Reputation:        ecosystemLacks(distroNames),
 		MinimumAge:        covered("The build time in the repository's APKINDEX, which lists only each package's current version. The builder writes it, so a package is also held for the age after this registry first saw it. A new security update is refused like any other new version."),
@@ -266,7 +265,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Registry and package signature: the signature on each package, and on the APKINDEX that lists it" + byMirrorKeys).with(NeedsKeys),
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
-	registries.RPM: {
+	ecosystem.RPM: {
 		DigestCheck:       covered("A checksum-named repodata file carries its hash. An .rpm is held to the SHA-256 or SHA-512 in primary.xml, which repomd.xml lists."),
 		Reputation:        ecosystemLacks(distroNames),
 		MinimumAge:        covered("The file time in the repository's primary metadata. A new security update is refused like any other new version."),
@@ -275,7 +274,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Registry and package signature: the signature on each package, and on the repomd.xml that lists it" + byMirrorKeys).with(NeedsKeys),
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
-	registries.Docker: {
+	ecosystem.Docker: {
 		DigestCheck:       partial("A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held."),
 		Reputation:        covered(""),
 		MinimumAge:        ecosystemLacks(noPushTime),
@@ -284,7 +283,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. A Notation signature attached as an OCI referrer is trusted when its certificate chain contains a certificate registered on the mirror, and is held to the image, its expiry and the validity of its certificates; revocation of the signing certificate and timestamp countersignatures are not checked. Keyless cosign signatures are judged under the build attestation policy.").with(NeedsKeys),
 		BuildAttestation:  covered("Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. BuildKit's in-toto attestations are not checked."),
 	},
-	registries.Helm: {
+	ecosystem.Helm: {
 		DigestCheck:       partial("Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."),
 		Reputation:        covered(""),
 		MinimumAge:        partialEcosystem("Classic chart repositories, by the created time in their index, which whoever runs the index tool writes, so a chart is also held for the age after this registry first saw it. OCI charts are images and have no publish time."),
@@ -293,7 +292,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy.").with(NeedsKeys),
 		BuildAttestation:  partialEcosystem("OCI charts only (keyless cosign signature). Classic chart repositories publish no attestation."),
 	},
-	registries.Terraform: {
+	ecosystem.Terraform: {
 		DigestCheck:       ecosystemLacks("A provider archive is compared with its signed SHA256SUMS after the fetch, under the registry signature policy. A module publishes no digest."),
 		Reputation:        covered(""),
 		MinimumAge:        covered("The public Terraform Registry's publish time. A registry that states none gives an unknown age."),
@@ -317,59 +316,59 @@ var HostedControls = []Control{RegistrySignature, BuildAttestation}
 // published and keeps for the package page. It lists every ecosystem in
 // registries.Ecosystems.
 var hostedTable = map[ecosystem.Ecosystem]map[Control]Entry{
-	registries.NPM: {
+	ecosystem.NPM: {
 		RegistrySignature: ecosystemLacks("An npm publish carries no publisher signature to check."),
 		BuildAttestation:  partial("The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature.").with(NeedsEnterprise),
 	},
-	registries.PyPI: {
+	ecosystem.PyPI: {
 		RegistrySignature: ecosystemLacks("PyPI has no publisher signature: it removed PGP signatures in 2023. An upload's attestations are judged under build attestation."),
 		BuildAttestation:  partial("The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature.").with(NeedsEnterprise),
 	},
-	registries.RubyGems: {
+	ecosystem.RubyGems: {
 		RegistrySignature: kurraLacks("A gem can carry its author's signature (gem cert), which a hosted registry does not check."),
 		BuildAttestation:  kurraLacks("`gem push --attestation` sends Sigstore bundles with a gem; a hosted registry does not verify them."),
 	},
-	registries.Cargo: {
+	ecosystem.Cargo: {
 		RegistrySignature: ecosystemLacks("A crate is published without a signature."),
 		BuildAttestation:  ecosystemLacks("A crate is published without an attestation."),
 	},
-	registries.Composer: {
+	ecosystem.Composer: {
 		RegistrySignature: ecosystemLacks("A Composer package carries no signature."),
 		BuildAttestation:  ecosystemLacks("A Composer package carries no build attestation."),
 	},
-	registries.Go: {
+	ecosystem.Go: {
 		RegistrySignature: ecosystemLacks("A Go module carries no publisher signature."),
 		BuildAttestation:  ecosystemLacks("A Go module carries no build attestation."),
 	},
-	registries.Maven: {
+	ecosystem.Maven: {
 		RegistrySignature: covered("Package signature: the OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available. With no key registered a signature is stored unverified.").with(NeedsKeys),
 		BuildAttestation:  partial("The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature.").with(NeedsEnterprise),
 	},
-	registries.NuGet: {
+	ecosystem.NuGet: {
 		RegistrySignature: kurraLacks("A .nupkg can carry its author's signature, which a hosted registry does not check."),
 		BuildAttestation:  ecosystemLacks("A NuGet push carries no build attestation."),
 	},
-	registries.Apt: {
+	ecosystem.Apt: {
 		RegistrySignature: partialEcosystem("Registry signature: the signed Release file (InRelease and Release.gpg) a snapshot is activated with, against keys registered on the registry. A package is covered through the index that lists it, so no result is shown per package: apt's repository protocol has no per-package signature.").with(NeedsKeys),
 		BuildAttestation:  ecosystemLacks("A Debian package carries no build attestation."),
 	},
-	registries.Apk: {
+	ecosystem.Apk: {
 		RegistrySignature: covered("Registry and package signature: the signature on each package, against the RSA keys registered on the registry (once any is registered a package must carry a signature one of them verifies; registering the first key says so), and the signature on the index.").with(NeedsKeys),
 		BuildAttestation:  ecosystemLacks("An apk package carries no build attestation."),
 	},
-	registries.RPM: {
+	ecosystem.RPM: {
 		RegistrySignature: covered("Registry and package signature: the signature on each package, against keys registered on the registry (an unsigned package is accepted and shown as unsigned), and the repomd signature a snapshot is activated with.").with(NeedsKeys),
 		BuildAttestation:  ecosystemLacks("An rpm package carries no build attestation."),
 	},
-	registries.Docker: {
+	ecosystem.Docker: {
 		RegistrySignature: kurraLacks("Cosign and Notation signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it."),
 		BuildAttestation:  kurraLacks("BuildKit's in-toto attestations and cosign attestations are pushed as manifests with the image and are not judged, for the same reason."),
 	},
-	registries.Helm: {
+	ecosystem.Helm: {
 		RegistrySignature: partialKurra("Package signature: a chart's provenance (.prov) file, against the OpenPGP keys registered on the registry and the chart's own digest, when the chart is published. The registry's signature_policy (verify or require) decides whether a chart whose file does not verify, or that has none, is refused. The cosign signature of an OCI chart is not checked: that is left to whoever pulls it.").with(NeedsKeys),
 		BuildAttestation:  kurraLacks("A chart in an OCI registry can carry a cosign signature, which a push does not judge: that is left to whoever pulls it. A classic chart repository carries no attestation."),
 	},
-	registries.Terraform: {
+	ecosystem.Terraform: {
 		RegistrySignature: partialEcosystem("Package signature: provider archives, against the signed SHA256SUMS and a key registered on the registry: an upload without a valid signature is refused. Modules publish nothing to check.").with(NeedsKeys),
 		BuildAttestation:  ecosystemLacks("A provider or module carries no build attestation."),
 	},

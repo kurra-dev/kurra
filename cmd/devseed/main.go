@@ -108,7 +108,7 @@ var wellKnownOCIMirrors = []wellKnownOCIMirror{
 	{slug: "registry-k8s-io", displayName: "registry.k8s.io", upstreamURL: "https://registry.k8s.io"},
 	{
 		slug: "quay-charts", displayName: "Quay.io charts", upstreamURL: "https://quay.io",
-		ecosystem: registries.Helm, settings: map[string]any{registries.SettingHelmOCI: true},
+		ecosystem: ecosystem.Helm, settings: map[string]any{registries.SettingHelmOCI: true},
 	},
 }
 
@@ -206,7 +206,7 @@ func main() {
 		for _, m := range mirrors {
 			eco := m.ecosystem
 			if eco == "" {
-				eco = registries.Docker
+				eco = ecosystem.Docker
 			}
 			if _, err := registryStore.Create(ctx, registries.Registry{
 				TenantID: tenant.ID, Ecosystem: eco, Kind: registries.KindMirror,

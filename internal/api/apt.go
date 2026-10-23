@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -78,7 +79,7 @@ func aptHandler(deps Deps) gin.HandlerFunc {
 	var resolve gin.HandlerFunc
 	if deps.RegistryResolver != nil {
 		asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
-		resolve = ResolveRegistry(deps.RegistryResolver, registries.Apt, "slug", asText)
+		resolve = ResolveRegistry(deps.RegistryResolver, ecosystem.Apt, "slug", asText)
 	}
 	return func(c *gin.Context) {
 		raw := strings.Trim(c.Param("path"), "/")
@@ -93,7 +94,7 @@ func aptHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		if resolve != nil {
-			_, err := deps.RegistryResolver.ResolvePath(c.Request.Context(), PrincipalFrom(c).TenantID, registries.Apt, slug)
+			_, err := deps.RegistryResolver.ResolvePath(c.Request.Context(), PrincipalFrom(c).TenantID, ecosystem.Apt, slug)
 			switch {
 			case err == nil:
 				c.Params = append(c.Params, gin.Param{Key: "slug", Value: slug})

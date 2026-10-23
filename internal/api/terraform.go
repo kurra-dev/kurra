@@ -13,6 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
@@ -186,7 +187,7 @@ func checkTerraformMirrorDenied(c *gin.Context, deps Deps, principal auth.Princi
 	if deps.MirrorDenier == nil {
 		return true
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.Terraform, name, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.Terraform, name, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "terraform mirror deny lookup failed", "name", name, "err", err)
 		terraformError(c, http.StatusBadGateway, "could not check whether this namespace is reserved")

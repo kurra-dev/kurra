@@ -6,6 +6,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -27,7 +28,7 @@ func TestHostedFileServed_UnpublishedVersionIsNotServed(t *testing.T) {
 		if !ok {
 			t.Fatal("npm hosted registries implement no HostedFileChecker")
 		}
-		reg := registries.Registry{ID: env.hostedRegID(), TenantID: env.tenant(), Ecosystem: registries.NPM, Kind: registries.KindHosted}
+		reg := registries.Registry{ID: env.hostedRegID(), TenantID: env.tenant(), Ecosystem: ecosystem.NPM, Kind: registries.KindHosted}
 		for version, want := range map[string]bool{"1.0.0": true, "1.1.0": false} {
 			rec := catalog.Record{
 				Ecosystem:  "npm-published",

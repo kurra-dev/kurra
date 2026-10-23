@@ -36,20 +36,20 @@ func newTestHostedEnv() hostedEnv {
 
 // depsFieldOf is the api.Deps field each ecosystem's handler is attached to.
 var depsFieldOf = map[ecosystem.Ecosystem]string{
-	registries.NPM:       "NpmHosted",
-	registries.PyPI:      "PyPIHosted",
-	registries.Maven:     "MavenHosted",
-	registries.NuGet:     "NuGetHosted",
-	registries.Go:        "GoModuleHosted",
-	registries.Cargo:     "CargoHosted",
-	registries.RubyGems:  "RubyGemsHosted",
-	registries.Composer:  "ComposerHosted",
-	registries.Terraform: "TerraformHosted",
-	registries.Apt:       "AptHosted",
-	registries.RPM:       "RPMHosted",
-	registries.Apk:       "ApkHosted",
-	registries.Docker:    "OCIHosted",
-	registries.Helm:      "HelmHosted",
+	ecosystem.NPM:       "NpmHosted",
+	ecosystem.PyPI:      "PyPIHosted",
+	ecosystem.Maven:     "MavenHosted",
+	ecosystem.NuGet:     "NuGetHosted",
+	ecosystem.Go:        "GoModuleHosted",
+	ecosystem.Cargo:     "CargoHosted",
+	ecosystem.RubyGems:  "RubyGemsHosted",
+	ecosystem.Composer:  "ComposerHosted",
+	ecosystem.Terraform: "TerraformHosted",
+	ecosystem.Apt:       "AptHosted",
+	ecosystem.RPM:       "RPMHosted",
+	ecosystem.Apk:       "ApkHosted",
+	ecosystem.Docker:    "OCIHosted",
+	ecosystem.Helm:      "HelmHosted",
 }
 
 // Every ecosystem a registry can have is wired: a handler, a guardrail prober,
@@ -166,9 +166,9 @@ func TestWireEcosystemsRouteOrder(t *testing.T) {
 		got = append(got, r.Eco)
 	}
 	want := []ecosystem.Ecosystem{
-		registries.Helm, registries.Maven, registries.PyPI, registries.Cargo, registries.NuGet,
-		registries.RubyGems, registries.Go, registries.Terraform, registries.Docker, registries.Composer,
-		registries.RPM, registries.Apt, registries.Apk,
+		ecosystem.Helm, ecosystem.Maven, ecosystem.PyPI, ecosystem.Cargo, ecosystem.NuGet,
+		ecosystem.RubyGems, ecosystem.Go, ecosystem.Terraform, ecosystem.Docker, ecosystem.Composer,
+		ecosystem.RPM, ecosystem.Apt, ecosystem.Apk,
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("route order = %v, want %v", got, want)

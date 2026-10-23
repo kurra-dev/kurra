@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -73,7 +74,7 @@ func TestRegistries_DockerHubMirrorReportsCredentialState(t *testing.T) {
 	// Created through the store: the API refuses an upstream it cannot resolve
 	// to a public address, which needs DNS.
 	r, err := e.store.Create(t.Context(), registries.Registry{
-		TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror, Slug: "hubby",
+		TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror, Slug: "hubby",
 		UpstreamURL: "https://registry-1.docker.io",
 	})
 	if err != nil {

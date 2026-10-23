@@ -315,7 +315,7 @@ func (f *fakeRegistries) add(r registries.Registry) registries.Registry {
 	if r.ID == "" {
 		r.ID = fmt.Sprintf("reg-%d", len(f.rows)+1)
 	}
-	r.Ecosystem = registries.RubyGems
+	r.Ecosystem = ecosystem.RubyGems
 	r.Addressing = registries.AddressingPath
 	r.State = registries.StateActive
 	r.RetentionDays = 30
@@ -520,7 +520,7 @@ func newPostgresEnv(t *testing.T) *env {
 	regStore := registriespg.New(database, "")
 	off := false
 	create := func(kind registries.Kind, slug, upstream string) registries.Registry {
-		reg := registries.Registry{TenantID: tenant.ID, Ecosystem: registries.RubyGems, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstream}
+		reg := registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.RubyGems, Kind: kind, Slug: slug, DisplayName: slug, UpstreamURL: upstream}
 		if kind == registries.KindHosted {
 			reg.StrictMode = &off
 		}
@@ -560,7 +560,7 @@ func newPostgresEnv(t *testing.T) *env {
 	e.tenant, e.hosted, e.second = tenant.ID, hostedReg.ID, secondReg.ID
 	tombs := tombstonespg.New(database)
 	e.tombstone = func(name, version, platform string) {
-		if _, _, err := tombs.Add(ctx, tenant.ID, hostedReg.ID, registries.RubyGems, name, rubygemspackage.TombstoneVersion(version, platform), tombstones.KindPurged, "test", ""); err != nil {
+		if _, _, err := tombs.Add(ctx, tenant.ID, hostedReg.ID, ecosystem.RubyGems, name, rubygemspackage.TombstoneVersion(version, platform), tombstones.KindPurged, "test", ""); err != nil {
 			t.Fatalf("add tombstone: %v", err)
 		}
 	}

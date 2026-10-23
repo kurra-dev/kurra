@@ -64,7 +64,7 @@ func newFakeNpmPackageStore() *fakeNpmPackageStore {
 // byKey finds the version of a package with the canonical key of version, in
 // any state.
 func (f *fakeNpmPackageStore) byKey(pkgKey, version string) (npmpackage.Version, bool) {
-	key, err := tombstones.CanonicalVersion(registries.NPM, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.NPM, version)
 	if err != nil {
 		return npmpackage.Version{}, false
 	}
@@ -612,7 +612,7 @@ func (e *npmEnv) store() (npmpackage.Store, string, string) {
 
 // addHosted creates another hosted npm registry.
 func (e *npmEnv) addHosted(tenantID, slug string) registries.Registry {
-	return e.regs.add(registries.Registry{TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+	return e.regs.add(registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 }
 
 func newNpmEnv(t *testing.T) *npmEnv {
@@ -622,9 +622,9 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	gw := cache.New(storagetest.Shared{Store: blobs})
 
 	regs := &fakeRegistries{}
-	regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
+	regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	upstream := newFakeNpmUpstream(t)
-	mirrorReg := regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: upstream.URL})
+	mirrorReg := regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: upstream.URL})
 	resolver := registries.NewResolver(regs)
 
 	rbacStore := rbactest.NewStore()

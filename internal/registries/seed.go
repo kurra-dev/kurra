@@ -29,16 +29,16 @@ type SeedMirror struct {
 // ecosystem adapter uses for the public registry. There is no default for
 // apt, rpm or helm: they have no single public upstream.
 var SeedMirrors = []SeedMirror{
-	{Key: "npmjs", Ecosystem: NPM, DisplayName: "npm", Slug: "npmjs", UpstreamURL: "https://registry.npmjs.org"},
-	{Key: "pypi", Ecosystem: PyPI, DisplayName: "PyPI", Slug: "pypi", UpstreamURL: "https://pypi.org"},
-	{Key: "maven-central", Ecosystem: Maven, DisplayName: "Maven Central", Slug: "maven-central", UpstreamURL: "https://repo1.maven.org/maven2"},
-	{Key: "nuget-org", Ecosystem: NuGet, DisplayName: "NuGet Gallery", Slug: "nuget-org", UpstreamURL: "https://api.nuget.org/v3/index.json"},
-	{Key: "go-proxy", Ecosystem: Go, DisplayName: "Go module proxy", Slug: "go-proxy", UpstreamURL: "https://proxy.golang.org"},
-	{Key: "crates-io", Ecosystem: Cargo, DisplayName: "crates.io", Slug: "crates-io", UpstreamURL: "https://index.crates.io"},
-	{Key: "rubygems", Ecosystem: RubyGems, DisplayName: "RubyGems", Slug: "rubygems", UpstreamURL: "https://rubygems.org"},
-	{Key: "packagist", Ecosystem: Composer, DisplayName: "Packagist", Slug: "packagist", UpstreamURL: "https://repo.packagist.org"},
-	{Key: "docker-hub", Ecosystem: Docker, DisplayName: "Docker Hub", SlugPrefix: "docker-hub", UpstreamURL: "https://registry-1.docker.io"},
-	{Key: "terraform-registry", Ecosystem: Terraform, DisplayName: "Terraform Registry", SlugPrefix: "terraform", UpstreamURL: "https://registry.terraform.io"},
+	{Key: "npmjs", Ecosystem: ecosystem.NPM, DisplayName: "npm", Slug: "npmjs", UpstreamURL: "https://registry.npmjs.org"},
+	{Key: "pypi", Ecosystem: ecosystem.PyPI, DisplayName: "PyPI", Slug: "pypi", UpstreamURL: "https://pypi.org"},
+	{Key: "maven-central", Ecosystem: ecosystem.Maven, DisplayName: "Maven Central", Slug: "maven-central", UpstreamURL: "https://repo1.maven.org/maven2"},
+	{Key: "nuget-org", Ecosystem: ecosystem.NuGet, DisplayName: "NuGet Gallery", Slug: "nuget-org", UpstreamURL: "https://api.nuget.org/v3/index.json"},
+	{Key: "go-proxy", Ecosystem: ecosystem.Go, DisplayName: "Go module proxy", Slug: "go-proxy", UpstreamURL: "https://proxy.golang.org"},
+	{Key: "crates-io", Ecosystem: ecosystem.Cargo, DisplayName: "crates.io", Slug: "crates-io", UpstreamURL: "https://index.crates.io"},
+	{Key: "rubygems", Ecosystem: ecosystem.RubyGems, DisplayName: "RubyGems", Slug: "rubygems", UpstreamURL: "https://rubygems.org"},
+	{Key: "packagist", Ecosystem: ecosystem.Composer, DisplayName: "Packagist", Slug: "packagist", UpstreamURL: "https://repo.packagist.org"},
+	{Key: "docker-hub", Ecosystem: ecosystem.Docker, DisplayName: "Docker Hub", SlugPrefix: "docker-hub", UpstreamURL: "https://registry-1.docker.io"},
+	{Key: "terraform-registry", Ecosystem: ecosystem.Terraform, DisplayName: "Terraform Registry", SlugPrefix: "terraform", UpstreamURL: "https://registry.terraform.io"},
 }
 
 // seedSuffixAttempts bounds the retries when a generated slug collides.

@@ -5,6 +5,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/nugethosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -36,7 +37,7 @@ func TestHostedFileServed_RemovedAndKept(t *testing.T) {
 		unlist(t, router, widgets, "1.1.0")
 		e.mustAdmin(t, 200, "remove", tokenAdmin, adminBody{"package": "acme.widgets", "version": "1.2.0"})
 
-		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.NuGet, Kind: registries.KindHosted}
+		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.NuGet, Kind: registries.KindHosted}
 		for version, want := range map[string]bool{"1.0.0": true, "1.1.0": true, "1.2.0": false} {
 			got, err := e.handler.HostedFileServed(t.Context(), reg, records[version])
 			if err != nil || got != want {

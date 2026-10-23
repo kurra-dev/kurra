@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -44,7 +45,7 @@ func registerComposerRoutes(engine *gin.Engine, deps Deps) {
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
 	g := engine.Group("/composer/:slug",
 		withComposerAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.Composer, "slug", asText, AsReadRequest()),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.Composer, "slug", asText, AsReadRequest()),
 		TenantRateLimit(deps))
 	// The registry root is a route too, so a request without a path is
 	// answered by the slug lookup instead of a trailing-slash redirect.

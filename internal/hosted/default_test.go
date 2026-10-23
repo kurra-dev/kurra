@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -49,7 +50,7 @@ func (f *fakeChecker) Check(context.Context, Request) (bool, string, error) {
 }
 
 var hostedReg = registries.Registry{
-	ID: "reg-1", TenantID: "tenant-a", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "internal",
+	ID: "reg-1", TenantID: "tenant-a", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "internal",
 }
 
 func TestReport_AuditAndUsage(t *testing.T) {

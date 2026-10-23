@@ -11,9 +11,9 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -40,7 +40,7 @@ func hasPackage(t *testing.T, env *npmEnv, regID, name string) bool {
 
 func everHostedHas(t *testing.T, env *npmEnv, name string) bool {
 	t.Helper()
-	ok, err := env.everHosted.Has(t.Context(), env.tenant(), registries.NPM, name)
+	ok, err := env.everHosted.Has(t.Context(), env.tenant(), ecosystem.NPM, name)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestEverHosted_ConcurrentFirstPublishesRecordOnce(t *testing.T) {
 				t.Fatalf("publisher %d: status = %d", i, code)
 			}
 		}
-		page, err := env.everHosted.List(t.Context(), env.tenant(), reservations.EverHostedFilter{Ecosystem: registries.NPM})
+		page, err := env.everHosted.List(t.Context(), env.tenant(), reservations.EverHostedFilter{Ecosystem: ecosystem.NPM})
 		if err != nil || len(page.Records) != 1 || page.Records[0].Name != "racer" || page.Records[0].FirstRegistryID != env.hostedRegID() {
 			t.Fatalf("ever-hosted records = %+v, %v; want exactly racer", page.Records, err)
 		}
@@ -442,10 +442,10 @@ func TestNamespace_TenantIsolation(t *testing.T) {
 	if rec := doNpmRequest(t2, http.MethodPut, "/npm/"+hostedSlug+"/only-t2", "tok2", buildNpmPublishBody("only-t2", "1.0.0", "x")); rec.Code != http.StatusCreated {
 		t.Fatalf("t2 publish: %d %s", rec.Code, rec.Body.String())
 	}
-	if ok, _ := env.everHosted.Has(t.Context(), "t2", registries.NPM, "only-t2"); !ok {
+	if ok, _ := env.everHosted.Has(t.Context(), "t2", ecosystem.NPM, "only-t2"); !ok {
 		t.Fatal("t2's name was not recorded for t2")
 	}
-	if ok, _ := env.everHosted.Has(t.Context(), "t1", registries.NPM, "only-t2"); ok {
+	if ok, _ := env.everHosted.Has(t.Context(), "t1", ecosystem.NPM, "only-t2"); ok {
 		t.Fatal("t2's name leaked into t1's record")
 	}
 	// t1's mirror still serves the name: it is only denied to t2's mirrors.
@@ -458,7 +458,7 @@ func TestNamespace_TenantIsolation(t *testing.T) {
 	if rec := env.apiCall(t1, http.MethodPut, "/shadow-overrides", tokenAdmin, map[string]string{"ecosystem": "npm", "name": "left-pad"}); rec.Code != http.StatusOK {
 		t.Fatalf("t1 override: %d %s", rec.Code, rec.Body.String())
 	}
-	if _, ok, _ := env.overrides.Get(t.Context(), "t2", registries.NPM, "left-pad"); ok {
+	if _, ok, _ := env.overrides.Get(t.Context(), "t2", ecosystem.NPM, "left-pad"); ok {
 		t.Fatal("t1's override applies to t2")
 	}
 }

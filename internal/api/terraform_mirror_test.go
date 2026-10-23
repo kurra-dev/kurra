@@ -241,7 +241,7 @@ func (e *tfMirrorEnv) rebuild() {
 		BaseDomain: tfMirrorBaseDomain,
 		Resolver:   e.resolver,
 		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
-			registries.Terraform: func(hostlistener.Env) http.Handler { return NewTerraformHostHandler(e.deps) },
+			ecosystem.Terraform: func(hostlistener.Env) http.Handler { return NewTerraformHostHandler(e.deps) },
 		},
 	})
 }
@@ -249,7 +249,7 @@ func (e *tfMirrorEnv) rebuild() {
 func (e *tfMirrorEnv) addMirror(t *testing.T, slug, upstreamURL, credentialID string, settings map[string]any) registries.Registry {
 	t.Helper()
 	r, err := e.store.Create(context.Background(), registries.Registry{
-		TenantID: tfHostTenant, Ecosystem: registries.Terraform, Kind: registries.KindMirror, Slug: slug, DisplayName: slug,
+		TenantID: tfHostTenant, Ecosystem: ecosystem.Terraform, Kind: registries.KindMirror, Slug: slug, DisplayName: slug,
 		UpstreamURL: upstreamURL, UpstreamCredentialID: credentialID, Settings: settings,
 	})
 	if err != nil {

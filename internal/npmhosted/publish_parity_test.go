@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // versionCount is how many versions the store holds, of any state.
@@ -38,7 +38,7 @@ func TestHostedPublishParity(t *testing.T) {
 
 	hostedparity.RunPublish(t, &hostedparity.PublishRig{
 		Fixture:       fx,
-		Ecosystem:     registries.NPM,
+		Ecosystem:     ecosystem.NPM,
 		Gov:           gov,
 		SetGovernance: func(g hosted.Governance) { handler.Governance = g },
 		Stored:        env.packages.versionCount,

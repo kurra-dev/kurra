@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	npmpackagepg "github.com/kurra-dev/kurra/internal/npmpackage/postgres"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -68,7 +69,7 @@ func newPostgresNpmEnv(t *testing.T) *npmEnv {
 	// A real hosted registry, so the package rows' foreign keys hold.
 	registryStore := registriespg.New(database, "")
 	hostedReg, err := registryStore.Create(ctx, registries.Registry{
-		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main",
+		TenantID: tenant.ID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main",
 	})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
@@ -94,7 +95,7 @@ func newPostgresNpmEnv(t *testing.T) *npmEnv {
 		t.Fatalf("turn strict mode off: %v", err)
 	}
 	mirror, err := registryStore.Create(ctx, registries.Registry{
-		TenantID: tenant.ID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: env.upstream.URL,
+		TenantID: tenant.ID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "npmjs", UpstreamURL: env.upstream.URL,
 	})
 	if err != nil {
 		t.Fatalf("create mirror registry: %v", err)

@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -39,7 +40,7 @@ func (e *Handler) HostedFileServed(ctx context.Context, reg registries.Registry,
 	case ".metadata":
 		return f.HasMetadata && rec.StorageKey == f.MetadataKey(reg.ID), nil
 	case ".provenance":
-		canonical, cerr := tombstones.CanonicalVersion(registries.PyPI, rec.Version)
+		canonical, cerr := tombstones.CanonicalVersion(ecosystem.PyPI, rec.Version)
 		return f.ProvenanceSHA256 != "" && cerr == nil && canonical == f.CanonicalVersion && rec.StorageKey == f.ProvenanceKey(reg.ID), nil
 	}
 	return rec.StorageKey == f.BlobKey(reg.ID), nil

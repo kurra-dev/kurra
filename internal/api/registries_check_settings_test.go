@@ -26,9 +26,9 @@ func TestCheckRegistrySettings(t *testing.T) {
 		status    int
 		code      string
 	}{
-		{"valid", registries.NPM, registries.KindHosted, map[string]any{"attestations": "accept"}, true, http.StatusOK, ""},
-		{"no settings", registries.Cargo, registries.KindMirror, nil, true, http.StatusOK, ""},
-		{"a bad setting", registries.NPM, registries.KindMirror, map[string]any{"attestations": "accept"}, false, http.StatusUnprocessableEntity, CodeValidationError},
+		{"valid", ecosystem.NPM, registries.KindHosted, map[string]any{"attestations": "accept"}, true, http.StatusOK, ""},
+		{"no settings", ecosystem.Cargo, registries.KindMirror, nil, true, http.StatusOK, ""},
+		{"a bad setting", ecosystem.NPM, registries.KindMirror, map[string]any{"attestations": "accept"}, false, http.StatusUnprocessableEntity, CodeValidationError},
 		{"an ecosystem with no rules", "nope", registries.KindMirror, nil, false, http.StatusInternalServerError, CodeInternalError},
 	}
 	for _, tc := range cases {

@@ -6,6 +6,8 @@ import (
 	"net/url"
 	"strconv"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // seedFake is a minimal SeedStore with the real store's conflict rules:
@@ -98,7 +100,7 @@ func TestSeedMirrorTableIsValid(t *testing.T) {
 				t.Errorf("%s: %v", s.Key, err)
 			}
 		}
-		if s.Ecosystem == Apt || s.Ecosystem == RPM || s.Ecosystem == Apk || s.Ecosystem == Helm {
+		if s.Ecosystem == ecosystem.Apt || s.Ecosystem == ecosystem.RPM || s.Ecosystem == ecosystem.Apk || s.Ecosystem == ecosystem.Helm {
 			t.Errorf("%s: %s has no default", s.Key, s.Ecosystem)
 		}
 	}
@@ -175,7 +177,7 @@ func TestEnsureSeedMirrorsWithoutBaseDomain(t *testing.T) {
 func TestEnsureSeedMirrorsRetriesGeneratedSlugConflict(t *testing.T) {
 	f := &seedFake{baseDomain: true}
 	// Another tenant already holds docker-hub-aaaaaa.
-	f.rows = append(f.rows, Registry{TenantID: "other", Ecosystem: Docker, Slug: "docker-hub-aaaaaa", Addressing: AddressingHostname})
+	f.rows = append(f.rows, Registry{TenantID: "other", Ecosystem: ecosystem.Docker, Slug: "docker-hub-aaaaaa", Addressing: AddressingHostname})
 
 	suffixes := []string{"aaaaaa", "aaaaaa", "bbbbbb"}
 	orig := randomSuffix
@@ -210,7 +212,7 @@ func TestEnsureSeedMirrorsRetriesGeneratedSlugConflict(t *testing.T) {
 func TestEnsureSeedMirrorsLeavesOtherRowsAlone(t *testing.T) {
 	f := &seedFake{baseDomain: true}
 	// An admin already made their own npmjs mirror: it holds the fixed slug.
-	own := Registry{TenantID: "t1", Ecosystem: NPM, Kind: KindMirror, Slug: "npmjs", DisplayName: "Mine", UpstreamURL: "https://example.com"}
+	own := Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: KindMirror, Slug: "npmjs", DisplayName: "Mine", UpstreamURL: "https://example.com"}
 	if _, err := f.Create(context.Background(), own); err != nil {
 		t.Fatal(err)
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -96,7 +97,7 @@ func hostedDockerRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bo
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, id)
-	if err != nil || reg.Ecosystem != registries.Docker {
+	if err != nil || reg.Ecosystem != ecosystem.Docker {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "docker registry lookup")
 			return reg, false

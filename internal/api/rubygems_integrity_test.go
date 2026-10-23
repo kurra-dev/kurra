@@ -9,6 +9,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
@@ -49,7 +50,7 @@ func getGem(deps Deps, upstreamURL, filename string) *httptest.ResponseRecorder 
 	c.Params = gin.Params{{Key: "filename", Value: filename}}
 	withTestPrincipal(c)
 	c.Set(registryContextKey, registries.Registry{
-		ID: "reg-1", TenantID: "t1", Ecosystem: registries.RubyGems, Kind: registries.KindMirror, Slug: "rubygems", Addressing: registries.AddressingPath, UpstreamURL: upstreamURL,
+		ID: "reg-1", TenantID: "t1", Ecosystem: ecosystem.RubyGems, Kind: registries.KindMirror, Slug: "rubygems", Addressing: registries.AddressingPath, UpstreamURL: upstreamURL,
 	})
 	callHandler(c, rubygemsGemFileHandler(deps))
 	return rec

@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -68,7 +69,7 @@ func hostedPyPIRegistry(c *gin.Context, regs RegistryLookup, what string, includ
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, c.Param("registry_id"))
-	if err != nil || reg.Ecosystem != registries.PyPI {
+	if err != nil || reg.Ecosystem != ecosystem.PyPI {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, what+" registry lookup")
 			return reg, false

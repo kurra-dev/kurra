@@ -11,9 +11,9 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 func eventsOf(store *recordingAuditStore, action string) []audit.Event {
@@ -30,15 +30,15 @@ func eventsOf(store *recordingAuditStore, action string) []audit.Event {
 func TestRegistryDenial_IsAuditedAndSampled(t *testing.T) {
 	logger, store := newRecordingAudit()
 	e := newResolutionEnv(t)
-	a := e.create(t, "t1", registries.NPM, "a")
-	b := e.create(t, "t1", registries.NPM, "b")
+	a := e.create(t, "t1", ecosystem.NPM, "a")
+	b := e.create(t, "t1", ecosystem.NPM, "b")
 	tokens := newFakeTokenStore()
 	p := limitedTo([]rbac.Permission{rbac.PermissionNPMPull}, a.ID)
 	p.TokenID = "tok-" + t.Name()
 	tokens.tokens["tok-a"] = p
 	engine := gin.New()
 	engine.Use(WithAuditLogger(logger))
-	g := engine.Group("/npm/:slug", withNpmAuth(tokens, testPermissionResolver()), ResolveRegistry(e.resolver, registries.NPM, "slug"))
+	g := engine.Group("/npm/:slug", withNpmAuth(tokens, testPermissionResolver()), ResolveRegistry(e.resolver, ecosystem.NPM, "slug"))
 	g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 
 	if rec := e.request(engine, http.MethodGet, "/npm/a/x", "tok-a"); rec.Code != http.StatusOK {
@@ -90,8 +90,8 @@ func TestDenialSampler(t *testing.T) {
 func TestRegistryDenial_WithoutALoggerDoesNotConsumeTheWindow(t *testing.T) {
 	logger, store := newRecordingAudit()
 	e := newResolutionEnv(t)
-	a := e.create(t, "t1", registries.NPM, "a")
-	e.create(t, "t1", registries.NPM, "b")
+	a := e.create(t, "t1", ecosystem.NPM, "a")
+	e.create(t, "t1", ecosystem.NPM, "b")
 	tokens := newFakeTokenStore()
 	p := limitedTo([]rbac.Permission{rbac.PermissionNPMPull}, a.ID)
 	p.TokenID = "tok-" + t.Name()
@@ -101,7 +101,7 @@ func TestRegistryDenial_WithoutALoggerDoesNotConsumeTheWindow(t *testing.T) {
 		if withLogger {
 			engine.Use(WithAuditLogger(logger))
 		}
-		g := engine.Group("/npm/:slug", withNpmAuth(tokens, testPermissionResolver()), ResolveRegistry(e.resolver, registries.NPM, "slug"))
+		g := engine.Group("/npm/:slug", withNpmAuth(tokens, testPermissionResolver()), ResolveRegistry(e.resolver, ecosystem.NPM, "slug"))
 		g.GET("/*path", func(c *gin.Context) { c.String(http.StatusOK, "ok") })
 		return engine
 	}

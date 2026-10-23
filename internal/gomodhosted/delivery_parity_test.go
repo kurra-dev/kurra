@@ -5,9 +5,9 @@ import (
 	"encoding/hex"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted Go registry serves its module zips like every hosted ecosystem
@@ -25,7 +25,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.Go),
+		Ecosystem: string(ecosystem.Go),
 		Do:        hostedparity.Sender(router, goPath(hostedSlug, ""), hostedparity.Bearer("kurra_test")),
 		Artifact:  "example.com/acme/foo/@v/v1.0.0.zip",
 		Body:      zip,

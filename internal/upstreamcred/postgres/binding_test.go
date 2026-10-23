@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
@@ -143,7 +144,7 @@ func TestMigration_BackfillBindsToReferencingRegistries(t *testing.T) {
 	unused := e.createBound(t, tenantID, "unused", "https://unrelated.example.com")
 
 	r1, err := e.regs.Create(ctx, registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: uniq("a"), DisplayName: "a",
+		TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: uniq("a"), DisplayName: "a",
 		UpstreamURL: "https://unrelated.example.com", UpstreamCredentialID: used.ID,
 	})
 	if err != nil {

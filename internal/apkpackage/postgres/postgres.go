@@ -13,7 +13,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/apkfile"
 	"github.com/kurra-dev/kurra/internal/apkpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -259,7 +259,7 @@ func (s *Store) PublishPackageChecked(ctx context.Context, tenantID, registryID 
 				return err
 			}
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.Apk, p.Name, p.Version)
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.Apk, p.Name, p.Version)
 		if err != nil {
 			return err
 		}

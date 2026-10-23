@@ -17,25 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
-// Ecosystem names match the internal/registry adapter names, except OCI,
-// which kurra calls "docker". They are internal/ecosystem's constants.
-const (
-	NPM       = ecosystem.NPM
-	PyPI      = ecosystem.PyPI
-	Maven     = ecosystem.Maven
-	NuGet     = ecosystem.NuGet
-	Go        = ecosystem.Go
-	Cargo     = ecosystem.Cargo
-	RubyGems  = ecosystem.RubyGems
-	Composer  = ecosystem.Composer
-	Terraform = ecosystem.Terraform
-	Apt       = ecosystem.Apt
-	RPM       = ecosystem.RPM
-	Apk       = ecosystem.Apk
-	Docker    = ecosystem.Docker
-	Helm      = ecosystem.Helm
-)
-
 // Ecosystems lists every ecosystem a registry can have, in
 // ecosystem.All's order. The migration's check constraint repeats it;
 // TestEcosystemCheckMatchesList in the postgres package keeps them in step.

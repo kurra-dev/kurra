@@ -5,8 +5,8 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cargohosted"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // wireCargo builds the handler for a tenant's own published Cargo crates.
@@ -31,7 +31,7 @@ func wireCargo(e *hostedEnv) hostedWiring {
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.CargoPendingGrace, e.Cfg.CargoReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.Cargo,
+		Eco:     ecosystem.Cargo,
 		Handler: h,
 		Prober:  &cargohosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient, Cache: e.Catalog},
 		Routes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {

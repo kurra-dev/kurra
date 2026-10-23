@@ -14,7 +14,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/composerpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -372,7 +372,7 @@ func (s *Store) claimVersion(ctx context.Context, tenantID, registryID, vendor, 
 		if err := lockPackage(ctx, tx, tenantID, registryID, vendor, name, &pkgRow); err != nil {
 			return err
 		}
-		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, registries.Composer, vendor+"/"+name, v.Version)
+		tombstoned, err := tombstonespg.IsTombstoned(ctx, tx, tenantID, registryID, ecosystem.Composer, vendor+"/"+name, v.Version)
 		if err != nil {
 			return err
 		}

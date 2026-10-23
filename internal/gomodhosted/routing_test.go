@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -209,7 +210,7 @@ func TestUploadRoute_Authorization(t *testing.T) {
 // A registry id of another ecosystem is not a Go registry.
 func TestUploadRoute_RegistryOfAnotherEcosystemIs404(t *testing.T) {
 	e := newEnv(t)
-	other := e.regs.add(registries.Registry{ID: "00000000-0000-4000-8000-0000000000aa", TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "npm-corp"})
+	other := e.regs.add(registries.Registry{ID: "00000000-0000-4000-8000-0000000000aa", TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "npm-corp"})
 	rec := e.upload(t, e.router(), other.ID, testModule, "v1.0.0", buildModuleZip(t, testModule, "v1.0.0"))
 	requireStatus(t, rec, http.StatusNotFound)
 }
@@ -222,10 +223,10 @@ func TestPurgeHook_DeletesRegistryRows(t *testing.T) {
 		requireStatus(t, e.upload(t, router, e.second, testModule, "v1.0.0", buildModuleZip(t, testModule, "v1.0.0")), http.StatusCreated)
 
 		hook := gomodpackage.NewPurgeHook(e.packages)
-		if hook.Ecosystem() != string(registries.Go) {
+		if hook.Ecosystem() != string(ecosystem.Go) {
 			t.Fatalf("hook ecosystem = %q", hook.Ecosystem())
 		}
-		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.Go}
+		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.Go}
 		for range 2 { // idempotent
 			if err := hook.PurgeRegistry(t.Context(), reg); err != nil {
 				t.Fatalf("PurgeRegistry: %v", err)

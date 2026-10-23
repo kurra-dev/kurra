@@ -48,12 +48,12 @@ func ociMirrorDenied(c *gin.Context, deps Deps, m ociMirror, repo string) bool {
 	if deps.MirrorDenier == nil || m.registryID == "" {
 		return false
 	}
-	var eco ecosystem.Ecosystem = registries.Docker
+	eco := ecosystem.Docker
 	name, noun := repo, "repository"
 	switch m.ecosystem {
-	case registries.Docker:
-	case registries.Helm:
-		eco, name, noun = registries.Helm, repo[strings.LastIndex(repo, "/")+1:], "chart"
+	case ecosystem.Docker:
+	case ecosystem.Helm:
+		eco, name, noun = ecosystem.Helm, repo[strings.LastIndex(repo, "/")+1:], "chart"
 	default:
 		return false
 	}

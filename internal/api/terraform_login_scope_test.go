@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -140,7 +141,7 @@ func TestTerraformLogin_Lifetime(t *testing.T) {
 // A login for a registry's own hostname yields a token for that registry only.
 func TestTerraformLogin_RegistryHostIsLimitedToThatRegistry(t *testing.T) {
 	store := newFakeRegistryStore()
-	reg, err := store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: registries.Terraform, Kind: registries.KindHosted, Slug: "acme", DisplayName: "acme"})
+	reg, err := store.Create(context.Background(), registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Terraform, Kind: registries.KindHosted, Slug: "acme", DisplayName: "acme"})
 	if err != nil {
 		t.Fatal(err)
 	}

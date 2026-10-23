@@ -8,8 +8,8 @@ import (
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -81,7 +81,7 @@ func (s *Store) deleteContent(ctx context.Context, registryID string, files []db
 // is that of version, in any state.
 func releaseByVersion(ctx context.Context, tx bun.Tx, packageID, version string) (dbRelease, error) {
 	var rel dbRelease
-	key, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if err != nil {
 		return rel, pypipackage.ErrNotFound
 	}
@@ -146,7 +146,7 @@ func removeReleaseTx(ctx context.Context, tx bun.Tx, tenantID, registryID, norma
 		return 0, err
 	}
 	rel.State = pypipackage.ReleaseRemoved
-	_, _, err = tombstonespg.Add(ctx, tx, tenantID, registryID, registries.PyPI, normalizedName, rel.Version, tombstones.KindRemoved, reason, by)
+	_, _, err = tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.PyPI, normalizedName, rel.Version, tombstones.KindRemoved, reason, by)
 	return int(n), err
 }
 
@@ -281,7 +281,7 @@ func (s *Store) RestoreRelease(ctx context.Context, tenantID, registryID, normal
 		if err := tx.NewSelect().Model(&restoredRel).Where("id = ?", rel.ID).Scan(ctx); err != nil {
 			return err
 		}
-		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, registries.PyPI, normalizedName, rel.Version); err != nil {
+		if _, err := tombstonespg.ClearRemoved(ctx, tx, tenantID, registryID, ecosystem.PyPI, normalizedName, rel.Version); err != nil {
 			return err
 		}
 		if err := bumpRevision(ctx, tx, pkg.ID); err != nil {
@@ -383,7 +383,7 @@ func purgeReleaseTx(ctx context.Context, tx bun.Tx, tenantID, registryID, normal
 			Exec(ctx); err != nil {
 			return nil, err
 		}
-		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, registries.PyPI, normalizedName, rel.Version, tombstones.KindPurged, "purged", by); err != nil {
+		if _, _, err := tombstonespg.Add(ctx, tx, tenantID, registryID, ecosystem.PyPI, normalizedName, rel.Version, tombstones.KindPurged, "purged", by); err != nil {
 			return nil, err
 		}
 	}

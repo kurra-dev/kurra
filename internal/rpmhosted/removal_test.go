@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 )
@@ -404,13 +405,13 @@ func TestRemoval_AllVersionsPurged(t *testing.T) {
 	e := newEnv(t)
 	ctx := context.Background()
 	purged := func(name string) bool {
-		ok, err := e.handler.AllVersionsPurged(ctx, e.tenant, registries.RPM, name)
+		ok, err := e.handler.AllVersionsPurged(ctx, e.tenant, ecosystem.RPM, name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return ok
 	}
-	if ok, err := e.handler.AllVersionsPurged(ctx, e.tenant, registries.NPM, "kurra-test"); err != nil || ok {
+	if ok, err := e.handler.AllVersionsPurged(ctx, e.tenant, ecosystem.NPM, "kurra-test"); err != nil || ok {
 		t.Fatalf("a different ecosystem reports purged = %v, %v", ok, err)
 	}
 	e.mustUpload(t, e.hosted, testRPM(t))
@@ -428,7 +429,7 @@ func TestRemoval_AllVersionsPurged(t *testing.T) {
 	if !purged("kurra-test") {
 		t.Fatal("every package purged, but the name is not released")
 	}
-	if ok, _ := e.handler.AllVersionsPurged(ctx, e.otherTenant, registries.RPM, "kurra-test"); !ok {
+	if ok, _ := e.handler.AllVersionsPurged(ctx, e.otherTenant, ecosystem.RPM, "kurra-test"); !ok {
 		t.Fatal("another tenant's packages count")
 	}
 }

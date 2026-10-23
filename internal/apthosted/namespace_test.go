@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -111,7 +112,7 @@ func TestEverHosted_FailedUploadsRecordNothingAndFailedRecordsHeal(t *testing.T)
 	reg := e.newHosted(t, e.tenant, false)
 
 	requireStatus(t, e.upload(t, reg, uploadForm{data: []byte("not a deb"), suite: "stable"}), http.StatusUnprocessableEntity)
-	if hosted, _ := n.everHosted.Has(t.Context(), e.tenant, registries.Apt, "not"); hosted {
+	if hosted, _ := n.everHosted.Has(t.Context(), e.tenant, ecosystem.Apt, "not"); hosted {
 		t.Fatal("an invalid upload was recorded")
 	}
 
@@ -160,7 +161,7 @@ func TestEverHosted_ConcurrentFirstUploadsRecordOnce(t *testing.T) {
 	if codes[0] != http.StatusCreated || codes[1] != http.StatusCreated {
 		t.Fatalf("upload statuses = %v", codes)
 	}
-	page, err := n.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.Apt})
+	page, err := n.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.Apt})
 	if err != nil || len(page.Records) != 1 || page.Records[0].Name != "vfy-sup" {
 		t.Fatalf("ever-hosted records = %+v, %v; want exactly vfy-sup", page.Records, err)
 	}
@@ -406,7 +407,7 @@ func TestGuardrail_ReservationsWarnOrRefuse(t *testing.T) {
 	if code, _ := e.reserveResult(reg, "pubpkg", map[string]any{"shadow_public_override": true}); code != http.StatusCreated {
 		t.Fatalf("override with a reservation: %d", code)
 	}
-	if ov, ok, _ := n.overrides.Get(t.Context(), e.tenant, registries.Apt, "pubpkg"); !ok || ov.OverrideBy == "" {
+	if ov, ok, _ := n.overrides.Get(t.Context(), e.tenant, ecosystem.Apt, "pubpkg"); !ok || ov.OverrideBy == "" {
 		t.Fatalf("override not recorded: %+v %v", ov, ok)
 	}
 	if len(e.auditEvents(audit.ActionShadowOverrideSet)) != 1 {

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 func TestDeliveryCapabilities_ListsEveryEcosystemKindAndAddressing(t *testing.T) {
@@ -16,7 +18,7 @@ func TestDeliveryCapabilities_ListsEveryEcosystemKindAndAddressing(t *testing.T)
 	helm := 0
 	for _, e := range DeliveryCapabilities() {
 		seen[key{string(e.Ecosystem), e.Kind, e.Addressing}]++
-		if e.Ecosystem == Helm {
+		if e.Ecosystem == ecosystem.Helm {
 			helm++
 		}
 	}
@@ -50,7 +52,7 @@ func TestRegistryMarshalJSON_Delivery(t *testing.T) {
 	}
 
 	t.Run("capability is always present, delivery needs an environment", func(t *testing.T) {
-		m := decode(t, Registry{Ecosystem: PyPI, Kind: KindHosted, Addressing: AddressingPath})
+		m := decode(t, Registry{Ecosystem: ecosystem.PyPI, Kind: KindHosted, Addressing: AddressingPath})
 		if _, ok := m["delivery_capability"]; !ok {
 			t.Fatal("no delivery_capability without an environment")
 		}
@@ -61,7 +63,7 @@ func TestRegistryMarshalJSON_Delivery(t *testing.T) {
 
 	t.Run("an environment adds the resolved delivery", func(t *testing.T) {
 		r := Registry{
-			Ecosystem: PyPI, Kind: KindHosted, Addressing: AddressingPath,
+			Ecosystem: ecosystem.PyPI, Kind: KindHosted, Addressing: AddressingPath,
 			Environment: &Environment{StorageConfigured: true, CanPresign: true, TenantSettings: map[string]any{SettingDeliveryMode: DeliveryRedirect}},
 		}
 		m := decode(t, r)
@@ -80,7 +82,7 @@ func TestRegistryMarshalJSON_Delivery(t *testing.T) {
 
 	t.Run("redirect that is not used adds a warning", func(t *testing.T) {
 		r := Registry{
-			Ecosystem: PyPI, Kind: KindHosted, Addressing: AddressingPath,
+			Ecosystem: ecosystem.PyPI, Kind: KindHosted, Addressing: AddressingPath,
 			Settings:    map[string]any{SettingDeliveryMode: DeliveryRedirect},
 			Environment: &Environment{StorageConfigured: true, CanPresign: false},
 		}
@@ -92,7 +94,7 @@ func TestRegistryMarshalJSON_Delivery(t *testing.T) {
 	})
 
 	t.Run("a proxy-only capability reports why", func(t *testing.T) {
-		m := decode(t, Registry{Ecosystem: Apk, Kind: KindMirror, Addressing: AddressingPath})
+		m := decode(t, Registry{Ecosystem: ecosystem.Apk, Kind: KindMirror, Addressing: AddressingPath})
 		var c DeliveryCapability
 		if err := json.Unmarshal(m["delivery_capability"], &c); err != nil || c.Redirect || c.ProxyOnlyReason == "" {
 			t.Fatalf("delivery_capability = %s (err %v)", m["delivery_capability"], err)

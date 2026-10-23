@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/helmrepo"
 )
@@ -20,7 +20,7 @@ import (
 // chartArtifact is how the catalog names the chart version v.
 func chartArtifact(v Version) registry.Artifact {
 	return registry.Artifact{
-		Ecosystem: catalog.HostedEcosystem(string(registries.Helm)),
+		Ecosystem: catalog.HostedEcosystem(string(ecosystem.Helm)),
 		Name:      v.Name,
 		Version:   v.Version,
 		Path:      helmrepo.ChartFile(v.Name, v.Version),

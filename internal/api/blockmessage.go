@@ -15,7 +15,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/policy"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -112,11 +111,11 @@ func writeRefusal(c *gin.Context, art registry.Artifact, status int, msg string)
 	switch ecosystem.Ecosystem(art.Ecosystem) {
 	case advisory.EcosystemNPM:
 		c.JSON(status, gin.H{"error": msg})
-	case registries.Docker:
+	case ecosystem.Docker:
 		c.JSON(status, gin.H{"errors": []gin.H{{"code": "BLOCKED", "message": msg}}})
-	case registries.Composer:
+	case ecosystem.Composer:
 		writeRawJSON(c, status, "application/json", gin.H{"warning": msg})
-	case registries.Maven, registries.PyPI:
+	case ecosystem.Maven, ecosystem.PyPI:
 		if head {
 			c.String(status, msg+"\n")
 			return

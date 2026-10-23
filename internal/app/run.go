@@ -169,6 +169,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
@@ -1136,13 +1137,13 @@ func run(version string, ed Edition) int {
 	var registryListener *listener
 	// Terraform, Docker and OCI Helm registries are addressed by hostname, so
 	// the listener is the only way to reach them.
-	hostlistener.RegisterHostnameHandler(registries.Terraform, func(hostlistener.Env) http.Handler {
+	hostlistener.RegisterHostnameHandler(ecosystem.Terraform, func(hostlistener.Env) http.Handler {
 		return api.NewTerraformHostHandler(deps)
 	})
-	hostlistener.RegisterHostnameHandler(registries.Docker, func(hostlistener.Env) http.Handler {
+	hostlistener.RegisterHostnameHandler(ecosystem.Docker, func(hostlistener.Env) http.Handler {
 		return api.NewOCIHostHandler(deps)
 	})
-	hostlistener.RegisterHostnameHandler(registries.Helm, func(hostlistener.Env) http.Handler {
+	hostlistener.RegisterHostnameHandler(ecosystem.Helm, func(hostlistener.Env) http.Handler {
 		return api.NewOCIHostHandler(deps)
 	})
 	if cfg.RegistryListenAddr != "" {

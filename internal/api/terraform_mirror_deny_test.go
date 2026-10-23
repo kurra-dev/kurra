@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
@@ -49,7 +50,7 @@ func TestTerraformMirrorDeny_RefusesEveryRoute(t *testing.T) {
 		t.Fatal("no deny lookup was made")
 	}
 	for _, c := range env.denier.calls {
-		if c.tenantID != tfHostTenant || c.ecosystem != string(registries.Terraform) || c.addressing != registries.AddressingHostname {
+		if c.tenantID != tfHostTenant || c.ecosystem != string(ecosystem.Terraform) || c.addressing != registries.AddressingHostname {
 			t.Fatalf("deny lookup = %+v, want the tenant's, for terraform, hostname addressed", c)
 		}
 	}
@@ -152,7 +153,7 @@ func TestTerraformMirrorDeny_LookupFailureIs502(t *testing.T) {
 func TestTerraformMirrorDeny_ReservationsDenyButEverHostedDoesNot(t *testing.T) {
 	env := newTFMirrorEnv(t)
 	ctx := context.Background()
-	hosted, err := env.store.Create(ctx, registries.Registry{TenantID: tfHostTenant, Ecosystem: registries.Terraform, Kind: registries.KindHosted, Slug: "internal", DisplayName: "internal"})
+	hosted, err := env.store.Create(ctx, registries.Registry{TenantID: tfHostTenant, Ecosystem: ecosystem.Terraform, Kind: registries.KindHosted, Slug: "internal", DisplayName: "internal"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -161,7 +162,7 @@ func TestTerraformMirrorDeny_ReservationsDenyButEverHostedDoesNot(t *testing.T) 
 		t.Fatal(err)
 	}
 	eh := &reservationstest.EverHosted{}
-	if _, _, err := eh.RecordPublish(ctx, tfHostTenant, registries.Terraform, "other/thing", hosted.ID); err != nil {
+	if _, _, err := eh.RecordPublish(ctx, tfHostTenant, ecosystem.Terraform, "other/thing", hosted.ID); err != nil {
 		t.Fatal(err)
 	}
 	env.deps.MirrorDenier = reservations.NewDenier(rs, eh, reservations.WithDenyTTL(0))

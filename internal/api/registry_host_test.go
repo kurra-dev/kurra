@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -14,7 +15,7 @@ import (
 func TestMainListener_RegistryHostnamesStay404(t *testing.T) {
 	store := newFakeRegistryStore()
 	reg, err := store.Create(t.Context(), registries.Registry{
-		TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror,
+		TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror,
 		Slug: "images", DisplayName: "images", UpstreamURL: "https://u.example.com",
 	})
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -60,7 +61,7 @@ func npmAdminTarget(c *gin.Context, deps Deps, includeRemoved bool, needVersion 
 		writeRegistryError(c, err, "npm admin registry lookup")
 		return reg, req, false
 	}
-	if reg.Ecosystem != registries.NPM {
+	if reg.Ecosystem != ecosystem.NPM {
 		WriteError(c, http.StatusNotFound, CodeNotFound, "registry not found")
 		return reg, req, false
 	}
@@ -71,7 +72,7 @@ func npmAdminTarget(c *gin.Context, deps Deps, includeRemoved bool, needVersion 
 	if !BindJSON(c, &req) {
 		return reg, req, false
 	}
-	if _, err := tombstones.CanonicalName(registries.NPM, req.Name); err != nil || req.Name == "" {
+	if _, err := tombstones.CanonicalName(ecosystem.NPM, req.Name); err != nil || req.Name == "" {
 		validationFailure(c, "name", "must be a valid npm package name")
 		return reg, req, false
 	}

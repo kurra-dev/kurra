@@ -81,7 +81,7 @@ func hostedMavenRegistry(c *gin.Context, regs RegistryLookup, includeRemoved boo
 		lookup = regs.GetAny
 	}
 	reg, err := lookup(c.Request.Context(), tenantID, c.Param("registry_id"))
-	if err != nil || reg.Ecosystem != registries.Maven {
+	if err != nil || reg.Ecosystem != ecosystem.Maven {
 		if err != nil && !errors.Is(err, registries.ErrNotFound) {
 			api.WriteInternalError(c, err, "maven registry lookup")
 			return reg, false
@@ -370,8 +370,8 @@ func (e *Handler) promote(c *gin.Context, regs RegistryLookup, version string) {
 // AllVersionsPurged implements reservations.PurgeChecker for Maven: true when
 // every version of the artifact ("groupId:artifactId"), in every hosted Maven
 // registry of the tenant, is purged.
-func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.Maven {
+func (e *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.Maven {
 		return false, nil
 	}
 	return e.Store.AllVersionsPurged(ctx, tenantID, name)

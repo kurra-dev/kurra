@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -28,8 +29,8 @@ func withNpmMirrorUpstream(deps Deps, upstreamURL string) Deps {
 	}
 	store := newFakeRegistryStore()
 	for _, r := range []registries.Registry{
-		{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: npmTestMirror, DisplayName: "npmjs", UpstreamURL: upstreamURL},
-		{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: npmTestHosted, DisplayName: "team"},
+		{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: npmTestMirror, DisplayName: "npmjs", UpstreamURL: upstreamURL},
+		{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: npmTestHosted, DisplayName: "team"},
 	} {
 		if _, err := store.Create(context.Background(), r); err != nil {
 			panic(err)

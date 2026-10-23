@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -154,14 +155,14 @@ func TestNamespace_IsPerTenant(t *testing.T) {
 
 		ctx := t.Context()
 		if e.database == nil {
-			if ok, _ := e.namespace.everHosted.Has(ctx, "t2", registries.Go, "example.com/mine/lib"); ok {
+			if ok, _ := e.namespace.everHosted.Has(ctx, "t2", ecosystem.Go, "example.com/mine/lib"); ok {
 				t.Fatal("another tenant sees the ever-hosted record")
 			}
-			if d, err := e.namespace.denier.MirrorDenied(ctx, "t2", registries.Go, "example.com/mine/lib", registries.AddressingPath); err != nil || d.Denied {
+			if d, err := e.namespace.denier.MirrorDenied(ctx, "t2", ecosystem.Go, "example.com/mine/lib", registries.AddressingPath); err != nil || d.Denied {
 				t.Fatalf("another tenant's mirror is denied the path: %+v %v", d, err)
 			}
 		}
-		if d, err := e.namespace.denier.MirrorDenied(ctx, e.tenant, registries.Go, "example.com/mine/lib", registries.AddressingPath); err != nil || !d.Denied {
+		if d, err := e.namespace.denier.MirrorDenied(ctx, e.tenant, ecosystem.Go, "example.com/mine/lib", registries.AddressingPath); err != nil || !d.Denied {
 			t.Fatalf("the tenant's own mirror is not denied the path: %+v %v", d, err)
 		}
 	})

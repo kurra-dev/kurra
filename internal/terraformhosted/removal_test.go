@@ -15,7 +15,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -461,23 +460,23 @@ func TestRemoval_AllVersionsPurged(t *testing.T) {
 		e.mustUploadModule(t, nsAcme, modVPC, sysAWS, "1.0.0", moduleArchive(t, "a"))
 		e.mustUploadProvider(t, nsAcme, newRelease(t, s, "random", "1.0.0", "linux_amd64"), "5.0")
 
-		if check(registries.Terraform, "acme/vpc/aws") || check(registries.Terraform, "acme/random") {
+		if check(ecosystem.Terraform, "acme/vpc/aws") || check(ecosystem.Terraform, "acme/random") {
 			t.Fatal("published content reads as purged")
 		}
-		if check(registries.NPM, "acme/vpc/aws") {
+		if check(ecosystem.NPM, "acme/vpc/aws") {
 			t.Fatal("another ecosystem's name reads as purged")
 		}
 		mustModule(t, e, http.StatusOK, "remove", tokenAdmin, vpcBody(""))
 		mustProvider(t, e, http.StatusOK, "remove", tokenAdmin, randomBody(""))
-		if check(registries.Terraform, "acme/vpc/aws") || check(registries.Terraform, "ACME/random") {
+		if check(ecosystem.Terraform, "acme/vpc/aws") || check(ecosystem.Terraform, "ACME/random") {
 			t.Fatal("removed content reads as purged")
 		}
 		mustModule(t, e, http.StatusOK, "purge", tokenAdmin, vpcBody(""))
 		mustProvider(t, e, http.StatusOK, "purge", tokenAdmin, randomBody(""))
-		if !check(registries.Terraform, "acme/vpc/aws") || !check(registries.Terraform, "acme/random") {
+		if !check(ecosystem.Terraform, "acme/vpc/aws") || !check(ecosystem.Terraform, "acme/random") {
 			t.Fatal("purged content does not read as purged")
 		}
-		if !check(registries.Terraform, "acme/never/aws") {
+		if !check(ecosystem.Terraform, "acme/never/aws") {
 			t.Fatal("a name with no content does not read as purged")
 		}
 	})

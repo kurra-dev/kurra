@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/apkfile"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -169,7 +170,7 @@ type Ref struct {
 // VersionKey returns the canonical key of a package version, the form it is
 // stored and tombstoned under.
 func VersionKey(version string) (string, error) {
-	return tombstones.CanonicalVersion(registries.Apk, version)
+	return tombstones.CanonicalVersion(ecosystem.Apk, version)
 }
 
 // PoolRegistry is a hosted apk registry whose pool a cleanup looks at.
@@ -284,7 +285,7 @@ func IndexKey(registryID, sha256Hex string) string {
 // NewPurgeHook is the hook that deletes the packages and snapshots of a purged
 // apk registry; register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.Apk, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.Apk, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

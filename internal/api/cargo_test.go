@@ -12,6 +12,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -95,7 +96,7 @@ func TestCargoConfigHandler_RewriteFailureIs502(t *testing.T) {
 	rec := httptest.NewRecorder()
 	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/cargo/crates/config.json", nil))
 	withTestPrincipal(c)
-	cargoConfigHandler(c, deps, registries.Registry{ID: "r1", TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, UpstreamURL: upstream.URL}, "http://kurra.example/cargo/crates")
+	cargoConfigHandler(c, deps, registries.Registry{ID: "r1", TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, UpstreamURL: upstream.URL}, "http://kurra.example/cargo/crates")
 
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502; body = %q", rec.Code, rec.Body.String())
@@ -172,8 +173,8 @@ func newCargoRouterEnv(t *testing.T) *cargoRouterEnv {
 
 	store := newFakeRegistryStore()
 	for _, r := range []registries.Registry{
-		{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "crates", DisplayName: "crates", UpstreamURL: env.upstream.URL},
-		{TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"},
+		{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindMirror, Slug: "crates", DisplayName: "crates", UpstreamURL: env.upstream.URL},
+		{TenantID: "t1", Ecosystem: ecosystem.Cargo, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"},
 	} {
 		if _, err := store.Create(context.Background(), r); err != nil {
 			t.Fatal(err)

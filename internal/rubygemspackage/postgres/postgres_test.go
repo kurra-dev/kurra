@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -62,7 +63,7 @@ func newFixture(t *testing.T) fixture {
 	}
 	regs := registriespg.New(database, "")
 	create := func(slug string) string {
-		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: registries.RubyGems, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
+		r, err := regs.Create(ctx, registries.Registry{TenantID: tenant.ID, Ecosystem: ecosystem.RubyGems, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 		if err != nil {
 			t.Fatalf("create registry: %v", err)
 		}
@@ -234,7 +235,7 @@ func TestStore_CanonicalVersionsAndPlatforms(t *testing.T) {
 	if _, err := f.store.GetByFilename(ctx, f.tenant, f.a, "gem-x-1.0.0-java.gem"); err != nil {
 		t.Fatalf("removing the ruby build removed the java build: %v", err)
 	}
-	if tombstoned, err := f.tombs.IsTombstoned(ctx, f.tenant, f.a, registries.RubyGems, "gem-x", rubygemspackage.TombstoneVersion("1.0", "ruby")); err != nil || !tombstoned {
+	if tombstoned, err := f.tombs.IsTombstoned(ctx, f.tenant, f.a, ecosystem.RubyGems, "gem-x", rubygemspackage.TombstoneVersion("1.0", "ruby")); err != nil || !tombstoned {
 		t.Fatalf("a removal left no tombstone: %v, %v", tombstoned, err)
 	}
 	if _, _, err := f.store.RemoveVersion(ctx, f.tenant, f.a, "gem-x", "1.0.0", "ruby", "tester", ""); !errors.Is(err, rubygemspackage.ErrRemoved) {
@@ -275,7 +276,7 @@ func TestStore_NameCase(t *testing.T) {
 func TestStore_TombstoneRefusesRepush(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, registries.RubyGems, "gone", rubygemspackage.TombstoneVersion("1.0.0", "ruby"), tombstones.KindRemoved, "test", ""); err != nil {
+	if _, _, err := f.tombs.Add(ctx, f.tenant, f.a, ecosystem.RubyGems, "gone", rubygemspackage.TombstoneVersion("1.0.0", "ruby"), tombstones.KindRemoved, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	called := false

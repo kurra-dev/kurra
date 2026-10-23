@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -45,9 +46,9 @@ func newMavenRouterEnv(t *testing.T) *mavenRouterEnv {
 
 	store := newFakeRegistryStore()
 	for _, r := range []registries.Registry{
-		{TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "central", DisplayName: "central", UpstreamURL: upstream.URL},
-		{TenantID: "t1", Ecosystem: registries.Maven, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"},
-		{TenantID: "t2", Ecosystem: registries.Maven, Kind: registries.KindMirror, Slug: "theirs", DisplayName: "theirs", UpstreamURL: upstream.URL},
+		{TenantID: "t1", Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, Slug: "central", DisplayName: "central", UpstreamURL: upstream.URL},
+		{TenantID: "t1", Ecosystem: ecosystem.Maven, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"},
+		{TenantID: "t2", Ecosystem: ecosystem.Maven, Kind: registries.KindMirror, Slug: "theirs", DisplayName: "theirs", UpstreamURL: upstream.URL},
 	} {
 		if _, err := store.Create(context.Background(), r); err != nil {
 			t.Fatal(err)

@@ -14,9 +14,9 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -88,7 +88,7 @@ func (w *writeCall) checkGuardrail() (warnings []reservations.Warning, ok bool) 
 		return nil, true
 	}
 	ctx := w.c.Request.Context()
-	verdict, err := w.h.Guardrail.CheckName(ctx, w.principal.OrganizationID, w.reg.TenantID, registries.NPM, w.name)
+	verdict, err := w.h.Guardrail.CheckName(ctx, w.principal.OrganizationID, w.reg.TenantID, ecosystem.NPM, w.name)
 	if err != nil {
 		w.internalError("public name check", err)
 		return nil, false
@@ -123,7 +123,7 @@ func (w *writeCall) recordEverHosted() {
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = w.h.EverHosted.RecordPublish(ctx, w.reg.TenantID, registries.NPM, w.name, w.reg.ID); err == nil {
+		if _, err = w.h.EverHosted.RecordPublish(ctx, w.reg.TenantID, ecosystem.NPM, w.name, w.reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

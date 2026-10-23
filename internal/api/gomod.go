@@ -8,6 +8,7 @@ import (
 	"golang.org/x/mod/module"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -46,7 +47,7 @@ func registerGoRoutes(engine *gin.Engine, deps Deps) {
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
 	g := engine.Group("/go/:slug",
 		withGoAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.Go, "slug", asText),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.Go, "slug", asText),
 		TenantRateLimit(deps))
 	// The registry root is a route too, so a request without a slug is
 	// answered by the slug lookup.

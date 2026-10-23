@@ -14,7 +14,7 @@ import (
 // is listed here with what that costs.
 func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
 	knownGaps := map[ecosystem.Ecosystem]string{
-		registries.Terraform: "the console builds no adapter for a Terraform mirror, so a cached file shows no release age and no signature status",
+		ecosystem.Terraform: "the console builds no adapter for a Terraform mirror, so a cached file shows no release age and no signature status",
 	}
 
 	type shape struct {
@@ -33,7 +33,7 @@ func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
 	// A Helm mirror is a classic chart repository or, with "oci", an OCI
 	// registry; the factories take a different branch for each.
 	ociHelm := registries.Registry{
-		ID: "r1", TenantID: "t1", Ecosystem: registries.Helm, Kind: registries.KindMirror,
+		ID: "r1", TenantID: "t1", Ecosystem: ecosystem.Helm, Kind: registries.KindMirror,
 		UpstreamURL: "https://x.test", Settings: map[string]any{registries.SettingHelmOCI: true},
 	}
 	ociHelm.Addressing, _ = registries.AddressingFor(ociHelm.Ecosystem, ociHelm.Settings)

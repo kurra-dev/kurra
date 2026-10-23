@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/pypiindex"
@@ -71,7 +72,7 @@ func registerPyPIRoutes(engine *gin.Engine, deps Deps) {
 	plainErrors := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, "%s", message) })
 	pypi := engine.Group("/pypi/:slug",
 		withPypiAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.PyPI, "slug", plainErrors),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.PyPI, "slug", plainErrors),
 		TenantRateLimit(deps))
 	pypi.GET("/simple/", pypiSimpleRootHandler(deps))
 	pypi.HEAD("/simple/", pypiSimpleRootHandler(deps))
@@ -271,14 +272,14 @@ func checkPypiMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal, 
 		return true
 	}
 	for _, name := range names {
-		den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.PyPI, name, reg.Addressing)
+		den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.PyPI, name, reg.Addressing)
 		if err != nil {
 			slog.WarnContext(c.Request.Context(), "pypi mirror deny lookup failed", "name", name, "err", err)
 			c.String(http.StatusBadGateway, "could not check whether this project name is reserved")
 			return false
 		}
 		if den.Denied {
-			writeRefusal(c, registry.Artifact{Ecosystem: string(registries.PyPI)}, den.Status, reservedNameMessage("project", name))
+			writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.PyPI)}, den.Status, reservedNameMessage("project", name))
 			return false
 		}
 	}

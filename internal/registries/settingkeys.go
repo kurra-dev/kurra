@@ -42,27 +42,27 @@ func (s keyScope) kinds() string {
 // The ecosystem's validator checks the values and may narrow a key further
 // (a classic Helm mirror only takes chart_hosts and merge_pruned_versions).
 var settingKeys = map[ecosystem.Ecosystem]map[string]keyScope{
-	NPM: {
+	ecosystem.NPM: {
 		SettingAttestations:          scopeHosted,
 		SettingAttestationPublishers: scopeHosted,
 	},
-	PyPI: {
+	ecosystem.PyPI: {
 		SettingAttestations:          scopeHosted,
 		SettingAttestationPublishers: scopeHosted,
 	},
-	Maven: {
+	ecosystem.Maven: {
 		SettingVersionPolicy:         scopeHosted,
 		SettingSignaturePolicy:       scopeHosted,
 		SettingAttestations:          scopeHosted,
 		SettingAttestationPublishers: scopeHosted,
 	},
-	NuGet:     {},
-	Go:        {},
-	Cargo:     {},
-	RubyGems:  {},
-	Composer:  {},
-	Terraform: {SettingModulePassthrough: scopeMirror},
-	Apt: {
+	ecosystem.NuGet:     {},
+	ecosystem.Go:        {},
+	ecosystem.Cargo:     {},
+	ecosystem.RubyGems:  {},
+	ecosystem.Composer:  {},
+	ecosystem.Terraform: {SettingModulePassthrough: scopeMirror},
+	ecosystem.Apt: {
 		SettingOSVRelease:        scopeMirror,
 		SettingSigning:           scopeHosted,
 		SettingAptArchitectures:  scopeHosted,
@@ -70,22 +70,22 @@ var settingKeys = map[ecosystem.Ecosystem]map[string]keyScope{
 		SettingAptLabel:          scopeHosted,
 		SettingAptValidUntilDays: scopeHosted,
 	},
-	RPM: {
+	ecosystem.RPM: {
 		SettingOSVRelease: scopeMirror,
 		SettingSigning:    scopeHosted,
 	},
-	Apk: {
+	ecosystem.Apk: {
 		SettingApkBranches:      scopeMirror,
 		SettingApkRepositories:  scopeBoth,
 		SettingApkArchitectures: scopeBoth,
 		SettingSigning:          scopeHosted,
 	},
-	Docker: {
+	ecosystem.Docker: {
 		SettingBlobFetchMode:         scopeMirror,
 		SettingGCGraceHours:          scopeHosted,
 		SettingUntaggedRetentionDays: scopeHosted,
 	},
-	Helm: {
+	ecosystem.Helm: {
 		SettingHelmOCI:               scopeBoth,
 		SettingMergePrunedVersions:   scopeMirror,
 		SettingChartHosts:            scopeMirror,
@@ -147,7 +147,7 @@ func unknownSettingMessage(eco ecosystem.Ecosystem, kind Kind) string {
 // withArticle puts "a" or "an" before an ecosystem id as it is read aloud
 // ("an npm", "an rpm", "a cargo").
 func withArticle(eco ecosystem.Ecosystem) string {
-	if eco == NPM || eco == RPM || (eco != "" && strings.ContainsRune("aeiou", rune(eco[0]))) {
+	if eco == ecosystem.NPM || eco == ecosystem.RPM || (eco != "" && strings.ContainsRune("aeiou", rune(eco[0]))) {
 		return "an " + string(eco)
 	}
 	return "a " + string(eco)

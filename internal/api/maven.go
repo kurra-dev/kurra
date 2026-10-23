@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -136,7 +137,7 @@ func registerMavenRoutes(engine *gin.Engine, deps Deps) {
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
 	g := engine.Group("/maven/:slug",
 		withMavenAuth(deps.Tokens, deps.PermissionResolver),
-		ResolveRegistry(deps.RegistryResolver, registries.Maven, "slug", asText, WithHandlerWritePermissions()),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.Maven, "slug", asText, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 	// The registry root is a route too, so /maven/<slug> is answered by the
 	// slug lookup and not redirected to a trailing-slash path.
@@ -260,14 +261,14 @@ func checkMavenMirrorDenied(c *gin.Context, deps Deps, principal auth.Principal,
 		return true
 	}
 	for _, name := range mavenDenyNames(path) {
-		den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.Maven, name, reg.Addressing)
+		den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.Maven, name, reg.Addressing)
 		if err != nil {
 			slog.WarnContext(c.Request.Context(), "maven mirror deny lookup failed", "name", name, "err", err)
 			c.String(http.StatusBadGateway, "could not check whether this group or artifact is reserved")
 			return false
 		}
 		if den.Denied {
-			writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Maven)}, den.Status, reservedMessage("this group or artifact"))
+			writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.Maven)}, den.Status, reservedMessage("this group or artifact"))
 			return false
 		}
 	}

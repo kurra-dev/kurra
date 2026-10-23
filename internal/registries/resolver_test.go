@@ -67,27 +67,27 @@ func pathReg(id, tenant string, ecosystem ecosystem.Ecosystem, slug string) Regi
 
 func hostReg(id, tenant, slug string) Registry {
 	return Registry{
-		ID: id, TenantID: tenant, Ecosystem: Docker, Slug: slug, Addressing: AddressingHostname,
+		ID: id, TenantID: tenant, Ecosystem: ecosystem.Docker, Slug: slug, Addressing: AddressingHostname,
 		Hostname: slug + ".registry.example.com", State: StateActive,
 	}
 }
 
 func TestResolvePath_TenantIsolation(t *testing.T) {
 	st := &memStore{}
-	st.set(pathReg("a", "t1", NPM, "main"))
-	st.set(pathReg("b", "t2", NPM, "main"))
+	st.set(pathReg("a", "t1", ecosystem.NPM, "main"))
+	st.set(pathReg("b", "t2", ecosystem.NPM, "main"))
 	r := NewResolver(st)
 
 	for tenant, want := range map[string]string{"t1": "a", "t2": "b"} {
-		got, err := r.ResolvePath(t.Context(), tenant, NPM, "main")
+		got, err := r.ResolvePath(t.Context(), tenant, ecosystem.NPM, "main")
 		if err != nil || got.ID != want {
 			t.Errorf("tenant %s: got %q, %v; want %q", tenant, got.ID, err, want)
 		}
 	}
-	if _, err := r.ResolvePath(t.Context(), "t3", NPM, "main"); !errors.Is(err, ErrNotFound) {
+	if _, err := r.ResolvePath(t.Context(), "t3", ecosystem.NPM, "main"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("other tenant: err = %v, want ErrNotFound", err)
 	}
-	if _, err := r.ResolvePath(t.Context(), "t1", PyPI, "main"); !errors.Is(err, ErrNotFound) {
+	if _, err := r.ResolvePath(t.Context(), "t1", ecosystem.PyPI, "main"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("other ecosystem: err = %v, want ErrNotFound", err)
 	}
 }
@@ -109,11 +109,11 @@ func TestResolveHost_GlobalSlugTenantFromRow(t *testing.T) {
 func TestResolve_AddressingMismatchIsNotFound(t *testing.T) {
 	st := &memStore{}
 	st.set(hostReg("h1", "t1", "images"))
-	st.set(pathReg("p1", "t1", NPM, "main"))
+	st.set(pathReg("p1", "t1", ecosystem.NPM, "main"))
 	r := NewResolver(st)
 
 	// A hostname-addressed row found through the path lookup must not resolve.
-	if _, err := r.ResolvePath(t.Context(), "t1", Docker, "images"); !errors.Is(err, ErrNotFound) {
+	if _, err := r.ResolvePath(t.Context(), "t1", ecosystem.Docker, "images"); !errors.Is(err, ErrNotFound) {
 		t.Errorf("path lookup of hostname registry: err = %v", err)
 	}
 	// And vice versa (a path row cannot be reached by hostname).
@@ -124,7 +124,7 @@ func TestResolve_AddressingMismatchIsNotFound(t *testing.T) {
 
 func TestResolve_RemovedAndPurged(t *testing.T) {
 	st := &memStore{}
-	rm := pathReg("a", "t1", NPM, "gone")
+	rm := pathReg("a", "t1", ecosystem.NPM, "gone")
 	rm.State = StateRemoved
 	pg := hostReg("h", "t1", "purged")
 	pg.State = StatePurged
@@ -132,7 +132,7 @@ func TestResolve_RemovedAndPurged(t *testing.T) {
 	st.set(pg)
 	r := NewResolver(st)
 
-	got, err := r.ResolvePath(t.Context(), "t1", NPM, "gone")
+	got, err := r.ResolvePath(t.Context(), "t1", ecosystem.NPM, "gone")
 	if !errors.Is(err, ErrRemoved) || errors.Is(err, ErrNotFound) || got.ID != "a" {
 		t.Errorf("removed: %+v, %v", got, err)
 	}
@@ -144,10 +144,10 @@ func TestResolve_RemovedAndPurged(t *testing.T) {
 func TestResolver_CacheTTLAndStaleness(t *testing.T) {
 	now := time.Now()
 	st := &memStore{}
-	st.set(pathReg("a", "t1", NPM, "main"))
+	st.set(pathReg("a", "t1", ecosystem.NPM, "main"))
 	r := NewResolver(st, WithResolverTTL(time.Minute), withResolverClock(func() time.Time { return now }))
 
-	resolve := func() error { _, err := r.ResolvePath(t.Context(), "t1", NPM, "main"); return err }
+	resolve := func() error { _, err := r.ResolvePath(t.Context(), "t1", ecosystem.NPM, "main"); return err }
 	if err := resolve(); err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestResolver_CacheTTLAndStaleness(t *testing.T) {
 
 	// The row is removed behind the resolver's back: still served from cache
 	// until the TTL ends, then seen as removed.
-	gone := pathReg("a", "t1", NPM, "main")
+	gone := pathReg("a", "t1", ecosystem.NPM, "main")
 	gone.State = StateRemoved
 	st.set(gone)
 	if err := resolve(); err != nil {
@@ -171,12 +171,12 @@ func TestResolver_CacheTTLAndStaleness(t *testing.T) {
 
 func TestResolver_InvalidateDropsPathAndHost(t *testing.T) {
 	st := &memStore{}
-	p := pathReg("a", "t1", NPM, "main")
+	p := pathReg("a", "t1", ecosystem.NPM, "main")
 	h := hostReg("h", "t1", "images")
 	st.set(p)
 	st.set(h)
 	r := NewResolver(st)
-	if _, err := r.ResolvePath(t.Context(), "t1", NPM, "main"); err != nil {
+	if _, err := r.ResolvePath(t.Context(), "t1", ecosystem.NPM, "main"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := r.ResolveHost(t.Context(), h.Hostname); err != nil {
@@ -188,7 +188,7 @@ func TestResolver_InvalidateDropsPathAndHost(t *testing.T) {
 	st.set(h)
 	r.Invalidate(p)
 	r.Invalidate(h)
-	if _, err := r.ResolvePath(t.Context(), "t1", NPM, "main"); !errors.Is(err, ErrRemoved) {
+	if _, err := r.ResolvePath(t.Context(), "t1", ecosystem.NPM, "main"); !errors.Is(err, ErrRemoved) {
 		t.Errorf("path after invalidate: %v", err)
 	}
 	if _, err := r.ResolveHost(t.Context(), h.Hostname); !errors.Is(err, ErrRemoved) {
@@ -196,14 +196,14 @@ func TestResolver_InvalidateDropsPathAndHost(t *testing.T) {
 	}
 
 	// Invalidating one tenant's registry leaves another tenant's same slug cached.
-	q := pathReg("b", "t2", NPM, "main")
+	q := pathReg("b", "t2", ecosystem.NPM, "main")
 	st.set(q)
-	if _, err := r.ResolvePath(t.Context(), "t2", NPM, "main"); err != nil {
+	if _, err := r.ResolvePath(t.Context(), "t2", ecosystem.NPM, "main"); err != nil {
 		t.Fatal(err)
 	}
 	before := st.lookups()
 	r.Invalidate(p)
-	if _, err := r.ResolvePath(t.Context(), "t2", NPM, "main"); err != nil || st.lookups() != before {
+	if _, err := r.ResolvePath(t.Context(), "t2", ecosystem.NPM, "main"); err != nil || st.lookups() != before {
 		t.Errorf("other tenant's entry was dropped (lookups %d -> %d, err %v)", before, st.lookups(), err)
 	}
 }
@@ -211,11 +211,11 @@ func TestResolver_InvalidateDropsPathAndHost(t *testing.T) {
 func TestResolver_NotFoundIsNotCached(t *testing.T) {
 	st := &memStore{}
 	r := NewResolver(st)
-	if _, err := r.ResolvePath(t.Context(), "t1", NPM, "new"); !errors.Is(err, ErrNotFound) {
+	if _, err := r.ResolvePath(t.Context(), "t1", ecosystem.NPM, "new"); !errors.Is(err, ErrNotFound) {
 		t.Fatal(err)
 	}
-	st.set(pathReg("a", "t1", NPM, "new"))
-	if _, err := r.ResolvePath(t.Context(), "t1", NPM, "new"); err != nil {
+	st.set(pathReg("a", "t1", ecosystem.NPM, "new"))
+	if _, err := r.ResolvePath(t.Context(), "t1", ecosystem.NPM, "new"); err != nil {
 		t.Errorf("a registry created after a miss must resolve at once: %v", err)
 	}
 }
@@ -223,11 +223,11 @@ func TestResolver_NotFoundIsNotCached(t *testing.T) {
 func TestResolver_CacheIsBounded(t *testing.T) {
 	st := &memStore{}
 	for i := 0; i < 20; i++ {
-		st.set(pathReg(string(rune('a'+i)), "t1", NPM, "s"+string(rune('a'+i))))
+		st.set(pathReg(string(rune('a'+i)), "t1", ecosystem.NPM, "s"+string(rune('a'+i))))
 	}
 	r := NewResolver(st, WithResolverMaxEntries(5))
 	for i := 0; i < 20; i++ {
-		if _, err := r.ResolvePath(t.Context(), "t1", NPM, "s"+string(rune('a'+i))); err != nil {
+		if _, err := r.ResolvePath(t.Context(), "t1", ecosystem.NPM, "s"+string(rune('a'+i))); err != nil {
 			t.Fatal(err)
 		}
 		if r.Len() > 5 {
@@ -238,10 +238,10 @@ func TestResolver_CacheIsBounded(t *testing.T) {
 
 func TestResolver_TTLZeroDisablesCache(t *testing.T) {
 	st := &memStore{}
-	st.set(pathReg("a", "t1", NPM, "main"))
+	st.set(pathReg("a", "t1", ecosystem.NPM, "main"))
 	r := NewResolver(st, WithResolverTTL(0))
 	for i := 0; i < 3; i++ {
-		if _, err := r.ResolvePath(t.Context(), "t1", NPM, "main"); err != nil {
+		if _, err := r.ResolvePath(t.Context(), "t1", ecosystem.NPM, "main"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -259,7 +259,7 @@ func TestFromContext(t *testing.T) {
 	if _, ok := FromContext(t.Context()); ok {
 		t.Fatal("empty context has a registry")
 	}
-	reg := pathReg("a", "t1", NPM, "main")
+	reg := pathReg("a", "t1", ecosystem.NPM, "main")
 	got, ok := FromContext(NewContext(t.Context(), reg))
 	if !ok || got.ID != "a" {
 		t.Errorf("FromContext = %+v, %v", got, ok)

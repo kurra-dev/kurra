@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted Maven registry serves its jars like every hosted ecosystem does: a
@@ -26,7 +26,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.Maven),
+		Ecosystem: string(ecosystem.Maven),
 		Do: hostedparity.Sender(router, hostedURL, func(r *http.Request) {
 			r.SetBasicAuth("ci", tokenA)
 		}),

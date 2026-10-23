@@ -6,6 +6,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
@@ -38,7 +39,7 @@ func registerHelmRoutes(engine *gin.Engine, deps Deps) {
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
 	g := engine.Group("/helm/:slug",
 		withTokenChallenge(deps.Tokens, deps.PermissionResolver, helmAuthToken, basicChallenge),
-		ResolveRegistry(deps.RegistryResolver, registries.Helm, "slug", asText, WithHandlerWritePermissions()),
+		ResolveRegistry(deps.RegistryResolver, ecosystem.Helm, "slug", asText, WithHandlerWritePermissions()),
 		TenantRateLimit(deps))
 
 	read := func(path string, h gin.HandlerFunc) {

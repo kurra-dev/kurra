@@ -4,9 +4,9 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rpmheader"
 )
 
@@ -23,7 +23,7 @@ func TestHostedPublishParity(t *testing.T) {
 
 	hostedparity.RunPublish(t, &hostedparity.PublishRig{
 		Fixture:       fx,
-		Ecosystem:     registries.RPM,
+		Ecosystem:     ecosystem.RPM,
 		Gov:           gov,
 		SetGovernance: func(g hosted.Governance) { e.handler.Governance = g },
 		Publish: func(t *testing.T, n int) hostedparity.PublishResult {

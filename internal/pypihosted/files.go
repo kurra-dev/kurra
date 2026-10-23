@@ -10,6 +10,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -161,7 +162,7 @@ func (e *Handler) ServeProvenance(c *gin.Context, reg registries.Registry, norma
 		c.String(http.StatusBadGateway, "hosted file unavailable")
 		return
 	}
-	canonical, cerr := tombstones.CanonicalVersion(registries.PyPI, version)
+	canonical, cerr := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if f.ProvenanceSHA256 == "" || cerr != nil || canonical != f.CanonicalVersion {
 		c.String(http.StatusNotFound, "not found")
 		return

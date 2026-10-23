@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rpmpackage"
 )
 
@@ -23,7 +23,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.RPM),
+		Ecosystem: string(ecosystem.RPM),
 		Do: hostedparity.Sender(e.router, "/rpm/"+hostedSlug, func(r *http.Request) {
 			r.SetBasicAuth("token", tokenMember)
 		}),

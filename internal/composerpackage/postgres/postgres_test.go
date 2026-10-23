@@ -15,6 +15,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -83,7 +84,7 @@ func (e env) hostedRegistry(t *testing.T, tenantID string) string {
 	t.Helper()
 	slug := uniq("hosted")
 	r, err := e.regs.Create(context.Background(), registries.Registry{
-		TenantID: tenantID, Ecosystem: registries.Composer, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
+		TenantID: tenantID, Ecosystem: ecosystem.Composer, Kind: registries.KindHosted, Slug: slug, DisplayName: slug,
 	})
 	if err != nil {
 		t.Fatalf("create hosted registry: %v", err)
@@ -397,7 +398,7 @@ func TestStore_RemovedAndTombstonedVersionsAreRefused(t *testing.T) {
 	}
 
 	// A tombstone alone, with no row, also refuses, and leaves no package row.
-	if _, _, err := e.tomb.Add(ctx, tenantID, registryID, registries.Composer, "acme/ghost", "1.0.0", tombstones.KindPurged, "test", ""); err != nil {
+	if _, _, err := e.tomb.Add(ctx, tenantID, registryID, ecosystem.Composer, "acme/ghost", "1.0.0", tombstones.KindPurged, "test", ""); err != nil {
 		t.Fatal(err)
 	}
 	_, _, err := e.store.PublishVersion(ctx, tenantID, registryID, "acme", "ghost", testVersion(t, "v1.0"), noop)
@@ -515,7 +516,7 @@ func TestStore_DeleteRegistryRows(t *testing.T) {
 	e.publish(t, tenantID, regB, "acme/widgets", "1.0.0")
 
 	hook := composerpackage.NewPurgeHook(e.store)
-	purged := registries.Registry{ID: regA, TenantID: tenantID, Ecosystem: registries.Composer}
+	purged := registries.Registry{ID: regA, TenantID: tenantID, Ecosystem: ecosystem.Composer}
 	for range 2 {
 		if err := hook.PurgeRegistry(ctx, purged); err != nil {
 			t.Fatalf("PurgeRegistry: %v", err)

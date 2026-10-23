@@ -11,8 +11,8 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -46,7 +46,7 @@ func validateProjectName(name string) (string, *uploadError) {
 
 // validateVersion returns the canonical form of a PEP 440 version.
 func validateVersion(version string) (string, *uploadError) {
-	key, err := tombstones.CanonicalVersion(registries.PyPI, version)
+	key, err := tombstones.CanonicalVersion(ecosystem.PyPI, version)
 	if err != nil {
 		return "", badRequest("Invalid version %q: it must be a PEP 440 version. See https://packaging.python.org/specifications/version-specifiers/", version)
 	}
@@ -72,7 +72,7 @@ func parseDistribution(filename, filetype, normalizedName, canonicalVersion stri
 	}
 	versionMatches := func(v string) bool {
 		for _, candidate := range []string{v, strings.ReplaceAll(v, "_", "-")} {
-			if key, err := tombstones.CanonicalVersion(registries.PyPI, candidate); err == nil && key == canonicalVersion {
+			if key, err := tombstones.CanonicalVersion(ecosystem.PyPI, candidate); err == nil && key == canonicalVersion {
 				return true
 			}
 		}

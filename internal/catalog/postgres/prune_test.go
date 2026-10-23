@@ -55,8 +55,8 @@ func TestListIdleAndForgetIdle(t *testing.T) {
 		}
 		return r
 	}
-	mirrorA, mirrorB, rpmMirror := mirrorFor(tenantA, registries.Apt), mirrorFor(tenantB, registries.Apt), mirrorFor(tenantA, registries.RPM)
-	hosted, err := regStore.Create(ctx, registries.Registry{TenantID: tenantA, Ecosystem: registries.Apt, Kind: registries.KindHosted, Slug: uniqueSlug("h"), DisplayName: "h"})
+	mirrorA, mirrorB, rpmMirror := mirrorFor(tenantA, ecosystem.Apt), mirrorFor(tenantB, ecosystem.Apt), mirrorFor(tenantA, ecosystem.RPM)
+	hosted, err := regStore.Create(ctx, registries.Registry{TenantID: tenantA, Ecosystem: ecosystem.Apt, Kind: registries.KindHosted, Slug: uniqueSlug("h"), DisplayName: "h"})
 	if err != nil {
 		t.Fatalf("create hosted: %v", err)
 	}

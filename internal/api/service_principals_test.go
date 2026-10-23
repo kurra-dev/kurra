@@ -307,8 +307,8 @@ func newSPEnv(t *testing.T) *spEnv {
 	deps.Org = &fakeAdminOrgStore{organizations: map[string]org.Organization{walkOrg: {ID: walkOrg, Name: "Acme"}}}
 
 	env := &spEnv{t: t, world: world, rbac: rbacStore, audit: recorded, custom: map[string]string{}}
-	env.npmA = rekeyRegistry(t, regs, registries.NPM, string(registries.KindMirror))
-	env.npmB = rekeyRegistry(t, regs, registries.NPM, string(registries.KindHosted))
+	env.npmA = rekeyRegistry(t, regs, ecosystem.NPM, string(registries.KindMirror))
+	env.npmB = rekeyRegistry(t, regs, ecosystem.NPM, string(registries.KindHosted))
 	engine, ok := NewRouter(deps).(*gin.Engine)
 	if !ok {
 		t.Fatal("NewRouter did not return a *gin.Engine")

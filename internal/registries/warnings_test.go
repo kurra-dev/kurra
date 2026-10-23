@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 func warningsOf(t *testing.T, r Registry) []string {
@@ -22,7 +24,7 @@ func warningsOf(t *testing.T, r Registry) []string {
 }
 
 func TestWarnings_PublicPackagistMirrorWithoutCredential(t *testing.T) {
-	r := Registry{Ecosystem: Composer, Kind: KindMirror, UpstreamURL: "https://repo.packagist.org"}
+	r := Registry{Ecosystem: ecosystem.Composer, Kind: KindMirror, UpstreamURL: "https://repo.packagist.org"}
 	got := warningsOf(t, r)
 	if len(got) != 1 || !strings.Contains(got[0], "anonymous") || !strings.Contains(got[0], "60 requests per hour") {
 		t.Fatalf("warnings = %v, want the anonymous GitHub dist warning", got)
@@ -31,10 +33,10 @@ func TestWarnings_PublicPackagistMirrorWithoutCredential(t *testing.T) {
 
 func TestWarnings_NoneWhenNotApplicable(t *testing.T) {
 	cases := map[string]Registry{
-		"credential set":    {Ecosystem: Composer, Kind: KindMirror, UpstreamURL: "https://repo.packagist.org", UpstreamCredentialID: "c1"},
-		"private repo":      {Ecosystem: Composer, Kind: KindMirror, UpstreamURL: "https://satis.example.com"},
-		"hosted":            {Ecosystem: Composer, Kind: KindHosted},
-		"another ecosystem": {Ecosystem: NPM, Kind: KindMirror, UpstreamURL: "https://repo.packagist.org"},
+		"credential set":    {Ecosystem: ecosystem.Composer, Kind: KindMirror, UpstreamURL: "https://repo.packagist.org", UpstreamCredentialID: "c1"},
+		"private repo":      {Ecosystem: ecosystem.Composer, Kind: KindMirror, UpstreamURL: "https://satis.example.com"},
+		"hosted":            {Ecosystem: ecosystem.Composer, Kind: KindHosted},
+		"another ecosystem": {Ecosystem: ecosystem.NPM, Kind: KindMirror, UpstreamURL: "https://repo.packagist.org"},
 	}
 	for name, r := range cases {
 		if got := warningsOf(t, r); len(got) != 0 {
@@ -57,7 +59,7 @@ func TestCredentialRecommended_DockerHubMirrorWithoutCredential(t *testing.T) {
 		}
 		return out.Recommended
 	}
-	hub := Registry{Ecosystem: Docker, Kind: KindMirror, UpstreamURL: "https://registry-1.docker.io"}
+	hub := Registry{Ecosystem: ecosystem.Docker, Kind: KindMirror, UpstreamURL: "https://registry-1.docker.io"}
 	if !cred(hub) {
 		t.Fatal("an anonymous Docker Hub mirror must report the state")
 	}
@@ -69,9 +71,9 @@ func TestCredentialRecommended_DockerHubMirrorWithoutCredential(t *testing.T) {
 		t.Fatal("the state must clear once a credential is attached")
 	}
 	for name, r := range map[string]Registry{
-		"other upstream":    {Ecosystem: Docker, Kind: KindMirror, UpstreamURL: "https://ghcr.io"},
-		"hosted":            {Ecosystem: Docker, Kind: KindHosted},
-		"another ecosystem": {Ecosystem: NPM, Kind: KindMirror, UpstreamURL: "https://registry-1.docker.io"},
+		"other upstream":    {Ecosystem: ecosystem.Docker, Kind: KindMirror, UpstreamURL: "https://ghcr.io"},
+		"hosted":            {Ecosystem: ecosystem.Docker, Kind: KindHosted},
+		"another ecosystem": {Ecosystem: ecosystem.NPM, Kind: KindMirror, UpstreamURL: "https://registry-1.docker.io"},
 	} {
 		if cred(r) {
 			t.Errorf("%s: reported the credential state", name)
@@ -93,7 +95,7 @@ func TestIsDockerHubHost(t *testing.T) {
 // The warnings are computed for the response only: a registry that carries
 // some already is not echoed back with stale ones.
 func TestWarnings_AreRecomputedOnEveryMarshal(t *testing.T) {
-	r := Registry{Ecosystem: Composer, Kind: KindMirror, UpstreamURL: "https://satis.example.com", Warnings: []string{"stale"}}
+	r := Registry{Ecosystem: ecosystem.Composer, Kind: KindMirror, UpstreamURL: "https://satis.example.com", Warnings: []string{"stale"}}
 	if got := warningsOf(t, r); len(got) != 0 {
 		t.Fatalf("warnings = %v, want none", got)
 	}

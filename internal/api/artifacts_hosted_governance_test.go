@@ -13,7 +13,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/policy"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
@@ -34,7 +33,7 @@ func (b ecosystemBlocklist) Check(_ context.Context, _ auth.Principal, art regis
 // governs it: a block on npm must stop the console download too.
 func TestDownloadArtifact_HostedFileIsGovernedUnderItsRegistryEcosystem(t *testing.T) {
 	deps, _, _, gw := hostedDownloadEnv(t)
-	gw.Blocklist = ecosystemBlocklist{ecosystem: registries.NPM}
+	gw.Blocklist = ecosystemBlocklist{ecosystem: ecosystem.NPM}
 	if code, body := hostedDownload(t, deps); code == http.StatusOK && body.Status == "ok" {
 		t.Fatalf("a hosted npm file blocked under npm was handed a download URL: %+v", body)
 	}
@@ -96,7 +95,7 @@ func TestGovernanceRefusal_Unavailable(t *testing.T) {
 // Regression guard for the 2026-10-19c security audit Finding 6.
 func TestHostedFileRefused_RPMPackageIsBlockedButAptApkFlag(t *testing.T) {
 	gw := cache.New(storagetest.Shared{Store: storagetest.NewPresignStore()})
-	gw.Blocklist = ecosystemBlocklist{ecosystem: registries.RPM}
+	gw.Blocklist = ecosystemBlocklist{ecosystem: ecosystem.RPM}
 	deps := Deps{Gateway: gw}
 	principal := auth.Principal{TenantID: "t1"}
 
@@ -105,7 +104,7 @@ func TestHostedFileRefused_RPMPackageIsBlockedButAptApkFlag(t *testing.T) {
 		t.Fatal("a denied hosted rpm package was skipped by the console blocklist; it must be refused like the wire")
 	}
 
-	gw.Blocklist = ecosystemBlocklist{ecosystem: registries.Apt}
+	gw.Blocklist = ecosystemBlocklist{ecosystem: ecosystem.Apt}
 	aptRec := catalog.Record{Ecosystem: "apt-published", Name: "nginx", Version: "1.0.0", Path: "pool/nginx.deb"}
 	if _, refused := hostedFileRefused(context.Background(), deps, principal, aptRec); refused {
 		t.Fatal("an apt hosted serve flags rather than blocks; the console must not refuse it")

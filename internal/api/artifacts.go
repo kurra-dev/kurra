@@ -833,7 +833,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 				c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reservedMessage("this artifact, or a name it provides,")})
 				return
 			}
-			if reg.Ecosystem == registries.PyPI {
+			if reg.Ecosystem == ecosystem.PyPI {
 				if reason, refused := pypiRecordRefused(ctx, deps, principal, reg, rec); refused {
 					c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reason})
 					return
@@ -898,7 +898,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 // gets no download.
 func hostedFileServed(c *gin.Context, deps Deps, tenantID string, rec catalog.Record) bool {
 	ctx := c.Request.Context()
-	ecosystem, hosted := catalog.SplitEcosystem(rec.Ecosystem)
+	eco, hosted := catalog.SplitEcosystem(rec.Ecosystem)
 	if !hosted {
 		// A mirror's cached file is served while the mirror is: a removed
 		// one keeps its rows and bytes until it is purged.
@@ -918,14 +918,14 @@ func hostedFileServed(c *gin.Context, deps Deps, tenantID string, rec catalog.Re
 		return false
 	}
 	reg, err := deps.Registries.Get(ctx, tenantID, registryID)
-	if err != nil || reg.Kind != registries.KindHosted || string(reg.Ecosystem) != ecosystem {
+	if err != nil || reg.Kind != registries.KindHosted || string(reg.Ecosystem) != eco {
 		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
 		return false
 	}
-	if ecosystem == string(registries.Docker) || ecosystem == string(registries.Helm) {
+	if eco == string(ecosystem.Docker) || eco == string(ecosystem.Helm) {
 		return true
 	}
-	checker := hostedFileChecker(deps, ecosystem)
+	checker := hostedFileChecker(deps, eco)
 	if checker == nil {
 		WriteError(c, http.StatusNotFound, CodeNotFound, "artifact not found")
 		return false
@@ -985,11 +985,11 @@ func mirrorReservationDenied(c *gin.Context, deps Deps, principal auth.Principal
 	ctx := c.Request.Context()
 	var names []string
 	switch reg.Ecosystem {
-	case registries.Maven:
+	case ecosystem.Maven:
 		names = mavenDenyNames(rec.Path)
-	case registries.RPM:
+	case ecosystem.RPM:
 		names = rpmFilenameNames(rec.Path)
-	case registries.PyPI:
+	case ecosystem.PyPI:
 		names = pypiRecordNames(rec)
 	default:
 		names = []string{rec.Name}
@@ -1006,7 +1006,7 @@ func mirrorReservationDenied(c *gin.Context, deps Deps, principal auth.Principal
 	}
 	// An RPM whose provides/obsoletes name is reserved shows only in the
 	// repository's package listing, not in its file name.
-	if reg.Ecosystem == registries.RPM && !strings.HasSuffix(rec.Path, ".drpm") {
+	if reg.Ecosystem == ecosystem.RPM && !strings.HasSuffix(rec.Path, ".drpm") {
 		if rpmA, ok := adapter.(*rpmregistry.Adapter); ok {
 			locations, err := rpmDenyIndex.deniedLocations(c, deps, principal, reg, rpmA)
 			if err != nil {
@@ -1027,7 +1027,7 @@ func mirrorReservationDenied(c *gin.Context, deps Deps, principal auth.Principal
 // set it on their package serves; rpm sets it only on its metadata serve, so a
 // denied rpm package IS refused on the wire and must be here too.
 func ecosystemFlagsNotBlocks(eco string) bool {
-	return eco == string(registries.Apt) || eco == string(registries.Apk)
+	return eco == string(ecosystem.Apt) || eco == string(ecosystem.Apk)
 }
 
 // hostedFileChecker is the HostedFileChecker of ecosystem's hosted registries,
@@ -1035,27 +1035,27 @@ func ecosystemFlagsNotBlocks(eco string) bool {
 func hostedFileChecker(deps Deps, eco string) HostedFileChecker {
 	var ext any
 	switch ecosystem.Ecosystem(eco) {
-	case registries.NPM:
+	case ecosystem.NPM:
 		ext = deps.NpmHosted
-	case registries.PyPI:
+	case ecosystem.PyPI:
 		ext = deps.PyPIHosted
-	case registries.Maven:
+	case ecosystem.Maven:
 		ext = deps.MavenHosted
-	case registries.NuGet:
+	case ecosystem.NuGet:
 		ext = deps.NuGetHosted
-	case registries.Cargo:
+	case ecosystem.Cargo:
 		ext = deps.CargoHosted
-	case registries.RubyGems:
+	case ecosystem.RubyGems:
 		ext = deps.RubyGemsHosted
-	case registries.Go:
+	case ecosystem.Go:
 		ext = deps.GoModuleHosted
-	case registries.Composer:
+	case ecosystem.Composer:
 		ext = deps.ComposerHosted
-	case registries.RPM:
+	case ecosystem.RPM:
 		ext = deps.RPMHosted
-	case registries.Apt:
+	case ecosystem.Apt:
 		ext = deps.AptHosted
-	case registries.Apk:
+	case ecosystem.Apk:
 		ext = deps.ApkHosted
 	}
 	checker, _ := ext.(HostedFileChecker)
@@ -1066,9 +1066,9 @@ func hostedFileChecker(deps Deps, eco string) HostedFileChecker {
 // An optional storage_key query parameter picks one file exactly; without it,
 // a file two mirrors cached is a 409 asking for one. It writes the error
 // response and returns false when there is no single match.
-func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, ecosystem, name, version, path string) (catalog.Record, bool) {
+func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, eco, name, version, path string) (catalog.Record, bool) {
 	ctx := c.Request.Context()
-	version, path = hostedOCIFile(ctx, deps, tenantID, ecosystem, name, version, path)
+	version, path = hostedOCIFile(ctx, deps, tenantID, eco, name, version, path)
 	var (
 		rec catalog.Record
 		err error
@@ -1077,7 +1077,7 @@ func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, ecosystem, name, v
 	// older link or row carries is tried second.
 	type spelling struct{ name, version string }
 	spellings := []spelling{{name, version}}
-	if base, _ := catalog.SplitEcosystem(ecosystem); base == string(registries.Go) {
+	if base, _ := catalog.SplitEcosystem(eco); base == string(ecosystem.Go) {
 		if cn, cv := gomodpath.Canonical(name), gomodpath.Canonical(version); cn != name || cv != version {
 			spellings = []spelling{{cn, cv}, {name, version}}
 		}
@@ -1089,12 +1089,12 @@ func lookupCatalogRecord(c *gin.Context, deps Deps, tenantID, ecosystem, name, v
 			return catalog.Record{}, false
 		}
 		rec, err = kr.GetByKey(ctx, tenantID, key)
-		if err == nil && (rec.Ecosystem != ecosystem || rec.Path != path || !slices.ContainsFunc(spellings, func(s spelling) bool { return rec.Name == s.name && rec.Version == s.version })) {
+		if err == nil && (rec.Ecosystem != eco || rec.Path != path || !slices.ContainsFunc(spellings, func(s spelling) bool { return rec.Name == s.name && rec.Version == s.version })) {
 			err = catalog.ErrNotFound
 		}
 	} else {
 		for _, s := range spellings {
-			if rec, err = deps.Catalog.Get(ctx, tenantID, ecosystem, s.name, s.version, path); !errors.Is(err, catalog.ErrNotFound) {
+			if rec, err = deps.Catalog.Get(ctx, tenantID, eco, s.name, s.version, path); !errors.Is(err, catalog.ErrNotFound) {
 				break
 			}
 		}

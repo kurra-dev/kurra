@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -101,7 +100,7 @@ func (w *writeCall) checkGuardrail(id string) bool {
 		return true
 	}
 	ctx := w.c.Request.Context()
-	verdict, err := e.Guardrail.CheckName(ctx, w.principal.OrganizationID, w.reg.TenantID, registries.NuGet, id)
+	verdict, err := e.Guardrail.CheckName(ctx, w.principal.OrganizationID, w.reg.TenantID, ecosystem.NuGet, id)
 	if err != nil {
 		slog.ErrorContext(ctx, "nuget push: public id check failed", "id", id, "registry_id", w.reg.ID, "err", err)
 		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, "public id check failed")
@@ -138,7 +137,7 @@ func (w *writeCall) recordEverHosted(id string) {
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = e.EverHosted.RecordPublish(ctx, w.reg.TenantID, registries.NuGet, id, w.reg.ID); err == nil {
+		if _, err = e.EverHosted.RecordPublish(ctx, w.reg.TenantID, ecosystem.NuGet, id, w.reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

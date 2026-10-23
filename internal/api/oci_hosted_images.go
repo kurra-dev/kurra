@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociimage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry/helmrepo"
 )
 
@@ -25,15 +25,15 @@ type ociReads interface {
 // and the ecosystem to ask it about. The package detail names a hosted package
 // by its catalog id (docker-published); nil means there is nothing to read from
 // and the endpoint answers empty.
-func ociReadsFor(deps Deps, ecosystem string) (ociReads, string) {
-	base, hosted := catalog.SplitEcosystem(ecosystem)
+func ociReadsFor(deps Deps, eco string) (ociReads, string) {
+	base, hosted := catalog.SplitEcosystem(eco)
 	if !hosted {
 		if deps.OCIImages == nil {
-			return nil, ecosystem
+			return nil, eco
 		}
-		return deps.OCIImages, ecosystem
+		return deps.OCIImages, eco
 	}
-	if deps.OCIHostedImages == nil || (base != string(registries.Docker) && base != string(registries.Helm)) {
+	if deps.OCIHostedImages == nil || (base != string(ecosystem.Docker) && base != string(ecosystem.Helm)) {
 		return nil, base
 	}
 	return hostedOCIReads{deps.OCIHostedImages}, base
@@ -43,21 +43,21 @@ func ociReadsFor(deps Deps, ecosystem string) (ociReads, string) {
 // with no version as a mirror's rows are named, to the catalog row of the tag
 // or chart version that points at it: a hosted registry's rows are named by
 // tag. Anything else is returned as given.
-func hostedOCIFile(ctx context.Context, deps Deps, tenantID, ecosystem, name, version, path string) (string, string) {
-	base, hosted := catalog.SplitEcosystem(ecosystem)
+func hostedOCIFile(ctx context.Context, deps Deps, tenantID, eco, name, version, path string) (string, string) {
+	base, hosted := catalog.SplitEcosystem(eco)
 	digest, isManifest := strings.CutPrefix(path, "manifests/")
-	if !hosted || version != "" || !isManifest || deps.OCIHostedImages == nil || (base != string(registries.Docker) && base != string(registries.Helm)) {
+	if !hosted || version != "" || !isManifest || deps.OCIHostedImages == nil || (base != string(ecosystem.Docker) && base != string(ecosystem.Helm)) {
 		return version, path
 	}
 	tags, err := deps.OCIHostedImages.TagsOf(ctx, tenantID, base, name, digest)
 	if err != nil {
-		slog.WarnContext(ctx, "finding the tags of a hosted manifest failed", "ecosystem", ecosystem, "name", name, "err", err)
+		slog.WarnContext(ctx, "finding the tags of a hosted manifest failed", "ecosystem", eco, "name", name, "err", err)
 		return version, path
 	}
 	if len(tags) == 0 {
 		return version, path
 	}
-	if base == string(registries.Helm) {
+	if base == string(ecosystem.Helm) {
 		// A chart's tag is its version with the plus sign written as an
 		// underscore, which a semantic version cannot otherwise contain.
 		v := strings.ReplaceAll(tags[0], "_", "+")

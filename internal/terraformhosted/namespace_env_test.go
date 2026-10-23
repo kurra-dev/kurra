@@ -72,7 +72,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	}
 	n.denier = reservations.NewDenier(n.reservations, n.everHosted, reservations.WithDenyTTL(0))
 	n.guardrail = &reservations.Guardrail{
-		Probers:    map[ecosystem.Ecosystem]reservations.Prober{registries.Terraform: reservations.NoProbe{}},
+		Probers:    map[ecosystem.Ecosystem]reservations.Prober{ecosystem.Terraform: reservations.NoProbe{}},
 		Overrides:  n.overrides,
 		EverHosted: n.everHosted,
 	}
@@ -84,8 +84,8 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	e.deps.Guardrail = n.guardrail
 	e.deps.MirrorDenier = n.denier
 	e.deps.DenyInvalidator = n.denier
-	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{registries.Terraform: e.handler}
-	e.deps.HostedNameFinders = reservations.HostedNameFinders{registries.Terraform: e.handler}
+	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{ecosystem.Terraform: e.handler}
+	e.deps.HostedNameFinders = reservations.HostedNameFinders{ecosystem.Terraform: e.handler}
 	e.deps.Entitlement = e.ent
 	e.deps.Audit = audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: n.audits})
 	e.namespace = n
@@ -99,7 +99,7 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	e.host = hostlistener.NewHandler(hostlistener.Config{
 		BaseDomain: parsed, Resolver: e.deps.RegistryResolver,
 		Factories: map[ecosystem.Ecosystem]hostlistener.HandlerFactory{
-			registries.Terraform: func(hostlistener.Env) http.Handler { return api.NewTerraformHostHandler(e.deps) },
+			ecosystem.Terraform: func(hostlistener.Env) http.Handler { return api.NewTerraformHostHandler(e.deps) },
 		},
 	})
 	return n

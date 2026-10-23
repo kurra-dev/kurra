@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -116,7 +115,7 @@ func (u *uploadCall) recordEverHosted(name string) {
 		if attempt > 0 {
 			time.Sleep(everHostedRetryDelay)
 		}
-		if _, err = e.EverHosted.RecordPublish(ctx, u.reg.TenantID, registries.Terraform, name, u.reg.ID); err == nil {
+		if _, err = e.EverHosted.RecordPublish(ctx, u.reg.TenantID, ecosystem.Terraform, name, u.reg.ID); err == nil {
 			return
 		}
 		if errors.Is(err, reservations.ErrNotFound) || errors.Is(err, reservations.ErrInvalidName) {

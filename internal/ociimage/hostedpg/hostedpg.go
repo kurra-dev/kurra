@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -37,10 +38,10 @@ func New(database *bun.DB, bucket func(ctx context.Context, tenantID string) (st
 // repoIDs returns the ids of the repositories of the tenant's active hosted
 // registries of ecosystem that hold name: the repository of that name for
 // Docker, the repository the chart is bound to for Helm.
-func (s *Store) repoIDs(ctx context.Context, tenantID, ecosystem, name string) ([]string, error) {
+func (s *Store) repoIDs(ctx context.Context, tenantID, eco, name string) ([]string, error) {
 	var ids []string
 	var err error
-	if ecosystem == string(registries.Helm) {
+	if eco == string(ecosystem.Helm) {
 		err = s.db.NewRaw(`SELECT r.id FROM helm_chart_repos c
 			JOIN registries g ON g.id = c.registry_id
 			JOIN oci_repos r ON r.registry_id = c.registry_id AND r.name = c.repo
@@ -50,7 +51,7 @@ func (s *Store) repoIDs(ctx context.Context, tenantID, ecosystem, name string) (
 		err = s.db.NewRaw(`SELECT r.id FROM oci_repos r
 			JOIN registries g ON g.id = r.registry_id
 			WHERE r.tenant_id = ? AND r.name = ? AND g.ecosystem = ? AND g.kind = 'hosted' AND g.state = ?`,
-			tenantID, name, ecosystem, registries.StateActive).Scan(ctx, &ids)
+			tenantID, name, eco, registries.StateActive).Scan(ctx, &ids)
 	}
 	return ids, err
 }

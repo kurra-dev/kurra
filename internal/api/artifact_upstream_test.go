@@ -21,7 +21,7 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 	regs := newFakeRegistryStore()
 	mirror := func(slug, name, upstreamURL string) registries.Registry {
 		reg, err := regs.Create(ctx, registries.Registry{
-			TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror,
+			TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror,
 			Slug: slug, DisplayName: name, UpstreamURL: upstreamURL,
 		})
 		if err != nil {
@@ -32,7 +32,7 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 	hub := mirror("hub", "my hub mirror", "https://registry-1.docker.io")
 	priv := mirror("corp", "Corp registry", "https://registry.corp.example")
 	hosted, err := regs.Create(ctx, registries.Registry{
-		TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindHosted, Slug: "own", DisplayName: "Own",
+		TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindHosted, Slug: "own", DisplayName: "Own",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -47,8 +47,8 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 		}
 		return reg
 	}
-	npmPublic := pathMirror(registries.NPM, "npmjs", "npm mirror", "https://registry.npmjs.org")
-	npmPrivate := pathMirror(registries.NPM, "internal", "Internal npm", "https://npm.corp.example")
+	npmPublic := pathMirror(ecosystem.NPM, "npmjs", "npm mirror", "https://registry.npmjs.org")
+	npmPrivate := pathMirror(ecosystem.NPM, "internal", "Internal npm", "https://npm.corp.example")
 	deps := Deps{Registries: regs}
 
 	cases := []struct {
@@ -89,7 +89,7 @@ func TestArtifactUpstreamResolver(t *testing.T) {
 func TestArtifactUpstreamResolver_DockerMirrorRegistry(t *testing.T) {
 	regs := newFakeRegistryStore()
 	reg, err := regs.Create(context.Background(), registries.Registry{
-		TenantID: "t1", Ecosystem: registries.Docker, Kind: registries.KindMirror,
+		TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror,
 		Slug: "corp", DisplayName: "Corp registry", UpstreamURL: "https://registry.corp.example",
 	})
 	if err != nil {
@@ -110,7 +110,7 @@ func TestArtifactUpstreamResolver_DockerMirrorRegistry(t *testing.T) {
 func TestLookupArtifactHandler_ReturnsUpstream(t *testing.T) {
 	regs := newFakeRegistryStore()
 	reg, err := regs.Create(context.Background(), registries.Registry{
-		TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindMirror,
+		TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindMirror,
 		Slug: "npmjs", DisplayName: "npm mirror", UpstreamURL: "https://registry.npmjs.org",
 	})
 	if err != nil {

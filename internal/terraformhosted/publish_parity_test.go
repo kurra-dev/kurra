@@ -4,9 +4,9 @@ import (
 	"strconv"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
 
@@ -43,7 +43,7 @@ func TestHostedPublishParity_Module(t *testing.T) {
 
 	hostedparity.RunPublish(t, &hostedparity.PublishRig{
 		Fixture:       fx,
-		Ecosystem:     registries.Terraform,
+		Ecosystem:     ecosystem.Terraform,
 		Gov:           gov,
 		SetGovernance: func(g hosted.Governance) { e.handler.Governance = g },
 		Stored:        e.fake.versionCount,
@@ -74,7 +74,7 @@ func TestHostedPublishParity_Provider(t *testing.T) {
 
 	hostedparity.RunPublish(t, &hostedparity.PublishRig{
 		Fixture:       fx,
-		Ecosystem:     registries.Terraform,
+		Ecosystem:     ecosystem.Terraform,
 		Gov:           gov,
 		SetGovernance: func(g hosted.Governance) { e.handler.Governance = g },
 		Stored:        e.fakeProv.versionCount,

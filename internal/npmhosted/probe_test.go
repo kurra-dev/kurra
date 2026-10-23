@@ -9,6 +9,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -40,7 +41,7 @@ func newProber(t *testing.T) (*npmhosted.Prober, *fakeRegistries, *cache.Gateway
 }
 
 func mirrorRow(tenant, slug, upstream, cred string) registries.Registry {
-	return registries.Registry{TenantID: tenant, Ecosystem: registries.NPM, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstream, UpstreamCredentialID: cred}
+	return registries.Registry{TenantID: tenant, Ecosystem: ecosystem.NPM, Kind: registries.KindMirror, Slug: slug, DisplayName: slug, UpstreamURL: upstream, UpstreamCredentialID: cred}
 }
 
 func TestProber_AsksEveryMirrorUpstreamWithItsCredential(t *testing.T) {
@@ -51,9 +52,9 @@ func TestProber_AsksEveryMirrorUpstreamWithItsCredential(t *testing.T) {
 	regs.add(mirrorRow("t1", "b", b.URL+"/", "cred-b"))
 	// Another tenant's mirror and a hosted registry are not asked.
 	regs.add(mirrorRow("t2", "c", c.URL, ""))
-	regs.add(registries.Registry{TenantID: "t1", Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "h", DisplayName: "h"})
+	regs.add(registries.Registry{TenantID: "t1", Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "h", DisplayName: "h"})
 
-	res, err := prober.Probe(t.Context(), "org-1", "t1", registries.NPM, "left-pad")
+	res, err := prober.Probe(t.Context(), "org-1", "t1", ecosystem.NPM, "left-pad")
 	if err != nil || res.Outcome != reservations.ProbePublic || res.FromCache || len(res.Found) != 1 || res.Found[0].Slug != "b" || len(res.Failed) != 0 {
 		t.Fatalf("result = %+v, %v", res, err)
 	}
@@ -68,12 +69,12 @@ func TestProber_AsksEveryMirrorUpstreamWithItsCredential(t *testing.T) {
 	}
 
 	// Nobody has it.
-	res, err = prober.Probe(t.Context(), "org-1", "t1", registries.NPM, "unknown")
+	res, err = prober.Probe(t.Context(), "org-1", "t1", ecosystem.NPM, "unknown")
 	if err != nil || res.Outcome != reservations.ProbeNotPublic || len(res.Found) != 0 {
 		t.Fatalf("not public: %+v, %v", res, err)
 	}
 	// A tenant with no mirrors has nothing to ask.
-	res, err = prober.Probe(t.Context(), "org-1", "t3", registries.NPM, "left-pad")
+	res, err = prober.Probe(t.Context(), "org-1", "t3", ecosystem.NPM, "left-pad")
 	if err != nil || res.Outcome != reservations.ProbeNotPublic {
 		t.Fatalf("no mirrors: %+v, %v", res, err)
 	}
@@ -89,7 +90,7 @@ func TestProber_DeduplicatesByUpstreamAndCredential(t *testing.T) {
 	regs.add(mirrorRow("t1", "two", up.URL, "cred-a"))
 	regs.add(mirrorRow("t1", "three", up.URL, "cred-b"))
 
-	res, err := prober.Probe(t.Context(), "", "t1", registries.NPM, "shared")
+	res, err := prober.Probe(t.Context(), "", "t1", ecosystem.NPM, "shared")
 	if err != nil || res.Outcome != reservations.ProbePublic {
 		t.Fatalf("%+v, %v", res, err)
 	}
@@ -113,13 +114,13 @@ func TestProber_FailedUpstreamsUseCacheRecords(t *testing.T) {
 	principal := authPrincipal("t1")
 
 	// Failed and no record: unavailable, listing the failed mirror.
-	res, err := prober.Probe(t.Context(), "", "t1", registries.NPM, "pkg")
+	res, err := prober.Probe(t.Context(), "", "t1", ecosystem.NPM, "pkg")
 	if err != nil || res.Outcome != reservations.ProbeUnavailable || len(res.Failed) != 1 || res.Failed[0].ID != m1.ID || len(res.Found) != 0 {
 		t.Fatalf("no record: %+v, %v", res, err)
 	}
 
 	// An in-memory packument record of the failed mirror.
-	art := registry.Artifact{Ecosystem: string(registries.NPM), Name: "pkg", RegistryID: m1.ID}
+	art := registry.Artifact{Ecosystem: string(ecosystem.NPM), Name: "pkg", RegistryID: m1.ID}
 	broken.setStatus("pkg", 0)
 	broken.setPublic("pkg")
 	adapter := npm.NewForUpstream(broken.URL, nil)
@@ -127,7 +128,7 @@ func TestProber_FailedUpstreamsUseCacheRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 	broken.setStatus("pkg", http.StatusBadGateway)
-	res, err = prober.Probe(t.Context(), "", "t1", registries.NPM, "pkg")
+	res, err = prober.Probe(t.Context(), "", "t1", ecosystem.NPM, "pkg")
 	if err != nil || res.Outcome != reservations.ProbePublic || !res.FromCache || len(res.Found) != 1 || res.Found[0].ID != m1.ID || len(res.Failed) != 1 {
 		t.Fatalf("with a cached packument: %+v, %v", res, err)
 	}
@@ -135,7 +136,7 @@ func TestProber_FailedUpstreamsUseCacheRecords(t *testing.T) {
 	// A catalog record (a cached tarball) counts too.
 	prober.Cache = &fakePrefixCache{keys: []string{registries.MirrorPrefix(m1) + "npm/other/other-1.0.0.tgz"}}
 	broken.setStatus("other", http.StatusInternalServerError)
-	res, err = prober.Probe(t.Context(), "", "t1", registries.NPM, "other")
+	res, err = prober.Probe(t.Context(), "", "t1", ecosystem.NPM, "other")
 	if err != nil || res.Outcome != reservations.ProbePublic || !res.FromCache {
 		t.Fatalf("with a cached tarball: %+v, %v", res, err)
 	}
@@ -144,7 +145,7 @@ func TestProber_FailedUpstreamsUseCacheRecords(t *testing.T) {
 	// the cache.
 	healthy.setPublic("both")
 	broken.setStatus("both", http.StatusInternalServerError)
-	res, err = prober.Probe(t.Context(), "", "t1", registries.NPM, "both")
+	res, err = prober.Probe(t.Context(), "", "t1", ecosystem.NPM, "both")
 	if err != nil || res.Outcome != reservations.ProbePublic || res.FromCache || len(res.Found) != 1 || res.Found[0].Slug != "healthy" {
 		t.Fatalf("one healthy upstream with the name: %+v, %v", res, err)
 	}
@@ -158,7 +159,7 @@ func TestProber_UnresolvableCredentialFailsClosed(t *testing.T) {
 	up.setPublic("pkg")
 	regs.add(mirrorRow("t1", "m", up.URL, "cred-gone"))
 
-	res, err := prober.Probe(t.Context(), "", "t1", registries.NPM, "pkg")
+	res, err := prober.Probe(t.Context(), "", "t1", ecosystem.NPM, "pkg")
 	if err != nil || res.Outcome != reservations.ProbeUnavailable || len(res.Failed) != 1 {
 		t.Fatalf("%+v, %v", res, err)
 	}

@@ -7,7 +7,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/osv"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // The OSV family mapping and the indexed set are derived from the ecosystem
@@ -24,7 +23,7 @@ func TestOSVTables_MappedEcosystemsAreKnownAndEvaluable(t *testing.T) {
 		if _, ok := ecosystem.Parse(eco); !ok {
 			t.Errorf("an OSV family maps to %q, which is not a registries.Ecosystems entry", eco)
 		}
-		if eco != string(registries.NPM) && !slices.Contains(comparators, eco) {
+		if eco != string(ecosystem.NPM) && !slices.Contains(comparators, eco) {
 			t.Errorf("an OSV family maps to %q, which has no version comparator", eco)
 		}
 	}
@@ -60,7 +59,7 @@ func TestOSVTables_EveryEcosystemWithAFamilyIsIndexedOrNPM(t *testing.T) {
 		if len(osv.OSVFamilies(eco)) == 0 {
 			continue
 		}
-		if eco != string(registries.NPM) && !slices.Contains(advisory.OSVIndexedEcosystems, eco) {
+		if eco != string(ecosystem.NPM) && !slices.Contains(advisory.OSVIndexedEcosystems, eco) {
 			t.Errorf("%s has OSV families %v but is not in advisory.OSVIndexedEcosystems", eco, osv.OSVFamilies(eco))
 		}
 	}

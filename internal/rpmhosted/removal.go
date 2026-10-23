@@ -348,8 +348,8 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 // AllVersionsPurged implements reservations.PurgeChecker for RPM: true when
 // every package of that name, in every hosted RPM registry of the tenant, is
 // purged.
-func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, name string) (bool, error) {
-	if ecosystem != registries.RPM {
+func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, eco ecosystem.Ecosystem, name string) (bool, error) {
+	if eco != ecosystem.RPM {
 		return false, nil
 	}
 	return h.Store.AllVersionsPurged(ctx, tenantID, name)

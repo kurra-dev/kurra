@@ -5,10 +5,10 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // A hosted npm registry serves its tarballs like every hosted ecosystem does:
@@ -28,7 +28,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.NPM),
+		Ecosystem: string(ecosystem.NPM),
 		Do:        hostedparity.Sender(router, "/npm/"+hostedSlug, hostedparity.Bearer("kurra_test")),
 		Artifact:  "/left-pad/-/left-pad-1.0.0.tgz",
 		Body:      []byte(tarball),

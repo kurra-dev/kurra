@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 func TestWarnings_StorageMissing(t *testing.T) {
-	reg := Registry{Ecosystem: NPM, Kind: KindMirror, UpstreamURL: "https://registry.npmjs.org"}
+	reg := Registry{Ecosystem: ecosystem.NPM, Kind: KindMirror, UpstreamURL: "https://registry.npmjs.org"}
 
 	cases := []struct {
 		name string
@@ -45,7 +47,7 @@ func TestWarnings_StorageMissing(t *testing.T) {
 }
 
 func TestWarnings_StorageMissingComesFirst(t *testing.T) {
-	r := Registry{Ecosystem: Docker, Kind: KindMirror, UpstreamURL: "https://registry-1.docker.io", Environment: &Environment{}}
+	r := Registry{Ecosystem: ecosystem.Docker, Kind: KindMirror, UpstreamURL: "https://registry-1.docker.io", Environment: &Environment{}}
 	got := r.computeWarnings()
 	if len(got) != 2 || !strings.Contains(got[0], "no storage configured") || !strings.Contains(got[1], "Docker Hub") {
 		t.Fatalf("warnings = %q, want the storage warning then the Docker Hub one", got)

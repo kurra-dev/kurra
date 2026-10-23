@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // Every hosted ecosystem's publish path asks governance once per accepted
@@ -22,20 +21,20 @@ type publishParityEntry struct {
 }
 
 var hostedPublishParityTests = map[ecosystem.Ecosystem]publishParityEntry{
-	registries.Cargo:     {"../cargohosted/publish_parity_test.go", 1},
-	registries.NPM:       {"../npmhosted/publish_parity_test.go", 1},
-	registries.PyPI:      {"../pypihosted/publish_parity_test.go", 1},
-	registries.Maven:     {"../mavenhosted/publish_parity_test.go", 1},
-	registries.NuGet:     {"../nugethosted/publish_parity_test.go", 1},
-	registries.Go:        {"../gomodhosted/publish_parity_test.go", 1},
-	registries.Terraform: {"../terraformhosted/publish_parity_test.go", 2},
-	registries.Helm:      {"../helmhosted/publish_parity_test.go", 2},
-	registries.Docker:    {"../ocihosted/publish_parity_test.go", 1},
-	registries.Apt:       {"../apthosted/publish_parity_test.go", 1},
-	registries.RPM:       {"../rpmhosted/publish_parity_test.go", 1},
-	registries.Apk:       {"../apkhosted/publish_parity_test.go", 1},
-	registries.RubyGems:  {"../rubygemshosted/publish_parity_test.go", 1},
-	registries.Composer:  {"../composerhosted/publish_parity_test.go", 1},
+	ecosystem.Cargo:     {"../cargohosted/publish_parity_test.go", 1},
+	ecosystem.NPM:       {"../npmhosted/publish_parity_test.go", 1},
+	ecosystem.PyPI:      {"../pypihosted/publish_parity_test.go", 1},
+	ecosystem.Maven:     {"../mavenhosted/publish_parity_test.go", 1},
+	ecosystem.NuGet:     {"../nugethosted/publish_parity_test.go", 1},
+	ecosystem.Go:        {"../gomodhosted/publish_parity_test.go", 1},
+	ecosystem.Terraform: {"../terraformhosted/publish_parity_test.go", 2},
+	ecosystem.Helm:      {"../helmhosted/publish_parity_test.go", 2},
+	ecosystem.Docker:    {"../ocihosted/publish_parity_test.go", 1},
+	ecosystem.Apt:       {"../apthosted/publish_parity_test.go", 1},
+	ecosystem.RPM:       {"../rpmhosted/publish_parity_test.go", 1},
+	ecosystem.Apk:       {"../apkhosted/publish_parity_test.go", 1},
+	ecosystem.RubyGems:  {"../rubygemshosted/publish_parity_test.go", 1},
+	ecosystem.Composer:  {"../composerhosted/publish_parity_test.go", 1},
 }
 
 // hostedPublishParityPending are hosted ecosystems whose publish parity test is

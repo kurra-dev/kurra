@@ -5,8 +5,8 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/composerhosted"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pendingreaper"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // wireComposer builds the handler for a tenant's own published Composer
@@ -33,7 +33,7 @@ func wireComposer(e *hostedEnv) hostedWiring {
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.ComposerPendingGrace, e.Cfg.ComposerReaperInterval, e.Meter)
 
 	return hostedWiring{
-		Eco:     registries.Composer,
+		Eco:     ecosystem.Composer,
 		Handler: h,
 		Prober:  &composerhosted.Prober{Registries: e.Registries, Gateway: e.Gateway, Client: e.UpstreamClient, Cache: e.Catalog},
 		Routes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {

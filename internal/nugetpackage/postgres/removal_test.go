@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -28,7 +28,7 @@ func (f fixture) publishDigest(t *testing.T, registryID, id, version, digest str
 
 func (f fixture) tombstoned(t *testing.T, registryID, id, version string) bool {
 	t.Helper()
-	got, err := f.tombs.IsTombstoned(context.Background(), f.tenant, registryID, registries.NuGet, id, version)
+	got, err := f.tombs.IsTombstoned(context.Background(), f.tenant, registryID, ecosystem.NuGet, id, version)
 	if err != nil {
 		t.Fatalf("IsTombstoned(%s): %v", version, err)
 	}

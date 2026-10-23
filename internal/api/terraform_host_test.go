@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -87,7 +88,7 @@ const (
 
 func tfHostedRegistry() registries.Registry {
 	return registries.Registry{
-		ID: "r-hosted", TenantID: tfHostTenant, Ecosystem: registries.Terraform, Kind: registries.KindHosted,
+		ID: "r-hosted", TenantID: tfHostTenant, Ecosystem: ecosystem.Terraform, Kind: registries.KindHosted,
 		Addressing: registries.AddressingHostname, Slug: "acme", Hostname: tfHostName, State: registries.StateActive,
 	}
 }
@@ -174,7 +175,7 @@ func TestTerraformHost_NoRegistryOrWrongEcosystemIs404(t *testing.T) {
 		t.Errorf("no registry: status = %d, want 404", rec.Code)
 	}
 	npm := tfHostedRegistry()
-	npm.Ecosystem = registries.NPM
+	npm.Ecosystem = ecosystem.NPM
 	if rec := tfHostGet(h, &npm, http.MethodGet, "/.well-known/terraform.json", ""); rec.Code != http.StatusNotFound {
 		t.Errorf("npm registry: status = %d, want 404", rec.Code)
 	}
@@ -417,11 +418,11 @@ func TestTerraformClientID(t *testing.T) {
 func TestTerraformAuthorize_RegistryLogin(t *testing.T) {
 	store := newFakeRegistryStore()
 	ctx := context.Background()
-	hosted, err := store.Create(ctx, registries.Registry{TenantID: tfHostTenant, Ecosystem: registries.Terraform, Kind: registries.KindHosted, Slug: "acme", DisplayName: "acme"})
+	hosted, err := store.Create(ctx, registries.Registry{TenantID: tfHostTenant, Ecosystem: ecosystem.Terraform, Kind: registries.KindHosted, Slug: "acme", DisplayName: "acme"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	npm, err := store.Create(ctx, registries.Registry{TenantID: tfHostTenant, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "corp", DisplayName: "corp"})
+	npm, err := store.Create(ctx, registries.Registry{TenantID: tfHostTenant, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "corp", DisplayName: "corp"})
 	if err != nil {
 		t.Fatal(err)
 	}

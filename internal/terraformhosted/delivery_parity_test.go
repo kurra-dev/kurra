@@ -4,8 +4,8 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
 
@@ -22,7 +22,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 
 	hostedparity.Run(t, &hostedparity.Rig{
 		Fixture:   fx,
-		Ecosystem: string(registries.Terraform),
+		Ecosystem: string(ecosystem.Terraform),
 		Do: hostedparity.Sender(e.host, "", func(r *http.Request) {
 			r.Host = e.hosted.Hostname
 			r.Header.Set("Authorization", "Bearer "+tokenOwner)

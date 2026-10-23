@@ -8,6 +8,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -76,7 +77,7 @@ func TestMixedCaseModuleIsNamedByItsOwnSpelling(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetVersion: %v", err)
 		}
-		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: registries.Go, Kind: registries.KindHosted}
+		reg := registries.Registry{ID: e.hosted, TenantID: e.tenant, Ecosystem: ecosystem.Go, Kind: registries.KindHosted}
 		for _, name := range []string{mod, escaped} {
 			rec := catalog.Record{Ecosystem: "go-published", Name: name, Version: "v1.0.0-RC1", Path: "zip", StorageKey: gomodpackage.BlobKey(e.hosted, got.ContentDigest)}
 			if served, err := e.handler.HostedFileServed(t.Context(), reg, rec); err != nil || !served {

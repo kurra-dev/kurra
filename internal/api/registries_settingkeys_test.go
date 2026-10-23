@@ -9,7 +9,7 @@ import (
 )
 
 // The three ecosystems whose mirrors used to take any key at all.
-var keyCheckedMirrors = []ecosystem.Ecosystem{registries.NPM, registries.PyPI, registries.Maven}
+var keyCheckedMirrors = []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI, ecosystem.Maven}
 
 // legacyKey is a setting no code reads, as an older kurra accepted it.
 const legacyKey = "legacy_flag"

@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 func TestValidateSlug(t *testing.T) {
@@ -124,8 +126,8 @@ func TestBaseDomainHostname(t *testing.T) {
 }
 
 func TestPublicURL(t *testing.T) {
-	host := Registry{Addressing: AddressingHostname, Hostname: "acme.registry.example.com", Ecosystem: Docker, Slug: "acme"}
-	path := Registry{Addressing: AddressingPath, Ecosystem: NPM, Slug: "npmjs"}
+	host := Registry{Addressing: AddressingHostname, Hostname: "acme.registry.example.com", Ecosystem: ecosystem.Docker, Slug: "acme"}
+	path := Registry{Addressing: AddressingPath, Ecosystem: ecosystem.NPM, Slug: "npmjs"}
 	tests := []struct {
 		r    Registry
 		base string

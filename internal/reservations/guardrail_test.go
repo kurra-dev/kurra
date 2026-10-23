@@ -9,7 +9,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 type fakeProber struct {
@@ -34,7 +33,7 @@ func (m *memOverrides) Get(_ context.Context, tenantID string, ecosystem ecosyst
 
 func newGuardrail(p Prober) (*Guardrail, *memEverHosted, *memOverrides) {
 	eh, ov := &memEverHosted{}, &memOverrides{names: map[string]bool{}}
-	return &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: p}, Overrides: ov, EverHosted: eh}, eh, ov
+	return &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{ecosystem.NPM: p}, Overrides: ov, EverHosted: eh}, eh, ov
 }
 
 func TestGuardrail_CheckName(t *testing.T) {
@@ -60,7 +59,7 @@ func TestGuardrail_CheckName(t *testing.T) {
 		{name: "unavailable fails open with a warning", res: ProbeResult{Outcome: ProbeUnavailable, Failed: []MirrorRef{mirror}}, wantProbed: true, wantWarning: WarnProbeUnavailable},
 		{name: "ever hosted names are not probed", res: ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{mirror}}, hosted: true},
 		{name: "overridden names are not probed", res: ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{mirror}}, overridden: true},
-		{name: "an ecosystem without a prober is not checked", res: ProbeResult{Outcome: ProbePublic}, ecosystem: registries.PyPI},
+		{name: "an ecosystem without a prober is not checked", res: ProbeResult{Outcome: ProbePublic}, ecosystem: ecosystem.PyPI},
 		{name: "a probe error is an error", probeErr: errors.New("db down"), wantProbed: true, wantErr: true},
 	}
 	for _, tt := range tests {
@@ -68,16 +67,16 @@ func TestGuardrail_CheckName(t *testing.T) {
 			p := &fakeProber{res: tt.res, err: tt.probeErr}
 			g, eh, ov := newGuardrail(p)
 			if tt.hosted {
-				_, _, _ = eh.RecordPublish(ctx, "t1", registries.NPM, "left-pad", "r1")
+				_, _, _ = eh.RecordPublish(ctx, "t1", ecosystem.NPM, "left-pad", "r1")
 			}
 			if tt.overridden {
 				ov.names["t1|npm|left-pad"] = true
 			}
-			ecosystem := tt.ecosystem
-			if ecosystem == "" {
-				ecosystem = registries.NPM
+			eco := tt.ecosystem
+			if eco == "" {
+				eco = ecosystem.NPM
 			}
-			v, err := g.CheckName(ctx, "org", "t1", ecosystem, "Left-Pad")
+			v, err := g.CheckName(ctx, "org", "t1", eco, "Left-Pad")
 			if (err != nil) != tt.wantErr {
 				t.Fatalf("err = %v", err)
 			}
@@ -111,7 +110,7 @@ func TestGuardrail_CheckReservation(t *testing.T) {
 	t.Run("an exact name is probed like a publish", func(t *testing.T) {
 		p := &fakeProber{res: public}
 		g, _, _ := newGuardrail(p)
-		v, err := g.CheckReservation(ctx, "org", "t1", registries.NPM, "left-pad")
+		v, err := g.CheckReservation(ctx, "org", "t1", ecosystem.NPM, "left-pad")
 		if err != nil || !v.Refused || p.calls != 1 {
 			t.Fatalf("verdict = %+v, err = %v, probes = %d", v, err, p.calls)
 		}
@@ -120,7 +119,7 @@ func TestGuardrail_CheckReservation(t *testing.T) {
 		t.Run(pattern+" only warns and is never probed", func(t *testing.T) {
 			p := &fakeProber{res: public}
 			g, _, _ := newGuardrail(p)
-			v, err := g.CheckReservation(ctx, "org", "t1", registries.NPM, pattern)
+			v, err := g.CheckReservation(ctx, "org", "t1", ecosystem.NPM, pattern)
 			if err != nil || v.Refused || p.calls != 0 {
 				t.Fatalf("verdict = %+v, err = %v, probes = %d", v, err, p.calls)
 			}
@@ -132,7 +131,7 @@ func TestGuardrail_CheckReservation(t *testing.T) {
 	t.Run("a scoped exact name is probed", func(t *testing.T) {
 		p := &fakeProber{res: ProbeResult{Outcome: ProbeNotPublic}}
 		g, _, _ := newGuardrail(p)
-		if v, err := g.CheckReservation(ctx, "org", "t1", registries.NPM, "@acme/widget"); err != nil || v.Refused || p.calls != 1 {
+		if v, err := g.CheckReservation(ctx, "org", "t1", ecosystem.NPM, "@acme/widget"); err != nil || v.Refused || p.calls != 1 {
 			t.Fatalf("verdict = %+v, err = %v, probes = %d", v, err, p.calls)
 		}
 	})
@@ -143,15 +142,15 @@ func TestIsExactName(t *testing.T) {
 		"left-pad": true, "@acme/widget": true,
 		"@acme": false, "acme-*": false, "acme-*-x": false,
 	} {
-		if got := IsExactName(registries.NPM, pattern); got != want {
+		if got := IsExactName(ecosystem.NPM, pattern); got != want {
 			t.Errorf("IsExactName(npm, %q) = %v, want %v", pattern, got, want)
 		}
 	}
-	if IsExactName(registries.NPM, "") || IsExactName("nope", "x") {
+	if IsExactName(ecosystem.NPM, "") || IsExactName("nope", "x") {
 		t.Error("an invalid pattern is not an exact name")
 	}
 	// A vendor or a namespace has no wildcard but still names many packages.
-	if IsExactName(registries.Composer, "acme") || IsExactName(registries.Terraform, "acme") {
+	if IsExactName(ecosystem.Composer, "acme") || IsExactName(ecosystem.Terraform, "acme") {
 		t.Error("a Composer vendor and a Terraform namespace are not exact names")
 	}
 }
@@ -161,8 +160,8 @@ func TestIsExactName(t *testing.T) {
 func TestGuardrail_CheckReservation_ComposerVendorOnlyWarns(t *testing.T) {
 	p := &fakeProber{res: ProbeResult{Outcome: ProbePublic, Found: []MirrorRef{{ID: "m1", Slug: "packagist"}}}}
 	g, _, _ := newGuardrail(p)
-	g.Probers[registries.Composer] = p
-	v, err := g.CheckReservation(context.Background(), "org", "t1", registries.Composer, "acme")
+	g.Probers[ecosystem.Composer] = p
+	v, err := g.CheckReservation(context.Background(), "org", "t1", ecosystem.Composer, "acme")
 	if err != nil || v.Refused || p.calls != 0 {
 		t.Fatalf("verdict = %+v, err = %v, probes = %d", v, err, p.calls)
 	}
@@ -172,22 +171,22 @@ func TestGuardrail_CheckReservation_ComposerVendorOnlyWarns(t *testing.T) {
 }
 
 func TestNameKey_Composer(t *testing.T) {
-	if key, err := NameKey(registries.Composer, " Acme/Widget "); err != nil || key != "acme/widget" {
+	if key, err := NameKey(ecosystem.Composer, " Acme/Widget "); err != nil || key != "acme/widget" {
 		t.Fatalf("NameKey = %q, %v", key, err)
 	}
 	for _, bad := range []string{"acme", "acme/", "/widget", "acme/a/b"} {
-		if _, err := NameKey(registries.Composer, bad); !errors.Is(err, ErrInvalidName) {
+		if _, err := NameKey(ecosystem.Composer, bad); !errors.Is(err, ErrInvalidName) {
 			t.Errorf("NameKey(%q) = %v, want ErrInvalidName", bad, err)
 		}
 	}
 }
 
 func TestPurgeCheckers_RouteByEcosystem(t *testing.T) {
-	m := PurgeCheckers{registries.NPM: stubPurge(true)}
-	if ok, err := m.AllVersionsPurged(context.Background(), "t1", registries.NPM, "x"); err != nil || !ok {
+	m := PurgeCheckers{ecosystem.NPM: stubPurge(true)}
+	if ok, err := m.AllVersionsPurged(context.Background(), "t1", ecosystem.NPM, "x"); err != nil || !ok {
 		t.Fatalf("npm = %v, %v", ok, err)
 	}
-	if ok, err := m.AllVersionsPurged(context.Background(), "t1", registries.PyPI, "x"); err != nil || ok {
+	if ok, err := m.AllVersionsPurged(context.Background(), "t1", ecosystem.PyPI, "x"); err != nil || ok {
 		t.Fatalf("an ecosystem without a checker must report not purged: %v, %v", ok, err)
 	}
 }
@@ -205,21 +204,21 @@ func TestGuardrail_MissingProbers(t *testing.T) {
 		want []ecosystem.Ecosystem
 		out  []string
 	}{
-		{"all present", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: NoProbe{}, registries.PyPI: NoProbe{}}},
-			[]ecosystem.Ecosystem{registries.NPM, registries.PyPI}, nil},
-		{"one missing", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: NoProbe{}}},
-			[]ecosystem.Ecosystem{registries.NPM, registries.PyPI}, []string{"pypi"}},
+		{"all present", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{ecosystem.NPM: NoProbe{}, ecosystem.PyPI: NoProbe{}}},
+			[]ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI}, nil},
+		{"one missing", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{ecosystem.NPM: NoProbe{}}},
+			[]ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI}, []string{"pypi"}},
 		{"sorted whatever the order wanted", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{}},
-			[]ecosystem.Ecosystem{registries.RubyGems, registries.Apk, registries.Go}, []string{"apk", "go", "rubygems"}},
-		{"a nil entry is missing, as CheckName skips it", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: nil}},
-			[]ecosystem.Ecosystem{registries.NPM}, []string{"npm"}},
+			[]ecosystem.Ecosystem{ecosystem.RubyGems, ecosystem.Apk, ecosystem.Go}, []string{"apk", "go", "rubygems"}},
+		{"a nil entry is missing, as CheckName skips it", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{ecosystem.NPM: nil}},
+			[]ecosystem.Ecosystem{ecosystem.NPM}, []string{"npm"}},
 		{"a nil map is missing everything", &Guardrail{},
-			[]ecosystem.Ecosystem{registries.Go}, []string{"go"}},
+			[]ecosystem.Ecosystem{ecosystem.Go}, []string{"go"}},
 		{"a nil guardrail is missing everything", nil,
-			[]ecosystem.Ecosystem{registries.Go}, []string{"go"}},
+			[]ecosystem.Ecosystem{ecosystem.Go}, []string{"go"}},
 		{"nothing wanted", &Guardrail{}, nil, nil},
-		{"an extra prober is fine", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{registries.NPM: NoProbe{}, registries.Go: NoProbe{}}},
-			[]ecosystem.Ecosystem{registries.NPM}, nil},
+		{"an extra prober is fine", &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{ecosystem.NPM: NoProbe{}, ecosystem.Go: NoProbe{}}},
+			[]ecosystem.Ecosystem{ecosystem.NPM}, nil},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -234,10 +233,10 @@ func TestGuardrail_MissingProbers(t *testing.T) {
 // the one CheckName lets through unprobed.
 func TestGuardrail_MissingProbersMatchesWhatCheckNameSkips(t *testing.T) {
 	g := &Guardrail{Probers: map[ecosystem.Ecosystem]Prober{}}
-	if got := g.MissingProbers([]ecosystem.Ecosystem{registries.NPM}); !slices.Equal(got, []string{"npm"}) {
+	if got := g.MissingProbers([]ecosystem.Ecosystem{ecosystem.NPM}); !slices.Equal(got, []string{"npm"}) {
 		t.Fatalf("MissingProbers = %v, want [npm]", got)
 	}
-	v, err := g.CheckName(context.Background(), "o", "t", registries.NPM, "left-pad")
+	v, err := g.CheckName(context.Background(), "o", "t", ecosystem.NPM, "left-pad")
 	if err != nil || v.Refused || len(v.Warnings) != 0 {
 		t.Fatalf("CheckName with no prober = %+v, %v; want the silent skip", v, err)
 	}

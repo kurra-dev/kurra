@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // Every hosted ecosystem serves its stored files through api.ServeHostedFile,
@@ -19,25 +18,25 @@ import (
 // docker and helm are OCI registries, which serve through the OCI wire
 // protocol and are covered by their own packages.
 var hostedParityTests = map[ecosystem.Ecosystem]string{
-	registries.NPM:       "../npmhosted/delivery_parity_test.go",
-	registries.PyPI:      "../pypihosted/delivery_parity_test.go",
-	registries.Maven:     "../mavenhosted/delivery_parity_test.go",
-	registries.NuGet:     "../nugethosted/delivery_parity_test.go",
-	registries.Go:        "../gomodhosted/delivery_parity_test.go",
-	registries.RubyGems:  "../rubygemshosted/delivery_parity_test.go",
-	registries.Composer:  "../composerhosted/delivery_parity_test.go",
-	registries.Terraform: "../terraformhosted/delivery_parity_test.go",
-	registries.Apt:       "../apthosted/delivery_parity_test.go",
-	registries.RPM:       "../rpmhosted/delivery_parity_test.go",
-	registries.Apk:       "../apkhosted/delivery_parity_test.go",
-	registries.Cargo:     "../cargohosted/delivery_parity_test.go",
+	ecosystem.NPM:       "../npmhosted/delivery_parity_test.go",
+	ecosystem.PyPI:      "../pypihosted/delivery_parity_test.go",
+	ecosystem.Maven:     "../mavenhosted/delivery_parity_test.go",
+	ecosystem.NuGet:     "../nugethosted/delivery_parity_test.go",
+	ecosystem.Go:        "../gomodhosted/delivery_parity_test.go",
+	ecosystem.RubyGems:  "../rubygemshosted/delivery_parity_test.go",
+	ecosystem.Composer:  "../composerhosted/delivery_parity_test.go",
+	ecosystem.Terraform: "../terraformhosted/delivery_parity_test.go",
+	ecosystem.Apt:       "../apthosted/delivery_parity_test.go",
+	ecosystem.RPM:       "../rpmhosted/delivery_parity_test.go",
+	ecosystem.Apk:       "../apkhosted/delivery_parity_test.go",
+	ecosystem.Cargo:     "../cargohosted/delivery_parity_test.go",
 }
 
 // hostedParityPending are hosted ecosystems whose parity test is not written
 // yet: the test fails once the file exists, so the entry cannot go stale.
 var hostedParityPending = map[ecosystem.Ecosystem]string{}
 
-var hostedParityOCI = map[ecosystem.Ecosystem]bool{registries.Docker: true, registries.Helm: true}
+var hostedParityOCI = map[ecosystem.Ecosystem]bool{ecosystem.Docker: true, ecosystem.Helm: true}
 
 func TestHostedDeliveryParityCoversEveryHostedEcosystem(t *testing.T) {
 	for _, eco := range ecosystem.All {

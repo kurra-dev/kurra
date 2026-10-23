@@ -17,26 +17,26 @@ func TestCreateWithinLimit_MirrorOnly(t *testing.T) {
 	ctx := context.Background()
 	a := e.tenant(t)
 
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.NPM, "one"), 2); err != nil {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.NPM, "one"), 2); err != nil {
 		t.Fatalf("first: %v", err)
 	}
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.PyPI, "two"), 2); err != nil {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.PyPI, "two"), 2); err != nil {
 		t.Fatalf("second: %v", err)
 	}
 	var le *planlimit.Error
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.Maven, "three"), 2); !errors.As(err, &le) || le.Limit != 2 || le.Used != 2 || le.Resource != planlimit.Upstreams {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.Maven, "three"), 2); !errors.As(err, &le) || le.Limit != 2 || le.Used != 2 || le.Resource != planlimit.Upstreams {
 		t.Fatalf("third: %v, want *planlimit.Error{upstreams, 2 of 2}", err)
 	}
 
 	// The ceiling is for mirrors: a hosted registry is not counted or refused.
-	hosted := registries.Registry{TenantID: a, Ecosystem: registries.NPM, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"}
+	hosted := registries.Registry{TenantID: a, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"}
 	if _, err := e.store.CreateWithinLimit(ctx, hosted, 2); err != nil {
 		t.Fatalf("hosted at a full mirror limit: %v", err)
 	}
 
 	// Another tenant has its own count.
 	b := e.tenant(t)
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(b, registries.NPM, "other"), 2); err != nil {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(b, ecosystem.NPM, "other"), 2); err != nil {
 		t.Fatalf("other tenant: %v", err)
 	}
 }
@@ -46,18 +46,18 @@ func TestCreateWithinLimit_RemovedFreesSlot(t *testing.T) {
 	ctx := context.Background()
 	a := e.tenant(t)
 
-	first, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.NPM, "one"), 1)
+	first, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.NPM, "one"), 1)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var le *planlimit.Error
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.PyPI, "two"), 1); !errors.As(err, &le) {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.PyPI, "two"), 1); !errors.As(err, &le) {
 		t.Fatalf("full: %v, want *planlimit.Error", err)
 	}
 	if _, err := e.store.Remove(ctx, a, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.PyPI, "two"), 1); err != nil {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.PyPI, "two"), 1); err != nil {
 		t.Fatalf("after removal: %v", err)
 	}
 }
@@ -67,13 +67,13 @@ func TestCreateWithinLimit_ValidationAndConflictStillReported(t *testing.T) {
 	ctx := context.Background()
 	a := e.tenant(t)
 
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.NPM, "dup"), 5); err != nil {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.NPM, "dup"), 5); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.NPM, "dup"), 5); !errors.Is(err, registries.ErrConflict) {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.NPM, "dup"), 5); !errors.Is(err, registries.ErrConflict) {
 		t.Fatalf("duplicate slug: %v, want ErrConflict", err)
 	}
-	bad := mirror(a, registries.NPM, "nourl")
+	bad := mirror(a, ecosystem.NPM, "nourl")
 	bad.UpstreamURL = ""
 	if _, err := e.store.CreateWithinLimit(ctx, bad, 5); !errors.Is(err, registries.ErrInvalid) {
 		t.Fatalf("mirror without url: %v, want ErrInvalid", err)
@@ -85,13 +85,13 @@ func TestCreateDoesNotCheckLimit(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	a := e.tenant(t)
-	for i, eco := range []ecosystem.Ecosystem{registries.NPM, registries.PyPI, registries.Maven} {
+	for i, eco := range []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI, ecosystem.Maven} {
 		if _, err := e.store.Create(ctx, mirror(a, eco, "m"+string(rune('a'+i)))); err != nil {
 			t.Fatal(err)
 		}
 	}
 	var le *planlimit.Error
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, registries.NuGet, "more"), 1); !errors.As(err, &le) || le.Used != 3 {
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.NuGet, "more"), 1); !errors.As(err, &le) || le.Used != 3 {
 		t.Fatalf("seeded mirrors must count: %v", err)
 	}
 }
@@ -101,14 +101,14 @@ func TestRestoreWithinLimit_RefusedWhenFull(t *testing.T) {
 	ctx := context.Background()
 	a := e.tenant(t)
 
-	gone, err := e.store.Create(ctx, mirror(a, registries.NPM, "gone"))
+	gone, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "gone"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Remove(ctx, a, gone.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Create(ctx, mirror(a, registries.PyPI, "live")); err != nil {
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.PyPI, "live")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -127,14 +127,14 @@ func TestRestoreWithinLimit_RetentionBeforeLimit(t *testing.T) {
 	ctx := context.Background()
 	a := e.tenant(t)
 
-	gone, err := e.store.Create(ctx, mirror(a, registries.NPM, "gone"))
+	gone, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "gone"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := e.store.Remove(ctx, a, gone.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.Create(ctx, mirror(a, registries.PyPI, "live")); err != nil {
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.PyPI, "live")); err != nil {
 		t.Fatal(err)
 	}
 	later := time.Now().AddDate(0, 0, registries.DefaultRetentionDays+1)
@@ -142,7 +142,7 @@ func TestRestoreWithinLimit_RetentionBeforeLimit(t *testing.T) {
 		t.Fatalf("past retention while full: %v, want ErrRetentionExpired", err)
 	}
 	// An active registry is a state conflict whatever the limit.
-	live, err := e.store.GetBySlug(ctx, a, registries.PyPI, "live")
+	live, err := e.store.GetBySlug(ctx, a, ecosystem.PyPI, "live")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestCreateAndRestoreMirrorRace(t *testing.T) {
 
 	for i := 0; i < 20; i++ {
 		a := e.tenant(t)
-		gone, err := e.store.Create(ctx, mirror(a, registries.NPM, "gone"))
+		gone, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "gone"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -174,7 +174,7 @@ func TestCreateAndRestoreMirrorRace(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, errs[0] = e.store.CreateWithinLimit(ctx, mirror(a, registries.PyPI, "new"), 1)
+			_, errs[0] = e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.PyPI, "new"), 1)
 		}()
 		go func() {
 			defer wg.Done()

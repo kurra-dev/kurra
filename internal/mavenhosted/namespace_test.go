@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -48,7 +49,7 @@ func mustReserve(t *testing.T, e *env, router http.Handler, regID, pattern strin
 
 func everHostedHas(t *testing.T, e *env, ga string) bool {
 	t.Helper()
-	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, registries.Maven, strings.ToLower(ga))
+	ok, err := e.namespace.everHosted.Has(t.Context(), e.tenant, ecosystem.Maven, strings.ToLower(ga))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -367,7 +368,7 @@ func TestEverHosted_ConcurrentFirstDeploysRecordOnce(t *testing.T) {
 				t.Fatalf("deployer %d: status = %d", i, code)
 			}
 		}
-		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: registries.Maven})
+		page, err := e.namespace.everHosted.List(t.Context(), e.tenant, reservations.EverHostedFilter{Ecosystem: ecosystem.Maven})
 		if err != nil || len(page.Records) != 1 || page.Records[0].Name != "com.racer:pkg" || page.Records[0].FirstRegistryID != e.hosted {
 			t.Fatalf("ever-hosted records = %+v, %v; want exactly com.racer:pkg", page.Records, err)
 		}
@@ -759,13 +760,13 @@ func TestReservation_DeniesCoveredGroupsOnMirrors(t *testing.T) {
 func TestProber_NothingToAsk(t *testing.T) {
 	e := newEnv(t)
 	n := e.enableNamespace(t)
-	res, err := n.prober.Probe(t.Context(), "org1", e.tenant, registries.Maven, "org.public:lib")
+	res, err := n.prober.Probe(t.Context(), "org1", e.tenant, ecosystem.Maven, "org.public:lib")
 	if err != nil || res.Outcome != reservations.ProbePublic {
 		t.Fatalf("probe = %+v, %v, want the public org.public:lib found", res, err)
 	}
 	for _, name := range []string{"com.acme", "com.acme:", ":core", "com..acme:core", "com.acme:../core", "com.acme:co/re"} {
 		before := len(e.upstream.requests())
-		res, err := n.prober.Probe(t.Context(), "org1", e.tenant, registries.Maven, name)
+		res, err := n.prober.Probe(t.Context(), "org1", e.tenant, ecosystem.Maven, name)
 		if err != nil || res.Outcome != reservations.ProbeNotPublic || len(e.upstream.requests()) != before {
 			t.Fatalf("probe of %q = %+v, %v, requests %d", name, res, err, len(e.upstream.requests())-before)
 		}
@@ -779,7 +780,7 @@ func TestProber_NothingToAsk(t *testing.T) {
 	}
 	e.regs.mu.Unlock()
 	before := len(e.upstream.requests())
-	res, err = n.prober.Probe(t.Context(), "org1", e.tenant, registries.Maven, "org.public:lib")
+	res, err = n.prober.Probe(t.Context(), "org1", e.tenant, ecosystem.Maven, "org.public:lib")
 	if err != nil || res.Outcome != reservations.ProbeNotPublic || len(e.upstream.requests()) != before {
 		t.Fatalf("probe without an upstream = %+v, %v", res, err)
 	}

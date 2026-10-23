@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/tombstones"
@@ -123,7 +124,7 @@ func IDKey(id string) string {
 // labels are lowercased and build metadata is dropped. Flat-container URLs
 // spell versions this way.
 func ParseVersion(version string) (string, error) {
-	return tombstones.CanonicalVersion(registries.NuGet, version)
+	return tombstones.CanonicalVersion(ecosystem.NuGet, version)
 }
 
 var semver2LabelRE = regexp.MustCompile(`^[^-+]*(?:-([^+]*))?(\+.*)?$`)
@@ -247,7 +248,7 @@ func BlobKey(registryID, sha256Hex string) string {
 // NewPurgeHook is the hook that deletes the packages and versions of a purged
 // NuGet registry; register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.NuGet, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.NuGet, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

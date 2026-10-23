@@ -107,14 +107,14 @@ func checkComposerMirrorDenied(c *gin.Context, deps Deps, principal auth.Princip
 	if deps.MirrorDenier == nil {
 		return true
 	}
-	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, registries.Composer, name, reg.Addressing)
+	den, err := deps.MirrorDenier.MirrorDenied(c.Request.Context(), principal.TenantID, ecosystem.Composer, name, reg.Addressing)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "composer mirror deny lookup failed", "package", name, "err", err)
 		c.String(http.StatusBadGateway, "could not check whether this package is reserved")
 		return false
 	}
 	if den.Denied {
-		writeRefusal(c, registry.Artifact{Ecosystem: string(registries.Composer)}, den.Status, reservedMessage(fmt.Sprintf("package %q", name)))
+		writeRefusal(c, registry.Artifact{Ecosystem: string(ecosystem.Composer)}, den.Status, reservedMessage(fmt.Sprintf("package %q", name)))
 		return false
 	}
 	return true
@@ -545,7 +545,7 @@ func composerDropDenied(c *gin.Context, deps Deps, principal auth.Principal, reg
 	var denied func(string) bool
 	var lookupErr error
 	if f, ok := deps.MirrorDenier.(mirrorDenyFilter); ok {
-		d, err := f.MirrorDenyFilter(ctx, principal.TenantID, registries.Composer, reg.Addressing)
+		d, err := f.MirrorDenyFilter(ctx, principal.TenantID, ecosystem.Composer, reg.Addressing)
 		if err != nil {
 			slog.WarnContext(ctx, "composer advisory deny lookup failed", "err", err)
 			c.String(http.StatusBadGateway, "upstream unavailable")
@@ -554,7 +554,7 @@ func composerDropDenied(c *gin.Context, deps Deps, principal auth.Principal, reg
 		denied = d
 	} else {
 		denied = func(name string) bool {
-			den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, registries.Composer, name, reg.Addressing)
+			den, err := deps.MirrorDenier.MirrorDenied(ctx, principal.TenantID, ecosystem.Composer, name, reg.Addressing)
 			if err != nil && lookupErr == nil {
 				lookupErr = err
 			}

@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
@@ -347,7 +348,7 @@ type Store interface {
 // NewPurgeHook is the hook that deletes the rows of a purged PyPI registry;
 // register it with the registries purger.
 func NewPurgeHook(s Store) registries.PurgeHook {
-	return registries.NewPurgeHook(registries.PyPI, func(ctx context.Context, r registries.Registry) error {
+	return registries.NewPurgeHook(ecosystem.PyPI, func(ctx context.Context, r registries.Registry) error {
 		_, err := s.DeleteRegistryRows(ctx, r.TenantID, r.ID)
 		return err
 	})

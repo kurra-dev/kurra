@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/apkpackage"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -34,7 +35,7 @@ func TestStore_FindHostedName(t *testing.T) {
 	}
 	off := false
 	foreignReg, err := registriespg.New(f.database, "").Create(ctx, registries.Registry{
-		TenantID: foreignTenant.ID, Ecosystem: registries.Apk, Kind: registries.KindHosted, Slug: "one", DisplayName: "one", StrictMode: &off,
+		TenantID: foreignTenant.ID, Ecosystem: ecosystem.Apk, Kind: registries.KindHosted, Slug: "one", DisplayName: "one", StrictMode: &off,
 	})
 	if err != nil {
 		t.Fatal(err)
