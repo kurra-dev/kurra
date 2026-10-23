@@ -40,10 +40,10 @@ func newBenchGateway(b *testing.B) (*Gateway, *fakeAdapter) {
 // latency (see BenchmarkGateway_Fetch_CacheHit_WithBlocklistLatency below)
 // adds directly on top of this number.
 func BenchmarkGateway_Fetch_CacheHit(b *testing.B) {
-	gw, _ := newBenchGateway(b)
+	gw, adapter := newBenchGateway(b)
 	ctx := context.Background()
 	// Prime the cache once, outside the timed loop.
-	rc, _, err := gw.Fetch(ctx, benchPrincipal, benchArtifact)
+	rc, _, err := gw.FetchWithAdapter(ctx, benchPrincipal, benchArtifact, adapter)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -52,7 +52,7 @@ func BenchmarkGateway_Fetch_CacheHit(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		rc, hit, err := gw.Fetch(ctx, benchPrincipal, benchArtifact)
+		rc, hit, err := gw.FetchWithAdapter(ctx, benchPrincipal, benchArtifact, adapter)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -86,10 +86,10 @@ func BenchmarkGateway_Fetch_CacheHit_WithBlocklistLatency(b *testing.B) {
 	// without dev-db.
 	const realLatency = 895 * time.Microsecond
 
-	gw, _ := newBenchGateway(b)
+	gw, adapter := newBenchGateway(b)
 	gw.Blocklist = latencyBlocklistChecker{delay: realLatency}
 	ctx := context.Background()
-	rc, _, err := gw.Fetch(ctx, benchPrincipal, benchArtifact)
+	rc, _, err := gw.FetchWithAdapter(ctx, benchPrincipal, benchArtifact, adapter)
 	if err != nil {
 		b.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func BenchmarkGateway_Fetch_CacheHit_WithBlocklistLatency(b *testing.B) {
 	b.ResetTimer()
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
-		rc, hit, err := gw.Fetch(ctx, benchPrincipal, benchArtifact)
+		rc, hit, err := gw.FetchWithAdapter(ctx, benchPrincipal, benchArtifact, adapter)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -131,11 +131,11 @@ func BenchmarkGateway_Fetch_CacheMiss(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; i < b.N; i++ {
 		b.StopTimer()
-		gw, _ := newBenchGateway(b)
+		gw, adapter := newBenchGateway(b)
 		art := registry.Artifact{Ecosystem: "npm", Name: fmt.Sprintf("pkg-%d", i), Version: "1.0.0", Path: fmt.Sprintf("pkg-%d-1.0.0.tgz", i)}
 		b.StartTimer()
 
-		rc, hit, err := gw.Fetch(ctx, benchPrincipal, art)
+		rc, hit, err := gw.FetchWithAdapter(ctx, benchPrincipal, art, adapter)
 		if err != nil {
 			b.Fatal(err)
 		}
@@ -170,7 +170,7 @@ func BenchmarkGateway_Fetch_ConcurrentMissSameKey(b *testing.B) {
 		for range fanOut {
 			go func() {
 				defer wg.Done()
-				rc, _, err := gw.Fetch(ctx, benchPrincipal, art)
+				rc, _, err := gw.FetchWithAdapter(ctx, benchPrincipal, art, adapter)
 				if err != nil {
 					b.Error(err)
 					return

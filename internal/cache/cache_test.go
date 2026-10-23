@@ -183,7 +183,7 @@ func TestGatewayFetch_MissThenHit(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	rc, hit, err := gw.Fetch(context.Background(), principal, art)
+	rc, hit, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -199,7 +199,7 @@ func TestGatewayFetch_MissThenHit(t *testing.T) {
 		t.Fatalf("expected 1 adapter call, got %d", adapter.calls)
 	}
 
-	rc, hit, err = gw.Fetch(context.Background(), principal, art)
+	rc, hit, err = gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -216,18 +216,6 @@ func TestGatewayFetch_MissThenHit(t *testing.T) {
 	}
 }
 
-func TestGatewayFetch_UnknownEcosystem(t *testing.T) {
-	store := memstore.New()
-
-	gw := New(registry.NewManager(), storagetest.Shared{Store: store})
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "does-not-exist", Name: "x"}
-
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err == nil {
-		t.Fatal("expected an error for an unknown ecosystem")
-	}
-}
-
 func TestGatewayFetch_TenantsAreIsolated(t *testing.T) {
 	store := memstore.New()
 
@@ -238,12 +226,12 @@ func TestGatewayFetch_TenantsAreIsolated(t *testing.T) {
 
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	if _, hit, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art); err != nil || hit {
+	if _, hit, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter); err != nil || hit {
 		t.Fatalf("tenant t1 first fetch: hit=%v err=%v", hit, err)
 	}
 	// A different tenant requesting the same artifact should still be a
 	// miss — cached bytes must not leak across tenants.
-	if _, hit, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t2"}, art); err != nil || hit {
+	if _, hit, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t2"}, art, adapter); err != nil || hit {
 		t.Fatalf("tenant t2 first fetch: hit=%v err=%v", hit, err)
 	}
 	if adapter.calls != 2 {
@@ -277,7 +265,7 @@ func TestGatewayFetch_CoalescesConcurrentMisses(t *testing.T) {
 	for i := range callers {
 		go func(i int) {
 			defer wg.Done()
-			rc, hit, err := gw.Fetch(context.Background(), principal, art)
+			rc, hit, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 			results[i].hit = hit
 			results[i].err = err
 			if err == nil {
@@ -336,7 +324,7 @@ func TestGatewayFetch_RateLimitsUpstream(t *testing.T) {
 
 	start := time.Now()
 	art1 := registry.Artifact{Ecosystem: "npm", Name: "pkg-a", Version: "1.0.0", Path: "a.tgz"}
-	if _, _, err := gw.Fetch(context.Background(), principal, art1); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art1, adapter); err != nil {
 		t.Fatalf("fetch 1: %v", err)
 	}
 	if elapsed := time.Since(start); elapsed > 30*time.Millisecond {
@@ -344,7 +332,7 @@ func TestGatewayFetch_RateLimitsUpstream(t *testing.T) {
 	}
 
 	art2 := registry.Artifact{Ecosystem: "npm", Name: "pkg-b", Version: "1.0.0", Path: "b.tgz"}
-	if _, _, err := gw.Fetch(context.Background(), principal, art2); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art2, adapter); err != nil {
 		t.Fatalf("fetch 2: %v", err)
 	}
 	if elapsed := time.Since(start); elapsed < 60*time.Millisecond {
@@ -411,7 +399,7 @@ func TestGatewayFetch_UsesConfiguredCredential(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
 
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
 
@@ -439,7 +427,7 @@ func TestGatewayFetch_NoCredentialConfiguredFallsBackToAnonymous(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1"}
 
-	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -468,7 +456,7 @@ func TestGatewayFetch_CredentialLookupErrorFailsClosed(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
 
-	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	if err == nil {
 		rc.Close()
 		t.Fatal("Fetch succeeded, want a credential-unavailable error")
@@ -612,7 +600,7 @@ func TestGatewayFetch_NonCredentialedAdapterAlwaysAnonymous(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "terraform", Name: "x", Path: "archive", RegistryID: "r1", UpstreamCredentialID: "c1"}
 
-	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
@@ -671,9 +659,9 @@ func TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential(t *testing.T) {
 	}
 }
 
-// TestGatewayFetch_ModeResolvedFromSettings checks that FetchWithMode
-// consults Gateway.Settings to pick a mode, while Fetch (the original,
-// unconditional entry point) ignores it entirely.
+// TestGatewayFetch_ModeResolvedFromSettings checks that
+// FetchWithAdapterAndMode consults Gateway.Settings to pick a mode, while
+// FetchWithAdapter (the unconditional entry point) ignores it entirely.
 func TestGatewayFetch_ModeResolvedFromSettings(t *testing.T) {
 	store := memstore.New()
 
@@ -687,9 +675,9 @@ func TestGatewayFetch_ModeResolvedFromSettings(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
 
-	rc, hit, err := gw.FetchWithMode(context.Background(), principal, art)
+	rc, hit, err := gw.FetchWithAdapterAndMode(context.Background(), principal, art, adapter)
 	if err != nil {
-		t.Fatalf("FetchWithMode: %v", err)
+		t.Fatalf("FetchWithAdapterAndMode: %v", err)
 	}
 	body, _ := io.ReadAll(rc)
 	rc.Close()
@@ -758,7 +746,7 @@ func TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes(t *testing.T) {
 
 // TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact checks
 // that closing the returned reader before it's fully consumed (a client
-// disconnect) never leaves a truncated entry that a later Fetch would
+// disconnect) never leaves a truncated entry that a later fetch would
 // serve as if it were the complete artifact.
 func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T) {
 	store := memstore.New()
@@ -802,7 +790,7 @@ func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T)
 	reg2 := registry.NewManager()
 	reg2.Register(adapter2)
 	gw2 := New(reg2, storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	rc2, hit, err := gw2.Fetch(context.Background(), principal, art)
+	rc2, hit, err := gw2.FetchWithAdapter(context.Background(), principal, art, adapter2)
 	if err != nil {
 		t.Fatalf("follow-up Fetch: %v", err)
 	}
@@ -851,7 +839,7 @@ func TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream(t *testing.T) {
 			principal := auth.Principal{TenantID: "t1"}
 			art := registry.Artifact{Ecosystem: "npm", Name: "isolated-pkg", Version: "1.0.0", Path: "isolated-pkg-1.0.0.tgz"}
 
-			_, _, err := gw.Fetch(context.Background(), principal, art)
+			_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 			var blocked *ErrArtifactBlocked
 			if !errors.As(err, &blocked) {
 				t.Fatalf("expected an ErrArtifactBlocked, got %v", err)
@@ -885,14 +873,14 @@ func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T)
 
 	// Populate the cache while Blocklist is still nil (unconfigured) —
 	// simulating an artifact that was cached before an admin isolated it.
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("initial populate: %v", err)
 	}
 
 	// Now isolate it and confirm the cached hit is refused, not silently
 	// served straight out of storage.
 	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var blocked *ErrArtifactBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("expected an ErrArtifactBlocked on the now-isolated cached hit, got %v", err)
@@ -981,7 +969,7 @@ func TestGatewayFetch_ReputationBlocked_NeverCallsUpstream(t *testing.T) {
 	// either way), but there's no reason to use one.
 	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
 
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var blocked *ErrReputationBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("expected an ErrReputationBlocked, got %v", err)
@@ -1015,14 +1003,14 @@ func TestGatewayFetch_ReputationBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T
 	// Populate the cache while Reputation is still nil (unconfigured) —
 	// simulating an artifact that was cached before this feature ever
 	// flagged it.
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("initial populate: %v", err)
 	}
 
 	// Now "detect" it as malicious and confirm the cached hit is refused,
 	// not silently served.
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var blocked *ErrReputationBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("expected an ErrReputationBlocked on the now-flagged cached hit, got %v", err)
@@ -1045,7 +1033,7 @@ func TestGatewayFetch_ReputationSuspicious_StillFetches(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
 
-	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("expected Warn not to block at this layer, got %v", err)
 	}
@@ -1075,7 +1063,7 @@ func TestGatewayFetch_ReputationCheckErrors_FailsSecure(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "pypi", Name: "totally-fake-test-package-xyz123", Version: "1.0.0", Path: "x-1.0.0.tar.gz"}
 
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var blocked *ErrReputationBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("expected a Check error to fail secure as ErrReputationBlocked, got %v", err)
@@ -1105,7 +1093,7 @@ func TestGatewayFetch_QuotaNilByDefaultIsANoOp(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("Fetch with Gateway.Quota unset: %v, want no error and no panic", err)
 	}
 }
@@ -1158,7 +1146,7 @@ func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
 	key := quotaKey("t1", "registry-1.docker.io")
 	quotaStore.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var quotaErr *ErrUpstreamQuotaExhausted
 	if !errors.As(err, &quotaErr) {
 		t.Fatalf("Fetch error = %v, want *ErrUpstreamQuotaExhausted", err)
@@ -1187,7 +1175,7 @@ func TestGatewayFetch_QuotaNotYetExhaustedDoesNotBlock(t *testing.T) {
 	// Not exhausted: must not block even though a snapshot is on record.
 	quotaStore.set(key, UpstreamQuotaSnapshot{Exhausted: false, Remaining: 5, ResetAt: time.Now().Add(time.Hour)})
 
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("Fetch: %v, want no error — quota not yet exhausted", err)
 	}
 	if adapter.calls != 1 {
@@ -1211,13 +1199,13 @@ func TestGatewayFetch_QuotaKeyedPerTenant(t *testing.T) {
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 	// tenant-a is exhausted...
-	_, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "tenant-a"}, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "tenant-a"}, art, adapter)
 	var quotaErr *ErrUpstreamQuotaExhausted
 	if !errors.As(err, &quotaErr) {
 		t.Fatalf("tenant-a Fetch error = %v, want *ErrUpstreamQuotaExhausted", err)
 	}
 	// ...but tenant-b, sharing the same upstream, has its own budget.
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "tenant-b"}, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "tenant-b"}, art, adapter); err != nil {
 		t.Fatalf("tenant-b Fetch: %v, want no error — must not share tenant-a's exhausted quota", err)
 	}
 }
@@ -1267,13 +1255,13 @@ func newQuotaDispatchGateway(t *testing.T) (*Gateway, *upstreamHostQuotaAdapter,
 }
 
 func TestGatewayFetch_LicensedOrgUsesDistributedQuota(t *testing.T) {
-	gw, _, _, distributed := newQuotaDispatchGateway(t)
+	gw, adapter, _, distributed := newQuotaDispatchGateway(t)
 	gw.Entitlement = &fakeQuotaEntitlement{licensed: true}
 	key := quotaKey("t1", "registry-1.docker.io")
 	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
-	_, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-licensed"}, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-licensed"}, art, adapter)
 	var quotaErr *ErrUpstreamQuotaExhausted
 	if !errors.As(err, &quotaErr) {
 		t.Fatalf("Fetch error = %v, want *ErrUpstreamQuotaExhausted — a licensed org must be checked against the distributed quota", err)
@@ -1287,7 +1275,7 @@ func TestGatewayFetch_UnlicensedOrgUsesLocalQuota(t *testing.T) {
 	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)}) // must NOT be consulted
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-unlicensed"}, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-unlicensed"}, art, adapter); err != nil {
 		t.Fatalf("Fetch: %v, want no error — an unlicensed org must fall back to the (unexhausted) local quota, never the distributed one", err)
 	}
 	if adapter.calls != 1 {
@@ -1302,7 +1290,7 @@ func TestGatewayFetch_QuotaEntitlementLookupErrorFallsBackToLocal(t *testing.T) 
 	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)}) // must NOT be consulted
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org1"}, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org1"}, art, adapter); err != nil {
 		t.Fatalf("Fetch: %v, want no error — an entitlement lookup error must fall back to the local quota, never fail the request", err)
 	}
 	if adapter.calls != 1 {
@@ -1328,7 +1316,7 @@ func TestGatewayFetch_NoDistributedQuotaConfigured(t *testing.T) {
 	gw.Entitlement = &fakeQuotaEntitlement{licensed: true}
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-licensed"}, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1", OrganizationID: "org-licensed"}, art, adapter); err != nil {
 		t.Fatalf("Fetch: %v, want no error", err)
 	}
 }
@@ -1355,7 +1343,7 @@ func TestGatewayFetch_MarksEcosystemActive(t *testing.T) {
 	gw.Counters = counters
 
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}
 
@@ -1372,7 +1360,7 @@ func TestGatewayFetch_NilCountersIsSafeNoOp(t *testing.T) {
 
 	gw := New(reg, storagetest.Shared{Store: store}) // Counters left nil, the default
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-	if _, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter); err != nil {
 		t.Fatalf("Fetch with nil Counters: %v, want no error", err)
 	}
 }

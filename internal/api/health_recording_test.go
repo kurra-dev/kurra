@@ -37,14 +37,14 @@ func newHealthTestContext(t *testing.T) (*gin.Context, *httptest.ResponseRecorde
 
 func TestServeArtifact_CacheMissThenHit_RecordsHealthSuccessOnlyOnMiss(t *testing.T) {
 	reg := registry.NewManager()
-	reg.Register(&fakeAdapter{name: "docker", body: "manifest-bytes"})
+	adapter := &fakeAdapter{name: "docker", body: "manifest-bytes"}
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
 	gw.Health = tracker
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, _ := newHealthTestContext(t)
-	serveArtifact(c, deps, ociArtifact())
+	serveArtifact(c, deps, ociArtifact(), adapter)
 
 	summary, err := tracker.Status(context.Background(), healthKey("t1", "up1"))
 	if err != nil {
@@ -57,7 +57,7 @@ func TestServeArtifact_CacheMissThenHit_RecordsHealthSuccessOnlyOnMiss(t *testin
 	// Second request for the same artifact is a cache hit — must NOT add
 	// another success sample.
 	c2, _ := newHealthTestContext(t)
-	serveArtifact(c2, deps, ociArtifact())
+	serveArtifact(c2, deps, ociArtifact(), adapter)
 
 	summary, err = tracker.Status(context.Background(), healthKey("t1", "up1"))
 	if err != nil {
@@ -70,14 +70,14 @@ func TestServeArtifact_CacheMissThenHit_RecordsHealthSuccessOnlyOnMiss(t *testin
 
 func TestServeArtifact_NonOCIArtifact_NeverTouchesHealthTracker(t *testing.T) {
 	reg := registry.NewManager()
-	reg.Register(&fakeAdapter{name: "pypi", body: "clean-bytes"})
+	adapter := &fakeAdapter{name: "pypi", body: "clean-bytes"}
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
 	gw.Health = tracker
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, _ := newHealthTestContext(t)
-	serveArtifact(c, deps, fakeArtifact()) // pypi, UpstreamID == ""
+	serveArtifact(c, deps, fakeArtifact(), adapter) // pypi, UpstreamID == ""
 
 	summary, err := tracker.Status(context.Background(), healthKey("t1", ""))
 	if err != nil {
@@ -127,7 +127,6 @@ func TestHandleFetchError_PolicyErrors_DoNotRecordHealthFailure(t *testing.T) {
 		name string
 		err  error
 	}{
-		{"unknown ecosystem", cache.ErrUnknownEcosystem},
 		{"bucket not configured", cache.ErrBucketNotConfigured},
 		{"artifact blocked", &cache.ErrArtifactBlocked{Artifact: art, Verdict: policy.Verdict{Decision: policy.Block}}},
 		{"reputation blocked", &cache.ErrReputationBlocked{Artifact: art, Verdict: policy.Verdict{Decision: policy.Block}}},

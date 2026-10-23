@@ -24,7 +24,7 @@ func TestGatewayFetch_RateLimitIsolatesTenants(t *testing.T) {
 	a := auth.Principal{TenantID: "tenant-a"}
 	for _, name := range []string{"a1", "a2"} {
 		art := registry.Artifact{Ecosystem: "npm", Name: name, Version: "1.0.0", Path: name + ".tgz"}
-		if _, _, err := gw.Fetch(context.Background(), a, art); err != nil {
+		if _, _, err := gw.FetchWithAdapter(context.Background(), a, art, adapter); err != nil {
 			t.Fatalf("tenant a fetch %s: %v", name, err)
 		}
 	}
@@ -32,7 +32,7 @@ func TestGatewayFetch_RateLimitIsolatesTenants(t *testing.T) {
 	start := time.Now()
 	b := auth.Principal{TenantID: "tenant-b"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "b1", Version: "1.0.0", Path: "b1.tgz"}
-	if _, _, err := gw.Fetch(context.Background(), b, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), b, art, adapter); err != nil {
 		t.Fatalf("tenant b fetch: %v", err)
 	}
 	if elapsed := time.Since(start); elapsed > 200*time.Millisecond {

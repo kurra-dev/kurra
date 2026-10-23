@@ -42,7 +42,7 @@ sequenceDiagram
 
     Npm->>CG: GET /npm/npmjs/left-pad/-/left-pad-1.3.0.tgz (Bearer <token>)
     CG->>CG: refuse (403) a reserved or ever-hosted name, before the cache is read
-    CG->>GW: FetchWithMode(artifact stored under the registry's prefix)
+    CG->>GW: Deliver(artifact stored under the registry's prefix, adapter)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
@@ -58,7 +58,7 @@ sequenceDiagram
 ```
 
 The metadata leg goes through `cache.Gateway.FetchMetadataLive`, not
-`Fetch`/`FetchWithMode`. It shares the tarball leg's per-upstream rate
+`Deliver`. It shares the tarball leg's per-upstream rate
 limiter and credential resolution, but deliberately never touches
 `storage.Store`: the document is mutable, so every request still
 revalidates live with upstream (via `If-None-Match`) rather than being

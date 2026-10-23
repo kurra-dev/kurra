@@ -100,7 +100,7 @@ type PresignedHit struct {
 // presign; ok is false otherwise, telling the caller to fetch as usual. It
 // runs resolveHit first, so governance and the access record always happen
 // before a URL is minted, and a governance denial is returned as an error
-// exactly as Fetch would return it. It does not populate on a miss.
+// exactly as FetchWithAdapter would return it. It does not populate on a miss.
 func (g *Gateway) PresignGet(ctx context.Context, principal auth.Principal, art registry.Artifact, opts storage.PresignOptions) (PresignedHit, bool, error) {
 	return g.PresignGetWithAdapter(ctx, principal, art, nil, opts)
 }

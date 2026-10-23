@@ -36,7 +36,7 @@ func TestGatewayFetch_MarksCredentialUsedOnlyWhenApplied(t *testing.T) {
 
 	// A mirror without a credential marks nothing.
 	anon := registry.Artifact{Ecosystem: "npm", Name: "a", Version: "1.0.0", Path: "a-1.0.0.tgz", RegistryID: "r1"}
-	if rc, _, err := gw.Fetch(context.Background(), principal, anon); err != nil {
+	if rc, _, err := gw.FetchWithAdapter(context.Background(), principal, anon, adapter); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	} else {
 		rc.Close()
@@ -46,7 +46,7 @@ func TestGatewayFetch_MarksCredentialUsedOnlyWhenApplied(t *testing.T) {
 	}
 
 	withCred := registry.Artifact{Ecosystem: "npm", Name: "b", Version: "1.0.0", Path: "b-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
-	if rc, _, err := gw.Fetch(context.Background(), principal, withCred); err != nil {
+	if rc, _, err := gw.FetchWithAdapter(context.Background(), principal, withCred, adapter); err != nil {
 		t.Fatalf("Fetch: %v", err)
 	} else {
 		rc.Close()
@@ -57,7 +57,7 @@ func TestGatewayFetch_MarksCredentialUsedOnlyWhenApplied(t *testing.T) {
 
 	// A credential that cannot be resolved fails closed and marks nothing.
 	missing := registry.Artifact{Ecosystem: "npm", Name: "c", Version: "1.0.0", Path: "c-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "gone"}
-	if rc, _, err := gw.Fetch(context.Background(), principal, missing); err == nil {
+	if rc, _, err := gw.FetchWithAdapter(context.Background(), principal, missing, adapter); err == nil {
 		rc.Close()
 		t.Fatal("want an error for a missing credential")
 	}
@@ -76,7 +76,7 @@ func TestGatewayFetch_StoreWithoutUsageRecorderStillWorks(t *testing.T) {
 	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	gw.UpstreamCredentials = creds
 	art := registry.Artifact{Ecosystem: "npm", Name: "d", Version: "1.0.0", Path: "d-1.0.0.tgz", RegistryID: "r1", UpstreamCredentialID: "c1"}
-	rc, _, err := gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, art)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
 	if err != nil {
 		t.Fatalf("Fetch: %v", err)
 	}

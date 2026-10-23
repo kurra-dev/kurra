@@ -108,8 +108,8 @@ type Gateway struct {
 
 	// Settings resolves a tenant's effective settings, used to pick
 	// FetchMode (see ResolveFetchMode) — only consulted by
-	// FetchWithMode/FetchWithAdapterAndMode; Fetch/FetchWithAdapter
-	// always use FetchModeCacheFirst regardless. Nil means always
+	// FetchWithAdapterAndMode; FetchWithAdapter
+	// always uses FetchModeCacheFirst regardless. Nil means always
 	// FetchModeCacheFirst.
 	Settings SettingsResolver
 
@@ -140,7 +140,7 @@ type Gateway struct {
 	// headers), Health is recorded directly by internal/api's fetch call
 	// sites, since the failure signal it needs (a genuine upstream error
 	// vs. one of this package's own policy/quota decisions) is only
-	// distinguishable after FetchWithMode/FetchWithAdapterAndMode has
+	// distinguishable after FetchWithAdapterAndMode has
 	// already returned.
 	Health HealthTracker
 	// HealthDistributed is Health's Valkey-backed alternative

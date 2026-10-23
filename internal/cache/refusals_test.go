@@ -38,7 +38,7 @@ func TestGatewayFetch_RefusalIsRecorded(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "npm", Name: "bad-pkg", Path: "bad-pkg-2.0.0.tgz"}
 
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var blocked *ErrArtifactBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("Fetch err = %v, want ErrArtifactBlocked", err)
@@ -61,13 +61,13 @@ func TestGatewayFetch_RefusalIsRecorded(t *testing.T) {
 // A verdict that names no gate is recorded under the call site's own gate.
 func TestGatewayFetch_RefusalWithoutGatesUsesFallback(t *testing.T) {
 	reg := registry.NewManager()
-	reg.Register(&fakeAdapter{name: "npm"})
+	adapter := &fakeAdapter{name: "npm"}
 	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	recorded := &recordedRefusals{}
 	gw.Refusals = recorded
 	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block}}
 
-	_, _, _ = gw.Fetch(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "p", Path: "p-1.0.0.tgz"})
+	_, _, _ = gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "p", Path: "p-1.0.0.tgz"}, adapter)
 	if len(recorded.events) != 1 || recorded.events[0].Gate != policy.GateGovernance {
 		t.Fatalf("events = %+v, want one governance refusal", recorded.events)
 	}

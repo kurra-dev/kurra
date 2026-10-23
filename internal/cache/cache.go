@@ -24,45 +24,21 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
-// Fetch resolves art for principal's tenant, serving from cache on
-// a hit or fetching-and-caching on a miss. The bool return reports whether
-// this was a cache hit, so the caller can record usage accordingly.
-// Always uses FetchModeCacheFirst, ignoring Gateway.Settings — see
-// FetchWithMode for a mode resolved from tenant/org policy.
-func (g *Gateway) Fetch(ctx context.Context, principal auth.Principal, art registry.Artifact) (io.ReadCloser, bool, error) {
-	adapter, ok := g.Registry.Adapter(art.Ecosystem)
-	if !ok {
-		return nil, false, ErrUnknownEcosystem
-	}
-	return g.fetchMode(ctx, principal, art, adapter, FetchModeCacheFirst)
-}
-
-// FetchWithAdapter is like Fetch, but uses adapter directly instead of
-// looking one up in Registry by art.Ecosystem. For upstreams resolved
-// dynamically per-request (see internal/api's OCI hostname dispatch)
-// rather than registered once at startup — Registry's ecosystem→adapter
-// map has only one slot per ecosystem name, which two different tenants'
-// same-labeled ("docker"/"helm") upstreams would otherwise collide over.
-// Always uses FetchModeCacheFirst, ignoring Gateway.Settings — see
-// FetchWithAdapterAndMode.
+// FetchWithAdapter resolves art for principal's tenant through adapter,
+// serving from cache on a hit or fetching-and-caching on a miss. The bool
+// return reports whether this was a cache hit, so the caller can record
+// usage accordingly. The adapter is chosen per request: an upstream is a
+// tenant's own registry, so one ecosystem name ("docker", "helm") can map to
+// a different upstream for every tenant. Always uses FetchModeCacheFirst,
+// ignoring Gateway.Settings — see FetchWithAdapterAndMode.
 func (g *Gateway) FetchWithAdapter(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
 	return g.fetchMode(ctx, principal, art, adapter, FetchModeCacheFirst)
 }
 
-// FetchWithMode is like Fetch, but resolves FetchMode from principal's
-// tenant's effective settings (via Gateway.Settings) instead of always
-// using FetchModeCacheFirst. Falls back to FetchModeCacheFirst if
-// Gateway.Settings is nil or the lookup fails.
-func (g *Gateway) FetchWithMode(ctx context.Context, principal auth.Principal, art registry.Artifact) (io.ReadCloser, bool, error) {
-	adapter, ok := g.Registry.Adapter(art.Ecosystem)
-	if !ok {
-		return nil, false, ErrUnknownEcosystem
-	}
-	return g.fetchWithMode(ctx, principal, art, adapter)
-}
-
-// FetchWithAdapterAndMode combines FetchWithAdapter and FetchWithMode —
-// see both.
+// FetchWithAdapterAndMode is FetchWithAdapter with the fetch mode resolved
+// from principal's tenant's effective settings (via Gateway.Settings)
+// instead of always FetchModeCacheFirst. Falls back to FetchModeCacheFirst
+// if Gateway.Settings is nil or the lookup fails.
 func (g *Gateway) FetchWithAdapterAndMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
 	return g.fetchWithMode(ctx, principal, art, adapter)
 }

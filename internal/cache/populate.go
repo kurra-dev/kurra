@@ -205,7 +205,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 // to the client live as it's read from upstream, since the digest it
 // resolves to (and therefore whether it's even cacheable, or blocked)
 // isn't known until the body has already arrived — see that function's
-// doc — so it can't go through Fetch/FetchWithMode the way every
+// doc — so it can't go through FetchWithAdapterAndMode the way every
 // digest-addressed manifest and every blob already does. Without this,
 // a tag-only-resolved manifest never gets a catalog row at all, which
 // silently starves everything keyed on one: the console's artifact

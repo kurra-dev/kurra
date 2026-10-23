@@ -123,7 +123,7 @@ func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art regi
 // that's getting rejected outright anyway. deps.Gateway.Settings is nil
 // in a handful of tests that construct a bare cache.Gateway directly —
 // treated the same as "no settings resolved," same fail-open posture
-// FetchWithMode itself already takes when Settings is nil.
+// Deliver itself already takes when Settings is nil.
 func checkEcosystemEnabled(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) bool {
 	if deps.Gateway.Settings == nil {
 		return true
@@ -152,7 +152,7 @@ const reputationWarningHeader = "X-Kurra-Security-Warning"
 // should continue. A Malicious verdict (or a detection-engine error —
 // fail-secure, see the typosquatting design) writes the 403 itself and returns
 // false; a Suspicious verdict sets reputationWarningHeader and returns
-// true. deps.Gateway.FetchWithMode/FetchWithAdapterAndMode still enforce
+// true. deps.Gateway.Deliver/FetchWithAdapterAndMode still enforce
 // Block on their own regardless (see cache.Gateway.checkReputation), so a
 // verdict that changes between this pre-check and the actual fetch can't
 // slip a since-blocked artifact through just because this ran first.
@@ -216,8 +216,8 @@ func recordHealthSuccess(c *gin.Context, deps Deps, principal auth.Principal, ar
 // called only from handleFetchError's two branches that represent a
 // genuine upstream problem (a non-200 response, or a network-level
 // failure) — never from a branch representing one of kurra's own
-// policy/quota decisions (ErrUnknownEcosystem, ErrBucketNotConfigured,
-// ErrArtifactBlocked, ErrReputationBlocked, ErrUpstreamQuotaExhausted),
+// policy/quota decisions (ErrBucketNotConfigured, ErrArtifactBlocked,
+// ErrReputationBlocked, ErrUpstreamQuotaExhausted),
 // none of which say anything about whether the upstream itself is
 // reachable or the credential kurra holds for it is still good.
 func recordHealthFailure(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact) {
@@ -243,10 +243,6 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	var relayed *registry.ErrUpstreamStatus
 	if errors.As(err, &relayed) && slices.Contains(relay, relayed.StatusCode) {
 		c.String(relayed.StatusCode, http.StatusText(relayed.StatusCode))
-		return false
-	}
-	if errors.Is(err, cache.ErrUnknownEcosystem) {
-		c.String(http.StatusNotFound, "unknown ecosystem")
 		return false
 	}
 	if errors.Is(err, cache.ErrBucketNotConfigured) {
@@ -286,9 +282,9 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		return false
 	}
 	// Defense-in-depth: checkReputationGate already runs this same check
-	// before Fetch/FetchWithMode is ever called, so this branch only
+	// before Deliver/FetchWithAdapterAndMode is ever called, so this branch only
 	// fires if a verdict changed between the two calls, or a caller
-	// reaches Fetch/FetchWithAdapter directly. See the typosquatting design.
+	// reaches FetchWithAdapter directly. See the typosquatting design.
 	var reputationBlocked *cache.ErrReputationBlocked
 	if errors.As(err, &reputationBlocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked: typosquat/name-abuse risk", "ecosystem", art.Ecosystem, "name", art.Name, "reasons", reputationBlocked.Verdict.Reasons)

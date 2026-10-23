@@ -85,17 +85,17 @@ func fakeArtifact() registry.Artifact {
 
 // TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter is the
 // core safety property at the HTTP layer: a Malicious verdict must
-// short-circuit before Gateway.FetchWithMode — and therefore the
+// short-circuit before Gateway.FetchWithAdapterAndMode — and therefore the
 // adapter — is ever reached.
 func TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter(t *testing.T) {
 	reg := registry.NewManager()
-	reg.Register(poisonAdapter{t: t, name: "pypi"})
+	adapter := poisonAdapter{t: t, name: "pypi"}
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
@@ -110,13 +110,13 @@ func TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter(t *testing.T) 
 // treatment as an explicit Block verdict — fail-secure, not fail-open.
 func TestCheckReputationGate_EngineError_FailsSecureWith403(t *testing.T) {
 	reg := registry.NewManager()
-	reg.Register(poisonAdapter{t: t, name: "pypi"})
+	adapter := poisonAdapter{t: t, name: "pypi"}
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{err: context.DeadlineExceeded}
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusForbidden)
@@ -136,7 +136,7 @@ func TestCheckReputationGate_Suspicious_SetsHeaderAndStillServes(t *testing.T) {
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -164,7 +164,7 @@ func TestCheckReputationGate_Allow_NoHeaderNoBlock(t *testing.T) {
 	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
@@ -185,7 +185,7 @@ func TestCheckReputationGate_NilReputation_NeverBlocks(t *testing.T) {
 	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
-	serveArtifact(c, deps, fakeArtifact())
+	serveArtifact(c, deps, fakeArtifact(), adapter)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)

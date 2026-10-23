@@ -43,7 +43,7 @@ func TestDeliver_AStreamedHitCostsOneStorageRequest(t *testing.T) {
 	}
 
 	store.calls.Store(0)
-	rc, hit, err := gw.Fetch(context.Background(), robustnessPrincipal, robustnessArtifact)
+	rc, hit, err := gw.FetchWithAdapter(context.Background(), robustnessPrincipal, robustnessArtifact, adapter)
 	if err != nil || !hit {
 		t.Fatalf("hit = %v, err = %v", hit, err)
 	}

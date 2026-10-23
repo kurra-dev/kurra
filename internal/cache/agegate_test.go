@@ -143,7 +143,7 @@ func TestGatewayFetch_AgeBlocked_NeverCallsUpstream(t *testing.T) {
 	gw, principal, art := ageGateway(adapter, store)
 	gw.Age = fakeAgeChecker{verdict: AgeVerdict{Blocked: true, Reason: "released 1 day ago; policy requires 7"}}
 
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var blocked *ErrAgeBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("want ErrAgeBlocked, got %v", err)
@@ -164,11 +164,11 @@ func TestGatewayFetch_AgeBlocked_BlocksAnAlreadyCachedHit(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "cached-before-policy"}
 	gw, principal, art := ageGateway(adapter, memstore.New())
 
-	if _, _, err := gw.Fetch(context.Background(), principal, art); err != nil {
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); err != nil {
 		t.Fatalf("initial populate: %v", err)
 	}
 	gw.Age = fakeAgeChecker{verdict: AgeVerdict{Blocked: true, Reason: "too new"}}
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var blocked *ErrAgeBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("want ErrAgeBlocked on the cached hit, got %v", err)
@@ -196,7 +196,7 @@ func TestGatewayFetch_AgeCheckError_FailsSecure(t *testing.T) {
 	gw, principal, art := ageGateway(adapter, memstore.New())
 	gw.Age = fakeAgeChecker{err: errors.New("settings store down")}
 
-	_, _, err := gw.Fetch(context.Background(), principal, art)
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	var blocked *ErrAgeBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("want ErrAgeBlocked, got %v", err)
@@ -211,7 +211,7 @@ func TestGatewayFetch_AgeAllowed_ServesNormally(t *testing.T) {
 	gw, principal, art := ageGateway(adapter, memstore.New())
 	gw.Age = fakeAgeChecker{}
 
-	rc, _, err := gw.Fetch(context.Background(), principal, art)
+	rc, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
 	if err != nil {
 		t.Fatalf("allowed artifact failed: %v", err)
 	}

@@ -11,10 +11,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// ErrUnknownEcosystem is returned when no adapter is registered for the
-// artifact's ecosystem.
-var ErrUnknownEcosystem = errors.New("cache: unknown ecosystem")
-
 // ErrCredentialUnavailable is returned when the upstream credential a
 // mirror references cannot be resolved (missing, deleted, store, decrypt or
 // KMS error). The fetch fails closed: no upstream request is made, never an
