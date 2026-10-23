@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/npm"
+	"github.com/kurra-dev/kurra/internal/safego"
 )
 
 // asyncAdvisoryOnChange wraps onChange (advisory.Resolver.OnChange-
@@ -21,6 +22,8 @@ import (
 // cache.Gateway.populate (internal/cache/cache.go's doc comment there is
 // the precedent), just with an explicit bound
 // (advisoryOnChangeAsyncTimeout) instead of populate's implicit one.
+// The goroutine runs on goroutines, so a panic in onChange is logged and
+// counted instead of ending the process, and a shutdown can wait for it.
 //
 // Returns nil, unchanged, when onChange itself is nil (OSS build) —
 // Resolver.OnChange being nil is itself Resolver's own no-op signal
@@ -29,14 +32,15 @@ import (
 func asyncAdvisoryOnChange(
 	onChange func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage),
 	logger *slog.Logger,
+	goroutines *safego.Group,
 ) func(ctx context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
 	if onChange == nil {
 		return nil
 	}
 	return func(_ context.Context, ecosystem string, nv advisory.NameVersion, hadOld bool, oldAdvisories, newAdvisories json.RawMessage) {
 		//nolint:gosec // G118: context.Background() is deliberate here, not an oversight — this fan-out must outlive the triggering request (see the doc comment above and cache.Gateway.populate's identical posture)
-		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), advisoryOnChangeAsyncTimeout)
+		goroutines.Go(context.Background(), "advisory.on_change", func(bg context.Context) {
+			ctx, cancel := context.WithTimeout(bg, advisoryOnChangeAsyncTimeout)
 			defer cancel()
 			onChange(ctx, ecosystem, nv, hadOld, oldAdvisories, newAdvisories)
 			if ctx.Err() != nil && logger != nil {
@@ -50,7 +54,7 @@ func asyncAdvisoryOnChange(
 				logger.WarnContext(context.Background(), "advisory: async OnChange dispatch exceeded its timeout, fan-out may be incomplete",
 					"ecosystem", ecosystem, "name", nv.Name, "version", nv.Version, "timeout", advisoryOnChangeAsyncTimeout)
 			}
-		}()
+		})
 	}
 }
 

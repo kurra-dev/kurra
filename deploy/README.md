@@ -233,6 +233,21 @@ check-in — disabling telemetry disables that too (see the design doc's
 "Relationship to enterprise/licensetelemetry" section for why the two
 aren't independently toggleable).
 
+## Metrics and alerts
+
+Set `KURRA_METRICS_ADDR` (for example `:9090`) to serve Prometheus metrics at
+`/metrics` on a second, unauthenticated listener; keep it off the public
+network. Every metric is prefixed `kurra_`.
+
+Alert on `increase(kurra_goroutine_panics_total[10m]) > 0`. kurra recovers a
+panic in the background work it runs (direct-mode cache writes, advisory
+fan-out, the invalidation subscriber, the telemetry reporter) and keeps
+serving, so the counter and the `goroutine panicked` error log, which carries
+the stack, are the only signs of it. The `name` label says which work:
+`cache.background_put`, `advisory.on_change`, `registries.seed_backfill`,
+`invalidation.hub`, `telemetry.reporter`. The last two are restarted with a
+1s-to-30s backoff; a rising count for either means a loop that keeps failing.
+
 ## Enterprise
 
 This covers the OSS image only. Enterprise self-hosted deployment is a
