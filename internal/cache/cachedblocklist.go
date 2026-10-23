@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -221,8 +222,8 @@ func (c *CachedBlocklistChecker) Invalidate(tenantID, ecosystem, name string) {
 // sameInvalidationName reports whether a cached verdict for entryName is
 // affected by a change to name's override. A Go module's override applies to
 // its escaped and its real spelling, and a block to every letter case.
-func sameInvalidationName(ecosystem, entryName, name string) bool {
-	if ecosystem == "go" {
+func sameInvalidationName(eco, entryName, name string) bool {
+	if eco == ecosystem.Go {
 		return strings.EqualFold(gomodpath.Canonical(entryName), gomodpath.Canonical(name))
 	}
 	return entryName == name

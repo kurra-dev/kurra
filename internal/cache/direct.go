@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -195,7 +196,7 @@ func (g *Gateway) recordDirect(ctx context.Context, principal auth.Principal, ar
 	if !d.ok {
 		return
 	}
-	if g.Jobs != nil && (art.Ecosystem == "docker" || art.Ecosystem == "helm") {
+	if g.Jobs != nil && (art.Ecosystem == ecosystem.Docker || art.Ecosystem == ecosystem.Helm) {
 		g.Jobs.Trigger(ctx, principal, art)
 	}
 	if g.Catalog != nil {

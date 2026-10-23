@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -211,6 +212,34 @@ func TestRegisterHostnameHandler(t *testing.T) {
 	h := NewHandler(Config{Addr: ":0", BaseDomain: base, Resolver: registries.NewResolver(store)})
 	if rec := get(h, "images.registry.example.com", "/v2/"); rec.Body.String() != "registered" {
 		t.Errorf("registered handler not used: %d %q", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRegisterHostnameHandlerAcceptsOnlyHostnameEcosystems(t *testing.T) {
+	handlersMu.Lock()
+	saved := handlers
+	handlersMu.Unlock()
+	t.Cleanup(func() {
+		handlersMu.Lock()
+		handlers = saved
+		handlersMu.Unlock()
+	})
+
+	factory := func(Env) http.Handler { return http.NotFoundHandler() }
+	hostnameAddressed := []string{registries.Docker, registries.Helm, registries.Terraform}
+	for _, eco := range append(slices.Clone(registries.Ecosystems), "", "oci") {
+		handlersMu.Lock()
+		handlers = map[string]HandlerFactory{}
+		handlersMu.Unlock()
+
+		panicked := func() (p bool) {
+			defer func() { p = recover() != nil }()
+			RegisterHostnameHandler(eco, factory)
+			return false
+		}()
+		if want := !slices.Contains(hostnameAddressed, eco); panicked != want {
+			t.Errorf("RegisterHostnameHandler(%q) panicked = %v, want %v", eco, panicked, want)
+		}
 	}
 }
 

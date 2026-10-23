@@ -1,68 +1,60 @@
 package osv
 
 import (
+	"fmt"
 	"slices"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
-// osvToKurra maps OSV's own ecosystem strings to kurra's
-// registry.Adapter names (internal/registry) — only entries kurra
-// actually has an adapter for. An OSV ecosystem absent from this map
-// (Hex, Pub, Red Hat, ...) still ingests fine — see
+// osvToKurra maps OSV's own ecosystem strings to kurra's ecosystem names —
+// only entries kurra actually has an adapter for. An OSV ecosystem absent
+// from this map (Hex, Pub, Red Hat, ...) still ingests fine — see
 // NormalizeEcosystem — it just never resolves to a kurra_ecosystem, so
 // nothing downstream needs a case for "unknown ecosystem" to fail on.
 //
-// Not internal/registry.Adapter names imported directly: internal/osv
-// must not depend on internal/registry (this package predates any
-// concept of a live pull-through request), so these are plain string
-// literals kept in sync by hand — the same posture
-// advisory.EcosystemNPM's own "npm" literal already has.
-var osvToKurra = map[string]string{
-	"npm":       "npm",
-	"PyPI":      "pypi",
-	"Go":        "go",
-	"crates.io": "cargo",
-	"Maven":     "maven",
-	"NuGet":     "nuget",
-	"RubyGems":  "rubygems",
-	"Packagist": "composer",
-	// Debian's archive covers every release (Debian:11, Debian:12, ...); its
-	// records name the source package.
-	"Debian": "apt",
-	// Alpine's records name the origin (source) package, one entry per branch
-	// (Alpine:v3.20).
-	"Alpine": "apk",
-	// RESF's Rocky Linux and AlmaLinux publish the same record shape: one
-	// entry per source package and major release (Rocky Linux:9), with
-	// epoch:version-release fixes.
-	"Rocky Linux": "rpm",
-	"AlmaLinux":   "rpm",
-	// Ubuntu names the source package, one entry per release
-	// ("Ubuntu:22.04:LTS"). The Ubuntu Pro pockets (esm-infra, esm-apps) are
-	// releases of their own ("Ubuntu:Pro:18.04:LTS"), where a fix is written
-	// "...+esm1": a package from the public archive is only ever matched
-	// against its own release, so an ESM-only fix cannot make it look
-	// vulnerable.
-	"Ubuntu": "apt",
-	// SUSE and openSUSE name the source package, one entry per product
-	// ("SUSE:Linux Enterprise Module for Basesystem 15 SP5", "openSUSE:Leap
-	// 15.6"; SLE 15 service packs appear as modules and "-LTSS" products, not
-	// as one Server entry), with
-	// version-release fixes that never carry an epoch. Both families appear in
-	// both OSV directories.
-	"SUSE":     "rpm",
-	"openSUSE": "rpm",
-	// Red Hat ("Red Hat:enterprise_linux:9::appstream") is left unmapped, as
-	// its records cannot be evaluated correctly:
-	//   - they name binary packages (openssl-libs), while a distro package is
-	//     looked up by its source package (openssl), so most of a source's
-	//     packages would find nothing and read as clean;
-	//   - each advisory gives one fix with nothing to say which module stream
-	//     or minor release it belongs to. ruby in the 9 AppStream is fixed at
-	//     0:3.0.7-165.el9_5, 0:3.1.7-146.module+el9.5.0+... and
-	//     0:3.3.10-5.module+el9.7.0+... by three advisories, so a package
-	//     already patched in its own stream reads as older than another
-	//     stream's fix, and is reported as vulnerable.
+// It is derived from each ecosystem's descriptor (internal/ecosystem), which
+// holds the per-family notes. internal/osv must not depend on
+// internal/registry (this package predates any concept of a live
+// pull-through request); internal/ecosystem is a leaf, so it may.
+//
+// Red Hat ("Red Hat:enterprise_linux:9::appstream") is left unmapped, as
+// its records cannot be evaluated correctly:
+//   - they name binary packages (openssl-libs), while a distro package is
+//     looked up by its source package (openssl), so most of a source's
+//     packages would find nothing and read as clean;
+//   - each advisory gives one fix with nothing to say which module stream
+//     or minor release it belongs to. ruby in the 9 AppStream is fixed at
+//     0:3.0.7-165.el9_5, 0:3.1.7-146.module+el9.5.0+... and
+//     0:3.3.10-5.module+el9.7.0+... by three advisories, so a package
+//     already patched in its own stream reads as older than another
+//     stream's fix, and is reported as vulnerable.
+//
+// kurraToOSV is its reverse, each kurra ecosystem's OSV families sorted.
+// Most kurra ecosystems have one OSV family; rpm has several (one per distro).
+var osvToKurra, kurraToOSV = invertFamilies(ecosystem.Descriptors())
+
+// invertFamilies builds both lookup tables from the descriptors. It panics
+// when an OSV family is listed twice, under one ecosystem or two: the
+// mapping would be ambiguous.
+func invertFamilies(descriptors []ecosystem.Descriptor) (toKurra map[string]string, toOSV map[string][]string) {
+	toKurra = map[string]string{}
+	toOSV = map[string][]string{}
+	for _, d := range descriptors {
+		kurra := string(d.ID)
+		for _, family := range d.OSVFamilies {
+			if prev, dup := toKurra[family]; dup {
+				panic(fmt.Sprintf("osv: family %q is mapped to both %s and %s", family, prev, kurra))
+			}
+			toKurra[family] = kurra
+			toOSV[kurra] = append(toOSV[kurra], family)
+		}
+	}
+	for _, families := range toOSV {
+		slices.Sort(families)
+	}
+	return toKurra, toOSV
 }
 
 // NormalizeEcosystem splits raw (an OSV affected[].package.ecosystem
@@ -83,20 +75,6 @@ func NormalizeEcosystem(raw string) (base, release, kurraEcosystem string) {
 	base, release, _ = strings.Cut(raw, ":")
 	return base, release, osvToKurra[base]
 }
-
-// kurraToOSV is osvToKurra's reverse, each kurra ecosystem's OSV families
-// sorted — built once at package init since it's a fixed, small map. Most
-// kurra ecosystems have one OSV family; rpm has several (one per distro).
-var kurraToOSV = func() map[string][]string {
-	m := make(map[string][]string, len(osvToKurra))
-	for osvEco, kurraEco := range osvToKurra {
-		m[kurraEco] = append(m[kurraEco], osvEco)
-	}
-	for _, families := range m {
-		slices.Sort(families)
-	}
-	return m
-}()
 
 // OSVFamilies resolves kurraEcosystem to every OSV ecosystem family that maps
 // to it, sorted: apt has Debian and Ubuntu, rpm one per distro (AlmaLinux,

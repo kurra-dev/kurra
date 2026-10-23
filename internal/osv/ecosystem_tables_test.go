@@ -9,13 +9,14 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-// The ecosystem tables are written by hand in three packages. These checks
-// keep them in step, in both directions, so a typo or a new ecosystem fails
-// here rather than reading as "no known advisories".
+// The OSV family mapping and the indexed set are derived from the ecosystem
+// descriptors; the comparators are written by hand in this package. These
+// checks keep them in step, in both directions, so a new ecosystem fails here
+// rather than reading as "no known advisories".
 
-// An OSV family maps to an ecosystem kurra has (a typo such as "rubygem" would
-// map to nothing), and that ecosystem can be evaluated: it has a version
-// comparator, or it is npm, whose advisories do not come from OSV.
+// An OSV family maps to an ecosystem kurra has, and that ecosystem can be
+// evaluated: it has a version comparator, or it is npm, whose advisories do
+// not come from OSV.
 func TestOSVTables_MappedEcosystemsAreKnownAndEvaluable(t *testing.T) {
 	comparators := osv.ComparatorEcosystems()
 	for _, eco := range osv.MappedEcosystems() {

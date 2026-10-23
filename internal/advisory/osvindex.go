@@ -6,19 +6,31 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/riverqueue/river"
 
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/osv"
 )
 
 // OSVIndexedEcosystems are the ecosystems whose cached versions are matched
 // against ingested OSV data. npm is absent: its advisories come from npm's
-// own advisory API.
-var OSVIndexedEcosystems = []string{"apk", "apt", "cargo", "composer", "go", "maven", "nuget", "pypi", "rpm", "rubygems"}
+// own advisory API. The slice is sorted, which fixes the order the indexer
+// visits them and joins their errors in.
+var OSVIndexedEcosystems = func() []string {
+	var out []string
+	for _, d := range ecosystem.Descriptors() {
+		if d.OSVIndexed {
+			out = append(out, string(d.ID))
+		}
+	}
+	slices.Sort(out)
+	return out
+}()
 
 // OSVIndexArgs is the payload of the periodic job that indexes OSV
 // advisories against every cached version.
