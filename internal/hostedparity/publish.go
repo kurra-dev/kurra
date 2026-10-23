@@ -174,6 +174,13 @@ type PublishRig struct {
 	// name a version the registry has not seen and carry content no earlier
 	// n did, so a refused call leaves nothing a later one collides with.
 	Publish func(t *testing.T, n int) PublishResult
+	// Prepare sends what a publish of version n needs before the request
+	// governance decides on, when a registry protocol uploads it separately
+	// (the blobs a manifest names, say). It runs before every Publish(n) with
+	// governance allowing, and what governance saw is forgotten, so it may be
+	// called again for an n it already prepared. Nil when one request is the
+	// whole publish.
+	Prepare func(t *testing.T, n int)
 	// SetGovernance replaces the handler's governance; nil g means none. The
 	// "no governance" case is skipped when this is nil.
 	SetGovernance func(g hosted.Governance)
@@ -271,14 +278,19 @@ func RunPublish(t *testing.T, rig *PublishRig) {
 		checkRequest(t, rig, reqs[0], res.Want)
 		return reqs[0]
 	}
-	reset := func(t *testing.T) {
+	// reset makes governance allow and forget everything, after sending what
+	// the publish of version n needs before the request governance decides on.
+	reset := func(t *testing.T, n int) {
 		t.Helper()
 		rig.Gov.Allow()
+		if rig.Prepare != nil {
+			rig.Prepare(t, n)
+		}
 		rig.Gov.Reset()
 	}
 
 	t.Run("allowed", func(t *testing.T) {
-		reset(t)
+		reset(t, 0)
 		before := rig.snapshot()
 		res := rig.Publish(t, 0)
 		accepted(t, res)
@@ -304,7 +316,7 @@ func RunPublish(t *testing.T, rig *PublishRig) {
 	})
 
 	t.Run("refused", func(t *testing.T) {
-		reset(t)
+		reset(t, 1)
 		rig.Gov.Refuse(hosted.CheckTyposquat, "blocked by test policy")
 		before := rig.snapshot()
 		res := rig.Publish(t, 1)
@@ -319,12 +331,12 @@ func RunPublish(t *testing.T, rig *PublishRig) {
 		unchanged(t, before, "a refused publish")
 
 		// Nothing was claimed: the same publish goes through once allowed.
-		reset(t)
+		reset(t, 1)
 		accepted(t, rig.Publish(t, 1))
 	})
 
 	t.Run("unavailable", func(t *testing.T) {
-		reset(t)
+		reset(t, 2)
 		rig.Gov.Fail(errors.New("checker exploded: secret-detail"))
 		before := rig.snapshot()
 		res := rig.Publish(t, 2)
@@ -341,12 +353,12 @@ func RunPublish(t *testing.T, rig *PublishRig) {
 		oneRefusedEvent(t, unavailable, "")
 		unchanged(t, before, "an undecided publish")
 
-		reset(t)
+		reset(t, 2)
 		accepted(t, rig.Publish(t, 2))
 	})
 
 	t.Run("skipped_check_proceeds", func(t *testing.T) {
-		reset(t)
+		reset(t, 3)
 		rig.Gov.Answer(hosted.Decision{Allowed: true, Skipped: []hosted.Check{hosted.CheckScan}}, nil)
 		defer rig.Gov.Allow()
 		res := rig.Publish(t, 3)
@@ -358,7 +370,7 @@ func RunPublish(t *testing.T, rig *PublishRig) {
 		if rig.SetGovernance == nil {
 			t.Skip("the rig cannot clear the handler's governance")
 		}
-		reset(t)
+		reset(t, 4)
 		rig.SetGovernance(nil)
 		defer rig.SetGovernance(rig.Gov)
 		accepted(t, rig.Publish(t, 4))

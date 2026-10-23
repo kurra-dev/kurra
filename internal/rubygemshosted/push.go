@@ -163,7 +163,7 @@ func (e *Handler) HandlePush(c *gin.Context) {
 	}
 	// Checked once the whole body has been read, so gem is still listening
 	// when the refusal arrives.
-	if !w.checkReserved(name) || !w.checkGuardrail(name) {
+	if !w.checkReserved(name) || !w.checkGuardrail(name) || !w.checkGovernance(name, versionToken(v), gem.size, gem.sha256) {
 		return
 	}
 	v.VersionKey = key

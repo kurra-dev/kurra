@@ -70,6 +70,33 @@ func (e *Handler) checkReserved(c *gin.Context, reg registries.Registry, name st
 	return false
 }
 
+// checkGovernance asks the registry's governance whether the content file may
+// be deployed: a refusal is a 403 naming the check, and a decision that could
+// not be made is a 503 to retry, whose cause is only logged. It only writes
+// the response: the deferred auditWrites records every response of 400 or
+// above, so reporting here too would audit it twice. It reports whether the
+// deploy may continue.
+func (e *Handler) checkGovernance(c *gin.Context, reg registries.Registry, p mavenpackage.Path, sp *spooled) bool {
+	principal := api.PrincipalFrom(c)
+	name, version := coordinates(p)
+	outcome, dec, _ := hosted.Review(c.Request.Context(), e.Governance, hosted.Request{
+		Registry: reg, Operation: hosted.OpPublish, Name: name, Version: version,
+		Size: sp.size, File: p.FilePath, Digest: sp.sha256,
+		Actor: principal.Actor(), OrganizationID: principal.OrganizationID,
+		Checks: hosted.ChecksFor(reg, hosted.OpPublish),
+	})
+	switch outcome {
+	case hosted.Refused:
+		c.String(http.StatusForbidden, "%s. Nothing was deployed.", hosted.RefusalMessage(dec))
+		return false
+	case hosted.Unavailable:
+		c.Header("Retry-After", retryAfter)
+		c.String(http.StatusServiceUnavailable, "deploy checks are unavailable; retry shortly. Nothing was deployed.")
+		return false
+	}
+	return true
+}
+
 // checkGuardrail refuses a deploy of a groupId:artifactId a mirror of the
 // tenant already serves (409, naming the mirror and the override needed) and
 // audits the warnings of a deploy it lets through. An artifact the registry

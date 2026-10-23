@@ -120,6 +120,9 @@ func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 
 		display := terraformpackage.DisplayVersion(up.field("version"))
 		u.version = display
+		if !u.checkGovernance(u.name, display, archive.name, archive.size, archive.sha256) {
+			return
+		}
 		v := terraformpackage.Version{
 			Version:       display,
 			VersionKey:    versionKey,

@@ -373,7 +373,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			u.invalid(fmt.Sprintf("invalid module zip: %v", err))
 			return
 		}
-		if !u.checkReserved(modulePath) || !u.checkGuardrail(modulePath) {
+		if !u.checkReserved(modulePath) || !u.checkGuardrail(modulePath) || !u.checkGovernance(modulePath, version, up.zip.size, up.zip.sha256) {
 			return
 		}
 

@@ -471,6 +471,9 @@ func (w *writeCall) publish(payload putDocument) {
 	if !ok {
 		return
 	}
+	if !w.checkGovernance(name, versionStr, int64(len(tarballBytes)), hex.EncodeToString(sum256[:])) {
+		return
+	}
 
 	// The bundle is checked against the tarball's own digest. Under
 	// require-valid that happens before anything is stored, so a bundle that

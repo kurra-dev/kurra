@@ -43,7 +43,13 @@ type uploadError struct {
 	code    string
 	field   string
 	message string
+	// retryAfter is the Retry-After (seconds) to answer with, when not empty.
+	retryAfter string
 }
+
+// governanceRetryAfter is the Retry-After (seconds) of an upload governance
+// could not decide on.
+const governanceRetryAfter = "5"
 
 func (e *uploadError) Error() string { return e.message }
 
@@ -51,12 +57,34 @@ func invalidUpload(field, format string, args ...any) *uploadError {
 	return &uploadError{status: http.StatusUnprocessableEntity, code: api.CodeValidationError, field: field, message: fmt.Sprintf(format, args...)}
 }
 
+// checkGovernance asks the registry's governance whether the chart may be
+// published. It returns nil to continue, or the refusal (403 naming the
+// check) or, when no decision could be made, a 503 to retry whose cause is
+// only logged.
+func (h *Handler) checkGovernance(ctx context.Context, reg registries.Registry, principal auth.Principal, name, version string, chart []byte) *uploadError {
+	sum := sha256.Sum256(chart)
+	outcome, dec, _ := hosted.Review(ctx, h.cfg.Governance, hosted.Request{
+		Registry: reg, Operation: hosted.OpPublish, Name: name, Version: version,
+		Size: int64(len(chart)), Digest: hex.EncodeToString(sum[:]),
+		Actor: principal.Actor(), OrganizationID: principal.OrganizationID,
+		Checks: hosted.ChecksFor(reg, hosted.OpPublish),
+	})
+	switch outcome {
+	case hosted.Refused:
+		return &uploadError{status: http.StatusForbidden, code: api.CodeForbidden, message: hosted.RefusalMessage(dec) + ". Nothing was uploaded."}
+	case hosted.Unavailable:
+		return &uploadError{status: http.StatusServiceUnavailable, code: api.CodeInternalError, retryAfter: governanceRetryAfter,
+			message: "upload checks are unavailable; retry shortly. Nothing was uploaded."}
+	}
+	return nil
+}
+
 // publish stores a chart archive, and optionally its provenance file, as an
 // OCI chart in the registry: the same blobs and manifests `helm push` makes,
 // pushed through the engine so every rule of a push applies. A chart named for
 // the first time goes in the repository of its own name; one that is already
 // bound goes in its repository.
-func (h *Handler) publish(ctx context.Context, reg registries.Registry, chart, prov []byte) (Published, *uploadError) {
+func (h *Handler) publish(ctx context.Context, reg registries.Registry, principal auth.Principal, chart, prov []byte) (Published, *uploadError) {
 	md, err := ParseArchive(bytes.NewReader(chart))
 	if err != nil {
 		return Published{}, invalidUpload("chart", "is not a Helm chart archive: %v", err)
@@ -82,6 +110,9 @@ func (h *Handler) publish(ctx context.Context, reg registries.Registry, chart, p
 		return Published{}, &uploadError{status: http.StatusForbidden, code: api.CodeForbidden,
 			message: "no reservation of this registry covers the chart " + strconv.Quote(md.Name) + ", and the registry is in strict mode: " +
 				"a user with the " + string(rbac.PermissionRegistriesAdmin) + " permission must reserve a prefix of the chart name on the registry, or turn strict mode off. Nothing was uploaded."}
+	}
+	if uerr := h.checkGovernance(ctx, reg, principal, md.Name, md.Version, chart); uerr != nil {
+		return Published{}, uerr
 	}
 	eng, err := h.oci.NewEngine(ctx, reg)
 	if api.IsBucketNotConfigured(err) {
@@ -229,8 +260,11 @@ func (h *Handler) upload(c *gin.Context, reg registries.Registry, principal auth
 		h.reportRefused(ctx, reg, principal, "", "", uerr)
 		return Published{}, uerr
 	}
-	pub, uerr := h.publish(ctx, reg, chart, prov)
+	pub, uerr := h.publish(ctx, reg, principal, chart, prov)
 	if uerr != nil {
+		if uerr.retryAfter != "" {
+			c.Header("Retry-After", uerr.retryAfter)
+		}
 		h.reportRefused(ctx, reg, principal, "", "", uerr)
 		return Published{}, uerr
 	}

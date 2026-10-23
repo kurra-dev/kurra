@@ -299,7 +299,8 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		pkg.SizeBytes = up.size
 		pkg.PublishedBy = principal.UserID
 
-		if !h.checkReserved(c, reg, pkg.Name) || !h.checkGuardrail(c, reg, pkg.Name) {
+		if !h.checkReserved(c, reg, pkg.Name) || !h.checkGuardrail(c, reg, pkg.Name) ||
+			!h.checkGovernance(c, reg, pkg.Name, versionLabel(pkg), up.size, up.sha256) {
 			return
 		}
 

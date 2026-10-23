@@ -370,7 +370,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 
 		// Checked once the zip has been read and validated, so the refusal
 		// names the package the zip really holds.
-		if !u.checkReserved(name) || !u.checkGuardrail(name) {
+		if !u.checkReserved(name) || !u.checkGuardrail(name) || !u.checkGovernance(name, up.version, up.zip.size, up.zip.sha256) {
 			return
 		}
 

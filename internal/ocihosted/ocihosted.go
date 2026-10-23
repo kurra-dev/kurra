@@ -297,14 +297,27 @@ func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal a
 			"hosted registry publishing is not licensed for this organization")
 		return false
 	}
-	return h.checkReserved(c, reg, principal, target)
+	if !h.checkReserved(c, reg, principal, target) {
+		return false
+	}
+	// Only a manifest names what is published; the blobs it references were
+	// uploaded before it.
+	if c.Request.Method == http.MethodPut && target.Manifest {
+		return h.checkGovernance(c, reg, principal, target)
+	}
+	return true
 }
 
 // refuse answers a refused write in the registry protocol's error shape and
 // audits the attempt as having changed nothing.
 func (h *Handler) refuse(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target, status int, outcome, message string) {
 	code := "DENIED"
-	if status >= http.StatusInternalServerError {
+	switch {
+	case status == http.StatusServiceUnavailable:
+		// The code the mirror path uses for a temporary condition.
+		code = "UNAVAILABLE"
+		c.Header("Retry-After", governanceRetryAfter)
+	case status >= http.StatusInternalServerError:
 		code = "UNKNOWN"
 	}
 	c.AbortWithStatusJSON(status, gin.H{"errors": []gin.H{{"code": code, "message": message}}})

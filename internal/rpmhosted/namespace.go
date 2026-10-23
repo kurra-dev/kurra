@@ -60,6 +60,29 @@ func (h *Handler) refuseUpload(c *gin.Context, reg registries.Registry, name str
 	})
 }
 
+// checkGovernance asks the registry's governance whether the upload may go on:
+// a refusal is a 403 naming the check, and a decision that could not be made
+// is a 503 to retry, whose cause is only logged. It reports whether the upload
+// may continue.
+func (h *Handler) checkGovernance(c *gin.Context, reg registries.Registry, name, version string, size int64, digest string) bool {
+	principal := api.PrincipalFrom(c)
+	outcome, dec, _ := hosted.Review(c.Request.Context(), h.Governance, hosted.Request{
+		Registry: reg, Operation: hosted.OpPublish, Name: name, Version: version, Size: size, Digest: digest,
+		Actor: principal.Actor(), OrganizationID: principal.OrganizationID,
+		Checks: hosted.ChecksFor(reg, hosted.OpPublish),
+	})
+	switch outcome {
+	case hosted.Refused:
+		h.refuseUpload(c, reg, name, http.StatusForbidden, api.CodeForbidden, hosted.RefusalMessage(dec)+". Nothing was uploaded.")
+		return false
+	case hosted.Unavailable:
+		c.Header("Retry-After", uploadRetryAfter)
+		h.refuseUpload(c, reg, name, http.StatusServiceUnavailable, api.CodeInternalError, "upload checks are unavailable; retry shortly. Nothing was uploaded.")
+		return false
+	}
+	return true
+}
+
 // checkReserved applies strict mode: with it on (the default) a package name
 // no reservation of the registry covers is refused with 403. It reports
 // whether the upload may continue.

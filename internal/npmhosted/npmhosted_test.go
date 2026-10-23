@@ -648,7 +648,7 @@ func newNpmEnv(t *testing.T) *npmEnv {
 			// RoleID set too — resolvePrincipalPermissions resolves by
 			// RoleID, and rbactest's system-role "id" is
 			// just the role's name (see its doc).
-			"kurra_test": {TenantID: "t1", UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			"kurra_test": {TenantID: "t1", OrganizationID: "org1", UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			// An administrator holds every permission, npm:delete included.
 			tokenAdmin: {TenantID: "t1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 			// A token with npm:delete and the pull permission to see what it removes.

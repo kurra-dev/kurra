@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -110,6 +111,41 @@ func (h *Handler) checkReserved(c *gin.Context, reg registries.Registry, princip
 		"no reservation of this registry covers the "+h.noun()+" "+strconv.Quote(name)+", and the registry is in strict mode: "+
 			"a user with the "+string(rbac.PermissionRegistriesAdmin)+" permission must reserve a prefix of the "+h.noun()+" name on the registry, or turn strict mode off. Nothing was pushed.")
 	return false
+}
+
+// governanceRetryAfter is the Retry-After (seconds) of a push governance could
+// not decide on.
+const governanceRetryAfter = "5"
+
+// checkGovernance asks the registry's governance whether the manifest push may
+// go on: a refusal is a 403 DENIED naming the check, and a decision that could
+// not be made is a 503 UNAVAILABLE to retry, whose cause is only logged. The
+// blobs the manifest references were already uploaded, so the content size is
+// unknown; the digest is known only for a push by digest, and the version is
+// the tag or digest pushed. A name the engine would reject is left to it. It
+// reports whether the push may continue.
+func (h *Handler) checkGovernance(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
+	if target.Name == "" || !ociregistry.ValidName(target.Name) {
+		return true
+	}
+	digest, _ := strings.CutPrefix(target.Ref, "sha256:")
+	if digest == target.Ref {
+		digest = ""
+	}
+	outcome, dec, _ := hosted.Review(c.Request.Context(), h.Governance, hosted.Request{
+		Registry: reg, Operation: hosted.OpPublish, Name: target.Name, Version: target.Ref, Digest: digest,
+		Actor: actor(principal), OrganizationID: principal.OrganizationID,
+		Checks: hosted.ChecksFor(reg, hosted.OpPublish),
+	})
+	switch outcome {
+	case hosted.Refused:
+		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused, hosted.RefusalMessage(dec)+". Nothing was pushed.")
+		return false
+	case hosted.Unavailable:
+		h.refuse(c, reg, principal, target, http.StatusServiceUnavailable, hosted.OutcomeFailed, "push checks are unavailable; retry shortly. Nothing was pushed.")
+		return false
+	}
+	return true
 }
 
 // recordEverHosted records the repository of a pushed manifest in the

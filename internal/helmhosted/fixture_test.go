@@ -213,7 +213,11 @@ func (s *stack) setStrict(reg *registries.Registry, on bool) {
 
 // newStack builds a fresh tenant with its registries. KURRA_TEST_DATABASE_URL
 // unset skips the test.
-func newStack(t *testing.T) *stack {
+func newStack(t *testing.T) *stack { return newStackWith(t, nil) }
+
+// newStackWith is newStack with tweak applied to the handler's configuration
+// before the handler is built, when it is not nil.
+func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *stack {
 	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -318,12 +322,16 @@ func newStack(t *testing.T) *stack {
 	s.gateway.Catalog = s.catalog
 	s.gateway.Signatures = signature.New(signaturepg.New(database))
 	s.gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
-	s.handler = helmhosted.New(helmhosted.Config{
+	cfg := helmhosted.Config{
 		Meta: s.meta, Charts: s.charts, Tombstones: tombstonespg.New(database), Storage: storageOf,
 		Governance: hosted.NewDefault(s.audit, s.meter, nil), Entitlement: s.license,
 		Reservations: s.reservations, EverHosted: s.recorder, Registries: regs,
 		Gateway: s.gateway, SigningKeys: s.keys,
-	})
+	}
+	if tweak != nil {
+		tweak(s, &cfg)
+	}
+	s.handler = helmhosted.New(cfg)
 
 	deps := api.Deps{
 		Registry:             manager,
@@ -521,6 +529,18 @@ func (c chart) manifest(created string) []byte {
 // success, or the last one.
 func (s *stack) push(host, token, repo string, c chart, created string) *httptest.ResponseRecorder {
 	s.t.Helper()
+	if failed := s.pushBeforeTag(host, token, repo, c, created); failed != nil {
+		return failed
+	}
+	m := c.manifest(created)
+	return s.do(host, http.MethodPut, "/v2/"+repo+"/manifests/"+helmhosted.TagFor(c.version), token, m, "Content-Type", ociregistry.MediaTypeOCIManifest)
+}
+
+// pushBeforeTag does what a push does before the manifest goes in under the
+// version tag: it uploads the blobs and puts the manifest by digest. It
+// returns the first response that was not a success, or nil.
+func (s *stack) pushBeforeTag(host, token, repo string, c chart, created string) *httptest.ResponseRecorder {
+	s.t.Helper()
 	blobs := [][]byte{c.config, c.archive}
 	if c.prov != nil {
 		blobs = append(blobs, c.prov)
@@ -540,11 +560,10 @@ func (s *stack) push(host, token, repo string, c chart, created string) *httptes
 		}
 	}
 	m := c.manifest(created)
-	byDigest := s.do(host, http.MethodPut, "/v2/"+repo+"/manifests/"+sum(m), token, m, "Content-Type", ociregistry.MediaTypeOCIManifest)
-	if byDigest.Code != http.StatusCreated {
+	if byDigest := s.do(host, http.MethodPut, "/v2/"+repo+"/manifests/"+sum(m), token, m, "Content-Type", ociregistry.MediaTypeOCIManifest); byDigest.Code != http.StatusCreated {
 		return byDigest
 	}
-	return s.do(host, http.MethodPut, "/v2/"+repo+"/manifests/"+helmhosted.TagFor(c.version), token, m, "Content-Type", ociregistry.MediaTypeOCIManifest)
+	return nil
 }
 
 // ociErrors is the body the registry protocol answers errors with.

@@ -172,7 +172,7 @@ func (e *Handler) HandlePush(c *gin.Context) {
 
 	// Checked once the whole package has been read, so the client is still
 	// listening when the refusal arrives.
-	if !w.checkReserved(parsed.ID) || !w.checkGuardrail(parsed.ID) {
+	if !w.checkReserved(parsed.ID) || !w.checkGuardrail(parsed.ID) || !w.checkGovernance(parsed.ID, parsed.Version, pkg.size, pkg.sha256) {
 		return
 	}
 

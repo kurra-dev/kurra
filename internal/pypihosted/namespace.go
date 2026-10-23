@@ -66,6 +66,30 @@ func (e *Handler) checkReserved(c *gin.Context, reg registries.Registry, name st
 	return false
 }
 
+// checkGovernance asks the registry's governance whether the upload may go on:
+// a refusal is a 403 naming the check, and a decision that could not be made
+// is a 503 to retry, whose cause is only logged, both in the plain text twine
+// prints. It reports whether the upload may continue.
+func (e *Handler) checkGovernance(c *gin.Context, reg registries.Registry, name, version string, up *upload) bool {
+	principal := api.PrincipalFrom(c)
+	outcome, dec, _ := hosted.Review(c.Request.Context(), e.Governance, hosted.Request{
+		Registry: reg, Operation: hosted.OpPublish, Name: name, Version: version,
+		Size: up.size, File: up.filename, Digest: up.sha256,
+		Actor: principal.Actor(), OrganizationID: principal.OrganizationID,
+		Checks: hosted.ChecksFor(reg, hosted.OpPublish),
+	})
+	switch outcome {
+	case hosted.Refused:
+		e.refuseUpload(c, reg, name, http.StatusForbidden, hosted.RefusalMessage(dec)+". Nothing was uploaded.")
+		return false
+	case hosted.Unavailable:
+		c.Header("Retry-After", pypiUploadRetryAfter)
+		e.refuseUpload(c, reg, name, http.StatusServiceUnavailable, "Upload checks are unavailable. Retry shortly. Nothing was uploaded.")
+		return false
+	}
+	return true
+}
+
 // checkGuardrail refuses an upload of a name a mirror of the tenant already
 // serves (409, a plain-text body naming the mirror and the override needed)
 // and audits the warnings of an upload it lets through. It reports whether the
