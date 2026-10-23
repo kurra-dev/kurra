@@ -310,7 +310,7 @@ http://x:kurra_test@127.0.0.1:64224/rubygems/rubygems/ or installed locally.
 
 A push that dies between its claim and its finish leaves a `pending` version row
 that answers `409` with `Retry-After` for that version. A periodic job
-(`internal/rubygemspackage/reaper`, a River job, no entitlement check) deletes
+(`internal/pendingreaper`, a River job, no entitlement check) deletes
 pending rows older than `KURRA_RUBYGEMS_PENDING_GRACE` (default 15m) every
 `KURRA_RUBYGEMS_REAPER_INTERVAL` (default 5m), with the gem row when nothing else
 is in it and the objects only the claim used (never one a ready, removed or purged

@@ -326,7 +326,7 @@ is purged.
 ### Pending uploads
 
 An upload that crashes after it claimed its version leaves a `pending` row. A
-periodic job (`internal/composerpackage/reaper`) deletes pending rows older than
+periodic job (`internal/pendingreaper`) deletes pending rows older than
 a grace period, their package row when nothing else is in it, and the zips
 nothing else references, which frees the version for a retry. It never touches a
 `ready`, `superseded`, `removed` or `purged` row, checks no license, and records

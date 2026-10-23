@@ -219,7 +219,7 @@ Go registry of the tenant and in any letter case, is purged.
 ### Pending uploads
 
 An upload that crashes after it claimed its version leaves a `pending` row. A
-periodic job (`internal/gomodpackage/reaper`) deletes pending rows older than a
+periodic job (`internal/pendingreaper`) deletes pending rows older than a
 grace period, their module row when nothing else is in it, and the zips nothing
 else references, which frees the version for a retry. It never touches a
 `ready`, `removed` or `purged` row, checks no license, and records each reap in

@@ -210,37 +210,37 @@ type Config struct {
 	// NpmPendingGrace is how old a pending hosted-npm version row must be
 	// before the reaper removes it as the leftover of a crashed publish, and
 	// NpmReaperInterval how often the reaper runs
-	// (internal/npmpackage/reaper).
+	// (internal/pendingreaper).
 	NpmPendingGrace   time.Duration
 	NpmReaperInterval time.Duration
 
 	// PyPIPendingGrace and PyPIReaperInterval are the same for pending
-	// hosted-PyPI file rows (internal/pypipackage/reaper).
+	// hosted-PyPI file rows (internal/pendingreaper).
 	PyPIPendingGrace   time.Duration
 	PyPIReaperInterval time.Duration
 
 	// CargoPendingGrace and CargoReaperInterval are the same for pending
-	// hosted-Cargo version rows (internal/cargopackage/reaper).
+	// hosted-Cargo version rows (internal/pendingreaper).
 	CargoPendingGrace   time.Duration
 	CargoReaperInterval time.Duration
 
 	// RubyGemsPendingGrace and RubyGemsReaperInterval are the same for pending
-	// hosted-RubyGems version rows (internal/rubygemspackage/reaper).
+	// hosted-RubyGems version rows (internal/pendingreaper).
 	RubyGemsPendingGrace   time.Duration
 	RubyGemsReaperInterval time.Duration
 
 	// GoPendingGrace and GoReaperInterval are the same for pending hosted Go
-	// module version rows (internal/gomodpackage/reaper).
+	// module version rows (internal/pendingreaper).
 	GoPendingGrace   time.Duration
 	GoReaperInterval time.Duration
 
 	// ComposerPendingGrace and ComposerReaperInterval are the same for pending
-	// hosted Composer version rows (internal/composerpackage/reaper).
+	// hosted Composer version rows (internal/pendingreaper).
 	ComposerPendingGrace   time.Duration
 	ComposerReaperInterval time.Duration
 
 	// NuGetPendingGrace and NuGetReaperInterval are the same for pending
-	// hosted NuGet version rows (internal/nugetpackage/reaper).
+	// hosted NuGet version rows (internal/pendingreaper).
 	NuGetPendingGrace   time.Duration
 	NuGetReaperInterval time.Duration
 
@@ -256,13 +256,13 @@ type Config struct {
 	ApkReaperInterval time.Duration
 
 	// RPMPendingGrace and RPMReaperInterval are the same for pending hosted
-	// RPM package rows (internal/rpmpackage/reaper).
+	// RPM package rows (internal/pendingreaper).
 	RPMPendingGrace   time.Duration
 	RPMReaperInterval time.Duration
 
 	// TerraformPendingGrace and TerraformReaperInterval are the same for
 	// pending hosted Terraform module and provider version rows
-	// (internal/terraformpackage/reaper).
+	// (internal/pendingreaper).
 	TerraformPendingGrace   time.Duration
 	TerraformReaperInterval time.Duration
 
@@ -273,7 +273,7 @@ type Config struct {
 	OCIGCInterval time.Duration
 
 	// MavenPendingGrace and MavenReaperInterval are the same for pending
-	// hosted Maven file claims (internal/mavenpackage/reaper).
+	// hosted Maven file claims (internal/pendingreaper).
 	MavenPendingGrace   time.Duration
 	MavenReaperInterval time.Duration
 

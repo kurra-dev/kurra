@@ -454,7 +454,7 @@ name, in every hosted RPM registry of the tenant, is purged.
 ### Pending uploads
 
 An upload that crashes after it claimed its file name leaves a `pending` row.
-A periodic job (`internal/rpmpackage/reaper`) deletes pending rows older than a
+A periodic job (`internal/pendingreaper`) deletes pending rows older than a
 grace period and the `.rpm`s nothing else references, which frees the file name
 for a retry. It never touches a `ready`, `removed` or `purged` row, checks no
 license, and records each reap in the audit log. An upload that finishes after
