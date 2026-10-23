@@ -385,11 +385,12 @@ credential budget or a setting.
   and a warning until an upstream credential is attached, and neither once one
   is.
 - **Blob misses.** By default a layer that is not cached is downloaded into
-  storage, scanned and checked against policy before the first byte is
-  served (`blob_fetch_mode: cache_first`). A mirror can opt into
+  storage and checked against policy before the first byte is served
+  (`blob_fetch_mode: cache_first`). A mirror can opt into
   `blob_fetch_mode: direct` (registry `settings`): the layer is streamed to
-  the client while it is stored and the first pull of a layer is not scanned or
-  held by policy first. Choosing or changing it is audited
+  the client while it is stored, and on the first pull of a layer its digest,
+  signature and attestation are checked at the end of the stream instead of
+  before the first byte; a layer that fails one is not stored. Choosing or changing it is audited
   (`registry.blob_fetch_mode`). A `fetch_mode` the organization sets (or a
   `fetch_mode_overrides` entry for `docker`) applies instead of the mirror's
   own setting. Manifests are always cache-first.

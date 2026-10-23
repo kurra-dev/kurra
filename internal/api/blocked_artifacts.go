@@ -34,7 +34,7 @@ type blockedArtifactResponse struct {
 	Version   string `json:"version,omitempty"`
 	Path      string `json:"path,omitempty"`
 	// Gate is the check that refused the artifact.
-	Gate         string   `json:"gate" enums:"governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation,scan"`
+	Gate         string   `json:"gate" enums:"governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation"`
 	Reasons      []string `json:"reasons"`
 	ReferenceIDs []string `json:"reference_ids"`
 	// References describes each reference id (title, severity and a link),
@@ -136,7 +136,7 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 // @Security		BearerAuth
 // @Param			tenant_id	path		string	true	"Tenant ID"
 // @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
-// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation,scan)
+// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation)
 // @Param			ecosystem	query		string	false	"Ecosystems"
 // @Param			q			query		string	false	"Substring of the package name"
 // @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"
@@ -174,7 +174,7 @@ func listBlockedArtifactsHandler(deps Deps) gin.HandlerFunc {
 // @Param			org_id		path		string	true	"Organization ID"
 // @Param			tenant		query		string	false	"Tenant IDs"
 // @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
-// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation,scan)
+// @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation)
 // @Param			ecosystem	query		string	false	"Ecosystems"
 // @Param			q			query		string	false	"Substring of the package name"
 // @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"

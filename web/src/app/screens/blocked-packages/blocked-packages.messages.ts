@@ -57,12 +57,6 @@ const GATE_LABELS: Labeled<BlockGate, Descriptor> = {
     comment:
       "Name of the check that refused a package: the signed statement of who built it is missing where one is required, does not verify, or names a publisher the policy does not allow.",
   }),
-  scan: msg({
-    id: "blocked-packages.gate-scan",
-    message: "Content scan",
-    comment:
-      "Name of the check that refused a package: scanning the file's contents found something the policy blocks.",
-  }),
 };
 
 const GATE_EXPLANATIONS: Labeled<BlockGate, Descriptor> = {
@@ -117,12 +111,6 @@ const GATE_EXPLANATIONS: Labeled<BlockGate, Descriptor> = {
       "The signed statement of who built this version is missing where one is required, does not verify, or names a publisher your policy does not allow.",
     comment:
       "One-line explanation of the build attestation check, in the drawer.",
-  }),
-  scan: msg({
-    id: "blocked-packages.gate-scan-explain",
-    message:
-      "Scanning this version's contents found something your policy blocks. It is served again if a later scan passes.",
-    comment: "One-line explanation of the content scan check, in the drawer.",
   }),
 };
 

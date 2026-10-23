@@ -17,7 +17,6 @@ export const BLOCK_GATES = allOf<BlockGate>()([
   "min_age",
   "signature",
   "attestation",
-  "scan",
 ]);
 
 export type BlockStatus = BlockedEntry["status"];

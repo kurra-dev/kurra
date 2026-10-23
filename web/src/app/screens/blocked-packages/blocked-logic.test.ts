@@ -29,7 +29,6 @@ describe("gateLabel", () => {
       "Release age",
       "Upstream verification",
       "Build attestation",
-      "Content scan",
     ]);
   });
 

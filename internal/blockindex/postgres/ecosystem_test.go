@@ -10,21 +10,21 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 )
 
-// A scan refusal can be stored, found as an open entry, and resolved when the
-// file later passes.
-func TestStore_ScanGate(t *testing.T) {
+// A signature refusal can be stored, found as an open entry, and resolved when
+// the file later passes.
+func TestStore_SignatureGate(t *testing.T) {
 	store, _, newTenant := setup(t)
 	ctx := context.Background()
 	tenantID := newTenant()
-	ev := blockindex.Event{TenantID: tenantID, Ecosystem: "npm", Name: "scanned", Version: "1.0.0", Path: "scanned-1.0.0.tgz", Gate: policy.GateScan, Decision: policy.Block, Reasons: []string{"critical finding"}}
+	ev := blockindex.Event{TenantID: tenantID, Ecosystem: "npm", Name: "signed", Version: "1.0.0", Path: "signed-1.0.0.tgz", Gate: policy.GateSignature, Decision: policy.Block, Reasons: []string{"signature does not verify"}}
 	if err := store.Upsert(ctx, ev, 1, time.Now()); err != nil {
-		t.Fatalf("a scan refusal could not be stored: %v", err)
+		t.Fatalf("a signature refusal could not be stored: %v", err)
 	}
 	page, err := store.List(ctx, tenantID, blockindex.Filter{})
-	if err != nil || len(page.Entries) != 1 || page.Entries[0].Gate != policy.GateScan || page.Entries[0].Status != blockindex.StatusActive {
+	if err != nil || len(page.Entries) != 1 || page.Entries[0].Gate != policy.GateSignature || page.Entries[0].Status != blockindex.StatusActive {
 		t.Fatalf("List = %+v, %v", page.Entries, err)
 	}
-	if err := store.Resolve(ctx, tenantID, "npm", "scanned", "1.0.0", []string{policy.GateScan}); err != nil {
+	if err := store.Resolve(ctx, tenantID, "npm", "signed", "1.0.0", []string{policy.GateSignature}); err != nil {
 		t.Fatal(err)
 	}
 	page, _ = store.List(ctx, tenantID, blockindex.Filter{})

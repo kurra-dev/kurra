@@ -68,7 +68,7 @@ func TestValidGate(t *testing.T) {
 			t.Errorf("ValidGate(%q) = false", g)
 		}
 	}
-	for _, g := range []string{"", "Advisory", "advisory ", "listing", "nonsense"} {
+	for _, g := range []string{"", "Advisory", "advisory ", "listing", "nonsense", "scan"} {
 		if ValidGate(g) {
 			t.Errorf("ValidGate(%q) = true", g)
 		}
