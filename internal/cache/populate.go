@@ -18,7 +18,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/fileversion"
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -63,8 +62,8 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	}
 
 	// Checked before spending an upstream fetch on an artifact that's
-	// just going to be rejected anyway — unlike the Scanner+Policy gate
-	// below, neither of these depends on the artifact's content.
+	// just going to be rejected anyway — neither of these depends on the
+	// artifact's content, unlike the checks made once it is stored.
 	// Reputation runs first: it's pure in-memory string comparison,
 	// cheaper than any BlocklistChecker implementation.
 	if err := g.checkNameGates(ctx, principal, art, adapter); err != nil {
@@ -122,13 +121,6 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	if err != nil {
 		slog.ErrorContext(ctx, "upstream bytes failed integrity check, not cached", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
 		return err
-	}
-
-	if g.Scanner != nil && g.Policy != nil {
-		if err := g.gate(ctx, principal, store, staged, art); err != nil {
-			return err
-		}
-		g.resolveRefusals(ctx, principal, art, policy.GateScan)
 	}
 
 	// The bytes now match the digest the upstream signed, so the signature
@@ -348,41 +340,4 @@ func recordBestEffortError(ctx context.Context, err error) {
 	if span := trace.SpanFromContext(ctx); span.IsRecording() {
 		span.RecordError(err)
 	}
-}
-
-// gate runs the just-written key back through Scanner+Policy, deleting it
-// and returning ErrArtifactBlocked if the verdict isn't policy.Allow.
-// Only reached when both Scanner and Policy are configured (see populate)
-// — only Allow serves the artifact.
-func (g *Gateway) gate(ctx context.Context, principal auth.Principal, store storage.Store, key string, art registry.Artifact) (err error) {
-	ctx, span := g.tracer.Start(ctx, "cache.gate", trace.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
-	defer func() {
-		if err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, err.Error())
-		}
-		span.End()
-	}()
-
-	rc, err := store.Get(ctx, key)
-	if err != nil {
-		return fmt.Errorf("cache: read back for scan: %w", err)
-	}
-	defer func() { _ = rc.Close() }()
-
-	report, err := g.Scanner.Scan(ctx, rc)
-	if err != nil {
-		return fmt.Errorf("cache: scan: %w", err)
-	}
-	span.SetAttributes(attribute.Int("gate.finding_count", len(report.Findings)))
-	verdict, err := g.Policy.Evaluate(ctx, report)
-	if err != nil {
-		return fmt.Errorf("cache: policy evaluate: %w", err)
-	}
-	span.SetAttributes(attribute.String("gate.decision", verdict.Decision.String()))
-	if verdict.Decision == policy.Block {
-		g.recordRefusal(ctx, principal, art, verdict, policy.GateScan)
-		return &ErrArtifactBlocked{Artifact: art, Verdict: verdict}
-	}
-	return nil
 }

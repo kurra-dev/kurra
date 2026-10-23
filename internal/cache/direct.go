@@ -33,14 +33,14 @@ var errBackgroundPutIncomplete = errors.New("cache: background put did not compl
 // upstream response out to N coalesced callers would need a broadcast
 // reader, not just a wait/replay — a reasonable follow-up, not built here
 // (see the architecture doc). Still rate-limited and credentialed exactly
-// like populate. Never gated by Scanner/Policy — see FetchMode's doc
-// comment: that gate needs the full artifact bytes before it can decide,
-// which is the one tradeoff FetchModeDirect exists for.
+// like populate. The checks that need the full artifact bytes run at the end
+// of the stream — see FetchMode's doc comment — which is the one tradeoff
+// FetchModeDirect exists for.
 //
 // Reputation/Blocklist are a different story and are NOT skipped:
 // checked here exactly like populate checks them, and for the same
 // reason populate's own comment gives — neither depends on the
-// artifact's content (a name/version lookup, not a scan), so there's no
+// artifact's content (a name/version lookup), so there's no
 // "caller already has the bytes" tradeoff excusing skipping them, and an
 // isolated/denylisted artifact must not stream straight
 // through just because this tenant's fetch_mode is "direct". Checked

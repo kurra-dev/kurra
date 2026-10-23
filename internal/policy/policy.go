@@ -1,14 +1,10 @@
-// Package policy turns scan.Report findings into an enforceable decision.
+// Package policy defines the decision a gate reaches about an artifact, the
+// verdict that carries it, and the names of the gates.
 package policy
 
-import (
-	"context"
-	"slices"
+import "slices"
 
-	"github.com/kurra-dev/kurra/internal/scan"
-)
-
-// Decision is the outcome of evaluating a scan.Report against a policy.
+// Decision is the outcome of a gate's check of an artifact.
 type Decision int
 
 const (
@@ -36,7 +32,7 @@ func (d Decision) String() string {
 
 // SourceManual/SourceAutomated/SourceAllow are the three values
 // cache.BlocklistChecker's manual/automated composition sets on
-// Verdict.Source — see its doc. Not an enum other Evaluators are
+// Verdict.Source — see its doc. Not an enum other checkers are
 // expected to reuse; just the shared vocabulary for this one composition
 // point.
 const (
@@ -56,7 +52,7 @@ type Verdict struct {
 	// "an automated system decided this" apart from "nothing evaluated
 	// this at all" (see internal/api's governanceStatus.Source and
 	// the security advisories UI design's open question 3). Optional;
-	// "" means the caller didn't set one — every Evaluator/Checker other
+	// "" means the caller didn't set one — every checker other
 	// than that composition leaves it unset.
 	Source string
 	// Gates names the checks that produced a non-allow Decision (the Gate*
@@ -90,32 +86,3 @@ var Gates = []string{
 
 // ValidGate reports whether g is one of Gates.
 func ValidGate(g string) bool { return slices.Contains(Gates, g) }
-
-// Evaluator decides what to do with an artifact given its scan findings.
-type Evaluator interface {
-	Evaluate(ctx context.Context, report scan.Report) (Verdict, error)
-}
-
-// SeverityThreshold is a baseline Evaluator that blocks on any finding at
-// or above BlockSeverity and allows everything else.
-type SeverityThreshold struct {
-	BlockSeverity scan.Severity
-}
-
-// Blocks reports whether a finding of severity s is blocked.
-func (p SeverityThreshold) Blocks(s scan.Severity) bool { return s >= p.BlockSeverity }
-
-// Evaluate implements Evaluator: Block when any finding is blocked, with the
-// blocked findings' summaries as reasons; otherwise Allow.
-func (p SeverityThreshold) Evaluate(ctx context.Context, report scan.Report) (Verdict, error) {
-	v := Verdict{Decision: Allow}
-	for _, f := range report.Findings {
-		if p.Blocks(f.Severity) {
-			v.Decision = Block
-			v.Reasons = append(v.Reasons, f.Summary)
-		}
-	}
-	return v, nil
-}
-
-var _ Evaluator = SeverityThreshold{}

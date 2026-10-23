@@ -22,7 +22,6 @@ Paths are relative to the repository root. They name a file and a function rathe
 | [Registry signature policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Attestation policy](#upstream-verification-signature-and-attestation) | ● stored record | ● fresh record | ○ no record kept | — |
 | [Expected digest](#integrity) | — verified when stored | ● before serving | ○ at end of stream | — |
-| [Scan and policy](#scan-and-policy) | — | ● if configured | — | — |
 | [Package-facts re-check](#package-facts-re-check) | — | ● | — | — |
 | [Coalescing](#upstream-protection) | — | ● | — | ● |
 | [Backoff, rate limit, quota, credential](#upstream-protection) | — | ● | ● | ○ rate limit and credential; backoff and quota where the ecosystem opts in |
@@ -129,7 +128,6 @@ Every control decides what happens when it cannot decide. The choices differ on 
 | Control | Why it fails open, and what bounds it |
 | --- | --- |
 | Blocklist lookup | A governance-store hiccup degrades to "ungated", not "every fetch fails", but only for an artifact with no block on record: a lookup that fails keeps enforcing the last **block** this instance held for it, for up to 24 hours past its 30-second life. An allow it held is not used while the lookup fails, so a default tenant is served and a `governance_fail_closed` tenant is refused. A block returned by any checker always outranks another checker's failure. A tenant can have the whole lookup fail closed with `governance_fail_closed`, which covers every hosted read too (a hosted file, chart, image layer or PyPI sidecar); hosted apt and apk packages only flag a blocked package and are served regardless. Separately, an advisory first-pull lookup that errors or times out, or a distro package that cannot be read, can fail closed with `advisory_fail_closed`; a failed read of the stored verdict or of the settings still allows |
-| Scan and policy | An error from the scanner or the policy fails the fetch (`502`) and discards the staged file; nothing is served and nothing is stored under the real name |
 | Ecosystem disabled | A settings lookup error must not start blocking an ecosystem nobody disabled |
 | Fetch mode | An unreadable setting resolves to `cache_first`, the safer mode |
 | Refused-version lookup for listings | Marks nothing; the download gate is the backstop |
@@ -594,20 +592,6 @@ held.
 | Terraform modules | The download answer names an archive location and no checksum or signature. Providers are held to the signed `SHA256SUMS`. | **Not held.** Nothing is published. The changed-file report is the only signal. |
 | Helm (classic), chart with no `digest` | `index.yaml` entries may omit `digest`. | **Not held.** The chart is cached and flagged in its detail ("the upstream's index gave no digest for this chart"), and logged once. OCI charts are held like Docker. |
 
-## Scan and policy
-
-**What it protects.** Optional content scanning of a freshly stored file.
-
-- **Where.** [`Gateway.gate`](../../internal/cache/populate.go), after the integrity check. It reads the stored object
-  back from its staging key, scans it and evaluates the policy; a `Block` refuses it and the staged file is discarded.
-- **Configured only when both `Scanner` and `Policy` are set.** Neither is set by default. Either being nil disables the
-  gate.
-- **Not run** on a hit or in `direct` mode. **Client sees** `451` for a `Block`, with the object deleted.
-- **Indexed** under the `scan` gate with the verdict's reasons. When the same file later passes the scan, the entry is
-  resolved. A scan entry has no automatic recheck and is not marked in listings.
-- **On error** (the scanner or the policy fails) the fetch fails with `502` and the staged file is discarded. The next
-  request is a miss and scans again.
-
 ## Upstream protection
 
 **What it protects.** Upstreams from kurra, and kurra's own credentials from misuse.
@@ -729,7 +713,7 @@ shows the body depends on the client; the ecosystem pages say which do.
 
 | Check | Status | Message says |
 | --- | --- | --- |
-| Governance override, advisory, licence, scan | `451` | blocked by kurra policy, with the advisories (id and severity) and the fixed version when known, or the reasons |
+| Governance override, advisory, licence | `451` | blocked by kurra policy, with the advisories (id and severity) and the fixed version when known, or the reasons |
 | Minimum release age | `451` | blocked by the minimum release age policy: how old, the age required, when it clears |
 | Registry signature, build attestation | `451` | blocked by that policy, with the verification failure |
 | A refusal made by another replica | `451` | blocked by kurra policy, with that refusal's reason |
@@ -744,7 +728,7 @@ shows the body depends on the client; the ecosystem pages say which do.
 These are not bugs in the diagrams. They are properties of the current implementation worth knowing before relying on a
 control.
 
-1. **`direct` fetch mode skips the content-keyed controls** (scan and policy, signature records, the facts re-check) and
+1. **`direct` fetch mode skips the content-keyed controls** (signature records, the facts re-check) and
    writes no catalog row. It is a per-tenant, per-ecosystem choice; the default is `cache_first`.
 2. **The blocklist lookup fails open for an artifact with no block on record.** An outage of the governance store
    ungates an artifact this instance has not blocked in the last 24 hours. One it has blocked keeps its last block;

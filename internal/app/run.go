@@ -924,10 +924,6 @@ func run(version string, ed Edition) int {
 	// build.
 	devLoginRoutes := newDevLoginExtension(ctx, database, sessionStore, tenancyStore, auditLogger, providers.TracerProvider, cfg.SessionMaxLifetime, cfg.SessionIdleTimeout)
 
-	// Gateway.Scanner/Gateway.Policy are left unset: no real scan.Scanner
-	// ships yet (Phase 2, see the product scope doc), so this is the seam only
-	// — the gate is a no-op until one is wired in.
-
 	// Last job extension: build the one shared client every extension above
 	// registered on, run the BeforeStart hooks, and start it.
 	jobClient, err := jobRegistry.Build(ctx, jobqueuePool, providers.TracerProvider, logger, jobqueue.Options{

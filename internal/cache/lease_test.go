@@ -9,9 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/scan"
+	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
@@ -267,31 +266,31 @@ func TestLease_AWaiterIsToldARefusalWithoutFetching(t *testing.T) {
 	store := memstore.New()
 	leaser := newMemLeaser()
 
-	scanner := newGatedScanner(criticalReport)
-	holderUpstream := &fakeAdapter{name: "npm", body: "malicious-bytes"}
+	gate := newGatedAttestation()
+	holderUpstream := &attestingAdapter{fakeAdapter: &fakeAdapter{name: "npm", body: "malicious-bytes"}, has: true, state: registry.VerificationInvalid}
 	holder := replica(t, store, holderUpstream, leaser)
-	holder.Scanner = scanner
-	holder.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
+	holder.Signatures = signature.New(nil)
+	holder.Attestation = gate
 
 	waiterUpstream := &fakeAdapter{name: "npm", body: "malicious-bytes"}
 	waiter := replica(t, store, waiterUpstream, leaser)
 
 	holderDone := make(chan error, 1)
 	go func() { holderDone <- fetchFor(holder, robustnessArtifact, holderUpstream, FetchModeCacheFirst) }()
-	<-scanner.entered // the holder has the lease and is scanning
+	gate.waitEntered(t) // the holder has the lease and is checking
 
 	waiterDone := make(chan error, 1)
 	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream, FetchModeCacheFirst) }()
 	time.Sleep(40 * time.Millisecond)
-	close(scanner.release)
+	close(gate.release)
 
-	if err := <-holderDone; !errors.As(err, new(*ErrArtifactBlocked)) {
+	if err := <-holderDone; !errors.As(err, new(*ErrAttestationBlocked)) {
 		t.Fatalf("holder: %v, want its own refusal", err)
 	}
 	select {
 	case err := <-waiterDone:
 		var peer *ErrRefusedByPeer
-		if !errors.As(err, &peer) || peer.Reason == "" {
+		if !errors.As(err, &peer) || peer.Kind != RefusalPolicy || peer.Reason == "" {
 			t.Fatalf("waiter: %v, want to be told the holder's refusal", err)
 		}
 	case <-time.After(3 * time.Second):
@@ -402,7 +401,7 @@ func TestLease_AnOutcomeMissedByAHairIsStillHonoured(t *testing.T) {
 		if call == 2 { // the holder ends after the waiter looked and before it acquires
 			mem.mu.Lock()
 			delete(mem.held, key)
-			mem.outcomes["holder-x"] = Outcome{Status: OutcomeRefused, Kind: RefusalPolicy, Reason: "scan found a critical issue"}
+			mem.outcomes["holder-x"] = Outcome{Status: OutcomeRefused, Kind: RefusalPolicy, Reason: "the build provenance does not verify"}
 			mem.mu.Unlock()
 		}
 	}

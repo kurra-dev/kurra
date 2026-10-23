@@ -20,11 +20,15 @@ func (f fakeOrgSettingsResolver) OrgSettings(context.Context, string) (map[strin
 
 // An organization's fetch mode for docker applies to a mirror whatever the
 // mirror's own blob_fetch_mode says, in both directions; a pin for another
-// ecosystem, or none, leaves the mirror's choice in force.
+// ecosystem, or none, leaves the mirror's choice in force. The layer's bytes do
+// not match the digest it is requested by: cache-first refuses it before the
+// first byte (502), direct mode cuts the connection at the end of the stream
+// (status 0). A HEAD drains the stream before it answers, so a direct-mode
+// mismatch is a 502 there too; only GET tells the modes apart.
 func TestOCIMirror_OrgFetchModePinBeatsRegistryBlobFetchMode(t *testing.T) {
 	const (
-		cacheFirst = http.StatusUnavailableForLegalReasons
-		direct     = http.StatusOK
+		cacheFirst = http.StatusBadGateway
+		direct     = 0
 	)
 	cases := []struct {
 		name       string
@@ -40,12 +44,12 @@ func TestOCIMirror_OrgFetchModePinBeatsRegistryBlobFetchMode(t *testing.T) {
 		{"no org pin leaves mirror direct in force", "direct", map[string]any{}, nil, direct},
 		{"org lookup error holds the layer", "direct", nil, errors.New("settings unavailable"), cacheFirst},
 	}
-	digest := ociDigestOf("layer-bytes")
+	digest := ociDigestOf("not-the-layer-bytes")
 	for _, tc := range cases {
 		for _, method := range []string{http.MethodGet, http.MethodHead} {
 			t.Run(tc.name+"/"+method, func(t *testing.T) {
 				stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "layer-bytes"})
-				deps := scanBlockedDeps(t)
+				deps, _, _ := newOCITestDeps(t)
 				// The organization's keys are part of the tenant's effective settings.
 				deps.Gateway.Settings = fakeOrgSettingsResolver{fakeSettingsResolver: fakeSettingsResolver{settings: tc.org}, org: tc.org, orgErr: tc.orgErr}
 				reg := ociMirrorRegistry()
@@ -54,9 +58,13 @@ func TestOCIMirror_OrgFetchModePinBeatsRegistryBlobFetchMode(t *testing.T) {
 
 				req := ociGetReq("/v2/library/alpine/blobs/" + digest)
 				req.Method = method
-				rec := serveOCIHost(deps, reg, req)
-				if rec.Code != tc.wantStatus {
-					t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
+				want := tc.wantStatus
+				if method == http.MethodHead {
+					want = cacheFirst
+				}
+				rec, aborted := serveOCIHostAborting(deps, reg, req)
+				if got := refusalOf(rec, aborted); got != want {
+					t.Fatalf("status = %d, want %d (body: %s)", got, want, rec.Body.String())
 				}
 			})
 		}
@@ -65,33 +73,33 @@ func TestOCIMirror_OrgFetchModePinBeatsRegistryBlobFetchMode(t *testing.T) {
 
 // A Docker mirror's own blob_fetch_mode decides how a missed layer is
 // fetched, in both directions, over the tenant's fetch_mode; a mirror that
-// sets none follows the tenant. The scanning gate refuses a layer fetched
-// cache-first (451) and is skipped when the layer streams directly (200).
+// sets none follows the tenant. The layer's bytes do not match its digest:
+// fetched cache-first it is refused before the first byte (502), streamed
+// directly the connection is cut at the end of the stream (status 0).
 func TestOCIMirror_BlobFetchModeOverridesTenantFetchMode(t *testing.T) {
 	const (
-		cacheFirst = http.StatusUnavailableForLegalReasons
-		direct     = http.StatusOK
+		cacheFirst = http.StatusBadGateway
+		direct     = 0
 	)
 	cases := []struct {
-		name         string
-		mirrorMode   string // empty: the mirror sets none
-		tenantFetch  string // empty: the tenant sets none
-		wantStatus   int
-		wantBodyOnOK bool
+		name        string
+		mirrorMode  string // empty: the mirror sets none
+		tenantFetch string // empty: the tenant sets none
+		wantStatus  int
 	}{
-		{"explicit cache_first beats tenant direct", "cache_first", "direct", cacheFirst, false},
-		{"explicit direct beats tenant cache_first", "direct", "cache_first", direct, true},
-		{"explicit direct beats a tenant that sets nothing", "direct", "", direct, true},
-		{"explicit cache_first beats a tenant that sets nothing", "cache_first", "", cacheFirst, false},
-		{"unset follows tenant direct", "", "direct", direct, true},
-		{"unset follows tenant cache_first", "", "cache_first", cacheFirst, false},
-		{"unset with no tenant setting is cache_first", "", "", cacheFirst, false},
+		{"explicit cache_first beats tenant direct", "cache_first", "direct", cacheFirst},
+		{"explicit direct beats tenant cache_first", "direct", "cache_first", direct},
+		{"explicit direct beats a tenant that sets nothing", "direct", "", direct},
+		{"explicit cache_first beats a tenant that sets nothing", "cache_first", "", cacheFirst},
+		{"unset follows tenant direct", "", "direct", direct},
+		{"unset follows tenant cache_first", "", "cache_first", cacheFirst},
+		{"unset with no tenant setting is cache_first", "", "", cacheFirst},
 	}
-	digest := ociDigestOf("layer-bytes")
+	digest := ociDigestOf("not-the-layer-bytes")
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "layer-bytes"})
-			deps := scanBlockedDeps(t)
+			deps, _, _ := newOCITestDeps(t)
 			if tc.tenantFetch != "" {
 				deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{"fetch_mode": tc.tenantFetch}}
 			}
@@ -101,12 +109,9 @@ func TestOCIMirror_BlobFetchModeOverridesTenantFetchMode(t *testing.T) {
 				reg.Settings = map[string]any{"blob_fetch_mode": tc.mirrorMode}
 			}
 
-			rec := serveOCIHost(deps, reg, ociGetReq("/v2/library/alpine/blobs/"+digest))
-			if rec.Code != tc.wantStatus {
-				t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.wantStatus, rec.Body.String())
-			}
-			if tc.wantBodyOnOK && rec.Body.String() != "layer-bytes" {
-				t.Fatalf("body = %q, want the layer streamed", rec.Body.String())
+			rec, aborted := serveOCIHostAborting(deps, reg, ociGetReq("/v2/library/alpine/blobs/"+digest))
+			if got := refusalOf(rec, aborted); got != tc.wantStatus {
+				t.Fatalf("status = %d, want %d (body: %s)", got, tc.wantStatus, rec.Body.String())
 			}
 		})
 	}

@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -13,12 +12,10 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
 	"github.com/kurra-dev/kurra/internal/reservations/reservationstest"
-	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
@@ -216,47 +213,68 @@ func TestOCIMirror_DenyLookupFailureRefuses(t *testing.T) {
 	}
 }
 
-func scanBlockedDeps(t *testing.T) Deps {
-	t.Helper()
-	deps, _, _ := newOCITestDeps(t)
-	deps.Gateway.Scanner = criticalScanner{}
-	deps.Gateway.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
-	return deps
+// serveOCIHostAborting is serveOCIHost for a response the server may cut off
+// mid-body: aborted reports that the handler aborted the connection.
+func serveOCIHostAborting(deps Deps, reg registries.Registry, req *http.Request) (rec *httptest.ResponseRecorder, aborted bool) {
+	rec = httptest.NewRecorder()
+	defer func() {
+		if r := recover(); r != nil {
+			if r != http.ErrAbortHandler {
+				panic(r)
+			}
+			aborted = true
+		}
+	}()
+	NewOCIHostHandler(deps).ServeHTTP(rec, req.WithContext(registries.NewContext(req.Context(), reg)))
+	return rec, false
 }
 
-type criticalScanner struct{}
-
-func (criticalScanner) Name() string { return "test" }
-
-func (criticalScanner) Scan(_ context.Context, r io.Reader) (scan.Report, error) {
-	_, _ = io.Copy(io.Discard, r)
-	return scan.Report{Findings: []scan.Finding{{Severity: scan.SeverityCritical, Summary: "test"}}}, nil
+// refusalOf is the status a response was refused with, or 0 when the
+// connection was cut instead.
+func refusalOf(rec *httptest.ResponseRecorder, aborted bool) int {
+	if aborted {
+		return 0
+	}
+	return rec.Code
 }
 
-// Blob misses are fetched cache-first by default: the scanning and policy
-// gate decides before the first byte is served. A mirror that opts into
-// direct mode streams the layer without that gate.
-func TestOCIMirror_BlobFetchModeDefaultsToCacheFirstAndDirectSkipsTheGate(t *testing.T) {
-	digest := ociDigestOf("layer-bytes")
+// Blob misses are fetched cache-first by default: a layer whose bytes do not
+// match the digest it was requested by is refused before the first byte is
+// served (502). A mirror that opts into direct mode streams the layer and
+// refuses at the end of the stream, by cutting the connection.
+func TestOCIMirror_BlobFetchModeDefaultsToCacheFirstAndDirectVerifiesAtEndOfStream(t *testing.T) {
 	reg := ociMirrorRegistry()
 	reg.UpstreamCredentialID = ""
+	good := ociDigestOf("layer-bytes")
+	bad := ociDigestOf("other-bytes")
 
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "layer-bytes"})
-	rec := serveOCIHost(scanBlockedDeps(t), reg, ociGetReq("/v2/library/alpine/blobs/"+digest))
-	if rec.Code != http.StatusUnavailableForLegalReasons {
-		t.Fatalf("default mirror = %d, want the gate to refuse the layer (451)", rec.Code)
+	newDeps := func() Deps { deps, _, _ := newOCITestDeps(t); return deps }
+
+	// A layer that matches its digest is served in every mode.
+	for _, settings := range []map[string]any{nil, {"blob_fetch_mode": "direct"}, {"blob_fetch_mode": "cache_first"}} {
+		reg.Settings = settings
+		rec, aborted := serveOCIHostAborting(newDeps(), reg, ociGetReq("/v2/library/alpine/blobs/"+good))
+		if aborted || rec.Code != http.StatusOK || rec.Body.String() != "layer-bytes" {
+			t.Fatalf("settings %v, matching digest = %d %q (aborted %v), want 200", settings, rec.Code, rec.Body, aborted)
+		}
+	}
+
+	reg.Settings = nil
+	rec, aborted := serveOCIHostAborting(newDeps(), reg, ociGetReq("/v2/library/alpine/blobs/"+bad))
+	if aborted || rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "DIGEST_INVALID") {
+		t.Fatalf("default mirror = %d %q (aborted %v), want the layer refused before serving (502 DIGEST_INVALID)", rec.Code, rec.Body, aborted)
 	}
 
 	reg.Settings = map[string]any{"blob_fetch_mode": "direct"}
-	rec = serveOCIHost(scanBlockedDeps(t), reg, ociGetReq("/v2/library/alpine/blobs/"+digest))
-	if rec.Code != http.StatusOK || rec.Body.String() != "layer-bytes" {
-		t.Fatalf("direct mirror = %d %q, want the layer streamed without the gate", rec.Code, rec.Body)
+	if rec, aborted = serveOCIHostAborting(newDeps(), reg, ociGetReq("/v2/library/alpine/blobs/"+bad)); !aborted {
+		t.Fatalf("direct mirror = %d %q, want the connection cut at the end of the stream", rec.Code, rec.Body)
 	}
 
 	reg.Settings = map[string]any{"blob_fetch_mode": "cache_first"}
-	rec = serveOCIHost(scanBlockedDeps(t), reg, ociGetReq("/v2/library/alpine/blobs/"+digest))
-	if rec.Code != http.StatusUnavailableForLegalReasons {
-		t.Fatalf("explicit cache_first = %d, want 451", rec.Code)
+	rec, aborted = serveOCIHostAborting(newDeps(), reg, ociGetReq("/v2/library/alpine/blobs/"+bad))
+	if aborted || rec.Code != http.StatusBadGateway {
+		t.Fatalf("explicit cache_first = %d (aborted %v), want 502", rec.Code, aborted)
 	}
 }
 

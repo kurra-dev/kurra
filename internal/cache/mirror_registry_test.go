@@ -2,16 +2,17 @@ package cache
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
-	"github.com/kurra-dev/kurra/internal/scan"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 )
@@ -97,29 +98,47 @@ func TestUpstreamRateKey_PerCredentialForMirrorRegistries(t *testing.T) {
 	}
 }
 
-// Direct mode streams a layer without the scanning and policy gate, the
-// default holds it.
-func TestFetchMode_DirectSkipsTheGateAndCacheFirstKeepsIt(t *testing.T) {
+// A layer whose bytes do not hash to the digest it was asked for is refused
+// before the first byte in cache-first mode. Direct mode hands the caller a
+// stream and refuses at its end: the read fails.
+func TestFetchMode_CacheFirstRefusesBeforeServingAndDirectAtEndOfStream(t *testing.T) {
 	adapter := &fakeAdapter{name: "docker", body: "layer"}
 	reg := registry.NewManager()
 	reg.Register(adapter)
 	gw := New(reg, storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
-	gw.Scanner = fixedScanner{report: scan.Report{Findings: []scan.Finding{{Severity: scan.SeverityCritical}}}}
-	gw.Policy = policy.SeverityThreshold{BlockSeverity: scan.SeverityHigh}
 	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:aa"}
+	sum := sha256.Sum256([]byte("layer"))
+	good := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:good", ExpectedSHA256: hex.EncodeToString(sum[:])}
+	bad := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:bad", ExpectedSHA256: strings.Repeat("0", 64)}
 
-	if _, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeCacheFirst); err == nil {
-		t.Fatal("cache-first mode served a layer the policy blocks")
+	// A matching digest is served in both modes, so the failures below are the
+	// mismatch and nothing else.
+	for _, mode := range []FetchMode{FetchModeCacheFirst, FetchModeDirect} {
+		rc, _, err := gw.fetchMode(context.Background(), principal, good, adapter, mode)
+		if err != nil {
+			t.Fatalf("mode %d, matching digest: %v", mode, err)
+		}
+		body, readErr := io.ReadAll(rc)
+		_ = rc.Close()
+		if readErr != nil || string(body) != "layer" {
+			t.Fatalf("mode %d, matching digest: body %q, read error %v", mode, body, readErr)
+		}
 	}
-	rc, hit, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
+
+	if rc, _, err := gw.fetchMode(context.Background(), principal, bad, adapter, FetchModeCacheFirst); !errors.Is(err, ErrIntegrity) {
+		if err == nil {
+			_ = rc.Close()
+		}
+		t.Fatalf("cache-first mode: error = %v, want a refusal before any byte is served", err)
+	}
+	rc, hit, err := gw.fetchMode(context.Background(), principal, bad, adapter, FetchModeDirect)
 	if err != nil || hit {
-		t.Fatalf("direct mode: hit = %v, err = %v", hit, err)
+		t.Fatalf("direct mode: hit = %v, err = %v, want a stream", hit, err)
 	}
-	body, _ := io.ReadAll(rc)
+	_, readErr := io.ReadAll(rc)
 	_ = rc.Close()
-	if string(body) != "layer" {
-		t.Fatalf("body = %q", body)
+	if !errors.Is(readErr, ErrIntegrity) {
+		t.Fatalf("direct mode: read error = %v, want the integrity refusal at the end of the stream", readErr)
 	}
 }
 

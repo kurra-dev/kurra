@@ -79,7 +79,7 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
    expected-digest lookup may read the registry's metadata. Both spend the upstream's rate budget and credential like any
    metadata read.)
 3. **Content-keyed controls run before the first byte is served.** On a cold fetch the bytes are written under a
-   staging name that nothing serves from, hashed and checked (integrity, scan, registry signature, attestation, the
+   staging name that nothing serves from, hashed and checked (integrity, registry signature, attestation, the
    package's own facts), and only then take their real name. No request, concurrent or later, can be handed a file that
    is about to be refused, and a refused file whose cleanup fails is still never served. The one exception is `direct`
    fetch mode, which trades those controls for latency; see [Fetch modes](flows.md#fetch-modes).

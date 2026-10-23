@@ -17,7 +17,6 @@ const (
 	ControlSignaturePolicy  Control = "signature_policy"
 	ControlAttestationPol   Control = "attestation_policy"
 	ControlSignatureRecords Control = "signature_records"
-	ControlScan             Control = "scan"
 	ControlRefusalIndex     Control = "refusal_index"
 	ControlCatalog          Control = "catalog"
 	ControlSettings         Control = "settings"
@@ -44,7 +43,6 @@ func (g *Gateway) ActiveControls() []ControlStatus {
 		{ControlSignaturePolicy, wired(g.Signature)},
 		{ControlAttestationPol, wired(g.Attestation)},
 		{ControlSignatureRecords, wired(g.Signatures)},
-		{ControlScan, wired(g.Scanner) && wired(g.Policy)},
 		{ControlRefusalIndex, wired(g.Refusals)},
 		{ControlCatalog, wired(g.Catalog)},
 		{ControlSettings, wired(g.Settings)},
