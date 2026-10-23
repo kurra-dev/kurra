@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // ociArtifact is an OCI-shaped registry.Artifact (UpstreamID set) — the
@@ -40,7 +41,7 @@ func TestServeArtifact_CacheMissThenHit_RecordsHealthSuccessOnlyOnMiss(t *testin
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
 	gw.Health = tracker
-	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, _ := newHealthTestContext(t)
 	serveArtifact(c, deps, ociArtifact())
@@ -73,7 +74,7 @@ func TestServeArtifact_NonOCIArtifact_NeverTouchesHealthTracker(t *testing.T) {
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	tracker := health.NewMemTracker(health.DefaultWindow, health.DefaultBucketWidth)
 	gw.Health = tracker
-	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, _ := newHealthTestContext(t)
 	serveArtifact(c, deps, fakeArtifact()) // pypi, UpstreamID == ""

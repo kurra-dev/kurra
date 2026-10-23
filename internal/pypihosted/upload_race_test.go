@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	pypipackagepg "github.com/kurra-dev/kurra/internal/pypipackage/postgres"
@@ -58,13 +59,10 @@ func newPostgresEnv(t *testing.T) *env {
 	}
 
 	e := newEnv(t)
-	e.deps.Tokens = &fakeTokenStore{
-		validToken: "kurra_test",
-		principal:  auth.Principal{TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-		others: map[string]auth.Principal{
-			tokenAdmin: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-		},
-	}
+	e.deps.Tokens = authtest.NewTokenStore(map[string]auth.Principal{
+		"kurra_test": {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+		tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+	})
 	e.deps.Registries = regStore
 	e.deps.RegistryResolver = registries.NewResolver(regStore)
 	e.handler.Store = pypipackagepg.New(database)
@@ -176,7 +174,7 @@ func TestUpload_Postgres_RemovalTombstonesTheRelease(t *testing.T) {
 	router := e.router()
 	mustUpload(t, router, uploadSpec{name: "gone-pkg", content: []byte("bytes")})
 
-	reg, err := e.deps.Registries.FindBySlug(t.Context(), e.deps.Tokens.(*fakeTokenStore).principal.TenantID, registries.PyPI, hostedSlug)
+	reg, err := e.deps.Registries.FindBySlug(t.Context(), e.tenant, registries.PyPI, hostedSlug)
 	if err != nil {
 		t.Fatal(err)
 	}

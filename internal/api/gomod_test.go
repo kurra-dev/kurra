@@ -1,7 +1,6 @@
 package api
 
 import (
-	"context"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -13,21 +12,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
-
-// gomodFakeUsageStore discards RecordRequest calls; only this is exercised
-// by serveArtifact in these tests. Distinctly named (not reused from other
-// ecosystems' _test.go files in this package) so this file stays
-// self-contained regardless of concurrent work landing alongside it.
-type gomodFakeUsageStore struct{}
-
-func (gomodFakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
-	return nil
-}
-func (gomodFakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
-	return nil, nil
-}
 
 // withTestGoMirror stands in for the auth and registry-resolution
 // middleware: a principal of tenant t1 and a Go mirror registry.
@@ -81,7 +67,7 @@ func TestGoModHandler_LatestAndListLiveProxied(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
 	handler := goModHandler(deps)
 
 	for i := 0; i < 2; i++ {
@@ -128,7 +114,7 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 
 	store := memstore.New()
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: store}), Usage: &usagetest.Store{}}
 	handler := goModHandler(deps)
 
 	const modPath = "github.com/pkg/errors/@v/v0.9.1.zip"
@@ -156,7 +142,7 @@ func TestGoModHandler_VersionContentCachedThroughGateway(t *testing.T) {
 }
 
 func TestGoModHandler_UnrecognizedSuffix404s(t *testing.T) {
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
 	handler := goModHandler(deps)
 
 	req := httptest.NewRequest(http.MethodGet, "/go/github.com/pkg/errors", nil)
@@ -190,7 +176,7 @@ func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 				w.WriteHeader(tc.upstream)
 			}))
 			defer upstream.Close()
-			handler := goModHandler(Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}), Usage: gomodFakeUsageStore{}})
+			handler := goModHandler(Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}})
 
 			for _, file := range []string{"v1.0.0.info", "v1.0.0.mod", "v1.0.0.zip"} {
 				req := httptest.NewRequest(http.MethodGet, "/go/example.com/m/@v/"+file, nil)
@@ -208,7 +194,7 @@ func TestGoModHandler_UpstreamNotFoundPassthrough(t *testing.T) {
 }
 
 func TestGoModHandler_RejectsPathTraversal(t *testing.T) {
-	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), nil), Usage: &usagetest.Store{}}
 	handler := goModHandler(deps)
 
 	cases := []struct {
@@ -254,7 +240,7 @@ func goModNameTestRouter(t *testing.T) (*gin.Engine, *[]string) {
 	}))
 	t.Cleanup(upstream.Close)
 
-	deps := Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}), Usage: gomodFakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
 
 	engine := gin.New()
 	engine.GET("/go/:slug/*module", func(c *gin.Context) { withTestGoMirrorAt(c, upstream.URL) }, goModHandler(deps))

@@ -16,6 +16,7 @@ import (
 	cargoreg "github.com/kurra-dev/kurra/internal/registry/cargo"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // cargoIntegrityFixture serves a sparse-index line for "foo" 1.0.0 carrying
@@ -47,7 +48,7 @@ func cargoIntegrityFixture(t *testing.T, cksum string, crateBytes []byte) (Deps,
 		ID: "r1", TenantID: "t1", Ecosystem: registries.Cargo, Kind: registries.KindMirror, Slug: "crates",
 		Addressing: registries.AddressingPath, UpstreamURL: srv.URL,
 	}
-	return Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: store}), Usage: gomodFakeUsageStore{}}, store, mirror
+	return Deps{Registry: reg, Gateway: cache.New(reg, storagetest.Shared{Store: store}), Usage: &usagetest.Store{}}, store, mirror
 }
 
 func getCargoCrate(deps Deps, mirror registries.Registry) *httptest.ResponseRecorder {

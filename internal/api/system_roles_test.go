@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 var systemRoles = []tenancy.Role{
@@ -51,7 +52,7 @@ func newSystemRoleEnv(t *testing.T) *systemRoleEnv {
 			Sessions:           sessions,
 			PermissionResolver: NewPermissionResolver(rbactest.NewStore(), nil),
 			Tenancy:            &fakeAdminTenancyStore{},
-			Usage:              fakeUsageStore{},
+			Usage:              &usagetest.Store{},
 			Buckets:            &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": configured}},
 			BucketTester:       tester,
 

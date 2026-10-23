@@ -21,6 +21,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/cargohosted"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
@@ -44,7 +45,7 @@ import (
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // fakeStore is an in-memory cargopackage.Store with the semantics of the real
@@ -227,37 +228,6 @@ func (f *fakeStore) tombstone(tenantID, registryID, name, version string) {
 
 var _ cargopackage.Store = (*fakeStore)(nil)
 
-type fakeTokenStore struct {
-	principals map[string]auth.Principal
-}
-
-func (f *fakeTokenStore) CreateToken(context.Context, string, string, tenancy.Role, string) (auth.Token, error) {
-	return auth.Token{}, nil
-}
-func (f *fakeTokenStore) VerifyToken(_ context.Context, plaintext string) (auth.Principal, error) {
-	p, ok := f.principals[plaintext]
-	if !ok {
-		return auth.Principal{}, auth.ErrInvalidToken
-	}
-	return p, nil
-}
-func (f *fakeTokenStore) RevokeToken(context.Context, string, string) error { return nil }
-func (f *fakeTokenStore) ListTokens(context.Context, string, auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{}, nil
-}
-func (f *fakeTokenStore) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
-	return nil, nil
-}
-
-type fakeUsageStore struct{}
-
-func (f *fakeUsageStore) RecordRequest(context.Context, string, string, int64, bool) error {
-	return nil
-}
-func (f *fakeUsageStore) TenantUsage(context.Context, string) ([]usage.Counters, error) {
-	return nil, nil
-}
-
 // fakeEntitlement grants only FeatureHostedRegistry, and only while licensed
 // is set.
 type fakeEntitlement struct{ licensed atomic.Bool }
@@ -425,7 +395,7 @@ func newEnv(t *testing.T) *env {
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "crates", UpstreamURL: upstream.URL})
 
-	e.handler = &cargohosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent}
+	e.handler = &cargohosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, Entitlement: e.ent}
 	// Publishing needs a reservation store; the guardrail and the rest of the
 	// namespace and trust wiring come with enableNamespace.
 	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}
@@ -437,19 +407,19 @@ func newEnv(t *testing.T) *env {
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,
-		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
+		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
 			"kurra_test": {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 			tokenDeleter: {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
-		}},
+		}),
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
 		Registries:           e.regs,
 		BaseURL:              publicBase,
 		CargoHosted:          e.handler,
-		Usage:                &fakeUsageStore{},
+		Usage:                &usagetest.Store{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 		ExtendRoutes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
@@ -495,11 +465,11 @@ func newPostgresEnv(t *testing.T) *env {
 	}
 
 	e := newEnv(t)
-	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
+	e.deps.Tokens = authtest.NewTokenStore(map[string]auth.Principal{
 		"kurra_test": {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		tokenReader:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:   {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-	}}
+	})
 	e.deps.Registries = regStore
 	e.database = database
 	e.ageRemovals = func(name string, d time.Duration) {

@@ -11,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -19,7 +20,7 @@ import (
 // routerAs is a router over env's registries and stores for another token.
 func (e *npmEnv) routerAs(token string, p auth.Principal) http.Handler {
 	deps := e.deps
-	deps.Tokens = &fakeTokenStore{validToken: token, principal: p}
+	deps.Tokens = authtest.NewTokenStore(map[string]auth.Principal{token: p})
 	return api.NewRouter(deps)
 }
 

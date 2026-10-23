@@ -26,6 +26,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -53,7 +54,7 @@ import (
 	terraformpackagepg "github.com/kurra-dev/kurra/internal/terraformpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 const baseDomain = "registry.test"
@@ -370,37 +371,6 @@ func (f *fakeKeys) Revoke(_ context.Context, tenantID, registryID, id string) (s
 
 var _ signingkeys.Store = (*fakeKeys)(nil)
 
-type fakeTokenStore struct {
-	principals map[string]auth.Principal
-}
-
-func (f *fakeTokenStore) CreateToken(context.Context, string, string, tenancy.Role, string) (auth.Token, error) {
-	return auth.Token{}, nil
-}
-func (f *fakeTokenStore) VerifyToken(_ context.Context, plaintext string) (auth.Principal, error) {
-	p, ok := f.principals[plaintext]
-	if !ok {
-		return auth.Principal{}, auth.ErrInvalidToken
-	}
-	return p, nil
-}
-func (f *fakeTokenStore) RevokeToken(context.Context, string, string) error { return nil }
-func (f *fakeTokenStore) ListTokens(context.Context, string, auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{}, nil
-}
-func (f *fakeTokenStore) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
-	return nil, nil
-}
-
-type fakeUsageStore struct{}
-
-func (f *fakeUsageStore) RecordRequest(context.Context, string, string, int64, bool) error {
-	return nil
-}
-func (f *fakeUsageStore) TenantUsage(context.Context, string) ([]usage.Counters, error) {
-	return nil, nil
-}
-
 // fakeEntitlement grants only entitlement.FeatureHostedRegistry, and only
 // while licensed is set, so a test can lapse the license mid-run.
 type fakeEntitlement struct{ licensed atomic.Bool }
@@ -626,7 +596,7 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 
 	e.handler = &terraformhosted.Handler{
 		Store: e.modules, Providers: e.providers, SigningKeys: e.keys,
-		Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent,
+		Gateway: e.gateway, Usage: &usagetest.Store{}, Entitlement: e.ent,
 		// Uploading needs a reservation store; the rest of the namespace and
 		// trust wiring comes with enableNamespace.
 		Reservations: e.reservations,
@@ -644,13 +614,13 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 	e.deps = api.Deps{
 		Registry:             reg,
 		Gateway:              e.gateway,
-		Tokens:               &fakeTokenStore{principals: principals},
+		Tokens:               authtest.NewTokenStore(principals),
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     resolver,
 		Registries:           lookup,
 		BaseURL:              "https://console.example.com",
 		TerraformHosted:      e.handler,
-		Usage:                &fakeUsageStore{},
+		Usage:                &usagetest.Store{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}

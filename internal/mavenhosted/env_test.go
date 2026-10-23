@@ -19,6 +19,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/entitlement"
@@ -43,39 +44,8 @@ import (
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
-
-type fakeTokenStore struct {
-	principals map[string]auth.Principal
-}
-
-func (f *fakeTokenStore) CreateToken(context.Context, string, string, tenancy.Role, string) (auth.Token, error) {
-	return auth.Token{}, nil
-}
-func (f *fakeTokenStore) VerifyToken(_ context.Context, plaintext string) (auth.Principal, error) {
-	p, ok := f.principals[plaintext]
-	if !ok {
-		return auth.Principal{}, auth.ErrInvalidToken
-	}
-	return p, nil
-}
-func (f *fakeTokenStore) RevokeToken(context.Context, string, string) error { return nil }
-func (f *fakeTokenStore) ListTokens(context.Context, string, auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{}, nil
-}
-func (f *fakeTokenStore) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
-	return nil, nil
-}
-
-type fakeUsageStore struct{}
-
-func (f *fakeUsageStore) RecordRequest(context.Context, string, string, int64, bool) error {
-	return nil
-}
-func (f *fakeUsageStore) TenantUsage(context.Context, string) ([]usage.Counters, error) {
-	return nil, nil
-}
 
 // fakeEntitlement grants only FeatureHostedRegistry, and only while licensed
 // is set.
@@ -300,7 +270,7 @@ func newEnv(t *testing.T) *env {
 	}
 
 	e.handler = &mavenhosted.Handler{
-		Store: e.packages, Gateway: e.gateway, Usage: &fakeUsageStore{}, Entitlement: e.ent, SigningKeys: e.keys,
+		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, Entitlement: e.ent, SigningKeys: e.keys,
 		// Deploying needs a reservation store; the guardrail and the rest of
 		// the namespace and trust wiring come with enableNamespace.
 		Reservations: &reservationstest.Reservations{Regs: e.regs},
@@ -313,20 +283,20 @@ func newEnv(t *testing.T) *env {
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  e.gateway,
-		Tokens: &fakeTokenStore{principals: map[string]auth.Principal{
+		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
 			tokenA:       {TenantID: "t1", OrganizationID: "org1", UserID: "user-a", TokenID: "tok-a", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenB:       {TenantID: "t1", OrganizationID: "org1", UserID: "user-b", TokenID: "tok-b", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenOther:   {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", TokenID: "tok-o", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 			tokenReader:  {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", TokenID: "tok-r", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 			tokenAdmin:   {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", TokenID: "tok-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 			tokenDeleter: {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", TokenID: "tok-d", Role: tenancy.RolePublisher, RoleID: deleter.ID},
-		}},
+		}),
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     registries.NewResolver(e.regs, registries.WithResolverTTL(0)),
 		Registries:           e.regs,
 		BaseURL:              publicBase,
 		MavenHosted:          e.handler,
-		Usage:                &fakeUsageStore{},
+		Usage:                &usagetest.Store{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 		ExtendRoutes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
@@ -381,14 +351,14 @@ func newPostgresEnv(t *testing.T) *env {
 	secondReg := create(registries.KindHosted, secondSlug, "", nil)
 
 	e := newEnv(t)
-	e.deps.Tokens = &fakeTokenStore{principals: map[string]auth.Principal{
+	e.deps.Tokens = authtest.NewTokenStore(map[string]auth.Principal{
 		tokenA:      {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-a", TokenID: "tok-a", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		tokenB:      {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-b", TokenID: "tok-b", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
 		tokenReader: {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-reader", TokenID: "tok-r", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
 		tokenAdmin:  {TenantID: tenant.ID, OrganizationID: organization.ID, UserID: "user-pg-admin", TokenID: "tok-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
 		// A publisher in a tenant that owns no registries.
 		tokenOther: {TenantID: "00000000-0000-0000-0000-0000000000a2", OrganizationID: "org2", UserID: "user-t2", TokenID: "tok-o", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-	}}
+	})
 	e.deps.RegistryResolver = registries.NewResolver(regStore, registries.WithResolverTTL(0))
 	e.deps.Registries = regStore
 	e.database = database

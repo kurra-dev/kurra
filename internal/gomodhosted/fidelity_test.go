@@ -17,6 +17,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // recorder is a hosted.Governance that keeps every event.
@@ -284,32 +285,16 @@ func TestFidelity_ReadsAreMetered(t *testing.T) {
 // Without a governance seam reads are metered straight to the usage recorder.
 func TestFidelity_ReadsAreMeteredWithoutGovernance(t *testing.T) {
 	e := newEnv(t)
-	u := &countingUsage{}
+	u := &usagetest.Store{}
 	e.handler.Usage = u
 	router := e.router()
 	e.mustUpload(t, router, testModule, "v1.0.0", buildModuleZip(t, testModule, "v1.0.0"))
 	requireStatus(t, get(router, moduleListPath(testModule)), http.StatusOK)
 	requireStatus(t, get(router, moduleURL(hostedSlug, testModule, "v1.0.0.info")), http.StatusOK)
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if u.calls != 2 || u.ecosystem != "go" {
-		t.Fatalf("usage calls = %d (ecosystem %q), want 2 under the registry's ecosystem go", u.calls, u.ecosystem)
+	calls := u.Calls()
+	if len(calls) != 2 || calls[0].Ecosystem != "go" || calls[1].Ecosystem != "go" {
+		t.Fatalf("usage calls = %+v, want 2 under the registry's ecosystem go", calls)
 	}
-}
-
-type countingUsage struct {
-	fakeUsageStore
-	mu        sync.Mutex
-	calls     int
-	ecosystem string
-}
-
-func (c *countingUsage) RecordRequest(_ context.Context, _, ecosystem string, _ int64, _ bool) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.calls++
-	c.ecosystem = ecosystem
-	return nil
 }
 
 // .info reports the commit time the uploader gave, else the time the

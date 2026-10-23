@@ -22,54 +22,15 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // Metered is one usage record: what was metered, under which ecosystem, and
 // whether it was a redirect to storage (Bytes is then the file's size).
-type Metered struct {
-	Ecosystem  string
-	Bytes      int64
-	Redirected bool
-}
+type Metered = usagetest.Metered
 
 // Usage is a usage.Store that records every request and redirect.
-type Usage struct {
-	mu    sync.Mutex
-	calls []Metered
-}
-
-func (u *Usage) RecordRequest(_ context.Context, _, ecosystem string, bytes int64, _ bool) error {
-	u.add(Metered{Ecosystem: ecosystem, Bytes: bytes})
-	return nil
-}
-
-func (u *Usage) RecordRedirect(_ context.Context, _, ecosystem string, bytes int64, _ bool) error {
-	u.add(Metered{Ecosystem: ecosystem, Bytes: bytes, Redirected: true})
-	return nil
-}
-
-func (u *Usage) TenantUsage(context.Context, string) ([]usage.Counters, error) { return nil, nil }
-
-func (u *Usage) add(m Metered) {
-	u.mu.Lock()
-	u.calls = append(u.calls, m)
-	u.mu.Unlock()
-}
-
-// Calls returns the records so far.
-func (u *Usage) Calls() []Metered {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return append([]Metered(nil), u.calls...)
-}
-
-// Reset forgets the records so far.
-func (u *Usage) Reset() {
-	u.mu.Lock()
-	u.calls = nil
-	u.mu.Unlock()
-}
+type Usage = usagetest.Store
 
 // Audit records the actions of the audit events a hosted.Default writes.
 type Audit struct {

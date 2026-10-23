@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
@@ -38,7 +39,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // fakeNpmPackageStore is an in-memory npmpackage.Store, keyed by
@@ -463,49 +464,6 @@ func (f *fakeNpmPackageStore) FindHostedName(ctx context.Context, _ reservations
 
 var _ npmpackage.Store = (*fakeNpmPackageStore)(nil)
 
-// fakeTokenStore/fakeUsageStore are the same minimal shape kurra's own
-// internal/api test suite uses (see internal/api/oci_test.go) — kept as
-// separate local copies rather than exported, since api.Deps/NewRouter
-// are the only real seam between this package and kurra's, and these are
-// trivial enough not to be worth an export.
-type fakeTokenStore struct {
-	validToken string
-	principal  auth.Principal
-	// others are further valid tokens and their principals.
-	others map[string]auth.Principal
-}
-
-func (f *fakeTokenStore) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
-	return auth.Token{}, nil
-}
-
-func (f *fakeTokenStore) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
-	if p, ok := f.others[plaintext]; ok {
-		return p, nil
-	}
-	if plaintext != f.validToken {
-		return auth.Principal{}, auth.ErrInvalidToken
-	}
-	return f.principal, nil
-}
-
-func (f *fakeTokenStore) RevokeToken(ctx context.Context, tenantID, id string) error { return nil }
-
-func (f *fakeTokenStore) ListTokens(ctx context.Context, tenantID string, filter auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{}, nil
-}
-
-type fakeUsageStore struct{ calls []string }
-
-func (f *fakeUsageStore) RecordRequest(ctx context.Context, tenantID, ecosystem string, bytes int64, hit bool) error {
-	f.calls = append(f.calls, ecosystem)
-	return nil
-}
-
-func (f *fakeUsageStore) TenantUsage(ctx context.Context, tenantID string) ([]usage.Counters, error) {
-	return nil, nil
-}
-
 // fakeEntitlement grants only the hosted-registry feature, and only while
 // licensed, so a handler that checked any other feature would be denied.
 type fakeEntitlement struct{ licensed bool }
@@ -686,28 +644,25 @@ func newNpmEnv(t *testing.T) *npmEnv {
 	deps := api.Deps{
 		Registry: reg,
 		Gateway:  gw,
-		Tokens: &fakeTokenStore{
-			validToken: "kurra_test",
+		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
 			// RoleID set too — resolvePrincipalPermissions resolves by
 			// RoleID, and rbactest's system-role "id" is
 			// just the role's name (see its doc).
-			principal: auth.Principal{TenantID: "t1", UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-			others: map[string]auth.Principal{
-				// An administrator holds every permission, npm:delete included.
-				tokenAdmin: {TenantID: "t1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-				// A token with npm:delete and the pull permission to see what it removes.
-				tokenUnpublish: {TenantID: "t1", UserID: "user-unpublisher", Role: tenancy.Role(unpublisher.Name), RoleID: unpublisher.ID},
-				// A token that may publish but not pull.
-				tokenNoPull:   {TenantID: "t1", UserID: "user-publisher", Role: tenancy.Role(publishOnly.Name), RoleID: publishOnly.ID},
-				tokenReadOnly: {TenantID: "t1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
-			},
-		},
+			"kurra_test": {TenantID: "t1", UserID: "user-member", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			// An administrator holds every permission, npm:delete included.
+			tokenAdmin: {TenantID: "t1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			// A token with npm:delete and the pull permission to see what it removes.
+			tokenUnpublish: {TenantID: "t1", UserID: "user-unpublisher", Role: tenancy.Role(unpublisher.Name), RoleID: unpublisher.ID},
+			// A token that may publish but not pull.
+			tokenNoPull:   {TenantID: "t1", UserID: "user-publisher", Role: tenancy.Role(publishOnly.Name), RoleID: publishOnly.ID},
+			tokenReadOnly: {TenantID: "t1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+		}),
 		PermissionResolver:   api.NewPermissionResolver(rbacStore, nil),
 		RegistryResolver:     resolver,
 		Registries:           regs,
 		BaseURL:              "https://kurra.example.com",
-		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: ent, Governance: hosted.NewDefault(audits, nil, nil), BaseURL: "https://kurra.example.com"},
-		Usage:                &fakeUsageStore{},
+		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &usagetest.Store{}, Entitlement: ent, Governance: hosted.NewDefault(audits, nil, nil), BaseURL: "https://kurra.example.com"},
+		Usage:                &usagetest.Store{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
@@ -876,10 +831,9 @@ func TestNpmPublish_DuplicateVersion_Returns409(t *testing.T) {
 
 func TestNpmPublish_ReadOnlyTokenForbidden(t *testing.T) {
 	deps, _ := newNpmPublishTestDeps(t)
-	deps.Tokens = &fakeTokenStore{
-		validToken: "kurra_readonly",
-		principal:  auth.Principal{TenantID: "t1", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
-	}
+	deps.Tokens = authtest.NewTokenStore(map[string]auth.Principal{
+		"kurra_readonly": {TenantID: "t1", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+	})
 	router := api.NewRouter(deps)
 
 	rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_readonly", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
@@ -1221,8 +1175,4 @@ func TestNpmUnpublish_LapsedOrgCanStillUnpublish(t *testing.T) {
 	if rec := doNpmRequest(router, http.MethodGet, "/npm/main/right-pad", "kurra_test", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("right-pad after unpublish: status = %d, want 404", rec.Code)
 	}
-}
-
-func (f *fakeTokenStore) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {
-	return nil, nil
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // fakeReputationChecker returns a fixed verdict/error regardless of the
@@ -91,7 +92,7 @@ func TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter(t *testing.T) 
 	reg.Register(poisonAdapter{t: t, name: "pypi"})
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
-	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
 	serveArtifact(c, deps, fakeArtifact())
@@ -112,7 +113,7 @@ func TestCheckReputationGate_EngineError_FailsSecureWith403(t *testing.T) {
 	reg.Register(poisonAdapter{t: t, name: "pypi"})
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{err: context.DeadlineExceeded}
-	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
 	serveArtifact(c, deps, fakeArtifact())
@@ -132,7 +133,7 @@ func TestCheckReputationGate_Suspicious_SetsHeaderAndStillServes(t *testing.T) {
 	reg.Register(adapter)
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Warn, Reasons: []string{"synthetic test verdict"}}}
-	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
 	serveArtifact(c, deps, fakeArtifact())
@@ -160,7 +161,7 @@ func TestCheckReputationGate_Allow_NoHeaderNoBlock(t *testing.T) {
 	reg.Register(adapter)
 	gw := cache.New(reg, storagetest.Shared{Store: memstore.New()})
 	gw.Reputation = fakeReputationChecker{verdict: policy.Verdict{Decision: policy.Allow}}
-	deps := Deps{Gateway: gw, Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: gw, Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
 	serveArtifact(c, deps, fakeArtifact())
@@ -181,7 +182,7 @@ func TestCheckReputationGate_NilReputation_NeverBlocks(t *testing.T) {
 	reg := registry.NewManager()
 	adapter := &fakeAdapter{name: "pypi", body: "clean-bytes"}
 	reg.Register(adapter)
-	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: fakeUsageStore{}}
+	deps := Deps{Gateway: cache.New(reg, storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
 
 	c, rec := newReputationTestContext(t)
 	serveArtifact(c, deps, fakeArtifact())

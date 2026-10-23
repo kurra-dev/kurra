@@ -24,6 +24,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
@@ -39,7 +40,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	"github.com/kurra-dev/kurra/internal/tombstones"
-	"github.com/kurra-dev/kurra/internal/usage"
+	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
 
 // fakeStore is an in-memory pypipackage.Store with the semantics of the real
@@ -297,41 +298,6 @@ func (f *fakeStore) DeleteRegistryRows(_ context.Context, tenantID, registryID s
 
 var _ pypipackage.Store = (*fakeStore)(nil)
 
-type fakeTokenStore struct {
-	validToken string
-	principal  auth.Principal
-	others     map[string]auth.Principal
-}
-
-func (f *fakeTokenStore) CreateToken(context.Context, string, string, tenancy.Role, string) (auth.Token, error) {
-	return auth.Token{}, nil
-}
-func (f *fakeTokenStore) VerifyToken(_ context.Context, plaintext string) (auth.Principal, error) {
-	if p, ok := f.others[plaintext]; ok {
-		return p, nil
-	}
-	if plaintext != f.validToken {
-		return auth.Principal{}, auth.ErrInvalidToken
-	}
-	return f.principal, nil
-}
-func (f *fakeTokenStore) RevokeToken(context.Context, string, string) error { return nil }
-func (f *fakeTokenStore) ListTokens(context.Context, string, auth.TokenListFilter) (auth.TokenPage, error) {
-	return auth.TokenPage{}, nil
-}
-func (f *fakeTokenStore) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
-	return nil, nil
-}
-
-type fakeUsageStore struct{}
-
-func (f *fakeUsageStore) RecordRequest(context.Context, string, string, int64, bool) error {
-	return nil
-}
-func (f *fakeUsageStore) TenantUsage(context.Context, string) ([]usage.Counters, error) {
-	return nil, nil
-}
-
 // fakeEntitlement grants only FeatureHostedRegistry, and only while
 // licensed is set.
 type fakeEntitlement struct{ licensed bool }
@@ -493,7 +459,7 @@ func newEnv(t *testing.T) *env {
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: registries.PyPI, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "pypi", UpstreamURL: upstream.URL})
 	e.resolver = registries.NewResolver(e.regs)
 
-	e.handler = &pypihosted.Handler{Store: e.packages, Gateway: gw, Usage: &fakeUsageStore{}, Entitlement: e.ent, BaseURL: publicBase}
+	e.handler = &pypihosted.Handler{Store: e.packages, Gateway: gw, Usage: &usagetest.Store{}, Entitlement: e.ent, BaseURL: publicBase}
 	// Uploads need a reservation store; the guardrail and the rest of the
 	// namespace and trust wiring come with enableNamespace.
 	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}
@@ -505,23 +471,20 @@ func newEnv(t *testing.T) *env {
 	e.deps = api.Deps{
 		Registry: reg,
 		Gateway:  gw,
-		Tokens: &fakeTokenStore{
-			validToken: "kurra_test",
-			principal:  auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-			others: map[string]auth.Principal{
-				tokenOther:      {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
-				tokenOtherAdmin: {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-				tokenReader:     {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
-				tokenAdmin:      {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
-				tokenDeleter:    {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
-			},
-		},
+		Tokens: authtest.NewTokenStore(map[string]auth.Principal{
+			"kurra_test":    {TenantID: "t1", OrganizationID: "org1", UserID: "user-t1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenOther:      {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)},
+			tokenOtherAdmin: {TenantID: "t2", OrganizationID: "org2", UserID: "user-t2-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			tokenReader:     {TenantID: "t1", OrganizationID: "org1", UserID: "user-reader", Role: tenancy.RoleReader, RoleID: string(tenancy.RoleReader)},
+			tokenAdmin:      {TenantID: "t1", OrganizationID: "org1", UserID: "user-admin", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
+			tokenDeleter:    {TenantID: "t1", OrganizationID: "org1", UserID: "user-deleter", Role: tenancy.RolePublisher, RoleID: deleter.ID},
+		}),
 		PermissionResolver:   api.NewPermissionResolver(roles, nil),
 		RegistryResolver:     e.resolver,
 		Registries:           e.regs,
 		BaseURL:              publicBase,
 		PyPIHosted:           e.handler,
-		Usage:                &fakeUsageStore{},
+		Usage:                &usagetest.Store{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 		ExtendRoutes: func(_ *gin.Engine, admin *gin.RouterGroup, d api.Deps) {
