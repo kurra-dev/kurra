@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -272,6 +273,71 @@ func TestBucketHandlers_InvalidateTheRequestPathCache(t *testing.T) {
 
 // A publisher's role must not configure or remove the tenant bucket; an
 // admin may.
+func newBucketBodyRouter(t *testing.T) (http.Handler, *fakeBucketStore) {
+	t.Helper()
+	tokens := newFakeTokenStore()
+	tokens.tokens["tok-admin"] = auth.Principal{TenantID: "t1", OrganizationID: "org1", Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin), UserID: "u-admin"}
+	auditLogger, _ := newRecordingAudit()
+	store := &fakeBucketStore{byTenant: map[string]bucket.Bucket{}}
+	return NewRouter(Deps{
+		Tokens:             tokens,
+		PermissionResolver: NewPermissionResolver(rbactest.NewStore(), nil),
+		Buckets:            store,
+		TenantContent:      fakeContentChecker{},
+		Audit:              auditLogger,
+
+		RateLimitTokens:             ratelimit.NewTokenBucket(),
+		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitDefaultRPS:         1000,
+		RateLimitDefaultBurst:       1000,
+		RateLimitDefaultConcurrency: 100,
+	}), store
+}
+
+func TestPutBucket_RefusesAnOversizedBody(t *testing.T) {
+	router, store := newBucketBodyRouter(t)
+	body := `{"bucket":"` + strings.Repeat("a", DefaultJSONBodyLimit) + `"}`
+	req := httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/bucket", strings.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer tok-admin")
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413 (body: %.200s)", rec.Code, rec.Body.String())
+	}
+	if len(store.byTenant) != 0 {
+		t.Fatalf("a refused body stored a bucket")
+	}
+}
+
+// A body that stalls is cut off by the read deadline through the full router.
+func TestPutBucket_StalledBodyIsCutOff(t *testing.T) {
+	setBodyReadTimeout(t, 300*time.Millisecond)
+	router, _ := newBucketBodyRouter(t)
+	srv := httptest.NewServer(router)
+	t.Cleanup(srv.Close)
+
+	pr, pw := io.Pipe()
+	t.Cleanup(func() { _ = pw.Close() })
+	stop := time.AfterFunc(5*time.Second, func() { _ = pw.CloseWithError(errors.New("no read deadline")) })
+	t.Cleanup(func() { stop.Stop() })
+	go func() { _, _ = pw.Write([]byte(`{"bucket":`)) }()
+	req, err := http.NewRequest(http.MethodPut, srv.URL+"/api/v1/tenants/t1/bucket", pr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer tok-admin")
+	resp, err := (&http.Client{Timeout: 10 * time.Second}).Do(req)
+	if err != nil {
+		t.Fatalf("request: %v", err)
+	}
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400", resp.StatusCode)
+	}
+}
+
 func TestBucketWrite_DeniedToPublisherAllowedToAdmin(t *testing.T) {
 	tokens := newFakeTokenStore()
 	for _, role := range []tenancy.Role{tenancy.RoleAdmin, tenancy.RolePublisher} {

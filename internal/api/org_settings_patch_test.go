@@ -160,6 +160,24 @@ func TestPatchOrgSettingsHandler_Validation(t *testing.T) {
 		}
 	})
 
+	t.Run("a null settings object is a bad request", func(t *testing.T) {
+		store := settingsOrgStore{&fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}}
+		if rec := patchSettings(t, Deps{Org: store}, `{"settings":null}`); rec.Code != http.StatusBadRequest {
+			t.Fatalf("status = %d, want 400", rec.Code)
+		}
+	})
+
+	t.Run("an oversized body is refused", func(t *testing.T) {
+		store := settingsOrgStore{&fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", Settings: map[string]any{"keep": true}}}}}
+		rec := patchSettings(t, Deps{Org: store}, `{"settings":{"a":"`+strings.Repeat("a", DefaultJSONBodyLimit)+`"}}`)
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status = %d, want 413 (body: %.200s)", rec.Code, rec.Body.String())
+		}
+		if !reflect.DeepEqual(store.organizations["org1"].Settings, map[string]any{"keep": true}) {
+			t.Fatalf("settings changed despite the rejection")
+		}
+	})
+
 	t.Run("404 for an unknown organization", func(t *testing.T) {
 		store := settingsOrgStore{&fakeAdminOrgStore{organizations: map[string]org.Organization{}}}
 		if rec := patchSettings(t, Deps{Org: store}, `{"settings":{"a":1}}`); rec.Code != http.StatusNotFound {

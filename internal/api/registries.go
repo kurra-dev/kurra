@@ -287,8 +287,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		var req createRegistryRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		req.Slug = strings.TrimSpace(req.Slug)
@@ -541,7 +540,13 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		raw, err := c.GetRawData()
+		LimitBody(c, DefaultJSONBodyLimit)
+		raw, err := c.GetRawData() //nolint:forbidigo // bounded and time-limited by the LimitBody call above; the bytes are decoded twice
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			WriteError(c, http.StatusRequestEntityTooLarge, CodeBadRequest, ErrBodyTooLarge.Error())
+			return
+		}
 		var present map[string]json.RawMessage
 		if err != nil || json.Unmarshal(raw, &present) != nil || present == nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")

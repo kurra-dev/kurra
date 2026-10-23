@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
@@ -446,6 +447,31 @@ func TestDeprecation_EndpointRules(t *testing.T) {
 		requireStatus(t, put("kurra_test", path, `{"reasons":["Other"],"message":"m"}`), http.StatusOK)
 		if ev := e.gov.only(t); !strings.Contains(ev.Detail, "changed=false") {
 			t.Errorf("a repeat is not recorded as a no-op: %+v", ev)
+		}
+	})
+}
+
+// A deprecation body past the JSON limit is refused with 413, audited as a
+// refusal, and changes nothing.
+func TestDeprecation_OversizedBodyIsRefusedAndAudited(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		mustPush(t, router, simple(t, "Acme.Widgets", "1.0.0"))
+		path := e.deprecationPath(e.hosted, "acme.widgets", "1.0.0")
+		e.gov.reset()
+
+		rec := e.adminDo(router, http.MethodPut, path, "kurra_test", `{"reasons":["Legacy"],"message":"`+strings.Repeat("a", api.DefaultJSONBodyLimit)+`"}`)
+		requireStatus(t, rec, http.StatusRequestEntityTooLarge)
+		var got api.ErrorEnvelope
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Error.Code != api.CodeBadRequest {
+			t.Fatalf("error = %+v (%v), want code %q", got.Error, err, api.CodeBadRequest)
+		}
+		ev := e.gov.only(t)
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "status=413") {
+			t.Errorf("event = %+v, want a refusal with status=413", ev)
+		}
+		if v := mustVersion(t, e, "acme.widgets", "1.0.0"); v.Deprecation != nil {
+			t.Fatalf("a refused request set a deprecation: %+v", v.Deprecation)
 		}
 	})
 }

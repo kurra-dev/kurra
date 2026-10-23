@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
 )
@@ -432,6 +433,26 @@ func TestAdmin_ValidatesTheBody(t *testing.T) {
 			for _, action := range []string{"remove", "purge"} {
 				e.mustAdmin(t, http.StatusUnprocessableEntity, action, tokenAdmin, body)
 			}
+		}
+		requireStatus(t, get(router, moduleURL(hostedSlug, testModule, "v1.0.0.zip")), http.StatusOK)
+	})
+}
+
+// A body past the JSON limit is refused with 413 before anything changes.
+func TestAdmin_RefusesAnOversizedBody(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		e.uploadVersion(t, router, testModule, "v1.0.0")
+
+		body := `{"module":"` + strings.Repeat("a", api.DefaultJSONBodyLimit) + `"}`
+		req := httptest.NewRequest(http.MethodPost, e.adminPath(e.hosted, "remove"), strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+tokenAdmin)
+		rec := serve(router, req)
+		requireStatus(t, rec, http.StatusRequestEntityTooLarge)
+		var got api.ErrorEnvelope
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Error.Code != api.CodeBadRequest {
+			t.Fatalf("error = %+v (%v), want code %q", got.Error, err, api.CodeBadRequest)
 		}
 		requireStatus(t, get(router, moduleURL(hostedSlug, testModule, "v1.0.0.zip")), http.StatusOK)
 	})

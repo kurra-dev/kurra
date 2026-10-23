@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -572,6 +573,34 @@ func TestRestoreOrgTenant(t *testing.T) {
 		rec, _ := restore(ft, map[string]string{"grant_creator": "reader"}, owner, params)
 		if rec.Code != http.StatusForbidden || len(ft.deleted) != 1 || ft.deleted[0] != "gone" {
 			t.Fatalf("status = %d deleted %v (%s)", rec.Code, ft.deleted, rec.Body)
+		}
+	})
+
+	t.Run("an empty chunked body still restores", func(t *testing.T) {
+		ft := setup()
+		deps := orgDeps(ft, store)
+		logger, _ := newRecordingAudit()
+		deps.Audit = logger
+		c, w := orgTenantRequest(t, http.MethodPost, "/x", nil, owner, params)
+		c.Request.Body = io.NopCloser(strings.NewReader(""))
+		c.Request.ContentLength = -1
+		restoreOrgTenantHandler(deps)(c)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d (%s)", w.Code, w.Body)
+		}
+		if _, ok := ft.removed["gone"]; ok {
+			t.Fatal("tenant still removed")
+		}
+	})
+
+	t.Run("an oversized body is 413 and leaves the tenant deleted", func(t *testing.T) {
+		ft := setup()
+		rec, _ := restore(ft, map[string]string{"grant_creator": strings.Repeat("a", DefaultJSONBodyLimit)}, owner, params)
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status = %d (%.200s)", rec.Code, rec.Body)
+		}
+		if _, ok := ft.removed["gone"]; !ok {
+			t.Fatal("a refused body restored the tenant")
 		}
 	})
 }

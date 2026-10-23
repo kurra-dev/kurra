@@ -110,8 +110,7 @@ func createOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req addOrgMembershipRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+		if !BindJSON(c, &req) {
 			return
 		}
 		role := tenancy.OrgRole(req.Role)

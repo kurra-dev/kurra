@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -623,6 +624,29 @@ func TestCreateOrgTenantHandler_RecordAudit(t *testing.T) {
 	}
 	if got := auditStore.events[0]; got.Actor != "admin-1" || got.Action != audit.ActionTenantCreate || got.TenantID != "new-tenant" || got.OrganizationID != "org1" {
 		t.Fatalf("event = %+v, want actor=admin-1 action=%s tenant_id=new-tenant organization_id=org1", got, audit.ActionTenantCreate)
+	}
+}
+
+func TestCreateOrgTenantHandler_RefusesAnOversizedBody(t *testing.T) {
+	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
+	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}
+	deps := Deps{Org: orgStore, Tenancy: tenancyStore}
+
+	c, rec := newCreateOrgTenantRequest("org1")
+	c.Request.Body = io.NopCloser(strings.NewReader(`{"name":"` + strings.Repeat("a", DefaultJSONBodyLimit) + `"}`))
+	c.Request.ContentLength = -1
+	c.Set(principalContextKey, withOrgRolePermissions(auth.Principal{OrganizationID: "org1", UserID: "admin-1", Role: tenancy.RoleAdmin}, tenancy.OrgRoleOwner))
+	createOrgTenantHandler(deps)(c)
+
+	if rec.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status = %d, want 413 (body: %s)", rec.Code, rec.Body.String())
+	}
+	var got ErrorEnvelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Error.Code != CodeBadRequest {
+		t.Fatalf("error = %+v (%v), want code %q", got.Error, err, CodeBadRequest)
+	}
+	if len(tenancyStore.tenants) != 0 {
+		t.Fatalf("a refused body created %d tenants", len(tenancyStore.tenants))
 	}
 }
 

@@ -98,7 +98,10 @@ func patchOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		var req settingsRequest
-		if err := c.ShouldBindJSON(&req); err != nil || req.Settings == nil {
+		if !BindJSON(c, &req) {
+			return
+		}
+		if req.Settings == nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
 			return
 		}

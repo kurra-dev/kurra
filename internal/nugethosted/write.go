@@ -63,7 +63,7 @@ func (w *writeCall) fail(status int, outcome, message string) {
 // adminErrorCode is the admin API's error code for an HTTP status.
 func adminErrorCode(status int) string {
 	switch status {
-	case http.StatusBadRequest:
+	case http.StatusBadRequest, http.StatusRequestEntityTooLarge:
 		return api.CodeBadRequest
 	case http.StatusForbidden:
 		return api.CodeForbidden

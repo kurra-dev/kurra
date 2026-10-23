@@ -118,8 +118,7 @@ func (h *Handler) adminCall(c *gin.Context, regs RegistryLookup, includeRemoved 
 	if !ok {
 		return reg, nil, false
 	}
-	if err := c.ShouldBindJSON(body); err != nil {
-		api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+	if !api.BindJSON(c, body) {
 		return reg, nil, false
 	}
 	eng, err := h.newEngine(c.Request.Context(), reg)

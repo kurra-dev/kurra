@@ -897,6 +897,12 @@ func TestRegistries_UpdateValidation(t *testing.T) {
 			}
 		})
 	}
+	t.Run("oversized body", func(t *testing.T) {
+		rec := e.do(http.MethodPatch, p, "tok-admin", map[string]any{"display_name": strings.Repeat("a", DefaultJSONBodyLimit)})
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("status %d, want 413: %.200s", rec.Code, rec.Body.String())
+		}
+	})
 	got, _ := e.store.GetAny(t.Context(), "t1", r.ID)
 	if got.DisplayName != "npmjs" || got.UpstreamURL != publicUpstream {
 		t.Fatalf("rejected updates changed the row: %+v", got)

@@ -111,7 +111,11 @@ func (e *Handler) setAbandoned(regs RegistryLookup, abandon bool) gin.HandlerFun
 
 		var req AbandonRequest
 		if abandon && c.Request.ContentLength != 0 {
-			if err := c.ShouldBindJSON(&req); err != nil {
+			if err := api.BindJSONErr(c, &req); err != nil {
+				if errors.Is(err, api.ErrBodyTooLarge) {
+					u.refuse(http.StatusRequestEntityTooLarge, api.CodeBadRequest, hosted.OutcomeRefused, api.ErrBodyTooLarge.Error())
+					return
+				}
 				u.invalid("invalid request body")
 				return
 			}

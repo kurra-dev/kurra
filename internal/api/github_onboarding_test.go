@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -579,6 +580,28 @@ func TestGithubSelectOrganizationNewOrgHandler(t *testing.T) {
 	// The select-organization token was consumed — can't be reused.
 	if _, err := githubauth.ParseAndConsumeSelectOrganizationToken(context.Background(), deps.OAuthCodes, token); !errors.Is(err, githubauth.ErrTokenUsed) {
 		t.Fatalf("select-organization token reuse = %v, want ErrTokenUsed after new-organization consumed it", err)
+	}
+}
+
+func TestGithubOnboardingHandlers_RefuseAnOversizedBody(t *testing.T) {
+	gh, orgStore, _, _, _ := newOnboardingTestHandler()
+	deps := onboardingTestDeps(gh)
+	big := strings.Repeat("a", DefaultJSONBodyLimit)
+	for name, handler := range map[string]gin.HandlerFunc{
+		"accept invite":       githubAcceptInviteHandler(deps),
+		"complete onboarding": githubCompleteOnboardingHandler(deps),
+		"complete select org": githubCompleteSelectOrganizationHandler(deps),
+		"select org new org":  githubSelectOrganizationNewOrgHandler(deps),
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := doJSONRequest(handler, http.MethodPost, "/x", map[string]string{"token": big})
+			if rec.Code != http.StatusRequestEntityTooLarge {
+				t.Fatalf("status = %d, want 413 (body: %.200s)", rec.Code, rec.Body.String())
+			}
+			if rec.Header().Get("Set-Cookie") != "" || len(orgStore.organizations) != 0 {
+				t.Fatalf("a refused body signed in or created an organization")
+			}
+		})
 	}
 }
 

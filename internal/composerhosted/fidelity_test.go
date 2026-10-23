@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	"github.com/kurra-dev/kurra/internal/hosted"
@@ -741,6 +742,33 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 		for _, entry := range decodeP2(t, other.Body.Bytes(), "acme/widgets") {
 			if _, has := entry["abandoned"]; has {
 				t.Fatal("a flag leaked into another registry")
+			}
+		}
+	})
+}
+
+// An abandon body past the JSON limit is refused with 413, audited as a
+// refusal, and flags nothing.
+func TestAbandon_OversizedBodyIsRefused(t *testing.T) {
+	eachStore(t, func(t *testing.T, e *env) {
+		router := e.router()
+		e.mustUpload(t, router, "1.0.0", pkgZip(t, "acme/widgets"))
+		path := e.abandonPath(e.hosted, "acme/widgets")
+
+		rec := e.adminDo(router, http.MethodPut, path, "kurra_test", `{"replacement":"`+strings.Repeat("a", api.DefaultJSONBodyLimit)+`"}`)
+		requireStatus(t, rec, http.StatusRequestEntityTooLarge)
+		var got api.ErrorEnvelope
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Error.Code != api.CodeBadRequest {
+			t.Fatalf("error = %+v (%v), want code %q", got.Error, err, api.CodeBadRequest)
+		}
+		ev := e.gov.last(t)
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused {
+			t.Fatalf("event = %+v, want a refusal", ev)
+		}
+		p2 := get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test")
+		for _, entry := range decodeP2(t, p2.Body.Bytes(), "acme/widgets") {
+			if _, has := entry["abandoned"]; has {
+				t.Fatal("a refused body flagged the package")
 			}
 		}
 	})

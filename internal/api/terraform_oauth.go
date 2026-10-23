@@ -329,7 +329,11 @@ func terraformAuthorizeHandler(deps Deps) gin.HandlerFunc {
 
 func terraformAuthorize(c *gin.Context, deps Deps) {
 	var body terraformAuthorizeBody
-	if err := c.ShouldBindJSON(&body); err != nil {
+	if err := BindJSONErr(c, &body); err != nil {
+		if errors.Is(err, ErrBodyTooLarge) {
+			WriteError(c, http.StatusRequestEntityTooLarge, CodeBadRequest, ErrBodyTooLarge.Error())
+			return
+		}
 		WriteError(c, http.StatusBadRequest, CodeBadRequest, "malformed request body")
 		return
 	}
@@ -458,30 +462,37 @@ func terraformAuthorize(c *gin.Context, deps Deps) {
 // @Failure		400	{object}	object	"{error, error_description} per RFC 6749 §5.2"
 // @Router			/oauth/terraform/token [post]
 func terraformTokenHandler(deps Deps) gin.HandlerFunc {
+	// The token request is five short form fields.
+	const terraformTokenMaxBody = 64 << 10
+
 	return func(c *gin.Context) {
-		if err := c.Request.ParseForm(); err != nil {
+		LimitBody(c, terraformTokenMaxBody)
+		if err := c.Request.ParseForm(); err != nil { //nolint:forbidigo // bounded and time-limited by the LimitBody call above
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_request", "malformed form body")
 			return
 		}
-		if grantType := c.Request.PostFormValue("grant_type"); grantType != "authorization_code" {
+		field := func(name string) string {
+			return c.Request.PostFormValue(name) //nolint:forbidigo // reads the values ParseForm parsed under LimitBody
+		}
+		if grantType := field("grant_type"); grantType != "authorization_code" {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "unsupported_grant_type", "only authorization_code is supported")
 			return
 		}
 
-		code, err := parseTerraformOAuthCode(c.Request.PostFormValue("code"))
+		code, err := parseTerraformOAuthCode(field("code"))
 		if err != nil {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "invalid or expired code")
 			return
 		}
-		if c.Request.PostFormValue("redirect_uri") != code.RedirectURI {
+		if field("redirect_uri") != code.RedirectURI {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "redirect_uri does not match the authorization request")
 			return
 		}
-		if c.Request.PostFormValue("client_id") != code.ClientID {
+		if field("client_id") != code.ClientID {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_client", "client_id does not match the authorization request")
 			return
 		}
-		if !terraformVerifyPKCE(code.CodeChallenge, c.Request.PostFormValue("code_verifier")) {
+		if !terraformVerifyPKCE(code.CodeChallenge, field("code_verifier")) {
 			writeTerraformOAuthError(c, http.StatusBadRequest, "invalid_grant", "code_verifier does not match code_challenge")
 			return
 		}

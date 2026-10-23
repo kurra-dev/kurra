@@ -697,6 +697,16 @@ func TestServicePrincipalToken_MintRefusals(t *testing.T) {
 		})
 	}
 
+	t.Run("an oversized body is refused and audited", func(t *testing.T) {
+		before := len(e.events(audit.ActionTokenCreateRefused))
+		_, rec := e.mint(e.admin, sp.ID, with("name", strings.Repeat("a", DefaultJSONBodyLimit)))
+		wantCode(t, "oversized", rec, http.StatusRequestEntityTooLarge, CodeBadRequest)
+		refused := e.events(audit.ActionTokenCreateRefused)
+		if len(refused) != before+1 || refused[len(refused)-1].Metadata["reason"] != "invalid_request" {
+			t.Fatalf("refusal events = %+v, want one more with reason invalid_request", refused[before:])
+		}
+	})
+
 	t.Run("an unknown principal", func(t *testing.T) {
 		_, rec := e.mint(e.admin, uuid.NewString(), valid())
 		wantCode(t, "unknown", rec, http.StatusNotFound, CodeNotFound)

@@ -145,8 +145,7 @@ func recordAudit(c *gin.Context, deps Deps, event audit.Event) {
 // limit applies.
 func createTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, tenantID string) {
 	var req createTenantUserRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+	if !BindJSON(c, &req) {
 		return
 	}
 	email := strings.TrimSpace(req.Email)
@@ -417,8 +416,7 @@ func writeLastAdmin(c *gin.Context, action string) {
 // putTenantUserRoleWithMembers is putTenantUserRoleHandler on a MemberStore.
 func putTenantUserRoleWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, tenantID string) {
 	var req putTenantUserRoleRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+	if !BindJSON(c, &req) {
 		return
 	}
 	role, ok := resolveRoleForWrite(c, deps, tenantID, req.Role)

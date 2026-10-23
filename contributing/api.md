@@ -105,6 +105,7 @@ applies, don't default everything to `400`/`500`:
 | `403`  | `forbidden` (or `quota_exceeded` — see below) | Authenticated, but not permitted: wrong tenant/org, insufficient role, IP not allowlisted, a plan/license limit reached.                                                                                                                                                                                    |
 | `404`  | `not_found`                                   | The addressed resource doesn't exist, or doesn't exist _for this caller_ (never leak cross-tenant existence — a resource in another tenant is a 404, not a 403, unless the path itself names the tenant, in which case §3's `SameTenant`-style check firing first as a 403 is correct).                     |
 | `409`  | `conflict`                                    | The request is individually valid but collides with existing state — a hostname already claimed, a slug already taken.                                                                                                                                                                                      |
+| `413`  | `bad_request`                                 | The request body is over the size limit for its endpoint (JSON bodies: 1 MiB, `api.DefaultJSONBodyLimit`). It keeps the `bad_request` code, so a client branches on the status; the message is the fixed "request body too large".                                                                          |
 | `422`  | `validation_error`                            | The body parses as JSON but fails business validation — bad enum value (`role`, `scheme`, `ecosystem`), a required field left empty, an internally contradictory combination (`createCredentialRequest`'s "`upstream_id` required for docker/helm, forbidden otherwise" rule is a textbook 422, not a 400). |
 | `424`  | `bucket_not_configured`                       | The request needs the tenant's storage and the tenant has no bucket configured. Every data path (fetch, publish, download) answers this way; the bucket resource itself (`GET .../bucket`) answers `404` with the same code. Not retriable: an admin must configure object storage.                         |
 | `429`  | `rate_limited`                                | Per-tenant RPS/burst/concurrency limit hit — see §6, keep the existing `Retry-After`/`X-RateLimit-*` headers.                                                                                                                                                                                               |
@@ -117,6 +118,8 @@ Splitting `400` (unparseable JSON) from `422` (parses fine, but e.g. `role`
 isn't one of the four valid values) lets a client tell "you sent garbage"
 apart from "you sent a well-formed but invalid request" — which is exactly
 the distinction a validation-error `details` array (§4) exists to carry.
+
+A JSON body is read with `api.BindJSON` (or `api.BindJSONErr` when the handler writes its own error or records an outcome), never `c.ShouldBindJSON`; the lint step enforces it. Reading a body also starts a 30-second read deadline. A body that stalls past it surfaces as an unreadable body and is a `400`, not a `408`.
 
 `403` for a licensing/quota limit (`createOrgTenantHandler`'s
 `MaxTenants`, `HostnameQuotaOK`'s `MaxUpstreams`) should carry the specific
@@ -414,6 +417,7 @@ of a response type are its client contract:
       with a code from §3's table.
 - [ ] Status code matches §3's table — `422` for validation, not `400`;
       `403`+`quota_exceeded` for a plan/license limit, not a bare `forbidden`.
+- [ ] A request body is read through `api.BindJSON`/`api.BindJSONErr`/`api.LimitBody`, so it has a size limit and a read deadline.
 - [ ] Secrets never appear in a response, including on the create call
       that just set them.
 - [ ] Timestamps are `created_at`/`updated_at`, RFC 3339 UTC.
