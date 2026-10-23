@@ -328,7 +328,8 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			SHA256: up.sha256, SHA512: up.sha512, MD5: up.md5, SizeBytes: up.size, PublishedBy: principal.UserID,
 		}
 
-		if !h.checkReserved(c, reg, pkg.Name) || !h.checkGuardrail(c, reg, pkg.Name) {
+		if !h.checkReserved(c, reg, pkg.Name) || !h.checkGuardrail(c, reg, pkg.Name) ||
+			!h.checkGovernance(c, reg, pkg.Name, pkg.Version+"/"+pkg.Arch, up.size, up.sha256) {
 			return
 		}
 

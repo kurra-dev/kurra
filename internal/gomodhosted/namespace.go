@@ -64,6 +64,28 @@ func (u *uploadCall) checkReserved(modulePath string) bool {
 	return false
 }
 
+// checkGovernance asks the registry's governance whether the upload may go
+// on: a refusal is a 403 naming the check, and a decision that could not be
+// made is a 503 to retry, whose cause is only logged. It reports whether the
+// upload may continue.
+func (u *uploadCall) checkGovernance(modulePath, version string, size int64, digest string) bool {
+	outcome, dec, _ := hosted.Review(u.c.Request.Context(), u.h.Governance, hosted.Request{
+		Registry: u.reg, Operation: hosted.OpPublish, Name: modulePath, Version: version, Size: size, Digest: digest,
+		Actor: u.principal.Actor(), OrganizationID: u.principal.OrganizationID,
+		Checks: hosted.ChecksFor(u.reg, hosted.OpPublish),
+	})
+	switch outcome {
+	case hosted.Refused:
+		u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, hosted.RefusalMessage(dec)+". Nothing was uploaded.")
+		return false
+	case hosted.Unavailable:
+		u.c.Header("Retry-After", uploadRetryAfter)
+		u.refuse(http.StatusServiceUnavailable, api.CodeInternalError, hosted.OutcomeFailed, "upload checks are unavailable; retry shortly. Nothing was uploaded.")
+		return false
+	}
+	return true
+}
+
 // checkGuardrail refuses an upload of a module path a mirror of the tenant
 // already serves (409, naming the mirror and the override needed) and audits
 // the warnings of an upload it lets through. It reports whether the upload may

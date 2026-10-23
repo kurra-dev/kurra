@@ -64,6 +64,28 @@ func (w *writeCall) checkReserved(name string) bool {
 	return false
 }
 
+// checkGovernance asks the registry's governance whether the push may go on:
+// a refusal is a 403 naming the check, and a decision that could not be made
+// is a 503 to retry, whose cause is only logged. It reports whether the push
+// may continue.
+func (w *writeCall) checkGovernance(name, version string, size int64, digest string) bool {
+	outcome, dec, _ := hosted.Review(w.c.Request.Context(), w.h.Governance, hosted.Request{
+		Registry: w.reg, Operation: hosted.OpPublish, Name: name, Version: version, Size: size, Digest: digest,
+		Actor: w.principal.Actor(), OrganizationID: w.principal.OrganizationID,
+		Checks: hosted.ChecksFor(w.reg, hosted.OpPublish),
+	})
+	switch outcome {
+	case hosted.Refused:
+		w.fail(http.StatusForbidden, hosted.OutcomeRefused, hosted.RefusalMessage(dec)+". Nothing was pushed.")
+		return false
+	case hosted.Unavailable:
+		w.c.Header("Retry-After", pushRetryAfter)
+		w.fail(http.StatusServiceUnavailable, hosted.OutcomeFailed, "push checks are unavailable; retry shortly. Nothing was pushed.")
+		return false
+	}
+	return true
+}
+
 // checkGuardrail refuses a push of a name a mirror of the tenant already
 // serves (409, naming the mirror and the override needed) and audits the
 // warnings of a push it lets through. It reports whether the push may

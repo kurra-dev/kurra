@@ -168,6 +168,8 @@ type stack struct {
 
 	// published is what Handler.Published heard.
 	published []ocihosted.Publication
+	// hostedHandler is the handler the registries are served by.
+	hostedHandler *ocihosted.Handler
 }
 
 // auditSink forwards the audit logger's writes to the test's recorder.
@@ -189,7 +191,11 @@ func (s *stack) setStrict(reg *registries.Registry, on bool) {
 	s.resolver.Invalidate(updated)
 }
 
-func newStack(t *testing.T) *stack {
+func newStack(t *testing.T) *stack { return newStackWith(t, nil) }
+
+// newStackWith is newStack with tweak applied to the handler before it is
+// built, when it is not nil.
+func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *stack {
 	t.Helper()
 	f := pgtest.New(t)
 	regs := registriespg.New(f.DB, baseDomain)
@@ -242,7 +248,7 @@ func newStack(t *testing.T) *stack {
 	s.images = ociimagehostedpg.New(f.DB, func(context.Context, string) (storage.Store, error) { return s.bucket, nil })
 	s.gateway.Catalog = s.catalog
 	s.gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
-	hostedHandler := ocihosted.New(ocihosted.Handler{
+	handler := ocihosted.Handler{
 		Gateway:      s.gateway,
 		Meta:         meta,
 		Storage:      func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
@@ -252,7 +258,12 @@ func newStack(t *testing.T) *stack {
 		EverHosted:   s.recorder,
 		Names:        meta,
 		Published:    func(_ context.Context, p ocihosted.Publication) { s.published = append(s.published, p) },
-	})
+	}
+	if tweak != nil {
+		tweak(s, &handler)
+	}
+	hostedHandler := ocihosted.New(handler)
+	s.hostedHandler = hostedHandler
 	deps := api.Deps{
 		Registry:             manager,
 		Gateway:              s.gateway,
@@ -329,6 +340,16 @@ func newImage(tag string) image {
 // blob, then the manifest.
 func (s *stack) push(host, token, repo, tag string, img image) *httptest.ResponseRecorder {
 	s.t.Helper()
+	if failed := s.pushBlobs(host, token, repo, img); failed != nil {
+		return failed
+	}
+	return s.do(host, http.MethodPut, "/v2/"+repo+"/manifests/"+tag, token, img.manifest, "Content-Type", ociregistry.MediaTypeOCIManifest)
+}
+
+// pushBlobs uploads the image's blobs. It returns the first response that was
+// not a success, or nil.
+func (s *stack) pushBlobs(host, token, repo string, img image) *httptest.ResponseRecorder {
+	s.t.Helper()
 	for _, blob := range [][]byte{img.layer, img.config} {
 		start := s.do(host, http.MethodPost, "/v2/"+repo+"/blobs/uploads/", token, nil)
 		if start.Code != http.StatusAccepted {
@@ -344,7 +365,7 @@ func (s *stack) push(host, token, repo, tag string, img image) *httptest.Respons
 			return put
 		}
 	}
-	return s.do(host, http.MethodPut, "/v2/"+repo+"/manifests/"+tag, token, img.manifest, "Content-Type", ociregistry.MediaTypeOCIManifest)
+	return nil
 }
 
 func TestPushAndPullThroughRegistryHostname(t *testing.T) {

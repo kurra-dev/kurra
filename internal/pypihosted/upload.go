@@ -234,7 +234,7 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 
 	// Checked once the whole body has been read, so twine is still
 	// listening when the refusal arrives.
-	if !e.checkReserved(c, reg, normalizedName) || !e.checkGuardrail(c, reg, normalizedName) {
+	if !e.checkReserved(c, reg, normalizedName) || !e.checkGuardrail(c, reg, normalizedName) || !e.checkGovernance(c, reg, normalizedName, f.Version, up) {
 		return
 	}
 

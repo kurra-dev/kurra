@@ -238,6 +238,10 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 	if !e.checkReserved(c, reg, p.GroupID+":"+p.ArtifactID) || !e.checkGuardrail(c, reg, p.GroupID, p.ArtifactID) {
 		return
 	}
+	// A signature or bundle only vouches for a content file, which is decided.
+	if p.FileKind == mavenpackage.KindContent && !e.checkGovernance(c, reg, p, sp) {
+		return
+	}
 
 	// A POM states the coordinate its bytes belong to; it must match the path
 	// it is deployed under, so an attested artifact cannot be re-published under

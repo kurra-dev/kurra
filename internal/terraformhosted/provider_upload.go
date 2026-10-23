@@ -184,6 +184,15 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		if !ok {
 			return
 		}
+		// Governance is asked about the platform archives' total size and
+		// the signed SHA256SUMS that vouches for every one of them.
+		var total int64
+		for _, p := range packages {
+			total += p.pkg.SizeBytes
+		}
+		if !u.checkGovernance(u.name, display, shasums.name, total, shasums.sha256) {
+			return
+		}
 
 		pv := terraformpackage.ProviderVersion{
 			Version:         display,
@@ -247,10 +256,6 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		for _, p := range packages {
 			art := providerArtifact(reg, namespace, typ, display, p.pkg.Filename, p.pkg.OS+"_"+p.pkg.Arch, p.pkg.SHA256)
 			e.Gateway.RecordHostedVerification(c.Request.Context(), reg.TenantID, art.StorageKey, signature.StateVerified, signer.KeyID, "")
-		}
-		var total int64
-		for _, p := range pv.Packages {
-			total += p.SizeBytes
 		}
 		u.published(u.name, display, total, "platforms="+strconv.Itoa(len(pv.Packages))+" signing_key="+strconv.Quote(signer.KeyID)+" shasums_sha256="+shasums.sha256)
 		c.JSON(http.StatusCreated, gin.H{

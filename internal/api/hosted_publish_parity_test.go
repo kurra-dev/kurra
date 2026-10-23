@@ -21,27 +21,26 @@ type publishParityEntry struct {
 }
 
 var hostedPublishParityTests = map[string]publishParityEntry{
-	registries.Cargo: {"../cargohosted/publish_parity_test.go", 1},
-}
-
-// hostedPublishParityPending are hosted ecosystems whose publish parity test is
-// not written yet: the test fails once the file exists, so the entry cannot go
-// stale.
-var hostedPublishParityPending = map[string]publishParityEntry{
+	registries.Cargo:     {"../cargohosted/publish_parity_test.go", 1},
 	registries.NPM:       {"../npmhosted/publish_parity_test.go", 1},
 	registries.PyPI:      {"../pypihosted/publish_parity_test.go", 1},
 	registries.Maven:     {"../mavenhosted/publish_parity_test.go", 1},
 	registries.NuGet:     {"../nugethosted/publish_parity_test.go", 1},
 	registries.Go:        {"../gomodhosted/publish_parity_test.go", 1},
-	registries.RubyGems:  {"../rubygemshosted/publish_parity_test.go", 1},
-	registries.Composer:  {"../composerhosted/publish_parity_test.go", 1},
 	registries.Terraform: {"../terraformhosted/publish_parity_test.go", 2},
+	registries.Helm:      {"../helmhosted/publish_parity_test.go", 2},
+	registries.Docker:    {"../ocihosted/publish_parity_test.go", 1},
 	registries.Apt:       {"../apthosted/publish_parity_test.go", 1},
 	registries.RPM:       {"../rpmhosted/publish_parity_test.go", 1},
 	registries.Apk:       {"../apkhosted/publish_parity_test.go", 1},
-	registries.Docker:    {"../ocihosted/publish_parity_test.go", 1},
-	registries.Helm:      {"../helmhosted/publish_parity_test.go", 2},
+	registries.RubyGems:  {"../rubygemshosted/publish_parity_test.go", 1},
+	registries.Composer:  {"../composerhosted/publish_parity_test.go", 1},
 }
+
+// hostedPublishParityPending are hosted ecosystems whose publish parity test is
+// not written yet: the test fails once the file exists, so the entry cannot go
+// stale.
+var hostedPublishParityPending = map[string]publishParityEntry{}
 
 func TestHostedPublishParityCoversEveryHostedEcosystem(t *testing.T) {
 	for _, eco := range registries.Ecosystems {
