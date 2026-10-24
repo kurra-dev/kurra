@@ -21,10 +21,9 @@ func SetAllowPrivateUpstreams(allow bool) {
 // tenant configuring the value is not an automatically-trusted actor,
 // so private ranges are rejected, not just loopback/link-local — see
 // internal/netguard.IsSafeHost's doc for the full rationale and the
-// fail-open-on-DNS-error behavior. orgID lets a licensed organization's
-// own private-network allowlist (enterprise/netallowlist) except a
-// specific prefix from that default block; orgID == "" behaves exactly
-// like the unlicensed/OSS case.
+// fail-open-on-DNS-error behavior. orgID lets an organization's own
+// private-network allowlist (internal/netallowlist) except a specific
+// prefix from that default block; orgID == "" gets no exception.
 func IsSafeUpstreamHost(ctx context.Context, orgID, host string) bool {
 	return netguard.IsSafeHostForOrg(ctx, orgID, host)
 }

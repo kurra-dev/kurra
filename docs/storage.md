@@ -58,7 +58,7 @@ curl -sS -X POST "https://kurra.example.com/api/v1/tenants/$TENANT/bucket/test-c
 ```
 
 An endpoint on a private address (an in-cluster service) needs `allow_private_endpoint: true`, which an organization
-owner sets on a deployment licensed for the private-network allowlist; loopback, link-local and cloud metadata
+owner sets (it needs the `network_allowlist:write` permission); loopback, link-local and cloud metadata
 addresses (all of `169.254.0.0/16`, `168.63.129.16`, `fd00:ec2::/32`, ...) are always refused. `PUT` needs `bucket:write`, `GET` `bucket:read`, test-connection `bucket:test`.
 
 **Terraform.** The provider's `kurra_bucket` resource will be documented here when the provider is released.

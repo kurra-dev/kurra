@@ -101,17 +101,6 @@ const (
 	// FeatureLicenseCompliance gates per-tenant SPDX license allow/deny
 	// enforcement (enterprise/licensecompliance).
 	FeatureLicenseCompliance Feature = "license_compliance"
-	// FeaturePrivateNetworkAllowlist gates an organization defining
-	// private-network CIDR/hostname prefixes excluded from
-	// internal/netguard's default SSRF block (enterprise/netallowlist).
-	// Self-hosted only: unlike every other feature in this list, a Checker
-	// granting an SSRF bypass rather than gating a feature/limit must fail
-	// CLOSED when unlicensed, and enterprise/saas's Checker hard-denies
-	// this one unconditionally regardless of subscription tier. On
-	// kurra's own SaaS the private address space in scope is kurra-dev's
-	// own shared VPC, not the customer's, so the premise this feature
-	// exists for ("except your own private network") doesn't hold there.
-	FeaturePrivateNetworkAllowlist Feature = "private_network_allowlist"
 	// FeatureAuditExport gates bulk CSV/NDJSON download of a tenant's or
 	// organization's durable audit trail (enterprise/auditexport) — the
 	// "give the auditor a file" capability. Deliberately separate from

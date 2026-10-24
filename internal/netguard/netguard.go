@@ -324,26 +324,20 @@ func IsSafeURL(raw string) bool {
 
 // PrivateNetworkAllowlistResolver resolves whether host is covered by
 // orgID's organization-configured exception to the default private-
-// network SSRF block — an enterprise-only capability
-// (enterprise/netallowlist). Structural, like cache.BlocklistChecker and
-// api.UpstreamAccessChecker: no import of internal/entitlement or
-// internal/tenancy needed here, the enterprise implementation just
-// type-asserts against this shape. See
-// the private network allowlist design.
+// network SSRF block (internal/netallowlist implements it). Structural, so
+// this package imports neither internal/tenancy nor the implementation.
 type PrivateNetworkAllowlistResolver interface {
 	IsAllowed(ctx context.Context, orgID, host string) (bool, error)
 }
 
-// allowlistResolver is nil (the OSS default, and any deployment without
-// the feature licensed/wired) until SetPrivateNetworkAllowlistResolver
-// is called once at startup — same single-package-level-knob shape as
-// allowPrivate above.
+// allowlistResolver is nil until SetPrivateNetworkAllowlistResolver is called
+// once at startup — same single-package-level-knob shape as allowPrivate
+// above.
 var allowlistResolver atomic.Pointer[PrivateNetworkAllowlistResolver]
 
-// SetPrivateNetworkAllowlistResolver registers the enterprise resolver
-// consulted by IsSafeHostForOrg/IsSafeHostContext. Call once at startup
-// (the edition's wiring); nil clears
-// it back to "no bypass possible," the OSS-equivalent default.
+// SetPrivateNetworkAllowlistResolver registers the resolver consulted by
+// IsSafeHostForOrg/IsSafeHostContext. Call once at startup; nil clears it
+// back to "no bypass possible".
 func SetPrivateNetworkAllowlistResolver(r PrivateNetworkAllowlistResolver) {
 	if r == nil {
 		allowlistResolver.Store(nil)

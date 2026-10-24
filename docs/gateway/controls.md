@@ -629,7 +629,7 @@ steerable at its own network.
 - **At configuration time.** Every tenant-configured upstream passes `IsSafeUpstream*`
   ([ssrf_guard.go](../../internal/api/ssrf_guard.go), [netguard](../../internal/netguard/netguard.go)) before it is stored.
   Loopback, link-local, private, unspecified and multicast targets are refused by default. An organization's
-  private-network allowlist (enterprise) can except specific prefixes.
+  private-network allowlist can except specific prefixes.
 - **Cloud control-plane addresses are reachable by no setting.** All of `169.254.0.0/16` (instance metadata, ECS and
   EKS credential endpoints, VPC DNS and time), `168.63.129.16` (Azure WireServer), `100.100.100.200`, `192.0.0.192`,
   `fd00:ec2::/32` and `fd20:ce::254`, in every spelling (IPv4-mapped, translated, NAT64, 6to4, IPv4-compatible,

@@ -1,4 +1,4 @@
-// Organization > Settings > Network allowlist queries (enterprise/netallowlist): list, add and remove.
+// Organization > Settings > Network allowlist queries: list, add and remove.
 import {
   queryOptions,
   useMutation,
@@ -37,11 +37,11 @@ export const networkAllowlistOptions = (orgId: string) =>
     queryFn: ({ signal }) => networkAllowlistApi.list(orgId, signal),
   });
 
-export function useNetworkAllowlist(orgId: string, enabled: boolean) {
-  return useQuery({ ...networkAllowlistOptions(orgId), enabled });
+export function useNetworkAllowlist(orgId: string) {
+  return useQuery(networkAllowlistOptions(orgId));
 }
 
-/** Add an entry (needs network_allowlist:write and the plan). The list is refetched, so it shows the server's order. */
+/** Add an entry (needs network_allowlist:write). The list is refetched, so it shows the server's order. */
 export function useAddAllowlistEntry(orgId: string) {
   const client = useQueryClient();
   return useMutation({
@@ -52,7 +52,7 @@ export function useAddAllowlistEntry(orgId: string) {
   });
 }
 
-/** Remove an entry (needs network_allowlist:write and the plan). */
+/** Remove an entry (needs network_allowlist:write). */
 export function useRemoveAllowlistEntry(orgId: string) {
   const client = useQueryClient();
   return useMutation({

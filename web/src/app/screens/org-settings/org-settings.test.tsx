@@ -265,13 +265,13 @@ describe("Organization settings sections", () => {
   ])(
     "replaces a section the %s edition cannot offer with a note, and no section",
     async (edition, name) => {
-      stub({ entitlements: { edition, private_network_allowlist: false } });
+      stub({ entitlements: { edition, workload_identity: false } });
       const allowlist: OrgSettingsSection = {
         id: "network-allowlist",
         label: msg({ id: "test.allow", message: "Network allowlist" }),
         description: msg({ id: "test.allow-d", message: "Private hosts." }),
         requires: {
-          entitlement: "private_network_allowlist",
+          entitlement: "workload_identity",
           edition: ["enterprise"],
         },
         component: () => <p>allowlist body</p>,
@@ -294,14 +294,14 @@ describe("Organization settings sections", () => {
 
   it("draws everything when the edition is unknown (an older server)", async () => {
     stub({
-      entitlements: { edition: undefined, private_network_allowlist: true },
+      entitlements: { edition: undefined, workload_identity: true },
     });
     const allowlist: OrgSettingsSection = {
       id: "network-allowlist",
       label: msg({ id: "test.allow", message: "Network allowlist" }),
       description: msg({ id: "test.allow-d", message: "Private hosts." }),
       requires: {
-        entitlement: "private_network_allowlist",
+        entitlement: "workload_identity",
         edition: ["enterprise"],
       },
       component: () => <p>allowlist body</p>,

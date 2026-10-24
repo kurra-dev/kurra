@@ -4,26 +4,21 @@ Section id `network-allowlist`, anchor `#network-allowlist` (`settingsSectionHre
 page links to from a refused private-network upstream). Registered in `../sections.ts`; this folder holds everything else.
 
 kurra refuses to fetch from private, loopback and link-local addresses so a mirror can't be pointed at a machine inside the
-network. An organization on the enterprise edition with the `private_network_allowlist` plan may except specific ranges or
-hostnames (an internal Artifactory, say). This section lists those exceptions and adds and removes them. They apply to every
-tenant of the organization, which is why the add dialog warns about broad ranges.
+network. An organization may except specific ranges or hostnames (an internal Artifactory, say), in every edition. This
+section lists those exceptions and adds and removes them. They apply to every tenant of the organization, which is why the
+add dialog warns about broad ranges.
 
 ## What the person can do
 
-| Does                                                                   | Needs                                          | API                                                   |
-| ---------------------------------------------------------------------- | ---------------------------------------------- | ----------------------------------------------------- |
-| See the entries: range or hostname, description, who added it and when | `network_allowlist:read` (owner, auditor)      | `GET /organizations/{o}/network-allowlist`            |
-| Add an entry (range or hostname, optional description)                 | `network_allowlist:write` (owner) and the plan | `POST /organizations/{o}/network-allowlist`           |
-| Remove an entry, after a confirmation that says what changes           | `network_allowlist:write` and the plan         | `DELETE /organizations/{o}/network-allowlist/{entry}` |
+| Does                                                                   | Needs                                     | API                                                   |
+| ---------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------- |
+| See the entries: range or hostname, description, who added it and when | `network_allowlist:read` (owner, auditor) | `GET /organizations/{o}/network-allowlist`            |
+| Add an entry (range or hostname, optional description)                 | `network_allowlist:write` (owner)         | `POST /organizations/{o}/network-allowlist`           |
+| Remove an entry, after a confirmation that says what changes           | `network_allowlist:write`                 | `DELETE /organizations/{o}/network-allowlist/{entry}` |
 
 ## States
 
 - **No `network_allowlist:read`**: the page leaves the section out and requests nothing.
-- **Edition without the feature** (`edition` is `oss` or `saas`): the page shows only the note "Network allowlist isn't
-  available on ...". Kurra's hosted service never offers it; adding entries there would do nothing.
-- **Plan without `private_network_allowlist`**: the section stays as the locked state. The list is not requested.
-- **Loading the plan**: the section waits for the entitlements before it asks for the list (so the two cases above never
-  cost a request).
 - **Read-only** (auditor): the list shows; Add and each row's Remove are unavailable with the reason.
 - **Empty**: the table's empty state says what the allowlist is for and warns that a broad range lets every tenant reach
   everything inside it.
@@ -32,7 +27,7 @@ tenant of the organization, which is why the add dialog warns about broad ranges
 ## Add dialog
 
 Fields: range or hostname (mono), description (optional, 200 characters). The range is checked as the user types the same
-way the server checks it (`network-allowlist-model.ts`, mirroring `enterprise/netallowlist` `ParsePrefix`):
+way the server checks it (`network-allowlist-model.ts`, mirroring `internal/netallowlist` `ParsePrefix`):
 
 - a CIDR, or a bare address that becomes /32 or /128, lying entirely inside the private, link-local, CGNAT and
   multicast ranges the guard blocks (`0.0.0.0/0`, a public range: "too broad"), and never covering a cloud
@@ -66,8 +61,8 @@ search-param schema yet and the sections' test harness renders without a router.
 ## Tests
 
 `network-allowlist-model.test.ts` (parity table with the server's rules), `network-allowlist.test.tsx` (list, empty,
-read-only, limit, load failure, add with client and server errors, remove, and the page-level locked, edition and omitted
-states with no request), `network-allowlist.pseudo.test.tsx` (no untranslated text, including both dialogs). End to end:
+read-only, limit, load failure, add with client and server errors, remove, and the page-level open-source and omitted
+states), `network-allowlist.pseudo.test.tsx` (no untranslated text, including both dialogs). End to end:
 `e2e/app/org-settings-network-allowlist.spec.ts` with `e2e/app/fixtures/org-network-allowlist.ts` (axe light and dark for the
-list, the add dialog with an error and the remove confirmation, empty, narrow viewport, locked, edition note, add, validation,
-remove, read-only). The Mirrors test asserts the refusal link resolves to `#network-allowlist`.
+list, the add dialog with an error and the remove confirmation, empty, narrow viewport, open-source edition, add,
+validation, remove, read-only). The Mirrors test asserts the refusal link resolves to `#network-allowlist`.

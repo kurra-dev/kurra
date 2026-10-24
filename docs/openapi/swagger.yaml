@@ -1855,8 +1855,6 @@ definitions:
         type: integer
       minimum_age:
         type: boolean
-      private_network_allowlist:
-        type: boolean
       private_registry:
         type: boolean
       registry_signatures:
@@ -1883,7 +1881,6 @@ definitions:
     - max_tenants
     - max_upstreams
     - minimum_age
-    - private_network_allowlist
     - private_registry
     - registry_signatures
     - sbom
@@ -4576,8 +4573,6 @@ definitions:
         type: integer
       minimum_age:
         type: boolean
-      private_network_allowlist:
-        type: boolean
       private_registry:
         type: boolean
       registry_signatures:
@@ -4602,7 +4597,6 @@ definitions:
     - hosted_registry
     - max_upstreams
     - minimum_age
-    - private_network_allowlist
     - private_registry
     - registry_signatures
     - sbom
@@ -7557,8 +7551,7 @@ paths:
       description: |-
         Requires the `network_allowlist:read` permission on `org_id`, held by the owner and auditor organization roles.
         Entries are oldest first (ties by id). An organization holds at most `meta.limit` entries, so the list is
-        returned whole: `meta.total` is the number of entries. Readable whether or not the plan is licensed, so
-        entries added earlier stay visible; they are only enforced while licensed.
+        returned whole: `meta.total` is the number of entries.
       parameters:
       - description: Organization ID
         in: path
@@ -7585,11 +7578,9 @@ paths:
       summary: List an organization's private-network allowlist
       tags:
       - network-allowlist
-      - enterprise
     post:
       description: |-
-        Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the
-        organization to be licensed for the private network allowlist (403 otherwise).
+        Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.
         `prefix` is a CIDR (e.g. "10.20.0.0/16", a bare IP becoming /32 or /128) or a hostname pattern
         (e.g. "artifactory.internal.corp" or "*.internal.corp"). A CIDR must be entirely within a
         private or link-local range (so "0.0.0.0/0" is refused) and can never include a
@@ -7619,8 +7610,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: organization mismatch, insufficient permission
-            or unlicensed; quota_exceeded: the organization is at its entry limit'
+          description: 'forbidden: organization mismatch or insufficient permission;
+            quota_exceeded: the organization is at its entry limit'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -7642,12 +7633,10 @@ paths:
       summary: Add a private-network allowlist entry
       tags:
       - network-allowlist
-      - enterprise
   /api/v1/organizations/{org_id}/network-allowlist/{entry_id}:
     delete:
-      description: |-
-        Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the
-        organization to be licensed for the private network allowlist (403 otherwise).
+      description: Requires the `network_allowlist:write` permission on `org_id`,
+        held by the owner organization role.
       parameters:
       - description: Organization ID
         in: path
@@ -7665,8 +7654,7 @@ paths:
         "204":
           description: no body
         "403":
-          description: 'forbidden: organization mismatch, insufficient permission
-            or unlicensed'
+          description: 'forbidden: organization mismatch or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -7682,7 +7670,6 @@ paths:
       summary: Remove a private-network allowlist entry
       tags:
       - network-allowlist
-      - enterprise
   /api/v1/organizations/{org_id}/periodic-jobs:
     get:
       description: |-
@@ -10249,8 +10236,8 @@ paths:
         anything can be fetched, published or downloaded. auth_mode "assume_role" (real AWS, cross-account STS)
         returns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and
         requires this deployment to have an AWS role it can assume. auth_mode "static" reaches any S3-compatible
-        endpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the private-network
-        allowlist feature and the `network_allowlist:write` permission, held by the owner organization role.
+        endpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the
+        `network_allowlist:write` permission, held by the owner organization role.
 
         public_endpoint is the address presigned URLs are signed for, when clients reach storage at a different
         address than kurra does. It must be https (unless the deployment allows http), have no path, query or
@@ -23556,6 +23543,7 @@ x-tagGroups:
   - security
   - audit
   - permissions
+  - network-allowlist
 - name: Kurra Enterprise API
   tags:
   - sso
@@ -23566,7 +23554,6 @@ x-tagGroups:
   - license-policy
   - advisory-verdicts
   - sbom
-  - network-allowlist
   - access-control
   - billing
   - publish

@@ -72,7 +72,7 @@ orders, gates and links every section from it. To add a section:
   id: "network-allowlist",          // the anchor and #fragment; stable, other pages link to it
   label: msg({ id: "...", message: "Network allowlist", comment: "..." }),        // heading and list entry
   description: msg({ id: "...", message: "...", comment: "..." }),                  // one sentence under the heading
-  requires: { permission: "network_allowlist:read", entitlement: "private_network_allowlist", edition: ["enterprise"] },
+  requires: { permission: "network_allowlist:read" },       // add `entitlement` and/or `edition: [...]` for a licensed or edition-only section
   component: NetworkAllowlist,       // (props: OrgSettingsSectionProps) => ReactNode
 }
 ```

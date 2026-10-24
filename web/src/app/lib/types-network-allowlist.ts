@@ -1,5 +1,5 @@
-// The organization's private-network allowlist (enterprise/netallowlist), from the generated schema: ranges and
-// hostnames a licensed organization excepts from the default block on private addresses.
+// The organization's private-network allowlist, from the generated schema: ranges and hostnames an organization
+// excepts from the default block on private addresses.
 import type { Schema } from "./api-types";
 
 /** One entry. `prefix` is the canonical form the server stores: a CIDR (`10.20.0.0/16`) or a hostname pattern (`*.corp`). */

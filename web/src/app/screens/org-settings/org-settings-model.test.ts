@@ -61,12 +61,12 @@ describe("section status", () => {
 
   it("replaces a section the edition cannot offer, ahead of the plan check", () => {
     const s = section({
-      entitlement: "private_network_allowlist",
+      entitlement: "workload_identity",
       edition: ["enterprise"],
     });
     const access = (edition: Entitlements["edition"]) => ({
       permissions: [],
-      entitlements: plan({ edition, private_network_allowlist: false }),
+      entitlements: plan({ edition, workload_identity: false }),
     });
     expect(sectionStatus(s, access("saas"))).toBe("edition-unavailable");
     expect(sectionStatus(s, access("oss"))).toBe("edition-unavailable");

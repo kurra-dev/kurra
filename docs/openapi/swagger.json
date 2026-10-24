@@ -2229,13 +2229,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `network_allowlist:read` permission on `org_id`, held by the owner and auditor organization roles.\nEntries are oldest first (ties by id). An organization holds at most `meta.limit` entries, so the list is\nreturned whole: `meta.total` is the number of entries. Readable whether or not the plan is licensed, so\nentries added earlier stay visible; they are only enforced while licensed.",
+                "description": "Requires the `network_allowlist:read` permission on `org_id`, held by the owner and auditor organization roles.\nEntries are oldest first (ties by id). An organization holds at most `meta.limit` entries, so the list is\nreturned whole: `meta.total` is the number of entries.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "network-allowlist",
-                    "enterprise"
+                    "network-allowlist"
                 ],
                 "summary": "List an organization's private-network allowlist",
                 "parameters": [
@@ -2274,13 +2273,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the\norganization to be licensed for the private network allowlist (403 otherwise).\n`prefix` is a CIDR (e.g. \"10.20.0.0/16\", a bare IP becoming /32 or /128) or a hostname pattern\n(e.g. \"artifactory.internal.corp\" or \"*.internal.corp\"). A CIDR must be entirely within a\nprivate or link-local range (so \"0.0.0.0/0\" is refused) and can never include a\ncloud-metadata address or the local host (loopback, unspecified). The stored prefix is the canonical form. `description` is at most 200 characters.\nAn organization holds at most 100 entries (403 `quota_exceeded`).",
+                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.\n`prefix` is a CIDR (e.g. \"10.20.0.0/16\", a bare IP becoming /32 or /128) or a hostname pattern\n(e.g. \"artifactory.internal.corp\" or \"*.internal.corp\"). A CIDR must be entirely within a\nprivate or link-local range (so \"0.0.0.0/0\" is refused) and can never include a\ncloud-metadata address or the local host (loopback, unspecified). The stored prefix is the canonical form. `description` is at most 200 characters.\nAn organization holds at most 100 entries (403 `quota_exceeded`).",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "network-allowlist",
-                    "enterprise"
+                    "network-allowlist"
                 ],
                 "summary": "Add a private-network allowlist entry",
                 "parameters": [
@@ -2315,7 +2313,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed; quota_exceeded: the organization is at its entry limit",
+                        "description": "forbidden: organization mismatch or insufficient permission; quota_exceeded: the organization is at its entry limit",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2348,13 +2346,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role, and the\norganization to be licensed for the private network allowlist (403 otherwise).",
+                "description": "Requires the `network_allowlist:write` permission on `org_id`, held by the owner organization role.",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "network-allowlist",
-                    "enterprise"
+                    "network-allowlist"
                 ],
                 "summary": "Remove a private-network allowlist entry",
                 "parameters": [
@@ -2378,7 +2375,7 @@
                         "description": "no body"
                     },
                     "403": {
-                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
+                        "description": "forbidden: organization mismatch or insufficient permission",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -5916,7 +5913,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `bucket:write` permission on `tenant_id`. Every tenant must configure its own bucket before\nanything can be fetched, published or downloaded. auth_mode \"assume_role\" (real AWS, cross-account STS)\nreturns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and\nrequires this deployment to have an AWS role it can assume. auth_mode \"static\" reaches any S3-compatible\nendpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the private-network\nallowlist feature and the `network_allowlist:write` permission, held by the owner organization role.\n\npublic_endpoint is the address presigned URLs are signed for, when clients reach storage at a different\naddress than kurra does. It must be https (unless the deployment allows http), have no path, query or\nfragment, and not be kurra's own host or a subdomain of it. The proxy in front of it must pass the Host header\nand path through unchanged.\n\nOne bucket belongs to one tenant: a bucket another tenant uses is refused (409). Once the tenant has stored\ncontent, the bucket name can't change (409), and a change to the endpoint, region, auth mode or credentials is\naccepted only if kurra can read the bucket's ownership marker through the new settings and it names this\ntenant (409 otherwise). public_endpoint and force_path_style stay editable. Refusals are audited.",
+                "description": "Requires the `bucket:write` permission on `tenant_id`. Every tenant must configure its own bucket before\nanything can be fetched, published or downloaded. auth_mode \"assume_role\" (real AWS, cross-account STS)\nreturns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and\nrequires this deployment to have an AWS role it can assume. auth_mode \"static\" reaches any S3-compatible\nendpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the\n`network_allowlist:write` permission, held by the owner organization role.\n\npublic_endpoint is the address presigned URLs are signed for, when clients reach storage at a different\naddress than kurra does. It must be https (unless the deployment allows http), have no path, query or\nfragment, and not be kurra's own host or a subdomain of it. The proxy in front of it must pass the Host header\nand path through unchanged.\n\nOne bucket belongs to one tenant: a bucket another tenant uses is refused (409). Once the tenant has stored\ncontent, the bucket name can't change (409), and a change to the endpoint, region, auth mode or credentials is\naccepted only if kurra can read the bucket's ownership marker through the new settings and it names this\ntenant (409 otherwise). public_endpoint and force_path_style stay editable. Refusals are audited.",
                 "produces": [
                     "application/json"
                 ],
@@ -25408,7 +25405,6 @@
                 "max_tenants",
                 "max_upstreams",
                 "minimum_age",
-                "private_network_allowlist",
                 "private_registry",
                 "registry_signatures",
                 "sbom",
@@ -25462,9 +25458,6 @@
                     "type": "integer"
                 },
                 "minimum_age": {
-                    "type": "boolean"
-                },
-                "private_network_allowlist": {
                     "type": "boolean"
                 },
                 "private_registry": {
@@ -28880,7 +28873,6 @@
                 "hosted_registry",
                 "max_upstreams",
                 "minimum_age",
-                "private_network_allowlist",
                 "private_registry",
                 "registry_signatures",
                 "sbom",
@@ -28916,9 +28908,6 @@
                     "type": "integer"
                 },
                 "minimum_age": {
-                    "type": "boolean"
-                },
-                "private_network_allowlist": {
                     "type": "boolean"
                 },
                 "private_registry": {
@@ -30724,7 +30713,8 @@
                 "artifacts",
                 "security",
                 "audit",
-                "permissions"
+                "permissions",
+                "network-allowlist"
             ]
         },
         {
@@ -30738,7 +30728,6 @@
                 "license-policy",
                 "advisory-verdicts",
                 "sbom",
-                "network-allowlist",
                 "access-control",
                 "billing",
                 "publish",

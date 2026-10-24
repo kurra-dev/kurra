@@ -72,7 +72,6 @@ const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   private_registry: true,
   distributed_runtime: true,
   slsa_provenance: true,
-  private_network_allowlist: true,
   audit_export: true,
   workload_identity: true,
   hosted_registry: true,
@@ -97,10 +96,7 @@ describe("nav table", () => {
         ["Mirrors", "Hosted", "Upstream credentials", "Object storage"],
       ],
       ["Access", ["Members", "Service principals", "Roles"]],
-      [
-        "Compliance",
-        ["Security advisories", "Blocked packages", "Policies"],
-      ],
+      ["Compliance", ["Security advisories", "Blocked packages", "Policies"]],
       [
         "Organization",
         [
@@ -280,9 +276,7 @@ describe("permission gating (SHL-08)", () => {
       "registry.mirrors",
       "registry.hosted",
     ]);
-    expect(ids(["credentials:read"])).toEqual([
-      "registry.credentials",
-    ]);
+    expect(ids(["credentials:read"])).toEqual(["registry.credentials"]);
     expect(ids(["users:read", "roles:read"])).toEqual([
       "access.members",
       "access.roles",

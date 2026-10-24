@@ -323,7 +323,7 @@ export function useCreateMessages() {
       privateNetworkPlain: t({
         id: "registry-common.create.private-network-plain",
         message:
-          "An organization admin can add the range to the network allowlist, which requires the Enterprise plan.",
+          "An organization owner can add the range to the network allowlist.",
         comment:
           "Shown with the private network error when the person can't edit the network allowlist.",
       }),

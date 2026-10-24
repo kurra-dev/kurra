@@ -13,7 +13,7 @@ const ok = (input: string) => {
   return r.ok ? r.prefix : `problem:${r.problem}`;
 };
 
-// The cases mirror enterprise/netallowlist's ParsePrefix tests, so the client says what the server will.
+// The cases mirror netallowlist's ParsePrefix tests, so the client says what the server will.
 describe("checkPrefix: ranges", () => {
   it.each([
     ["10.20.0.0/16", "10.20.0.0/16"],

@@ -1,4 +1,4 @@
-// The rules of the private-network allowlist, mirrored from the server (enterprise/netallowlist ParsePrefix) so the add
+// The rules of the private-network allowlist, mirrored from the server (netallowlist.ParsePrefix) so the add
 // dialog can say what is wrong before asking. The server stays the authority and answers 422 on `prefix` for anything
 // this lets through.
 import type { AllowlistEntry } from "../../../lib/types-network-allowlist";

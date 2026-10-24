@@ -865,22 +865,21 @@ type entitlementsResponse struct {
 // planFeatures are the feature flags of an organization's plan, all false
 // on a deployment with no licensing configured.
 type planFeatures struct {
-	SSO                     bool `json:"sso"`
-	AdvancedRBAC            bool `json:"advanced_rbac"`
-	SBOM                    bool `json:"sbom"`
-	ArtifactGovernance      bool `json:"artifact_governance"`
-	CustomRoles             bool `json:"custom_roles"`
-	TyposquatDetection      bool `json:"typosquat_detection"`
-	AdvisoryBlock           bool `json:"advisory_block"`
-	PrivateRegistry         bool `json:"private_registry"`
-	DistributedRuntime      bool `json:"distributed_runtime"`
-	SLSAProvenance          bool `json:"slsa_provenance"`
-	PrivateNetworkAllowlist bool `json:"private_network_allowlist"`
-	AuditExport             bool `json:"audit_export"`
-	WorkloadIdentity        bool `json:"workload_identity"`
-	HostedRegistry          bool `json:"hosted_registry"`
-	MinimumAge              bool `json:"minimum_age"`
-	RegistrySignatures      bool `json:"registry_signatures"`
+	SSO                bool `json:"sso"`
+	AdvancedRBAC       bool `json:"advanced_rbac"`
+	SBOM               bool `json:"sbom"`
+	ArtifactGovernance bool `json:"artifact_governance"`
+	CustomRoles        bool `json:"custom_roles"`
+	TyposquatDetection bool `json:"typosquat_detection"`
+	AdvisoryBlock      bool `json:"advisory_block"`
+	PrivateRegistry    bool `json:"private_registry"`
+	DistributedRuntime bool `json:"distributed_runtime"`
+	SLSAProvenance     bool `json:"slsa_provenance"`
+	AuditExport        bool `json:"audit_export"`
+	WorkloadIdentity   bool `json:"workload_identity"`
+	HostedRegistry     bool `json:"hosted_registry"`
+	MinimumAge         bool `json:"minimum_age"`
+	RegistrySignatures bool `json:"registry_signatures"`
 }
 
 // loadPlanFeatures reads organizationID's feature flags; all false without
@@ -904,7 +903,6 @@ func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organiza
 		{entitlement.FeaturePrivateRegistry, &f.PrivateRegistry},
 		{entitlement.FeatureDistributedRuntime, &f.DistributedRuntime},
 		{entitlement.FeatureSLSAProvenance, &f.SLSAProvenance},
-		{entitlement.FeaturePrivateNetworkAllowlist, &f.PrivateNetworkAllowlist},
 		{entitlement.FeatureAuditExport, &f.AuditExport},
 		{entitlement.FeatureWorkloadIdentity, &f.WorkloadIdentity},
 		{entitlement.FeatureHostedRegistry, &f.HostedRegistry},

@@ -256,7 +256,6 @@ export function stubRegistriesApi(world: RegistryWorld) {
       return json({
         hosted_registry: true,
         advanced_rbac: true,
-        private_network_allowlist: false,
         ...world.entitlements,
       });
     if (p === "/api/v1/tenants/t1/upstream-credentials") {
