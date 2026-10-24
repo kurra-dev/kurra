@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/uptrace/bun"
@@ -20,12 +21,46 @@ import (
 // string, e.g. "postgres://user:pass@host:5432/dbname?sslmode=disable") and
 // verifies it's reachable before returning with a trivial query.
 func Connect(ctx context.Context, dsn string) (*bun.DB, error) {
-	sqldb := sql.OpenDB(pgdriver.NewConnector(pgdriver.WithDSN(dsn)))
+	return connect(ctx, dsn)
+}
+
+func connect(ctx context.Context, dsn string, opts ...pgdriver.Option) (*bun.DB, error) {
+	sqldb := sql.OpenDB(pgdriver.NewConnector(append([]pgdriver.Option{pgdriver.WithDSN(dsn)}, opts...)...))
 	database := bun.NewDB(sqldb, pgdialect.New())
 	if _, err := database.ExecContext(ctx, "SELECT 1"); err != nil {
 		_ = database.Close()
 		return nil, err
 	}
+	return database, nil
+}
+
+// DefaultBoundedPoolSize is the connection cap of ConnectBounded's pool when
+// the caller passes no size.
+const DefaultBoundedPoolSize = 12
+
+// boundedIOTimeout replaces pgdriver's 10s read and 5s write defaults on the
+// bounded pool: a bulk upsert of a few thousand records legitimately takes
+// longer than that on a small database, and the driver reports the wait as an
+// i/o timeout and drops the connection.
+const boundedIOTimeout = 5 * time.Minute
+
+// ConnectBounded is Connect with a hard cap on open and idle connections, for
+// background work that must not take connections from the request path's
+// pool. maxConns <= 0 means DefaultBoundedPoolSize. Its read and write
+// timeouts are long enough for bulk statements.
+func ConnectBounded(ctx context.Context, dsn string, maxConns int) (*bun.DB, error) {
+	if maxConns <= 0 {
+		maxConns = DefaultBoundedPoolSize
+	}
+	database, err := connect(ctx, dsn,
+		pgdriver.WithReadTimeout(boundedIOTimeout),
+		pgdriver.WithWriteTimeout(boundedIOTimeout),
+	)
+	if err != nil {
+		return nil, err
+	}
+	database.SetMaxOpenConns(maxConns)
+	database.SetMaxIdleConns(maxConns)
 	return database, nil
 }
 

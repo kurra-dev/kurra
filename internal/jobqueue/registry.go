@@ -40,6 +40,9 @@ type KindInfo struct {
 	Queue string
 	// TenantScoped is true when the kind's args implement TenantScoped.
 	TenantScoped bool
+	// Timeout is the worker's own timeout; zero means River's default of
+	// one minute, negative means none.
+	Timeout time.Duration
 }
 
 // PeriodicJob is one job kind inserted on a fixed interval.
@@ -55,11 +58,40 @@ type Options struct {
 	// CompletedJobRetention is how long completed jobs stay listable. Zero
 	// keeps River's default.
 	CompletedJobRetention time.Duration
+	// RescueStuckJobsAfter is how long a job may run before River treats it
+	// as stuck and re-runs it. Zero keeps River's default of one hour. Build
+	// refuses a registry with a worker timeout at or above it.
+	RescueStuckJobsAfter time.Duration
 	// SoftStopTimeout is how long running jobs may keep going once the
 	// context given to Start ends or Stop is called, before their contexts
 	// are cancelled. Zero keeps River's default, where ending the Start
 	// context cancels running jobs at once.
 	SoftStopTimeout time.Duration
+}
+
+// riverDefaultRescueStuckJobsAfter and riverDefaultJobTimeout are River's own
+// defaults, needed to compare a worker's timeout with the rescue window.
+const (
+	riverDefaultRescueStuckJobsAfter = time.Hour
+	riverDefaultJobTimeout           = time.Minute
+)
+
+// validateTimeouts rejects a worker whose timeout reaches the rescue window:
+// River would re-run the job while the first worker is still going.
+func (r *Registry) validateTimeouts(rescueAfter time.Duration) error {
+	if rescueAfter <= 0 {
+		rescueAfter = riverDefaultRescueStuckJobsAfter
+	}
+	for _, k := range r.Kinds() {
+		timeout := k.Timeout
+		if timeout == 0 {
+			timeout = riverDefaultJobTimeout
+		}
+		if timeout > 0 && timeout >= rescueAfter {
+			return fmt.Errorf("jobqueue: worker %s has a timeout of %s, not below the %s rescue window", k.Kind, timeout, rescueAfter)
+		}
+	}
+	return nil
 }
 
 func NewRegistry() *Registry {
@@ -76,7 +108,7 @@ func Register[T river.JobArgs](r *Registry, w river.Worker[T]) {
 	river.AddWorker(r.workers, w)
 	var args T
 	_, scoped := any(args).(TenantScoped)
-	r.kinds[args.Kind()] = KindInfo{Kind: args.Kind(), Queue: queueOf(args), TenantScoped: scoped}
+	r.kinds[args.Kind()] = KindInfo{Kind: args.Kind(), Queue: queueOf(args), TenantScoped: scoped, Timeout: w.Timeout(&river.Job[T]{})}
 }
 
 // AddQueue configures an extra named queue next to river.QueueDefault.
@@ -155,6 +187,9 @@ func (r *Registry) PeriodicByKind(kind string) (PeriodicJob, bool) {
 // Build constructs the shared client, wires the periodic jobs and runs the
 // BeforeStart hooks. The caller starts and stops the client.
 func (r *Registry) Build(ctx context.Context, pool *pgxpool.Pool, tp trace.TracerProvider, logger *slog.Logger, opts Options) (*river.Client[pgx.Tx], error) {
+	if err := r.validateTimeouts(opts.RescueStuckJobsAfter); err != nil {
+		return nil, err
+	}
 	var handler river.ErrorHandler
 	if len(r.errorHandlers) > 0 {
 		handler = kindErrorHandler(r.errorHandlers)

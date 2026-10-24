@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/uptrace/bun"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
@@ -118,6 +119,11 @@ type Core struct {
 	Invalidation *invalidation.Hub
 	OCIImages    ociimage.Store
 	Registries   registries.Store
+
+	// OSVIngest is an osv.Store on a bounded connection pool, for background
+	// bulk writes that must not starve request handling.
+	OSVIngest     osv.Store
+	MeterProvider metric.MeterProvider
 
 	// BaseURL is the externally reachable address login redirects and token
 	// audiences are built on.
