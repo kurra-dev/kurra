@@ -25,6 +25,8 @@
   --epss-very-high:#3F1485; --epss-very-high-bg:#E4D7F8; --epss-very-high-bd:#5B2BB5;
   --epss-high:#55299E; --epss-high-bg:#ECE4FA; --epss-high-bd:#7C52CC;
   --epss-moderate:#5A4784; --epss-moderate-bg:#F1EDF8; --epss-moderate-bd:#8672B8;
+  /* known exploited (CISA KEV): the one filled, inverted-ink badge. Every tinted pill is an estimate or a verdict; this is the catalogue's statement. A flame glyph and the words carry it too, so colour is never the only cue. */
+  --kev:#FFFFFF; --kev-bg:#1B1F2A; --kev-bd:#1B1F2A;
   /* diff */
   --diff-add-bg:#E8F1EC; --diff-remove-bg:#F9EDED;
   /* ADDITIONS: color */
@@ -64,6 +66,7 @@
     --epss-very-high:#DCC8FF; --epss-very-high-bg:#2E1A55; --epss-very-high-bd:#9B72EE;
     --epss-high:#D0BBFF; --epss-high-bg:#28194A; --epss-high-bd:#8A62E0;
     --epss-moderate:#C9BCEA; --epss-moderate-bg:#221B38; --epss-moderate-bd:#7F6EB0;
+    --kev:#11151D; --kev-bg:#EDEFF4; --kev-bd:#EDEFF4;
     --diff-add-bg:#122A25; --diff-remove-bg:#2D1D21;
     --danger-solid:#FF7B72; --on-danger:#2A0A08; --danger-solid-hover:#FF9A93;   /* 8.99:1 with --on-danger */
     --scrim:rgba(0,0,0,.64);
@@ -100,6 +103,7 @@
   --epss-very-high:#DCC8FF; --epss-very-high-bg:#2E1A55; --epss-very-high-bd:#9B72EE;
   --epss-high:#D0BBFF; --epss-high-bg:#28194A; --epss-high-bd:#8A62E0;
   --epss-moderate:#C9BCEA; --epss-moderate-bg:#221B38; --epss-moderate-bd:#7F6EB0;
+  --kev:#11151D; --kev-bg:#EDEFF4; --kev-bd:#EDEFF4;
   --diff-add-bg:#122A25; --diff-remove-bg:#2D1D21;
   --danger-solid:#FF7B72; --on-danger:#2A0A08; --danger-solid-hover:#FF9A93;   /* 8.99:1 with --on-danger */
   --scrim:rgba(0,0,0,.64);
@@ -230,6 +234,7 @@
     --epss-very-high:CanvasText; --epss-very-high-bg:Canvas; --epss-very-high-bd:CanvasText;
     --epss-high:CanvasText; --epss-high-bg:Canvas; --epss-high-bd:CanvasText;
     --epss-moderate:CanvasText; --epss-moderate-bg:Canvas; --epss-moderate-bd:CanvasText;
+    --kev:CanvasText; --kev-bg:Canvas; --kev-bd:CanvasText;
     --danger-solid:ButtonText; --on-danger:ButtonFace; --danger-solid-hover:ButtonText;
     --fg-disabled:GrayText; --bg-disabled:Canvas; --border-disabled:GrayText;
     --tooltip-bg:Canvas; --tooltip-fg:CanvasText;

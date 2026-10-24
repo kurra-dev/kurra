@@ -57,7 +57,7 @@ describe("AdvisoriesTable exploit likelihood", () => {
     ].map((el) => el.textContent);
   const header = () =>
     within(screen.getByRole("table")).getByRole("button", {
-      name: /Exploit likelihood/,
+      name: /Exploit signals/,
     });
 
   it("shows the tier and percent, and No EPSS score where there is none", () => {
@@ -92,6 +92,94 @@ describe("AdvisoriesTable exploit likelihood", () => {
   it("stays sorted by severity until the column is chosen", () => {
     renderWithProviders(<AdvisoriesTable advisories={list} />);
     expect(titles()).toEqual(["Charlie flaw", "Alpha flaw", "Bravo flaw"]);
+  });
+});
+
+describe("AdvisoriesTable exploit signals", () => {
+  const known = (
+    id: string,
+    title: string,
+    ransomware: boolean,
+  ): AdvisoryDetail => ({
+    ...advisory(id, title, "low"),
+    kev: [
+      {
+        cve: `CVE-2026-${id.replace(/\D/g, "")}`,
+        vulnerability_name: `${title} vulnerability`,
+        vendor_project: "Vendor",
+        product: "Product",
+        date_added: "2025-01-23",
+        due_date: "2025-02-13",
+        required_action: "Apply updates.",
+        known_ransomware_use: ransomware,
+        reference_urls: [],
+      },
+    ],
+  });
+  const titles = () =>
+    [
+      ...screen
+        .getByRole("table")
+        .querySelectorAll('[data-slot="table-row"] [data-identity]'),
+    ].map((el) => el.textContent);
+  const header = () =>
+    within(screen.getByRole("table")).getByRole("button", {
+      name: /Exploit signals/,
+    });
+  const mixed = [
+    advisory("GHSA-1", "Neither", "high"),
+    scored("GHSA-2", "Likely", 0.95, "very_high"),
+    known("GHSA-3", "Plain KEV, no score", false),
+    {
+      ...known("GHSA-4", "Plain KEV, likely", false),
+      epss: scored("GHSA-4", "x", 0.99, "very_high").epss,
+    },
+    known("GHSA-5", "Ransomware KEV, no score", true),
+  ];
+
+  it("names the column Exploit signals and shows the badge only where an entry exists", () => {
+    renderWithProviders(<AdvisoriesTable advisories={mixed} />);
+    const table = screen.getByRole("table");
+    expect(header()).toBeInTheDocument();
+    expect(table.querySelectorAll("[data-slot=kev-badge]")).toHaveLength(3);
+    expect(table).not.toHaveTextContent("Not on KEV");
+  });
+
+  it("keeps the exploit-likelihood pill's spoken prefix as Exploit likelihood", () => {
+    renderWithProviders(<AdvisoriesTable advisories={mixed} />);
+    const pill = screen
+      .getByRole("table")
+      .querySelector("[data-slot=exploit-likelihood] .sr-only");
+    expect(pill?.textContent).toContain("Exploit likelihood");
+  });
+
+  it("ranks ransomware-linked entries above plain ones above likelihood-only, neither last, either way", async () => {
+    const user = userEvent.setup();
+    renderWithProviders(<AdvisoriesTable advisories={mixed} />);
+    await user.click(header());
+    // Ascending: the least significant scored row first, rows with neither signal still last.
+    expect(titles()).toEqual([
+      "Likely",
+      "Plain KEV, no score",
+      "Plain KEV, likely",
+      "Ransomware KEV, no score",
+      "Neither",
+    ]);
+    await user.click(header());
+    expect(titles()).toEqual([
+      "Ransomware KEV, no score",
+      "Plain KEV, likely",
+      "Plain KEV, no score",
+      "Likely",
+      "Neither",
+    ]);
+  });
+
+  it("does not render a catalogue link as an anchor in the table cell", () => {
+    renderWithProviders(<AdvisoriesTable advisories={mixed} />);
+    expect(
+      screen.getByRole("table").querySelector("[data-slot=kev-badge] a"),
+    ).toBeNull();
   });
 });
 

@@ -20,6 +20,8 @@ export interface MatchedAdvisories {
   ids: string[];
   /** How many matched advisories score in the top two exploit-likelihood tiers. */
   elevated: number;
+  /** How many matched advisories have a CVE on CISA's known-exploited list. */
+  kevCount: number;
 }
 
 /**
@@ -32,6 +34,9 @@ export function summariseMatched(
 ): MatchedAdvisories {
   const severityOf = new Map(advisories.map((a) => [a.id, a.severity]));
   const tierOf = new Map(advisories.map((a) => [a.id, a.epss?.tier]));
+  const onKev = new Set(
+    advisories.filter((a) => a.kev?.length).map((a) => a.id),
+  );
   const rank = (id: string) => SEVERITY_RANK[severityLevel(severityOf.get(id))];
   const ids = [...new Set(matchedIds)];
   // Stable: ids of one level keep the server's order.
@@ -58,5 +63,6 @@ export function summariseMatched(
     })),
     ids: ordered,
     elevated: ordered.filter((id) => isElevated(tierOf.get(id))).length,
+    kevCount: ordered.filter((id) => onKev.has(id)).length,
   };
 }

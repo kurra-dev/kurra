@@ -146,6 +146,49 @@ describe("matched advisories with an exploit-likelihood score", () => {
   });
 });
 
+describe("matched advisories on the known-exploited list", () => {
+  const known = (id: number) => ({
+    ...advisory(id, "low"),
+    kev: [
+      {
+        cve: `CVE-2026-${id}`,
+        vulnerability_name: "Flaw",
+        vendor_project: "Vendor",
+        product: "Product",
+        date_added: "2025-01-23",
+        required_action: "Apply updates.",
+        known_ransomware_use: false,
+        reference_urls: [],
+      },
+    ],
+  });
+  const list = [known(1), known(2), advisory(3, "high"), known(4)];
+
+  it("counts only the matched advisories that have an entry", () => {
+    expect(
+      summariseMatched(["GHSA-1", "GHSA-3", "GHSA-4"], list).kevCount,
+    ).toBe(2);
+    expect(summariseMatched(["GHSA-3"], list).kevCount).toBe(0);
+    expect(summariseMatched([], list).kevCount).toBe(0);
+  });
+
+  it("says so in the Advisory check row, hedged to the CVE match and attributed to CISA", async () => {
+    render(list);
+    const row = await waitForRow("advisory-panel");
+    expect(
+      within(row).getByText(
+        "3 advisories have CVEs on CISA's Known Exploited Vulnerabilities list",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing when no matched advisory is on the list", async () => {
+    render(advisories(3));
+    const row = await waitForRow("advisory-panel");
+    expect(row.querySelector("[data-slot=advisory-kev]")).toBeNull();
+  });
+});
+
 describe("Trust with many matching advisories", () => {
   it("summarises the decision in words, a count and a severity breakdown, not a title each", async () => {
     render(advisories(12));

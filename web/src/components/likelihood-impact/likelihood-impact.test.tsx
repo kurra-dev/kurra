@@ -50,6 +50,41 @@ describe("LikelihoodImpact", () => {
     ).toHaveTextContent(line);
   });
 
+  it("says patch first and why for an entry on the known-exploited list", () => {
+    const { container } = renderWithProviders(
+      <LikelihoodImpact
+        severity="low"
+        reading={reading("very_low", 0.001)}
+        kev
+      />,
+    );
+    expect(
+      container.querySelector("[data-slot=likelihood-impact-priority]"),
+    ).toHaveTextContent("Patch first");
+    expect(
+      container.querySelector("[data-slot=likelihood-impact-reason]"),
+    ).toHaveTextContent("Listed as exploited in the wild by CISA.");
+  });
+
+  it("gives a known-exploited advisory its line even with no score and an unknown severity", () => {
+    const { container } = renderWithProviders(
+      <LikelihoodImpact severity="mystery" reading={undefined} kev />,
+    );
+    expect(container).toHaveTextContent("No EPSS score");
+    expect(
+      container.querySelector("[data-slot=likelihood-impact-priority]"),
+    ).toHaveTextContent("Patch first");
+  });
+
+  it("has no reason line when the advisory is not on the list", () => {
+    const { container } = renderWithProviders(
+      <LikelihoodImpact severity="high" reading={reading("high", 0.7)} />,
+    );
+    expect(
+      container.querySelector("[data-slot=likelihood-impact-reason]"),
+    ).toBeNull();
+  });
+
   it("has no priority line without a score", () => {
     const { container } = renderWithProviders(
       <LikelihoodImpact severity="high" reading={undefined} />,

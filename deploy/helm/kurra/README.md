@@ -210,6 +210,20 @@ To reload the same day's file (after restoring an empty table, say), run
 now" on the `epss.sync` job. npm advisories get their score through the synced
 OSV data, so they need `env.osvSyncEnabled` too.
 
+## Known exploited vulnerabilities (CISA KEV)
+
+`env.kevEnabled` (rendered as `KURRA_KEV_ENABLED`, default `true`) keeps a
+local copy of CISA's Known Exploited Vulnerabilities catalogue current in every
+edition. The job runs every four hours and downloads one JSON file of about
+200 KB, from `www.cisa.gov` over HTTPS, and applies the whole catalogue. Set it
+to `false` for an air-gapped cluster; entries already loaded keep showing, with a
+stale notice after three days, and no new ones arrive. A truncated table is
+refilled by the next run (or "run now" on the `kev.sync` job, where the Jobs
+admin offers it); nothing needs resetting. npm advisories reach the catalogue
+through the synced OSV data, so they need `env.osvSyncEnabled` too. See
+`deploy/README.md` for the safeguards a run applies and how to clear a
+legitimate large removal.
+
 ## Image tags
 
 `ghcr.io/kurra-dev/kurra` **does not exist as a pullable image yet.**

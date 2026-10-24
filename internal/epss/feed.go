@@ -16,6 +16,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/cveid"
 )
 
 // CurrentURL is the feed's "latest" address. It answers with a redirect to
@@ -346,7 +348,7 @@ func (r *Reader) finish() error {
 
 func parseRow(line string) (Row, bool) {
 	parts := strings.Split(line, ",")
-	if len(parts) != 3 || !cvePattern.MatchString(parts[0]) {
+	if len(parts) != 3 || !cveid.Valid(parts[0]) {
 		return Row{}, false
 	}
 	p, err1 := strconv.ParseFloat(parts[1], 64)

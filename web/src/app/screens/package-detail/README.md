@@ -106,3 +106,16 @@ The right-hand side of the Packages page once a package is selected. The seam wi
 - **Source line** under the advisories table: "EPSS scores from FIRST.org, as of <date>" when `epss_as_of` is present
   (FIRST asks for attribution), "Advisory data as of <time>" from `osv_checked_at`, and "Data may be out of date." when
   either is more than three days old.
+- **Known exploited (CISA KEV)** is an optional `kev` on each advisory: the catalogue entries for its CVEs, ransomware-linked
+  first and then the earliest listed, at most five. An advisory with one shows a "Known exploited (CISA)" badge (a filled badge
+  with a flame glyph, apart from every tinted pill; "+N" counts further entries) in the same column as the likelihood pill, which
+  is named "Exploit signals". The column ranks every advisory with an entry above every likelihood tier, ransomware-linked ones
+  first, and keeps an advisory with neither signal last whichever way it is sorted (`kevScore` in `web/src/lib/kev.ts`). Absence
+  renders nothing: the catalogue is a floor, so there is no "Not on KEV" badge. Under the table a "Known exploited (CISA)" section
+  gives each such advisory's facts in CISA's own words (what it is, when CISA listed it, "Required action (CISA)", CISA's due date
+  for US federal agencies, the ransomware flag) and its catalogue links, shown only as https links with their host. The Advisory
+  check row adds "N advisories have CVEs on CISA's Known Exploited Vulnerabilities list" for the matched advisories, and a CVE on
+  the list makes the priority line "Patch first" whatever the severity or score. The match is by CVE id, so an advisory with no
+  CVE id cannot be matched.
+- The source line also reads "KEV catalog from CISA, as of <date>, matched by CVE id." from `kev_as_of`, and only when that is
+  present; the stale warning for it keys on `kev_synced_at`.

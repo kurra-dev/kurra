@@ -86,4 +86,8 @@ export const i18nMigrated = [
   "src/components/{exploit-likelihood,epss-meter,likelihood-impact}/**/*.{ts,tsx}",
   "src/lib/epss*.{ts,tsx}",
   "src/app/lib/epss-footer.tsx",
+  // known exploited (CISA KEV)
+  "src/components/kev-badge/**/*.{ts,tsx}",
+  "src/lib/kev*.{ts,tsx}",
+  "src/app/lib/kev-detail.tsx",
 ];

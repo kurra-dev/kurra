@@ -360,6 +360,24 @@ func writeError(c *gin.Context, status int, code, message string, details ...fie
   changes the model (the share of CVEs at 0.5 or more roughly halved at the
   2026-06-15 model). An advisory with no CVE, or one the feed does not score,
   omits `epss` entirely; a missing score is never reported as zero.
+- **Known exploited (`kev`).** CISA's Known Exploited Vulnerabilities catalogue
+  lists CVEs it has seen exploited in the wild. A detail advisory's `kev` is
+  the entries for its CVEs, ransomware-linked first and then the earliest
+  listed, at most five; a list row carries one `worst_kev` (chosen over **all**
+  of the row's advisories, not only the listed ones), `kev_count` (how many of
+  its advisories have an entry) and `kev_ransomware`, and its listed advisories
+  carry no KEV field. The fields are a separate signal from `epss`, never folded
+  into the tier: the two name their own CVE and can name different ones. The
+  facts are CISA's own: `date_added` is when CISA listed the CVE, `due_date` is
+  CISA's remediation due date for US federal civilian agencies and no one else's
+  deadline, and `reference_urls` are links from the catalogue's notes, some
+  CISA's and the rest other sites'. **Absence is not evidence of safety.** The
+  catalogue is a floor: an advisory is matched by CVE id, so one with no CVE id
+  cannot be matched, and a row none of whose advisories resolved to a CVE omits
+  `kev_count` rather than reporting `0` ("checked, none"). When the catalogue is
+  unavailable, or a lookup fails, every KEV field is omitted and so are
+  `kev_as_of` and `kev_synced_at`; `kev_as_of` is the UTC date of the catalogue
+  release and `kev_synced_at` when it was last confirmed current.
 
 ## 7. Rate-limit and retry headers
 

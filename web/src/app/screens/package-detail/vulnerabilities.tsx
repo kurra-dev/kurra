@@ -17,6 +17,7 @@ import { EpssFooter } from "../../lib/epss-footer";
 import { AdvisoriesTable } from "./advisories-table";
 import type { FileDetailsQuery } from "./files-tables";
 import { lastPathSegment } from "./format";
+import { KevEntries } from "./kev-entries";
 import { usePackageDetailMessages } from "./package-detail.messages";
 import {
   DateOnly,
@@ -86,10 +87,13 @@ export function VulnerabilitiesSection({
       }
     >
       <AdvisoriesTable advisories={advisories} />
+      <KevEntries advisories={advisories} />
       <EpssFooter
         epssAsOf={v.epss_as_of}
         epssSyncedAt={v.epss_synced_at}
         osvCheckedAt={v.osv_checked_at}
+        kevAsOf={v.kev_as_of}
+        kevSyncedAt={v.kev_synced_at}
         className="border-t border-border-default px-4 py-2"
       />
     </Section>

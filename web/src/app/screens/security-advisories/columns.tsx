@@ -6,6 +6,7 @@ import {
 } from "@/components/dropdown-menu";
 import { ExploitLikelihood } from "@/components/exploit-likelihood";
 import { Icon } from "@/components/icon";
+import { KevBadge } from "@/components/kev-badge";
 import {
   SEVERITY_RANK,
   SeverityPill,
@@ -14,6 +15,7 @@ import {
 import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
 import { formatNumber } from "@/lib/i18n";
+import { kevScore } from "@/lib/kev";
 
 import { Timestamp } from "../../lib/timestamp";
 import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
@@ -99,11 +101,24 @@ export function advisoryColumns(
       id: "exploit",
       header: t.colExploitLikelihood,
       priority: 2,
-      minWidth: 220,
+      // The badge (about 167px) and a likelihood pill (about 115px) side by side, plus the cell's padding.
+      minWidth: 320,
       sortable: true,
-      // Highest probability of the row's advisories; an unscored row has none and sorts last.
-      sortValue: (r) => r.row.worst_epss?.probability ?? null,
-      cell: (r) => <ExploitLikelihood reading={r.row.worst_epss} />,
+      // A known-exploited row ranks above every likelihood tier (ransomware-linked first), then by the highest
+      // probability of the row's advisories; a row with neither signal has nothing to rank and sorts last.
+      sortValue: (r) =>
+        kevScore(
+          r.row.worst_kev
+            ? { ransomware: r.row.worst_kev.known_ransomware_use }
+            : undefined,
+          r.row.worst_epss,
+        ),
+      cell: (r) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <KevBadge entries={r.row.worst_kev ? [r.row.worst_kev] : undefined} />
+          <ExploitLikelihood reading={r.row.worst_epss} />
+        </div>
+      ),
     },
     {
       id: "count",

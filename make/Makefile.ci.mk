@@ -24,13 +24,27 @@ vet: $(EDITION_DEPS) ## Run go vet (EDITION=enterprise|saas vets with that editi
 lint: $(EDITION_DEPS) ## Run golangci-lint (requires it installed: https://golangci-lint.run); EDITION=enterprise|saas lints with that edition's build tags
 	golangci-lint run $(LINT_TAGS_FLAG) ./...
 
+# The packages that serve a package request and decide what may be cached.
+# internal/api is deliberately not a root: it reads internal/kev to display
+# advisories, and most hosted registries import it.
+KEV_PROXY_ROOTS := ./internal/cache ./internal/registry/... ./internal/ociregistry ./internal/policy
+
+.PHONY: check-kev-not-in-proxy-path
+check-kev-not-in-proxy-path: ## Fail if the proxy path reads the KEV catalogue (it is display-only; blocking on it would be a designed change)
+	@if go list -deps $(KEV_PROXY_ROOTS) | grep -q 'kurra/internal/kev'; then \
+		echo "the proxy path depends on internal/kev:" >&2; \
+		go list -deps $(KEV_PROXY_ROOTS) | grep 'kurra/internal/kev' >&2; exit 1; fi
+	@if go list -f '{{join .Imports "\n"}}' ./internal/*hosted | grep -qx 'github.com/kurra-dev/kurra/internal/kev'; then \
+		echo "a hosted registry imports internal/kev" >&2; exit 1; fi
+	@echo "ok: the proxy path does not read the KEV catalogue"
+
 # What each edition checks on top of fmt-check, vet and lint. The
 # enterprise additions live in enterprise/make/, which only exists where the
 # submodule is checked out.
-CI_EXTRA_oss := check-no-devlogin check-no-enterprise
+CI_EXTRA_oss := check-no-devlogin check-no-enterprise check-kev-not-in-proxy-path
 # += because the enterprise makefile, included first, may already set these.
-CI_EXTRA_enterprise += check-no-devlogin
-CI_EXTRA_saas       += check-no-devlogin
+CI_EXTRA_enterprise += check-no-devlogin check-kev-not-in-proxy-path
+CI_EXTRA_saas       += check-no-devlogin check-kev-not-in-proxy-path
 CI_CHECKS     = fmt-check vet lint $(CI_EXTRA_$(EDITION))
 
 .PHONY: check-workflows

@@ -2,7 +2,6 @@ package epss
 
 import (
 	"errors"
-	"slices"
 	"testing"
 	"time"
 )
@@ -27,28 +26,6 @@ func TestClassify(t *testing.T) {
 		if got := Classify(tc.p); got != tc.want {
 			t.Errorf("Classify(%v) = %s, want %s", tc.p, got, tc.want)
 		}
-	}
-}
-
-func TestCVEIDs(t *testing.T) {
-	cases := []struct {
-		name    string
-		id      string
-		aliases []string
-		want    []string
-	}{
-		{"primary id", "CVE-2026-1234", nil, []string{"CVE-2026-1234"}},
-		{"aliases only", "GHSA-aaaa-bbbb-cccc", []string{"CVE-2026-1234", "CVE-2026-5678"}, []string{"CVE-2026-1234", "CVE-2026-5678"}},
-		{"case and space", " cve-2026-1234 ", nil, []string{"CVE-2026-1234"}},
-		{"duplicates collapse in first-seen order", "CVE-2026-2", []string{"CVE-2026-1111", "cve-2026-1111", "CVE-2026-22222"}, []string{"CVE-2026-1111", "CVE-2026-22222"}},
-		{"junk is dropped", "GHSA-x", []string{"CVE-26-1", "CVE-2026-123", "CVE-2026-1234-5", "CVE-2026-12345x", "", "PYSEC-2024-1"}, nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			if got := CVEIDs(tc.id, tc.aliases); !slices.Equal(got, tc.want) {
-				t.Errorf("CVEIDs = %v, want %v", got, tc.want)
-			}
-		})
 	}
 }
 

@@ -10,7 +10,9 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/cveid"
 	"github.com/kurra-dev/kurra/internal/epss"
+	"github.com/kurra-dev/kurra/internal/kev"
 	"github.com/kurra-dev/kurra/internal/osv"
 )
 
@@ -42,9 +44,9 @@ func newExploitPrediction(s epss.Score) *exploitPrediction {
 	}
 }
 
-// epssSubject is one advisory to score: the kurra ecosystem it was found in and
-// every id it is known by (its own and its aliases).
-type epssSubject struct {
+// cveSubject is one advisory to resolve to CVE ids: the kurra ecosystem it was
+// found in and every id it is known by (its own and its aliases).
+type cveSubject struct {
 	Ecosystem string
 	IDs       []string
 }
@@ -136,25 +138,19 @@ func (s *osvSyncs) checkedAt(ctx context.Context, ecosystems []osvScope) *time.T
 // osvScope is a kurra ecosystem and, for a distro, its release.
 type osvScope struct{ ecosystem, release string }
 
-// lookupEPSS scores subjects with one score lookup (and at most one alias
-// lookup) however many there are. Each result is that subject's
-// highest-probability CVE, nil when it has none or none is scored.
+// resolveCVEs returns each subject's CVE ids with at most one alias lookup
+// however many subjects there are.
 //
 // A CVE found among a subject's own ids is used as is. Only a subject with no
 // CVE at all is resolved through the OSV store (GHSA to CVE), and only when its
 // ecosystem's OSV sync has completed, so an empty store never reads as
 // "no CVE".
-func lookupEPSS(ctx context.Context, deps Deps, syncs *osvSyncs, subjects []epssSubject) []*exploitPrediction {
-	out := make([]*exploitPrediction, len(subjects))
-	if deps.EPSS == nil || len(subjects) == 0 {
-		return out
-	}
-
+func resolveCVEs(ctx context.Context, deps Deps, syncs *osvSyncs, subjects []cveSubject) [][]string {
 	cves := make([][]string, len(subjects))
 	var unresolved []string
 	needAlias := make([]bool, len(subjects))
 	for i, s := range subjects {
-		cves[i] = epss.CVEIDs("", s.IDs)
+		cves[i] = cveid.IDs("", s.IDs)
 		if len(cves[i]) == 0 && deps.OSV != nil && syncs.complete(ctx, s.Ecosystem, "") {
 			needAlias[i] = true
 			unresolved = append(unresolved, s.IDs...)
@@ -163,19 +159,54 @@ func lookupEPSS(ctx context.Context, deps Deps, syncs *osvSyncs, subjects []epss
 	if len(unresolved) > 0 {
 		aliases, err := deps.OSV.AliasesByID(ctx, dedupeStrings(unresolved))
 		if err != nil {
-			slog.WarnContext(ctx, "epss: alias lookup failed", "err", err)
+			slog.WarnContext(ctx, "cve alias lookup failed", "err", err)
 		} else {
 			for i, s := range subjects {
 				if !needAlias[i] {
 					continue
 				}
 				for _, id := range s.IDs {
-					cves[i] = append(cves[i], epss.CVEIDs("", aliases[id])...)
+					cves[i] = append(cves[i], cveid.IDs("", aliases[id])...)
 				}
 			}
 		}
 	}
+	return cves
+}
 
+// signals are what one response's advisories learn from the CVE-keyed tables,
+// one entry per subject, in the subjects' order.
+type signals struct {
+	// cves are each subject's resolved CVE ids; nil when no signal is enabled.
+	cves [][]string
+	// epss is each subject's highest-probability reading, nil when it has none
+	// or none is scored.
+	epss []*exploitPrediction
+	// kev is each subject's catalogue entries, most significant first; nil as a
+	// whole when the catalogue is unavailable or its lookup failed.
+	kev [][]kev.Entry
+}
+
+// lookupSignals resolves every subject's CVE ids once and reads each enabled
+// signal from them: at most one alias lookup, one score lookup and one
+// catalogue lookup however many subjects there are. A signal whose store is
+// missing or fails is left empty without affecting the other.
+func lookupSignals(ctx context.Context, deps Deps, syncs *osvSyncs, kv *kevView, subjects []cveSubject) signals {
+	s := signals{epss: make([]*exploitPrediction, len(subjects))}
+	if len(subjects) == 0 || (deps.EPSS == nil && !kv.available()) {
+		return s
+	}
+	s.cves = resolveCVEs(ctx, deps, syncs, subjects)
+	if deps.EPSS != nil {
+		s.epss = predictEPSS(ctx, deps, s.cves)
+	}
+	s.kev = kv.lookup(ctx, s.cves)
+	return s
+}
+
+// predictEPSS scores already-resolved CVE sets, one result per set.
+func predictEPSS(ctx context.Context, deps Deps, cves [][]string) []*exploitPrediction {
+	out := make([]*exploitPrediction, len(cves))
 	var all []string
 	for _, c := range cves {
 		all = append(all, c...)
@@ -235,13 +266,15 @@ func epssFreshness(ctx context.Context, deps Deps) (asOf *string, syncedAt *time
 	return asOf, syncedAt
 }
 
-// enrichSecurityAdvisories adds EPSS readings to the final rows of the list
-// and the freshness fields to its meta. It is one pass over the rows actually
-// returned, never per scanned row: every advisory of every row is scored in a
-// single lookup, so a row's worst_epss covers the advisories its truncated
-// list leaves out. It clears each row's rawAdvisories.
+// enrichSecurityAdvisories adds EPSS readings and KEV entries to the final rows
+// of the list and the freshness fields to its meta. It is one pass over the
+// rows actually returned, never per scanned row: every advisory of every row
+// is resolved and looked up once, so a row's worst_epss and worst_kev cover the
+// advisories its truncated list leaves out. It clears each row's rawAdvisories.
 func enrichSecurityAdvisories(ctx context.Context, deps Deps, rows []securityAdvisoryRow, meta *securityAdvisoryMeta) {
 	meta.EPSSAsOf, meta.EPSSSyncedAt = epssFreshness(ctx, deps)
+	kv := newKEVView(ctx, deps)
+	meta.KEVAsOf, meta.KEVSyncedAt = kv.freshness()
 	if len(rows) == 0 {
 		return
 	}
@@ -254,7 +287,7 @@ func enrichSecurityAdvisories(ctx context.Context, deps Deps, rows []securityAdv
 	}
 	meta.OSVCheckedAt = syncs.checkedAt(ctx, scopes)
 
-	if deps.EPSS == nil {
+	if deps.EPSS == nil && !kv.available() {
 		for i := range rows {
 			rows[i].rawAdvisories = nil
 		}
@@ -265,32 +298,49 @@ func enrichSecurityAdvisories(ctx context.Context, deps Deps, rows []securityAdv
 		id  string
 	}
 	var (
-		subjects []epssSubject
+		subjects []cveSubject
 		owners   []owner
 	)
 	for i := range rows {
 		for _, a := range advisory.ParseRawAdvisories(rows[i].rawAdvisories) {
 			id := a.ID.String()
-			subjects = append(subjects, epssSubject{Ecosystem: rows[i].Ecosystem, IDs: append([]string{id}, a.AliasIDs()...)})
+			subjects = append(subjects, cveSubject{Ecosystem: rows[i].Ecosystem, IDs: append([]string{id}, a.AliasIDs()...)})
 			owners = append(owners, owner{i, id})
 		}
 		rows[i].rawAdvisories = nil
 	}
-	predictions := lookupEPSS(ctx, deps, syncs, subjects)
+	sig := lookupSignals(ctx, deps, syncs, kv, subjects)
+	// A failed catalogue lookup withdraws its freshness too.
+	meta.KEVAsOf, meta.KEVSyncedAt = kv.freshness()
 
 	byAdvisory := map[owner]*exploitPrediction{}
 	perRow := make([][]*exploitPrediction, len(rows))
+	kevPerRow := make([][][]kev.Entry, len(rows))
+	resolved := make([]bool, len(rows))
 	for k, o := range owners {
-		if predictions[k] == nil {
+		if len(sig.cves) > k && len(sig.cves[k]) > 0 {
+			resolved[o.row] = true
+		}
+		if sig.kev != nil {
+			kevPerRow[o.row] = append(kevPerRow[o.row], sig.kev[k])
+		}
+		if sig.epss[k] == nil {
 			continue
 		}
-		byAdvisory[o] = predictions[k]
-		perRow[o.row] = append(perRow[o.row], predictions[k])
+		byAdvisory[o] = sig.epss[k]
+		perRow[o.row] = append(perRow[o.row], sig.epss[k])
 	}
 	for i := range rows {
 		rows[i].WorstEPSS = worstEPSS(perRow[i])
 		for j := range rows[i].Advisories {
 			rows[i].Advisories[j].EPSS = byAdvisory[owner{i, rows[i].Advisories[j].ID}]
+		}
+		// The row only claims a reading when the catalogue was read and at least
+		// one of its advisories resolved to a CVE: otherwise "checked, none"
+		// would be a stronger claim than was made.
+		if sig.kev != nil && resolved[i] {
+			r := summariseKEV(kevPerRow[i])
+			rows[i].KEVCount, rows[i].KEVRansomware, rows[i].WorstKEV = &r.count, &r.ransomware, r.worst
 		}
 	}
 }
@@ -303,17 +353,31 @@ func annotateVulnerabilities(ctx context.Context, deps Deps, ecosystem, release 
 		return
 	}
 	st.EPSSAsOf, st.EPSSSyncedAt = epssFreshness(ctx, deps)
+	kv := newKEVView(ctx, deps)
+	st.KEVAsOf, st.KEVSyncedAt = kv.freshness()
 	syncs := newOSVSyncs(deps)
 	st.OSVCheckedAt = syncs.checkedAt(ctx, []osvScope{{ecosystem, release}})
 	if len(st.Advisories) == 0 {
 		return
 	}
-	subjects := make([]epssSubject, len(st.Advisories))
+	subjects := make([]cveSubject, len(st.Advisories))
 	for i, a := range st.Advisories {
-		subjects[i] = epssSubject{Ecosystem: ecosystem, IDs: a.ids}
+		subjects[i] = cveSubject{Ecosystem: ecosystem, IDs: a.ids}
 	}
-	for i, p := range lookupEPSS(ctx, deps, syncs, subjects) {
-		st.Advisories[i].EPSS = p
+	sig := lookupSignals(ctx, deps, syncs, kv, subjects)
+	// A failed catalogue lookup withdraws its freshness too.
+	st.KEVAsOf, st.KEVSyncedAt = kv.freshness()
+	for i := range st.Advisories {
+		st.Advisories[i].EPSS = sig.epss[i]
+		if sig.kev == nil || len(sig.kev[i]) == 0 {
+			continue
+		}
+		entries := sig.kev[i][:min(len(sig.kev[i]), maxDetailKEV)]
+		list := make([]knownExploited, len(entries))
+		for j, e := range entries {
+			list[j] = newKnownExploited(e)
+		}
+		st.Advisories[i].KEV = list
 	}
 }
 

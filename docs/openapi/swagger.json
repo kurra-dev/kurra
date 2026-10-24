@@ -23334,6 +23334,13 @@
                 "id": {
                     "type": "string"
                 },
+                "kev": {
+                    "description": "KEV lists the advisory's CVEs that are on CISA's Known Exploited\nVulnerabilities list; omitted when none is.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/KnownExploited"
+                    }
+                },
                 "severity": {
                     "type": "string"
                 },
@@ -25904,6 +25911,57 @@
                 }
             }
         },
+        "KnownExploited": {
+            "type": "object",
+            "required": [
+                "cve",
+                "date_added",
+                "known_ransomware_use",
+                "product",
+                "reference_urls",
+                "required_action",
+                "vendor_project",
+                "vulnerability_name"
+            ],
+            "properties": {
+                "cve": {
+                    "description": "CVE is the catalogued CVE id.",
+                    "type": "string"
+                },
+                "date_added": {
+                    "description": "DateAdded is when CISA listed the CVE (YYYY-MM-DD).",
+                    "type": "string"
+                },
+                "due_date": {
+                    "description": "DueDate is CISA's remediation due date for US federal civilian agencies\n(YYYY-MM-DD); omitted when the catalogue gives none. It is not a deadline\nfor anyone else.",
+                    "type": "string"
+                },
+                "known_ransomware_use": {
+                    "description": "KnownRansomwareUse is true when CISA marks the CVE as used in ransomware\ncampaigns.",
+                    "type": "boolean"
+                },
+                "product": {
+                    "type": "string"
+                },
+                "reference_urls": {
+                    "description": "ReferenceURLs are links from the catalogue's notes: some are CISA's own,\nthe rest belong to other sites. Never null.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "required_action": {
+                    "description": "RequiredAction is CISA's text, verbatim.",
+                    "type": "string"
+                },
+                "vendor_project": {
+                    "type": "string"
+                },
+                "vulnerability_name": {
+                    "type": "string"
+                }
+            }
+        },
         "LicensePolicy": {
             "type": "object",
             "required": [
@@ -27941,6 +27999,12 @@
                 "ecosystem": {
                     "type": "string"
                 },
+                "kev_count": {
+                    "type": "integer"
+                },
+                "kev_ransomware": {
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -27952,6 +28016,14 @@
                     "allOf": [
                         {
                             "$ref": "#/definitions/ExploitPrediction"
+                        }
+                    ]
+                },
+                "worst_kev": {
+                    "description": "WorstKEV is the most significant KEV entry among all of the row's\nadvisories, KEVCount how many of them have one and KEVRansomware whether\nany entry is linked to ransomware; all omitted when the catalogue was\nunavailable or no advisory resolved to a CVE.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/KnownExploited"
                         }
                     ]
                 },
@@ -28054,6 +28126,13 @@
                 },
                 "has_more": {
                     "type": "boolean"
+                },
+                "kev_as_of": {
+                    "description": "KEVAsOf and KEVSyncedAt describe the CISA catalogue in use; both omitted\nwhen it is unavailable.",
+                    "type": "string"
+                },
+                "kev_synced_at": {
+                    "type": "string"
                 },
                 "multi_filter": {
                     "description": "MultiFilter is always true: this server honours repeated or\ncomma-separated ecosystem and decision params (IN semantics). A\nclient that sends several but doesn't see it is talking to an\nolder server, which reads only one value of each.",
@@ -29642,6 +29721,13 @@
                     "type": "string"
                 },
                 "epss_synced_at": {
+                    "type": "string"
+                },
+                "kev_as_of": {
+                    "description": "KEVAsOf is the UTC date of the CISA catalogue in use and KEVSyncedAt when\nit was last confirmed current; omitted when the catalogue is unavailable.",
+                    "type": "string"
+                },
+                "kev_synced_at": {
                     "type": "string"
                 },
                 "osv_checked_at": {

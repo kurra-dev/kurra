@@ -44,6 +44,14 @@ distribution sources vary. Each record carries its originating source, and
 kurra stores records unmodified. Self-hosted docker-compose packaging is
 done too — see [`deploy/README.md`](deploy/README.md).
 
+The known-exploited flags next to advisories come from CISA's
+[Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+catalogue, released under CC0 1.0
+([licence](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt)).
+Using it does not authorise the CISA logo or DHS seal, and it is not an
+endorsement by CISA or DHS; links inside the catalogue belong to their own
+sites.
+
 ## Quickstart
 
 ```sh

@@ -65,6 +65,8 @@ spec:
               value: {{ .Values.env.osvSyncEnabled | quote }}
             - name: KURRA_EPSS_ENABLED
               value: {{ .Values.env.epssEnabled | quote }}
+            - name: KURRA_KEV_ENABLED
+              value: {{ .Values.env.kevEnabled | quote }}
             - name: KURRA_TRACING_ENABLED
               value: {{ .Values.env.tracingEnabled | quote }}
             - name: KURRA_OTEL_EXPORTER_ENDPOINT

@@ -126,6 +126,10 @@ services:
       # ~3 MB download a day from epss.empiricalsecurity.com. Set false in
       # .env for an air-gapped install.
       KURRA_EPSS_ENABLED: ${KURRA_EPSS_ENABLED:-true}
+      # Keeps a local copy of CISA's Known Exploited Vulnerabilities catalogue
+      # current: one ~200 KB download every four hours from www.cisa.gov. Set
+      # false in .env for an air-gapped install.
+      KURRA_KEV_ENABLED: ${KURRA_KEV_ENABLED:-true}
     # ./certs is a bind mount, not a named volume: it's how a host-supplied
     # cert/key pair gets into the container at all. Harmless and unused if
     # you never set KURRA_TLS_CERT_FILE/KEY_FILE below (Docker creates an

@@ -187,6 +187,48 @@ CVE the feed does not score, simply show no score. Scores for npm advisories
 come through the synced OSV data (GHSA ids map to CVE ids there), so leaving
 `KURRA_OSV_SYNC_ENABLED=false` leaves most npm advisories without one.
 
+## Known exploited vulnerabilities (CISA KEV)
+
+kurra keeps a local copy of CISA's
+[Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+catalogue, the CVEs CISA has seen exploited in the wild, and shows an advisory's
+entry next to it. The data is released under CC0 1.0. The sync is on by default
+in every edition:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_KEV_ENABLED` | `true` | Sync the KEV catalogue. Set `false` for an air-gapped install or one that must not reach `www.cisa.gov`; no job runs and no new entry arrives. Entries already loaded keep showing, with a notice after three days without a successful sync. |
+
+The catalogue is one JSON file of about 200 KB compressed (under 2 MB
+decoded). The job runs every four hours and applies the whole catalogue each
+time, so expect one small download to `https://www.cisa.gov` (HTTPS, subject to
+the same proxy and private-address rules as every other outbound fetch, and
+refused if it redirects). The request carries kurra's user agent and your
+egress address, as every upstream fetch does. A catalogue that is empty, that
+has more entries failing validation than a handful, or that would remove more
+than the larger of 25 entries and 5% of those stored is refused: nothing is
+applied and the job is cancelled, not retried. An older catalogue than the one
+applied is ignored.
+
+The sync appears in the Jobs admin as `kev.sync`. Every run applies the whole
+catalogue, so a truncated or restored-empty `kev_entries` is refilled by the next
+run (or "run now" where the Jobs admin offers it); no state needs resetting. If a
+legitimately large removal is refused, delete the stale rows or truncate the
+table and run it again:
+
+```sql
+TRUNCATE kev_entries;
+```
+
+An advisory is matched by CVE id, so an advisory with no CVE id cannot be matched
+and shows nothing; that is not the same as "not on the list". Entries for npm
+advisories come through the synced OSV data (GHSA ids map to CVE ids there), so
+leaving `KURRA_OSV_SYNC_ENABLED=false` leaves most npm advisories unmatched.
+Prometheus: `kurra_kev_sync_seconds_since_success` and
+`kurra_kev_sync_runs_total{result}` (`applied`, `noop`, `failed`, `rejected`).
+Useful alerts: the gauge above 86400, an absent gauge on a day-old process, and
+any `rejected` run.
+
 ## TLS
 
 No TLS-terminating reverse proxy is bundled here (no Caddy, no nginx). If

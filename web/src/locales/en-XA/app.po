@@ -6761,6 +6761,12 @@ msgstr ""
 msgid "jobs.trace-label"
 msgstr ""
 
+#. Credits the source of the known-exploited flags, says which day's catalogue is shown and that advisories are matched to it by CVE id. CISA is the US Cybersecurity and Infrastructure Security Agency and links to its catalogue. The placeholder is a date such as Oct 23, 2026.
+#. js-lingui-explicit-id
+#: src/app/lib/epss-footer.tsx
+msgid "kev.footer.attribution"
+msgstr ""
+
 #. Option of the Last active filter.
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts

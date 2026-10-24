@@ -25,6 +25,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/epss"
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/kev"
 	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
@@ -546,6 +547,12 @@ type Deps struct {
 	// that leaves it nil gets none of them, and a lookup that fails omits
 	// them as well: the fields are display-only and never fail a read.
 	EPSS epss.Store `wire:"required"`
+
+	// KEV backs the known-exploited fields next to advisories, from CISA's
+	// catalogue. It is the read side only. A test that leaves it nil gets none
+	// of them, and a lookup that fails omits them as well: the fields are
+	// display-only and never fail a read.
+	KEV kev.Reader `wire:"required"`
 
 	// TerraformAttestations backs the Terraform-specific signature
 	// verification result artifacts.go's lookupArtifactHandler reads back

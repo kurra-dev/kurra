@@ -151,6 +151,33 @@ func TestLoad_EPSSEnabled(t *testing.T) {
 	}
 }
 
+func TestLoad_KEVEnabled(t *testing.T) {
+	cases := map[string]struct {
+		value   string
+		want    bool
+		wantErr bool
+	}{
+		"unset":   {"", true, false},
+		"true":    {"true", true, false},
+		"false":   {"false", false, false},
+		"zero":    {"0", false, false},
+		"invalid": {"ture", true, true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("KURRA_KEV_ENABLED", tc.value)
+			c := Load()
+			if c.KEVEnabled != tc.want {
+				t.Errorf("KEVEnabled = %v, want %v", c.KEVEnabled, tc.want)
+			}
+			err := c.Validate()
+			if tc.wantErr != (err != nil) || (err != nil && !strings.Contains(err.Error(), "KURRA_KEV_ENABLED")) {
+				t.Errorf("Validate() = %v, wantErr %v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
 func TestLoad_SettingsCacheTTL(t *testing.T) {
 	t.Setenv("KURRA_SETTINGS_CACHE_TTL", "")
 	if c := Load(); c.SettingsCacheTTL != DefaultSettingsCacheTTL || c.Validate() != nil {

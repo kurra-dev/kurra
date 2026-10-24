@@ -106,6 +106,9 @@
   --color-epss-moderate: var(--epss-moderate);
   --color-epss-moderate-bg: var(--epss-moderate-bg);
   --color-epss-moderate-bd: var(--epss-moderate-bd);
+  --color-kev: var(--kev);
+  --color-kev-bg: var(--kev-bg);
+  --color-kev-bd: var(--kev-bd);
   --color-diff-add-bg: var(--diff-add-bg);
   --color-diff-remove-bg: var(--diff-remove-bg);
   --color-danger-solid: var(--danger-solid);
