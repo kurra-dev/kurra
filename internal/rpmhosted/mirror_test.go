@@ -33,8 +33,10 @@ func TestMirrorServesItsOwnUpstream(t *testing.T) {
 			t.Fatalf("package = %q", rec.Body.String())
 		}
 	}
-	if got := e.upstreamHits.Load(); got != 3 {
-		t.Fatalf("upstream requests after two package reads = %d, want 3 (the second is cached)", got)
+	// The first read looks the package's checksum up in the repomd.xml and
+	// primary.xml first, then fetches the package; the second is cached.
+	if got := e.upstreamHits.Load(); got != 5 {
+		t.Fatalf("upstream requests after two package reads = %d, want 5 (two repomd.xml, the checksum lookup's repomd.xml and primary.xml, one package)", got)
 	}
 	page, err := e.blobs.ListPrefix(context.Background(), registries.StoragePrefix(e.mirror.ID), "", 100)
 	if err != nil || len(page.Objects) != 1 {

@@ -134,7 +134,24 @@ type env struct {
 	upstreamHits    atomic.Int64
 	upstreamURL     string
 	upstreamRepomd  []byte
+	upstreamPrimary []byte
 	upstreamPackage []byte
+}
+
+// upstreamRepodata returns the repomd.xml and gzipped primary.xml of a
+// repository that lists the one package at href with the checksum of its bytes.
+func upstreamRepodata(href string, pkg []byte) (repomd, primaryGz []byte) {
+	sum := sha256.Sum256(pkg)
+	primary := `<metadata xmlns="http://linux.duke.edu/metadata/common"><package type="rpm"><name>up</name>` +
+		`<checksum type="sha256" pkgid="YES">` + hex.EncodeToString(sum[:]) + `</checksum>` +
+		`<location href="` + href + `"/></package></metadata>`
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = zw.Write([]byte(primary))
+	_ = zw.Close()
+	repomd = []byte(`<repomd xmlns="http://linux.duke.edu/metadata/repo"><data type="primary">` +
+		`<location href="repodata/primary.xml.gz"/></data></repomd>`)
+	return repomd, buf.Bytes()
 }
 
 // newEnv needs KURRA_TEST_DATABASE_URL and self-skips without it.
@@ -172,8 +189,8 @@ func newEnv(t *testing.T) *env {
 	e := &env{blobs: memstore.New(), ent: &fakeEntitlement{}, database: database, tenant: tenant.ID, org: organization.ID, otherTenant: other.ID}
 	e.ent.licensed.Store(true)
 
-	e.upstreamRepomd = []byte("<repomd>upstream</repomd>")
 	e.upstreamPackage = []byte("upstream rpm bytes")
+	e.upstreamRepomd, e.upstreamPrimary = upstreamRepodata("Packages/up-1.0-1.noarch.rpm", e.upstreamPackage)
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.upstreamHits.Add(1)
 		path := r.URL.Path
@@ -188,6 +205,8 @@ func newEnv(t *testing.T) *env {
 		switch path {
 		case "/repodata/repomd.xml":
 			_, _ = w.Write(e.upstreamRepomd)
+		case "/repodata/primary.xml.gz":
+			_, _ = w.Write(e.upstreamPrimary)
 		case "/Packages/up-1.0-1.noarch.rpm":
 			_, _ = w.Write(e.upstreamPackage)
 		default:
