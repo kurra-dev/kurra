@@ -2,8 +2,7 @@
 // derives what to show from that, so a number can never contradict its tier. Copy lives in epss.messages.ts.
 import { severityLevel } from "@/components/severity-pill";
 
-export type EpssTier =
-  "critical_threat" | "high_watch" | "routine" | "negligible";
+export type EpssTier = "very_high" | "high" | "moderate" | "low" | "very_low";
 
 /** The shape the API sends for an advisory's reading (probability and percentile are 0 to 1). */
 export interface EpssReading {
@@ -16,18 +15,20 @@ export interface EpssReading {
 
 /** Most likely first. */
 export const EPSS_TIERS: readonly EpssTier[] = [
-  "critical_threat",
-  "high_watch",
-  "routine",
-  "negligible",
+  "very_high",
+  "high",
+  "moderate",
+  "low",
+  "very_low",
 ];
 
 /** Whole percent a tier covers, so a shown number always agrees with the tier it sits under. */
 const TIER_PERCENT: Record<EpssTier, readonly [min: number, max: number]> = {
-  critical_threat: [50, 100],
-  high_watch: [10, 49],
-  routine: [1, 9],
-  negligible: [0, 0],
+  very_high: [90, 100],
+  high: [50, 89],
+  moderate: [20, 49],
+  low: [5, 19],
+  very_low: [0, 4],
 };
 
 /** Past this the number is shown as "over 99%": rounding a near-certainty up to 100% would overstate it. */
@@ -48,7 +49,7 @@ export type PercentReading =
 
 /** How to word a probability: a number, "over 99%", or "less than 1%" (never a bare 0%). */
 export function probabilityReading(p: number, tier: EpssTier): PercentReading {
-  if (tier === "negligible") return { kind: "under1" };
+  if (p < 0.01) return { kind: "under1" };
   const value = displayPercent(p, tier);
   if (p >= OVER_99 && value >= 99) return { kind: "over99" };
   return { kind: "percent", value };
@@ -72,7 +73,7 @@ export function percentileReading(percentile: number): PercentileReading {
 
 /** The two highest tiers: the ones worth surfacing in a summary. */
 export const isElevated = (tier: EpssTier | undefined): boolean =>
-  tier === "critical_threat" || tier === "high_watch";
+  tier === "very_high" || tier === "high";
 
 export type PatchPriority =
   "patch_first" | "likely_limited" | "severe_unlikely" | "low";

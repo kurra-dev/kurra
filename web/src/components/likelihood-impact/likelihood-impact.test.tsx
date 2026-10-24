@@ -22,7 +22,7 @@ describe("LikelihoodImpact", () => {
     const { container } = renderWithProviders(
       <LikelihoodImpact
         severity="critical"
-        reading={reading("critical_threat", 0.85)}
+        reading={reading("very_high", 0.95)}
       />,
     );
     expect(container).toHaveTextContent("How bad");
@@ -36,14 +36,11 @@ describe("LikelihoodImpact", () => {
   });
 
   it.each([
-    [
-      "moderate",
-      "critical_threat",
-      0.85,
-      "Likely to be attacked, limited impact",
-    ],
-    ["high", "routine", 0.05, "Severe but unlikely; schedule it"],
-    ["low", "negligible", 0.001, "Low priority"],
+    ["moderate", "very_high", 0.95, "Likely to be attacked, limited impact"],
+    ["moderate", "high", 0.7, "Likely to be attacked, limited impact"],
+    ["high", "moderate", 0.3, "Severe but unlikely; schedule it"],
+    ["high", "low", 0.1, "Severe but unlikely; schedule it"],
+    ["low", "very_low", 0.001, "Low priority"],
   ] as const)("%s severity at %s", (severity, tier, p, line) => {
     const { container } = renderWithProviders(
       <LikelihoodImpact severity={severity} reading={reading(tier, p)} />,
@@ -65,7 +62,7 @@ describe("LikelihoodImpact", () => {
 
   it("has no axe violations and no uncatalogued English", async () => {
     const { container } = renderWithProviders(
-      <LikelihoodImpact severity="high" reading={reading("high_watch", 0.2)} />,
+      <LikelihoodImpact severity="high" reading={reading("high", 0.7)} />,
       { locale: "en-XA" },
     );
     expect(await axe(container)).toHaveNoViolations();

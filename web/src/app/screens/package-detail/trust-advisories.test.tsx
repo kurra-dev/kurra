@@ -105,20 +105,20 @@ describe("summariseMatched", () => {
 });
 
 describe("matched advisories with an exploit-likelihood score", () => {
-  const scored = (id: number, tier: "critical_threat" | "routine") => ({
+  const scored = (id: number, tier: "very_high" | "moderate") => ({
     ...advisory(id, "high"),
     epss: {
       cve: `CVE-2026-${id}`,
-      probability: tier === "routine" ? 0.05 : 0.8,
+      probability: tier === "moderate" ? 0.3 : 0.95,
       percentile: 0.9,
       tier,
       score_date: "2026-10-22",
     },
   });
   const list = [
-    scored(1, "critical_threat"),
-    scored(2, "routine"),
-    scored(3, "critical_threat"),
+    scored(1, "very_high"),
+    scored(2, "moderate"),
+    scored(3, "very_high"),
     advisory(4, "high"),
   ];
 

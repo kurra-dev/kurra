@@ -2,7 +2,7 @@ import { defineStates } from "@/gallery/types";
 
 import { LikelihoodImpact } from "./index";
 
-const reading = (tier: "critical_threat" | "routine", probability: number) => ({
+const reading = (tier: "very_high" | "moderate", probability: number) => ({
   cve: "CVE-2026-1234",
   probability,
   percentile: 0.9,
@@ -21,9 +21,9 @@ export const states = defineStates([
       <div className="flex flex-col gap-4">
         <LikelihoodImpact
           severity="critical"
-          reading={reading("critical_threat", 0.85)}
+          reading={reading("very_high", 0.95)}
         />
-        <LikelihoodImpact severity="high" reading={reading("routine", 0.05)} />
+        <LikelihoodImpact severity="high" reading={reading("moderate", 0.3)} />
         <LikelihoodImpact severity="high" reading={undefined} />
       </div>
     ),

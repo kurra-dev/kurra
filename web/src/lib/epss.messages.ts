@@ -16,6 +16,8 @@ import {
 
 export type TierCopy = {
   label: string;
+  /** The probability range the tier covers, such as "50-89%"; always shown with the label. */
+  range: string;
   /** What the tier says about the chance of exploitation. */
   meaning: string;
   /** What to do about it. */
@@ -50,83 +52,132 @@ export function useEpssMessages() {
 
     const tierCopy = (tier: EpssTier): TierCopy => {
       switch (tier) {
-        case "critical_threat":
+        case "very_high":
           return {
             label: t({
-              id: "epss.tier.critical-threat",
-              message: "Critical threat",
+              id: "epss.tier.very-high",
+              message: "Very high",
               comment:
-                "Name of the highest exploit-likelihood tier: a 50% or higher estimated chance of exploitation in the next 30 days.",
+                "Name of the highest exploit-likelihood tier: a 90% or higher estimated chance of exploitation in the next 30 days. About likelihood only, not severity.",
+            }),
+            range: t({
+              id: "epss.tier.very-high.range",
+              message: "90% or more",
+              comment:
+                "The probability range of the highest exploit-likelihood tier, shown next to its name.",
             }),
             meaning: t({
-              id: "epss.tier.critical-threat.meaning",
+              id: "epss.tier.very-high.meaning",
               message:
-                "Highest likelihood of exploitation (50% or more in the next 30 days).",
+                "Very high likelihood of exploitation (90% or more in the next 30 days).",
               comment: "What the highest exploit-likelihood tier means.",
             }),
             action: t({
-              id: "epss.tier.critical-threat.action",
+              id: "epss.tier.very-high.action",
               message: "Fix first.",
               comment:
                 "Suggested action for the highest exploit-likelihood tier.",
             }),
           };
-        case "high_watch":
+        case "high":
           return {
             label: t({
-              id: "epss.tier.high-watch",
-              message: "High watch",
+              id: "epss.tier.high",
+              message: "High",
               comment:
-                "Name of the second exploit-likelihood tier: an estimated chance of exploitation between 10% and 49% in the next 30 days.",
+                "Name of the second exploit-likelihood tier: an estimated chance of exploitation between 50% and 89% in the next 30 days. About likelihood only, not severity.",
+            }),
+            range: t({
+              id: "epss.tier.high.range",
+              message: "50-89%",
+              comment:
+                "The probability range of the second exploit-likelihood tier, shown next to its name.",
             }),
             meaning: t({
-              id: "epss.tier.high-watch.meaning",
-              message: "Elevated likelihood of exploitation (10% to 49%).",
+              id: "epss.tier.high.meaning",
+              message: "High likelihood (50-89% in the next 30 days).",
               comment: "What the second exploit-likelihood tier means.",
             }),
             action: t({
-              id: "epss.tier.high-watch.action",
-              message: "Plan the fix soon.",
+              id: "epss.tier.high.action",
+              message: "Fix soon.",
               comment:
                 "Suggested action for the second exploit-likelihood tier.",
             }),
           };
-        case "routine":
+        case "moderate":
           return {
             label: t({
-              id: "epss.tier.routine",
-              message: "Routine",
+              id: "epss.tier.moderate",
+              message: "Moderate",
               comment:
-                "Name of the third exploit-likelihood tier: an estimated chance of exploitation between 1% and 9% in the next 30 days.",
+                "Name of the third exploit-likelihood tier: an estimated chance of exploitation between 20% and 49% in the next 30 days. About likelihood only, not severity.",
+            }),
+            range: t({
+              id: "epss.tier.moderate.range",
+              message: "20-49%",
+              comment:
+                "The probability range of the third exploit-likelihood tier, shown next to its name.",
             }),
             meaning: t({
-              id: "epss.tier.routine.meaning",
-              message: "Lower likelihood of exploitation (1% to 9%).",
+              id: "epss.tier.moderate.meaning",
+              message: "Moderate likelihood (20-49%).",
               comment: "What the third exploit-likelihood tier means.",
             }),
             action: t({
-              id: "epss.tier.routine.action",
-              message: "Handle in normal maintenance.",
+              id: "epss.tier.moderate.action",
+              message: "Plan the fix.",
               comment:
                 "Suggested action for the third exploit-likelihood tier.",
             }),
           };
-        case "negligible":
+        case "low":
           return {
             label: t({
-              id: "epss.tier.negligible",
-              message: "Negligible",
+              id: "epss.tier.low",
+              message: "Low",
               comment:
-                "Name of the lowest exploit-likelihood tier: under a 1% estimated chance of exploitation in the next 30 days.",
+                "Name of the fourth exploit-likelihood tier: an estimated chance of exploitation between 5% and 19% in the next 30 days. About likelihood only, not severity.",
+            }),
+            range: t({
+              id: "epss.tier.low.range",
+              message: "5-19%",
+              comment:
+                "The probability range of the fourth exploit-likelihood tier, shown next to its name.",
             }),
             meaning: t({
-              id: "epss.tier.negligible.meaning",
-              message:
-                "Under 1% likelihood of exploitation in the next 30 days.",
+              id: "epss.tier.low.meaning",
+              message: "Low likelihood (5-19%).",
+              comment: "What the fourth exploit-likelihood tier means.",
+            }),
+            action: t({
+              id: "epss.tier.low.action",
+              message: "Handle in normal maintenance.",
+              comment:
+                "Suggested action for the fourth exploit-likelihood tier.",
+            }),
+          };
+        case "very_low":
+          return {
+            label: t({
+              id: "epss.tier.very-low",
+              message: "Very low",
+              comment:
+                "Name of the lowest exploit-likelihood tier: under a 5% estimated chance of exploitation in the next 30 days. About likelihood only, not severity.",
+            }),
+            range: t({
+              id: "epss.tier.very-low.range",
+              message: "under 5%",
+              comment:
+                "The probability range of the lowest exploit-likelihood tier, shown next to its name.",
+            }),
+            meaning: t({
+              id: "epss.tier.very-low.meaning",
+              message: "Very low likelihood (under 5%).",
               comment: "What the lowest exploit-likelihood tier means.",
             }),
             action: t({
-              id: "epss.tier.negligible.action",
+              id: "epss.tier.very-low.action",
               message: "Low priority.",
               comment:
                 "Suggested action for the lowest exploit-likelihood tier.",
@@ -134,6 +185,26 @@ export function useEpssMessages() {
           };
       }
     };
+
+    /** "High, 50-89%": the tier name never stands without its range. */
+    const tierWithRange = (tier: EpssTier): string => {
+      const c = tierCopy(tier);
+      return t({
+        id: "epss.tier.with-range",
+        message: `${{ label: c.label }}, ${{ range: c.range }}`,
+        comment:
+          "An exploit-likelihood tier name followed by its probability range, such as High, 50-89%. The first placeholder is the tier name, the second the range.",
+      });
+    };
+
+    /** The tooltip text: name and range, then what the tier means. */
+    const tierTooltip = (tier: EpssTier): string =>
+      t({
+        id: "epss.tier.tooltip",
+        message: `${{ tier: tierWithRange(tier) }}. ${{ meaning: tierCopy(tier).meaning }}`,
+        comment:
+          "Tooltip of an exploit-likelihood pill. The first placeholder is the tier name with its range, such as High, 50-89%; the second says what the tier means.",
+      });
 
     const narrative = (e: EpssReading): string => {
       const chance = t({
@@ -204,6 +275,8 @@ export function useEpssMessages() {
     return {
       percent,
       tierCopy,
+      tierWithRange,
+      tierTooltip,
       narrative,
       priority,
       columnHeader: t({
@@ -245,7 +318,7 @@ export function useEpssMessages() {
       legendPercentile: (e: EpssReading) => {
         const r = percentileReading(e.percentile);
         const rank =
-          r.kind === "least-likely" ? percent(0, "negligible") : whole(r.value);
+          r.kind === "least-likely" ? percent(0, "very_low") : whole(r.value);
         return t({
           id: "epss.legend-percentile",
           message: `Percentile ${{ percent: rank }}`,

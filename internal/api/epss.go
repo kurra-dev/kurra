@@ -17,16 +17,17 @@ import (
 // exploitPrediction is one advisory's EPSS reading: the chance, as a 0 to 1
 // probability, that its CVE is exploited in the next 30 days, and where that
 // ranks. Absent when the advisory has no scored CVE, never zero. The tier
-// names and thresholds are kurra's own, not FIRST's: critical_threat is a
-// probability of 0.50 or more, high_watch 0.10 or more, routine 0.01 or more,
-// and negligible below that. The percentile is shown, not used to classify.
+// names follow the NIST SP 800-30 likelihood vocabulary but the thresholds
+// are kurra's own, not FIRST's: very_high is a probability of 0.90 or more,
+// high 0.50 or more, moderate 0.20 or more, low 0.05 or more, and very_low
+// below that. The percentile is shown, not used to classify.
 type exploitPrediction struct {
 	// CVE is the CVE the reading is for; the highest-probability one when the
 	// advisory has several.
 	CVE         string  `json:"cve"`
 	Probability float64 `json:"probability"`
 	Percentile  float64 `json:"percentile"`
-	Tier        string  `json:"tier" enums:"critical_threat,high_watch,routine,negligible"`
+	Tier        string  `json:"tier" enums:"very_high,high,moderate,low,very_low"`
 	// ScoreDate is the feed date of the reading (YYYY-MM-DD).
 	ScoreDate string `json:"score_date"`
 } //@name ExploitPrediction

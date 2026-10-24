@@ -12,14 +12,16 @@ func TestClassify(t *testing.T) {
 		p    float64
 		want Tier
 	}{
-		{1, TierCriticalThreat},
-		{0.5, TierCriticalThreat},
-		{0.4999, TierHighWatch},
-		{0.1, TierHighWatch},
-		{0.0999, TierRoutine},
-		{0.01, TierRoutine},
-		{0.0099, TierNegligible},
-		{0, TierNegligible},
+		{1, TierVeryHigh},
+		{0.9, TierVeryHigh},
+		{0.8999, TierHigh},
+		{0.5, TierHigh},
+		{0.4999, TierModerate},
+		{0.2, TierModerate},
+		{0.1999, TierLow},
+		{0.05, TierLow},
+		{0.0499, TierVeryLow},
+		{0, TierVeryLow},
 	}
 	for _, tc := range cases {
 		if got := Classify(tc.p); got != tc.want {

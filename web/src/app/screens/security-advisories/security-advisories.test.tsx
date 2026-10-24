@@ -421,7 +421,7 @@ describe("table", () => {
 describe("exploit likelihood", () => {
   const epss = (
     probability: number,
-    tier: "critical_threat" | "high_watch" | "routine" | "negligible",
+    tier: "very_high" | "high" | "moderate" | "low" | "very_low",
   ) => ({
     cve: "CVE-2026-1234",
     probability,
@@ -431,16 +431,16 @@ describe("exploit likelihood", () => {
   });
   const rows = () => [
     row(0),
-    row(1, { worst_epss: epss(0.2, "high_watch") }),
-    row(2, { worst_epss: epss(0.85, "critical_threat") }),
+    row(1, { worst_epss: epss(0.3, "moderate") }),
+    row(2, { worst_epss: epss(0.95, "very_high") }),
   ];
 
   it("shows the worst score as a pill and No EPSS score where there is none", async () => {
     stubApi({ rows: rows() });
     renderPage();
     const table = await screen.findByRole("table", { name: t.tableLabel });
-    expect(await within(table).findByText("85%")).toBeInTheDocument();
-    expect(within(table).getByText("20%")).toBeInTheDocument();
+    expect(await within(table).findByText("95%")).toBeInTheDocument();
+    expect(within(table).getByText("30%")).toBeInTheDocument();
     expect(within(table).getAllByText("No EPSS score")).toHaveLength(1);
     expect(within(table).queryByText("0%")).toBeNull();
   });
@@ -449,7 +449,7 @@ describe("exploit likelihood", () => {
     stubApi({ rows: rows() });
     const { user } = renderPage();
     const table = await screen.findByRole("table", { name: t.tableLabel });
-    await within(table).findByText("85%");
+    await within(table).findByText("95%");
     const packages = () =>
       within(table)
         .getAllByRole("link")
@@ -474,7 +474,7 @@ describe("exploit likelihood", () => {
     stubApi({ rows: rows() });
     const { user } = renderPage();
     const table = await screen.findByRole("table", { name: t.tableLabel });
-    await within(table).findByText("85%");
+    await within(table).findByText("95%");
     await user.click(
       (await screen.findAllByRole("button", { name: /^Show details for/ }))[2]!,
     );
@@ -482,9 +482,9 @@ describe("exploit likelihood", () => {
       name: "Exploit likelihood",
     });
     expect(detail).toHaveTextContent(
-      "The estimated chance of CVE-2026-1234 being exploited in the next 30 days is 85%. That is more likely than 98% of tracked vulnerabilities.",
+      "The estimated chance of CVE-2026-1234 being exploited in the next 30 days is 95%. That is more likely than 98% of tracked vulnerabilities.",
     );
-    expect(detail).toHaveTextContent("Highest likelihood of exploitation");
+    expect(detail).toHaveTextContent("Very high likelihood of exploitation");
     expect(detail).toHaveTextContent("Fix first.");
     expect(detail).toHaveTextContent("How bad");
     expect(detail).toHaveTextContent("How likely");
@@ -495,7 +495,7 @@ describe("exploit likelihood", () => {
     stubApi({ rows: rows() });
     const { user } = renderPage();
     const table = await screen.findByRole("table", { name: t.tableLabel });
-    await within(table).findByText("85%");
+    await within(table).findByText("95%");
     await user.click(
       (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
     );

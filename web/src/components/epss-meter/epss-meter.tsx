@@ -5,10 +5,11 @@ import { useEpssMessages } from "@/lib/epss.messages";
 import { cn } from "@/lib/utils";
 
 const FILL: Record<EpssTier, string> = {
-  critical_threat: "bg-epss-critical-bd",
-  high_watch: "bg-epss-high-bd",
-  routine: "bg-epss-routine-bd",
-  negligible: "bg-severity-info-bd",
+  very_high: "bg-epss-very-high-bd",
+  high: "bg-epss-high-bd",
+  moderate: "bg-epss-moderate-bd",
+  low: "bg-severity-info-bd",
+  very_low: "bg-severity-info-bd",
 };
 
 export type EpssMeterProps = Omit<

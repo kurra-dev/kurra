@@ -3,7 +3,7 @@ import { defineStates } from "@/gallery/types";
 import { EpssMeter } from "./index";
 
 const reading = (
-  tier: "critical_threat" | "high_watch" | "routine" | "negligible",
+  tier: "very_high" | "high" | "moderate" | "low" | "very_low",
   probability: number,
   percentile: number,
 ) => ({
@@ -18,14 +18,14 @@ const reading = (
 export const states = defineStates([
   {
     id: "scale",
-    label: "high, middling and negligible",
+    label: "very high, high and low",
     visual: false,
     widths: [360, 840],
     render: () => (
       <div className="flex max-w-sm flex-col gap-4">
-        <EpssMeter reading={reading("critical_threat", 0.85, 0.98)} />
-        <EpssMeter reading={reading("high_watch", 0.2, 0.9)} />
-        <EpssMeter reading={reading("negligible", 0.0004, 0.002)} />
+        <EpssMeter reading={reading("very_high", 0.95, 0.98)} />
+        <EpssMeter reading={reading("high", 0.7, 0.9)} />
+        <EpssMeter reading={reading("very_low", 0.0004, 0.002)} />
       </div>
     ),
   },

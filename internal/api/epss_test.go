@@ -116,10 +116,10 @@ func TestOSVDetail_CarriesEPSS(t *testing.T) {
 		t.Fatalf("status = %+v", got)
 	}
 	a := got.Advisories[0]
-	if a.EPSS == nil || a.EPSS.CVE != "CVE-2026-0002" || a.EPSS.Probability != 0.7 || a.EPSS.Tier != "critical_threat" || a.EPSS.ScoreDate != "2026-10-22" {
+	if a.EPSS == nil || a.EPSS.CVE != "CVE-2026-0002" || a.EPSS.Probability != 0.7 || a.EPSS.Tier != "high" || a.EPSS.ScoreDate != "2026-10-22" {
 		t.Errorf("multi-CVE advisory = %+v, want the highest-probability CVE named", a.EPSS)
 	}
-	if b := got.Advisories[1]; b.EPSS == nil || b.EPSS.CVE != "CVE-2026-0003" || b.EPSS.Tier != "negligible" {
+	if b := got.Advisories[1]; b.EPSS == nil || b.EPSS.CVE != "CVE-2026-0003" || b.EPSS.Tier != "very_low" {
 		t.Errorf("single CVE = %+v", b.EPSS)
 	}
 	if c := got.Advisories[2]; c.EPSS != nil {
@@ -217,7 +217,7 @@ func TestDistroDetail_UsesTheReleaseFamilyForFreshness(t *testing.T) {
 	if st.OSVCheckedAt == nil || !st.OSVCheckedAt.Equal(rockyChecked) {
 		t.Errorf("osv_checked_at = %v, want only the release's own family (%s)", st.OSVCheckedAt, rockyChecked)
 	}
-	if st.Advisories[0].EPSS == nil || st.Advisories[0].EPSS.Tier != "high_watch" {
+	if st.Advisories[0].EPSS == nil || st.Advisories[0].EPSS.Tier != "moderate" {
 		t.Errorf("epss = %+v", st.Advisories[0].EPSS)
 	}
 }
@@ -256,7 +256,7 @@ func TestNPMDetail_ResolvesGHSAThroughTheOSVStore(t *testing.T) {
 		if got.Status != "checked" || len(got.Advisories) != 3 {
 			t.Fatalf("got %+v", got)
 		}
-		if e := got.Advisories[0].EPSS; e == nil || e.CVE != "CVE-2026-1111" || e.Tier != "critical_threat" {
+		if e := got.Advisories[0].EPSS; e == nil || e.CVE != "CVE-2026-1111" || e.Tier != "high" {
 			t.Errorf("resolved advisory = %+v", e)
 		}
 		if e := got.Advisories[1].EPSS; e != nil {
@@ -383,7 +383,7 @@ func TestList_EPSS(t *testing.T) {
 			t.Fatalf("status %d, rows %d", code, len(body.Data))
 		}
 		a := body.Data[0]
-		if a.WorstEPSS == nil || a.WorstEPSS.CVE != "CVE-2026-2010" || a.WorstEPSS.Tier != "critical_threat" {
+		if a.WorstEPSS == nil || a.WorstEPSS.CVE != "CVE-2026-2010" || a.WorstEPSS.Tier != "very_high" {
 			t.Errorf("row a worst = %+v", a.WorstEPSS)
 		}
 		var ghsa *exploitPrediction
@@ -515,7 +515,7 @@ func TestList_RawAdvisoriesNeverReachTheResponse(t *testing.T) {
 }
 
 func TestExploitPrediction_TiersFollowThePlainThresholds(t *testing.T) {
-	cases := map[float64]string{0.5: "critical_threat", 0.4999: "high_watch", 0.1: "high_watch", 0.0999: "routine", 0.01: "routine", 0.0099: "negligible", 0: "negligible"}
+	cases := map[float64]string{1: "very_high", 0.9: "very_high", 0.8999: "high", 0.5: "high", 0.4999: "moderate", 0.2: "moderate", 0.1999: "low", 0.05: "low", 0.0499: "very_low", 0: "very_low"}
 	for p, want := range cases {
 		if got := newExploitPrediction(epss.Score{CVE: "CVE-2026-1", Probability: p, ScoreDate: scoreDate}).Tier; got != want {
 			t.Errorf("tier(%v) = %s, want %s", p, got, want)
