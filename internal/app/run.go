@@ -362,15 +362,6 @@ func run(version string, ed Edition) int {
 	}
 	defer func() { _ = ingestDatabase.Close() }()
 
-	// Background ingestion gets its own bounded pool so bulk upserts cannot
-	// take connections from request handling. Registered before the job
-	// client's stop below, so it closes after the last worker has returned.
-	ingestDatabase, err := db.ConnectBounded(ctx, cfg.DatabaseURL, db.DefaultBoundedPoolSize)
-	if err != nil {
-		log.Fatalf("connect ingestion database: %v", err)
-	}
-	defer func() { _ = ingestDatabase.Close() }()
-
 	// internal/jobqueue (River) gets its own pgx pool rather than reusing
 	// database's *sql.DB above — see db.ConnectPGX's doc for why.
 	jobqueuePool, err := db.ConnectPGX(ctx, cfg.DatabaseURL)
@@ -950,7 +941,7 @@ func run(version string, ed Edition) int {
 	// registered on, run the BeforeStart hooks, and start it.
 	jobClient, err := jobRegistry.Build(ctx, jobqueuePool, providers.TracerProvider, logger, jobqueue.Options{
 		CompletedJobRetention: cfg.JobsCompletedRetention,
-    RescueStuckJobsAfter:  jobRescueStuckAfter,
+		RescueStuckJobsAfter:  jobRescueStuckAfter,
 		SoftStopTimeout:       softStopTimeout(cfg.ShutdownTimeout),
 	})
 	if err != nil {
