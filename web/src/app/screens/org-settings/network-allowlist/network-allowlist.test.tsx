@@ -86,7 +86,6 @@ function stub(world: World) {
       return json({
         max_upstreams: 0,
         edition: "enterprise",
-        private_network_allowlist: true,
         ...world.plan,
       });
     if (p === "/api/v1/organizations/o1/network-allowlist") {
@@ -453,10 +452,10 @@ describe("Network allowlist: add", () => {
     ).toBeInTheDocument();
   });
 
-  it("says so when the server refuses for the plan or for the limit", async () => {
+  it("says so when the server refuses for the role or for the limit", async () => {
     const world = newWorld({
       entries: [],
-      postFailure: () => failure(403, "forbidden", "not licensed"),
+      postFailure: () => failure(403, "forbidden", "insufficient permission"),
     });
     stub(world);
     const { user } = renderSection();
@@ -465,7 +464,7 @@ describe("Network allowlist: add", () => {
     await submit(user, dialog);
     expect(
       await within(dialog).findByText(
-        /Your plan doesn't include the network allowlist\./,
+        /Only an organization owner can change the allowlist\./,
       ),
     ).toBeInTheDocument();
     world.postFailure = () => failure(403, "quota_exceeded", "full");
@@ -577,8 +576,8 @@ describe("Network allowlist: on the settings page", () => {
     expect(calls(fn, "GET", /network-allowlist/)).toHaveLength(0);
   });
 
-  it("stays as a locked state when the plan lacks it, without requesting the list", async () => {
-    const fn = stub(newWorld({ plan: { private_network_allowlist: false } }));
+  it("is offered on the open-source edition, with no plan or edition gate", async () => {
+    const fn = stub(newWorld({ plan: { edition: "oss" } }));
     renderPage();
     expect(
       await screen.findByRole("heading", {
@@ -586,31 +585,7 @@ describe("Network allowlist: on the settings page", () => {
         name: "Network allowlist",
       }),
     ).toBeInTheDocument();
-    expect(
-      await screen.findByText(
-        /Network allowlist is part of the Enterprise plan|Contact sales/,
-      ),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("table", { name: "Network allowlist" }),
-    ).toBeNull();
-    expect(calls(fn, "GET", /network-allowlist/)).toHaveLength(0);
-  });
-
-  it.each([
-    ["saas", "kurra's hosted service"],
-    ["oss", "the open-source edition"],
-  ])("shows only the edition note on %s", async (edition, name) => {
-    const fn = stub(
-      newWorld({ plan: { edition, private_network_allowlist: false } }),
-    );
-    renderPage();
-    expect(
-      await screen.findByText(`Network allowlist isn't available on ${name}.`),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Network allowlist" }),
-    ).toBeNull();
-    expect(calls(fn, "GET", /network-allowlist/)).toHaveLength(0);
+    expect(await table()).toBeInTheDocument();
+    expect(calls(fn, "GET", /network-allowlist$/)).toHaveLength(1);
   });
 });

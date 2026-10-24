@@ -674,7 +674,6 @@ describe("Mirrors: add", () => {
   it("shows the server's private-network refusal on the URL field, with the allowlist link when allowed", async () => {
     stubRegistriesApi(
       world({
-        entitlements: { private_network_allowlist: true },
         postError: () =>
           failure(
             422,
@@ -713,7 +712,7 @@ describe("Mirrors: add", () => {
     expect(within(dialog).getByLabelText(/^Slug/)).toHaveValue("internal");
   });
 
-  it("explains the allowlist without a link when the plan lacks it", async () => {
+  it("explains the allowlist without a link when the person can't edit it", async () => {
     stubRegistriesApi(
       world({
         postError: () =>
@@ -726,13 +725,18 @@ describe("Mirrors: add", () => {
           ]),
       }),
     );
-    const { user } = renderPage();
+    const { user } = renderPage({
+      ...admin,
+      permissions: admin.permissions.filter(
+        (p) => p !== "network_allowlist:write",
+      ),
+    });
     const dialog = await openAdd(user);
     await fill(user, dialog, "local", "http://192.168.1.4/");
     await submit(user, dialog);
     expect(
       await within(dialog).findByText(
-        /add the range to the network allowlist, which requires the Enterprise plan/,
+        /An organization owner can add the range to the network allowlist\./,
       ),
     ).toBeInTheDocument();
     expect(

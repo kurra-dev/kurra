@@ -197,11 +197,6 @@ export function useAllowlistMessages() {
         comment:
           "First sentence of the error in the add entry dialog. The reason follows it.",
       }),
-      addUnlicensed: t({
-        id: "org-settings.allowlist.add-unlicensed",
-        message: "Your plan doesn't include the network allowlist.",
-        comment: "Reason shown when the server refuses an entry for the plan.",
-      }),
       addFull: t({
         id: "org-settings.allowlist.add-full",
         message: "The allowlist is full. Remove an entry first.",

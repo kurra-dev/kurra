@@ -336,10 +336,9 @@ export function Mirrors({
     data.failed.length === 0;
 
   const entitled = entitlements.data;
-  const allowlistHref =
-    entitled?.private_network_allowlist && has("network_allowlist:write")
-      ? settingsHref
-      : undefined;
+  const allowlistHref = has("network_allowlist:write")
+    ? settingsHref
+    : undefined;
 
   const empty =
     applied > 0

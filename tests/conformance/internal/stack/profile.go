@@ -74,7 +74,7 @@ func ProfileByName(name string) (Profile, bool) {
 // licence grants.
 const licenseFeatures = "sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection," +
 	"private_registry,hosted_registry,distributed_runtime,advisory_block," +
-	"private_network_allowlist,audit_export,workload_identity,minimum_age,registry_signatures,license_compliance," +
+	"audit_export,workload_identity,minimum_age,registry_signatures,license_compliance," +
 	"slsa_provenance"
 
 const (

@@ -96,11 +96,7 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
       comment:
         "Sentence under the Network allowlist heading of the Organization settings page.",
     }),
-    requires: {
-      permission: NETWORK_ALLOWLIST_READ,
-      entitlement: "private_network_allowlist",
-      edition: ["enterprise"],
-    },
+    requires: { permission: NETWORK_ALLOWLIST_READ },
     component: NetworkAllowlist,
   },
   {

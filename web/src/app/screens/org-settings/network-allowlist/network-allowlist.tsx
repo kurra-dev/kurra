@@ -16,7 +16,6 @@ import { EMPTY_VALUE } from "@/hooks";
 import { useApiErrorCopy } from "../../../lib/api-error-copy";
 import { useAuth } from "../../../lib/auth";
 import { useNetworkAllowlist } from "../../../lib/queries/network-allowlist";
-import { useEntitlements } from "../../../lib/queries/shell";
 import { Timestamp } from "../../../lib/timestamp";
 import type { AllowlistEntry } from "../../../lib/types-network-allowlist";
 import { useTimeZonePreference } from "../../../lib/use-time-zone";
@@ -137,8 +136,7 @@ function allowlistColumns({
 /**
  * The private-network allowlist: the address ranges and hostnames this organization excepts from kurra's block on private
  * addresses. Listed with network_allowlist:read (the page leaves the section out without it); adding and removing need
- * network_allowlist:write, and the page shows the plan lock and the edition note instead of this section when they apply.
- * Dialogs are local state: the settings route has no search params of its own yet.
+ * network_allowlist:write. Dialogs are local state: the settings route has no search params of its own yet.
  */
 export function NetworkAllowlist(_props: OrgSettingsSectionProps) {
   void _props;
@@ -152,10 +150,7 @@ export function NetworkAllowlist(_props: OrgSettingsSectionProps) {
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
 
-  // Wait for the plan: on an edition or plan without the allowlist the page replaces this section, and asking first would
-  // be a request that can only fail or list entries that are not enforced.
-  const plan = useEntitlements(orgId);
-  const list = useNetworkAllowlist(orgId, !plan.isPending);
+  const list = useNetworkAllowlist(orgId);
   const [adding, setAdding] = useState(false);
   const [removing, setRemoving] = useState<AllowlistEntry | null>(null);
 

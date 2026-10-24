@@ -166,45 +166,20 @@ test.describe("section", () => {
   });
 });
 
-test.describe("plan and edition", () => {
-  test("stays as a locked state without the entitlement, and asks for nothing", async ({
-    page,
-  }) => {
-    const world = newAllowlistWorld({ licensed: false });
+test.describe("edition", () => {
+  test("is offered on the open-source edition", async ({ page }) => {
+    const world = newAllowlistWorld({ edition: "oss" });
     await mockAllowlist(page, world);
-    await page.goto(BASE);
-    const locked = section(page);
+    await open(page);
     await expect(
       page.getByRole("heading", { level: 2, name: "Network allowlist" }),
     ).toBeVisible();
-    await expect(
-      locked.getByRole("link", { name: /Contact sales/ }),
-    ).toBeVisible();
-    await expect(list(page)).toHaveCount(0);
-    expect(world.lists).toBe(0);
-    await expectNoAxeViolations(page);
-  });
-
-  test("shows only the edition note on kurra's hosted service, and asks for nothing", async ({
-    page,
-  }) => {
-    const world = newAllowlistWorld({ edition: "saas", licensed: false });
-    await mockAllowlist(page, world);
-    await page.goto(BASE);
-    await expect(
-      page.getByText(
-        "Network allowlist isn't available on kurra's hosted service.",
-      ),
-    ).toBeVisible();
-    await expect(
-      page.getByRole("heading", { level: 2, name: "Network allowlist" }),
-    ).toHaveCount(0);
     await expect(
       page
         .getByRole("navigation", { name: "On this page" })
         .getByRole("link", { name: "Network allowlist" }),
-    ).toHaveCount(0);
-    expect(world.lists).toBe(0);
+    ).toBeVisible();
+    expect(world.lists).toBeGreaterThan(0);
     await expectNoAxeViolations(page);
   });
 });

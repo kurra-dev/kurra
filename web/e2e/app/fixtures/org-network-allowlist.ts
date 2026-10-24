@@ -1,6 +1,6 @@
 // Fixtures for Organization > Settings > Network allowlist: the allowlist endpoints (GET, POST and DELETE
-// .../organizations/o1/network-allowlist, applied to the world as the server would), and the plan with or without the
-// feature, on any edition. Layered on the Organization settings fixture.
+// .../organizations/o1/network-allowlist, applied to the world as the server would), on any edition. Layered on the
+// Organization settings fixture.
 import type { Page } from "@playwright/test";
 
 import { mockOrgSettings, newWorld as newOrgWorld } from "./org-settings";
@@ -40,12 +40,10 @@ export interface AllowlistWorld {
   entries: AllowlistEntry[];
   limit: number;
   edition: "oss" | "enterprise" | "saas";
-  /** The plan includes the allowlist. */
-  licensed: boolean;
   /** What the page posted. */
   posts: { prefix: string; description?: string }[];
   deletes: string[];
-  /** Counts GET requests, to prove a locked or unavailable section asks for nothing. */
+  /** Counts GET requests. */
   lists: number;
   /** The next POST fails with this response. */
   postFailure: { status: number; code: string; details?: unknown[] } | null;
@@ -79,7 +77,6 @@ export function newAllowlistWorld(
     ],
     limit: 100,
     edition: "enterprise",
-    licensed: true,
     posts: [],
     deletes: [],
     lists: 0,
@@ -104,7 +101,6 @@ export async function mockAllowlist(
       max_upstreams: 10,
       workload_identity: true,
       edition: world.edition,
-      private_network_allowlist: world.licensed,
     },
   });
   await page.route(

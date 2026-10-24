@@ -116,8 +116,8 @@ rustfs, use endpoint `http://rustfs:9000` (kurra's address for it on the
 compose network), the `RUSTFS_*` credentials and bucket from `.env`, and
 force-path-style on. kurra refuses a bucket endpoint that resolves to a
 private address, and a compose service name resolves to one: either an
-organization owner approves it on the bucket (`allow_private_endpoint`,
-which needs the private-network allowlist entitlement), or, on a
+organization owner approves it on the bucket (`allow_private_endpoint`),
+or, on a
 single-organization install you control, set
 `KURRA_ALLOW_PRIVATE_UPSTREAMS=true`, which lets every tenant-configured
 address be private. Add a `public_endpoint` (an https address clients can

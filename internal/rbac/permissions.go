@@ -93,7 +93,7 @@ const (
 	PermissionLicensePolicyRead  Permission = "license_policy:read"
 	PermissionLicensePolicyWrite Permission = "license_policy:write"
 	// PermissionNetworkAllowlistRead/Write gate an organization's
-	// private-network SSRF-bypass allowlist (enterprise/netallowlist) —
+	// private-network SSRF-bypass allowlist (internal/netallowlist) —
 	// own dedicated permission rather than folding into
 	// PermissionOrgSettingsWrite, matching PermissionUpstreamAccessWrite's
 	// precedent of a dedicated permission per security-relevant

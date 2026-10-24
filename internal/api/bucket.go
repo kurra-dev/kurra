@@ -16,7 +16,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/bucket"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/rbac"
 )
@@ -60,8 +59,8 @@ type bucketResponse struct {
 // @Description	anything can be fetched, published or downloaded. auth_mode "assume_role" (real AWS, cross-account STS)
 // @Description	returns the IAM trust policy and bucket policy documents the tenant pastes into their own AWS account, and
 // @Description	requires this deployment to have an AWS role it can assume. auth_mode "static" reaches any S3-compatible
-// @Description	endpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the private-network
-// @Description	allowlist feature and the `network_allowlist:write` permission, held by the owner organization role.
+// @Description	endpoint (RustFS, AWS) with a long-lived access key. `allow_private_endpoint` also needs the
+// @Description	`network_allowlist:write` permission, held by the owner organization role.
 // @Description
 // @Description	public_endpoint is the address presigned URLs are signed for, when clients reach storage at a different
 // @Description	address than kurra does. It must be https (unless the deployment allows http), have no path, query or
@@ -98,8 +97,7 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 		// A private endpoint bypasses the SSRF guard, the same power as
 		// managing the organization's private-network allowlist.
 		if req.AllowPrivateEndpoint {
-			if !privateEndpointLicensed(c, deps) ||
-				!RequireOrgPermission(c, PrincipalFrom(c).OrganizationID, rbac.PermissionNetworkAllowlistWrite) {
+			if !RequireOrgPermission(c, PrincipalFrom(c).OrganizationID, rbac.PermissionNetworkAllowlistWrite) {
 				return
 			}
 		}
@@ -644,26 +642,6 @@ func publicCheckMessage(p bucket.PublicCheck) string {
 		}
 		return "The check failed."
 	}
-}
-
-// privateEndpointLicensed reports whether the principal's organization holds
-// the private-network allowlist feature, which allow_private_endpoint needs.
-// Without an entitlement checker (OSS) or the feature (SaaS) it writes a 403.
-func privateEndpointLicensed(c *gin.Context, deps Deps) bool {
-	if deps.Entitlement == nil {
-		WriteError(c, http.StatusForbidden, CodeForbidden, "private endpoints are not available")
-		return false
-	}
-	ok, err := deps.Entitlement.HasFeature(c.Request.Context(), PrincipalFrom(c).OrganizationID, entitlement.FeaturePrivateNetworkAllowlist)
-	if err != nil {
-		WriteInternalError(c, err, "entitlement lookup")
-		return false
-	}
-	if !ok {
-		WriteError(c, http.StatusForbidden, CodeForbidden, "private endpoints are not available")
-		return false
-	}
-	return true
 }
 
 var errUnclassifiedProbe = errors.New("unclassified")

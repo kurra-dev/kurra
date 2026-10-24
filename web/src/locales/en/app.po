@@ -10103,12 +10103,6 @@ msgstr "Add to allowlist"
 msgid "org-settings.allowlist.add-title"
 msgstr "Add to the allowlist"
 
-#. Reason shown when the server refuses an entry for the plan.
-#. js-lingui-explicit-id
-#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
-msgid "org-settings.allowlist.add-unlicensed"
-msgstr "Your plan doesn't include the network allowlist."
-
 #. Warning in the add entry dialog about the security risk of a broad range. A tenant is a team or business unit inside the organization. The example is an IP address and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts

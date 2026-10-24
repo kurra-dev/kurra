@@ -94,7 +94,6 @@ export const entitlementsAll = {
   private_registry: true,
   distributed_runtime: true,
   slsa_provenance: true,
-  private_network_allowlist: false,
   audit_export: true,
   workload_identity: true,
   hosted_registry: true,

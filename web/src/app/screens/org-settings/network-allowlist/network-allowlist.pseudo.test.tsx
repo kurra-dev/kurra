@@ -44,8 +44,7 @@ function stub(entries: unknown[]) {
     "fetch",
     vi.fn(async (input: string) => {
       const p = new URL(input, "http://x").pathname;
-      if (p.endsWith("/entitlements"))
-        return json({ edition: "enterprise", private_network_allowlist: true });
+      if (p.endsWith("/entitlements")) return json({ edition: "enterprise" });
       if (p.endsWith("/network-allowlist"))
         return json({
           data: entries,

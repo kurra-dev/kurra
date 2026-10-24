@@ -84,7 +84,7 @@ export function AddAllowlistDialog({
         return {
           ok: false,
           error: {
-            message: failed(full ? t.addFull : t.addUnlicensed),
+            message: failed(full ? t.addFull : t.needsWrite),
           },
         };
       }
