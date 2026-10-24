@@ -8,6 +8,9 @@ The right-hand side of the Packages page once a package is selected. The seam wi
 - **Version** is the real version everywhere (picker labels, selected value, header). `format.ts` `rowVersion` uses the
   API's `version` when present, else parses npm tarballs and PyPI filenames. The filename lives in the Path row, never
   in the Version field.
+- **A link with a version and no file** (the security advisories list links this way) opens that version's most recently
+  cached file: the hook fills in the path from the versions list once it has loaded. A version nothing cached reads
+  "Nothing cached for this selection".
 - **Decisions** are Allowed and Blocked. Manual decisions are set only from the header's Actions menu:
   "Block version" ("package" when the row records no version, so the decision covers every version) opens a modal
   dialog with an optional Reason textarea (`governance-actions.tsx`); Block is the danger action. A package that an
