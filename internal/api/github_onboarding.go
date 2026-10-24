@@ -217,7 +217,7 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 
 // onboardingTokenHeader carries the signed onboarding / select-organization
 // token on the two lookup endpoints, so it never appears in a URL.
-const onboardingTokenHeader = "X-Kurra-Token"
+const onboardingTokenHeader = "X-Kurra-Token" //nolint:gosec // a header name, not a credential
 
 // writeTokenConsumeError answers a failed ParseAndConsume*: a single-use
 // store failure is a server fault, anything else a bad token.

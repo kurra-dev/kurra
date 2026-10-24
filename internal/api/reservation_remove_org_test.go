@@ -3,6 +3,8 @@ package api
 import (
 	"net/http"
 	"testing"
+
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // An organization-wide reservation needs org_settings:write to create, so it
@@ -22,6 +24,6 @@ func TestReservations_TenantAdminCannotRemoveOrganizationWide(t *testing.T) {
 	rec := e.do(http.MethodDelete, resPath("t1", reg.ID)+"/"+r.ID, "tok-admin", nil)
 
 	if rec.Code == http.StatusNoContent {
-		t.Fatalf("a tenant admin without org_settings:write removed an organization-wide reservation (status %d)", rec.Code)
+		t.Fatalf("a tenant admin without %s removed an organization-wide reservation (status %d)", rbac.PermissionOrgSettingsWrite, rec.Code)
 	}
 }

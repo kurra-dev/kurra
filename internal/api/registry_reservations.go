@@ -298,7 +298,7 @@ func removeReservationHandler(deps Deps) gin.HandlerFunc {
 			}
 			for _, r := range existing {
 				if r.ID == c.Param("reservation_id") && !r.TenantOnly {
-					WriteError(c, http.StatusForbidden, CodeForbidden, "removing an organization-wide reservation requires org_settings:write")
+					WriteError(c, http.StatusForbidden, CodeForbidden, "removing an organization-wide reservation requires "+string(rbac.PermissionOrgSettingsWrite))
 					return
 				}
 			}

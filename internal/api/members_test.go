@@ -573,7 +573,7 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 		}
 	})
 
-	t.Run("an organization owner's last tenant needs org_memberships:write", func(t *testing.T) {
+	t.Run("an organization owner's last tenant needs "+string(rbac.PermissionOrgMembershipsWrite), func(t *testing.T) {
 		newDeps := func(otherTenant bool) Deps {
 			ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
 			ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}, "t2": {ID: "t2", OrganizationID: "org1"}}
@@ -588,7 +588,7 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 
 		c, rec := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
 		removeTenantUserHandler(newDeps(false))(c)
-		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "org_memberships:write") {
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), string(rbac.PermissionOrgMembershipsWrite)) {
 			t.Fatalf("removing an owner's only tenant: status = %d (%s), want 403", rec.Code, rec.Body)
 		}
 

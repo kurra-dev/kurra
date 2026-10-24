@@ -497,7 +497,7 @@ func refuseOrgMemberLockout(c *gin.Context, deps Deps, userID, tenantID string) 
 		}
 	}
 	WriteError(c, http.StatusForbidden, CodeForbidden,
-		fmt.Sprintf("this member is an organization %s and this is their only tenant; removing them needs the org_memberships:write permission", held.Role))
+		fmt.Sprintf("this member is an organization %s and this is their only tenant; removing them needs the %s permission", held.Role, rbac.PermissionOrgMembershipsWrite))
 	return true
 }
 
@@ -557,7 +557,7 @@ func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 		return
 	case errors.Is(err, tenancy.ErrLastOrgTenant):
 		WriteError(c, http.StatusForbidden, CodeForbidden,
-			"this member holds an organization role and this is their only tenant; removing them needs the org_memberships:write permission")
+			"this member holds an organization role and this is their only tenant; removing them needs the "+string(rbac.PermissionOrgMembershipsWrite)+" permission")
 		return
 	case err != nil:
 		WriteInternalError(c, err, "remove member")
