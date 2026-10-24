@@ -27,13 +27,26 @@ import (
 // The members endpoints (users and their sessions) layer extra rules onto
 // the plain tenancy.Store operations: the last-admin guard, the escalation
 // rule, the seat limit and revoking a removed member's access. They need
-// tenancy.MemberStore; a store without it (a test double) keeps the plain
-// behaviour of the handlers in admin.go.
+// tenancy.MemberStore; the handlers that write memberships, invites or
+// users refuse to run without it rather than skip those rules.
 
 // memberStoreOf returns deps.Tenancy as a MemberStore, nil when it is not.
 func memberStoreOf(deps Deps) tenancy.MemberStore {
 	ms, _ := deps.Tenancy.(tenancy.MemberStore)
 	return ms
+}
+
+// requireMemberStore returns deps.Tenancy as a MemberStore. A store without
+// one cannot enforce the member rules, so it answers 500 and returns false
+// instead of falling back to unguarded writes.
+func requireMemberStore(c *gin.Context, deps Deps) (tenancy.MemberStore, bool) {
+	ms := memberStoreOf(deps)
+	if ms == nil {
+		slog.ErrorContext(c.Request.Context(), "member management unavailable: the tenancy store does not implement MemberStore")
+		WriteError(c, http.StatusInternalServerError, CodeInternalError, "member management is unavailable")
+		return nil, false
+	}
+	return ms, true
 }
 
 func validUUID(s string) bool {

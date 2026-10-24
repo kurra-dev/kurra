@@ -372,13 +372,15 @@ func newGrantOrgTenantMemberRequest(orgID, tenantID string, body any) (*gin.Cont
 
 func TestGrantOrgTenantMemberHandler(t *testing.T) {
 	t.Run("creates a new tenant-scoped user for an org member with no access to this tenant yet", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+		tenancyStore := newFakeMemberTenancy()
+		tenancyStore.tenants = map[string]tenancy.Tenant{
 			"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform"},
-		}}
+		}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		// A system admin holds every permission, so the escalation rule passes.
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", RoleID: "admin"})
 
 		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
@@ -397,14 +399,12 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 	})
 
 	t.Run("reuses the existing tenant-scoped user instead of creating a duplicate", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{
-			tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}},
-			users:   map[string]tenancy.User{"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"}},
-		}
+		tenancyStore := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "person@example.com"})
+		tenancyStore.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}
 		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
 
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "admin"})
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", RoleID: "admin"})
 
 		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
@@ -417,52 +417,61 @@ func TestGrantOrgTenantMemberHandler(t *testing.T) {
 	})
 
 	t.Run("rejects a missing email", func(t *testing.T) {
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
-			"t1": {ID: "t1", OrganizationID: "org1"},
-		}}, RBAC: rbactest.NewStore()}
+		ft := newFakeMemberTenancy()
+		ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}
+		deps := Deps{Tenancy: ft, RBAC: rbactest.NewStore()}
 
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"role": "publisher"})
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", RoleID: "admin"})
 
 		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if ft.addParams.Email != "" || len(ft.users) != 0 {
+			t.Fatalf("nothing may be written: addParams %+v, users %+v", ft.addParams, ft.users)
 		}
 	})
 
 	t.Run("rejects an invalid role", func(t *testing.T) {
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
-			"t1": {ID: "t1", OrganizationID: "org1"},
-		}}, RBAC: rbactest.NewStore()}
+		ft := newFakeMemberTenancy()
+		ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}
+		deps := Deps{Tenancy: ft, RBAC: rbactest.NewStore()}
 
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "superuser"})
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", RoleID: "admin"})
 
 		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
 		}
+		if ft.addParams.Email != "" || len(ft.users) != 0 {
+			t.Fatalf("nothing may be written: addParams %+v, users %+v", ft.addParams, ft.users)
+		}
 	})
 
 	t.Run("404s a tenant that belongs to a different organization, not 403", func(t *testing.T) {
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
-			"t1": {ID: "t1", OrganizationID: "other-org"},
-		}}, RBAC: rbactest.NewStore()}
+		ft := newFakeMemberTenancy()
+		ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "other-org"}}
+		deps := Deps{Tenancy: ft, RBAC: rbactest.NewStore()}
 
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
-		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", RoleID: "admin"})
 
 		grantOrgTenantMemberHandler(signInAsOrgOwner(c, deps))(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
 		}
+		if ft.addParams.Email != "" || len(ft.users) != 0 {
+			t.Fatalf("nothing may be written: addParams %+v, users %+v", ft.addParams, ft.users)
+		}
 	})
 
 	t.Run("rejects a mismatched organization before even looking at the tenant", func(t *testing.T) {
-		deps := Deps{Tenancy: &fakeAdminTenancyStore{}}
+		deps := Deps{Tenancy: newFakeMemberTenancy()}
 
 		c, rec := newGrantOrgTenantMemberRequest("org1", "t1", map[string]string{"email": "person@example.com", "role": "publisher"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "other-org"})

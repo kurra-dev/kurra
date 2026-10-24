@@ -72,13 +72,10 @@ var mintAllowlist = map[string]string{
 
 	// Admin API: members, roles, invites.
 	"internal/api/admin.go:createTenantUserHandler":           "RequireAdminPermission(users:write); MemberStore path uses refuseEscalation; the plain-store fallback only grants the reader baseline role", // rbac:literal guard prose
-	"internal/api/admin.go:putTenantUserRoleHandler":          "TODO: MemberStore path (putTenantUserRoleWithMembers) uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) assigns the role with no refuseEscalation and no last-admin check",
-	"internal/api/invites.go:createInviteHandler":             "TODO: MemberStore path (createInviteWithMembers) uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) creates the invite with no refuseEscalation on the role",
 	"internal/api/members.go:createInviteWithMembers":         "refuseEscalation on the invited role, seat limit via CreateInviteWithinLimit",
 	"internal/api/members.go:createTenantUserWithMembers":     "refuseEscalation on the granted role, seat limit via AddMember",
 	"internal/api/members.go:grantOrgTenantMemberWithMembers": "refuseEscalation on the granted and the current role, last-admin guard in ChangeMemberRole",
 	"internal/api/members.go:putTenantUserRoleWithMembers":    "refuseEscalation on the new and the current role, last-admin guard and token revocation in ChangeMemberRole",
-	"internal/api/tenants.go:grantTenantAccess":               "TODO: callers hold RequireOrgPermission(org_tenants:write, owner only); a grant_creator role is checked with refuseEscalation before anything is written and the MemberStore path uses refuseEscalation, but the plain-store fallback (memberStoreOf nil) grants a member's role with no refuseEscalation", // rbac:literal guard prose
 
 	// Organization roles.
 	"internal/api/org_memberships.go:createOrgMembershipHandler": "RequireOrgPermission(org_memberships:write, owner only), auditor/viewer need the advanced RBAC entitlement, user must belong to the organization, last-owner guard in GrantOrgRole; the bootstrap token may only add the first owner (GrantFirstOwner, refused once any owner exists); audited", // rbac:literal guard prose

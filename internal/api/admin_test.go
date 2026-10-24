@@ -1046,66 +1046,54 @@ func (f *fakeLastActiveTokenStore) LastUsedForUsers(ctx context.Context, tenantI
 }
 
 func TestPutTenantUserRoleHandler(t *testing.T) {
-	t.Run("upserts a membership for an existing tenant user", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{
-			users: map[string]tenancy.User{
-				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
-			},
-			memberships: map[string]bool{"u1|t1": true},
-		}
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+	// A system admin holds every permission, so the escalation rule passes.
+	systemAdmin := auth.Principal{TenantID: "t1", UserID: uidAlice, Role: tenancy.RoleAdmin, RoleID: "admin"}
 
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "admin"}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
+	t.Run("changes the role of an existing tenant user", func(t *testing.T) {
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "person@example.com"})
+		ft.member(uidBob, "t1", "reader")
+		ft.changeResult = tenancy.RoleChange{Membership: tenancy.Membership{UserID: uidBob, TenantID: "t1", Role: "admin"}, Changed: true}
+		deps := Deps{Tenancy: ft, RBAC: rbactest.NewStore()}
 
+		c, rec := memberRequest(t, http.MethodPut, "/api/v1/tenants/t1/users/"+uidBob+"/role", map[string]string{"role": "admin"}, systemAdmin, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 		}
+		if ft.changeUser != uidBob || ft.changeRole != "admin" {
+			t.Fatalf("ChangeMemberRole(%q, %q), want (%q, admin)", ft.changeUser, ft.changeRole, uidBob)
+		}
 	})
 
 	t.Run("rejects an invalid role", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
-		}}
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "person@example.com"})
+		ft.member(uidBob, "t1", "reader")
+		deps := Deps{Tenancy: ft, RBAC: rbactest.NewStore()}
 
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "superuser"}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
-
+		c, rec := memberRequest(t, http.MethodPut, "/api/v1/tenants/t1/users/"+uidBob+"/role", map[string]string{"role": "superuser"}, systemAdmin, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 
 		if rec.Code != http.StatusUnprocessableEntity {
 			t.Fatalf("status = %d, want 422 (body: %s)", rec.Code, rec.Body.String())
 		}
+		if ft.changeUser != "" {
+			t.Fatal("ChangeMemberRole must not be called for an invalid role")
+		}
 	})
 
-	t.Run("404s for a user_id belonging to a different tenant", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", OrganizationID: "other-org", Email: "person@example.com"},
-		}}
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore()}
+	t.Run("404s for a user who is not a member of this tenant", func(t *testing.T) {
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "other-org", Email: "person@example.com"})
+		deps := Deps{Tenancy: ft, RBAC: rbactest.NewStore()}
 
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "admin"}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleAdmin})
-
+		c, rec := memberRequest(t, http.MethodPut, "/api/v1/tenants/t1/users/"+uidBob+"/role", map[string]string{"role": "admin"}, systemAdmin, gin.Params{{Key: "user_id", Value: uidBob}})
 		putTenantUserRoleHandler(deps)(c)
 
 		if rec.Code != http.StatusNotFound {
 			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if ft.changeUser != "" {
+			t.Fatal("ChangeMemberRole must not be called for a non-member")
 		}
 	})
 }
@@ -1201,19 +1189,14 @@ func TestTenantUserHandlers_RecordAudit(t *testing.T) {
 	})
 
 	t.Run("role update", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{
-			users:       map[string]tenancy.User{"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"}},
-			memberships: map[string]bool{"u1|t1": true},
-		}
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "person@example.com"})
+		ft.member(uidBob, "t1", "reader")
+		ft.changeResult = tenancy.RoleChange{Membership: tenancy.Membership{UserID: uidBob, TenantID: "t1", Role: "admin"}, Changed: true}
 		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
+		deps := Deps{Tenancy: ft, RBAC: rbactest.NewStore(), Audit: auditLogger}
 
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "admin"}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
+		c, rec := memberRequest(t, http.MethodPut, "/api/v1/tenants/t1/users/"+uidBob+"/role", map[string]string{"role": "admin"},
+			auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"}, gin.Params{{Key: "user_id", Value: uidBob}})
 
 		putTenantUserRoleHandler(deps)(c)
 
@@ -1226,18 +1209,13 @@ func TestTenantUserHandlers_RecordAudit(t *testing.T) {
 	})
 
 	t.Run("role update records nothing on an invalid role", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
-		}}
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "person@example.com"})
+		ft.member(uidBob, "t1", "reader")
 		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Tenancy: tenancyStore, RBAC: rbactest.NewStore(), Audit: auditLogger}
+		deps := Deps{Tenancy: ft, RBAC: rbactest.NewStore(), Audit: auditLogger}
 
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodPut, "/api/v1/tenants/t1/users/u1/role", adminJSONBody(map[string]string{"role": "superuser"}))
-		c.Request.Header.Set("Content-Type", "application/json")
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
+		c, rec := memberRequest(t, http.MethodPut, "/api/v1/tenants/t1/users/"+uidBob+"/role", map[string]string{"role": "superuser"},
+			auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"}, gin.Params{{Key: "user_id", Value: uidBob}})
 
 		putTenantUserRoleHandler(deps)(c)
 

@@ -367,56 +367,11 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		if ms := memberStoreOf(deps); ms != nil {
-			putTenantUserRoleWithMembers(c, deps, ms, tenantID)
-			return
-		}
-
-		var req putTenantUserRoleRequest
-		if !BindJSON(c, &req) {
-			return
-		}
-		ctx := c.Request.Context()
-		role, ok := ValidateRoleName(ctx, deps.RBAC, tenantID, req.Role)
+		ms, ok := requireMemberStore(c, deps)
 		if !ok {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, RoleValidationMessage,
-				FieldError{Field: "role", Message: RoleValidationFieldMessage})
 			return
 		}
-
-		userID := c.Param("user_id")
-		user, err := deps.Tenancy.GetUser(ctx, userID)
-		if errors.Is(err, tenancy.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "user lookup")
-			return
-		}
-		if _, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
-			return
-		} else if err != nil {
-			WriteInternalError(c, err, "membership lookup")
-			return
-		}
-
-		membership, err := deps.Tenancy.AddMembership(ctx, userID, tenantID, role)
-		if err != nil {
-			WriteInternalError(c, err, "set user role")
-			return
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionTenantUserRoleUpdate)
-			event.Detail = fmt.Sprintf("target_user=%s role=%s", userID, role)
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
-		c.JSON(http.StatusOK, membership)
+		putTenantUserRoleWithMembers(c, deps, ms, tenantID)
 	}
 }
 
