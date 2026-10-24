@@ -470,6 +470,11 @@ func putTenantUserRoleWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSt
 		return
 	}
 
+	if res.InvitesRevoked > 0 {
+		slog.InfoContext(ctx, "withdrew pending invites beyond the member's new role",
+			"tenant_id", tenantID, "target_user", userID, "invites_revoked", res.InvitesRevoked)
+	}
+
 	event := newAuditEvent(c, audit.ActionTenantUserRoleUpdate)
 	event.Detail = fmt.Sprintf("target_user=%s role=%s previous_role=%s tokens_revoked=%d", userID, req.Role, res.PreviousRole, res.TokensRevoked)
 	event.TenantID = tenantID
@@ -583,6 +588,11 @@ func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 			slog.WarnContext(ctx, "revoke removed member's sessions failed", "err", err)
 		}
 		res.SessionsRevoked += outside
+	}
+
+	if res.InvitesRevoked > 0 {
+		slog.InfoContext(ctx, "withdrew pending invites of the removed member",
+			"tenant_id", tenantID, "target_user", userID, "invites_revoked", res.InvitesRevoked)
 	}
 
 	event := newAuditEvent(c, audit.ActionTenantUserRemove)

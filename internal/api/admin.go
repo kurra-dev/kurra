@@ -347,6 +347,8 @@ type putTenantUserRoleRequest struct {
 // @Description	effect immediately: sessions resolve the role from the membership on every request,
 // @Description	and the member's API tokens in this tenant that carry permissions the new role does
 // @Description	not grant are revoked in the same transaction (the count is in the audit event).
+// @Description	A pending invite the member issued is withdrawn when it is moved to a role that no
+// @Description	longer covers the invite's role.
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth
@@ -400,7 +402,8 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 // @Description	role has permissions the caller lacks cannot be removed (403 `permission_escalation`,
 // @Description	system admin exempt). The removal now also revokes, in the same transaction, the
 // @Description	member's browser sessions and API tokens in this tenant (never another tenant's);
-// @Description	the audit event records how many of each.
+// @Description	the audit event records how many of each. Pending invites the user issued in this
+// @Description	tenant are withdrawn as well.
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth

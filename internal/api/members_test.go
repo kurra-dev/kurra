@@ -547,6 +547,27 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 		}
 	})
 
+	t.Run("withdrawn invites leave the response and the audit text unchanged", func(t *testing.T) {
+		run := func(invitesRevoked int) (string, audit.Event) {
+			ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
+			ft.member(uidBob, "t1", "publisher")
+			ft.changeResult = tenancy.RoleChange{Membership: tenancy.Membership{UserID: uidBob, TenantID: "t1", Role: "reader"}, PreviousRole: "publisher", Changed: true, TokensRevoked: 2, InvitesRevoked: invitesRevoked}
+			logger, events := newRecordingAudit()
+			deps := Deps{Tenancy: ft, RBAC: store, Audit: logger}
+			c, rec := memberRequest(t, http.MethodPut, "/users/"+uidBob+"/role", map[string]string{"role": "reader"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+			putTenantUserRoleHandler(deps)(c)
+			if rec.Code != http.StatusOK || len(events.events) != 1 {
+				t.Fatalf("status = %d events = %d", rec.Code, len(events.events))
+			}
+			return rec.Body.String(), events.events[0]
+		}
+		bodyNone, evNone := run(0)
+		bodySome, evSome := run(3)
+		if bodyNone != bodySome || evNone.Detail != evSome.Detail || len(evNone.Metadata) != len(evSome.Metadata) {
+			t.Fatalf("invites revoked changed the output:\n%s | %+v\n%s | %+v", bodyNone, evNone, bodySome, evSome)
+		}
+	})
+
 	t.Run("the audit event records the revoked token count", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
 		ft.member(uidBob, "t1", "publisher")
@@ -650,6 +671,26 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 		if ev.Action != audit.ActionTenantUserRemove || ev.Metadata["sessions_revoked"] != 2 || ev.Metadata["tokens_revoked"] != 4 ||
 			!strings.Contains(ev.Detail, "sessions_revoked=2") || !strings.Contains(ev.Detail, "tokens_revoked=4") {
 			t.Fatalf("event = %+v", ev)
+		}
+	})
+
+	t.Run("withdrawn invites leave the status and the audit text unchanged", func(t *testing.T) {
+		run := func(invitesRevoked int) audit.Event {
+			ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
+			ft.member(uidBob, "t1", "publisher")
+			ft.removeResult = tenancy.MemberRemoval{SessionsRevoked: 1, TokensRevoked: 1, InvitesRevoked: invitesRevoked}
+			logger, events := newRecordingAudit()
+			deps := Deps{Tenancy: ft, RBAC: store, Sessions: &pgBackedSessions{}, Audit: logger}
+			c, _ := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+			removeTenantUserHandler(deps)(c)
+			if c.Writer.Status() != http.StatusNoContent || len(events.events) != 1 {
+				t.Fatalf("status = %d events = %d", c.Writer.Status(), len(events.events))
+			}
+			return events.events[0]
+		}
+		evNone, evSome := run(0), run(2)
+		if evNone.Detail != evSome.Detail || len(evNone.Metadata) != len(evSome.Metadata) {
+			t.Fatalf("invites revoked changed the audit event: %+v vs %+v", evNone, evSome)
 		}
 	})
 
