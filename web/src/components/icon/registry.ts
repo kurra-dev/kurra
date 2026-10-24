@@ -45,6 +45,7 @@ import {
   Settings,
   ShieldCheck,
   Signal,
+  SignalHigh,
   SignalLow,
   SignalMedium,
   SignalZero,
@@ -89,6 +90,7 @@ export type UiIconName =
   | "info"
   | "key"
   | "likelihood-elevated"
+  | "likelihood-higher"
   | "likelihood-highest"
   | "likelihood-lower"
   | "likelihood-lowest"
@@ -176,13 +178,17 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
     component: Signal,
     meaning: "exploit likelihood, top tier",
   },
+  "likelihood-higher": {
+    component: SignalHigh,
+    meaning: "exploit likelihood, second tier",
+  },
   "likelihood-elevated": {
     component: SignalMedium,
-    meaning: "exploit likelihood, second tier",
+    meaning: "exploit likelihood, middle tier",
   },
   "likelihood-lower": {
     component: SignalLow,
-    meaning: "exploit likelihood, third tier",
+    meaning: "exploit likelihood, fourth tier",
   },
   "likelihood-lowest": {
     component: SignalZero,

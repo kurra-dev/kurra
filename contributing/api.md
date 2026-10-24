@@ -343,10 +343,22 @@ func writeError(c *gin.Context, status int, code, message string, details ...fie
   distinct state from "not provided."
 - **Exploit likelihood (`epss`).** `probability` and `percentile` are the raw
   0 to 1 numbers from the FIRST.org EPSS feed. `tier` is computed by kurra from
-  the probability alone: `critical_threat` (0.50 or more), `high_watch` (0.10
-  or more), `routine` (0.01 or more), `negligible`. The tier names and
-  thresholds are kurra's own, not FIRST's, and are deliberately not CVSS
-  severity words. An advisory with no CVE, or one the feed does not score,
+  the probability alone, lower bound inclusive: `very_high` (0.90 or more),
+  `high` (0.50 or more), `moderate` (0.20 or more), `low` (0.05 or more),
+  `very_low`. The tier names follow the NIST SP 800-30 likelihood vocabulary,
+  but the percentage is EPSS's own estimate of exploitation in the next 30
+  days, not NIST's qualitative description, and the tiers are not validated
+  probabilities. A tier says how likely, never how bad: severity stays CVSS's.
+  The cut points are kurra's own choice, not FIRST's. They come from a backtest
+  of EPSS scores against CISA KEV additions in the following 30 days (15
+  non-overlapping windows of the v2025.03.14 model, 179 KEV events, and 4
+  windows of v2026.06.15, 56 events): the observed rate over the base rate
+  rose steadily with the score (about 34x at 0.90 or more, 10x for 0.50 to
+  0.89, 3x for 0.20 to 0.49, 1.6x for 0.05 to 0.19, 0.6x below 0.05). KEV is a
+  narrow proxy for exploitation, and a low score is not safe: over half of KEV
+  additions scored under 0.05. Absolute cut points can also shift when FIRST
+  changes the model (the share of CVEs at 0.5 or more roughly halved at the
+  2026-06-15 model). An advisory with no CVE, or one the feed does not score,
   omits `epss` entirely; a missing score is never reported as zero.
 
 ## 7. Rate-limit and retry headers

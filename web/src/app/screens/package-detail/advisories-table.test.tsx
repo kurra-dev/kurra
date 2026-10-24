@@ -29,7 +29,7 @@ const scored = (
   id: string,
   title: string,
   probability: number,
-  tier: "critical_threat" | "high_watch" | "routine" | "negligible",
+  tier: "very_high" | "high" | "moderate" | "low" | "very_low",
 ): AdvisoryDetail => ({
   ...advisory(id, title, "high"),
   epss: {
@@ -44,10 +44,10 @@ const scored = (
 describe("AdvisoriesTable exploit likelihood", () => {
   const mixed = [
     advisory("GHSA-1", "Unscored one", "high"),
-    scored("GHSA-2", "Mid", 0.2, "high_watch"),
-    scored("GHSA-3", "Top", 0.85, "critical_threat"),
+    scored("GHSA-2", "Mid", 0.3, "moderate"),
+    scored("GHSA-3", "Top", 0.95, "very_high"),
     advisory("GHSA-4", "Unscored two", "high"),
-    scored("GHSA-5", "Low", 0.001, "negligible"),
+    scored("GHSA-5", "Low", 0.001, "very_low"),
   ];
   const titles = () =>
     [
@@ -63,7 +63,7 @@ describe("AdvisoriesTable exploit likelihood", () => {
   it("shows the tier and percent, and No EPSS score where there is none", () => {
     renderWithProviders(<AdvisoriesTable advisories={mixed} />);
     const table = screen.getByRole("table");
-    expect(within(table).getByText("85%")).toBeInTheDocument();
+    expect(within(table).getByText("95%")).toBeInTheDocument();
     expect(within(table).getAllByText("No EPSS score")).toHaveLength(2);
     expect(within(table).queryByText("0%")).toBeNull();
   });

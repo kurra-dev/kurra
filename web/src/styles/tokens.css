@@ -22,9 +22,9 @@
   --severity-high:#9C3608; --severity-high-bg:#FBE8DA; --severity-high-bd:#D9622B;
   --severity-critical:#9A1155; --severity-critical-bg:#F8E3EE; --severity-critical-bd:#C2307F;
   /* exploit likelihood: violet, apart from the severity and verdict hues; the lowest tier reuses the severity-info slate */
-  --epss-critical:#3F1485; --epss-critical-bg:#E4D7F8; --epss-critical-bd:#5B2BB5;
+  --epss-very-high:#3F1485; --epss-very-high-bg:#E4D7F8; --epss-very-high-bd:#5B2BB5;
   --epss-high:#55299E; --epss-high-bg:#ECE4FA; --epss-high-bd:#7C52CC;
-  --epss-routine:#5A4784; --epss-routine-bg:#F1EDF8; --epss-routine-bd:#8672B8;
+  --epss-moderate:#5A4784; --epss-moderate-bg:#F1EDF8; --epss-moderate-bd:#8672B8;
   /* diff */
   --diff-add-bg:#E8F1EC; --diff-remove-bg:#F9EDED;
   /* ADDITIONS: color */
@@ -61,9 +61,9 @@
     --severity-moderate:#E6D45C; --severity-moderate-bg:#312D14; --severity-moderate-bd:#B29E2A;
     --severity-high:#FFA66B; --severity-high-bg:#3A2615; --severity-high-bd:#E07B38;
     --severity-critical:#FF85BE; --severity-critical-bg:#3B1B2C; --severity-critical-bd:#E0539A;
-    --epss-critical:#DCC8FF; --epss-critical-bg:#2E1A55; --epss-critical-bd:#9B72EE;
+    --epss-very-high:#DCC8FF; --epss-very-high-bg:#2E1A55; --epss-very-high-bd:#9B72EE;
     --epss-high:#D0BBFF; --epss-high-bg:#28194A; --epss-high-bd:#8A62E0;
-    --epss-routine:#C9BCEA; --epss-routine-bg:#221B38; --epss-routine-bd:#7F6EB0;
+    --epss-moderate:#C9BCEA; --epss-moderate-bg:#221B38; --epss-moderate-bd:#7F6EB0;
     --diff-add-bg:#122A25; --diff-remove-bg:#2D1D21;
     --danger-solid:#FF7B72; --on-danger:#2A0A08; --danger-solid-hover:#FF9A93;   /* 8.99:1 with --on-danger */
     --scrim:rgba(0,0,0,.64);
@@ -97,9 +97,9 @@
   --severity-moderate:#E6D45C; --severity-moderate-bg:#312D14; --severity-moderate-bd:#B29E2A;
   --severity-high:#FFA66B; --severity-high-bg:#3A2615; --severity-high-bd:#E07B38;
   --severity-critical:#FF85BE; --severity-critical-bg:#3B1B2C; --severity-critical-bd:#E0539A;
-  --epss-critical:#DCC8FF; --epss-critical-bg:#2E1A55; --epss-critical-bd:#9B72EE;
+  --epss-very-high:#DCC8FF; --epss-very-high-bg:#2E1A55; --epss-very-high-bd:#9B72EE;
   --epss-high:#D0BBFF; --epss-high-bg:#28194A; --epss-high-bd:#8A62E0;
-  --epss-routine:#C9BCEA; --epss-routine-bg:#221B38; --epss-routine-bd:#7F6EB0;
+  --epss-moderate:#C9BCEA; --epss-moderate-bg:#221B38; --epss-moderate-bd:#7F6EB0;
   --diff-add-bg:#122A25; --diff-remove-bg:#2D1D21;
   --danger-solid:#FF7B72; --on-danger:#2A0A08; --danger-solid-hover:#FF9A93;   /* 8.99:1 with --on-danger */
   --scrim:rgba(0,0,0,.64);
@@ -227,9 +227,9 @@
     --severity-moderate:CanvasText; --severity-moderate-bg:Canvas; --severity-moderate-bd:CanvasText;
     --severity-high:CanvasText; --severity-high-bg:Canvas; --severity-high-bd:CanvasText;
     --severity-critical:CanvasText; --severity-critical-bg:Canvas; --severity-critical-bd:CanvasText;
-    --epss-critical:CanvasText; --epss-critical-bg:Canvas; --epss-critical-bd:CanvasText;
+    --epss-very-high:CanvasText; --epss-very-high-bg:Canvas; --epss-very-high-bd:CanvasText;
     --epss-high:CanvasText; --epss-high-bg:Canvas; --epss-high-bd:CanvasText;
-    --epss-routine:CanvasText; --epss-routine-bg:Canvas; --epss-routine-bd:CanvasText;
+    --epss-moderate:CanvasText; --epss-moderate-bg:Canvas; --epss-moderate-bd:CanvasText;
     --danger-solid:ButtonText; --on-danger:ButtonFace; --danger-solid-hover:ButtonText;
     --fg-disabled:GrayText; --bg-disabled:Canvas; --border-disabled:GrayText;
     --tooltip-bg:Canvas; --tooltip-fg:CanvasText;

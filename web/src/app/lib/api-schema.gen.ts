@@ -1077,7 +1077,7 @@ export interface components {
             /** @description ScoreDate is the feed date of the reading (YYYY-MM-DD). */
             score_date: string;
             /** @enum {string} */
-            tier: "critical_threat" | "high_watch" | "routine" | "negligible";
+            tier: "very_high" | "high" | "moderate" | "low" | "very_low";
         };
         FieldError: {
             field: string;

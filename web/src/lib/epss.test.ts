@@ -16,55 +16,68 @@ import {
 describe("displayPercent", () => {
   it.each<[number, EpssTier, number]>([
     // 0.57 * 100 is 56.99999999999999; a bare floor would show 56.
-    [0.57, "critical_threat", 57],
-    [0.5, "critical_threat", 50],
-    [0.4999999, "high_watch", 49],
-    [0.1, "high_watch", 10],
-    [0.09999999, "routine", 9],
-    [0.01, "routine", 1],
-    [0.00999999, "negligible", 0],
-    [0.995, "critical_threat", 99],
-    [1, "critical_threat", 100],
+    [0.57, "high", 57],
+    [0.9, "very_high", 90],
+    [0.8999999, "high", 89],
+    [0.5, "high", 50],
+    [0.4999999, "moderate", 49],
+    [0.2, "moderate", 20],
+    [0.1999999, "low", 19],
+    [0.05, "low", 5],
+    [0.0499999, "very_low", 4],
+    [0.00999999, "very_low", 0],
+    [0.995, "very_high", 99],
+    [1, "very_high", 100],
   ])("%s under %s shows %s", (p, tier, want) => {
     expect(displayPercent(p, tier)).toBe(want);
   });
 
   it("clamps into the tier, so the number cannot contradict it", () => {
-    // 0.499999999 rounds to 50.000000 and would read 50% under High watch.
-    expect(displayPercent(0.499999999, "high_watch")).toBe(49);
-    expect(displayPercent(0.099999999, "routine")).toBe(9);
-    expect(displayPercent(0.5, "high_watch")).toBe(49);
-    expect(displayPercent(0.2, "critical_threat")).toBe(50);
-    expect(displayPercent(0.3, "negligible")).toBe(0);
+    // 0.899999999 rounds to 90.000000 and would read 90% under High.
+    expect(displayPercent(0.899999999, "high")).toBe(89);
+    expect(displayPercent(0.499999999, "moderate")).toBe(49);
+    expect(displayPercent(0.199999999, "low")).toBe(19);
+    expect(displayPercent(0.049999999, "very_low")).toBe(4);
+    expect(displayPercent(0.9, "high")).toBe(89);
+    expect(displayPercent(0.2, "very_high")).toBe(90);
+    expect(displayPercent(0.3, "very_low")).toBe(4);
   });
 });
 
 describe("probabilityReading", () => {
   it("reads a number inside its tier", () => {
-    expect(probabilityReading(0.85, "critical_threat")).toEqual({
+    expect(probabilityReading(0.95, "very_high")).toEqual({
       kind: "percent",
-      value: 85,
+      value: 95,
+    });
+    expect(probabilityReading(0.3, "moderate")).toEqual({
+      kind: "percent",
+      value: 30,
+    });
+    expect(probabilityReading(0.03, "very_low")).toEqual({
+      kind: "percent",
+      value: 3,
     });
   });
 
   it("reads 99.5% and up as over 99%", () => {
-    expect(probabilityReading(0.995, "critical_threat")).toEqual({
+    expect(probabilityReading(0.995, "very_high")).toEqual({
       kind: "over99",
     });
-    expect(probabilityReading(0.9999, "critical_threat")).toEqual({
+    expect(probabilityReading(0.9999, "very_high")).toEqual({
       kind: "over99",
     });
-    expect(probabilityReading(0.994, "critical_threat")).toEqual({
+    expect(probabilityReading(0.994, "very_high")).toEqual({
       kind: "percent",
       value: 99,
     });
   });
 
-  it("never reads negligible as 0%", () => {
-    expect(probabilityReading(0.00999999, "negligible")).toEqual({
+  it("never reads below 1% as 0%", () => {
+    expect(probabilityReading(0.00999999, "very_low")).toEqual({
       kind: "under1",
     });
-    expect(probabilityReading(0, "negligible")).toEqual({ kind: "under1" });
+    expect(probabilityReading(0, "very_low")).toEqual({ kind: "under1" });
   });
 });
 
@@ -90,37 +103,41 @@ describe("percentileReading", () => {
 
 describe("patchPriority", () => {
   const rows: [string, EpssTier, string][] = [
-    ["critical", "critical_threat", "patch_first"],
-    ["critical", "high_watch", "patch_first"],
-    ["critical", "routine", "severe_unlikely"],
-    ["critical", "negligible", "severe_unlikely"],
-    ["high", "critical_threat", "patch_first"],
-    ["high", "high_watch", "patch_first"],
-    ["high", "routine", "severe_unlikely"],
-    ["high", "negligible", "severe_unlikely"],
-    ["moderate", "critical_threat", "likely_limited"],
-    ["moderate", "high_watch", "likely_limited"],
-    ["moderate", "routine", "low"],
-    ["moderate", "negligible", "low"],
-    ["low", "critical_threat", "likely_limited"],
-    ["low", "high_watch", "likely_limited"],
-    ["low", "routine", "low"],
-    ["low", "negligible", "low"],
+    ["critical", "very_high", "patch_first"],
+    ["critical", "high", "patch_first"],
+    ["critical", "moderate", "severe_unlikely"],
+    ["critical", "low", "severe_unlikely"],
+    ["critical", "very_low", "severe_unlikely"],
+    ["high", "very_high", "patch_first"],
+    ["high", "high", "patch_first"],
+    ["high", "moderate", "severe_unlikely"],
+    ["high", "low", "severe_unlikely"],
+    ["high", "very_low", "severe_unlikely"],
+    ["moderate", "very_high", "likely_limited"],
+    ["moderate", "high", "likely_limited"],
+    ["moderate", "moderate", "low"],
+    ["moderate", "low", "low"],
+    ["moderate", "very_low", "low"],
+    ["low", "very_high", "likely_limited"],
+    ["low", "high", "likely_limited"],
+    ["low", "moderate", "low"],
+    ["low", "low", "low"],
+    ["low", "very_low", "low"],
   ];
   it.each(rows)("%s severity at %s is %s", (severity, tier, want) => {
     expect(patchPriority(severity, tier)).toBe(want);
   });
 
   it("uses the source's own severity words", () => {
-    expect(patchPriority("MEDIUM", "critical_threat")).toBe("likely_limited");
-    expect(patchPriority("Important", "high_watch")).toBe("patch_first");
+    expect(patchPriority("MEDIUM", "very_high")).toBe("likely_limited");
+    expect(patchPriority("Important", "high")).toBe("patch_first");
   });
 
   it("gives no line when either side is unknown", () => {
     expect(patchPriority("high", undefined)).toBeNull();
     expect(patchPriority("high", null)).toBeNull();
-    expect(patchPriority(undefined, "critical_threat")).toBeNull();
-    expect(patchPriority("catastrophic", "critical_threat")).toBeNull();
+    expect(patchPriority(undefined, "very_high")).toBeNull();
+    expect(patchPriority("catastrophic", "very_high")).toBeNull();
   });
 
   it("covers every tier", () => {
@@ -130,11 +147,8 @@ describe("patchPriority", () => {
 });
 
 describe("isElevated", () => {
-  it("is the top two tiers", () => {
-    expect(EPSS_TIERS.filter(isElevated)).toEqual([
-      "critical_threat",
-      "high_watch",
-    ]);
+  it("is the top two tiers, 50% and up", () => {
+    expect(EPSS_TIERS.filter(isElevated)).toEqual(["very_high", "high"]);
     expect(isElevated(undefined)).toBe(false);
   });
 });
@@ -144,7 +158,7 @@ describe("compareProbability", () => {
     cve: "CVE-2026-1",
     probability,
     percentile: 0.5,
-    tier: "routine",
+    tier: "moderate",
     score_date: "2026-10-22",
   });
   it("orders by probability", () => {

@@ -1447,76 +1447,136 @@ msgstr ""
 msgid "epss.priority.severe-unlikely"
 msgstr ""
 
-#. Name of the highest exploit-likelihood tier: a 50% or higher estimated chance of exploitation in the next 30 days.
+#. Name of the second exploit-likelihood tier: an estimated chance of exploitation between 50% and 89% in the next 30 days. About likelihood only, not severity.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.critical-threat"
-msgstr ""
-
-#. Suggested action for the highest exploit-likelihood tier.
-#. js-lingui-explicit-id
-#: src/lib/epss.messages.ts
-msgid "epss.tier.critical-threat.action"
-msgstr ""
-
-#. What the highest exploit-likelihood tier means.
-#. js-lingui-explicit-id
-#: src/lib/epss.messages.ts
-msgid "epss.tier.critical-threat.meaning"
-msgstr ""
-
-#. Name of the second exploit-likelihood tier: an estimated chance of exploitation between 10% and 49% in the next 30 days.
-#. js-lingui-explicit-id
-#: src/lib/epss.messages.ts
-msgid "epss.tier.high-watch"
+msgid "epss.tier.high"
 msgstr ""
 
 #. Suggested action for the second exploit-likelihood tier.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.high-watch.action"
+msgid "epss.tier.high.action"
 msgstr ""
 
 #. What the second exploit-likelihood tier means.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.high-watch.meaning"
+msgid "epss.tier.high.meaning"
 msgstr ""
 
-#. Name of the lowest exploit-likelihood tier: under a 1% estimated chance of exploitation in the next 30 days.
+#. The probability range of the second exploit-likelihood tier, shown next to its name.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.negligible"
+msgid "epss.tier.high.range"
 msgstr ""
 
-#. Suggested action for the lowest exploit-likelihood tier.
+#. Name of the fourth exploit-likelihood tier: an estimated chance of exploitation between 5% and 19% in the next 30 days. About likelihood only, not severity.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.negligible.action"
+msgid "epss.tier.low"
 msgstr ""
 
-#. What the lowest exploit-likelihood tier means.
+#. Suggested action for the fourth exploit-likelihood tier.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.negligible.meaning"
+msgid "epss.tier.low.action"
 msgstr ""
 
-#. Name of the third exploit-likelihood tier: an estimated chance of exploitation between 1% and 9% in the next 30 days.
+#. What the fourth exploit-likelihood tier means.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.routine"
+msgid "epss.tier.low.meaning"
+msgstr ""
+
+#. The probability range of the fourth exploit-likelihood tier, shown next to its name.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.low.range"
+msgstr ""
+
+#. Name of the third exploit-likelihood tier: an estimated chance of exploitation between 20% and 49% in the next 30 days. About likelihood only, not severity.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.moderate"
 msgstr ""
 
 #. Suggested action for the third exploit-likelihood tier.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.routine.action"
+msgid "epss.tier.moderate.action"
 msgstr ""
 
 #. What the third exploit-likelihood tier means.
 #. js-lingui-explicit-id
 #: src/lib/epss.messages.ts
-msgid "epss.tier.routine.meaning"
+msgid "epss.tier.moderate.meaning"
+msgstr ""
+
+#. The probability range of the third exploit-likelihood tier, shown next to its name.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.moderate.range"
+msgstr ""
+
+#. Tooltip of an exploit-likelihood pill. The first placeholder is the tier name with its range, such as High, 50-89%; the second says what the tier means.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.tooltip"
+msgstr ""
+
+#. Name of the highest exploit-likelihood tier: a 90% or higher estimated chance of exploitation in the next 30 days. About likelihood only, not severity.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.very-high"
+msgstr ""
+
+#. Suggested action for the highest exploit-likelihood tier.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.very-high.action"
+msgstr ""
+
+#. What the highest exploit-likelihood tier means.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.very-high.meaning"
+msgstr ""
+
+#. The probability range of the highest exploit-likelihood tier, shown next to its name.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.very-high.range"
+msgstr ""
+
+#. Name of the lowest exploit-likelihood tier: under a 5% estimated chance of exploitation in the next 30 days. About likelihood only, not severity.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.very-low"
+msgstr ""
+
+#. Suggested action for the lowest exploit-likelihood tier.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.very-low.action"
+msgstr ""
+
+#. What the lowest exploit-likelihood tier means.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.very-low.meaning"
+msgstr ""
+
+#. The probability range of the lowest exploit-likelihood tier, shown next to its name.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.very-low.range"
+msgstr ""
+
+#. An exploit-likelihood tier name followed by its probability range, such as High, 50-89%. The first placeholder is the tier name, the second the range.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.with-range"
 msgstr ""
 
 #. Shown beside the label of a form field that can be left empty.

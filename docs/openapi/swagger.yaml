@@ -1921,10 +1921,11 @@ definitions:
         type: string
       tier:
         enum:
-        - critical_threat
-        - high_watch
-        - routine
-        - negligible
+        - very_high
+        - high
+        - moderate
+        - low
+        - very_low
         type: string
     required:
     - cve

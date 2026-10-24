@@ -32,37 +32,44 @@ type Score struct {
 	ScoreDate time.Time
 }
 
-// Tier is a kurra-defined band of exploit likelihood. The names and
-// thresholds are kurra's, not FIRST's, and they are separate from CVSS
-// severity words on purpose: they answer "how likely", not "how bad".
+// Tier is a kurra-defined band of exploit likelihood on an ordinal scale
+// whose names follow the NIST SP 800-30 likelihood vocabulary. The values
+// are probabilities of exploitation in the next 30 days, not NIST's
+// qualitative descriptions. The thresholds are kurra's own choice, not
+// FIRST's, and the scale answers "how likely", not "how bad" (that is CVSS
+// severity). The cut points can need revisiting when FIRST changes the model.
 type Tier string
 
 const (
-	TierCriticalThreat Tier = "critical_threat"
-	TierHighWatch      Tier = "high_watch"
-	TierRoutine        Tier = "routine"
-	TierNegligible     Tier = "negligible"
+	TierVeryHigh Tier = "very_high" // 90% or more
+	TierHigh     Tier = "high"      // 50% to under 90%
+	TierModerate Tier = "moderate"  // 20% to under 50%
+	TierLow      Tier = "low"       // 5% to under 20%
+	TierVeryLow  Tier = "very_low"  // under 5%
 )
 
-// Tier lower bounds on the probability.
+// Tier lower bounds on the probability, inclusive.
 const (
-	criticalThreatMin = 0.50
-	highWatchMin      = 0.10
-	routineMin        = 0.01
+	veryHighMin = 0.90
+	highMin     = 0.50
+	moderateMin = 0.20
+	lowMin      = 0.05
 )
 
 // Classify returns the tier of probability. Only the probability decides;
 // the percentile is shown to people but never classifies.
 func Classify(probability float64) Tier {
 	switch {
-	case probability >= criticalThreatMin:
-		return TierCriticalThreat
-	case probability >= highWatchMin:
-		return TierHighWatch
-	case probability >= routineMin:
-		return TierRoutine
+	case probability >= veryHighMin:
+		return TierVeryHigh
+	case probability >= highMin:
+		return TierHigh
+	case probability >= moderateMin:
+		return TierModerate
+	case probability >= lowMin:
+		return TierLow
 	}
-	return TierNegligible
+	return TierVeryLow
 }
 
 var cvePattern = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)

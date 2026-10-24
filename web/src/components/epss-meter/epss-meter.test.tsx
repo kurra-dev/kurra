@@ -8,9 +8,9 @@ import { EpssMeter } from "./index";
 
 const reading: EpssReading = {
   cve: "CVE-2026-1234",
-  probability: 0.85,
+  probability: 0.95,
   percentile: 0.98,
-  tier: "critical_threat",
+  tier: "very_high",
   score_date: "2026-10-22",
 };
 
@@ -20,9 +20,9 @@ describe("EpssMeter", () => {
       <EpssMeter reading={reading} />,
     );
     expect(getByRole("img")).toHaveAccessibleName(
-      "The estimated chance of CVE-2026-1234 being exploited in the next 30 days is 85%. That is more likely than 98% of tracked vulnerabilities.",
+      "The estimated chance of CVE-2026-1234 being exploited in the next 30 days is 95%. That is more likely than 98% of tracked vulnerabilities.",
     );
-    expect(container).toHaveTextContent("Probability 85%");
+    expect(container).toHaveTextContent("Probability 95%");
     expect(container).toHaveTextContent("Percentile 98%");
   });
 
@@ -34,7 +34,7 @@ describe("EpssMeter", () => {
     const mark = container.querySelector<HTMLElement>(
       "[data-slot=epss-meter-mark]",
     )!;
-    expect(fill.style.width).toContain("85%");
+    expect(fill.style.width).toContain("95%");
     expect(mark.style.insetInlineStart).toContain("98%");
   });
 
@@ -45,7 +45,7 @@ describe("EpssMeter", () => {
           ...reading,
           probability: 0.0004,
           percentile: 0.002,
-          tier: "negligible",
+          tier: "very_low",
         }}
       />,
     );
