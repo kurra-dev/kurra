@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -75,27 +74,15 @@ func missingPermissions(ctx context.Context, deps Deps, p auth.Principal, roleID
 	}
 	// A scoped token keeps the role it was minted under but holds only its
 	// subset, so the role says nothing about what it may grant.
-	if p.RoleID != "" && p.TokenPermissions == nil {
-		admin, err := deps.RBAC.GetSystemRoleByName(ctx, string(tenancy.RoleAdmin))
-		if err == nil && admin.ID == p.RoleID {
-			return nil, nil
-		}
-		if err != nil && !errors.Is(err, rbac.ErrNotFound) {
+	isAdmin := false
+	if p.TokenPermissions == nil {
+		var err error
+		isAdmin, err = rbac.HoldsSystemRole(ctx, deps.RBAC, string(tenancy.RoleAdmin), p.RoleID)
+		if err != nil {
 			return nil, err
 		}
 	}
-	perms, err := deps.RBAC.PermissionsForRole(ctx, roleID)
-	if err != nil {
-		return nil, err
-	}
-	var missing []string
-	for k := range perms {
-		if _, ok := p.Permissions[k]; !ok {
-			missing = append(missing, k)
-		}
-	}
-	sort.Strings(missing)
-	return missing, nil
+	return rbac.MissingFrom(ctx, deps.RBAC, p.Permissions, isAdmin, roleID)
 }
 
 // refuseEscalation writes the 403 permission_escalation response (one
