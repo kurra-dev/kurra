@@ -219,6 +219,20 @@ import (
 	"github.com/kurra-dev/kurra/web"
 )
 
+// shutdownTimeout bounds how long a SIGINT/SIGTERM waits for in-flight
+// requests to drain before the listener is forced closed. Comfortably
+// above any single upstream fetch kurra itself is likely to be
+// mid-way through (see internal/cache's rate limiter/timeouts), short
+// enough that an orchestrator's own termination grace period (Kubernetes'
+// default is 30s) doesn't get eaten entirely by kurra waiting on its
+// own drain.
+const shutdownTimeout = 20 * time.Second
+
+// jobRescueStuckAfter is how long a job may run before River re-runs it as
+// stuck. It must exceed every worker's Timeout (jobqueue.Registry.Build
+// checks), and slows crash recovery of any job to this long.
+const jobRescueStuckAfter = 8 * time.Hour
+
 // readHeaderTimeout bounds how long a connection can take sending request
 // headers before the server drops it — the standard Slowloris mitigation
 // for a bare http.Server.
@@ -339,6 +353,15 @@ func run(version string, ed Edition) int {
 		closeWithin(closeCtx, "database", database.Close)
 	}()
 
+	// Background ingestion gets its own bounded pool so bulk upserts cannot
+	// take connections from request handling. Registered before the job
+	// client's stop below, so it closes after the last worker has returned.
+	ingestDatabase, err := db.ConnectBounded(ctx, cfg.DatabaseURL, db.DefaultBoundedPoolSize)
+	if err != nil {
+		log.Fatalf("connect ingestion database: %v", err)
+	}
+	defer func() { _ = ingestDatabase.Close() }()
+
 	// internal/jobqueue (River) gets its own pgx pool rather than reusing
 	// database's *sql.DB above — see db.ConnectPGX's doc for why.
 	jobqueuePool, err := db.ConnectPGX(ctx, cfg.DatabaseURL)
@@ -358,6 +381,13 @@ func run(version string, ed Edition) int {
 	// both disabled, same posture as everything else built on providers.
 	database.AddQueryHook(bunotel.NewQueryHook(
 		bunotel.WithDBName("kurra"),
+		bunotel.WithTracerProvider(providers.TracerProvider),
+		bunotel.WithMeterProvider(providers.MeterProvider),
+	))
+	// A distinct DB name keeps this pool's stats metrics from colliding with
+	// the main pool's labels.
+	ingestDatabase.AddQueryHook(bunotel.NewQueryHook(
+		bunotel.WithDBName("kurra_ingest"),
 		bunotel.WithTracerProvider(providers.TracerProvider),
 		bunotel.WithMeterProvider(providers.MeterProvider),
 	))
@@ -640,6 +670,9 @@ func run(version string, ed Edition) int {
 	// (newOSVIngestExtension, wired further down) is enterprise-only. See
 	// internal/osv's package doc and the OSV ingestion design.
 	osvStore := osvpg.New(database)
+	// The same store on the bounded ingestion pool; only the engine's workers
+	// write through it.
+	osvIngestStore := osvpg.New(ingestDatabase)
 
 	// Every job extension registers on jobRegistry; one shared client is
 	// built and started after the last of them. The worker goroutines
@@ -695,6 +728,8 @@ func run(version string, ed Edition) int {
 		Floors:             settingsCache,
 		Advisory:           advisoryResolver,
 		OSV:                osvStore,
+		OSVIngest:          osvIngestStore,
+		MeterProvider:      providers.MeterProvider,
 		Invalidation:       invalidationHub,
 		OCIImages:          ociImageStore,
 		Registries:         registryStore,
@@ -904,6 +939,7 @@ func run(version string, ed Edition) int {
 	// registered on, run the BeforeStart hooks, and start it.
 	jobClient, err := jobRegistry.Build(ctx, jobqueuePool, providers.TracerProvider, logger, jobqueue.Options{
 		CompletedJobRetention: cfg.JobsCompletedRetention,
+    RescueStuckJobsAfter:  jobRescueStuckAfter,
 		SoftStopTimeout:       softStopTimeout(cfg.ShutdownTimeout),
 	})
 	if err != nil {

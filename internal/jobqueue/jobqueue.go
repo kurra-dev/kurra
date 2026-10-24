@@ -170,6 +170,7 @@ func riverConfig(workers *river.Workers, extraQueues map[string]river.QueueConfi
 		ErrorHandler:                errorHandler,
 		Queues:                      queues,
 		CompletedJobRetentionPeriod: opts.CompletedJobRetention,
+		RescueStuckJobsAfter:        opts.RescueStuckJobsAfter,
 		SoftStopTimeout:             opts.SoftStopTimeout,
 		Middleware: []rivertype.Middleware{
 			&tracingMiddleware{tracer: tp.Tracer("kurra/jobqueue")},
