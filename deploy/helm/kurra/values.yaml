@@ -279,6 +279,12 @@ env:
   # too: the default `resources: {}` sets no memory limit.
   osvSyncEnabled: true
 
+  # KURRA_EPSS_ENABLED — keeps a local copy of the FIRST.org EPSS exploit
+  # scores current and shows them next to advisories. On by default: one
+  # ~3 MB download a day from epss.empiricalsecurity.com. Set false for an
+  # air-gapped install, or one that must not reach that host.
+  epssEnabled: true
+
   # KURRA_TRACING_ENABLED / KURRA_OTEL_EXPORTER_ENDPOINT — OpenTelemetry
   # trace export. Off by default; set otelExporterEndpoint to a
   # reachable OTLP/http collector (e.g. "http://otel-collector:4318")

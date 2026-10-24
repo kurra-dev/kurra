@@ -157,6 +157,36 @@ directory must fit at least the largest archive, and up to four are spooled
 at once; with a read-only root filesystem, mount a volume of several GB at
 `/tmp`. Set `KURRA_OSV_SYNC_ENABLED=false` in `.env` to turn it off.
 
+## EPSS exploit scores
+
+kurra keeps a local copy of the [FIRST.org EPSS](https://www.first.org/epss/)
+scores, the modelled probability that a CVE is exploited in the next 30 days,
+and shows them next to advisories. The sync is on by default in every edition:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_EPSS_ENABLED` | `true` | Sync the EPSS scores. Set `false` for an air-gapped install or one that must not reach `epss.empiricalsecurity.com`; no job runs, and advisories carry no exploit score. |
+
+The feed is one file of about 3 MB, published daily. The job checks every
+six hours but downloads only when a newer day is available, so expect one
+download a day to `https://epss.empiricalsecurity.com` (HTTPS, subject to the
+same proxy and private-address rules as every other outbound fetch). The first
+sync, and each daily one, writes about 395,000 rows in one transaction
+(roughly 100 to 150 MB of WAL).
+
+The sync appears in the Jobs admin as `epss.sync`. To force a reload of the
+same day's file (for example after restoring an empty table, or to accept a
+feed that is legitimately much smaller than the last one), run:
+
+```sql
+UPDATE epss_sync_state SET score_date = NULL, row_count = 0;
+```
+
+and then use "run now" on `epss.sync`. Advisories lacking a CVE id, or whose
+CVE the feed does not score, simply show no score. Scores for npm advisories
+come through the synced OSV data (GHSA ids map to CVE ids there), so leaving
+`KURRA_OSV_SYNC_ENABLED=false` leaves most npm advisories without one.
+
 ## TLS
 
 No TLS-terminating reverse proxy is bundled here (no Caddy, no nginx). If

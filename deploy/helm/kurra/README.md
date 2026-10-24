@@ -198,6 +198,18 @@ with an `emptyDir` of several GB (at least the largest archive), and set a
 memory request and limit under `resources`: the default `resources: {}`
 sets none.
 
+## EPSS exploit scores
+
+`env.epssEnabled` (rendered as `KURRA_EPSS_ENABLED`, default `true`) keeps a
+local copy of the FIRST.org EPSS exploit scores current in every edition. The
+job checks every six hours and downloads one file of about 3 MB, from
+`epss.empiricalsecurity.com` over HTTPS, only when a newer day is published.
+Set it to `false` for an air-gapped cluster; advisories then carry no score.
+To reload the same day's file (after restoring an empty table, say), run
+`UPDATE epss_sync_state SET score_date = NULL, row_count = 0;` and use "run
+now" on the `epss.sync` job. npm advisories get their score through the synced
+OSV data, so they need `env.osvSyncEnabled` too.
+
 ## Image tags
 
 `ghcr.io/kurra-dev/kurra` **does not exist as a pullable image yet.**

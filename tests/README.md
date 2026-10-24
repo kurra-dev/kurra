@@ -196,3 +196,24 @@ ecosystem. `<tenant-id>` is the one printed at bootstrap.
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
   http://localhost:8080/api/v1/tenants/<tenant-id>/usage
 ```
+
+## Checking the EPSS sync by hand
+
+Against a `make dev-up` stack (the sync is on by default, and runs once at
+startup), confirm the job ran, the table filled, and the API carries scores.
+The container name and database come from the dev stack's compose file.
+
+```sh
+# one row, with the score date of the last applied feed and 0 failures
+docker exec deploy-postgres-1 psql -U kurra -d kurra \
+  -c "SELECT score_date, row_count, last_success_at, consecutive_failures, last_error FROM epss_sync_state"
+# about 395,000 rows
+docker exec deploy-postgres-1 psql -U kurra -d kurra -c "SELECT count(*) FROM epss_scores"
+# advisories that resolve to a scored CVE carry "epss" and "worst_epss"
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
+  "http://localhost:8080/api/v1/tenants/<tenant-id>/security/advisories" | jq '.meta, .data[0]'
+```
+
+To run it again on demand, use "run now" on `epss.sync` in the Jobs admin; to
+re-apply the same day's file first reset the state as described in
+`deploy/README.md`.

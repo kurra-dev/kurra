@@ -61,6 +61,11 @@ export interface components {
             cidr: string;
         };
         AdvisoryDetail: {
+            /**
+             * @description EPSS is the exploit-likelihood reading of the advisory's CVE; omitted
+             *     when it has no CVE or none is scored.
+             */
+            epss?: components["schemas"]["ExploitPrediction"];
             id: string;
             severity: string;
             title: string;
@@ -1060,6 +1065,19 @@ export interface components {
             /** @description Name is the normalised name key: groupId:artifactId for Maven. */
             name: string;
             tenant_id: string;
+        };
+        ExploitPrediction: {
+            /**
+             * @description CVE is the CVE the reading is for; the highest-probability one when the
+             *     advisory has several.
+             */
+            cve: string;
+            percentile: number;
+            probability: number;
+            /** @description ScoreDate is the feed date of the reading (YYYY-MM-DD). */
+            score_date: string;
+            /** @enum {string} */
+            tier: "critical_threat" | "high_watch" | "routine" | "negligible";
         };
         FieldError: {
             field: string;
@@ -2219,6 +2237,11 @@ export interface components {
             ecosystem: string;
             name: string;
             version: string;
+            /**
+             * @description WorstEPSS is the highest-probability EPSS reading among all of the
+             *     row's advisories, not only the listed ones; omitted when none is scored.
+             */
+            worst_epss?: components["schemas"]["ExploitPrediction"];
             worst_severity: string;
         };
         SecurityAdvisoryCVSS: {
@@ -2239,6 +2262,11 @@ export interface components {
             cvss?: components["schemas"]["SecurityAdvisoryCVSS"];
             /** @description CWEs are the advisory's weakness ids ("CWE-79"). */
             cwes?: string[];
+            /**
+             * @description EPSS is the exploit-likelihood reading of the advisory's CVE; omitted
+             *     when it has no CVE or none is scored.
+             */
+            epss?: components["schemas"]["ExploitPrediction"];
             id: string;
             modified?: string;
             patched_versions?: string;
@@ -2258,6 +2286,12 @@ export interface components {
             vulnerable_versions?: string;
         };
         SecurityAdvisoryMeta: {
+            /**
+             * @description EPSSAsOf is the date of the EPSS scores in use and EPSSSyncedAt when
+             *     they were last confirmed current; both omitted until a score has loaded.
+             */
+            epss_as_of?: string;
+            epss_synced_at?: string;
             has_more: boolean;
             /**
              * @description MultiFilter is always true: this server honours repeated or
@@ -2267,6 +2301,11 @@ export interface components {
              */
             multi_filter: boolean;
             next_cursor?: string;
+            /**
+             * @description OSVCheckedAt is the newest OSV sync activity among the ecosystems of the
+             *     rows returned; omitted when none is known.
+             */
+            osv_checked_at?: string;
             /**
              * @description Total counts every row matching the filters, independent of the
              *     cursor. Omitted when it could not be computed (a decision-filtered
@@ -2883,6 +2922,15 @@ export interface components {
         VulnerabilityStatus: {
             advisories?: components["schemas"]["AdvisoryDetail"][];
             checked_at?: string;
+            /**
+             * @description EPSSAsOf is the date of the EPSS scores in use and EPSSSyncedAt when
+             *     they were last confirmed current; OSVCheckedAt is the newest OSV sync
+             *     activity for the ecosystem. All three are present only when status is
+             *     "checked", and each is omitted when not known.
+             */
+            epss_as_of?: string;
+            epss_synced_at?: string;
+            osv_checked_at?: string;
             reason?: string;
             /** @description "not_available" | "not_checked" | "checked" */
             status: string;

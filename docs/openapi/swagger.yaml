@@ -94,6 +94,12 @@ definitions:
     type: object
   AdvisoryDetail:
     properties:
+      epss:
+        allOf:
+        - $ref: '#/definitions/ExploitPrediction'
+        description: |-
+          EPSS is the exploit-likelihood reading of the advisory's CVE; omitted
+          when it has no CVE or none is scored.
       id:
         type: string
       severity:
@@ -1898,6 +1904,34 @@ definitions:
     - first_registry_id
     - name
     - tenant_id
+    type: object
+  ExploitPrediction:
+    properties:
+      cve:
+        description: |-
+          CVE is the CVE the reading is for; the highest-probability one when the
+          advisory has several.
+        type: string
+      percentile:
+        type: number
+      probability:
+        type: number
+      score_date:
+        description: ScoreDate is the feed date of the reading (YYYY-MM-DD).
+        type: string
+      tier:
+        enum:
+        - critical_threat
+        - high_watch
+        - routine
+        - negligible
+        type: string
+    required:
+    - cve
+    - percentile
+    - probability
+    - score_date
+    - tier
     type: object
   FieldError:
     properties:
@@ -3792,6 +3826,12 @@ definitions:
         type: string
       version:
         type: string
+      worst_epss:
+        allOf:
+        - $ref: '#/definitions/ExploitPrediction'
+        description: |-
+          WorstEPSS is the highest-probability EPSS reading among all of the
+          row's advisories, not only the listed ones; omitted when none is scored.
       worst_severity:
         type: string
     required:
@@ -3832,6 +3872,12 @@ definitions:
         items:
           type: string
         type: array
+      epss:
+        allOf:
+        - $ref: '#/definitions/ExploitPrediction'
+        description: |-
+          EPSS is the exploit-likelihood reading of the advisory's CVE; omitted
+          when it has no CVE or none is scored.
       id:
         type: string
       modified:
@@ -3860,6 +3906,13 @@ definitions:
     type: object
   SecurityAdvisoryMeta:
     properties:
+      epss_as_of:
+        description: |-
+          EPSSAsOf is the date of the EPSS scores in use and EPSSSyncedAt when
+          they were last confirmed current; both omitted until a score has loaded.
+        type: string
+      epss_synced_at:
+        type: string
       has_more:
         type: boolean
       multi_filter:
@@ -3870,6 +3923,11 @@ definitions:
           older server, which reads only one value of each.
         type: boolean
       next_cursor:
+        type: string
+      osv_checked_at:
+        description: |-
+          OSVCheckedAt is the newest OSV sync activity among the ecosystems of the
+          rows returned; omitted when none is known.
         type: string
       total:
         description: |-
@@ -5083,6 +5141,17 @@ definitions:
           $ref: '#/definitions/AdvisoryDetail'
         type: array
       checked_at:
+        type: string
+      epss_as_of:
+        description: |-
+          EPSSAsOf is the date of the EPSS scores in use and EPSSSyncedAt when
+          they were last confirmed current; OSVCheckedAt is the newest OSV sync
+          activity for the ecosystem. All three are present only when status is
+          "checked", and each is omitted when not known.
+        type: string
+      epss_synced_at:
+        type: string
+      osv_checked_at:
         type: string
       reason:
         type: string

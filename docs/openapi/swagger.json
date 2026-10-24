@@ -23323,6 +23323,14 @@
                 "url"
             ],
             "properties": {
+                "epss": {
+                    "description": "EPSS is the exploit-likelihood reading of the advisory's CVE; omitted\nwhen it has no CVE or none is scored.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ExploitPrediction"
+                        }
+                    ]
+                },
                 "id": {
                     "type": "string"
                 },
@@ -25500,6 +25508,41 @@
                 },
                 "tenant_id": {
                     "type": "string"
+                }
+            }
+        },
+        "ExploitPrediction": {
+            "type": "object",
+            "required": [
+                "cve",
+                "percentile",
+                "probability",
+                "score_date",
+                "tier"
+            ],
+            "properties": {
+                "cve": {
+                    "description": "CVE is the CVE the reading is for; the highest-probability one when the\nadvisory has several.",
+                    "type": "string"
+                },
+                "percentile": {
+                    "type": "number"
+                },
+                "probability": {
+                    "type": "number"
+                },
+                "score_date": {
+                    "description": "ScoreDate is the feed date of the reading (YYYY-MM-DD).",
+                    "type": "string"
+                },
+                "tier": {
+                    "type": "string",
+                    "enum": [
+                        "critical_threat",
+                        "high_watch",
+                        "routine",
+                        "negligible"
+                    ]
                 }
             }
         },
@@ -27903,6 +27946,14 @@
                 "version": {
                     "type": "string"
                 },
+                "worst_epss": {
+                    "description": "WorstEPSS is the highest-probability EPSS reading among all of the\nrow's advisories, not only the listed ones; omitted when none is scored.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ExploitPrediction"
+                        }
+                    ]
+                },
                 "worst_severity": {
                     "type": "string"
                 }
@@ -27950,6 +28001,14 @@
                         "type": "string"
                     }
                 },
+                "epss": {
+                    "description": "EPSS is the exploit-likelihood reading of the advisory's CVE; omitted\nwhen it has no CVE or none is scored.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ExploitPrediction"
+                        }
+                    ]
+                },
                 "id": {
                     "type": "string"
                 },
@@ -27985,6 +28044,13 @@
                 "multi_filter"
             ],
             "properties": {
+                "epss_as_of": {
+                    "description": "EPSSAsOf is the date of the EPSS scores in use and EPSSSyncedAt when\nthey were last confirmed current; both omitted until a score has loaded.",
+                    "type": "string"
+                },
+                "epss_synced_at": {
+                    "type": "string"
+                },
                 "has_more": {
                     "type": "boolean"
                 },
@@ -27993,6 +28059,10 @@
                     "type": "boolean"
                 },
                 "next_cursor": {
+                    "type": "string"
+                },
+                "osv_checked_at": {
+                    "description": "OSVCheckedAt is the newest OSV sync activity among the ecosystems of the\nrows returned; omitted when none is known.",
                     "type": "string"
                 },
                 "total": {
@@ -29564,6 +29634,16 @@
                     }
                 },
                 "checked_at": {
+                    "type": "string"
+                },
+                "epss_as_of": {
+                    "description": "EPSSAsOf is the date of the EPSS scores in use and EPSSSyncedAt when\nthey were last confirmed current; OSVCheckedAt is the newest OSV sync\nactivity for the ecosystem. All three are present only when status is\n\"checked\", and each is omitted when not known.",
+                    "type": "string"
+                },
+                "epss_synced_at": {
+                    "type": "string"
+                },
+                "osv_checked_at": {
                     "type": "string"
                 },
                 "reason": {
