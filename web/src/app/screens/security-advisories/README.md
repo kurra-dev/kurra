@@ -144,5 +144,5 @@ change, and no refresh is needed for rows cached from npm's bulk feed. Per advis
 the source did not give them: `aliases` (GHSA id read from the URL, plus any source `aliases`), `vulnerable_versions` (npm semver as
 written), `patched_versions` (npm's bulk feed does not send it, so the UI derives "Fixed in" from a single `<X` upper bound),
 `cvss {version, vector, score}` (version from the vector prefix), `cwes`, `published`, `modified` (npm's bulk feed sends no dates, so
-they show only if a source gives them). The OSV store (`internal/osv`) is separate and does not feed this list (npm only).
+they show only if a source gives them). The synced OSV data (`internal/osv`, populated in every edition unless `KURRA_OSV_SYNC_ENABLED=false`) feeds this list for the other ecosystems through a periodic index job.
 An advisory whose source gives none of these fields still shows ID, title and severity; the open detail shows what is present.

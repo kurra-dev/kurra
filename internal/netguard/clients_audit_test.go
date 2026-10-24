@@ -39,9 +39,9 @@ var unguardedClientAllowed = map[string]string{
 	"internal/githubauth/githubauth.go":           "fixed vendor host (github.com), not tenant-influenced",
 	"internal/telemetry/telemetry.go":             "operator-configured telemetry endpoint",
 	"internal/storage/storagetest/conformance.go": "test support",
+	"internal/osvingest/client.go":                "fixed vendor host (OSV bucket)",
 
 	"enterprise/internal/saas/checkout.go":                      "fixed vendor host (Stripe)",
-	"enterprise/internal/osvingest/client.go":                   "fixed vendor host (OSV bucket)",
 	"enterprise/internal/wiring/licensecompliance.go":           "fixed vendor host (deps.dev)",
 	"enterprise/internal/wiring/packagist_licensecompliance.go": "fixed vendor host (Packagist)",
 	"enterprise/cmd/popularnames/sources.go":                    "operator tool with fixed public sources",

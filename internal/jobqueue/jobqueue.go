@@ -109,9 +109,8 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 // (which is always configured, as before — a caller can't override or
 // remove it, only add to it). nil/empty is exactly this function's
 // original behavior. A caller whose job kind shouldn't share
-// QueueDefault's worker pool — e.g. enterprise/osvingest's bulk archive
-// ingestion, which could otherwise starve latency-sensitive jobs like
-// enterprise/sbom's sbom.generate — passes its own river.QueueConfig
+// QueueDefault's worker pool — e.g. osvingest's bulk archive ingestion,
+// which could otherwise starve latency-sensitive jobs — passes its own river.QueueConfig
 // here rather than letting Insert implicitly land on "default". Merged
 // into, not replacing, the default queue entry.
 //

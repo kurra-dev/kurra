@@ -1842,8 +1842,6 @@ definitions:
         type: integer
       minimum_age:
         type: boolean
-      osv_proactive_sync:
-        type: boolean
       private_network_allowlist:
         type: boolean
       private_registry:
@@ -1872,7 +1870,6 @@ definitions:
     - max_tenants
     - max_upstreams
     - minimum_age
-    - osv_proactive_sync
     - private_network_allowlist
     - private_registry
     - registry_signatures
@@ -4431,8 +4428,6 @@ definitions:
         type: integer
       minimum_age:
         type: boolean
-      osv_proactive_sync:
-        type: boolean
       private_network_allowlist:
         type: boolean
       private_registry:
@@ -4459,7 +4454,6 @@ definitions:
     - hosted_registry
     - max_upstreams
     - minimum_age
-    - osv_proactive_sync
     - private_network_allowlist
     - private_registry
     - registry_signatures

@@ -292,22 +292,28 @@ type Config struct {
 	// tenant's own advisory_fail_closed setting — see Checker.Check's doc.
 	AdvisorySyncCheckTimeout time.Duration
 
-	// OSVBlockSweepInterval is how often the osv.block_sweep
-	// periodic job (enterprise/advisoryblock.SweepArgs, wired in
-	// enterprise/wiring/osv_block_sweep.go) walks every cached
-	// cargo/go/maven/nuget (name, version) and re-evaluates it against
-	// kurra's own OSV.dev sync — the proactive counterpart of
-	// AdvisorySyncCheckTimeout's compute-on-miss path, catching an
-	// artifact cached before its OSV advisory existed (see Sweep's own
-	// doc for why this can't instead be a reactive hook off
-	// enterprise/osvingest's ingestion). 1h is a starting default,
-	// unmeasured, same reasoning as AdvisorySweepInterval.
+	// OSVBlockSweepInterval is how often the osv.block_sweep periodic job
+	// walks every cached cargo/go/maven/nuget (name, version) and
+	// re-evaluates it against kurra's own OSV.dev sync — the proactive
+	// counterpart of AdvisorySyncCheckTimeout's compute-on-miss path,
+	// catching an artifact cached before its OSV advisory existed. 1h is a
+	// starting default, unmeasured, same reasoning as AdvisorySweepInterval.
 	OSVBlockSweepInterval time.Duration
 
 	// OSVIndexInterval is how often advisory.osv_index matches every cached
 	// non-npm version against synced OSV data for the security advisories
 	// list.
 	OSVIndexInterval time.Duration
+
+	// OSVSyncEnabled (KURRA_OSV_SYNC_ENABLED, default true) runs the
+	// background sync that keeps the OSV advisory data current. Set false
+	// for an air-gapped install; the sync of every ecosystem then stops.
+	OSVSyncEnabled bool
+
+	// osvSyncEnabledInvalid records a KURRA_OSV_SYNC_ENABLED value that is
+	// not a boolean, which Validate refuses rather than reading as the
+	// default.
+	osvSyncEnabledInvalid bool
 
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
@@ -480,6 +486,9 @@ func (c Config) Validate() error {
 			continue
 		}
 		errs = append(errs, fmt.Errorf("KURRA_TRUSTED_PROXIES: %q is not an IP address or a CIDR range", p))
+	}
+	if c.osvSyncEnabledInvalid {
+		errs = append(errs, errors.New("KURRA_OSV_SYNC_ENABLED must be true or false"))
 	}
 	if c.githubJoinAnyInvalid {
 		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY must be true or false"))
@@ -691,6 +700,8 @@ func Load() Config {
 		AdvisorySyncCheckTimeout:  getEnvDuration("KURRA_ADVISORY_SYNC_CHECK_TIMEOUT", 3*time.Second),
 		OSVBlockSweepInterval:     getEnvDuration("KURRA_OSV_BLOCK_SWEEP_INTERVAL", time.Hour),
 		OSVIndexInterval:          getEnvDuration("KURRA_OSV_INDEX_INTERVAL", time.Hour),
+		OSVSyncEnabled:            getEnvBoolDefault("KURRA_OSV_SYNC_ENABLED", true),
+		osvSyncEnabledInvalid:     !envBoolValid("KURRA_OSV_SYNC_ENABLED"),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 
@@ -798,15 +809,22 @@ func getEnvBytes(key string, fallback int64) int64 {
 }
 
 // getEnvBool defaults to false unset or unparseable — every flag this
-// reads is opt-in, so there's never been a need for a true fallback.
+// reads is opt-in; use getEnvBoolDefault for one that is on by default.
 func getEnvBool(key string) bool {
+	return getEnvBoolDefault(key, false)
+}
+
+// getEnvBoolDefault returns fallback when key is unset, empty or
+// unparseable. Pair it with envBoolValid so a typo is reported rather than
+// silently read as the fallback.
+func getEnvBoolDefault(key string, fallback bool) bool {
 	v, ok := os.LookupEnv(key)
 	if !ok || v == "" {
-		return false
+		return fallback
 	}
 	b, err := strconv.ParseBool(v)
 	if err != nil {
-		return false
+		return fallback
 	}
 	return b
 }

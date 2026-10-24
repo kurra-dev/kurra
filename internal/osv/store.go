@@ -42,11 +42,9 @@ type AffectedRecord struct {
 // SyncState is one OSV ecosystem's ingestion bookkeeping — see
 // Store.GetSyncState/SetSyncState.
 type SyncState struct {
-	// Enabled gates whether DeltaSyncCoordinatorWorker (enterprise/
-	// osvingest) fans out a delta-sync job for this ecosystem on its
-	// hourly tick. Disabling stops further syncing without purging
-	// already-ingested rows — see
-	// the OSV ingestion design §11.
+	// Enabled gates whether osvingest.DeltaSyncCoordinatorWorker fans out
+	// a delta-sync job for this ecosystem on its hourly tick. Disabling
+	// stops further syncing without purging already-ingested rows.
 	Enabled bool
 	// KurraEcosystem is the registry.Adapter name this OSV ecosystem
 	// maps to (see NormalizeEcosystem) — carried on SyncState rather
@@ -56,7 +54,7 @@ type SyncState struct {
 	LastDeltaSyncAt time.Time
 	// ModifiedCursor is the newest Vulnerability.Modified timestamp this
 	// ecosystem has fully ingested — a delta sync only asks for rows
-	// newer than this (see enterprise/osvingest's DeltaSyncWorker).
+	// newer than this (see osvingest's DeltaSyncWorker).
 	ModifiedCursor time.Time
 	// LastCheckedAt is when a delta pass last looked at this ecosystem,
 	// whether or not it found anything new. Zero when never.

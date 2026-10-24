@@ -118,6 +118,10 @@ services:
       # not KURRA_DATABASE_URL directly, unless you're pointing at a
       # managed Postgres instead (see deploy/README.md).
       KURRA_DATABASE_URL: "postgres://${KURRA_POSTGRES_USER}:${KURRA_POSTGRES_PASSWORD}@postgres:5432/${KURRA_POSTGRES_DB}?sslmode=disable"
+      # Keeps a local copy of the OSV advisory database current. The first
+      # start downloads about 1.26 GB compressed (see deploy/README.md);
+      # set false in .env for an air-gapped install.
+      KURRA_OSV_SYNC_ENABLED: ${KURRA_OSV_SYNC_ENABLED:-true}
     # ./certs is a bind mount, not a named volume: it's how a host-supplied
     # cert/key pair gets into the container at all. Harmless and unused if
     # you never set KURRA_TLS_CERT_FILE/KEY_FILE below (Docker creates an

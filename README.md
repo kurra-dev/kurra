@@ -30,7 +30,18 @@ assume any of them is production-ready as-is. Security scanning
 (advisory/OSV-driven blocking, typosquat detection, SBOM generation),
 compliance policy enforcement (manual denylist/isolate controls), and SSO
 (SAML/OIDC) are all real and shipped, as enterprise-only capabilities
-layered on the OSS core above. Self-hosted docker-compose packaging is
+layered on the OSS core above. The OSV advisory data itself is synced in
+every edition (set `KURRA_OSV_SYNC_ENABLED=false` to turn it off; the first
+start downloads about 1.26 GB, see [`deploy/README.md`](deploy/README.md)),
+so the security advisories list and vulnerability status work without a
+licence; only blocking on that data is enterprise.
+
+### OSV data attribution
+
+Advisory data synced from [OSV](https://osv.dev) is made available under
+each source's own licence: GitHub Security Advisories are CC-BY 4.0, and
+distribution sources vary. Each record carries its originating source, and
+kurra stores records unmodified. Self-hosted docker-compose packaging is
 done too — see [`deploy/README.md`](deploy/README.md).
 
 ## Quickstart
