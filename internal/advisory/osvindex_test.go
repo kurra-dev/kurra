@@ -14,9 +14,29 @@ import (
 type fakeOSV struct {
 	states    map[string]osv.SyncState
 	affecting map[string][]osv.AffectedRecord
+	aliases   map[string][]string
 }
 
 func (f *fakeOSV) Upsert(context.Context, osv.Vulnerability) error { return nil }
+func (f *fakeOSV) UpsertBatch(context.Context, []osv.Vulnerability) error {
+	return nil
+}
+func (f *fakeOSV) AliasesByID(_ context.Context, ids []string) (map[string][]string, error) {
+	out := make(map[string][]string)
+	for _, id := range ids {
+		if a, ok := f.aliases[id]; ok {
+			out[id] = a
+		}
+	}
+	return out, nil
+}
+func (f *fakeOSV) EnableEcosystem(context.Context, string, string) (bool, error) {
+	return false, nil
+}
+func (f *fakeOSV) DisableEcosystem(context.Context, string) (bool, error) { return false, nil }
+func (f *fakeOSV) RecordSync(context.Context, string, osv.SyncProgress) error {
+	return nil
+}
 func (f *fakeOSV) FindAffecting(_ context.Context, ecosystem, name string) ([]osv.AffectedRecord, error) {
 	return f.affecting[ecosystem+"/"+name], nil
 }

@@ -58,6 +58,26 @@ type SyncState struct {
 	// ecosystem has fully ingested — a delta sync only asks for rows
 	// newer than this (see enterprise/osvingest's DeltaSyncWorker).
 	ModifiedCursor time.Time
+	// LastCheckedAt is when a delta pass last looked at this ecosystem,
+	// whether or not it found anything new. Zero when never.
+	LastCheckedAt time.Time
+	// BootstrapAttemptedAt and BootstrapFailures track an initial load that
+	// has not yet succeeded, so a caller can back off between attempts.
+	BootstrapAttemptedAt time.Time
+	BootstrapFailures    int
+}
+
+// SyncProgress is a field-scoped sync-state update: only non-nil fields are
+// written. Timestamps and the cursor never move backwards; BootstrapAttemptedAt
+// and BootstrapFailures are set exactly as given (a zero attempt time clears
+// it), so a success can reset them.
+type SyncProgress struct {
+	LastFullSyncAt       *time.Time
+	LastDeltaSyncAt      *time.Time
+	ModifiedCursor       *time.Time
+	LastCheckedAt        *time.Time
+	BootstrapAttemptedAt *time.Time
+	BootstrapFailures    *int
 }
 
 // Store is the OSV ingestion engine's persistence boundary — see the
@@ -76,6 +96,17 @@ type Store interface {
 	// whole-job retry after a partial failure safe (see
 	// the OSV ingestion design §9).
 	Upsert(ctx context.Context, v Vulnerability) error
+
+	// UpsertBatch writes many Vulnerabilities with Upsert's replace
+	// semantics. Duplicate ids within vs collapse to the highest Modified.
+	// Rows are written in id order so concurrent batches lock in one order.
+	// An input too large for one statement is split, each part its own
+	// transaction.
+	UpsertBatch(ctx context.Context, vs []Vulnerability) error
+
+	// AliasesByID returns the aliases of each non-withdrawn vulnerability
+	// among ids. Unknown and withdrawn ids are absent from the result.
+	AliasesByID(ctx context.Context, ids []string) (map[string][]string, error)
 
 	// FindAffecting returns every non-withdrawn Vulnerability's Affected
 	// entry naming (kurraEcosystem, packageName) exactly — the hot-path
@@ -96,6 +127,19 @@ type Store interface {
 	// rest through, the same read-modify-write posture advisory.Store.Set
 	// puts on its own callers.
 	SetSyncState(ctx context.Context, osvEcosystem string, state SyncState) error
+
+	// EnableEcosystem turns osvEcosystem on, creating its row if needed, and
+	// reports whether anything changed. It never touches the cursors, and
+	// concurrent callers see exactly one change.
+	EnableEcosystem(ctx context.Context, osvEcosystem, kurraEcosystem string) (changed bool, err error)
+
+	// DisableEcosystem turns osvEcosystem off without touching any other
+	// field, and reports whether it was enabled.
+	DisableEcosystem(ctx context.Context, osvEcosystem string) (changed bool, err error)
+
+	// RecordSync writes only the fields set in p, so a concurrent writer's
+	// Enabled or progress is never overwritten with a stale value.
+	RecordSync(ctx context.Context, osvEcosystem string, p SyncProgress) error
 
 	// ListEnabledEcosystems returns every OSV ecosystem string with
 	// Enabled = true — DeltaSyncCoordinatorWorker's whole fan-out source.
