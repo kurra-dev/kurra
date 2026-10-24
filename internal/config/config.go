@@ -315,6 +315,15 @@ type Config struct {
 	// default.
 	osvSyncEnabledInvalid bool
 
+	// EPSSEnabled (KURRA_EPSS_ENABLED, default true) runs the background job
+	// that downloads the FIRST.org EPSS scores shown next to advisories. Set
+	// false for an air-gapped install; no job is registered and no fetch is made.
+	EPSSEnabled bool
+
+	// epssEnabledInvalid records a KURRA_EPSS_ENABLED value that is not a
+	// boolean, which Validate refuses rather than reading as the default.
+	epssEnabledInvalid bool
+
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party (GitHub's
@@ -489,6 +498,9 @@ func (c Config) Validate() error {
 	}
 	if c.osvSyncEnabledInvalid {
 		errs = append(errs, errors.New("KURRA_OSV_SYNC_ENABLED must be true or false"))
+	}
+	if c.epssEnabledInvalid {
+		errs = append(errs, errors.New("KURRA_EPSS_ENABLED must be true or false"))
 	}
 	if c.githubJoinAnyInvalid {
 		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY must be true or false"))
@@ -702,6 +714,8 @@ func Load() Config {
 		OSVIndexInterval:          getEnvDuration("KURRA_OSV_INDEX_INTERVAL", time.Hour),
 		OSVSyncEnabled:            getEnvBoolDefault("KURRA_OSV_SYNC_ENABLED", true),
 		osvSyncEnabledInvalid:     !envBoolValid("KURRA_OSV_SYNC_ENABLED"),
+		EPSSEnabled:               getEnvBoolDefault("KURRA_EPSS_ENABLED", true),
+		epssEnabledInvalid:        !envBoolValid("KURRA_EPSS_ENABLED"),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 

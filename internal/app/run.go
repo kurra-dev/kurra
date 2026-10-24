@@ -170,6 +170,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	epsspg "github.com/kurra-dev/kurra/internal/epss/postgres"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
@@ -672,6 +673,12 @@ func run(version string, ed Edition) int {
 	// The same store on the bounded ingestion pool; only the engine's workers
 	// write through it.
 	osvIngestStore := osvpg.New(ingestDatabase)
+	// EPSS scores are read by the API on the main pool. The sync job's bulk
+	// apply runs on the bounded ingestion pool: its upserts of 5,000 rows can
+	// run for seconds, and the main pool's driver gives up on a statement after
+	// ten.
+	epssStore := epsspg.New(database)
+	epssSyncStore := epsspg.New(ingestDatabase)
 
 	// Every job extension registers on jobRegistry; one shared client is
 	// built and started after the last of them. The worker goroutines
@@ -765,6 +772,11 @@ func run(version string, ed Edition) int {
 	newAdvisoryOSVIndexExtension(jobRegistry, catalogStore, osvStore, advisoryStore, cfg.OSVIndexInterval, logger)
 	if err := newOSVIngestExtension(jobRegistry, osvIngestStore, cfg.OSVSyncEnabled, auditLogger, providers.MeterProvider); err != nil {
 		log.Fatalf("wire osv ingest: %v", err)
+	}
+	if cfg.EPSSEnabled {
+		if err := newEPSSSyncExtension(jobRegistry, epssSyncStore, upstreamHTTPClient, providers.MeterProvider, logger); err != nil {
+			log.Fatalf("wire epss sync: %v", err)
+		}
 	}
 
 	// Purges removed registries once their retention period ends. No
@@ -1030,6 +1042,7 @@ func run(version string, ed Edition) int {
 		OCIHostedImages:       ociimagehostedpg.New(database, gateway.TenantStorage),
 		Advisory:              advisoryResolver,
 		OSV:                   osvStore,
+		EPSS:                  epssStore,
 		TerraformAttestations: terraformAttestationStore,
 		Provenance:            ext.Provenance,
 

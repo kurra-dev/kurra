@@ -23,6 +23,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/epss"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/ociimage"
@@ -540,6 +541,11 @@ type Deps struct {
 	// what keeps an empty Store from silently reading as a fabricated
 	// "no known advisories."
 	OSV osv.Store `wire:"required"`
+
+	// EPSS backs the exploit-likelihood fields next to advisories. A test
+	// that leaves it nil gets none of them, and a lookup that fails omits
+	// them as well: the fields are display-only and never fail a read.
+	EPSS epss.Store `wire:"required"`
 
 	// TerraformAttestations backs the Terraform-specific signature
 	// verification result artifacts.go's lookupArtifactHandler reads back

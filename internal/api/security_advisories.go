@@ -14,6 +14,7 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -69,6 +70,9 @@ type rowAdvisory struct {
 	// source gave them (npm's bulk feed does not).
 	Published string `json:"published,omitempty"`
 	Modified  string `json:"modified,omitempty"`
+	// EPSS is the exploit-likelihood reading of the advisory's CVE; omitted
+	// when it has no CVE or none is scored.
+	EPSS *exploitPrediction `json:"epss,omitempty"`
 } //@name SecurityAdvisoryItem
 
 // rowCVSS is one advisory's CVSS vector. Version is "2.0", "3.0",
@@ -102,6 +106,14 @@ type securityAdvisoryRow struct {
 	// detail view for this exact (ecosystem, name, version), so a manual
 	// override is honored here too.
 	Decision *string `json:"decision,omitempty"`
+	// WorstEPSS is the highest-probability EPSS reading among all of the
+	// row's advisories, not only the listed ones; omitted when none is scored.
+	WorstEPSS *exploitPrediction `json:"worst_epss,omitempty"`
+
+	// rawAdvisories is the cached advisory array, kept on an emitted row only
+	// so the response-wide EPSS pass can read every advisory, not just the
+	// listed ones. enrichSecurityAdvisories clears it.
+	rawAdvisories json.RawMessage
 } //@name SecurityAdvisory
 
 // securityAdvisoryMeta is paginationMeta plus the optional total.
@@ -117,6 +129,13 @@ type securityAdvisoryMeta struct {
 	// client that sends several but doesn't see it is talking to an
 	// older server, which reads only one value of each.
 	MultiFilter bool `json:"multi_filter"`
+	// EPSSAsOf is the date of the EPSS scores in use and EPSSSyncedAt when
+	// they were last confirmed current; both omitted until a score has loaded.
+	EPSSAsOf     *string    `json:"epss_as_of,omitempty"`
+	EPSSSyncedAt *time.Time `json:"epss_synced_at,omitempty"`
+	// OSVCheckedAt is the newest OSV sync activity among the ecosystems of the
+	// rows returned; omitted when none is known.
+	OSVCheckedAt *time.Time `json:"osv_checked_at,omitempty"`
 } //@name SecurityAdvisoryMeta
 
 func validAdvisoryDecisionFilter(v string) bool {
@@ -261,6 +280,7 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		meta.MultiFilter = true
+		enrichSecurityAdvisories(ctx, deps, rows, &meta)
 		c.JSON(http.StatusOK, gin.H{"data": rows, "meta": meta})
 	}
 }
@@ -318,6 +338,7 @@ func listAdvisoryPage(ctx context.Context, deps Deps, principal auth.Principal, 
 	rows := make([]securityAdvisoryRow, len(page.Rows))
 	for i, r := range page.Rows {
 		rows[i] = buildAdvisoryRow(ctx, deps, principal, r, licensed)
+		rows[i].rawAdvisories = r.Entry.Advisories
 	}
 	return rows, securityAdvisoryMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, Total: page.Total}, nil
 }
@@ -387,6 +408,9 @@ func listAdvisoryPageByDecision(ctx context.Context, deps Deps, principal auth.P
 			hasMore = true
 			return false
 		}
+		// Only an emitted row keeps its raw advisories; the memo holds up to
+		// maxDecisionScanRows rows.
+		row.rawAdvisories = r.Entry.Advisories
 		out = append(out, row)
 		lastScan = r
 		return true

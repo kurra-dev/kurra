@@ -341,6 +341,13 @@ func writeError(c *gin.Context, status int, code, message string, details ...fie
   value is simply missing from the JSON, not present as `null`. Reserve an
   explicit `null` for a field where "explicitly cleared" is a real,
   distinct state from "not provided."
+- **Exploit likelihood (`epss`).** `probability` and `percentile` are the raw
+  0 to 1 numbers from the FIRST.org EPSS feed. `tier` is computed by kurra from
+  the probability alone: `critical_threat` (0.50 or more), `high_watch` (0.10
+  or more), `routine` (0.01 or more), `negligible`. The tier names and
+  thresholds are kurra's own, not FIRST's, and are deliberately not CVSS
+  severity words. An advisory with no CVE, or one the feed does not score,
+  omits `epss` entirely; a missing score is never reported as zero.
 
 ## 7. Rate-limit and retry headers
 
