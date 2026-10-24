@@ -436,6 +436,8 @@ export function SecurityAdvisories({
             epssAsOf={meta?.epss_as_of}
             epssSyncedAt={meta?.epss_synced_at}
             osvCheckedAt={meta?.osv_checked_at}
+            kevAsOf={meta?.kev_as_of}
+            kevSyncedAt={meta?.kev_synced_at}
           />
           <BlockVersionDialog
             tenantID={tenantID}

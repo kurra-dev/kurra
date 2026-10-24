@@ -67,6 +67,11 @@ export interface components {
              */
             epss?: components["schemas"]["ExploitPrediction"];
             id: string;
+            /**
+             * @description KEV lists the advisory's CVEs that are on CISA's Known Exploited
+             *     Vulnerabilities list; omitted when none is.
+             */
+            kev?: components["schemas"]["KnownExploited"][];
             severity: string;
             title: string;
             url: string;
@@ -1373,6 +1378,33 @@ export interface components {
             role: string;
             tenant_id: string;
         };
+        KnownExploited: {
+            /** @description CVE is the catalogued CVE id. */
+            cve: string;
+            /** @description DateAdded is when CISA listed the CVE (YYYY-MM-DD). */
+            date_added: string;
+            /**
+             * @description DueDate is CISA's remediation due date for US federal civilian agencies
+             *     (YYYY-MM-DD); omitted when the catalogue gives none. It is not a deadline
+             *     for anyone else.
+             */
+            due_date?: string;
+            /**
+             * @description KnownRansomwareUse is true when CISA marks the CVE as used in ransomware
+             *     campaigns.
+             */
+            known_ransomware_use: boolean;
+            product: string;
+            /**
+             * @description ReferenceURLs are links from the catalogue's notes: some are CISA's own,
+             *     the rest belong to other sites. Never null.
+             */
+            reference_urls: string[];
+            /** @description RequiredAction is CISA's text, verbatim. */
+            required_action: string;
+            vendor_project: string;
+            vulnerability_name: string;
+        };
         LicensePolicy: {
             expressions: string[];
             mode: string;
@@ -2235,6 +2267,8 @@ export interface components {
              */
             decision?: string;
             ecosystem: string;
+            kev_count?: number;
+            kev_ransomware?: boolean;
             name: string;
             version: string;
             /**
@@ -2242,6 +2276,13 @@ export interface components {
              *     row's advisories, not only the listed ones; omitted when none is scored.
              */
             worst_epss?: components["schemas"]["ExploitPrediction"];
+            /**
+             * @description WorstKEV is the most significant KEV entry among all of the row's
+             *     advisories, KEVCount how many of them have one and KEVRansomware whether
+             *     any entry is linked to ransomware; all omitted when the catalogue was
+             *     unavailable or no advisory resolved to a CVE.
+             */
+            worst_kev?: components["schemas"]["KnownExploited"];
             worst_severity: string;
         };
         SecurityAdvisoryCVSS: {
@@ -2293,6 +2334,12 @@ export interface components {
             epss_as_of?: string;
             epss_synced_at?: string;
             has_more: boolean;
+            /**
+             * @description KEVAsOf and KEVSyncedAt describe the CISA catalogue in use; both omitted
+             *     when it is unavailable.
+             */
+            kev_as_of?: string;
+            kev_synced_at?: string;
             /**
              * @description MultiFilter is always true: this server honours repeated or
              *     comma-separated ecosystem and decision params (IN semantics). A
@@ -2930,6 +2977,12 @@ export interface components {
              */
             epss_as_of?: string;
             epss_synced_at?: string;
+            /**
+             * @description KEVAsOf is the UTC date of the CISA catalogue in use and KEVSyncedAt when
+             *     it was last confirmed current; omitted when the catalogue is unavailable.
+             */
+            kev_as_of?: string;
+            kev_synced_at?: string;
             osv_checked_at?: string;
             reason?: string;
             /** @description "not_available" | "not_checked" | "checked" */

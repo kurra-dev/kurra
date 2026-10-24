@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/button";
 import { ExploitLikelihood } from "@/components/exploit-likelihood";
+import { KevBadge } from "@/components/kev-badge";
 import { Link } from "@/components/link";
 import { usePaginationMessages } from "@/components/pagination";
 import {
@@ -10,8 +11,8 @@ import {
   severityLevel,
 } from "@/components/severity-pill";
 import { Table, type TableColumn, type TableSort } from "@/components/table";
-import { compareProbability } from "@/lib/epss";
-import { useEpssMessages } from "@/lib/epss.messages";
+import { hasRansomware, kevScore } from "@/lib/kev";
+import { useKevMessages } from "@/lib/kev.messages";
 
 import type { AdvisoryDetail } from "../../lib/types-package-detail";
 import { ADVISORIES_PER_PAGE, REVEAL_EVENT } from "./advisory-reveal";
@@ -56,7 +57,7 @@ export function AdvisoriesTable({
   advisories: readonly AdvisoryDetail[];
 }) {
   const t = usePackageDetailMessages();
-  const epss = useEpssMessages();
+  const kev = useKevMessages();
   const p = usePaginationMessages();
   const [sort, setSort] = useState<TableSort | null>({
     key: "severity",
@@ -73,11 +74,19 @@ export function AdvisoriesTable({
     const sign = sort.direction === "asc" ? 1 : -1;
     // Array.prototype.sort is stable, so equal rows keep the server's order.
     if (sort.key === "epss") {
-      // An unscored advisory has nothing to rank, so it stays last whichever way the scored ones run.
+      // One score ranks the exploit signals: any known-exploited entry above every likelihood tier, a
+      // ransomware-linked one above a plain one, then by probability. An advisory with neither signal has nothing
+      // to rank, so it stays last whichever way the others run.
+      const score = (a: AdvisoryDetail) =>
+        kevScore(
+          a.kev?.length ? { ransomware: hasRansomware(a.kev) } : undefined,
+          a.epss,
+        );
       return rows.sort((x, y) => {
-        const [a, b] = [x.advisory.epss, y.advisory.epss];
-        if (!a || !b) return Number(!a) - Number(!b);
-        return sign * compareProbability(a, b);
+        const [a, b] = [score(x.advisory), score(y.advisory)];
+        if (a === null || b === null)
+          return Number(a === null) - Number(b === null);
+        return sign * (a - b);
       });
     }
     return rows.sort(
@@ -126,11 +135,17 @@ export function AdvisoriesTable({
     },
     {
       id: "epss",
-      header: epss.columnHeader,
+      header: kev.columnHeader,
       priority: 2,
-      width: 232,
+      // The badge (about 167px) and a likelihood pill (about 115px) side by side, plus the cell's padding.
+      width: 320,
       sortable: true,
-      cell: (r) => <ExploitLikelihood reading={r.advisory.epss} />,
+      cell: (r) => (
+        <div className="flex flex-wrap items-center gap-1">
+          <KevBadge entries={r.advisory.kev} />
+          <ExploitLikelihood reading={r.advisory.epss} />
+        </div>
+      ),
     },
     {
       id: "title",

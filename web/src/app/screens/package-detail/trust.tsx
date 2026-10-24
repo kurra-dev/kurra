@@ -11,6 +11,7 @@ import { Link } from "@/components/link";
 import { Skeleton } from "@/components/skeleton";
 import { VerdictPill } from "@/components/verdict-pill";
 import { useEpssMessages } from "@/lib/epss.messages";
+import { useKevMessages } from "@/lib/kev.messages";
 import { useFormat } from "@/lib/i18n";
 
 import type {
@@ -307,6 +308,7 @@ const ADVISORY_ECOSYSTEMS = new Set([
 function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
   const epss = useEpssMessages();
+  const kev = useKevMessages();
   const matched = m.advisoryVerdict?.matched_advisory_ids ?? [];
   const summary = summariseMatched(matched, a.vulnerabilities.advisories ?? []);
   const shownIds = summary.ids.slice(0, MATCHED_ADVISORIES_SHOWN);
@@ -335,6 +337,11 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
     >
       {a.governance.source === "manual" ? (
         <p className="m-0 text-small text-fg-muted">{t.aqOverridden}</p>
+      ) : null}
+      {summary.kevCount > 0 ? (
+        <p data-slot="advisory-kev" className="m-0 text-small text-fg-muted">
+          {kev.summaryCount(summary.kevCount)}
+        </p>
       ) : null}
       {summary.elevated > 0 ? (
         <p

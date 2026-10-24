@@ -285,6 +285,12 @@ env:
   # air-gapped install, or one that must not reach that host.
   epssEnabled: true
 
+  # KURRA_KEV_ENABLED — keeps a local copy of CISA's Known Exploited
+  # Vulnerabilities catalogue current and shows it next to advisories. On by
+  # default: one ~200 KB download every four hours from www.cisa.gov. Set
+  # false for an air-gapped install, or one that must not reach that host.
+  kevEnabled: true
+
   # KURRA_TRACING_ENABLED / KURRA_OTEL_EXPORTER_ENDPOINT — OpenTelemetry
   # trace export. Off by default; set otelExporterEndpoint to a
   # reachable OTLP/http collector (e.g. "http://otel-collector:4318")

@@ -11,9 +11,6 @@ package epss
 import (
 	"context"
 	"iter"
-	"regexp"
-	"slices"
-	"strings"
 	"time"
 )
 
@@ -70,22 +67,6 @@ func Classify(probability float64) Tier {
 		return TierLow
 	}
 	return TierVeryLow
-}
-
-var cvePattern = regexp.MustCompile(`^CVE-\d{4}-\d{4,}$`)
-
-// CVEIDs returns the CVE ids among id and aliases: upper-cased, deduplicated,
-// in first-seen order. Callers pass an advisory's own id as well as its
-// aliases, since an alias list leaves the primary id out.
-func CVEIDs(id string, aliases []string) []string {
-	var out []string
-	for _, v := range append([]string{id}, aliases...) {
-		v = strings.ToUpper(strings.TrimSpace(v))
-		if cvePattern.MatchString(v) && !slices.Contains(out, v) {
-			out = append(out, v)
-		}
-	}
-	return out
 }
 
 // Row is one feed line.

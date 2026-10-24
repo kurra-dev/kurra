@@ -769,3 +769,153 @@ describe("filters and paging", () => {
     // 25 rows, each with a tooltip, take close to the default 5s in jsdom.
   }, 20_000);
 });
+
+describe("known exploited", () => {
+  const entry = (cve: string, ransomware = false) => ({
+    cve,
+    vulnerability_name: "JQuery Cross-Site Scripting (XSS) Vulnerability",
+    vendor_project: "JQuery",
+    product: "JQuery",
+    date_added: "2025-01-23",
+    due_date: "2025-02-13",
+    required_action: "Apply mitigations per vendor instructions.",
+    known_ransomware_use: ransomware,
+    reference_urls: [
+      "https://nvd.nist.gov/vuln/detail/CVE-2020-11023",
+      "javascript:alert(1)",
+    ],
+  });
+  const epss = {
+    cve: "CVE-2026-1234",
+    probability: 0.95,
+    percentile: 0.98,
+    tier: "very_high" as const,
+    score_date: "2026-10-22",
+  };
+  // Row 0 has neither signal, row 1 a likelihood only, row 2 a plain entry, row 3 a ransomware-linked one with no score.
+  const rows = () => [
+    row(0),
+    row(1, { worst_epss: epss }),
+    row(2, {
+      worst_kev: entry("CVE-2020-11023"),
+      kev_count: 1,
+      kev_ransomware: false,
+    }),
+    row(3, {
+      worst_kev: entry("CVE-2021-44228", true),
+      kev_count: 2,
+      kev_ransomware: true,
+    }),
+  ];
+  const meta = {
+    kev_as_of: "2026-10-23",
+    kev_synced_at: new Date().toISOString(),
+  };
+
+  it("shows the badge only on the rows that have an entry", async () => {
+    stubApi({ rows: rows() });
+    renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findAllByText("Known exploited (CISA)");
+    expect(within(table).getAllByText("Known exploited (CISA)")).toHaveLength(
+      2,
+    );
+    expect(table).not.toHaveTextContent("Not on KEV");
+  });
+
+  it("ranks ransomware-linked entries first, then plain ones, then likelihood-only, neither last, both ways", async () => {
+    stubApi({ rows: rows() });
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findAllByText("Known exploited (CISA)");
+    const packages = () =>
+      within(table)
+        .getAllByRole("link")
+        .map((el) => el.textContent);
+    // The header keeps its name: the likelihood column is now the exploit-signals column.
+    const header = () =>
+      within(table).getByRole("button", { name: "Exploit likelihood" });
+    await user.click(header());
+    expect(packages()).toEqual([
+      "pkg-1@1.1.0",
+      "pkg-2@1.2.0",
+      "pkg-3@1.3.0",
+      "@scope/left-pad@1.0.0",
+    ]);
+    await user.click(header());
+    expect(packages()).toEqual([
+      "pkg-3@1.3.0",
+      "pkg-2@1.2.0",
+      "pkg-1@1.1.0",
+      "@scope/left-pad@1.0.0",
+    ]);
+  });
+
+  it("gives the row detail CISA's facts, a safe link only, and Patch first with its reason", async () => {
+    stubApi({ rows: rows() });
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findAllByText("Known exploited (CISA)");
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[2]!,
+    );
+    const detail = await screen.findByRole("region", {
+      name: "Known exploited (CISA)",
+    });
+    expect(detail).toHaveTextContent("CVE-2020-11023");
+    expect(detail).toHaveTextContent("On CISA's list since");
+    expect(detail).toHaveTextContent("Jan 23, 2025");
+    expect(detail).toHaveTextContent("Required action (CISA)");
+    expect(detail).toHaveTextContent(
+      "CISA's due date for US federal agencies: Feb 13, 2025",
+    );
+    expect(
+      within(detail).getByRole("link", { name: /nvd\.nist\.gov/ }),
+    ).toHaveAttribute(
+      "href",
+      "https://nvd.nist.gov/vuln/detail/CVE-2020-11023",
+    );
+    expect(detail.querySelector('a[href^="javascript"]')).toBeNull();
+    expect(detail).toHaveTextContent(
+      "The package page shows the catalogue entry of each advisory.",
+    );
+    const exploit = await screen.findByRole("region", {
+      name: "Exploit likelihood",
+    });
+    expect(exploit).toHaveTextContent("Patch first");
+    expect(exploit).toHaveTextContent(
+      "Listed as exploited in the wild by CISA.",
+    );
+  });
+
+  it("says the ransomware link in the row detail", async () => {
+    stubApi({ rows: rows() });
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findAllByText("Known exploited (CISA)");
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[3]!,
+    );
+    expect(
+      await screen.findByText("Known to be used in ransomware campaigns."),
+    ).toBeInTheDocument();
+  });
+
+  it("credits CISA and dates the catalogue under the table when the meta has it", async () => {
+    stubApi({ rows: rows(), meta });
+    renderPage();
+    await screen.findByRole("table", { name: t.tableLabel });
+    expect(await screen.findByText(/KEV catalog from/)).toHaveTextContent(
+      /KEV catalog from CISA.*, as of Oct 23, 2026, matched by CVE id\./,
+    );
+  });
+
+  it("shows no catalogue line and no badge when the API sent no KEV fields", async () => {
+    stubApi({ rows: [row(0), row(1, { worst_epss: epss })] });
+    renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByText("95%");
+    expect(screen.queryByText(/KEV catalog from/)).toBeNull();
+    expect(within(table).queryByText("Known exploited (CISA)")).toBeNull();
+  });
+});

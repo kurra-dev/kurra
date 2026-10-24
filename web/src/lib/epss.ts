@@ -80,12 +80,15 @@ export type PatchPriority =
 
 /**
  * Severity says how bad, the tier says how likely. Impact is high for high and critical severity; an unscored
- * advisory or an unrecognised severity gets no line rather than a guess.
+ * advisory or an unrecognised severity gets no line rather than a guess. A CVE CISA lists as exploited in the wild is
+ * a fact, not an estimate, so it is "patch first" whatever the severity or tier, and even with no score at all.
  */
 export function patchPriority(
   severity: string | null | undefined,
   tier: EpssTier | null | undefined,
+  kev = false,
 ): PatchPriority | null {
+  if (kev) return "patch_first";
   const level = severityLevel(severity);
   if (!tier || level === "unknown") return null;
   const severe = level === "high" || level === "critical";

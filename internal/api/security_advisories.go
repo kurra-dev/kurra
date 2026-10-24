@@ -109,6 +109,13 @@ type securityAdvisoryRow struct {
 	// WorstEPSS is the highest-probability EPSS reading among all of the
 	// row's advisories, not only the listed ones; omitted when none is scored.
 	WorstEPSS *exploitPrediction `json:"worst_epss,omitempty"`
+	// WorstKEV is the most significant KEV entry among all of the row's
+	// advisories, KEVCount how many of them have one and KEVRansomware whether
+	// any entry is linked to ransomware; all omitted when the catalogue was
+	// unavailable or no advisory resolved to a CVE.
+	WorstKEV      *knownExploited `json:"worst_kev,omitempty"`
+	KEVCount      *int            `json:"kev_count,omitempty"`
+	KEVRansomware *bool           `json:"kev_ransomware,omitempty"`
 
 	// rawAdvisories is the cached advisory array, kept on an emitted row only
 	// so the response-wide EPSS pass can read every advisory, not just the
@@ -136,6 +143,10 @@ type securityAdvisoryMeta struct {
 	// OSVCheckedAt is the newest OSV sync activity among the ecosystems of the
 	// rows returned; omitted when none is known.
 	OSVCheckedAt *time.Time `json:"osv_checked_at,omitempty"`
+	// KEVAsOf and KEVSyncedAt describe the CISA catalogue in use; both omitted
+	// when it is unavailable.
+	KEVAsOf     *string    `json:"kev_as_of,omitempty"`
+	KEVSyncedAt *time.Time `json:"kev_synced_at,omitempty"`
 } //@name SecurityAdvisoryMeta
 
 func validAdvisoryDecisionFilter(v string) bool {

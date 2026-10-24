@@ -181,3 +181,66 @@ describe("VulnerabilitiesSection paging", () => {
     expect(scrollIntoView).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("VulnerabilitiesSection known exploited", () => {
+  const recent = new Date().toISOString();
+  const kevEntry = (cve: string) => ({
+    cve,
+    vulnerability_name: "JQuery Cross-Site Scripting (XSS) Vulnerability",
+    vendor_project: "JQuery",
+    product: "JQuery",
+    date_added: "2025-01-23",
+    due_date: "2025-02-13",
+    required_action: "Apply mitigations per vendor instructions.",
+    known_ransomware_use: false,
+    reference_urls: ["https://nvd.nist.gov/vuln/detail/" + cve],
+  });
+  const withKev = () => {
+    const s = status(3);
+    s.advisories[1] = {
+      ...s.advisories[1]!,
+      kev: [kevEntry("CVE-2020-11023")],
+    } as (typeof s.advisories)[1];
+    return s;
+  };
+
+  it("lists the entry of each advisory that has one under the table, and no others", async () => {
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={withKev()} />);
+    const entries = await screen.findByRole("region", {
+      name: "Known exploited (CISA)",
+    });
+    expect(entries).toHaveTextContent("Advisory 2");
+    expect(entries).toHaveTextContent("GHSA-2");
+    expect(entries).toHaveTextContent("CVE-2020-11023");
+    expect(entries).toHaveTextContent("Required action (CISA)");
+    expect(entries).not.toHaveTextContent("Advisory 1");
+    expect(entries).not.toHaveTextContent("Advisory 3");
+  });
+
+  it("adds nothing for a version with no entry", async () => {
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={status(3)} />);
+    await screen.findByText("Advisory 1");
+    expect(document.querySelector("[data-slot=kev-entries]")).toBeNull();
+  });
+
+  it("credits CISA in the source line when the catalogue date is known", async () => {
+    renderWithProviders(
+      <VulnerabilitiesSection
+        vulnerabilities={{
+          ...withKev(),
+          kev_as_of: recent.slice(0, 10),
+          kev_synced_at: recent,
+        }}
+      />,
+    );
+    const footer = (await screen.findByText(/KEV catalog from/)).closest(
+      "[data-slot=epss-footer]",
+    )!;
+    expect(
+      within(footer as HTMLElement).getByRole("link", { name: /^CISA/ }),
+    ).toHaveAttribute(
+      "href",
+      "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+    );
+  });
+});

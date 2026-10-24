@@ -217,3 +217,43 @@ curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
 To run it again on demand, use "run now" on `epss.sync` in the Jobs admin; to
 re-apply the same day's file first reset the state as described in
 `deploy/README.md`.
+
+## Checking the KEV sync by hand
+
+Against a `make dev-up` stack (the sync is on by default and runs once at
+startup), confirm the job ran, the table filled, and the API carries entries.
+
+```sh
+# one row: the catalogue's release time, its size, and no error
+docker exec deploy-postgres-1 psql -U kurra -d kurra \
+  -c "SELECT date_released, row_count, last_success_at, last_error FROM kev_sync_state"
+# about 1,750 rows
+docker exec deploy-postgres-1 psql -U kurra -d kurra -c "SELECT count(*) FROM kev_entries"
+# an advisory whose CVE is on the catalogue carries "kev" (artifact detail) or
+# "worst_kev" and "kev_count" (this list), and the meta carries "kev_as_of"
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
+  "http://localhost:8080/api/v1/tenants/<tenant-id>/security/advisories" | jq '.meta, .data[] | select(.worst_kev)'
+```
+
+A real case needs no seeding once the OSV import has finished: `jquery@3.4.0`
+from the npm mirror has an advisory (GHSA-jpcq-cgw6-v4j6) whose CVE
+(CVE-2020-11023) is on the catalogue, so its row has `kev_count` 1.
+
+For what the live catalogue cannot give (a ransomware-linked entry, several
+entries on one advisory, an entry with no due date), seed a row with the sync
+**off**: a seeded CVE that an advisory carries is by definition not on the live
+catalogue, so the next run would delete it. Start the stack with
+`KURRA_KEV_ENABLED=false`, then:
+
+```sql
+INSERT INTO kev_entries (cve_id, vendor_project, product, vulnerability_name, required_action, date_added, known_ransomware)
+VALUES ('CVE-2020-11023', 'Seed', 'Seed', 'Seeded entry', 'Apply updates.', '2025-01-23', true)
+ON CONFLICT (cve_id) DO UPDATE SET known_ransomware = true;
+-- The API omits every KEV field until a catalogue has been applied, so give the
+-- state row a release date. The old date matters: a date of now() would make
+-- the real catalogue look older once the sync is re-enabled, and the seeded
+-- row would never be removed.
+UPDATE kev_sync_state SET date_released = '2000-01-01', row_count = 1, last_success_at = now();
+```
+
+Re-enabling the sync replaces the seed on its first run.

@@ -157,3 +157,14 @@ An advisory whose source gives none of these fields still shows ID, title and se
 The list meta carries `epss_as_of`, `epss_synced_at` and `osv_checked_at`. Under the table a source line reads "EPSS scores from
 FIRST.org, as of <date>" and "Advisory data as of <time>", with "Data may be out of date." when either is more than three days old;
 it is absent when the meta has neither date.
+
+**Known exploited (CISA KEV).** The list's exploit column (header still "Exploit likelihood") also carries a "Known exploited (CISA)"
+badge from the row's `worst_kev`: the most significant catalogue entry among all of the row's advisories, chosen over the full set
+before the ten listed are cut, so an advisory that is not listed still gives its row a reading. The row also carries `kev_count` and
+`kev_ransomware`; the listed advisories carry no KEV field. The column sorts a row with an entry above every likelihood tier
+(ransomware-linked first), and a row with neither signal last in both directions. The row detail adds a "Known exploited (CISA)"
+section with CISA's facts and links (https only, each with its host) and points at the package page for each advisory's own entry; the
+priority line reads "Patch first" with "Listed as exploited in the wild by CISA." as its reason. A row none of whose advisories
+resolved to a CVE has no KEV fields at all, which is not the same as "not on the list"; the API omits `kev_count` rather than send 0.
+The meta's `kev_as_of` and `kev_synced_at` add "KEV catalog from CISA, as of <date>, matched by CVE id." to the source line, shown only
+when present.

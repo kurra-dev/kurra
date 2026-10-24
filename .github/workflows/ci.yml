@@ -66,6 +66,7 @@ jobs:
 
       - run: make fmt-check
       - run: make vet
+      - run: make check-kev-not-in-proxy-path
 
       - uses: azure/setup-helm@v5
       - run: make helm-lint

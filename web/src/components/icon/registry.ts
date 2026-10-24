@@ -23,6 +23,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  Flame,
   Funnel,
   Globe,
   GripVertical,
@@ -81,6 +82,7 @@ export type UiIconName =
   | "download"
   | "edit"
   | "error"
+  | "exploited"
   | "external-link"
   | "eye"
   | "eye-off"
@@ -163,6 +165,10 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   download: { component: Download, meaning: "download a file" },
   edit: { component: Pencil, meaning: "edit" },
   error: { component: OctagonAlert, meaning: "error marker beside text" },
+  exploited: {
+    component: Flame,
+    meaning: "known exploited in the wild (CISA KEV)",
+  },
   "external-link": { component: ExternalLink, meaning: "opens elsewhere" },
   eye: { component: Eye, meaning: "reveal a hidden value" },
   "eye-off": { component: EyeOff, meaning: "hide a revealed value" },

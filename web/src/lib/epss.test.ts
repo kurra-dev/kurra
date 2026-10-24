@@ -128,6 +128,18 @@ describe("patchPriority", () => {
     expect(patchPriority(severity, tier)).toBe(want);
   });
 
+  it("is patch first for an entry on the known-exploited list, whatever else is known", () => {
+    expect(patchPriority("low", "very_low", true)).toBe("patch_first");
+    expect(patchPriority("moderate", "low", true)).toBe("patch_first");
+    // No score and an unrecognised severity would otherwise give no line at all.
+    expect(patchPriority("high", undefined, true)).toBe("patch_first");
+    expect(patchPriority("something else", null, true)).toBe("patch_first");
+    expect(patchPriority(undefined, undefined, true)).toBe("patch_first");
+    // The flag defaults off, so every existing call keeps its answer.
+    expect(patchPriority("high", undefined)).toBeNull();
+    expect(patchPriority("low", "very_low", false)).toBe("low");
+  });
+
   it("uses the source's own severity words", () => {
     expect(patchPriority("MEDIUM", "very_high")).toBe("likely_limited");
     expect(patchPriority("Important", "high")).toBe("patch_first");

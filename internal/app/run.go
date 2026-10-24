@@ -178,6 +178,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/invalidation"
 	"github.com/kurra-dev/kurra/internal/jobadmin"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
+	kevpg "github.com/kurra-dev/kurra/internal/kev/postgres"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
@@ -679,6 +680,9 @@ func run(version string, ed Edition) int {
 	// ten.
 	epssStore := epsspg.New(database)
 	epssSyncStore := epsspg.New(ingestDatabase)
+	// The KEV catalogue is about 1,700 rows applied in one short transaction,
+	// so the API's reads and the sync job share the main pool.
+	kevStore := kevpg.New(database)
 
 	// Every job extension registers on jobRegistry; one shared client is
 	// built and started after the last of them. The worker goroutines
@@ -776,6 +780,11 @@ func run(version string, ed Edition) int {
 	if cfg.EPSSEnabled {
 		if err := newEPSSSyncExtension(jobRegistry, epssSyncStore, upstreamHTTPClient, providers.MeterProvider, logger); err != nil {
 			log.Fatalf("wire epss sync: %v", err)
+		}
+	}
+	if cfg.KEVEnabled {
+		if err := newKEVSyncExtension(jobRegistry, kevStore, upstreamHTTPClient, providers.MeterProvider, logger); err != nil {
+			log.Fatalf("wire kev sync: %v", err)
 		}
 	}
 
@@ -1043,6 +1052,7 @@ func run(version string, ed Edition) int {
 		Advisory:              advisoryResolver,
 		OSV:                   osvStore,
 		EPSS:                  epssStore,
+		KEV:                   kevStore,
 		TerraformAttestations: terraformAttestationStore,
 		Provenance:            ext.Provenance,
 

@@ -2335,6 +2335,108 @@ msgstr "Shift"
 msgid "kbd.sequence-separator"
 msgstr "then"
 
+#. Label of the remediation CISA asks for. It is CISA's text and kurra does not enforce it.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.action.label"
+msgstr "Required action (CISA)"
+
+#. Badge on an advisory whose CVE is on CISA's Known Exploited Vulnerabilities list. CISA is the US Cybersecurity and Infrastructure Security Agency; keep the name.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.badge.label"
+msgstr "Known exploited (CISA)"
+
+#. Appended to the known-exploited badge when an advisory has several catalogue entries. The placeholder is how many more there are beyond the one shown.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.badge.more"
+msgstr "+{count}"
+
+#. Spoken name of the known-exploited badge. The placeholder is a CVE id.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.badge.sr"
+msgstr "CISA Known Exploited Vulnerabilities list: {cve}"
+
+#. Spoken name of the known-exploited badge when an advisory has several entries. The first placeholder is a CVE id, the second how many more entries there are.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.badge.sr-more"
+msgstr "CISA Known Exploited Vulnerabilities list: {cve} and {count} more"
+
+#. Column header of the advisories table: how likely an advisory is to be exploited (EPSS) and whether CISA lists it as exploited.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.column-signals"
+msgstr "Exploit signals"
+
+#. CISA's remediation due date, which applies to US federal civilian agencies and not to anyone else. The placeholder is a date.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.due"
+msgstr "CISA's due date for US federal agencies: {date}"
+
+#. Label of the date CISA added a vulnerability to its Known Exploited Vulnerabilities list.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.label.added"
+msgstr "On CISA's list since"
+
+#. Label of the CVE id in the known-exploited details. CVE is the standard name for a published vulnerability id; keep it.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.label.cve"
+msgstr "CVE"
+
+#. Label of the vulnerability's title in the known-exploited details, for example a vendor and product followed by the kind of flaw.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.label.vulnerability"
+msgstr "Vulnerability"
+
+#. Heading above the links CISA's catalogue lists for a vulnerability. They include CISA's own pages and other sites'.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.links.label"
+msgstr "Links from the catalogue"
+
+#. Note under the catalogue links: most of them lead away from kurra and CISA.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.links.third-party"
+msgstr "These links go to other sites."
+
+#. Note in a security-advisories row detail: the entry shown is the row's most significant one, and each advisory's own is on the package page.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.per-advisory-hint"
+msgstr "The package page shows the catalogue entry of each advisory."
+
+#. Reason shown under the Patch first advice when an advisory's CVE is on CISA's Known Exploited Vulnerabilities list.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.priority.reason"
+msgstr "Listed as exploited in the wild by CISA."
+
+#. Shown when CISA's catalogue says a vulnerability is known to be used in ransomware campaigns.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.ransomware"
+msgstr "Known to be used in ransomware campaigns."
+
+#. Summary in the package's trust rows: how many matched advisories have a CVE on CISA's Known Exploited Vulnerabilities list. The match is by CVE id.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.summary.count"
+msgstr "{count, plural, one {# advisory has a CVE on CISA's Known Exploited Vulnerabilities list} other {# advisories have CVEs on CISA's Known Exploited Vulnerabilities list}}"
+
+#. Tooltip of the known-exploited badge. The placeholder is a CVE id; CISA is the US Cybersecurity and Infrastructure Security Agency.
+#. js-lingui-explicit-id
+#: src/lib/kev.messages.ts
+msgid "kev.tooltip"
+msgstr "CISA lists {cve} as exploited in the wild."
+
 #. Accessible name of the button that closes the keyboard shortcuts dialog.
 #. js-lingui-explicit-id
 #: src/components/keyboard-shortcut-sheet/keyboard-shortcut-sheet.messages.ts

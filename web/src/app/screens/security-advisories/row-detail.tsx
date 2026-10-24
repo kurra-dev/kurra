@@ -8,7 +8,9 @@ import { Link } from "@/components/link";
 import { SeverityPill } from "@/components/severity-pill";
 import { useEpssMessages } from "@/lib/epss.messages";
 import { formatNumber } from "@/lib/i18n";
+import { useKevMessages } from "@/lib/kev.messages";
 
+import { KevDetail } from "../../lib/kev-detail";
 import type { AdvisoryVerdict } from "../../lib/types-package-detail";
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
@@ -40,8 +42,10 @@ export function RowDetail({
 }) {
   const t = useAdvisoriesMessages();
   const m = useEpssMessages();
+  const km = useKevMessages();
   const r = row.row;
   const epss = r.worst_epss;
+  const kev = r.worst_kev;
   const tier = epss ? m.tierCopy(epss.tier) : undefined;
   const href = packageHref(r);
   const { verdict } = lookup;
@@ -116,6 +120,19 @@ export function RowDetail({
           </Link>
         </DescriptionListItem>
       </DescriptionList>
+      {kev ? (
+        <section
+          aria-label={km.badgeLabel}
+          data-slot="kev-row-detail"
+          className="flex min-w-0 flex-col gap-2"
+        >
+          <h3 className="m-0 text-small-strong text-fg-default">
+            {km.badgeLabel}
+          </h3>
+          <KevDetail entry={kev} />
+          <p className="m-0 text-small text-fg-muted">{km.perAdvisoryHint}</p>
+        </section>
+      ) : null}
       <section
         aria-label={t.detailExploit}
         data-slot="exploit-detail"
@@ -133,7 +150,11 @@ export function RowDetail({
             </p>
           </>
         ) : null}
-        <LikelihoodImpact severity={r.worst_severity} reading={epss} />
+        <LikelihoodImpact
+          severity={r.worst_severity}
+          reading={epss}
+          kev={!!kev}
+        />
       </section>
       {r.advisories && r.advisories.length > 0 ? (
         <section aria-label={t.detailAdvisories} className="min-w-0">

@@ -324,6 +324,16 @@ type Config struct {
 	// boolean, which Validate refuses rather than reading as the default.
 	epssEnabledInvalid bool
 
+	// KEVEnabled (KURRA_KEV_ENABLED, default true) runs the background job
+	// that downloads CISA's Known Exploited Vulnerabilities catalogue shown
+	// next to advisories. Set false for an air-gapped install; no job is
+	// registered and no fetch is made. Entries already loaded keep showing.
+	KEVEnabled bool
+
+	// kevEnabledInvalid records a KURRA_KEV_ENABLED value that is not a
+	// boolean, which Validate refuses rather than reading as the default.
+	kevEnabledInvalid bool
+
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party (GitHub's
@@ -501,6 +511,9 @@ func (c Config) Validate() error {
 	}
 	if c.epssEnabledInvalid {
 		errs = append(errs, errors.New("KURRA_EPSS_ENABLED must be true or false"))
+	}
+	if c.kevEnabledInvalid {
+		errs = append(errs, errors.New("KURRA_KEV_ENABLED must be true or false"))
 	}
 	if c.githubJoinAnyInvalid {
 		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY must be true or false"))
@@ -716,6 +729,8 @@ func Load() Config {
 		osvSyncEnabledInvalid:     !envBoolValid("KURRA_OSV_SYNC_ENABLED"),
 		EPSSEnabled:               getEnvBoolDefault("KURRA_EPSS_ENABLED", true),
 		epssEnabledInvalid:        !envBoolValid("KURRA_EPSS_ENABLED"),
+		KEVEnabled:                getEnvBoolDefault("KURRA_KEV_ENABLED", true),
+		kevEnabledInvalid:         !envBoolValid("KURRA_KEV_ENABLED"),
 
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 
