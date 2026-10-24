@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 
@@ -55,6 +54,11 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
+		ms, ok := requireMemberStore(c, deps)
+		if !ok {
+			return
+		}
+
 		var req createInviteRequest
 		if !BindJSON(c, &req) {
 			return
@@ -68,38 +72,7 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		if ms := memberStoreOf(deps); ms != nil {
-			createInviteWithMembers(c, deps, ms, tenantID, req.GitHubLogin, githubUserID, req.Role)
-			return
-		}
-		ctx := c.Request.Context()
-		role, ok := ValidateRoleName(ctx, deps.RBAC, tenantID, req.Role)
-		if !ok {
-			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, RoleValidationMessage,
-				FieldError{Field: "role", Message: RoleValidationFieldMessage})
-			return
-		}
-
-		invitedBy := PrincipalFrom(c).UserID
-		invite, err := deps.Tenancy.CreateInvite(ctx, tenantID, req.GitHubLogin, role, invitedBy, tenancy.WithGitHubUserID(githubUserID))
-		if errors.Is(err, tenancy.ErrInviteAlreadyPending) {
-			WriteError(c, http.StatusConflict, CodeConflict, "this tenant already has a pending invite for this github login")
-			return
-		}
-		if err != nil {
-			WriteInternalError(c, err, "create invite")
-			return
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionTenantInviteCreate)
-			event.Detail = fmt.Sprintf("github_login=%s role=%s", req.GitHubLogin, role)
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
-		c.JSON(http.StatusCreated, invite)
+		createInviteWithMembers(c, deps, ms, tenantID, req.GitHubLogin, githubUserID, req.Role)
 	}
 }
 

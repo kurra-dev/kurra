@@ -92,7 +92,15 @@ func (f *fakeMemberTenancy) AddMember(ctx context.Context, p tenancy.AddMemberPa
 	if f.addErr != nil {
 		return tenancy.User{}, f.addErr
 	}
-	return tenancy.User{ID: uidCaro, OrganizationID: p.OrganizationID, Email: p.Email}, nil
+	// Like the real store: an existing user of the organization is reused,
+	// otherwise one is created; either way the user becomes a member.
+	user, err := f.GetUserByEmail(ctx, p.OrganizationID, p.Email)
+	if err != nil {
+		user = tenancy.User{ID: uidCaro, OrganizationID: p.OrganizationID, Email: p.Email}
+		f.users[user.ID] = user
+	}
+	f.member(user.ID, p.TenantID, string(p.Role))
+	return user, nil
 }
 
 func (f *fakeMemberTenancy) ChangeMemberRole(ctx context.Context, tenantID, userID string, role tenancy.Role) (tenancy.RoleChange, error) {
@@ -118,7 +126,7 @@ func (f *fakeMemberTenancy) CreateInviteWithinLimit(ctx context.Context, organiz
 	if f.inviteErr != nil {
 		return tenancy.Invite{}, f.inviteErr
 	}
-	return tenancy.Invite{ID: "inv", TenantID: tenantID, GitHubLogin: githubLogin, GitHubUserID: tenancy.NewInviteSpec(opts).GitHubUserID, Role: role, InvitedBy: invitedBy, ExpiresAt: time.Now().Add(time.Hour)}, nil
+	return f.CreateInvite(ctx, tenantID, githubLogin, role, invitedBy, opts...)
 }
 
 var _ tenancy.MemberStore = (*fakeMemberTenancy)(nil)
@@ -977,5 +985,84 @@ func TestSummarizeUserAgent(t *testing.T) {
 		if got := summarizeUserAgent(ua); got != want {
 			t.Errorf("summarizeUserAgent(%q) = %q, want %q", ua, got, want)
 		}
+	}
+}
+
+// writeRecordingTenancy is a plain tenancy.Store (no MemberStore) that
+// records every write the handlers attempt.
+type writeRecordingTenancy struct {
+	*fakeAdminTenancyStore
+	writes []string
+}
+
+func (f *writeRecordingTenancy) AddMembership(ctx context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
+	f.writes = append(f.writes, "AddMembership")
+	return f.fakeAdminTenancyStore.AddMembership(ctx, userID, tenantID, role)
+}
+
+func (f *writeRecordingTenancy) CreateUser(ctx context.Context, organizationID, email string) (tenancy.User, error) {
+	f.writes = append(f.writes, "CreateUser")
+	return f.fakeAdminTenancyStore.CreateUser(ctx, organizationID, email)
+}
+
+func (f *writeRecordingTenancy) CreateInvite(ctx context.Context, tenantID, githubLogin string, role tenancy.Role, invitedBy string, opts ...tenancy.InviteOption) (tenancy.Invite, error) {
+	f.writes = append(f.writes, "CreateInvite")
+	return f.fakeAdminTenancyStore.CreateInvite(ctx, tenantID, githubLogin, role, invitedBy, opts...)
+}
+
+// Without a MemberStore the rules that guard these writes (escalation,
+// last admin, seat limit, token revocation) cannot run, so the handlers
+// answer 500 and write nothing.
+func TestMemberWrites_FailClosedWithoutAMemberStore(t *testing.T) {
+	admin := auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: uidAlice, Role: tenancy.RoleAdmin, RoleID: "admin"}
+	newStore := func() *writeRecordingTenancy {
+		return &writeRecordingTenancy{fakeAdminTenancyStore: &fakeAdminTenancyStore{
+			tenants:     map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}},
+			users:       map[string]tenancy.User{uidBob: {ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"}},
+			memberships: map[string]bool{uidBob + "|t1": true},
+		}}
+	}
+
+	cases := map[string]struct {
+		handler func(Deps) gin.HandlerFunc
+		method  string
+		body    any
+		params  gin.Params
+	}{
+		"put role": {
+			handler: putTenantUserRoleHandler, method: http.MethodPut,
+			body: map[string]string{"role": "admin"}, params: gin.Params{{Key: "user_id", Value: uidBob}},
+		},
+		"create invite": {
+			handler: createInviteHandler, method: http.MethodPost,
+			body: map[string]string{"github_login": "octocat", "role": "publisher"},
+		},
+		"grant org tenant member": {
+			handler: grantOrgTenantMemberHandler, method: http.MethodPost,
+			body:   map[string]string{"email": "carol@example.com", "role": "publisher"},
+			params: gin.Params{{Key: "org_id", Value: "org1"}},
+		},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			store := newStore()
+			deps := Deps{Tenancy: store, RBAC: rbactest.NewStore(), GitHubUsers: fakeGitHubUsers{}}
+			if memberStoreOf(deps) != nil {
+				t.Fatal("the plain store must not satisfy MemberStore")
+			}
+			c, rec := memberRequest(t, tc.method, "/x", tc.body, admin, tc.params)
+			c.Params = append(c.Params, gin.Param{Key: "tenant_id", Value: "t1"})
+			tc.handler(signInAsOrgOwner(c, deps))(c)
+
+			if rec.Code != http.StatusInternalServerError || decodeErr(t, rec).Error.Code != CodeInternalError {
+				t.Fatalf("status = %d body %s, want 500 internal_error", rec.Code, rec.Body)
+			}
+			if len(store.writes) != 0 {
+				t.Fatalf("writes = %v, want none", store.writes)
+			}
+			if len(store.users) != 1 || len(store.invites) != 0 {
+				t.Fatalf("users = %+v, invites = %+v, want the store untouched", store.users, store.invites)
+			}
+		})
 	}
 }

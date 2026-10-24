@@ -314,28 +314,16 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// grantTenantAccess gives email role access to tenantID, through the
-// MemberStore (seat limit, escalation rule) when the store has one. It
-// writes the error response and returns false on failure.
+// grantTenantAccess gives email role access to tenantID through the
+// MemberStore (seat limit, escalation rule). A store without one is a 500
+// and nothing is written. It writes the error response and returns false on
+// failure.
 func grantTenantAccess(c *gin.Context, deps Deps, orgID, tenantID, email string, role tenancy.Role) (tenancy.User, tenancy.Membership, bool) {
-	if ms := memberStoreOf(deps); ms != nil {
-		return grantOrgTenantMemberWithMembers(c, deps, ms, orgID, tenantID, email, role)
-	}
-	ctx := c.Request.Context()
-	user, err := deps.Tenancy.GetUserByEmail(ctx, orgID, email)
-	if errors.Is(err, tenancy.ErrNotFound) {
-		user, err = deps.Tenancy.CreateUser(ctx, orgID, email)
-	}
-	if err != nil {
-		WriteInternalError(c, err, "create user")
+	ms, ok := requireMemberStore(c, deps)
+	if !ok {
 		return tenancy.User{}, tenancy.Membership{}, false
 	}
-	membership, err := deps.Tenancy.AddMembership(ctx, user.ID, tenantID, role)
-	if err != nil {
-		WriteInternalError(c, err, "grant membership")
-		return tenancy.User{}, tenancy.Membership{}, false
-	}
-	return user, membership, true
+	return grantOrgTenantMemberWithMembers(c, deps, ms, orgID, tenantID, email, role)
 }
 
 func auditTenantGrant(c *gin.Context, deps Deps, email string, role tenancy.Role, tenantID string) {
