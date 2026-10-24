@@ -69,7 +69,6 @@ const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   minimum_age: true,
   registry_signatures: true,
   advisory_block: true,
-  osv_proactive_sync: true,
   private_registry: true,
   distributed_runtime: true,
   slsa_provenance: true,

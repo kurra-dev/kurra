@@ -183,6 +183,21 @@ address the proxies vouch for, not the proxy's own. An allowlist that was
 filled with the ingress's CIDR as a workaround stops admitting and must be
 rewritten with the clients' CIDRs.
 
+## OSV advisory data
+
+`env.osvSyncEnabled` (rendered as `KURRA_OSV_SYNC_ENABLED`, default `true`)
+keeps a local copy of the OSV advisory database current in every edition.
+The first start downloads about 1.26 GB compressed across the fifteen
+supported ecosystems (Ubuntu is the largest at 792 MB) and writes several GB
+to the database; later runs fetch only changes, hourly. Set it to `false`
+for an air-gapped cluster.
+
+Each archive is spooled to `/tmp`, and up to four are processed in parallel
+per replica. If you run with `readOnlyRootFilesystem: true`, back `/tmp`
+with an `emptyDir` of several GB (at least the largest archive), and set a
+memory request and limit under `resources`: the default `resources: {}`
+sets none.
+
 ## Image tags
 
 `ghcr.io/kurra-dev/kurra` **does not exist as a pullable image yet.**

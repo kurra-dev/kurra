@@ -37,20 +37,6 @@ const (
 	// other, and both cache.BlocklistChecker implementations can be
 	// composed together regardless.
 	FeatureAdvisoryBlock Feature = "advisory_block"
-	// FeatureOSVProactiveSync gates the background OSV
-	// (https://osv.dev) ingestion engine (enterprise/osvingest) — the
-	// bootstrap/delta-sync River jobs that proactively keep
-	// internal/osv.Store populated for an ecosystem, independent of any
-	// pull-through traffic. Deliberately separate from
-	// internal/osv itself, which is OSS-core: this flag gates only the
-	// background fetch/write volume (bandwidth, DB writes with no
-	// per-request trigger), not the underlying data model or Store,
-	// which every organization reads from once populated. The synced data
-	// is shared by the whole deployment, so the engine runs only when
-	// DeploymentHasFeature grants this, and then for every supported
-	// ecosystem; an organization's own HasFeature answer does not switch it
-	// on.
-	FeatureOSVProactiveSync Feature = "osv_proactive_sync"
 	// FeatureSBOM gates automatic SBOM generation for docker/helm
 	// artifacts (enterprise/sbom).
 	FeatureSBOM Feature = "sbom"
@@ -196,8 +182,7 @@ type Checker interface {
 // DeploymentChecker is implemented by a Checker that can say whether the
 // deployment as a whole is licensed for a feature, as opposed to one
 // organization in it. Work with one shared effect for every organization
-// (such as proactive OSV sync) checks this, never HasFeature for some
-// organization.
+// checks this, never HasFeature for some organization.
 type DeploymentChecker interface {
 	DeploymentHasFeature(ctx context.Context, feature Feature) (bool, error)
 }

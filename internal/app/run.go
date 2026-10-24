@@ -362,6 +362,15 @@ func run(version string, ed Edition) int {
 	}
 	defer func() { _ = ingestDatabase.Close() }()
 
+	// Background ingestion gets its own bounded pool so bulk upserts cannot
+	// take connections from request handling. Registered before the job
+	// client's stop below, so it closes after the last worker has returned.
+	ingestDatabase, err := db.ConnectBounded(ctx, cfg.DatabaseURL, db.DefaultBoundedPoolSize)
+	if err != nil {
+		log.Fatalf("connect ingestion database: %v", err)
+	}
+	defer func() { _ = ingestDatabase.Close() }()
+
 	// internal/jobqueue (River) gets its own pgx pool rather than reusing
 	// database's *sql.DB above — see db.ConnectPGX's doc for why.
 	jobqueuePool, err := db.ConnectPGX(ctx, cfg.DatabaseURL)
@@ -664,11 +673,10 @@ func run(version string, ed Edition) int {
 	advisoryStore := advisorypg.New(database)
 	advisoryResolver := advisory.NewResolver(advisoryStore, cfg.AdvisoryCacheTTL, newNpmAdvisoryFetchBatch(gateway, npmAdapter))
 
-	// The generic, ecosystem-agnostic OSV (https://osv.dev) data store —
-	// OSS-core and unconditional, like advisoryStore just above, even
-	// though the proactive background engine that populates it
-	// (newOSVIngestExtension, wired further down) is enterprise-only. See
-	// internal/osv's package doc and the OSV ingestion design.
+	// The generic, ecosystem-agnostic OSV (https://osv.dev) data store,
+	// unconditional like advisoryStore just above. The background engine
+	// that populates it (newOSVIngestExtension, wired further down) is
+	// switched by cfg.OSVSyncEnabled. See internal/osv's package doc.
 	osvStore := osvpg.New(database)
 	// The same store on the bounded ingestion pool; only the engine's workers
 	// write through it.
@@ -764,6 +772,9 @@ func run(version string, ed Edition) int {
 	// second Resolver) and catalogStore built above.
 	newAdvisorySweepExtension(jobRegistry, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval)
 	newAdvisoryOSVIndexExtension(jobRegistry, catalogStore, osvStore, advisoryStore, cfg.OSVIndexInterval, logger)
+	if err := newOSVIngestExtension(jobRegistry, osvIngestStore, cfg.OSVSyncEnabled, auditLogger, providers.MeterProvider); err != nil {
+		log.Fatalf("wire osv ingest: %v", err)
+	}
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.

@@ -253,7 +253,7 @@ an internal one.
 Settings (tenant or organization): `advisory_block_enabled`, `advisory_block_severity` (`low`, `moderate`, `high`,
 `critical`; the organization sets a floor a tenant cannot go below), `advisory_block_first_pull`, `advisory_fail_closed`.
 
-- A **sweep** re-evaluates every cached version against the synced OSV data and stores a verdict per tenant, name and
+- A **sweep** re-evaluates every cached version against the synced OSV data (synced in every edition; the sweep itself is enterprise) and stores a verdict per tenant, name and
   version (`advisory_verdicts`). The check reads that stored verdict.
 - With **first-pull checking** on, a version with no stored verdict is evaluated inline, within a short timeout, before
   it is fetched. This is what stops a vulnerable package on its first pull rather than after the sweep.

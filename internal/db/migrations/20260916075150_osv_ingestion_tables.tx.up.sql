@@ -85,7 +85,7 @@ CREATE INDEX osv_affected_packages_versions_gin_idx
     ON osv_affected_packages USING gin (versions);
 
 -- osv_ecosystem_sync_state: one row per OSV ecosystem this deployment
--- proactively syncs (enterprise/osvingest). Absence of a row means "never
+-- proactively syncs (internal/osvingest). Absence of a row means "never
 -- enabled," not "enabled but never synced" — internal/osv.Store.
 -- GetSyncState's ok=false case.
 CREATE TABLE osv_ecosystem_sync_state (

@@ -53,7 +53,7 @@ A fresh release is sometimes the one you need: the patch for a vulnerability you
 age check when an advisory names exactly that version as its fix, both on download and in listings. The advisory data is kurra's own
 copy of [OSV](https://osv.dev), so the bypass covers **Cargo, Go, Maven, NuGet and PyPI** and nothing else: npm, Composer and
 RubyGems versions are never waived, because kurra has no fixed-version data for them. It also needs OSV advisories to be synced on
-the deployment, and it only waives the release named as the fix, not later ones. A lookup that fails leaves the age check in force.
+the deployment (the default; `KURRA_OSV_SYNC_ENABLED=false` turns it off, and the waiver then never applies), and it only waives the release named as the fix, not later ones. A lookup that fails leaves the age check in force.
 The package detail screen shows a waived version as allowed, with the reason.
 
 ## What it does

@@ -139,6 +139,24 @@ handle it (a 307 to a short-lived presigned URL). See
 | `KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT` | `false` | Allow a plain-http bucket public endpoint (dev and test only). |
 | `KURRA_SHUTDOWN_TIMEOUT` | `25s` | Total time a stop signal gives shutdown (drain, running jobs, final writes); at least `10s`. Keep the orchestrator's grace period at least this plus 8s (plus any preStop delay). |
 
+## OSV advisory data
+
+kurra keeps a local copy of the [OSV](https://osv.dev) advisory database,
+which feeds the security advisories list and each package's vulnerability
+status. The sync is on by default in every edition:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_OSV_SYNC_ENABLED` | `true` | Sync OSV advisories for every supported ecosystem. Set `false` for an air-gapped install or one that must not reach the public OSV bucket; syncing then stops and the advisory views report packages as not checked. |
+
+The first start downloads about 1.26 GB compressed across the fifteen
+supported ecosystems (Ubuntu is the largest at 792 MB, then npm at 219 MB)
+and writes several GB to Postgres. Later runs fetch only what changed,
+hourly. Each archive is spooled to the container's temp directory, so that
+directory must fit at least the largest archive, and up to four are spooled
+at once; with a read-only root filesystem, mount a volume of several GB at
+`/tmp`. Set `KURRA_OSV_SYNC_ENABLED=false` in `.env` to turn it off.
+
 ## TLS
 
 No TLS-terminating reverse proxy is bundled here (no Caddy, no nginx). If

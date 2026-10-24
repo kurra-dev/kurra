@@ -1044,7 +1044,6 @@ export interface components {
             max_upstreams: number;
             member_count?: number;
             minimum_age: boolean;
-            osv_proactive_sync: boolean;
             private_network_allowlist: boolean;
             private_registry: boolean;
             registry_signatures: boolean;
@@ -2542,7 +2541,6 @@ export interface components {
              */
             max_upstreams: number;
             minimum_age: boolean;
-            osv_proactive_sync: boolean;
             private_network_allowlist: boolean;
             private_registry: boolean;
             registry_signatures: boolean;

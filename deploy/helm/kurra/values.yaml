@@ -267,6 +267,18 @@ env:
   # cluster-internal addresses.
   allowPrivateUpstreams: false
 
+  # KURRA_OSV_SYNC_ENABLED — keeps a local copy of the OSV advisory
+  # database (https://osv.dev) current, for every supported ecosystem. On
+  # by default. The first start downloads about 1.26 GB compressed across
+  # the fifteen supported ecosystems (Ubuntu alone is 792 MB, npm 219 MB)
+  # and writes several GB to the database; later runs fetch only changes,
+  # hourly. Set false for an air-gapped install, or one that must not reach
+  # the public OSV bucket. Each archive is spooled to the temp directory
+  # (see the /tmp note under securityContext) and up to four are processed
+  # at once per replica, so set memory requests/limits under `resources`
+  # too: the default `resources: {}` sets no memory limit.
+  osvSyncEnabled: true
+
   # KURRA_TRACING_ENABLED / KURRA_OTEL_EXPORTER_ENDPOINT — OpenTelemetry
   # trace export. Off by default; set otelExporterEndpoint to a
   # reachable OTLP/http collector (e.g. "http://otel-collector:4318")
@@ -362,7 +374,11 @@ securityContext:
   # verifying a Terraform provider's attestations — a read-only root
   # filesystem would break that path. Mount an emptyDir at /tmp yourself
   # (extraVolumes/extraVolumeMounts below) and set this to true if you
-  # need a fully read-only root filesystem. The first-run admin token is
+  # need a fully read-only root filesystem. That /tmp volume also holds
+  # the OSV advisory archives while they are imported (see
+  # env.osvSyncEnabled): it must fit at least the largest archive (Ubuntu,
+  # 792 MB) and up to four archives are spooled in parallel per replica, so
+  # size it generously, several GB. The first-run admin token is
   # also written under the root filesystem (KURRA_BOOTSTRAP_TOKEN_FILE,
   # default /var/lib/kurra/bootstrap-admin-token), so mount an emptyDir at
   # /var/lib/kurra as well. If you override runAsUser the pod can no longer

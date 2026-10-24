@@ -1,12 +1,8 @@
 // Package osv is the ecosystem-agnostic OSV (https://osv.dev) data model
 // and persistence boundary — the generic replacement for
-// internal/advisory's npm-specific, upstream-API-shaped Store. It's
-// OSS-core even though the proactive sync engine that populates it
-// (enterprise/osvingest) is enterprise-gated: both the OSS ad-hoc path
-// (a generalized internal/advisory.Resolver, future work) and the
-// enterprise proactive path read/write the same Store, so the shared
-// vocabulary can't live behind a build tag. See
-// the OSV ingestion design for the full design.
+// internal/advisory's npm-specific, upstream-API-shaped Store. The sync
+// engine that populates it is internal/osvingest; the readers
+// (internal/advisory, internal/api) share the same Store.
 package osv
 
 import (

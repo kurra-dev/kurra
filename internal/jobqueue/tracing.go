@@ -88,7 +88,7 @@ func (c metadataCarrier) Keys() []string {
 // tracingMiddleware.Work can later resume this exact trace, regardless
 // of which process ends up running the job. Every caller in this
 // codebase today inserts one job, or several jobs of the same kind, per
-// call (see e.g. enterprise/osvingest's DeltaSyncCoordinatorWorker
+// call (see e.g. osvingest's DeltaSyncCoordinatorWorker
 // fanning DeltaSyncArgs out one Insert at a time) — manyParams[0].Kind is
 // a representative, not necessarily exhaustive, name for the span.
 func (m *tracingMiddleware) InsertMany(ctx context.Context, manyParams []*rivertype.JobInsertParams, doInner func(context.Context) ([]*rivertype.JobInsertResult, error)) ([]*rivertype.JobInsertResult, error) {

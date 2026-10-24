@@ -535,11 +535,10 @@ type Deps struct {
 	// ecosystems that is today. A test that leaves it nil makes every one
 	// of those ecosystems report not_available. Even non-nil, a given
 	// ecosystem still reports not_checked until its own OSV sync has
-	// completed at least once (GetSyncState) — proactive ingestion is
-	// an enterprise-only capability (enterprise/osvingest), so an OSS
-	// build's Store, though real and unconditionally wired, normally
-	// stays empty forever; this is what keeps that from silently
-	// reading as a fabricated "no known advisories."
+	// completed at least once (GetSyncState) — the sync can be switched
+	// off (KURRA_OSV_SYNC_ENABLED) or still be bootstrapping, and this is
+	// what keeps an empty Store from silently reading as a fabricated
+	// "no known advisories."
 	OSV osv.Store `wire:"required"`
 
 	// TerraformAttestations backs the Terraform-specific signature
