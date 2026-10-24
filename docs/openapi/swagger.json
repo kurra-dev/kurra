@@ -3118,7 +3118,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Evaluates a sample set of attributes against the connection's rules and default mapping without changing anything, returning the (tenant, role) pairs a person holding those attributes would get. The seat limit is not applied.",
+                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Evaluates a sample set of attributes against the connection's rules and default mapping without changing anything, returning the (tenant, role) pairs a person holding those attributes would get. The seat limit is not applied.\nA rule, or the default mapping, whose author no longer holds the permissions of its role is refused at sign-in when the deployment enforces the check (`skipped`, reason `grantor_lacks_permissions`); while it only checks, the grant stays and is listed in `would_skip`.",
                 "consumes": [
                     "application/json"
                 ],
@@ -28452,7 +28452,8 @@
                 "grants",
                 "matched_rule_ids",
                 "skipped",
-                "used_default"
+                "used_default",
+                "would_skip"
             ],
             "properties": {
                 "access": {
@@ -28480,6 +28481,13 @@
                 },
                 "used_default": {
                     "type": "boolean"
+                },
+                "would_skip": {
+                    "description": "WouldSkip lists grants whose author no longer holds the permissions of\nthe role (reason grantor_lacks_permissions) while the deployment only\nchecks and does not enforce. They are still in grants; once enforced\nthey move to skipped.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/SsoPreviewSkipped"
+                    }
                 }
             }
         },
@@ -28587,11 +28595,19 @@
                     "type": "string",
                     "enum": [
                         "tenant_unavailable",
-                        "role_unavailable"
+                        "role_unavailable",
+                        "grantor_lacks_permissions"
                     ]
                 },
                 "role": {
                     "type": "string"
+                },
+                "rule_ids": {
+                    "description": "RuleIDs are the rules that produced the grant; empty for the default\nmapping.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "tenant_id": {
                     "type": "string"

@@ -2458,6 +2458,13 @@ export interface components {
             matched_rule_ids: string[];
             skipped: components["schemas"]["SsoPreviewSkipped"][];
             used_default: boolean;
+            /**
+             * @description WouldSkip lists grants whose author no longer holds the permissions of
+             *     the role (reason grantor_lacks_permissions) while the deployment only
+             *     checks and does not enforce. They are still in grants; once enforced
+             *     they move to skipped.
+             */
+            would_skip: components["schemas"]["SsoPreviewSkipped"][];
         };
         SsoMappingRule: {
             attribute: string;
@@ -2487,8 +2494,13 @@ export interface components {
         };
         SsoPreviewSkipped: {
             /** @enum {string} */
-            reason: "tenant_unavailable" | "role_unavailable";
+            reason: "tenant_unavailable" | "role_unavailable" | "grantor_lacks_permissions";
             role: string;
+            /**
+             * @description RuleIDs are the rules that produced the grant; empty for the default
+             *     mapping.
+             */
+            rule_ids?: string[];
             tenant_id: string;
         };
         SubmitProvenanceRequest: {
