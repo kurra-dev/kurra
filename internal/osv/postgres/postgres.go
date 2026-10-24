@@ -69,6 +69,10 @@ type dbSyncState struct {
 	LastDeltaSyncAt    *time.Time `bun:"last_delta_sync_at"`
 	LastModifiedCursor time.Time  `bun:"last_modified_cursor,notnull"`
 	UpdatedAt          time.Time  `bun:"updated_at,notnull,default:now()"`
+
+	LastCheckedAt        *time.Time `bun:"last_checked_at"`
+	BootstrapAttemptedAt *time.Time `bun:"bootstrap_attempted_at"`
+	BootstrapFailures    int        `bun:"bootstrap_failures,notnull,default:0"`
 }
 
 func (r *dbSyncState) toDomain() osv.SyncState {
@@ -83,6 +87,13 @@ func (r *dbSyncState) toDomain() osv.SyncState {
 	if r.LastDeltaSyncAt != nil {
 		state.LastDeltaSyncAt = *r.LastDeltaSyncAt
 	}
+	if r.LastCheckedAt != nil {
+		state.LastCheckedAt = *r.LastCheckedAt
+	}
+	if r.BootstrapAttemptedAt != nil {
+		state.BootstrapAttemptedAt = *r.BootstrapAttemptedAt
+	}
+	state.BootstrapFailures = r.BootstrapFailures
 	return state
 }
 
@@ -134,17 +145,43 @@ func rawOrEmpty(raw json.RawMessage, fallback json.RawMessage) json.RawMessage {
 // set of affected-package rows in one transaction, per Upsert's doc
 // (OSV records are corrected in place, not versioned/accumulated).
 func (s *Store) Upsert(ctx context.Context, v osv.Vulnerability) error {
-	severity, err := marshalOrEmpty(v.Severity, json.RawMessage(`[]`))
+	row, affectedRows, err := buildRows(v)
 	if err != nil {
 		return err
+	}
+
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if err := upsertVulnerabilityRows(ctx, tx, []dbVulnerability{*row}); err != nil {
+			return err
+		}
+
+		if _, err := tx.NewDelete().Model((*dbAffectedPackage)(nil)).
+			Where("vulnerability_id = ?", v.ID).Exec(ctx); err != nil {
+			return err
+		}
+
+		if len(affectedRows) == 0 {
+			return nil
+		}
+		_, err = tx.NewInsert().Model(&affectedRows).Exec(ctx)
+		return err
+	})
+}
+
+// buildRows maps v to its osv_vulnerabilities row and one
+// osv_affected_packages row per Affected entry.
+func buildRows(v osv.Vulnerability) (*dbVulnerability, []dbAffectedPackage, error) {
+	severity, err := marshalOrEmpty(v.Severity, json.RawMessage(`[]`))
+	if err != nil {
+		return nil, nil, err
 	}
 	references, err := marshalOrEmpty(v.References, json.RawMessage(`[]`))
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 	credits, err := marshalOrEmpty(v.Credits, json.RawMessage(`[]`))
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
 
 	row := &dbVulnerability{
@@ -173,7 +210,7 @@ func (s *Store) Upsert(ctx context.Context, v osv.Vulnerability) error {
 		_, _, kurraEco := osv.NormalizeEcosystem(a.Package.Ecosystem)
 		ranges, err := marshalOrEmpty(a.Ranges, json.RawMessage(`[]`))
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
 		var kurraPtr *string
 		if kurraEco != "" {
@@ -193,39 +230,29 @@ func (s *Store) Upsert(ctx context.Context, v osv.Vulnerability) error {
 		}
 	}
 
-	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
-		_, err := tx.NewInsert().Model(row).
-			On("CONFLICT (id) DO UPDATE").
-			Set("schema_version = EXCLUDED.schema_version").
-			Set("summary = EXCLUDED.summary").
-			Set("details = EXCLUDED.details").
-			Set("aliases = EXCLUDED.aliases").
-			Set("related = EXCLUDED.related").
-			Set("published_at = EXCLUDED.published_at").
-			Set("modified_at = EXCLUDED.modified_at").
-			Set("withdrawn_at = EXCLUDED.withdrawn_at").
-			Set("severity = EXCLUDED.severity").
-			Set(`"references" = EXCLUDED."references"`).
-			Set("credits = EXCLUDED.credits").
-			Set("database_specific = EXCLUDED.database_specific").
-			Set("raw = EXCLUDED.raw").
-			Set("ingested_at = now()").
-			Exec(ctx)
-		if err != nil {
-			return err
-		}
+	return row, affectedRows, nil
+}
 
-		if _, err := tx.NewDelete().Model((*dbAffectedPackage)(nil)).
-			Where("vulnerability_id = ?", v.ID).Exec(ctx); err != nil {
-			return err
-		}
-
-		if len(affectedRows) == 0 {
-			return nil
-		}
-		_, err = tx.NewInsert().Model(&affectedRows).Exec(ctx)
-		return err
-	})
+// upsertVulnerabilityRows writes rows with replace-on-conflict semantics.
+func upsertVulnerabilityRows(ctx context.Context, tx bun.Tx, rows []dbVulnerability) error {
+	_, err := tx.NewInsert().Model(&rows).
+		On("CONFLICT (id) DO UPDATE").
+		Set("schema_version = EXCLUDED.schema_version").
+		Set("summary = EXCLUDED.summary").
+		Set("details = EXCLUDED.details").
+		Set("aliases = EXCLUDED.aliases").
+		Set("related = EXCLUDED.related").
+		Set("published_at = EXCLUDED.published_at").
+		Set("modified_at = EXCLUDED.modified_at").
+		Set("withdrawn_at = EXCLUDED.withdrawn_at").
+		Set("severity = EXCLUDED.severity").
+		Set(`"references" = EXCLUDED."references"`).
+		Set("credits = EXCLUDED.credits").
+		Set("database_specific = EXCLUDED.database_specific").
+		Set("raw = EXCLUDED.raw").
+		Set("ingested_at = now()").
+		Exec(ctx)
+	return err
 }
 
 // affectedLookupRow is FindAffecting's raw scan shape — one
@@ -320,6 +347,13 @@ func (s *Store) SetSyncState(ctx context.Context, osvEcosystem string, state osv
 		KurraEcosystem:     state.KurraEcosystem,
 		Enabled:            state.Enabled,
 		LastModifiedCursor: state.ModifiedCursor,
+		BootstrapFailures:  state.BootstrapFailures,
+	}
+	if !state.LastCheckedAt.IsZero() {
+		row.LastCheckedAt = &state.LastCheckedAt
+	}
+	if !state.BootstrapAttemptedAt.IsZero() {
+		row.BootstrapAttemptedAt = &state.BootstrapAttemptedAt
 	}
 	if !state.LastFullSyncAt.IsZero() {
 		row.LastFullSyncAt = &state.LastFullSyncAt
@@ -335,6 +369,9 @@ func (s *Store) SetSyncState(ctx context.Context, osvEcosystem string, state osv
 		Set("last_full_sync_at = EXCLUDED.last_full_sync_at").
 		Set("last_delta_sync_at = EXCLUDED.last_delta_sync_at").
 		Set("last_modified_cursor = EXCLUDED.last_modified_cursor").
+		Set("last_checked_at = EXCLUDED.last_checked_at").
+		Set("bootstrap_attempted_at = EXCLUDED.bootstrap_attempted_at").
+		Set("bootstrap_failures = EXCLUDED.bootstrap_failures").
 		Set("updated_at = now()").
 		Exec(ctx)
 	return err
