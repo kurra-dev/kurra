@@ -132,7 +132,10 @@ func (e *cosignMirrorEnv) get(path string) *httptest.ResponseRecorder {
 	return serveOCIHost(e.deps, e.reg, req)
 }
 
-// record is the verification kept for the manifest at digest.
+// record is the build attestation kept for the manifest at digest: the
+// fixture's signature is keyless, which is judged as an attestation. The
+// registry signature record is for key-based signatures, and the mirror holds
+// no keys.
 func (e *cosignMirrorEnv) record(t *testing.T, digest string) (signature.Record, bool) {
 	t.Helper()
 	page, err := e.storage.ListPrefix(context.Background(), registries.StoragePrefix(e.reg.ID), "", 0)
@@ -143,7 +146,7 @@ func (e *cosignMirrorEnv) record(t *testing.T, digest string) (signature.Record,
 		if !strings.Contains(o.Key, strings.TrimPrefix(digest, "sha256:")) {
 			continue
 		}
-		rec, ok, err := e.deps.Gateway.Signatures.Stored(context.Background(), "t1", o.Key)
+		rec, ok, err := e.deps.Gateway.Signatures.StoredAttestation(context.Background(), "t1", o.Key)
 		if err != nil {
 			t.Fatal(err)
 		}

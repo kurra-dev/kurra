@@ -106,7 +106,7 @@ func TestControlCoverageEndpoint(t *testing.T) {
 		"pypi/registry_signature":      "not_covered",
 		"pypi/build_attestation":       "covered",
 		"terraform/registry_signature": "covered",
-		"helm/registry_signature":      "partial",
+		"helm/registry_signature":      "covered",
 		"cargo/registry_signature":     "not_covered",
 		"composer/registry_signature":  "not_covered",
 	} {
