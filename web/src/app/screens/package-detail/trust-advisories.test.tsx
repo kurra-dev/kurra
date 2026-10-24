@@ -104,6 +104,48 @@ describe("summariseMatched", () => {
   });
 });
 
+describe("matched advisories with an exploit-likelihood score", () => {
+  const scored = (id: number, tier: "critical_threat" | "routine") => ({
+    ...advisory(id, "high"),
+    epss: {
+      cve: `CVE-2026-${id}`,
+      probability: tier === "routine" ? 0.05 : 0.8,
+      percentile: 0.9,
+      tier,
+      score_date: "2026-10-22",
+    },
+  });
+  const list = [
+    scored(1, "critical_threat"),
+    scored(2, "routine"),
+    scored(3, "critical_threat"),
+    advisory(4, "high"),
+  ];
+
+  it("counts only the matched advisories in the top two tiers", () => {
+    expect(
+      summariseMatched(["GHSA-1", "GHSA-2", "GHSA-4"], list).elevated,
+    ).toBe(1);
+    expect(summariseMatched([], list).elevated).toBe(0);
+  });
+
+  it("says so in the Advisory check row, hedged because the score is per CVE", async () => {
+    render(list);
+    const row = await waitForRow("advisory-panel");
+    expect(
+      within(row).getByText(
+        "2 advisories with a high exploit-likelihood score",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing when no matched advisory is scored", async () => {
+    render(advisories(3));
+    const row = await waitForRow("advisory-panel");
+    expect(row.querySelector("[data-slot=advisory-elevated]")).toBeNull();
+  });
+});
+
 describe("Trust with many matching advisories", () => {
   it("summarises the decision in words, a count and a severity breakdown, not a title each", async () => {
     render(advisories(12));

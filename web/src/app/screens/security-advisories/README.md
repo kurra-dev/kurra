@@ -54,9 +54,16 @@ Ordered by what a reader looks at first: **Package** (`name@version`, mono, a re
 **Highest severity**, **Advisories** (numeric), **Decision**, **Last checked** (priority 3). The decision pill carries no
 reason (the pill takes none); the decision's reasons are in the row's detail drawer when the enterprise decision list is loaded.
 
+An **Exploit likelihood** column (priority 2, sortable) follows Highest severity: a pill with the tier name, a signal glyph and the
+percent of the row's `worst_epss`, the highest-probability reading among all of the row's advisories (not only the ten listed).
+A row with no score reads "No EPSS score", never 0%, and sorts last in both directions. The tier is decided by the server from the
+score alone; the percent shown is clamped into the tier's range so the two always agree.
+
 Package name: the link is mono, regular weight (not the identity variant's bold), underlined on hover and focus.
 
-Row detail: every list field, the row's advisories (id and title, a link to the advisory in a new tab with the external-link
+Row detail: every list field, an **Exploit likelihood** section (a sentence saying the chance of exploitation in the next 30 days and
+where it ranks among tracked vulnerabilities, a probability bar with a percentile marker, what the tier means and what to do, and
+severity beside likelihood as "How bad" and "How likely" with a one-line patch priority), the row's advisories (id and title, a link to the advisory in a new tab with the external-link
 mark and `rel="noopener noreferrer"` when its url is http or https, severity; a note when the list was cut at 10), the decision
 with the decision's reasons, matched advisory ids (mono) and a link to the package.
 
@@ -146,3 +153,7 @@ written), `patched_versions` (npm's bulk feed does not send it, so the UI derive
 `cvss {version, vector, score}` (version from the vector prefix), `cwes`, `published`, `modified` (npm's bulk feed sends no dates, so
 they show only if a source gives them). The synced OSV data (`internal/osv`, populated in every edition unless `KURRA_OSV_SYNC_ENABLED=false`) feeds this list for the other ecosystems through a periodic index job.
 An advisory whose source gives none of these fields still shows ID, title and severity; the open detail shows what is present.
+
+The list meta carries `epss_as_of`, `epss_synced_at` and `osv_checked_at`. Under the table a source line reads "EPSS scores from
+FIRST.org, as of <date>" and "Advisory data as of <time>", with "Data may be out of date." when either is more than three days old;
+it is absent when the meta has neither date.

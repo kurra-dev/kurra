@@ -28,6 +28,53 @@ function status(count: number) {
 const titles = () =>
   screen.getAllByText(/^Advisory \d+$/).map((el) => el.textContent);
 
+describe("VulnerabilitiesSection sources", () => {
+  const recent = new Date().toISOString();
+
+  it("credits FIRST and dates the advisory data under the table", async () => {
+    renderWithProviders(
+      <VulnerabilitiesSection
+        vulnerabilities={{
+          ...status(2),
+          epss_as_of: recent.slice(0, 10),
+          epss_synced_at: recent,
+          osv_checked_at: recent,
+        }}
+      />,
+    );
+    const footer = (await screen.findByText(/EPSS scores from/)).closest(
+      "[data-slot=epss-footer]",
+    )!;
+    expect(
+      within(footer as HTMLElement).getByRole("link", { name: /FIRST\.org/ }),
+    ).toHaveAttribute("href", "https://www.first.org/epss");
+    expect(footer).toHaveTextContent("Advisory data as of");
+    expect(footer).not.toHaveTextContent("Data may be out of date.");
+  });
+
+  it("warns when the scores or the advisory data are older than three days", async () => {
+    renderWithProviders(
+      <VulnerabilitiesSection
+        vulnerabilities={{
+          ...status(2),
+          epss_as_of: recent.slice(0, 10),
+          epss_synced_at: recent,
+          osv_checked_at: "2020-01-01T00:00:00Z",
+        }}
+      />,
+    );
+    expect(
+      await screen.findByText("Data may be out of date."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no source line without any date", async () => {
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={status(2)} />);
+    await screen.findByText("Advisory 1");
+    expect(document.querySelector("[data-slot=epss-footer]")).toBeNull();
+  });
+});
+
 describe("VulnerabilitiesSection paging", () => {
   it("shows every advisory and no pager at five or fewer", async () => {
     renderWithProviders(<VulnerabilitiesSection vulnerabilities={status(5)} />);

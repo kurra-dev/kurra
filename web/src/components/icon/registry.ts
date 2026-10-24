@@ -44,6 +44,10 @@ import {
   Search,
   Settings,
   ShieldCheck,
+  Signal,
+  SignalLow,
+  SignalMedium,
+  SignalZero,
   SquarePause,
   Sun,
   Table,
@@ -84,6 +88,10 @@ export type UiIconName =
   | "grip"
   | "info"
   | "key"
+  | "likelihood-elevated"
+  | "likelihood-highest"
+  | "likelihood-lower"
+  | "likelihood-lowest"
   | "list"
   | "lock"
   | "menu"
@@ -164,6 +172,22 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   grip: { component: GripVertical, meaning: "drag handle" },
   info: { component: Info, meaning: "neutral information" },
   key: { component: KeyRound, meaning: "credential or key" },
+  "likelihood-highest": {
+    component: Signal,
+    meaning: "exploit likelihood, top tier",
+  },
+  "likelihood-elevated": {
+    component: SignalMedium,
+    meaning: "exploit likelihood, second tier",
+  },
+  "likelihood-lower": {
+    component: SignalLow,
+    meaning: "exploit likelihood, third tier",
+  },
+  "likelihood-lowest": {
+    component: SignalZero,
+    meaning: "exploit likelihood, bottom tier",
+  },
   list: { component: List, meaning: "list view" },
   lock: { component: Lock, meaning: "locked or read-only by permission" },
   menu: { component: Menu, meaning: "open the navigation menu" },

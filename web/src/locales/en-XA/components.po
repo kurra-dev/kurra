@@ -1339,6 +1339,186 @@ msgstr ""
 msgid "empty-state.no-results-announcement"
 msgstr ""
 
+#. Column header: how likely an advisory's vulnerability is to be exploited, as an EPSS score.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.column"
+msgstr ""
+
+#. Summary in the package's trust rows: how many matched advisories are in the two highest exploit-likelihood tiers. The score is per CVE, not per package version.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.elevated-count"
+msgstr ""
+
+#. Label above an advisory's severity. Paired with How likely, which labels the exploit likelihood.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.how-bad"
+msgstr ""
+
+#. Label above an advisory's exploit likelihood. Paired with How bad, which labels the severity.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.how-likely"
+msgstr ""
+
+#. Legend under the exploit-likelihood bar: the share of tracked vulnerabilities with an equal or lower score. The placeholder is a percentage such as 98% or less than 1%.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.legend-percentile"
+msgstr ""
+
+#. Legend under the exploit-likelihood bar: the chance of exploitation in the next 30 days. The placeholder is a percentage such as 85% or over 99%.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.legend-probability"
+msgstr ""
+
+#. Second sentence of an exploit-likelihood reading, for the first percentile. The placeholder is a percentage.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.narrative.at-least"
+msgstr ""
+
+#. First sentence of an exploit-likelihood reading. The first placeholder is a CVE id, the second a percentage such as 85%, over 99% or less than 1%.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.narrative.chance"
+msgstr ""
+
+#. Second sentence of an exploit-likelihood reading, for a vulnerability scored in the bottom percentile.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.narrative.least-likely"
+msgstr ""
+
+#. Second sentence of an exploit-likelihood reading. The placeholder is the share of tracked vulnerabilities with a lower or equal score, for example 98%.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.narrative.more-than"
+msgstr ""
+
+#. Shown where an advisory has no exploit-likelihood score. EPSS is the name of FIRST's scoring system; keep it.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.no-score"
+msgstr ""
+
+#. Explains why an advisory has no EPSS score.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.no-score-tip"
+msgstr ""
+
+#. An exploit probability of 99.5% or more, shown without rounding it up to 100%. The placeholder is 99%.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.percent.over-99"
+msgstr ""
+
+#. An exploit probability under 1%, in place of 0%. The placeholder is 1%.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.percent.under-1"
+msgstr ""
+
+#. Advice for an advisory that is likely to be exploited but has a low severity.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.priority.likely-limited"
+msgstr ""
+
+#. Advice for an advisory that is both low in severity and unlikely to be exploited.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.priority.low"
+msgstr ""
+
+#. Advice for an advisory that is both severe and likely to be exploited.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.priority.patch-first"
+msgstr ""
+
+#. Advice for an advisory that has a high severity but is unlikely to be exploited.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.priority.severe-unlikely"
+msgstr ""
+
+#. Name of the highest exploit-likelihood tier: a 50% or higher estimated chance of exploitation in the next 30 days.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.critical-threat"
+msgstr ""
+
+#. Suggested action for the highest exploit-likelihood tier.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.critical-threat.action"
+msgstr ""
+
+#. What the highest exploit-likelihood tier means.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.critical-threat.meaning"
+msgstr ""
+
+#. Name of the second exploit-likelihood tier: an estimated chance of exploitation between 10% and 49% in the next 30 days.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.high-watch"
+msgstr ""
+
+#. Suggested action for the second exploit-likelihood tier.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.high-watch.action"
+msgstr ""
+
+#. What the second exploit-likelihood tier means.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.high-watch.meaning"
+msgstr ""
+
+#. Name of the lowest exploit-likelihood tier: under a 1% estimated chance of exploitation in the next 30 days.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.negligible"
+msgstr ""
+
+#. Suggested action for the lowest exploit-likelihood tier.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.negligible.action"
+msgstr ""
+
+#. What the lowest exploit-likelihood tier means.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.negligible.meaning"
+msgstr ""
+
+#. Name of the third exploit-likelihood tier: an estimated chance of exploitation between 1% and 9% in the next 30 days.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.routine"
+msgstr ""
+
+#. Suggested action for the third exploit-likelihood tier.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.routine.action"
+msgstr ""
+
+#. What the third exploit-likelihood tier means.
+#. js-lingui-explicit-id
+#: src/lib/epss.messages.ts
+msgid "epss.tier.routine.meaning"
+msgstr ""
+
 #. Shown beside the label of a form field that can be left empty.
 #. js-lingui-explicit-id
 #: src/components/field/field.messages.ts

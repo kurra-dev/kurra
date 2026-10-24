@@ -4,6 +4,7 @@ import {
   DropdownMenuItem,
   DropdownMenuRowActionsTrigger,
 } from "@/components/dropdown-menu";
+import { ExploitLikelihood } from "@/components/exploit-likelihood";
 import { Icon } from "@/components/icon";
 import {
   SEVERITY_RANK,
@@ -93,6 +94,16 @@ export function advisoryColumns(
       // Lowest severity first; an unrecognised severity ranks below info.
       sortValue: (r) => SEVERITY_RANK[severityLevel(r.row.worst_severity)],
       cell: (r) => <SeverityPill severity={r.row.worst_severity} />,
+    },
+    {
+      id: "exploit",
+      header: t.colExploitLikelihood,
+      priority: 2,
+      minWidth: 220,
+      sortable: true,
+      // Highest probability of the row's advisories; an unscored row has none and sorts last.
+      sortValue: (r) => r.row.worst_epss?.probability ?? null,
+      cell: (r) => <ExploitLikelihood reading={r.row.worst_epss} />,
     },
     {
       id: "count",

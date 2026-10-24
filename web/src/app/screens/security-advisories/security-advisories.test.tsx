@@ -74,6 +74,8 @@ interface World {
   verdicts?: unknown[];
   /** Answer with `meta.total`; otherwise as the server does when it could not count (a decision scan past its bound). */
   total?: boolean;
+  /** Extra list meta, for example the EPSS and OSV dates. */
+  meta?: Record<string, unknown>;
 }
 
 function stubApi(world: World = {}) {
@@ -102,6 +104,7 @@ function stubApi(world: World = {}) {
         data: rows.slice(from, to),
         meta: {
           ...(world.total ? { total: rows.length } : {}),
+          ...world.meta,
           multi_filter: true,
           has_more: to < rows.length,
           ...(to < rows.length ? { next_cursor: `c${to}` } : {}),
@@ -415,6 +418,139 @@ describe("table", () => {
   });
 });
 
+describe("exploit likelihood", () => {
+  const epss = (
+    probability: number,
+    tier: "critical_threat" | "high_watch" | "routine" | "negligible",
+  ) => ({
+    cve: "CVE-2026-1234",
+    probability,
+    percentile: 0.98,
+    tier,
+    score_date: "2026-10-22",
+  });
+  const rows = () => [
+    row(0),
+    row(1, { worst_epss: epss(0.2, "high_watch") }),
+    row(2, { worst_epss: epss(0.85, "critical_threat") }),
+  ];
+
+  it("shows the worst score as a pill and No EPSS score where there is none", async () => {
+    stubApi({ rows: rows() });
+    renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    expect(await within(table).findByText("85%")).toBeInTheDocument();
+    expect(within(table).getByText("20%")).toBeInTheDocument();
+    expect(within(table).getAllByText("No EPSS score")).toHaveLength(1);
+    expect(within(table).queryByText("0%")).toBeNull();
+  });
+
+  it("sorts by exploit likelihood with the unscored row last in both directions", async () => {
+    stubApi({ rows: rows() });
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByText("85%");
+    const packages = () =>
+      within(table)
+        .getAllByRole("link")
+        .map((el) => el.textContent);
+    const header = () =>
+      within(table).getByRole("button", { name: "Exploit likelihood" });
+    await user.click(header());
+    expect(packages()).toEqual([
+      "pkg-1@1.1.0",
+      "pkg-2@1.2.0",
+      "@scope/left-pad@1.0.0",
+    ]);
+    await user.click(header());
+    expect(packages()).toEqual([
+      "pkg-2@1.2.0",
+      "pkg-1@1.1.0",
+      "@scope/left-pad@1.0.0",
+    ]);
+  });
+
+  it("explains the reading in the row detail: narrative, tier meaning and action, how bad and how likely", async () => {
+    stubApi({ rows: rows() });
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByText("85%");
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[2]!,
+    );
+    const detail = await screen.findByRole("region", {
+      name: "Exploit likelihood",
+    });
+    expect(detail).toHaveTextContent(
+      "The estimated chance of CVE-2026-1234 being exploited in the next 30 days is 85%. That is more likely than 98% of tracked vulnerabilities.",
+    );
+    expect(detail).toHaveTextContent("Highest likelihood of exploitation");
+    expect(detail).toHaveTextContent("Fix first.");
+    expect(detail).toHaveTextContent("How bad");
+    expect(detail).toHaveTextContent("How likely");
+    expect(detail).toHaveTextContent("Patch first");
+  });
+
+  it("says no score in the row detail and offers no priority line", async () => {
+    stubApi({ rows: rows() });
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    await within(table).findByText("85%");
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
+    );
+    const detail = await screen.findByRole("region", {
+      name: "Exploit likelihood",
+    });
+    expect(detail).toHaveTextContent("No EPSS score");
+    expect(
+      detail.querySelector("[data-slot=likelihood-impact-priority]"),
+    ).toBeNull();
+  });
+
+  it("credits FIRST with the score date and the advisory data's date, with no stale note when recent", async () => {
+    const recent = new Date().toISOString();
+    stubApi({
+      rows: rows(),
+      meta: {
+        epss_as_of: recent.slice(0, 10),
+        epss_synced_at: recent,
+        osv_checked_at: recent,
+      },
+    });
+    renderPage();
+    const footer = await screen.findByText(/EPSS scores from/);
+    const p = footer.closest("[data-slot=epss-footer]")!;
+    expect(
+      within(p as HTMLElement).getByRole("link", { name: /FIRST\.org/ }),
+    ).toHaveAttribute("href", "https://www.first.org/epss");
+    expect(p).toHaveTextContent("Advisory data as of");
+    expect(p.querySelector("[data-slot=epss-footer-stale]")).toBeNull();
+  });
+
+  it("adds a note when the data is older than three days", async () => {
+    stubApi({
+      rows: rows(),
+      meta: {
+        epss_as_of: "2020-01-01",
+        epss_synced_at: "2020-01-01T00:00:00Z",
+        osv_checked_at: "2020-01-01T00:00:00Z",
+      },
+    });
+    renderPage();
+    expect(
+      await screen.findByText("Data may be out of date."),
+    ).toBeInTheDocument();
+  });
+
+  it("shows no source line when neither date is known", async () => {
+    stubApi({ rows: rows() });
+    renderPage();
+    await screen.findByRole("table", { name: t.tableLabel });
+    expect(document.querySelector("[data-slot=epss-footer]")).toBeNull();
+  });
+});
+
 describe("advisories, total and decision filter", () => {
   const withAdvisories = row(0, {
     advisory_count: 12,
@@ -630,5 +766,6 @@ describe("filters and paging", () => {
         ),
       ).toBe(true),
     );
-  });
+    // 25 rows, each with a tooltip, take close to the default 5s in jsdom.
+  }, 20_000);
 });

@@ -82,4 +82,8 @@ export const i18nMigrated = [
   "src/app/lib/queries/activity.ts",
   // basic form controls
   "src/components/{field,textarea,number-input,numeric-stepper,combobox,multi-select,checkbox,switch,tag-input,affix-input}/**/*.{ts,tsx}",
+  // exploit likelihood
+  "src/components/{exploit-likelihood,epss-meter,likelihood-impact}/**/*.{ts,tsx}",
+  "src/lib/epss*.{ts,tsx}",
+  "src/app/lib/epss-footer.tsx",
 ];
