@@ -10398,7 +10398,9 @@ paths:
         (403 `permission_escalation`, system admin exempt). A live invite holds a seat:
         403 `quota_exceeded` once members plus live invites reach the organization's member
         limit (`max_members`, unlimited when unset); consuming the invite then needs no
-        further check. The response carries `invited_by_email` and `expired`.
+        further check. The response carries `invited_by_email` and `expired`. A pending
+        invite is withdrawn when its inviter is removed from the tenant or moved to a role
+        that no longer covers the invite's role.
       parameters:
       - description: Tenant ID
         in: path
@@ -18860,7 +18862,8 @@ paths:
         role has permissions the caller lacks cannot be removed (403 `permission_escalation`,
         system admin exempt). The removal now also revokes, in the same transaction, the
         member's browser sessions and API tokens in this tenant (never another tenant's);
-        the audit event records how many of each.
+        the audit event records how many of each. Pending invites the user issued in this
+        tenant are withdrawn as well.
       parameters:
       - description: Tenant ID
         in: path
@@ -18912,6 +18915,8 @@ paths:
         effect immediately: sessions resolve the role from the membership on every request,
         and the member's API tokens in this tenant that carry permissions the new role does
         not grant are revoked in the same transaction (the count is in the audit event).
+        A pending invite the member issued is withdrawn when it is moved to a role that no
+        longer covers the invite's role.
       parameters:
       - description: Tenant ID
         in: path

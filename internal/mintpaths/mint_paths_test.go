@@ -83,7 +83,7 @@ var mintAllowlist = map[string]string{
 	// Invite acceptance and GitHub sign-in.
 	"internal/api/github_onboarding.go:githubAcceptInviteHandler":  "invite must be live and match the verified GitHub login; the role was fixed when the invite was created (see Handler.joinTenant for the acceptance-time gap)",
 	"internal/api/me_invites.go:acceptMyInviteHandler":             "invite must be live and addressed to the signed-in user's linked GitHub login; the role was fixed when the invite was created (see Handler.joinTenant for the acceptance-time gap)",
-	"internal/githubauth/githubauth.go:Handler.joinTenant":         "TODO: the role comes from Config.DefaultRole or the invite and is not re-checked at join time (inviter may have lost the permissions since); the seat limit is skipped for invites",
+	"internal/githubauth/githubauth.go:Handler.joinTenant":         "role comes from operator-set Config.DefaultRole (validated at startup) or an invite whose role is revoked when its inviter is demoted or removed (tenancy ChangeMemberRole/removeMember), unattributed invites are grandfathered; seat limit not re-applied for invites because the invite holds its seat from creation",
 	"internal/githubauth/onboarding.go:Handler.CompleteOnboarding": "TODO: makes the signing-up user admin of a tenant and owner of an organization both created in the same transaction (ProvisionOrganization); the only gate is the AllowSignup config, with no check on how many organizations one identity may create",
 	"internal/tenancy/members.go:AddMemberWithinLimit":             "seat limit (EffectiveMaxMembers); callers choose the role and must guard it",
 

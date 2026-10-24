@@ -555,6 +555,15 @@ RETURNING (t.expires_at IS NULL OR t.expires_at > now())`, tenantID, userID, res
 			return err
 		}
 		out.TokensRevoked = countTrue(live)
+
+		// The system admin role holds every permission, so nothing the
+		// member could have invited exceeds it.
+		if resolved.ID != adminID {
+			out.InvitesRevoked, err = revokeInvitesExceedingRole(ctx, tx, tenantID, userID, resolved.ID)
+			if err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 	if err != nil {
@@ -564,6 +573,44 @@ RETURNING (t.expires_at IS NULL OR t.expires_at > now())`, tenantID, userID, res
 		return tenancy.RoleChange{}, err
 	}
 	return out, nil
+}
+
+// revokeInvitesExceedingRole deletes the live pending invites userID issued
+// in the tenant whose role grants a permission roleID lacks, and returns
+// how many. An invite hands its role to whoever accepts it, so it must not
+// outlive the issuer's authority to grant that role. Invites with no
+// recorded inviter are not touched: without a known inviter there is
+// nothing to compare against.
+func revokeInvitesExceedingRole(ctx context.Context, tx bun.Tx, tenantID, userID, roleID string) (int, error) {
+	var ids []string
+	err := tx.NewRaw(`DELETE FROM pending_invites pi
+WHERE pi.tenant_id = ? AND pi.invited_by = ? AND pi.consumed_at IS NULL AND pi.expires_at > now()
+  AND pi.role_id <> ?
+  AND EXISTS (
+    SELECT 1 FROM role_permissions rp
+    WHERE rp.role_id = pi.role_id
+      AND NOT EXISTS (SELECT 1 FROM role_permissions np WHERE np.role_id = ? AND np.permission_key = rp.permission_key))
+RETURNING pi.id`, tenantID, userID, roleID, roleID).Scan(ctx, &ids)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	return len(ids), nil
+}
+
+// revokeInvitesOf deletes every live pending invite userID issued in the
+// tenant, and returns how many. The inviter's user row may be deleted
+// right after, which would leave the invites unattributed and so beyond
+// this check. Invites that already have no inviter are not revoked: no
+// inviter is known.
+func revokeInvitesOf(ctx context.Context, tx bun.Tx, tenantID, userID string) (int, error) {
+	var ids []string
+	err := tx.NewRaw(`DELETE FROM pending_invites
+WHERE tenant_id = ? AND invited_by = ? AND consumed_at IS NULL AND expires_at > now()
+RETURNING id`, tenantID, userID).Scan(ctx, &ids)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, err
+	}
+	return len(ids), nil
 }
 
 // deleteUserWithoutOrgRole deletes userID's row unless the user holds an
@@ -687,6 +734,11 @@ RETURNING (expires_at IS NULL OR expires_at > now())`, tenantID, userID).Scan(ct
 			return err
 		}
 		out.TokensRevoked = countTrue(liveTokens)
+
+		out.InvitesRevoked, err = revokeInvitesOf(ctx, tx, tenantID, userID)
+		if err != nil {
+			return err
+		}
 
 		var orgID string
 		if err := tx.NewRaw("SELECT organization_id FROM users WHERE id = ?", userID).Scan(ctx, &orgID); err != nil {

@@ -208,19 +208,25 @@ type AddMemberParams struct {
 
 // RoleChange is ChangeMemberRole's outcome. TokensRevoked counts the
 // member's tokens in the tenant revoked because they carried permissions
-// the new role does not grant.
+// the new role does not grant. InvitesRevoked counts the pending invites
+// the member issued in the tenant that were withdrawn because their role
+// carries permissions the new role does not grant.
 type RoleChange struct {
-	Membership    Membership
-	PreviousRole  Role
-	Changed       bool
-	TokensRevoked int
+	Membership     Membership
+	PreviousRole   Role
+	Changed        bool
+	TokensRevoked  int
+	InvitesRevoked int
 }
 
 // MemberRemoval is RemoveMember's outcome: what was revoked with the
 // membership, and whether the now-orphaned user row was deleted.
+// InvitesRevoked counts the pending invites the member issued in the
+// tenant, all withdrawn with the membership.
 type MemberRemoval struct {
 	SessionsRevoked int
 	TokensRevoked   int
+	InvitesRevoked  int
 	UserDeleted     bool
 }
 
