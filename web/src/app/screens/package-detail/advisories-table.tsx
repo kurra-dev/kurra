@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { Button } from "@/components/button";
+import { ExploitLikelihood } from "@/components/exploit-likelihood";
 import { Link } from "@/components/link";
 import { usePaginationMessages } from "@/components/pagination";
 import {
@@ -9,6 +10,8 @@ import {
   severityLevel,
 } from "@/components/severity-pill";
 import { Table, type TableColumn, type TableSort } from "@/components/table";
+import { compareProbability } from "@/lib/epss";
+import { useEpssMessages } from "@/lib/epss.messages";
 
 import type { AdvisoryDetail } from "../../lib/types-package-detail";
 import { ADVISORIES_PER_PAGE, REVEAL_EVENT } from "./advisory-reveal";
@@ -16,7 +19,7 @@ import { FLUSH_TABLE } from "./flush-table";
 import { isSafeHttpUrl } from "./format";
 import { usePackageDetailMessages } from "./package-detail.messages";
 
-type SortKey = "severity" | "title" | "id";
+type SortKey = "severity" | "epss" | "title" | "id";
 
 interface Row {
   id: string;
@@ -25,7 +28,11 @@ interface Row {
 
 const rowId = (advisoryId: string) => `advisory-${advisoryId}`;
 
-function compare(key: SortKey, a: AdvisoryDetail, b: AdvisoryDetail): number {
+function compare(
+  key: Exclude<SortKey, "epss">,
+  a: AdvisoryDetail,
+  b: AdvisoryDetail,
+): number {
   if (key === "severity") {
     return (
       SEVERITY_RANK[severityLevel(a.severity)] -
@@ -49,6 +56,7 @@ export function AdvisoriesTable({
   advisories: readonly AdvisoryDetail[];
 }) {
   const t = usePackageDetailMessages();
+  const epss = useEpssMessages();
   const p = usePaginationMessages();
   const [sort, setSort] = useState<TableSort | null>({
     key: "severity",
@@ -64,8 +72,18 @@ export function AdvisoriesTable({
     if (!sort) return rows;
     const sign = sort.direction === "asc" ? 1 : -1;
     // Array.prototype.sort is stable, so equal rows keep the server's order.
+    if (sort.key === "epss") {
+      // An unscored advisory has nothing to rank, so it stays last whichever way the scored ones run.
+      return rows.sort((x, y) => {
+        const [a, b] = [x.advisory.epss, y.advisory.epss];
+        if (!a || !b) return Number(!a) - Number(!b);
+        return sign * compareProbability(a, b);
+      });
+    }
     return rows.sort(
-      (x, y) => sign * compare(sort.key as SortKey, x.advisory, y.advisory),
+      (x, y) =>
+        sign *
+        compare(sort.key as Exclude<SortKey, "epss">, x.advisory, y.advisory),
     );
   }, [advisories, sort]);
 
@@ -105,6 +123,14 @@ export function AdvisoriesTable({
       width: 104,
       sortable: true,
       cell: (r) => <SeverityPill severity={r.advisory.severity} />,
+    },
+    {
+      id: "epss",
+      header: epss.columnHeader,
+      priority: 2,
+      width: 232,
+      sortable: true,
+      cell: (r) => <ExploitLikelihood reading={r.advisory.epss} />,
     },
     {
       id: "title",

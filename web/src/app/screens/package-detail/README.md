@@ -91,7 +91,17 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   shows the newest recorded one.
 - Every section, sidebar or main, is a `Section` (Panel with a header strip).
 
-## Backend needed
+## Advisories and exploit likelihood
 
 - **Vulnerability `checked_at`** is the cache entry's check time for npm but `time.Now()` for OSV ecosystems, so the
-  label says "Advisories last checked". A stable evaluation time for OSV would make it meaningful there.
+  label says "Advisories last checked". It says nothing about how fresh the OSV data is; `osv_checked_at` does (the newest
+  sync activity of the ecosystem), and the source line under the table shows it as "Advisory data as of".
+- **Exploit likelihood** (EPSS) is an optional `epss` on each advisory: the highest-probability reading among the
+  advisory's CVEs, with a server-decided `tier`. The table has a sortable "Exploit likelihood" column; an advisory with no
+  CVE or no score reads "No EPSS score" (never 0%) and stays last whichever way the column is sorted. The default sort is
+  still severity. The percent shown is clamped into the tier's own range (`web/src/lib/epss.ts`), so it cannot contradict the
+  tier. The Advisory check row adds a hedged count ("N advisories with a high exploit-likelihood score") when matched
+  advisories are in the top two tiers; the score is per CVE, not per package version.
+- **Source line** under the advisories table: "EPSS scores from FIRST.org, as of <date>" when `epss_as_of` is present
+  (FIRST asks for attribution), "Advisory data as of <time>" from `osv_checked_at`, and "Data may be out of date." when
+  either is more than three days old.

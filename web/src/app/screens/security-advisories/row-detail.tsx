@@ -2,8 +2,11 @@ import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
+import { EpssMeter } from "@/components/epss-meter";
+import { LikelihoodImpact } from "@/components/likelihood-impact";
 import { Link } from "@/components/link";
 import { SeverityPill } from "@/components/severity-pill";
+import { useEpssMessages } from "@/lib/epss.messages";
 import { formatNumber } from "@/lib/i18n";
 
 import type { AdvisoryVerdict } from "../../lib/types-package-detail";
@@ -36,7 +39,10 @@ export function RowDetail({
   onOpen: (href: string) => void;
 }) {
   const t = useAdvisoriesMessages();
+  const m = useEpssMessages();
   const r = row.row;
+  const epss = r.worst_epss;
+  const tier = epss ? m.tierCopy(epss.tier) : undefined;
   const href = packageHref(r);
   const { verdict } = lookup;
   return (
@@ -110,6 +116,25 @@ export function RowDetail({
           </Link>
         </DescriptionListItem>
       </DescriptionList>
+      <section
+        aria-label={t.detailExploit}
+        data-slot="exploit-detail"
+        className="flex min-w-0 flex-col gap-2"
+      >
+        <h3 className="m-0 text-small-strong text-fg-default">
+          {t.detailExploit}
+        </h3>
+        {epss ? (
+          <>
+            <p className="m-0 text-body">{m.narrative(epss)}</p>
+            <EpssMeter reading={epss} className="max-w-md" />
+            <p className="m-0 text-body text-fg-muted">
+              {tier?.meaning} {tier?.action}
+            </p>
+          </>
+        ) : null}
+        <LikelihoodImpact severity={r.worst_severity} reading={epss} />
+      </section>
       {r.advisories && r.advisories.length > 0 ? (
         <section aria-label={t.detailAdvisories} className="min-w-0">
           <h3 className="m-0 mb-1 text-small-strong text-fg-default">

@@ -97,6 +97,15 @@
   --color-severity-critical: var(--severity-critical);
   --color-severity-critical-bg: var(--severity-critical-bg);
   --color-severity-critical-bd: var(--severity-critical-bd);
+  --color-epss-critical: var(--epss-critical);
+  --color-epss-critical-bg: var(--epss-critical-bg);
+  --color-epss-critical-bd: var(--epss-critical-bd);
+  --color-epss-high: var(--epss-high);
+  --color-epss-high-bg: var(--epss-high-bg);
+  --color-epss-high-bd: var(--epss-high-bd);
+  --color-epss-routine: var(--epss-routine);
+  --color-epss-routine-bg: var(--epss-routine-bg);
+  --color-epss-routine-bd: var(--epss-routine-bd);
   --color-diff-add-bg: var(--diff-add-bg);
   --color-diff-remove-bg: var(--diff-remove-bg);
   --color-danger-solid: var(--danger-solid);

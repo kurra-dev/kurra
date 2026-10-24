@@ -10,6 +10,7 @@ import { Icon } from "@/components/icon";
 import { Link } from "@/components/link";
 import { Skeleton } from "@/components/skeleton";
 import { VerdictPill } from "@/components/verdict-pill";
+import { useEpssMessages } from "@/lib/epss.messages";
 import { useFormat } from "@/lib/i18n";
 
 import type {
@@ -305,6 +306,7 @@ const ADVISORY_ECOSYSTEMS = new Set([
 
 function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
   const t = usePackageDetailMessages();
+  const epss = useEpssMessages();
   const matched = m.advisoryVerdict?.matched_advisory_ids ?? [];
   const summary = summariseMatched(matched, a.vulnerabilities.advisories ?? []);
   const shownIds = summary.ids.slice(0, MATCHED_ADVISORIES_SHOWN);
@@ -333,6 +335,14 @@ function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
     >
       {a.governance.source === "manual" ? (
         <p className="m-0 text-small text-fg-muted">{t.aqOverridden}</p>
+      ) : null}
+      {summary.elevated > 0 ? (
+        <p
+          data-slot="advisory-elevated"
+          className="m-0 text-small text-fg-muted"
+        >
+          {epss.elevatedCount(summary.elevated)}
+        </p>
       ) : null}
       {matched.length > 0 ? (
         <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-small text-fg-muted">

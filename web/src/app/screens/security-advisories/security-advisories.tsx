@@ -41,6 +41,7 @@ import {
   setSignature,
   type AdvisoriesSearch,
 } from "./advisories-state";
+import { EpssFooter } from "../../lib/epss-footer";
 import { advisoryColumns } from "./columns";
 import { FilterSelect, type FilterOption } from "./filters";
 import { RowDetail } from "./row-detail";
@@ -431,6 +432,11 @@ export function SecurityAdvisories({
               }
             />
           </div>
+          <EpssFooter
+            epssAsOf={meta?.epss_as_of}
+            epssSyncedAt={meta?.epss_synced_at}
+            osvCheckedAt={meta?.osv_checked_at}
+          />
           <BlockVersionDialog
             tenantID={tenantID}
             target={blockTarget}

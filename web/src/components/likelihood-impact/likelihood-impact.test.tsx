@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+
+import type { EpssReading } from "@/lib/epss";
+import { untranslatedText } from "@/test/pseudo";
+import { axe, renderWithProviders } from "@/test/render";
+
+import { LikelihoodImpact } from "./index";
+
+const reading = (
+  tier: EpssReading["tier"],
+  probability: number,
+): EpssReading => ({
+  cve: "CVE-2026-1234",
+  probability,
+  percentile: 0.9,
+  tier,
+  score_date: "2026-10-22",
+});
+
+describe("LikelihoodImpact", () => {
+  it("labels severity How bad and likelihood How likely, then says what to do", () => {
+    const { container } = renderWithProviders(
+      <LikelihoodImpact
+        severity="critical"
+        reading={reading("critical_threat", 0.85)}
+      />,
+    );
+    expect(container).toHaveTextContent("How bad");
+    expect(container).toHaveTextContent("How likely");
+    expect(
+      container.querySelector("[data-slot=severity-pill]"),
+    ).toHaveTextContent("Critical");
+    expect(
+      container.querySelector("[data-slot=likelihood-impact-priority]"),
+    ).toHaveTextContent("Patch first");
+  });
+
+  it.each([
+    [
+      "moderate",
+      "critical_threat",
+      0.85,
+      "Likely to be attacked, limited impact",
+    ],
+    ["high", "routine", 0.05, "Severe but unlikely; schedule it"],
+    ["low", "negligible", 0.001, "Low priority"],
+  ] as const)("%s severity at %s", (severity, tier, p, line) => {
+    const { container } = renderWithProviders(
+      <LikelihoodImpact severity={severity} reading={reading(tier, p)} />,
+    );
+    expect(
+      container.querySelector("[data-slot=likelihood-impact-priority]"),
+    ).toHaveTextContent(line);
+  });
+
+  it("has no priority line without a score", () => {
+    const { container } = renderWithProviders(
+      <LikelihoodImpact severity="high" reading={undefined} />,
+    );
+    expect(container).toHaveTextContent("No EPSS score");
+    expect(
+      container.querySelector("[data-slot=likelihood-impact-priority]"),
+    ).toBeNull();
+  });
+
+  it("has no axe violations and no uncatalogued English", async () => {
+    const { container } = renderWithProviders(
+      <LikelihoodImpact severity="high" reading={reading("high_watch", 0.2)} />,
+      { locale: "en-XA" },
+    );
+    expect(await axe(container)).toHaveNoViolations();
+    expect(untranslatedText(container)).toEqual([]);
+  });
+});

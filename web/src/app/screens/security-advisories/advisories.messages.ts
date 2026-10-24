@@ -219,6 +219,12 @@ export function useAdvisoriesMessages() {
         comment:
           "Table column header: the most serious advisory on a package version.",
       }),
+      colExploitLikelihood: t({
+        id: "security-advisories.col-exploit-likelihood",
+        message: "Exploit likelihood",
+        comment:
+          "Table column header: how likely the most exploitable advisory on a package version is to be exploited, as an EPSS score.",
+      }),
       colAdvisories: t({
         id: "security-advisories.col-advisories",
         message: "Advisories",
@@ -303,6 +309,12 @@ export function useAdvisoriesMessages() {
         id: "security-advisories.detail-severity",
         message: "Highest severity",
         comment: "Label in the row detail.",
+      }),
+      detailExploit: t({
+        id: "security-advisories.detail-exploit",
+        message: "Exploit likelihood",
+        comment:
+          "Heading in the row detail for how likely the version's most exploitable advisory is to be exploited. Also its label when there is no score.",
       }),
       detailCount: t({
         id: "security-advisories.detail-count",

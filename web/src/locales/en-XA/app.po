@@ -4832,6 +4832,24 @@ msgstr ""
 msgid "credentials.verifying"
 msgstr ""
 
+#. Says when the advisory data was last synced. The placeholder is a date and time.
+#. js-lingui-explicit-id
+#: src/app/lib/epss-footer.tsx
+msgid "epss.footer.advisory-data"
+msgstr ""
+
+#. Credits the source of the exploit-likelihood scores and says which day's scores are shown. FIRST.org is a name and links to FIRST's EPSS page. The placeholder is a date such as Oct 22, 2026.
+#. js-lingui-explicit-id
+#: src/app/lib/epss-footer.tsx
+msgid "epss.footer.attribution"
+msgstr ""
+
+#. Warns that the scores or the advisory data are more than three days old.
+#. js-lingui-explicit-id
+#: src/app/lib/epss-footer.tsx
+msgid "epss.footer.stale"
+msgstr ""
+
 #. Explains the no access heading when the page is not named. An administrator is a person in the organization who manages access.
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
@@ -18928,6 +18946,12 @@ msgstr ""
 msgid "security-advisories.col-ecosystem"
 msgstr ""
 
+#. Table column header: how likely the most exploitable advisory on a package version is to be exploited, as an EPSS score.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.col-exploit-likelihood"
+msgstr ""
+
 #. Table column header.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
@@ -19238,6 +19262,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.detail-ecosystem"
+msgstr ""
+
+#. Heading in the row detail for how likely the version's most exploitable advisory is to be exploited. Also its label when there is no score.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-exploit"
 msgstr ""
 
 #. Label for the version that fixes an advisory.
