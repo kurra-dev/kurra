@@ -495,6 +495,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
           normalized_pattern: b.pattern,
           created_at: AT,
           created_by: "u1",
+          tenant_only: false,
         };
         world.reservations.push(r);
         return json({ ...r, warnings: [] }, 201);
