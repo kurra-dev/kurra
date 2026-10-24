@@ -126,6 +126,7 @@ func TestRemoveMember_WithdrawsTheMembersInvites(t *testing.T) {
 	if _, err := e.tenancy.AddMember(ctx, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t2, Email: "inviter@example.com", Role: tenancy.RoleAdmin}); err != nil {
 		t.Fatal(err)
 	}
+	e.add(t, orgID, t2, "t2-root@example.com", tenancy.RoleAdmin)
 	other := e.add(t, orgID, t1, "other@example.com", tenancy.RoleAdmin)
 
 	e.invite(t, t1, "gone-admin", tenancy.RoleAdmin, u.ID)
