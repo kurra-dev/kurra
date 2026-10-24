@@ -14,7 +14,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/osv"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -51,8 +50,7 @@ func TestOrgOSVRoutesRemoved(t *testing.T) {
 	store.syncStates["npm"] = osv.SyncState{Enabled: true}
 
 	router := api.NewRouter(api.Deps{
-		Registry: registry.NewManager(),
-		Gateway:  cache.New(registry.NewManager(), storagetest.Shared{Store: memstore.New()}),
+		Gateway: cache.New(storagetest.Shared{Store: memstore.New()}),
 		Tokens: &fakeTokenStore{
 			validToken: "kurra_test",
 			principal:  auth.Principal{TenantID: "t1", OrganizationID: "org1", UserID: user, Role: tenancy.RoleAdmin, RoleID: string(tenancy.RoleAdmin)},
