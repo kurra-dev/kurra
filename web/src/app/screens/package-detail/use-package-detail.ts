@@ -95,12 +95,19 @@ export function usePackageDetail(input: PackageDetailInput) {
 
   // A link without a storage key to a duplicated file opens the most recently cached copy, and says which.
   const selected = useMemo(() => {
-    if (!picked || picked.storageKey) return picked;
-    if (!dups.has(selectionKey(picked.version, picked.path))) return picked;
+    if (!picked) return picked;
+    // A link that names a version but no file opens that version's most recently cached file.
+    const named =
+      picked.path === "" && picked.version !== ""
+        ? versionList.find((v) => v.version === picked.version)
+        : undefined;
+    const target = named ? { ...picked, path: named.path } : picked;
+    if (target.storageKey) return target;
+    if (!dups.has(selectionKey(target.version, target.path))) return target;
     const first = versionList.find(
-      (v) => v.version === picked.version && v.path === picked.path,
+      (v) => v.version === target.version && v.path === target.path,
     );
-    return first ? { ...picked, storageKey: first.storage_key } : picked;
+    return first ? { ...target, storageKey: first.storage_key } : target;
   }, [picked, dups, versionList]);
 
   function applySelection(version: string, path: string, storageKey?: string) {
