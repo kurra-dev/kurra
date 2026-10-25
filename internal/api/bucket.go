@@ -586,7 +586,7 @@ func toPublicCheckResponse(p bucket.PublicCheck) publicEndpointCheckResponse {
 func publicCheckMessage(p bucket.PublicCheck) string {
 	switch p.Status {
 	case bucket.PublicSigned:
-		return "kurra signed a test URL for " + p.Host + " but did not fetch it: the network between clients and storage is not something kurra can judge. Run the curl command from a client network; 200 means clients can download from storage. SignatureDoesNotMatch means the proxy in front of " + p.Host + " must pass the Host header and the path through unchanged, and the region and path-style setting must match the store."
+		return "Kurra signed a test URL for " + p.Host + " but did not fetch it: the network between clients and storage is not something Kurra can judge. Run the curl command from a client network; 200 means clients can download directly from the storage medium. SignatureDoesNotMatch means the proxy in front of " + p.Host + " must pass the Host header and the path through unchanged, and the region and path-style setting must match the store."
 	case bucket.PublicNotChecked:
 		return "Not checked: the endpoint check failed first."
 	case bucket.PublicCannotPresign:

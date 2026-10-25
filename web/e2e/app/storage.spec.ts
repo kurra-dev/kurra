@@ -218,7 +218,7 @@ test.describe("public endpoint", () => {
     await mockStorage(page, newStorageWorld());
     await page.goto(BASE);
     await expect(form(page)).toContainText(
-      "The address your clients use to download directly, if it differs from the address kurra uses. For example, an external load balancer in front of storage that runs inside your cluster.",
+      "The address your clients use to download directly, if it differs from the address Kurra uses. For example, an external load balancer in front of storage that runs inside your cluster.",
     );
   });
 
@@ -337,7 +337,7 @@ test.describe("edit", () => {
     const f = form(page);
     await expect(f.getByLabel(/^Bucket/)).toHaveAttribute("readonly", "");
     await expect(f).toContainText(
-      "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported yet.",
+      "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported.",
     );
     await expect(f.getByLabel(/^Region/)).not.toHaveAttribute("readonly", "");
     await expect(
@@ -410,7 +410,7 @@ test.describe("test connection", () => {
     const panel = page.getByRole("region", { name: "Test connection" });
     await expect(panel).toContainText("Storage endpoint");
     await expect(panel).toContainText(
-      "kurra reached the bucket, and it belongs to this tenant.",
+      "Kurra can connect to the configured storage bucket.",
     );
     await expect(panel).toContainText("Public endpoint");
     await expect(panel).toContainText("Test link signed");

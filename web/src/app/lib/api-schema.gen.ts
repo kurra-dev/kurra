@@ -1041,6 +1041,12 @@ export interface components {
              */
             edition: "oss" | "enterprise" | "saas";
             /**
+             * @description MaxHostedRegistries is the active hosted registries each tenant may
+             *     hold: the license's limit when it sets one, else the deployment's
+             *     ceiling. 0 means unlimited.
+             */
+            max_hosted_registries: number;
+            /**
              * @description MaxMembers is the organization's effective seat limit: a license
              *     limit when one is offered, else the organization's own setting. Unlike
              *     the two limits above, 0 means unlimited. MemberCount is the seats in
@@ -2629,6 +2635,12 @@ export interface components {
             audit_export: boolean;
             custom_roles: boolean;
             distributed_runtime: boolean;
+            /**
+             * @description MaxHostedRegistries is the active hosted registries each tenant may
+             *     hold: the license's limit when it sets one, else the deployment's
+             *     ceiling. 0 means unlimited.
+             */
+            max_hosted_registries: number;
             /**
              * @description MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
              *     override (the tenant's own limit applies).

@@ -168,17 +168,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -514,7 +514,7 @@ describe("Hosted: create", () => {
     const dialog = await openCreate(user);
     expect(
       within(dialog).getByText(
-        /You can't change the slug, and kurra never reuses it/,
+        /You can't change the slug, and Kurra never reuses it/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -1505,5 +1505,108 @@ describe("Hosted: ever-hosted names", () => {
     expect(
       await screen.findByText("Released com.acme:billing"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Hosted: registry limit", () => {
+  // Three active hosted registries in the fixture.
+  const limited = (max: number) =>
+    world({ entitlements: { max_hosted_registries: max } });
+  const REASON =
+    /This tenant can have 3 hosted registries, and that limit is reached/;
+
+  it("shows how many of the limit are in use", async () => {
+    stubRegistriesApi(limited(5));
+    renderPage();
+    const chip = await screen.findByText("3 of 5 hosted registries");
+    expect(chip).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Create hosted registry" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("shows no count when the plan has no limit", async () => {
+    stubRegistriesApi(limited(0));
+    renderPage();
+    await screen.findByText("Corp apt");
+    expect(screen.queryByText(/^\d+ of \d+ hosted registr/)).toBeNull();
+  });
+
+  it("makes Create unavailable with the reason at the limit, and the permission reason wins without registries:admin", async () => {
+    stubRegistriesApi(limited(3));
+    const first = renderPage();
+    expect(
+      await screen.findByText("3 of 3 hosted registries"),
+    ).toBeInTheDocument();
+    const create = screen.getByRole("button", {
+      name: "Create hosted registry",
+    });
+    expect(create).toHaveAttribute("aria-disabled", "true");
+    expect(create).toHaveAccessibleDescription(REASON);
+    first.unmount();
+
+    stubRegistriesApi(limited(3));
+    renderPage({
+      ...viewer,
+      permissions: [...viewer.permissions, "entitlements:read"],
+    });
+    await screen.findByText("3 of 3 hosted registries");
+    expect(
+      screen.getByRole("button", { name: "Create hosted registry" }),
+    ).toHaveAccessibleDescription(/registries:admin/);
+  });
+
+  it("makes Restore unavailable at the limit, in the row menu and the drawer, and works under it", async () => {
+    stubRegistriesApi(limited(3));
+    const first = renderPage(admin, { state: "removed" });
+    await screen.findByText("3 of 3 hosted registries");
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(1),
+    );
+    await first.user.click(
+      within(rowOf(t, "Old wheels")).getByRole("button", {
+        name: "Actions for Old wheels",
+      }),
+    );
+    const item = await screen.findByRole("menuitem", {
+      name: "Restore hosted registry",
+    });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveAccessibleDescription(REASON);
+    first.unmount();
+
+    stubRegistriesApi(limited(3));
+    renderPage(admin, { registry: "h-old", state: "removed" });
+    const drawer = await screen.findByRole("dialog", { name: "Old wheels" });
+    await screen.findByText("3 of 3 hosted registries");
+    await waitFor(() =>
+      expect(
+        within(drawer).getByRole("button", { name: "Restore registry" }),
+      ).toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(
+      within(drawer).getByRole("button", { name: "Restore registry" }),
+    ).toHaveAccessibleDescription(REASON);
+    // The banner has no Restore action of its own at the limit; it says why instead.
+    expect(drawer).toHaveTextContent(REASON);
+  });
+
+  it("restores under the limit", async () => {
+    const fn = stubRegistriesApi(limited(5));
+    const { user } = renderPage(admin, { registry: "h-old", state: "removed" });
+    const drawer = await screen.findByRole("dialog", { name: "Old wheels" });
+    await screen.findByText("3 of 5 hosted registries");
+    const buttons = within(drawer).getAllByRole("button", {
+      name: "Restore registry",
+    });
+    await user.click(buttons[buttons.length - 1]!);
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(([u]) =>
+          String(u).endsWith("/registries/h-old/restore"),
+        ),
+      ).toBe(true),
+    );
   });
 });

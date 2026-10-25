@@ -110,7 +110,7 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     description: msg({
       id: "org-settings.section-workload-identity-description",
       message:
-        "Let CI jobs trade their platform's identity for a short-lived kurra token, with no secret stored in CI.",
+        "Let CI jobs trade their platform's identity for a short-lived Kurra token, with no secret stored in CI.",
       comment:
         "Sentence under the Workload identity heading of the Organization settings page. CI is continuous integration.",
     }),

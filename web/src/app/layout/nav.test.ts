@@ -59,6 +59,7 @@ const ALL = ["governance:read", ...TENANT_READ_KEYS, ...OWNER_KEYS];
 const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   max_tenants: 5,
   max_upstreams: 10,
+  max_hosted_registries: 0,
   sso: true,
   advanced_rbac: true,
   artifact_governance: true,

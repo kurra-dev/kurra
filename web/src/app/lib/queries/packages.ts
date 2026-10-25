@@ -110,6 +110,17 @@ export function useTokenCount(tenantID: string, enabled = true) {
   });
 }
 
+// How many active hosted registries the tenant has (undefined when the caller can't read it), shared with the menu's counts.
+export function useHostedCount(tenantID: string, enabled = true) {
+  return useQuery({
+    queryKey: tenantCountsKey(tenantID),
+    queryFn: ({ signal }) => shellApi.counts(tenantID, signal),
+    select: (counts) => counts.hosted,
+    staleTime: 5 * 60 * 1000,
+    enabled,
+  });
+}
+
 export const bucketKey = (tenantID: string) => ["bucket", tenantID] as const;
 
 // A 404 means "no bucket configured yet", not a failure; the retry policy leaves a 4xx alone, so the empty state renders at once.

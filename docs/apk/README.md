@@ -46,7 +46,7 @@ a 404, and a mirror never forwards it to its upstream.
 
 ## Hosted registries
 
-A tenant uses kurra as the *origin* for its own packages by creating a
+A tenant uses kurra as the _origin_ for its own packages by creating a
 registry of kind `hosted` (`POST .../registries`, ecosystem `apk`).
 
 apk has no client push protocol (a repository is a directory that `abuild` or
@@ -409,28 +409,30 @@ ecosystems.
 ## Control coverage
 
 <!-- controlcoverage:begin -->
+
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
 A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
 
-| Control | Coverage | Needs | Detail |
-| --- | --- | --- | --- |
-| Name reputation | — Not offered |  | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate. |
-| Minimum release age | ● Covered |  | The build time in the repository's APKINDEX, which lists only each package's current version. The builder writes it, so a package is also held for the age after this registry first saw it. A new security update is refused like any other new version. |
-| Advisory blocking | ● Covered |  |  |
-| License policy | ● Covered |  | The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant. |
-| Registry signature | ● Covered | Keys you register | Registry and package signature: the signature on each package, and on the APKINDEX that lists it, against keys registered on the mirror. |
-| Build attestation | — Not offered |  | The registry publishes no build attestations. |
-| Digest check | ✕ Gap |  | APKINDEX lists a SHA-1 of each package's control segment, which kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy. |
+| Control             | Coverage      | Needs             | Detail                                                                                                                                                                                                                                                    |
+| ------------------- | ------------- | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name reputation     | — Not offered |                   | Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate.                                                                                                                                              |
+| Minimum release age | ● Covered     |                   | The build time in the repository's APKINDEX, which lists only each package's current version. The builder writes it, so a package is also held for the age after this registry first saw it. A new security update is refused like any other new version. |
+| Advisory blocking   | ● Covered     |                   |                                                                                                                                                                                                                                                           |
+| License policy      | ● Covered     |                   | The license in the package's .PKGINFO, judged when the file is first read and remembered for the tenant.                                                                                                                                                  |
+| Registry signature  | ● Covered     | Keys you register | Registry and package signature: the signature on each package, and on the APKINDEX that lists it, against keys registered on the mirror.                                                                                                                  |
+| Build attestation   | — Not offered |                   | The registry publishes no build attestations.                                                                                                                                                                                                             |
+| Digest check        | ✕ Gap         |                   | APKINDEX lists a SHA-1 of each package's control segment, which Kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy.                                                                |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Needs | Detail |
-| --- | --- | --- | --- |
-| Registry signature | ● Covered | Keys you register | Registry and package signature: the signature on each package, against the RSA keys registered on the registry (once any is registered a package must carry a signature one of them verifies; registering the first key says so), and the signature on the index. |
-| Build attestation | — Not offered |  | An apk package carries no build attestation. |
+| Control            | Coverage      | Needs             | Detail                                                                                                                                                                                                                                                            |
+| ------------------ | ------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Registry signature | ● Covered     | Keys you register | Registry and package signature: the signature on each package, against the RSA keys registered on the registry (once any is registered a package must carry a signature one of them verifies; registering the first key says so), and the signature on the index. |
+| Build attestation  | — Not offered |                   | An apk package carries no build attestation.                                                                                                                                                                                                                      |
 
 ● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
+
 <!-- controlcoverage:end -->

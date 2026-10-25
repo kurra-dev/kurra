@@ -737,12 +737,12 @@ describe("delivery mode", () => {
     expect(field.label).toBe("Delivery mode");
     expect(field.options.map((o) => o.label)).toEqual([
       "Inherit from tenant (currently: Redirect to storage) (default)",
-      "Proxy through kurra",
+      "Proxy through Kurra",
       "Redirect to storage",
     ]);
     expect(field.default).toBe("inherit");
     expect(delivery({ inherited: "proxy" }).options[0]!.label).toBe(
-      "Inherit from tenant (currently: Proxy through kurra) (default)",
+      "Inherit from tenant (currently: Proxy through Kurra) (default)",
     );
     expect(delivery({ inherited: undefined }).options[0]!.label).toBe(
       "Inherit from tenant (default)",

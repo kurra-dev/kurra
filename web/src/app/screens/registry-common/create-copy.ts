@@ -58,7 +58,7 @@ export function useCreateMessages() {
       slugDescription: (address: string) =>
         t({
           id: "registry-common.create.slug-description",
-          message: `Clients use ${address}. You can't change the slug, and kurra never reuses it, even after you remove the registry.`,
+          message: `Clients use ${address}. You can't change the slug, and Kurra never reuses it, even after you remove the registry.`,
           comment:
             "Helper text of the slug field. The placeholder is the address clients will use, with the slug filled in.",
         }),
@@ -77,33 +77,30 @@ export function useCreateMessages() {
         }),
       /** The address clients will use for a path-addressed registry, with what has been typed so far. */
       pathAddress: (origin: string, ecosystem: string, slug: string) =>
-        `${origin}/${ecosystem}/${
-          slug ||
-          t({
-            id: "registry-common.create.slug-placeholder",
-            message: "<slug>",
-            comment:
-              "Stand-in for a slug the person hasn't typed yet, inside an address. Keep the angle brackets.",
-          })
+        `${origin}/${ecosystem}/${slug ||
+        t({
+          id: "registry-common.create.slug-placeholder",
+          message: "<slug>",
+          comment:
+            "Stand-in for a slug the person hasn't typed yet, inside an address. Keep the angle brackets.",
+        })
         }/`,
       /** The address clients will use for a hostname-addressed registry, with what has been typed so far. */
       hostnameAddress: (scheme: string, slug: string, baseDomain: string) =>
-        `${scheme}://${
-          slug ||
-          t({
-            id: "registry-common.create.hostname-placeholder",
-            message: "<hostname>",
-            comment:
-              "Stand-in for a hostname the person hasn't typed yet, inside an address. Keep the angle brackets.",
-          })
-        }.${
-          baseDomain ||
-          t({
-            id: "registry-common.create.base-domain-placeholder",
-            message: "<base domain>",
-            comment:
-              "Stand-in for the deployment's registry base domain inside an address, while it is not yet known. Keep the angle brackets.",
-          })
+        `${scheme}://${slug ||
+        t({
+          id: "registry-common.create.hostname-placeholder",
+          message: "<hostname>",
+          comment:
+            "Stand-in for a hostname the person hasn't typed yet, inside an address. Keep the angle brackets.",
+        })
+        }.${baseDomain ||
+        t({
+          id: "registry-common.create.base-domain-placeholder",
+          message: "<base domain>",
+          comment:
+            "Stand-in for the deployment's registry base domain inside an address, while it is not yet known. Keep the angle brackets.",
+        })
         }`,
       slugTaken: t({
         id: "registry-common.create.slug-taken",
@@ -116,15 +113,15 @@ export function useCreateMessages() {
           case "required":
             return hostname
               ? t({
-                  id: "registry-common.create.hostname-required",
-                  message: "Enter a hostname.",
-                  comment: "Validation error when the hostname field is empty.",
-                })
+                id: "registry-common.create.hostname-required",
+                message: "Enter a hostname.",
+                comment: "Validation error when the hostname field is empty.",
+              })
               : t({
-                  id: "registry-common.create.slug-required",
-                  message: "Enter a slug.",
-                  comment: "Validation error when the slug field is empty.",
-                });
+                id: "registry-common.create.slug-required",
+                message: "Enter a slug.",
+                comment: "Validation error when the slug field is empty.",
+              });
           case "too-long":
             return t({
               id: "registry-common.create.slug-too-long",
@@ -134,15 +131,15 @@ export function useCreateMessages() {
           case "hyphen-edge":
             return hostname
               ? t({
-                  id: "registry-common.create.hostname-hyphen-edge",
-                  message: "A hostname can't start or end with a hyphen.",
-                  comment: "Validation error for a hostname.",
-                })
+                id: "registry-common.create.hostname-hyphen-edge",
+                message: "A hostname can't start or end with a hyphen.",
+                comment: "Validation error for a hostname.",
+              })
               : t({
-                  id: "registry-common.create.slug-hyphen-edge",
-                  message: "A slug can't start or end with a hyphen.",
-                  comment: "Validation error for a slug.",
-                });
+                id: "registry-common.create.slug-hyphen-edge",
+                message: "A slug can't start or end with a hyphen.",
+                comment: "Validation error for a slug.",
+              });
           case "punycode":
             return t({
               id: "registry-common.create.hostname-punycode",
@@ -168,17 +165,17 @@ export function useCreateMessages() {
           default:
             return hostname
               ? t({
-                  id: "registry-common.create.hostname-invalid",
-                  message:
-                    "Use lowercase letters and digits, with hyphens between them. A hostname is one DNS label, so it can't contain a dot.",
-                  comment:
-                    "Validation error for a hostname, which becomes the first part of the registry's address.",
-                })
+                id: "registry-common.create.hostname-invalid",
+                message:
+                  "Use lowercase letters and digits, with hyphens between them. A hostname is one DNS label, so it can't contain a dot.",
+                comment:
+                  "Validation error for a hostname, which becomes the first part of the registry's address.",
+              })
               : t({
-                  id: "registry-common.create.slug-invalid-path",
-                  message: "Use lowercase letters, digits and hyphens only.",
-                  comment: "Validation error for a slug.",
-                });
+                id: "registry-common.create.slug-invalid-path",
+                message: "Use lowercase letters, digits and hyphens only.",
+                comment: "Validation error for a slug.",
+              });
         }
       },
       retentionLabel: t({
@@ -194,7 +191,7 @@ export function useCreateMessages() {
       }),
       retentionDescription: t({
         id: "registry-common.create.retention-description",
-        message: `Days a removed registry stays restorable, from ${{ min: format.number(RETENTION_MIN) }} to ${{ max: format.number(RETENTION_MAX) }}. After that, kurra purges its content. The default is ${{ days: format.number(30) }}.`,
+        message: `Days a removed registry stays restorable, from ${{ min: format.number(RETENTION_MIN) }} to ${{ max: format.number(RETENTION_MAX) }}. After that, Kurra purges its content. The default is ${{ days: format.number(30) }}.`,
         comment: "Helper text of the retention field in the Add dialog.",
       }),
       retentionInvalid: t({
@@ -332,7 +329,7 @@ export function useCreateMessages() {
       }),
       credentialDescription: t({
         id: "registry-common.create.credential-description",
-        message: "How kurra authenticates to the upstream.",
+        message: "How Kurra authenticates to the upstream.",
         comment:
           "Helper text of the upstream credential field in the Add dialog.",
       }),

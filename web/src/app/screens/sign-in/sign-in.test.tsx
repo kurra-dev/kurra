@@ -12,7 +12,7 @@ const t = {
   title: "Sign in to kurra",
   intro: "Open your organization's package gateway.",
   tagline:
-    "kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
+    "Kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
   button: "Continue with GitHub",
   githubOnly:
     "GitHub is the only way to sign in, and there's no email and password form. If your organization uses SAML or OIDC, you still sign in with GitHub.",
@@ -130,7 +130,7 @@ describe("SignIn", () => {
       if (i > 0)
         expect(
           parts[i - 1]!.compareDocumentPosition(part!) &
-            Node.DOCUMENT_POSITION_FOLLOWING,
+          Node.DOCUMENT_POSITION_FOLLOWING,
         ).toBeTruthy();
     });
     // The brand region folds away below the large breakpoint; the logo then shows above the form.
@@ -184,7 +184,7 @@ describe("SignIn", () => {
   });
 
   it("shows a loading state while it asks which methods exist, with no button yet", async () => {
-    let release: (r: Response) => void = () => {};
+    let release: (r: Response) => void = () => { };
     vi.stubGlobal(
       "fetch",
       vi.fn(

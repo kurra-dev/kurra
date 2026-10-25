@@ -135,7 +135,7 @@ export function useEditMessages() {
       }),
       credentialHelp: t({
         id: "registry-common.edit.credential-help",
-        message: "How kurra authenticates to the upstream.",
+        message: "How Kurra authenticates to the upstream.",
         comment:
           "Helper text of the upstream credential field in the edit dialog.",
       }),
@@ -152,7 +152,7 @@ export function useEditMessages() {
       }),
       retentionHelp: t({
         id: "registry-common.edit.retention-help",
-        message: `Days a removed registry stays restorable, from ${{ min: format.number(1) }} to ${{ max: format.number(3650) }}. After that, kurra purges its content.`,
+        message: `Days a removed registry stays restorable, from ${{ min: format.number(1) }} to ${{ max: format.number(3650) }}. After that, Kurra purges its content.`,
         comment: "Helper text of the retention field in the edit dialog.",
       }),
       strictLabel: t({
@@ -163,7 +163,7 @@ export function useEditMessages() {
       strictHelp: t({
         id: "registry-common.edit.strict-help",
         message:
-          "On, the registry accepts only packages whose names are reserved in it. Off, it accepts any name except one that a mirror in this tenant already serves.",
+          "When enabled, the registry accepts only packages whose names are reserved within it.",
         comment: "Helper text of the strict mode switch.",
       }),
       intInvalid: (min: number, max: number) =>

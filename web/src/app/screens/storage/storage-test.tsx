@@ -126,7 +126,7 @@ export function StorageTest({
                             iso={check.probe_expires_at}
                             timeZone={zone}
                           />
-                          . Test again for a new one.
+                          . Click test connection again for a new one.
                         </Trans>
                       ) : (
                         t.testCurlExpires

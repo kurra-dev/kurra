@@ -33,9 +33,7 @@
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "covered",
-          "needs": [
-            "public_upstream"
-          ],
+          "needs": ["public_upstream"],
           "detail": "Sigstore build provenance, for packages from the public registry."
         },
         {
@@ -80,9 +78,7 @@
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "covered",
-          "needs": [
-            "public_upstream"
-          ],
+          "needs": ["public_upstream"],
           "detail": "PEP 740 attestation, for packages from the public registry."
         },
         {
@@ -120,9 +116,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Package signature: the OpenPGP signature beside each file, against keys registered on the mirror. Maven Central does not sign its metadata."
         },
         {
@@ -302,15 +296,13 @@
           "name": "Registry signature",
           "level": "not_covered",
           "cause": "kurra",
-          "detail": "Package signature: a gem can carry its author's signature (gem cert), which kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature."
+          "detail": "Package signature: a gem can carry its author's signature (gem cert), which Kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "covered",
-          "needs": [
-            "public_upstream"
-          ],
+          "needs": ["public_upstream"],
           "detail": "Sigstore attestation, for packages from the public registry."
         },
         {
@@ -451,9 +443,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Registry signature: the signed Release file and the package indexes it lists, against keys registered on the mirror. A .deb carries no signature that apt's repository protocol checks; debsig exists outside it, and archives do not use it."
         },
         {
@@ -502,9 +492,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Registry and package signature: the signature on each package, and on the repomd.xml that lists it, against keys registered on the mirror."
         },
         {
@@ -553,9 +541,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Registry and package signature: the signature on each package, and on the APKINDEX that lists it, against keys registered on the mirror."
         },
         {
@@ -570,7 +556,7 @@
           "name": "Digest check",
           "level": "not_covered",
           "cause": "kurra",
-          "detail": "APKINDEX lists a SHA-1 of each package's control segment, which kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy."
+          "detail": "APKINDEX lists a SHA-1 of each package's control segment, which Kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy."
         }
       ]
     },
@@ -594,7 +580,7 @@
           "name": "Advisory blocking",
           "level": "not_covered",
           "cause": "kurra",
-          "detail": "Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
+          "detail": "Not covered yet: Kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
         },
         {
           "control": "license",
@@ -607,9 +593,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. A Notation signature attached as an OCI referrer is trusted when its certificate chain contains a certificate registered on the mirror, and is held to the image, its expiry and the validity of its certificates; revocation of the signing certificate and timestamp countersignatures are not checked. Keyless cosign signatures are judged under the build attestation policy."
         },
         {
@@ -646,7 +630,7 @@
           "name": "Advisory blocking",
           "level": "not_covered",
           "cause": "kurra",
-          "detail": "Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."
+          "detail": "Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which Kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."
         },
         {
           "control": "license",
@@ -659,9 +643,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy."
         },
         {
@@ -695,9 +677,7 @@
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
-          "needs": [
-            "enterprise"
-          ],
+          "needs": ["enterprise"],
           "detail": "The Sigstore provenance bundle of `npm publish --provenance` is verified against the published tarball under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
@@ -716,9 +696,7 @@
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
-          "needs": [
-            "enterprise"
-          ],
+          "needs": ["enterprise"],
           "detail": "The PEP 740 attestations an upload carries are verified against the uploaded file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify them. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
@@ -730,18 +708,14 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Package signature: the OpenPGP signature (.asc) beside each file, against keys registered on the registry, when the second of the pair is deployed and again when the version is committed. The registry's signature_policy (verify or require) decides whether a version without a verified signature can become available. With no key registered a signature is stored unverified."
         },
         {
           "control": "build_attestation",
           "name": "Build attestation",
           "level": "partial",
-          "needs": [
-            "enterprise"
-          ],
+          "needs": ["enterprise"],
           "detail": "The Sigstore bundle (.sigstore.json) deployed beside a file is verified against that file under the registry's attestations setting (ignore, accept or require-valid), when the build can verify it. Under require-valid every file of a version needs a bundle that verifies before the version can become available. A bundle that fails or cannot be read is recorded as failed. The signer is checked against the registry's attestation_publishers list when it has one, and any signer is accepted when it has not; the result is shown with the package's attestations, not as a registry signature."
         }
       ]
@@ -849,9 +823,7 @@
           "name": "Registry signature",
           "level": "partial",
           "cause": "ecosystem",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Package signature: provider archives, against the signed SHA256SUMS and a key registered on the registry: an upload without a valid signature is refused. Modules publish nothing to check."
         },
         {
@@ -871,9 +843,7 @@
           "name": "Registry signature",
           "level": "partial",
           "cause": "ecosystem",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Registry signature: the signed Release file (InRelease and Release.gpg) a snapshot is activated with, against keys registered on the registry. A package is covered through the index that lists it, so no result is shown per package: apt's repository protocol has no per-package signature."
         },
         {
@@ -892,9 +862,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Registry and package signature: the signature on each package, against keys registered on the registry (an unsigned package is accepted and shown as unsigned), and the repomd signature a snapshot is activated with."
         },
         {
@@ -913,9 +881,7 @@
           "control": "registry_signature",
           "name": "Registry signature",
           "level": "covered",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Registry and package signature: the signature on each package, against the RSA keys registered on the registry (once any is registered a package must carry a signature one of them verifies; registering the first key says so), and the signature on the index."
         },
         {
@@ -954,9 +920,7 @@
           "name": "Registry signature",
           "level": "partial",
           "cause": "kurra",
-          "needs": [
-            "keys"
-          ],
+          "needs": ["keys"],
           "detail": "Package signature: a chart's provenance (.prov) file, against the OpenPGP keys registered on the registry and the chart's own digest, when the chart is published. The registry's signature_policy (verify or require) decides whether a chart whose file does not verify, or that has none, is refused. The cosign signature of an OCI chart is not checked: that is left to whoever pulls it."
         },
         {

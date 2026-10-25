@@ -41,7 +41,7 @@ msgstr "Active now"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.activity-description"
-msgstr "What you did in kurra, across every tenant of your organization where you're a member, newest first."
+msgstr "What you did in Kurra, across every tenant of your organization where you're a member, newest first."
 
 #. Button in the empty activity state that widens the time range to 30 days.
 #. js-lingui-explicit-id
@@ -245,7 +245,7 @@ msgstr "{browser} on {system}"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.document-title"
-msgstr "Account | kurra"
+msgstr "Account | Kurra"
 
 #. Badge beside the expiry time of a token whose expiry has passed.
 #. js-lingui-explicit-id
@@ -605,7 +605,7 @@ msgstr "Confirm that you copied the token to finish."
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.reveal-notice"
-msgstr "This token is shown once. Copy it now and store it somewhere secure, because kurra can't show it again."
+msgstr "This token is shown once. Copy it now and store it somewhere secure, because Kurra can't show it again."
 
 #. Title of the dialog that shows the new token once.
 #. js-lingui-explicit-id
@@ -803,7 +803,7 @@ msgstr "Browser sessions"
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.sessions-unavailable-description"
-msgstr "This kurra server doesn't keep a list of sessions, so there's nothing to review or revoke here."
+msgstr "This Kurra server doesn't keep a list of sessions, so there's nothing to review or revoke here."
 
 #. Title shown when the kurra server keeps no list of sessions.
 #. js-lingui-explicit-id
@@ -1325,25 +1325,25 @@ msgstr "License policy set"
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.license-reject"
-msgstr "kurra license rejected"
+msgstr "Kurra license rejected"
 
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.license-state-reject"
-msgstr "kurra license state rejected"
+msgstr "Kurra license state rejected"
 
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.license-state-verify"
-msgstr "kurra license state verified"
+msgstr "Kurra license state verified"
 
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.license-verify"
-msgstr "kurra license verified"
+msgstr "Kurra license verified"
 
 #. Name of an event in the activity feed.
 #. js-lingui-explicit-id
@@ -1889,7 +1889,7 @@ msgstr "Time"
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.document-title"
-msgstr "Activity | kurra"
+msgstr "Activity | Kurra"
 
 #. Button that sets the period to the last 30 days.
 #. js-lingui-explicit-id
@@ -2318,7 +2318,7 @@ msgstr "The upstream didn't respond correctly. Try again in a few minutes."
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.bad-request"
-msgstr "kurra couldn't read the request. Reload the page, then try again."
+msgstr "Kurra couldn't read the request. Reload the page, then try again."
 
 #. Shown when a request needs the tenant's object storage and the tenant has none. Object storage is the tenant's S3-compatible bucket.
 #. js-lingui-explicit-id
@@ -2345,7 +2345,7 @@ msgstr "Something went wrong on the server. Try again."
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.network"
-msgstr "The request failed before kurra answered. Check your connection, then try again."
+msgstr "The request failed before Kurra answered. Check your connection, then try again."
 
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
@@ -2355,7 +2355,7 @@ msgstr "It doesn't exist, or you don't have access to it. Go back and try again.
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
 msgid "api-error.not-implemented"
-msgstr "This kurra deployment can't do that."
+msgstr "This Kurra deployment can't do that."
 
 #. js-lingui-explicit-id
 #: src/app/lib/api-error-copy.ts
@@ -2794,19 +2794,19 @@ msgstr "Version"
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.description"
-msgstr "Package versions kurra refused to serve, including ones never downloaded because the first pull was stopped."
+msgstr "Package versions Kurra refused to serve, including ones never downloaded because the first pull was stopped."
 
 #. Browser tab title of the blocked packages page.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.document-title"
-msgstr "Blocked packages | kurra"
+msgstr "Blocked packages | Kurra"
 
 #. Description under the title of the blocked package drawer.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.drawer-description"
-msgstr "Why kurra refused this package version and how often."
+msgstr "Why Kurra refused this package version and how often."
 
 #. Title of the message shown when the drawer fails to load.
 #. js-lingui-explicit-id
@@ -3882,7 +3882,7 @@ msgstr "Add upstream credential"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.add-description"
-msgstr "Store a secret that kurra uses to authenticate to an upstream. After you add it, choose it on any mirror."
+msgstr "Store a secret that Kurra uses to authenticate to an upstream. After you add it, choose it on any mirror."
 
 #. First sentence of the error in the add dialog. The reason follows it.
 #. js-lingui-explicit-id
@@ -4098,7 +4098,7 @@ msgstr "Delete upstream credential"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.delete-client-impact"
-msgstr "Clients that install through kurra aren't affected."
+msgstr "Clients that install through Kurra aren't affected."
 
 #. Button that deletes the upstream credential for good.
 #. js-lingui-explicit-id
@@ -4152,7 +4152,7 @@ msgstr "{name} deleted"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.tsx
 msgid "credentials.description"
-msgstr "An upstream credential is a stored secret that kurra uses to authenticate to an upstream. Many mirrors in {tenant} can use the same one. The secret is write-only: once saved, kurra never shows it again."
+msgstr "An upstream credential is a stored secret that Kurra uses to authenticate to an upstream. Many mirrors in {tenant} can use the same one. The secret is write-only: once saved, Kurra never shows it again."
 
 #. Helper text under the description field. It refers to the upstream credential.
 #. js-lingui-explicit-id
@@ -4176,13 +4176,13 @@ msgstr "Use {max} characters or fewer."
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.document-title"
-msgstr "Upstream credentials | kurra"
+msgstr "Upstream credentials | Kurra"
 
 #. Description under the name in the details panel. kurra is the product name. It refers to the upstream credential.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.drawer-description"
-msgstr "How kurra authenticates to an upstream, and which mirrors use it."
+msgstr "How Kurra authenticates to an upstream, and which mirrors use it."
 
 #. Button and menu item that opens the dialog to edit an upstream credential.
 #. js-lingui-explicit-id
@@ -4338,7 +4338,7 @@ msgstr "Filter upstream credentials"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.last-used-note"
-msgstr "Recorded when kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn't count."
+msgstr "Recorded when Kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn't count."
 
 #. Bold title of the error above the table. The reason follows it.
 #. js-lingui-explicit-id
@@ -4632,7 +4632,7 @@ msgstr "Search name or description"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.secret-help"
-msgstr "Paste the value exactly as the upstream issued it. It's stored encrypted, and kurra never shows it again."
+msgstr "Paste the value exactly as the upstream issued it. It's stored encrypted, and Kurra never shows it again."
 
 #. Form label for the secret of a Basic upstream credential. Issued by the upstream, not a kurra token.
 #. js-lingui-explicit-id
@@ -4656,7 +4656,7 @@ msgstr "Header value"
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.secret-note"
-msgstr "The secret is write-only, so kurra never shows it again. To replace it, rotate the secret."
+msgstr "The secret is write-only, so Kurra never shows it again. To replace it, rotate the secret."
 
 #. Validation message for an empty secret.
 #. js-lingui-explicit-id
@@ -4866,7 +4866,7 @@ msgstr "Your account can't use {area}. Ask an administrator to give you access."
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.forbidden-document-title"
-msgstr "No access | kurra"
+msgstr "No access | Kurra"
 
 #. Names the permission the person is missing, to pass on to an administrator. The placeholder is a permission name such as governance:read and is not translated.
 #. js-lingui-explicit-id
@@ -4902,7 +4902,7 @@ msgstr "The address may be wrong, or the page may have moved."
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.not-found-document-title"
-msgstr "Page not found | kurra"
+msgstr "Page not found | Kurra"
 
 #. Heading of the page shown when the address matches no page of the console.
 #. js-lingui-explicit-id
@@ -4914,7 +4914,7 @@ msgstr "Page not found"
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.product-name"
-msgstr "kurra"
+msgstr "Kurra"
 
 #. Label of a short code that identifies an unexpected error, shown next to a copy button.
 #. js-lingui-explicit-id
@@ -4938,13 +4938,13 @@ msgstr "Reload page"
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.server-error-body"
-msgstr "kurra ran into a problem it didn't expect. Reload the page to try again. If it keeps happening, send the reference below to your administrator."
+msgstr "Kurra ran into a problem it didn't expect. Reload the page to try again. If it keeps happening, send the reference below to your administrator."
 
 #. Browser tab title of the page shown after an unexpected error. kurra is the product name and stays lowercase.
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.server-error-document-title"
-msgstr "Something went wrong | kurra"
+msgstr "Something went wrong | Kurra"
 
 #. Heading of the page shown after an unexpected error.
 #. js-lingui-explicit-id
@@ -4980,7 +4980,7 @@ msgstr "Your session has ended, or you haven't signed in yet. Sign in to continu
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.unauthorized-document-title"
-msgstr "Signed out | kurra"
+msgstr "Signed out | Kurra"
 
 #. Heading of the page shown when the person has no session or it has ended.
 #. js-lingui-explicit-id
@@ -4998,7 +4998,7 @@ msgstr "The server may be restarting or busy. Wait a moment, then try again."
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.unavailable-document-title"
-msgstr "Can't reach the server | kurra"
+msgstr "Can't reach the server | Kurra"
 
 #. Reassures the person that work already saved on the server is safe while the server is unreachable.
 #. js-lingui-explicit-id
@@ -5010,13 +5010,19 @@ msgstr "Changes you already saved are not affected."
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.unavailable-title"
-msgstr "kurra can't reach the server"
+msgstr "Kurra can't reach the server"
 
 #. Button and menu action that starts creating a hosted registry.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.add-action"
 msgstr "Create hosted registry"
+
+#. Reason Create and Restore are not available because the tenant has as many hosted registries as it may. The number is the limit. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.at-limit"
+msgstr "{max, plural, one {This tenant can have # hosted registry, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.} other {This tenant can have # hosted registries, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.}}"
 
 #. Applied filter chip. The first placeholder is the filter name, the second is the chosen value, for example Ecosystem: npm.
 #. js-lingui-explicit-id
@@ -5106,13 +5112,13 @@ msgstr "Client configuration"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.connect-note"
-msgstr "Replace the placeholders with your values. Use a kurra token from Access, then Tokens. Publishing needs the publish permission for the ecosystem, for example npm:publish."
+msgstr "Replace the placeholders with your values. Use a Kurra token from your personal Account page. Publishing needs the publish permission for the ecosystem, for example npm:publish."
 
 #. Reserved names is the heading of the section that lists reserved names.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.connect-strict-note"
-msgstr "Strict mode is on. Reserve the package name in Reserved names before you publish it, or kurra refuses the publish."
+msgstr "Strict mode is on. Reserve the package name in Reserved names before you publish it, or Kurra refuses the publish."
 
 #. Heading of the section with client commands to publish to and install from the registry.
 #. js-lingui-explicit-id
@@ -5124,7 +5130,7 @@ msgstr "Publish and install"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.connect-upload-note"
-msgstr "This ecosystem has no client publish protocol, so you upload packages through the kurra API. The token needs the write permission for the ecosystem, for example go_modules:write."
+msgstr "This ecosystem has no client publish protocol, so you upload packages through the Kurra API. The token needs the write permission for the ecosystem, for example go_modules:write."
 
 #. Notification after the registry address was copied.
 #. js-lingui-explicit-id
@@ -5160,19 +5166,19 @@ msgstr "Copy ID"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.tsx
 msgid "hosted.description"
-msgstr "Hosted registries are registries kurra owns. Teams in {tenant} publish packages to them, and kurra stores and serves the packages."
+msgstr "Hosted registries are registries Kurra owns. Teams in {tenant} publish packages to them, and Kurra stores and serves the packages."
 
 #. Browser tab title of the hosted registries page. kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.document-title"
-msgstr "Hosted | kurra"
+msgstr "Hosted | Kurra"
 
 #. Description in the details panel of a hosted registry.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.drawer-description"
-msgstr "Where clients publish and install, which names it accepts, and where kurra stores its content."
+msgstr "Where clients publish and install, which names it accepts, and where Kurra stores its content."
 
 #. Button and menu item that opens the edit form.
 #. js-lingui-explicit-id
@@ -5184,7 +5190,7 @@ msgstr "Edit hosted registry"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.empty-description"
-msgstr "A hosted registry is a registry kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem's own client, and kurra stores and serves them. Choose an ecosystem and a slug to create one."
+msgstr "A hosted registry is a registry Kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem's own client, and Kurra stores and serves them. Choose an ecosystem and a slug to create one."
 
 #. Title of the empty state before any hosted registry exists.
 #. js-lingui-explicit-id
@@ -5287,6 +5293,18 @@ msgstr "Status"
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.filters-label"
 msgstr "Filter hosted registries"
+
+#. Header chip: hosted registries in use out of the number this tenant can have. The first placeholder is the registries in use, the second the limit with the noun.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.hosted-chip"
+msgstr "{used} of {max, plural, one {# hosted registry} other {# hosted registries}}"
+
+#. Tooltip on the hosted registry count in the page header. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.hosted-chip-note"
+msgstr "The most hosted registries this tenant can have, all ecosystems together."
 
 #. Error shown in place of the table. The placeholder is a full sentence that says why and what to do.
 #. js-lingui-explicit-id
@@ -5496,7 +5514,7 @@ msgstr "Release anyway"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.release-confirm-needed"
-msgstr "kurra can't confirm that every version of this name was purged from every hosted registry in this tenant. Purge them first, or release the name anyway."
+msgstr "Kurra can't confirm that every version of this name was purged from every hosted registry in this tenant. Purge them first, or release the name anyway."
 
 #. Title of a warning in the release dialog.
 #. js-lingui-explicit-id
@@ -5508,7 +5526,7 @@ msgstr "Versions may still be hosted"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.release-consequence-audit"
-msgstr "kurra records the release in the audit log, with the person who confirmed it."
+msgstr "Kurra records the release in the audit log, with the person who confirmed it."
 
 #. Consequence listed in the release dialog.
 #. js-lingui-explicit-id
@@ -5562,7 +5580,7 @@ msgstr "Remove hosted registry"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.removed-banner"
-msgstr "{days, plural, one {kurra no longer serves this registry. You can restore it for # more day.} other {kurra no longer serves this registry. You can restore it for # more days.}}"
+msgstr "{days, plural, one {Kurra no longer serves this registry. You can restore it for # more day.} other {Kurra no longer serves this registry. You can restore it for # more days.}}"
 
 #. Warning in the details panel of a removed registry whose retention has ended.
 #. js-lingui-explicit-id
@@ -5634,7 +5652,7 @@ msgstr "Listing reserved names needs the registries:admin permission."
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-override-help"
-msgstr "Applies to one exact name only. kurra records the override."
+msgstr "Applies to one exact name only. Kurra records the override."
 
 #. Checkbox label. A mirror is a registry that caches packages from an upstream.
 #. js-lingui-explicit-id
@@ -5874,13 +5892,13 @@ msgstr "Removed"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.storage-description"
-msgstr "kurra stores published packages in the storage bucket {bucket}, each registry under its own prefix."
+msgstr "Kurra stores published packages in the storage bucket {bucket}, each registry under its own prefix."
 
 #. Shown when the bucket name is not known. A prefix is the start of the storage path.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.storage-unknown"
-msgstr "kurra stores published packages in the storage bucket, each registry under its own prefix."
+msgstr "Kurra stores published packages in the storage bucket, each registry under its own prefix."
 
 #. Value of the strict mode setting when it is turned off.
 #. js-lingui-explicit-id
@@ -5904,7 +5922,7 @@ msgstr "On"
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.strict-on-detail"
-msgstr "Only names that are reserved in this registry can be published. kurra refuses all others."
+msgstr "Only names that are reserved in this registry can be published. Kurra refuses all others."
 
 #. Tab that lists package names that were ever published to a hosted registry. Mirrors refuse these names.
 #. js-lingui-explicit-id
@@ -6084,13 +6102,13 @@ msgstr "Copy job ID"
 #. js-lingui-explicit-id
 #: src/app/screens/jobs/jobs.messages.ts
 msgid "jobs.description"
-msgstr "The work kurra does in the background, such as syncing advisories and cleaning up caches. See what ran, what failed and when the next run is due."
+msgstr "The work Kurra does in the background, such as syncing advisories and cleaning up caches. See what ran, what failed and when the next run is due."
 
 #. Browser tab title of the organization background jobs page.
 #. js-lingui-explicit-id
 #: src/app/screens/jobs/jobs.messages.ts
 msgid "jobs.document-title"
-msgstr "Background jobs | kurra"
+msgstr "Background jobs | Kurra"
 
 #. Description under the title of the job drawer.
 #. js-lingui-explicit-id
@@ -6126,7 +6144,7 @@ msgstr "{kind} #{id}"
 #. js-lingui-explicit-id
 #: src/app/screens/jobs/jobs.messages.ts
 msgid "jobs.empty-description"
-msgstr "Jobs appear here once kurra has background work to do. Finished jobs are removed after a while."
+msgstr "Jobs appear here once Kurra has background work to do. Finished jobs are removed after a while."
 
 #. Title of the empty state of the jobs table.
 #. js-lingui-explicit-id
@@ -6447,7 +6465,7 @@ msgstr "Queue"
 #. js-lingui-explicit-id
 #: src/app/screens/jobs/jobs.messages.ts
 msgid "jobs.periodic-description"
-msgstr "Jobs kurra runs on a schedule. The next run time is an estimate."
+msgstr "Jobs Kurra runs on a schedule. The next run time is an estimate."
 
 #. Title of the message shown when the periodic jobs fail to load.
 #. js-lingui-explicit-id
@@ -7113,7 +7131,7 @@ msgstr "Members are the people with access to {tenant}. Each has one role, which
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.document-title"
-msgstr "Members | kurra"
+msgstr "Members | Kurra"
 
 #. Explains how Last active is worked out. Their refers to the member.
 #. js-lingui-explicit-id
@@ -7263,7 +7281,7 @@ msgstr "No active sessions"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.drawer.sessions-unavailable"
-msgstr "This kurra deployment doesn't keep browser sessions, so none are listed."
+msgstr "This Kurra deployment doesn't keep browser sessions, so none are listed."
 
 #. Number of tokens attributed to the member that haven't expired or been revoked.
 #. js-lingui-explicit-id
@@ -7347,7 +7365,7 @@ msgstr "GitHub username"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.invites.description"
-msgstr "An invite lets a GitHub username sign in to this tenant with a role. It's used when that person first signs in to kurra with GitHub, and it expires after 14 days."
+msgstr "An invite lets a GitHub username sign in to this tenant with a role. It's used when that person first signs in to Kurra with GitHub, and it expires after 14 days."
 
 #. Badge on an invite that has passed its expiry time.
 #. js-lingui-explicit-id
@@ -7557,7 +7575,7 @@ msgstr "Remove member"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.delete-account"
-msgstr "If this is their only tenant, kurra deletes their account. If they belong to other tenants in the organization, that access stays."
+msgstr "If this is their only tenant, Kurra deletes their account. If they belong to other tenants in the organization, that access stays."
 
 #. Consequence in the remove member confirmation. The placeholder is the member's email address.
 #. js-lingui-explicit-id
@@ -7581,7 +7599,7 @@ msgstr "This person is no longer a member of this tenant."
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.remove.revokes"
-msgstr "kurra revokes their browser sessions and the tokens attributed to them in this tenant. Nothing in another tenant changes."
+msgstr "Kurra revokes their browser sessions and the tokens attributed to them in this tenant. Nothing in another tenant changes."
 
 #. Heading of the confirmation to remove a member. The placeholder is the member's email address.
 #. js-lingui-explicit-id
@@ -7671,7 +7689,7 @@ msgstr "Sessions revoked for {email}"
 #. js-lingui-explicit-id
 #: src/app/screens/members/members.messages.ts
 msgid "members.revoke-sessions.unavailable"
-msgstr "Revoking sessions isn't available here, because this kurra deployment keeps no browser sessions."
+msgstr "Revoking sessions isn't available here, because this Kurra deployment keeps no browser sessions."
 
 #. Accessible name of a member row. The first placeholder is the email address, the second the role name.
 #. js-lingui-explicit-id
@@ -7827,7 +7845,7 @@ msgstr "After you add the first range, only addresses in it can use the mirror. 
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.allow-intro"
-msgstr "Limit which client IP addresses can use this mirror. With no ranges, any address can. After you add a range, kurra refuses requests from addresses outside the listed ranges."
+msgstr "Limit which client IP addresses can use this mirror. With no ranges, any address can. After you add a range, Kurra refuses requests from addresses outside the listed ranges."
 
 #. Warning shown when the list has exactly one client IP range.
 #. js-lingui-explicit-id
@@ -7857,7 +7875,7 @@ msgstr "Loading client IP ranges"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.allow-locked-note"
-msgstr "Enforcing client IP ranges requires the Enterprise plan. Ranges you add are saved, but kurra doesn't enforce them."
+msgstr "Enforcing client IP ranges requires the Enterprise plan. Ranges you add are saved, but Kurra doesn't enforce them."
 
 #. Accessible name of the button that removes a client IP range. The placeholder is the range.
 #. js-lingui-explicit-id
@@ -7887,7 +7905,7 @@ msgstr "Client IP ranges"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.allow-unavailable"
-msgstr "Client IP ranges aren't available on this kurra deployment."
+msgstr "Client IP ranges aren't available on this Kurra deployment."
 
 #. An applied filter shown as a chip. The first placeholder is the filter name, the second the chosen value.
 #. js-lingui-explicit-id
@@ -8019,7 +8037,7 @@ msgstr "None"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.credential-none-detail"
-msgstr "No upstream credential is set, so kurra fetches from the upstream anonymously. An upstream that requires authentication refuses the request."
+msgstr "No upstream credential is set, so Kurra fetches from the upstream anonymously. An upstream that requires authentication refuses the request."
 
 #. Explains a Docker Hub mirror that has no upstream credential, which the server recommends adding. The limit is Docker Hub's cap on anonymous pulls.
 #. js-lingui-explicit-id
@@ -8031,7 +8049,7 @@ msgstr "A credential is recommended. Without one, pulls count against the anonym
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.default-note"
-msgstr "kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and kurra doesn't create a removed default again."
+msgstr "Kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and Kurra doesn't create a removed default again."
 
 #. Badge on a mirror that kurra created for the tenant as one of its defaults.
 #. js-lingui-explicit-id
@@ -8049,7 +8067,7 @@ msgstr "Mirrors in {tenant} fetch packages from an upstream the first time somet
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.document-title"
-msgstr "Mirrors | kurra"
+msgstr "Mirrors | Kurra"
 
 #. Description under the heading of the mirror details panel.
 #. js-lingui-explicit-id
@@ -8295,7 +8313,7 @@ msgstr "{days, plural, one {This mirror is removed and no longer serves clients.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.removed-expired-banner"
-msgstr "This mirror is removed and its retention has ended. You can't restore it, and kurra will purge its content."
+msgstr "This mirror is removed and its retention has ended. You can't restore it, and Kurra will purge its content."
 
 #. Next to the removal time in the details panel. The placeholder slot is the time when the mirror stops being restorable.
 #. js-lingui-explicit-id
@@ -8379,7 +8397,7 @@ msgstr "{key}: {value}"
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.slug-note"
-msgstr "You can't change it, and kurra never reuses it."
+msgstr "You can't change it, and Kurra never reuses it."
 
 #. Status of a mirror that is serving clients.
 #. js-lingui-explicit-id
@@ -8655,7 +8673,7 @@ msgstr "{label}, requires Enterprise"
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
 msgid "navigation.logo-label"
-msgstr "kurra home"
+msgstr "Kurra home"
 
 #. Error shown when the person picks an organization in which they have no tenant.
 #. js-lingui-explicit-id
@@ -8745,7 +8763,7 @@ msgstr "Assume an AWS role"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.auth-mode-help"
-msgstr "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO."
+msgstr "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO or RustFS."
 
 #. Label of the field that picks how kurra signs in to the bucket.
 #. js-lingui-explicit-id
@@ -8763,7 +8781,7 @@ msgstr "Access key"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.bucket-help"
-msgstr "One bucket belongs to one tenant. kurra refuses a bucket that another tenant uses."
+msgstr "One bucket belongs to one tenant. Kurra refuses a bucket that another tenant uses."
 
 #. Label of the field for the name of the storage bucket.
 #. js-lingui-explicit-id
@@ -8799,7 +8817,7 @@ msgstr "This storage can create presigned URLs, so registries can use redirect d
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.cannot-presign"
-msgstr "This storage can't create presigned URLs, so registries can only stream downloads through kurra."
+msgstr "This storage can't create presigned URLs, so registries can only stream downloads through Kurra."
 
 #. Helper text of the network ranges field. The range is an example in CIDR notation and stays as written.
 #. js-lingui-explicit-id
@@ -8841,7 +8859,7 @@ msgstr "Limit signed links to network ranges"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.conditions-note"
-msgstr "These rules apply only to signed links, not to kurra's own requests. They change the policy shown here and nothing else: copy it to your AWS account to use it."
+msgstr "These rules apply only to signed links, not to Kurra's own requests. They change the policy shown here and nothing else: copy it to your AWS account to use it."
 
 #. Heading of the group of optional rules that are added to the bucket policy shown on the page. A signed link is a short-lived download link.
 #. js-lingui-explicit-id
@@ -8853,19 +8871,19 @@ msgstr "Limit signed links (optional)"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.tsx
 msgid "object-storage.description"
-msgstr "The S3-compatible bucket where kurra keeps the packages it caches and the packages that {tenant} publishes."
+msgstr "The S3-compatible bucket where Kurra keeps the packages it caches and the packages that {tenant} publishes."
 
 #. Browser tab title of the Object storage page. Keep the vertical bar. kurra is the product name and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.document-title"
-msgstr "Object storage | kurra"
+msgstr "Object storage | Kurra"
 
 #. Helper text of the endpoint field. AWS stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.endpoint-help"
-msgstr "The address kurra uses to reach storage. Leave it empty for AWS."
+msgstr "The address Kurra uses to reach storage. Leave it empty for AWS."
 
 #. Validation error when the endpoint is not a web address. The address is an example and stays as written.
 #. js-lingui-explicit-id
@@ -8895,7 +8913,7 @@ msgstr "Use path-style addresses"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.has-content"
-msgstr "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported yet."
+msgstr "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported."
 
 #. Error shown when reading the tenant's object storage fails.
 #. js-lingui-explicit-id
@@ -9003,7 +9021,7 @@ msgstr "Remove the user name and password from the address."
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.public-endpoint-help"
-msgstr "The address your clients use to download directly, if it differs from the address kurra uses. For example, an external load balancer in front of storage that runs inside your cluster."
+msgstr "The address your clients use to download directly, if it differs from the address Kurra uses. For example, an external load balancer in front of storage that runs inside your cluster."
 
 #. Warning under the public endpoint field when the address starts with http. apt and go are tool names and stay as written.
 #. js-lingui-explicit-id
@@ -9075,7 +9093,7 @@ msgstr "Remove object storage"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.remove-consequence-keep"
-msgstr "kurra doesn't delete anything in the bucket."
+msgstr "Kurra doesn't delete anything in the bucket."
 
 #. Consequence line in the remove object storage dialog.
 #. js-lingui-explicit-id
@@ -9087,7 +9105,7 @@ msgstr "Every registry in this tenant stops fetching and publishing until you sa
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.remove-description"
-msgstr "Removing the configuration stops this tenant's registries from fetching and publishing. kurra doesn't delete anything in the bucket."
+msgstr "Removing the configuration stops this tenant's registries from fetching and publishing. Kurra doesn't delete anything in the bucket."
 
 #. Heading of the dialog that removes the object storage.
 #. js-lingui-explicit-id
@@ -9129,13 +9147,13 @@ msgstr "Try again"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.role-arn-help"
-msgstr "The IAM role in your AWS account that kurra assumes, such as arn:aws:iam::123456789012:role/kurra. Create the role first, then paste the policies shown after you save."
+msgstr "The IAM role in your AWS account that Kurra assumes, such as arn:aws:iam::123456789012:role/Kurra. Create the role first, then paste the policies shown after you save."
 
 #. Validation error when the role is not shaped like an AWS role ARN. The ARN is an example and stays as written.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.role-arn-invalid"
-msgstr "Enter an ARN such as arn:aws:iam::123456789012:role/kurra."
+msgstr "Enter an ARN such as arn:aws:iam::123456789012:role/Kurra."
 
 #. Label of the field for the AWS IAM role that kurra assumes. ARN stands for Amazon Resource Name and stays as written.
 #. js-lingui-explicit-id
@@ -9165,7 +9183,7 @@ msgstr "Tenant {tenant}"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.secret-help"
-msgstr "kurra never shows the secret again. Enter it every time you save, because a save replaces the stored key."
+msgstr "Kurra never shows the secret again. Enter it every time you save, because a save replaces the stored key."
 
 #. Label of the field for the secret half of an access key.
 #. js-lingui-explicit-id
@@ -9183,7 +9201,7 @@ msgstr "Enter the secret access key."
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.secret-required-again"
-msgstr "Enter the secret access key again. kurra doesn't show the saved one, and a save replaces it."
+msgstr "Enter the secret access key again. Kurra doesn't show the saved one, and a save replaces it."
 
 #. Shown next to the secret access key field when one is already stored. The value itself is never shown.
 #. js-lingui-explicit-id
@@ -9213,7 +9231,7 @@ msgstr "Test connection"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-can-presign"
-msgstr "This storage can create signed links."
+msgstr "This storage medium supports pre-signed download links."
 
 #. Line in the test result.
 #. js-lingui-explicit-id
@@ -9225,13 +9243,13 @@ msgstr "This storage can't create signed links."
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-curl-expires"
-msgstr "The link in this command expires a few minutes after the test. Test again for a new one."
+msgstr "The link in this command expires a few minutes after the test. Click test connection again for a new one."
 
 #. Note under the curl command. The placeholder slot is the time the link in the command expires, a few minutes after the test.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage-test.tsx
 msgid "object-storage.test-curl-expires-at"
-msgstr "The link in this command expires a few minutes after the test, at <0/>. Test again for a new one."
+msgstr "The link in this command expires a few minutes after the test, at <0/>. Click test connection again for a new one."
 
 #. Accessible name of the code block that holds a curl command. curl is a command line tool and stays as written.
 #. js-lingui-explicit-id
@@ -9243,7 +9261,7 @@ msgstr "curl command"
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-curl-note"
-msgstr "Run this command from a client network. A 200 means clients can reach storage. Anyone who has the link can download a small test file from the bucket until it expires."
+msgstr "Run this command from a client network. A 200 means clients can reach the storage medium. Anyone who has the link can download a small test file from the bucket until it expires."
 
 #. Description of the test connection panel.
 #. js-lingui-explicit-id
@@ -9255,13 +9273,13 @@ msgstr "Checks the saved configuration, not what is in the form. Save your chang
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-endpoint-failed"
-msgstr "kurra couldn't reach the bucket."
+msgstr "Kurra couldn't reach the bucket."
 
 #. Test result when kurra reached the bucket. kurra is the product name and stays untranslated.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-endpoint-ok"
-msgstr "kurra reached the bucket, and it belongs to this tenant."
+msgstr "Kurra can connect to the configured storage bucket."
 
 #. Heading of the first test result: whether kurra can reach its bucket.
 #. js-lingui-explicit-id
@@ -9357,7 +9375,7 @@ msgstr "This creates a new organization with you as its first owner, alongside t
 #. js-lingui-explicit-id
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.create-description-first"
-msgstr "This GitHub account isn't a member of any kurra organization yet. Creating one makes you its first owner, with one tenant to get started."
+msgstr "This GitHub account isn't a member of any Kurra organization yet. Creating one makes you its first owner, with one tenant to get started."
 
 #. Heading of the error shown when creating the organization fails.
 #. js-lingui-explicit-id
@@ -9393,7 +9411,7 @@ msgstr "Create your organization"
 #. js-lingui-explicit-id
 #: src/app/screens/onboarding/onboarding.messages.ts
 msgid "onboarding.document-title"
-msgstr "Finish signing in | kurra"
+msgstr "Finish signing in | Kurra"
 
 #. Explains the expired sign-in heading. Nothing was changed means no organization or membership was created.
 #. js-lingui-explicit-id
@@ -9639,7 +9657,7 @@ msgstr "People with an organization role in {organization}. The role decides wha
 #. js-lingui-explicit-id
 #: src/app/screens/org-members/org-members.messages.ts
 msgid "org-members.document-title"
-msgstr "Organization members | kurra"
+msgstr "Organization members | Kurra"
 
 #. Body of the empty state.
 #. js-lingui-explicit-id
@@ -10101,13 +10119,13 @@ msgstr "This is already on the allowlist."
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
 msgid "org-settings.allowlist.empty-description"
-msgstr "kurra refuses to fetch from private, loopback and link-local addresses, so a mirror can't be pointed at a machine inside your network. Add the range or hostname of an internal registry here to allow it. Allow only what you need: a broad range lets every tenant of the organization reach everything inside it, which is the risk this protection exists to prevent."
+msgstr "Kurra refuses to fetch from private, loopback and link-local addresses, so a mirror can't be pointed at a machine inside your network. Add the range or hostname of an internal registry here to allow it. Allow only what you need: a broad range lets every tenant of the organization reach everything inside it, which is the risk this protection exists to prevent."
 
 #. Explains what the network allowlist is for to someone who can't change it, when it has no entries.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
 msgid "org-settings.allowlist.empty-read-only"
-msgstr "kurra refuses to fetch from private, loopback and link-local addresses, so a mirror can't be pointed at a machine inside your network. An organization owner can allow the range or hostname of an internal registry here."
+msgstr "Kurra refuses to fetch from private, loopback and link-local addresses, so a mirror can't be pointed at a machine inside your network. An organization owner can allow the range or hostname of an internal registry here."
 
 #. Title shown when the network allowlist has no entries.
 #. js-lingui-explicit-id
@@ -10299,7 +10317,7 @@ msgstr "Discard changes"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/org-settings.messages.ts
 msgid "org-settings.document-title"
-msgstr "Organization settings | kurra"
+msgstr "Organization settings | Kurra"
 
 #. Names the self-hosted enterprise edition of kurra, in a sentence such as 'X isn't available on the self-hosted enterprise edition'.
 #. js-lingui-explicit-id
@@ -10323,7 +10341,7 @@ msgstr "the open-source edition"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/org-settings.messages.ts
 msgid "org-settings.edition-saas"
-msgstr "kurra's hosted service"
+msgstr "Kurra's hosted service"
 
 #. Accessible name of the button that copies the organization's identifier.
 #. js-lingui-explicit-id
@@ -10653,7 +10671,7 @@ msgstr "Workload identity (CI)"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sections.ts
 msgid "org-settings.section-workload-identity-description"
-msgstr "Let CI jobs trade their platform's identity for a short-lived kurra token, with no secret stored in CI."
+msgstr "Let CI jobs trade their platform's identity for a short-lived Kurra token, with no secret stored in CI."
 
 #. Name of the feature shown in the locked state of the Workload identity section, which says the plan does not include it.
 #. js-lingui-explicit-id
@@ -10947,7 +10965,7 @@ msgstr "Edit"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso.messages.ts
 msgid "org-settings.sso.edit-description"
-msgstr "Change the name or how kurra reaches the identity provider. The protocol cannot change."
+msgstr "Change the name or how Kurra reaches the identity provider. The protocol cannot change."
 
 #. Error shown in the edit connection dialog when the server refuses.
 #. js-lingui-explicit-id
@@ -11189,7 +11207,7 @@ msgstr "A connection lets people sign in with your identity provider. Mapping ru
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso.messages.ts
 msgid "org-settings.sso.issuer-help"
-msgstr "Where kurra reads the provider's sign-in endpoints from. Private addresses are refused."
+msgstr "Where Kurra reads the provider's sign-in endpoints from. Private addresses are refused."
 
 #. Label of the OpenID Connect issuer URL field.
 #. js-lingui-explicit-id
@@ -11603,7 +11621,7 @@ msgstr "Enter these at your identity provider"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso.messages.ts
 msgid "org-settings.sso.provider-help"
-msgstr "Copy each value into the matching field of the application you created for kurra."
+msgstr "Copy each value into the matching field of the application you created for Kurra."
 
 #. Reason shown on a control the person can see but not use. Single sign-on lets people sign in with their company identity provider.
 #. js-lingui-explicit-id
@@ -11987,7 +12005,7 @@ msgstr "repository id"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.conflict"
-msgstr "Another policy already trusts the same jobs at the same level of detail, so kurra couldn't tell which to use. Make this one more specific, for example name a ref or an environment, or change the other policy."
+msgstr "Another policy already trusts the same jobs at the same level of detail, so Kurra couldn't tell which to use. Make this one more specific, for example name a ref or an environment, or change the other policy."
 
 #. Accessible name of the button that copies the policy id.
 #. js-lingui-explicit-id
@@ -12053,7 +12071,7 @@ msgstr "Tokens it already issued keep working until they expire, within {lifetim
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.delete-consequence-jobs"
-msgstr "CI jobs that match this policy stop getting kurra tokens. Their builds fail when they ask for one."
+msgstr "CI jobs that match this policy stop getting Kurra tokens. Their builds fail when they ask for one."
 
 #. Consequence listed in the delete confirmation of a trust policy.
 #. js-lingui-explicit-id
@@ -12101,7 +12119,7 @@ msgstr "Deleted service principal"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.drawer-description"
-msgstr "A CI trust policy: which jobs may get a kurra token, and what the token can do."
+msgstr "A CI trust policy: which jobs may get a Kurra token, and what the token can do."
 
 #. Row action and button: opens the form to change a trust policy.
 #. js-lingui-explicit-id
@@ -12125,13 +12143,13 @@ msgstr "Edit trust policy"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.empty-description"
-msgstr "Until you add one, no CI job can get a kurra token this way. A policy names a repository, a service principal and what its token may do."
+msgstr "Until you add one, no CI job can get a Kurra token this way. A policy names a repository, a service principal and what its token may do."
 
 #. Explains the empty list of trust policies for a person who cannot add one.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.empty-read-only"
-msgstr "No CI job can get a kurra token this way until an organization owner adds a trust policy."
+msgstr "No CI job can get a Kurra token this way until an organization owner adds a trust policy."
 
 #. Title of the empty state when the organization has no CI trust policy.
 #. js-lingui-explicit-id
@@ -12323,7 +12341,7 @@ msgstr "Empty them to unbind. Changing the repository drops the old ids; an exac
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.intro"
-msgstr "A CI job proves who it is with the token its own platform issues, and kurra trades it for a short-lived kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do."
+msgstr "A CI job proves who it is with the token its own platform issues, and Kurra trades it for a short-lived Kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do."
 
 #. Link next to the sentence about the CI token lifetime. It jumps to the Operational limits section of the same page.
 #. js-lingui-explicit-id
@@ -12389,7 +12407,7 @@ msgstr "No trust policy matches"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.no-providers-description"
-msgstr "This kurra server could not reach any CI platform's token issuer when it started, so no policy can be added. Ask the operator to check the server's network access and logs."
+msgstr "This Kurra server could not reach any CI platform's token issuer when it started, so no policy can be added. Ask the operator to check the server's network access and logs."
 
 #. Reason Add policy is not available when the server registered no CI provider.
 #. js-lingui-explicit-id
@@ -12761,7 +12779,7 @@ msgstr "Try again"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.role-unknown"
-msgstr "kurra can't read the principal's role, so every registry permission you hold is offered. The server refuses any the role does not grant."
+msgstr "Kurra can't read the principal's role, so every registry permission you hold is offered. The server refuses any the role does not grant."
 
 #. Accessible name of a trust policy row. The first placeholder is the repository, the second the CI provider.
 #. js-lingui-explicit-id
@@ -12965,7 +12983,7 @@ msgstr "Use it from CI"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.use-intro"
-msgstr "The job asks its CI platform for an identity token with this audience, then sends it to this address with the provider's id. kurra answers with a short-lived token."
+msgstr "The job asks its CI platform for an identity token with this audience, then sends it to this address with the provider's id. Kurra answers with a short-lived token."
 
 #. Label: the address that issues the CI platform's identity tokens.
 #. js-lingui-explicit-id
@@ -13097,7 +13115,7 @@ msgstr "Package details"
 #. js-lingui-explicit-id
 #: src/app/screens/package-browser/package-browser.messages.ts
 msgid "package-browser.empty-description"
-msgstr "kurra lists packages it has cached. A package appears here after a client first requests it through a registry."
+msgstr "Kurra lists packages it has cached. A package appears here after a client first requests it through a registry."
 
 #. Title when a search finds nothing.
 #. js-lingui-explicit-id
@@ -13271,13 +13289,13 @@ msgstr "No known advisories as of <0/>."
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.not-available"
-msgstr "kurra doesn't check advisories for this package, so nothing is known about its advisories."
+msgstr "Kurra doesn't check advisories for this package, so nothing is known about its advisories."
 
 #. Shown when an advisory check is possible but hasn't produced a result for this version.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.not-checked"
-msgstr "kurra hasn't checked this version against advisory data yet, so nothing is known about its advisories."
+msgstr "Kurra hasn't checked this version against advisory data yet, so nothing is known about its advisories."
 
 #. Heading of the panel that lists published security advisories for this package version.
 #. js-lingui-explicit-id
@@ -13313,13 +13331,13 @@ msgstr "Registries cached different files"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.banner.helm-body"
-msgstr "kurra caches a Helm chart the way it caches a container image: as a manifest plus blobs, with one content layer. It reads Chart.yaml from the config layer the first time it fetches the chart."
+msgstr "Kurra caches a Helm chart the way it caches a container image: as a manifest plus blobs, with one content layer. It reads Chart.yaml from the config layer the first time it fetches the chart."
 
 #. Body of a warning on PyPI packages.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.banner.pypi-body"
-msgstr "kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn't follow the standard format."
+msgstr "Kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn't follow the standard format."
 
 #. Title of a warning on PyPI packages.
 #. js-lingui-explicit-id
@@ -13439,7 +13457,7 @@ msgstr "Block version"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.block-effect"
-msgstr "kurra will stop serving {subject} to clients. You can clear this decision later."
+msgstr "Kurra will stop serving {subject} to clients. You can clear this decision later."
 
 #. Title of the error when blocking a package failed.
 #. js-lingui-explicit-id
@@ -13487,7 +13505,7 @@ msgstr "Clear decision"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.decision.clear-effect"
-msgstr "{subject} goes back to kurra's automatic rules, which can still quarantine or block it."
+msgstr "{subject} goes back to Kurra's automatic rules, which can still quarantine or block it."
 
 #. Title of the error when removing a manual decision failed.
 #. js-lingui-explicit-id
@@ -13847,7 +13865,7 @@ msgstr "Preparing download"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.download-tag-only"
-msgstr "This image was pulled by tag and kurra didn't store it, so there's nothing to download."
+msgstr "This image was pulled by tag and Kurra didn't store it, so there's nothing to download."
 
 #. Notification when kurra can't offer a download link, for example because the file is no longer in storage or a decision stops it.
 #. js-lingui-explicit-id
@@ -13913,7 +13931,7 @@ msgstr "Chart metadata"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.chart-not-parsed"
-msgstr "kurra hasn't read Chart.yaml for this chart yet."
+msgstr "Kurra hasn't read Chart.yaml for this chart yet."
 
 #. Label of the version of a Helm chart.
 #. js-lingui-explicit-id
@@ -13925,7 +13943,7 @@ msgstr "Chart version"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.child-not-recorded"
-msgstr "kurra hasn't recorded the structure of this platform's manifest yet."
+msgstr "Kurra hasn't recorded the structure of this platform's manifest yet."
 
 #. Column header: advisory results for a layer.
 #. js-lingui-explicit-id
@@ -13991,7 +14009,7 @@ msgstr "Maintainers"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.manifest-not-recorded"
-msgstr "kurra hasn't recorded the structure of this manifest yet."
+msgstr "Kurra hasn't recorded the structure of this manifest yet."
 
 #. Accessible name of a row in the table of an image's Dockerfile instructions. The number is the step's position.
 #. js-lingui-explicit-id
@@ -14171,7 +14189,7 @@ msgstr "View build run"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sbom.description"
-msgstr "A software bill of materials (SBOM) lists the components in this image or chart. kurra generates it in CycloneDX format."
+msgstr "A software bill of materials (SBOM) lists the components in this image or chart. Kurra generates it in CycloneDX format."
 
 #. Button that downloads the generated SBOM.
 #. js-lingui-explicit-id
@@ -14465,7 +14483,7 @@ msgstr "Version summary"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sidebar.tag-pulled-note"
-msgstr "This image was pulled by tag, so kurra didn't store its manifest and has no checksum or serve history for it. Its layers are cached separately."
+msgstr "This image was pulled by tag, so Kurra didn't store its manifest and has no checksum or serve history for it. Its layers are cached separately."
 
 #. Label of how many times kurra has served this file to clients.
 #. js-lingui-explicit-id
@@ -14561,7 +14579,7 @@ msgstr "Never"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.signature.none"
-msgstr "kurra didn't verify a signature for this package."
+msgstr "Kurra didn't verify a signature for this package."
 
 #. Heading of the panel about verified GPG signatures.
 #. js-lingui-explicit-id
@@ -14591,7 +14609,7 @@ msgstr "Loading package"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.state.not-cached-body"
-msgstr "kurra caches a package the first time a client requests it through a registry. Request it from a client to see it here."
+msgstr "Kurra caches a package the first time a client requests it through a registry. Request it from a client to see it here."
 
 #. Title of the empty state shown when kurra has no cached version of the selected package.
 #. js-lingui-explicit-id
@@ -14609,7 +14627,7 @@ msgstr "Try again"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.state.selection-not-cached-body"
-msgstr "kurra has no cached copy of the selected version. Choose another version, or request this one from a client."
+msgstr "Kurra has no cached copy of the selected version. Choose another version, or request this one from a client."
 
 #. Title of the empty state shown when the selected version or file has no cached copy.
 #. js-lingui-explicit-id
@@ -14675,7 +14693,7 @@ msgstr "Advisory check"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.aq-not-evaluated"
-msgstr "kurra hasn't evaluated this exact version yet."
+msgstr "Kurra hasn't evaluated this exact version yet."
 
 #. Shown on the advisory check row when a person's decision takes priority.
 #. js-lingui-explicit-id
@@ -14705,7 +14723,7 @@ msgstr "Publisher attestation"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-not-applicable"
-msgstr "This registry is not one that publishes attestations kurra can check."
+msgstr "This registry is not one that publishes attestations Kurra can check."
 
 #. Shown when no attestation check was recorded for a cached file, because it was cached before kurra made them.
 #. js-lingui-explicit-id
@@ -14717,7 +14735,7 @@ msgstr "This file was cached before its attestation was checked."
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-not-recorded-pending"
-msgstr "This file was cached before its attestation was checked. kurra checks it the next time it is pulled."
+msgstr "This file was cached before its attestation was checked. Kurra checks it the next time it is pulled."
 
 #. Sentence about the policy, after the result in the build attestation row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.
 #. js-lingui-explicit-id
@@ -14747,7 +14765,7 @@ msgstr "The publisher attached no attestation to this version."
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.at-unverifiable"
-msgstr "kurra couldn't check this file's attestation."
+msgstr "Kurra couldn't check this file's attestation."
 
 #. Shown when a file's attestation verified. The details of the build are in the Provenance panel.
 #. js-lingui-explicit-id
@@ -14789,13 +14807,13 @@ msgstr "This file was cached before it was checked against the checksum database
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.cd-not-recorded-pending"
-msgstr "This file was cached before it was checked against the checksum database. kurra checks it the next time it is pulled."
+msgstr "This file was cached before it was checked against the checksum database. Kurra checks it the next time it is pulled."
 
 #. Shown when the checksum database could not be asked, or has no record of this version.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.cd-unverifiable"
-msgstr "kurra couldn't check this file against the checksum database, because it could not be reached or does not list this version."
+msgstr "Kurra couldn't check this file against the checksum database, because it could not be reached or does not list this version."
 
 #. Shown when a file's hash matched the one recorded in the checksum database.
 #. js-lingui-explicit-id
@@ -14831,7 +14849,7 @@ msgstr "Signature at publish"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.hs-not-recorded"
-msgstr "No signature check was recorded for this file. It was published before kurra kept the result."
+msgstr "No signature check was recorded for this file. It was published before Kurra kept the result."
 
 #. Shown for a file published to a hosted registry that carried no signature.
 #. js-lingui-explicit-id
@@ -15005,7 +15023,7 @@ msgstr "Last checked <0/>."
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.prov-claimed-intro"
-msgstr "The bundle states this identity, which kurra didn't verify."
+msgstr "The bundle states this identity, which Kurra didn't verify."
 
 #. Shown when a supplied provenance bundle didn't verify.
 #. js-lingui-explicit-id
@@ -15083,7 +15101,7 @@ msgstr "The name doesn't closely resemble a well-known package."
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rep-error"
-msgstr "The reputation check couldn't run, so kurra doesn't know whether this name resembles a well-known package."
+msgstr "The reputation check couldn't run, so Kurra doesn't know whether this name resembles a well-known package."
 
 #. Result of the reputation check. Malicious is the name of the outcome that blocks.
 #. js-lingui-explicit-id
@@ -15101,7 +15119,7 @@ msgstr "Reputation check"
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rep-no-data"
-msgstr "Not checked. kurra has no list of popular packages for this ecosystem to compare the name with."
+msgstr "Not checked. Kurra has no list of popular packages for this ecosystem to compare the name with."
 
 #. Shown when no reputation check is available for the package.
 #. js-lingui-explicit-id
@@ -15185,7 +15203,7 @@ msgstr "This version was cached before registry signatures were verified."
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-not-recorded-pending"
-msgstr "This version was cached before registry signatures were verified. kurra checks it the next time it is pulled."
+msgstr "This version was cached before registry signatures were verified. Kurra checks it the next time it is pulled."
 
 #. Sentence about the policy, after the result in the upstream verification row, when the policy is off. The effective policy combines the organization's settings with the tenant's own, and neither requires it. A tenant is a business unit within an organization.
 #. js-lingui-explicit-id
@@ -15215,7 +15233,7 @@ msgstr "The registry published no signature for this version."
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.rs-unverifiable"
-msgstr "kurra couldn't verify this version's signature, because the registry or its signing keys could not be reached."
+msgstr "Kurra couldn't verify this version's signature, because the registry or its signing keys could not be reached."
 
 #. Shown when the registry's signature for a version checked out against the registry's published key.
 #. js-lingui-explicit-id
@@ -15257,7 +15275,7 @@ msgstr "Enterprise"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.advisory-locked-description"
-msgstr "Without them, kurra doesn't quarantine or block packages for advisories. Ecosystem access still applies."
+msgstr "Without them, Kurra doesn't quarantine or block packages for advisories. Ecosystem access still applies."
 
 #. Heading of the locked state that replaces the advisory settings.
 #. js-lingui-explicit-id
@@ -15269,7 +15287,7 @@ msgstr "Advisory checks aren't in your plan"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.attestation-mode-help"
-msgstr "What kurra does with a version whose build attestation isn't accepted. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it. Require only asks for an attestation from the packages listed below, but always refuses one that doesn't verify or comes from a publisher that isn't allowed."
+msgstr "What Kurra does with a version whose build attestation isn't accepted. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it. Require only asks for an attestation from the packages listed below, but always refuses one that doesn't verify or comes from a publisher that isn't allowed."
 
 #. Label of the setting that chooses what happens to a version whose build attestation is not accepted.
 #. js-lingui-explicit-id
@@ -15347,7 +15365,7 @@ msgstr "This is lower than the organization's minimum."
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.block-help"
-msgstr "A version with an advisory at this severity or higher is blocked. The block threshold can't be lower than the quarantine threshold, or kurra ignores it."
+msgstr "A version with an advisory at this severity or higher is blocked. The block threshold can't be lower than the quarantine threshold, or Kurra ignores it."
 
 #. Label of the severity threshold from which versions are blocked.
 #. js-lingui-explicit-id
@@ -15485,7 +15503,7 @@ msgstr "Not offered: the ecosystem has no such mechanism"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.coverage-not-covered-gap"
-msgstr "Gap: the ecosystem has this and kurra does not use it"
+msgstr "Gap: the ecosystem has this and Kurra does not use it"
 
 #. Words for assistive technology in a cell of the control coverage table: the control does not run for this ecosystem, and no cause is given.
 #. js-lingui-explicit-id
@@ -15515,7 +15533,7 @@ msgstr "Set which advisories quarantine or block a package, and which ecosystems
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.document-title"
-msgstr "Policies | kurra"
+msgstr "Policies | Kurra"
 
 #. Value of an ecosystem that tenants can use.
 #. js-lingui-explicit-id
@@ -15527,7 +15545,7 @@ msgstr "Allowed"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.ecosystem-help"
-msgstr "When off, kurra refuses every {eco} request through this tenant."
+msgstr "When off, Kurra refuses every {eco} request through this tenant."
 
 #. Label of the switch that allows or turns off an ecosystem. The placeholder is an ecosystem name such as npm or PyPI.
 #. js-lingui-explicit-id
@@ -15545,13 +15563,13 @@ msgstr "Turned off"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.ecosystem-org-help"
-msgstr "When off, kurra refuses every {eco} request in every tenant of the organization. This list replaces each tenant's own list."
+msgstr "When off, Kurra refuses every {eco} request in every tenant of the organization. This list replaces each tenant's own list."
 
 #. Help text under the advisory blocking switch. npm and OSV are product names.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.enabled-help"
-msgstr "Blocks versions that have an advisory at or above the threshold. Applies to every advisory source: npm advisories and OSV data. When off, kurra doesn't block on advisories."
+msgstr "Blocks versions that have an advisory at or above the threshold. Applies to every advisory source: npm advisories and OSV data. When off, Kurra doesn't block on advisories."
 
 #. Label of the switch that turns advisory blocking on or off.
 #. js-lingui-explicit-id
@@ -15563,7 +15581,7 @@ msgstr "{source}: advisory check"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.fail-closed-help"
-msgstr "If the first-pull check errors or times out, kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on."
+msgstr "If the first-pull check errors or times out, Kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on."
 
 #. Label of the switch that blocks a version when its first-pull advisory check errors. Fail closed means refuse when a check can't finish.
 #. js-lingui-explicit-id
@@ -15755,7 +15773,7 @@ msgstr "Off"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-coverage"
-msgstr "Docker, Helm, apt, RPM, Alpine (apk) and Terraform aren't covered, because their registries don't give a publish time kurra can trust."
+msgstr "Docker, Helm, apt, RPM, Alpine (apk) and Terraform aren't covered, because their registries don't give a publish time Kurra can trust."
 
 #. Help text under the minimum age in days, at tenant level.
 #. js-lingui-explicit-id
@@ -15809,7 +15827,7 @@ msgstr "{days, plural, one {Your organization requires at least # day.} other {Y
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-locked-description"
-msgstr "Without it, kurra doesn't hold back versions that were published recently. Advisory checks and ecosystem access still apply."
+msgstr "Without it, Kurra doesn't hold back versions that were published recently. Advisory checks and ecosystem access still apply."
 
 #. Heading of the locked state that replaces the minimum release age settings.
 #. js-lingui-explicit-id
@@ -15881,7 +15899,7 @@ msgstr "None"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.min-age-unknown-help"
-msgstr "What kurra does with a version whose upstream gives no publish time. Go and Composer report a time that the publisher sets, which can be backdated."
+msgstr "What Kurra does with a version whose upstream gives no publish time. Go and Composer report a time that the publisher sets, which can be backdated."
 
 #. Label of the setting for versions whose upstream gives no publish time.
 #. js-lingui-explicit-id
@@ -16169,7 +16187,7 @@ msgstr "Upstream verification policies"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.verification-locked-description"
-msgstr "Without them, kurra still checks and shows what each upstream publishes, but doesn't warn or block. The other policies still apply."
+msgstr "Without them, Kurra still checks and shows what each upstream publishes, but doesn't warn or block. The other policies still apply."
 
 #. Heading of the locked state that replaces the upstream verification and build attestation settings.
 #. js-lingui-explicit-id
@@ -16181,7 +16199,7 @@ msgstr "Upstream verification policies aren't in your plan"
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.verification-mode-help"
-msgstr "What kurra does with a version whose signature or checksum from its upstream is missing, doesn't match, or can't be checked. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it."
+msgstr "What Kurra does with a version whose signature or checksum from its upstream is missing, doesn't match, or can't be checked. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it."
 
 #. Label of the setting that chooses what happens to a version whose upstream verification fails.
 #. js-lingui-explicit-id
@@ -16259,7 +16277,7 @@ msgstr "<base domain>"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.credential-description"
-msgstr "How kurra authenticates to the upstream."
+msgstr "How Kurra authenticates to the upstream."
 
 #. Validation error when the chosen upstream credential is gone.
 #. js-lingui-explicit-id
@@ -16313,7 +16331,7 @@ msgstr "Created hosted registry {name}"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hosted-description"
-msgstr "kurra stores and serves the packages your teams publish to it, in this tenant's storage bucket. Choose the ecosystem and a slug."
+msgstr "Kurra stores and serves the packages your teams publish to it, in this tenant's storage bucket. Choose the ecosystem and a slug."
 
 #. Error in the Create hosted registry dialog. The placeholder is a sentence that says why and what to do.
 #. js-lingui-explicit-id
@@ -16337,7 +16355,7 @@ msgstr "Create hosted registry"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hostname-description"
-msgstr "Clients use {address}. You can't change the hostname, and kurra never reuses it, even after you remove the registry."
+msgstr "Clients use {address}. You can't change the hostname, and Kurra never reuses it, even after you remove the registry."
 
 #. Validation error for a hostname.
 #. js-lingui-explicit-id
@@ -16367,7 +16385,7 @@ msgstr "Hostname"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hostname-note"
-msgstr "Registries for this ecosystem use their own hostname under the registry base domain. If the deployment has no base domain, kurra refuses to create it."
+msgstr "Registries for this ecosystem use their own hostname under the registry base domain. If the deployment has no base domain, Kurra refuses to create it."
 
 #. Stand-in for a hostname the person hasn't typed yet, inside an address. Keep the angle brackets.
 #. js-lingui-explicit-id
@@ -16391,7 +16409,7 @@ msgstr "Enter a hostname."
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hostname-reserved"
-msgstr "kurra reserves that hostname. Choose a different one."
+msgstr "Kurra reserves that hostname. Choose a different one."
 
 #. Notification after a mirror is added. The placeholder is the mirror name.
 #. js-lingui-explicit-id
@@ -16463,7 +16481,7 @@ msgstr "This deployment has no registry base domain."
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.private-network"
-msgstr "kurra can only reach public addresses. Loopback, link-local and private networks are blocked unless they're on the network allowlist, and the host must resolve."
+msgstr "Kurra can only reach public addresses. Loopback, link-local and private networks are blocked unless they're on the network allowlist, and the host must resolve."
 
 #. Link to the organization settings where the network allowlist is edited.
 #. js-lingui-explicit-id
@@ -16481,7 +16499,7 @@ msgstr "An organization admin can add the range to the network allowlist, which 
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.retention-description"
-msgstr "Days a removed registry stays restorable, from {min} to {max}. After that, kurra purges its content. The default is {days}."
+msgstr "Days a removed registry stays restorable, from {min} to {max}. After that, Kurra purges its content. The default is {days}."
 
 #. Validation error for the retention field.
 #. js-lingui-explicit-id
@@ -16505,7 +16523,7 @@ msgstr "days"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-description"
-msgstr "Clients use {address}. You can't change the slug, and kurra never reuses it, even after you remove the registry."
+msgstr "Clients use {address}. You can't change the slug, and Kurra never reuses it, even after you remove the registry."
 
 #. Validation error for a slug.
 #. js-lingui-explicit-id
@@ -16541,7 +16559,7 @@ msgstr "Enter a slug."
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.slug-taken"
-msgstr "That slug is taken. A slug stays taken after its registry is removed, because kurra never reuses one."
+msgstr "That slug is taken. A slug stays taken after its registry is removed, because Kurra never reuses one."
 
 #. Validation error when the slug is too long.
 #. js-lingui-explicit-id
@@ -16625,7 +16643,7 @@ msgstr "Raw"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.delivery-effective-proxy"
-msgstr "Downloads stream through kurra now."
+msgstr "Downloads stream through Kurra now."
 
 #. Detail under the delivery fact: what actually happens to downloads.
 #. js-lingui-explicit-id
@@ -16637,7 +16655,7 @@ msgstr "Downloads redirect to storage now."
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.delivery-proxy"
-msgstr "Proxy through kurra ({source})"
+msgstr "Proxy through Kurra ({source})"
 
 #. Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.
 #. js-lingui-explicit-id
@@ -16667,7 +16685,7 @@ msgstr "inherited from the tenant"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.credential-help"
-msgstr "How kurra authenticates to the upstream."
+msgstr "How Kurra authenticates to the upstream."
 
 #. Helper text of the upstream credential field when the person can't list upstream credentials. The code part is a permission key, shown as written.
 #. js-lingui-explicit-id
@@ -16751,7 +16769,7 @@ msgstr "There are no changes to save."
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.retention-help"
-msgstr "Days a removed registry stays restorable, from {min} to {max}. After that, kurra purges its content."
+msgstr "Days a removed registry stays restorable, from {min} to {max}. After that, Kurra purges its content."
 
 #. Label of the field for how many days a removed registry is kept before it is purged.
 #. js-lingui-explicit-id
@@ -16781,7 +16799,7 @@ msgstr "Tenant {tenant}"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.strict-help"
-msgstr "On, the registry accepts only packages whose names are reserved in it. Off, it accepts any name except one that a mirror in this tenant already serves."
+msgstr "When enabled, the registry accepts only packages whose names are reserved within it."
 
 #. Label of the switch for a hosted registry's strict mode.
 #. js-lingui-explicit-id
@@ -16841,7 +16859,7 @@ msgstr "Delivery"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.form-document-title"
-msgstr "{page} | kurra"
+msgstr "{page} | Kurra"
 
 #. Consequence line in the purge cache dialog. The placeholder is the address clients use.
 #. js-lingui-explicit-id
@@ -16985,13 +17003,13 @@ msgstr "Remove mirror"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.remove-consequence-restore"
-msgstr "{days, plural, one {You can restore it for # day. After that, kurra purges its stored content permanently.} other {You can restore it for # days. After that, kurra purges its stored content permanently.}}"
+msgstr "{days, plural, one {You can restore it for # day. After that, Kurra purges its stored content permanently.} other {You can restore it for # days. After that, Kurra purges its stored content permanently.}}"
 
 #. Consequence line in the remove dialog. A slug is the short name in a registry's address.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.remove-consequence-slug"
-msgstr "The slug {slug} stays taken. kurra never reuses a slug, even after a purge."
+msgstr "The slug {slug} stays taken. Kurra never reuses a slug, even after a purge."
 
 #. Effect line in the dialog that removes a hosted registry. The bold part is the registry name, which the person types to confirm.
 #. js-lingui-explicit-id
@@ -17147,7 +17165,7 @@ msgstr "Accept and verify (default)"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-help"
-msgstr "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle."
+msgstr "Sets what Kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle."
 
 #. Option of the attestations setting of a hosted PyPI, npm or Maven registry: kurra drops them and verifies nothing.
 #. js-lingui-explicit-id
@@ -17189,7 +17207,7 @@ msgstr "Other chart hosts"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.delivery-mode-help"
-msgstr "Redirect sends a download of a large file straight from storage, so clients must reach the storage endpoint over https and your corporate egress rules must allow it. Metadata and small files still stream through kurra. Changes to this setting are recorded in the audit log."
+msgstr "Redirect sends a download of a large file straight from storage, so clients must reach the storage endpoint via the public endpoint and your corporate egress rules must allow it. Metadata and small files still stream through Kurra."
 
 #. Option of the delivery mode setting: use the tenant's delivery mode. Shown when the tenant's current mode isn't known.
 #. js-lingui-explicit-id
@@ -17197,7 +17215,7 @@ msgstr "Redirect sends a download of a large file straight from storage, so clie
 msgid "registry-common.settings.delivery-mode-inherit"
 msgstr "Inherit from tenant (default)"
 
-#. Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through kurra or Redirect to storage.
+#. Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through Kurra or Redirect to storage.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.delivery-mode-inherit-current"
@@ -17225,19 +17243,19 @@ msgstr "{base} Redirect isn't available because this tenant has no object storag
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.delivery-mode-proxy"
-msgstr "Proxy through kurra"
+msgstr "Proxy through Kurra"
 
 #. Helper text of the delivery mode setting on a registry that can't redirect. The placeholder is the reason, a sentence from the server.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.delivery-mode-proxy-only"
-msgstr "This registry always streams through kurra. {reason}"
+msgstr "This registry always streams through Kurra. {reason}"
 
 #. Helper text of the delivery mode setting on a registry that can't redirect, when the server gave no reason.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.delivery-mode-proxy-only-plain"
-msgstr "This registry always streams through kurra."
+msgstr "This registry always streams through Kurra."
 
 #. Option of the delivery mode setting: clients download large files straight from the tenant's object storage.
 #. js-lingui-explicit-id
@@ -17279,7 +17297,7 @@ msgstr "Fetch mode"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.gc-grace-help"
-msgstr "Hours that kurra keeps a blob that nothing refers to, so that a push still under way can refer to it. From 1 to 720 hours. The default is 24."
+msgstr "Hours that Kurra keeps a blob that nothing refers to, so that a push still under way can refer to it. From 1 to 720 hours. The default is 24."
 
 #. Label of the setting for how long a Docker or Helm registry keeps blobs that nothing refers to.
 #. js-lingui-explicit-id
@@ -17327,7 +17345,7 @@ msgstr "Keep versions the upstream pruned"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.maven-provenance-help"
-msgstr "Sets what kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. Without allowed publishers, it doesn't check who signed the bundle."
+msgstr "Sets what Kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. Without allowed publishers, it doesn't check who signed the bundle."
 
 #. Label of the setting for the Sigstore bundles deployed beside the files of a Maven version.
 #. js-lingui-explicit-id
@@ -17345,13 +17363,13 @@ msgstr "Let the client fetch it (default)"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.module-sources-help"
-msgstr "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so kurra can't cache it. You can let the client fetch it, or have kurra refuse it so that every module comes through kurra."
+msgstr "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so Kurra can't cache it. You can let the client fetch it, or have Kurra refuse it so that every module comes through Kurra."
 
 #. Label of the setting for Terraform modules whose source is not a plain archive, such as a git repository.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.module-sources-label"
-msgstr "Module sources kurra can't cache"
+msgstr "Module sources Kurra can't cache"
 
 #. Option: kurra answers with an error for a module source it can't cache.
 #. js-lingui-explicit-id
@@ -17363,7 +17381,7 @@ msgstr "Refuse it"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.npm-provenance-help"
-msgstr "Sets what kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle."
+msgstr "Sets what Kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle."
 
 #. Label of the setting for the Sigstore provenance bundle of an npm publish.
 #. js-lingui-explicit-id
@@ -17411,7 +17429,7 @@ msgstr "No expiry"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.signature-policy-help"
-msgstr "Verify checks deployed .asc signatures against the registered signing keys. Require also withholds a version until every file has a valid signature. kurra never signs."
+msgstr "Verify checks deployed .asc signatures against the registered signing keys. Require also withholds a version until every file has a valid signature. Kurra never signs."
 
 #. Label of the setting for how a Maven registry treats detached signatures.
 #. js-lingui-explicit-id
@@ -17441,7 +17459,7 @@ msgstr "Release file"
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.signing-help"
-msgstr "With tenant signing, kurra holds back a new {file} until you upload a signature of it that verifies against a registered signing key. kurra never signs. With none, it serves the file unsigned at once."
+msgstr "With tenant signing, Kurra holds back a new {file} until you upload a signature of it that verifies against a registered signing key. Kurra never signs. With none, it serves the file unsigned at once."
 
 #. Label of the setting for how a repository's index is signed.
 #. js-lingui-explicit-id
@@ -17567,7 +17585,7 @@ msgstr "{days, plural, one {Removed. # day left to restore.} other {Removed. # d
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/status-text.ts
 msgid "registry-common.status-removed-ended"
-msgstr "Removed. Retention has ended, so it can't be restored and kurra will purge its content."
+msgstr "Removed. Retention has ended, so it can't be restored and Kurra will purge its content."
 
 #. Link in the no object storage warning that opens the page where storage is configured. Verb and object.
 #. js-lingui-explicit-id
@@ -17597,7 +17615,7 @@ msgstr "No object storage is configured"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.beyond-yours"
-msgstr "{n, plural, one {You don't have this permission, and kurra refuses to save a role that grants it:} other {You don't have these permissions, and kurra refuses to save a role that grants them:}}"
+msgstr "{n, plural, one {You don't have this permission, and Kurra refuses to save a role that grants it:} other {You don't have these permissions, and Kurra refuses to save a role that grants them:}}"
 
 #. Button that empties the role search box. Search is a noun here.
 #. js-lingui-explicit-id
@@ -17669,7 +17687,7 @@ msgstr "Delete role"
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.delete-consequence"
-msgstr "kurra refuses to delete a role while a member or token has it."
+msgstr "Kurra refuses to delete a role while a member or token has it."
 
 #. Body of the delete confirmation. The bold element is the role name. Deleting a role can't be undone.
 #. js-lingui-explicit-id
@@ -17807,7 +17825,7 @@ msgstr "{removed} removed compared with {against}."
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.document-title"
-msgstr "{page} | kurra"
+msgstr "{page} | Kurra"
 
 #. Button that opens the create form filled with this role's permissions.
 #. js-lingui-explicit-id
@@ -19192,7 +19210,7 @@ msgstr "Version"
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.document-title"
-msgstr "Security advisories | kurra"
+msgstr "Security advisories | Kurra"
 
 #. Body when the list is empty. A tenant is a team or business unit with its own registries.
 #. js-lingui-explicit-id
@@ -19390,7 +19408,7 @@ msgstr "This GitHub account belongs to more than one organization. Pick the one 
 #. js-lingui-explicit-id
 #: src/app/screens/select-organization/select-organization.messages.ts
 msgid "select-organization.document-title"
-msgstr "Choose an organization | kurra"
+msgstr "Choose an organization | Kurra"
 
 #. Explains the expired sign-in heading. Nothing was changed means no session was started.
 #. js-lingui-explicit-id
@@ -19690,7 +19708,7 @@ msgstr "Use 1,000 characters or fewer."
 #. js-lingui-explicit-id
 #: src/app/screens/service-principals/service-principals.messages.ts
 msgid "service-principals.detail-document-title"
-msgstr "{name} | Service principals | kurra"
+msgstr "{name} | Service principals | Kurra"
 
 #. Error when one service principal failed to load. The placeholder is a sentence with the reason.
 #. js-lingui-explicit-id
@@ -19702,7 +19720,7 @@ msgstr "Couldn’t load the service principal. {reason}"
 #. js-lingui-explicit-id
 #: src/app/screens/service-principals/service-principals.messages.ts
 msgid "service-principals.document-title"
-msgstr "Service principals | kurra"
+msgstr "Service principals | Kurra"
 
 #. Menu item that changes a service principal's name, description or role.
 #. js-lingui-explicit-id
@@ -19798,7 +19816,7 @@ msgstr "Your role can’t manage service principals. A tenant admin can."
 #. js-lingui-explicit-id
 #: src/app/screens/service-principals/service-principals.messages.ts
 msgid "service-principals.form-document-title"
-msgstr "Create service principal token | kurra"
+msgstr "Create service principal token | Kurra"
 
 #. Error when the service principal was deleted meanwhile.
 #. js-lingui-explicit-id
@@ -20278,7 +20296,7 @@ msgstr "Service principal {name} turned on"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.brand-region-label"
-msgstr "About kurra"
+msgstr "About Kurra"
 
 #. Label of the main button that starts signing in with a GitHub account. GitHub is a product name.
 #. js-lingui-explicit-id
@@ -20290,7 +20308,7 @@ msgstr "Continue with GitHub"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.document-title"
-msgstr "Sign in | kurra"
+msgstr "Sign in | Kurra"
 
 #. Spoken name of the list of package ecosystems (npm, PyPI, Maven and so on) kurra works with.
 #. js-lingui-explicit-id
@@ -20302,7 +20320,7 @@ msgstr "Supported package registries"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.error.access-denied.body"
-msgstr "GitHub didn't give kurra access, so you're not signed in. Try again when you're ready."
+msgstr "GitHub didn't give Kurra access, so you're not signed in. Try again when you're ready."
 
 #. Heading of the message shown when the person declined to let kurra use their GitHub account.
 #. js-lingui-explicit-id
@@ -20314,13 +20332,13 @@ msgstr "Sign-in was cancelled"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.error.email-required.body"
-msgstr "Add a verified email address to your GitHub account, let kurra read it, then sign in again."
+msgstr "Add a verified email address to your GitHub account, let Kurra read it, then sign in again."
 
 #. Heading of the message shown when the GitHub account has no verified email address that kurra can read.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.error.email-required.title"
-msgstr "kurra needs a verified email"
+msgstr "Kurra needs a verified email"
 
 #. Tells the person GitHub refused the sign-in and they can retry. GitHub is a product name.
 #. js-lingui-explicit-id
@@ -20338,7 +20356,7 @@ msgstr "Couldn't confirm your GitHub sign-in"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.error.identity-failed.body"
-msgstr "kurra couldn't get your account details from GitHub. Try again in a moment."
+msgstr "Kurra couldn't get your account details from GitHub. Try again in a moment."
 
 #. Heading of the message shown when kurra could not get the person's account details from GitHub. GitHub is a product name.
 #. js-lingui-explicit-id
@@ -20350,7 +20368,7 @@ msgstr "Couldn't read your GitHub account"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.error.internal.body"
-msgstr "kurra couldn't finish signing you in. Try again, and contact your administrator if it continues."
+msgstr "Kurra couldn't finish signing you in. Try again, and contact your administrator if it continues."
 
 #. Heading of the message shown when sign-in failed for a reason on the server, or for a reason this page does not know.
 #. js-lingui-explicit-id
@@ -20398,7 +20416,7 @@ msgstr "This organization is full"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.error.signup-disabled.body"
-msgstr "This kurra server doesn't allow new sign-ups. Ask an administrator to invite you, then sign in again."
+msgstr "This Kurra server doesn't allow new sign-ups. Ask an administrator to invite you, then sign in again."
 
 #. Heading of the message shown when the person has no kurra account and this server does not let people create one by themselves.
 #. js-lingui-explicit-id
@@ -20416,13 +20434,13 @@ msgstr "First time here? Signing in with GitHub creates your account, then you c
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.footer"
-msgstr "kurra.dev"
+msgstr "Kurra.dev"
 
 #. Note under the sign-in button explaining the only way to sign in. GitHub, SAML and OIDC are product or protocol names.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.github-only-note"
-msgstr "kurra signs you in with GitHub. There is no email and password form."
+msgstr "Kurra signs you in with GitHub. There is no email and password form."
 
 #. One sentence under the heading saying what signing in gives access to. The gateway is kurra: it sits between builds and package registries.
 #. js-lingui-explicit-id
@@ -20434,7 +20452,7 @@ msgstr "Access your organization's caching gateway."
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.load-failed.body"
-msgstr "kurra couldn't reach the server. Check your connection and try again."
+msgstr "Kurra couldn't reach the server. Check your connection and try again."
 
 #. Heading of the message shown when the page could not ask the server which ways to sign in exist.
 #. js-lingui-explicit-id
@@ -20452,7 +20470,7 @@ msgstr "Checking sign-in options"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.not-configured.body"
-msgstr "This kurra server has no sign-in method yet. Ask the person who runs it to set up GitHub sign-in."
+msgstr "This Kurra server has no sign-in method yet. Ask the person who runs it to set up GitHub sign-in."
 
 #. Heading of the message shown when the server has no way to sign in configured.
 #. js-lingui-explicit-id
@@ -20464,13 +20482,13 @@ msgstr "Sign-in isn't set up"
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.tagline"
-msgstr "kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build."
+msgstr "Kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build."
 
 #. Heading of the sign-in page. kurra is the product name.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.title"
-msgstr "Sign in to kurra"
+msgstr "Sign in to Kurra"
 
 #. Label of the button that repeats the failed check of sign-in options.
 #. js-lingui-explicit-id
@@ -20722,7 +20740,7 @@ msgstr "Tenants are the workspaces of the <0>{orgName}</0> organization. Each ha
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.document-title"
-msgstr "Tenants | kurra"
+msgstr "Tenants | Kurra"
 
 #. Description under the name in the details panel of a tenant.
 #. js-lingui-explicit-id
@@ -20914,7 +20932,7 @@ msgstr "People with an account in this tenant, whatever their role."
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.name-help"
-msgstr "Shown in the tenant switcher. You can rename it later. kurra sets the slug from it, and the slug can't change."
+msgstr "Shown in the tenant switcher. You can rename it later. Kurra sets the slug from it, and the slug can't change."
 
 #. Form label for the name of the tenant.
 #. js-lingui-explicit-id
@@ -21328,7 +21346,7 @@ msgstr "Search name or slug"
 #. js-lingui-explicit-id
 #: src/app/screens/tenants/tenants.messages.ts
 msgid "tenants.slug-help"
-msgstr "Lowercase letters, digits and hyphens. It can't change later. Leave it empty and kurra builds one from the name, with a short random ending."
+msgstr "Lowercase letters, digits and hyphens. It can't change later. Leave it empty and Kurra builds one from the name, with a short random ending."
 
 #. Validation message for a slug with characters it can't hold.
 #. js-lingui-explicit-id
@@ -21454,31 +21472,31 @@ msgstr "What you're approving"
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.document-title"
-msgstr "Authorize Terraform CLI | kurra"
+msgstr "Authorize Terraform CLI | Kurra"
 
 #. Shown when the answer from the server pointed anywhere other than the terminal's own address.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.hand-off-failed-body"
-msgstr "The address to return to wasn't one kurra can trust, so the browser stayed here. Run the command again."
+msgstr "The address to return to wasn't one Kurra can trust, so the browser stayed here. Run the command again."
 
 #. Explains the request. terraform login and tofu login are commands typed in a terminal and are not translated.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.intro"
-msgstr "A terminal is asking for access to kurra because someone ran terraform login or tofu login. Only continue if that was you."
+msgstr "A terminal is asking for access to Kurra because someone ran terraform login or tofu login. Only continue if that was you."
 
 #. Explains a link whose return address is not a program on the same computer. This can be an attack, so it says nothing was approved.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.invalid-callback"
-msgstr "The link asks kurra to send access to an address that isn't on this computer. Nothing was approved. If you didn't run a login command, close this tab."
+msgstr "The link asks Kurra to send access to an address that isn't on this computer. Nothing was approved. If you didn't run a login command, close this tab."
 
 #. Explains a link from an unknown application. terraform login and tofu login are commands and are not translated.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.invalid-client"
-msgstr "The link names an application that kurra doesn't recognize. Go back to your terminal and run terraform login or tofu login again."
+msgstr "The link names an application that Kurra doesn't recognize. Go back to your terminal and run terraform login or tofu login again."
 
 #. Explains an incomplete link. terraform login and tofu login are commands and are not translated.
 #. js-lingui-explicit-id
@@ -21490,13 +21508,13 @@ msgstr "The link is missing required information. Go back to your terminal and r
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.invalid-pkce"
-msgstr "The link doesn't include the security check kurra requires. Update Terraform or OpenTofu, then run the command again."
+msgstr "The link doesn't include the security check Kurra requires. Update Terraform or OpenTofu, then run the command again."
 
 #. Shown when the server rejects the request as invalid. terraform login and tofu login are commands and are not translated.
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.invalid-refused"
-msgstr "kurra refused the request. Go back to your terminal and run terraform login or tofu login again."
+msgstr "Kurra refused the request. Go back to your terminal and run terraform login or tofu login again."
 
 #. Heading shown when the link from the terminal is missing information or is not valid.
 #. js-lingui-explicit-id
@@ -21532,7 +21550,7 @@ msgstr "Your role doesn’t include the tokens:self permission, which every Terr
 #. js-lingui-explicit-id
 #: src/app/screens/terraform-authorize/terraform-authorize.messages.ts
 msgid "terraform-authorize.open-console"
-msgstr "Open kurra"
+msgstr "Open Kurra"
 
 #. Error shown at the registries field when the server rejects one of the chosen registries.
 #. js-lingui-explicit-id
@@ -21748,7 +21766,7 @@ msgstr "Choose what this token can do and which registries it can reach. A token
 #. js-lingui-explicit-id
 #: src/app/screens/account/tokens.messages.ts
 msgid "tokens.form-document-title"
-msgstr "Create personal token | kurra"
+msgstr "Create personal token | Kurra"
 
 #. Title shown on the create personal token page to someone whose role can't create tokens.
 #. js-lingui-explicit-id

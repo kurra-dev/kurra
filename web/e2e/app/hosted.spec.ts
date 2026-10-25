@@ -140,7 +140,7 @@ test.describe("create", () => {
     await expect(page).toHaveURL(/new=npm/);
     const dialog = page.getByRole("dialog", { name: "Create hosted registry" });
     await expect(dialog).toContainText(
-      "You can't change the slug, and kurra never reuses it",
+      "You can't change the slug, and Kurra never reuses it",
     );
     await dialog.getByLabel(/^Name/).fill("Web packages");
     await dialog.getByLabel(/^Slug/).fill("web");

@@ -960,7 +960,7 @@ func TestTenantEntitlements(t *testing.T) {
 		Tenancy:            ft,
 		Org:                &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 10}}},
 		Entitlement: &fakeEntitlementChecker{
-			limits:   entitlement.Limits{MaxTenants: 5, MaxUpstreams: 8},
+			limits:   entitlement.Limits{MaxTenants: 5, MaxUpstreams: 8, MaxHostedRegistries: 6},
 			features: map[entitlement.Feature]bool{entitlement.FeatureCustomRoles: true, entitlement.FeatureWorkloadIdentity: true},
 		},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
@@ -991,6 +991,9 @@ func TestTenantEntitlements(t *testing.T) {
 			}
 			if got["max_upstreams"] != float64(8) {
 				t.Fatalf("max_upstreams = %v, want 8", got["max_upstreams"])
+			}
+			if got["max_hosted_registries"] != float64(6) {
+				t.Fatalf("max_hosted_registries = %v, want 6", got["max_hosted_registries"])
 			}
 			// Seats and the tenant limit are organization concerns, even
 			// though this store has seat data and the organization a limit.

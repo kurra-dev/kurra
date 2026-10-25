@@ -102,7 +102,7 @@ export function useStorageMessages() {
       hasContent: t({
         id: "object-storage.has-content",
         message:
-          "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported yet.",
+          "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported.",
         comment:
           "Helper text under the bucket field once the tenant has stored packages. Stored content means cached or published packages.",
       }),
@@ -158,7 +158,7 @@ export function useStorageMessages() {
       authModeHelp: t({
         id: "object-storage.auth-mode-help",
         message:
-          "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO.",
+          "Assuming a role reaches a bucket in your AWS account without a long-lived key. An access key reaches AWS or any S3-compatible storage, such as MinIO or RustFS.",
         comment:
           "Helper text of the authentication field. AWS and S3 are product and protocol names and stay as written.",
       }),
@@ -223,7 +223,7 @@ export function useStorageMessages() {
       endpointHelp: t({
         id: "object-storage.endpoint-help",
         message:
-          "The address kurra uses to reach storage. Leave it empty for AWS.",
+          "The address Kurra uses to reach storage. Leave it empty for AWS.",
         comment: "Helper text of the endpoint field. AWS stays as written.",
       }),
       endpointInvalid: t({
@@ -241,7 +241,7 @@ export function useStorageMessages() {
       publicEndpointHelp: t({
         id: "object-storage.public-endpoint-help",
         message:
-          "The address your clients use to download directly, if it differs from the address kurra uses. For example, an external load balancer in front of storage that runs inside your cluster.",
+          "The address your clients use to download directly, if it differs from the address Kurra uses. For example, an external load balancer in front of storage that runs inside your cluster.",
         comment:
           "Helper text of the public endpoint field. A load balancer spreads traffic across servers. A cluster is a group of servers that runs software together.",
       }),
@@ -321,7 +321,7 @@ export function useStorageMessages() {
       secretHelp: t({
         id: "object-storage.secret-help",
         message:
-          "kurra never shows the secret again. Enter it every time you save, because a save replaces the stored key.",
+          "Kurra never shows the secret again. Enter it every time you save, because a save replaces the stored key.",
         comment: "Helper text of the secret access key field.",
       }),
       secretSet: t({
@@ -488,7 +488,7 @@ export function useStorageMessages() {
       }),
       testEndpointOk: t({
         id: "object-storage.test-endpoint-ok",
-        message: "kurra reached the bucket, and it belongs to this tenant.",
+        message: "Kurra can connect to the configured storage bucket.",
         comment:
           "Test result when kurra reached the bucket. kurra is the product name and stays untranslated.",
       }),
@@ -551,20 +551,20 @@ export function useStorageMessages() {
       testCurlNote: t({
         id: "object-storage.test-curl-note",
         message:
-          "Run this command from a client network. A 200 means clients can reach storage. Anyone who has the link can download a small test file from the bucket until it expires.",
+          "Run this command from a client network. A 200 means clients can reach the storage medium. Anyone who has the link can download a small test file from the bucket until it expires.",
         comment:
           "Note under the curl command. 200 is an HTTP status code and stays as written.",
       }),
       testCurlExpires: t({
         id: "object-storage.test-curl-expires",
         message:
-          "The link in this command expires a few minutes after the test. Test again for a new one.",
+          "The link in this command expires a few minutes after the test. Click test connection again for a new one.",
         comment:
           "Note under the curl command about how long the link in it works.",
       }),
       testCanPresign: t({
         id: "object-storage.test-can-presign",
-        message: "This storage can create signed links.",
+        message: "This storage medium supports pre-signed download links.",
         comment: "Line in the test result.",
       }),
       testCannotPresign: t({

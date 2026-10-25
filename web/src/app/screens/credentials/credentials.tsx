@@ -262,15 +262,15 @@ export function Credentials({
     })),
     ...(search.q?.trim()
       ? [
-          {
-            id: "q",
-            label: t.searchChip(search.q.trim()),
-            onRemove: () => {
-              setText("");
-              change({ q: undefined });
-            },
+        {
+          id: "q",
+          label: t.searchChip(search.q.trim()),
+          onRemove: () => {
+            setText("");
+            change({ q: undefined });
           },
-        ]
+        },
+      ]
       : []),
   ];
 
@@ -342,13 +342,13 @@ export function Credentials({
         ? using
         : canSeeMirrors
           ? mirrors.rows
-              .filter((m) => m.state === "active" && m.upstream_url)
-              .map((m) => ({
-                id: m.id,
-                state: m.state,
-                name: m.display_name,
-                ecosystem: m.ecosystem,
-              }))
+            .filter((m) => m.state === "active" && m.upstream_url)
+            .map((m) => ({
+              id: m.id,
+              state: m.state,
+              name: m.display_name,
+              ecosystem: m.ecosystem,
+            }))
           : [];
     return list.map((m) => ({
       id: m.id,
@@ -359,19 +359,19 @@ export function Credentials({
   const empty =
     applied > 0
       ? {
-          variant: "no-match" as const,
-          title: t.noMatchTitle,
-          activeFilterCount: applied,
-          onClearFilters: clearAll,
-        }
+        variant: "no-match" as const,
+        title: t.noMatchTitle,
+        activeFilterCount: applied,
+        onClearFilters: clearAll,
+      }
       : {
-          variant: "no-data" as const,
-          title: t.emptyTitle,
-          description: t.emptyDescription,
-          ...(canWrite
-            ? { action: { label: t.addAction, onSelect: onAdd } }
-            : {}),
-        };
+        variant: "no-data" as const,
+        title: t.emptyTitle,
+        description: t.emptyDescription,
+        ...(canWrite
+          ? { action: { label: t.addAction, onSelect: onAdd } }
+          : {}),
+      };
 
   const addAction = {
     id: "add-credential",
@@ -489,16 +489,16 @@ export function Credentials({
           }
           {...(status === "error"
             ? {
-                status: "error" as const,
-                error: {
-                  message: (
-                    <>
-                      <b>{t.loadErrorTitle}</b> {errorCopy(creds.error).reason}
-                    </>
-                  ),
-                  onRetry: () => void creds.refetch(),
-                },
-              }
+              status: "error" as const,
+              error: {
+                message: (
+                  <>
+                    <b>{t.loadErrorTitle}</b> {errorCopy(creds.error).reason}
+                  </>
+                ),
+                onRetry: () => void creds.refetch(),
+              },
+            }
             : { status })}
           refreshing={creds.isFetching && !creds.isPending}
           scroll="self"
@@ -539,7 +539,7 @@ export function Credentials({
             An upstream credential is a stored secret that kurra uses to
             authenticate to an upstream. Many mirrors in the{" "}
             <TenantName>{tenant}</TenantName> tenant can use the same one. The
-            secret is write-only: once saved, kurra never shows it again.
+            secret is write-only: once saved, Kurra never shows it again.
           </Trans>
         </PageHeaderDescription>
         {!forbidden ? (

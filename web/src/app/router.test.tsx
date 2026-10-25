@@ -53,10 +53,10 @@ function stubBackend({ me, tenants = 200 }: Backend) {
       if (p.endsWith("/tenants/mine")) {
         return tenants === 200
           ? json({
-              data: [
-                { id: "t1", organization_id: "o1", name: "platform-team" },
-              ],
-            })
+            data: [
+              { id: "t1", organization_id: "o1", name: "platform-team" },
+            ],
+          })
           : json({}, tenants);
       }
       if (p === "/oauth/providers") return json({ data: [{ id: "github" }] });
@@ -125,7 +125,7 @@ describe("router wiring", () => {
 
   it("a thrown render error: the 500 page inside the frame, the error logged but not shown", async () => {
     stubBackend({ me: baseMe });
-    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => { });
     failure.error = new Error("kaboom internal detail");
     renderAt("/dashboard/registry/credentials");
     await h1("Something went wrong");
@@ -138,7 +138,7 @@ describe("router wiring", () => {
 
   it("an API 503 while a page renders: the unavailable page inside the frame", async () => {
     stubBackend({ me: baseMe });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { });
     failure.error = new APIError(503, "unknown", "down");
     renderAt("/dashboard/registry/credentials");
     await h1("kurra can't reach the server");
@@ -147,7 +147,7 @@ describe("router wiring", () => {
 
   it("an API 403 while a page renders: the 403 page", async () => {
     stubBackend({ me: baseMe });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { });
     failure.error = new APIError(403, "forbidden", "no");
     renderAt("/dashboard/registry/credentials");
     await h1("You don't have access to this page");
@@ -155,7 +155,7 @@ describe("router wiring", () => {
 
   it("an API 401 while a page renders: the 401 page", async () => {
     stubBackend({ me: baseMe });
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => { });
     failure.error = new APIError(401, "unauthorized", "gone");
     window.history.replaceState({}, "", "/dashboard/registry/credentials");
     renderAt("/dashboard/registry/credentials");

@@ -200,9 +200,9 @@ test.describe("approve", () => {
     await mockAuthorize(page, (body) =>
       ++calls === 1
         ? {
-            status: 500,
-            json: { error: { code: "internal_error", message: "x" } },
-          }
+          status: 500,
+          json: { error: { code: "internal_error", message: "x" } },
+        }
         : approveOk(body),
     );
     await page.goto(link());

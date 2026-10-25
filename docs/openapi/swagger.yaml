@@ -1824,6 +1824,12 @@ definitions:
         - enterprise
         - saas
         type: string
+      max_hosted_registries:
+        description: |-
+          MaxHostedRegistries is the active hosted registries each tenant may
+          hold: the license's limit when it sets one, else the deployment's
+          ceiling. 0 means unlimited.
+        type: integer
       max_members:
         description: |-
           MaxMembers is the organization's effective seat limit: a license
@@ -1860,6 +1866,7 @@ definitions:
     - custom_roles
     - distributed_runtime
     - edition
+    - max_hosted_registries
     - max_tenants
     - max_upstreams
     - minimum_age
@@ -4547,6 +4554,12 @@ definitions:
         type: boolean
       distributed_runtime:
         type: boolean
+      max_hosted_registries:
+        description: |-
+          MaxHostedRegistries is the active hosted registries each tenant may
+          hold: the license's limit when it sets one, else the deployment's
+          ceiling. 0 means unlimited.
+        type: integer
       max_upstreams:
         description: |-
           MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
@@ -4573,6 +4586,7 @@ definitions:
     - audit_export
     - custom_roles
     - distributed_runtime
+    - max_hosted_registries
     - max_upstreams
     - minimum_age
     - registry_signatures
@@ -10336,7 +10350,7 @@ paths:
       description: |-
         Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant
         member without an organization role can still see what the plan locks. Returns the plan's
-        feature flags (the same as GET /organizations/{org_id}/entitlements) and `max_upstreams` only.
+        feature flags (the same as GET /organizations/{org_id}/entitlements), `max_upstreams` and `max_hosted_registries` only.
         Seats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned
         only by the organization route to holders of an organization role.
       parameters:

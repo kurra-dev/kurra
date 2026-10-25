@@ -36,9 +36,9 @@ export function useRegistryCommonMessages() {
         t({
           id: "registry-common.remove-consequence-restore",
           message: plural(days, {
-            one: "You can restore it for # day. After that, kurra purges its stored content permanently.",
+            one: "You can restore it for # day. After that, Kurra purges its stored content permanently.",
             other:
-              "You can restore it for # days. After that, kurra purges its stored content permanently.",
+              "You can restore it for # days. After that, Kurra purges its stored content permanently.",
           }),
           comment:
             "Consequence line in the remove dialog. The number is the registry's retention period in days.",
@@ -46,7 +46,7 @@ export function useRegistryCommonMessages() {
       removeConsequenceSlug: (slug: string) =>
         t({
           id: "registry-common.remove-consequence-slug",
-          message: `The slug ${slug} stays taken. kurra never reuses a slug, even after a purge.`,
+          message: `The slug ${slug} stays taken. Kurra never reuses a slug, even after a purge.`,
           comment:
             "Consequence line in the remove dialog. A slug is the short name in a registry's address.",
         }),
@@ -284,52 +284,52 @@ export function useRegistryCommonMessages() {
       deliveryValue: (mode: string, source: string) =>
         mode === "redirect"
           ? t({
-              id: "registry-common.delivery-redirect",
-              message: `Redirect to storage (${{ source }})`,
-              comment:
-                "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
-            })
+            id: "registry-common.delivery-redirect",
+            message: `Redirect to storage (${{ source }})`,
+            comment:
+              "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
+          })
           : t({
-              id: "registry-common.delivery-proxy",
-              message: `Proxy through kurra (${{ source }})`,
-              comment:
-                "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
-            }),
+            id: "registry-common.delivery-proxy",
+            message: `Proxy through Kurra (${{ source }})`,
+            comment:
+              "Value of the delivery fact in the details panel. The placeholder says where the mode comes from, such as Set on this registry.",
+          }),
       deliverySource: (source: string) =>
         source === "registry"
           ? t({
-              id: "registry-common.delivery-source-registry",
-              message: "set on this registry",
-              comment:
-                "Where a registry's delivery mode comes from: the registry's own setting. Lowercase, inside parentheses.",
-            })
+            id: "registry-common.delivery-source-registry",
+            message: "set on this registry",
+            comment:
+              "Where a registry's delivery mode comes from: the registry's own setting. Lowercase, inside parentheses.",
+          })
           : source === "tenant"
             ? t({
-                id: "registry-common.delivery-source-tenant",
-                message: "inherited from the tenant",
-                comment:
-                  "Where a registry's delivery mode comes from: the tenant's setting. Lowercase, inside parentheses.",
-              })
+              id: "registry-common.delivery-source-tenant",
+              message: "inherited from the tenant",
+              comment:
+                "Where a registry's delivery mode comes from: the tenant's setting. Lowercase, inside parentheses.",
+            })
             : t({
-                id: "registry-common.delivery-source-default",
-                message: "default",
-                comment:
-                  "Where a registry's delivery mode comes from: nothing is set, so the default applies. Lowercase, inside parentheses.",
-              }),
+              id: "registry-common.delivery-source-default",
+              message: "default",
+              comment:
+                "Where a registry's delivery mode comes from: nothing is set, so the default applies. Lowercase, inside parentheses.",
+            }),
       deliveryEffective: (mode: string) =>
         mode === "redirect"
           ? t({
-              id: "registry-common.delivery-effective-redirect",
-              message: "Downloads redirect to storage now.",
-              comment:
-                "Detail under the delivery fact: what actually happens to downloads.",
-            })
+            id: "registry-common.delivery-effective-redirect",
+            message: "Downloads redirect to storage now.",
+            comment:
+              "Detail under the delivery fact: what actually happens to downloads.",
+          })
           : t({
-              id: "registry-common.delivery-effective-proxy",
-              message: "Downloads stream through kurra now.",
-              comment:
-                "Detail under the delivery fact: what actually happens to downloads.",
-            }),
+            id: "registry-common.delivery-effective-proxy",
+            message: "Downloads stream through kurra now.",
+            comment:
+              "Detail under the delivery fact: what actually happens to downloads.",
+          }),
     }),
     [t],
   );
