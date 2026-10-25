@@ -57,14 +57,6 @@ const (
 	// process serves many organizations and only some may be licensed for
 	// it.
 	FeatureTyposquatDetection Feature = "typosquat_detection"
-	// FeaturePrivateRegistry gates kurra acting as origin for a tenant's
-	// own packages — the enterprise publish paths — as opposed to the
-	// pull-through cache, which every tier gets regardless of license.
-	// Gates only the mutating half of each (publish/unpublish, create/
-	// delete/push): a downgraded organization keeps serving whatever it
-	// already published while licensed, same posture as FeatureSBOM
-	// leaving already-generated documents visible.
-	FeaturePrivateRegistry Feature = "private_registry"
 	// FeatureDistributedRuntime gates whether an organization's tenant
 	// rate limiting (enterprise/ratelimit) and Docker Hub quota tracking
 	// (enterprise/quota) get the Valkey-backed implementation — correct
@@ -89,8 +81,7 @@ const (
 	// verifies it, never signs a build itself. Gates only the write half
 	// (ingesting/verifying a new bundle): a downgraded organization keeps
 	// serving whatever was already recorded while licensed, same posture
-	// as FeatureSBOM/FeaturePrivateRegistry leaving already-generated/
-	// published content visible.
+	// as FeatureSBOM leaving already-generated documents visible.
 	FeatureSLSAProvenance Feature = "slsa_provenance"
 	// FeatureLicenseCompliance gates per-tenant SPDX license allow/deny
 	// enforcement (enterprise/licensecompliance).

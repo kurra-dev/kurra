@@ -1052,7 +1052,6 @@ export interface components {
             max_upstreams: number;
             member_count?: number;
             minimum_age: boolean;
-            private_registry: boolean;
             registry_signatures: boolean;
             sbom: boolean;
             slsa_provenance: boolean;
@@ -2636,7 +2635,6 @@ export interface components {
              */
             max_upstreams: number;
             minimum_age: boolean;
-            private_registry: boolean;
             registry_signatures: boolean;
             sbom: boolean;
             slsa_provenance: boolean;

@@ -872,7 +872,6 @@ type planFeatures struct {
 	CustomRoles        bool `json:"custom_roles"`
 	TyposquatDetection bool `json:"typosquat_detection"`
 	AdvisoryBlock      bool `json:"advisory_block"`
-	PrivateRegistry    bool `json:"private_registry"`
 	DistributedRuntime bool `json:"distributed_runtime"`
 	SLSAProvenance     bool `json:"slsa_provenance"`
 	AuditExport        bool `json:"audit_export"`
@@ -899,7 +898,6 @@ func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organiza
 		{entitlement.FeatureCustomRoles, &f.CustomRoles},
 		{entitlement.FeatureTyposquatDetection, &f.TyposquatDetection},
 		{entitlement.FeatureAdvisoryBlock, &f.AdvisoryBlock},
-		{entitlement.FeaturePrivateRegistry, &f.PrivateRegistry},
 		{entitlement.FeatureDistributedRuntime, &f.DistributedRuntime},
 		{entitlement.FeatureSLSAProvenance, &f.SLSAProvenance},
 		{entitlement.FeatureAuditExport, &f.AuditExport},
