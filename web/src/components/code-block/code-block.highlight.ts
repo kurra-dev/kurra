@@ -22,6 +22,7 @@ const LANGS: Record<
   json: { id: "json", load: () => import("@shikijs/langs/json") },
   yaml: { id: "yaml", load: () => import("@shikijs/langs/yaml") },
   hcl: { id: "hcl", load: () => import("@shikijs/langs/hcl") },
+  docker: { id: "docker", load: () => import("@shikijs/langs/docker") },
 };
 
 let core: Promise<HighlighterCore> | null = null;

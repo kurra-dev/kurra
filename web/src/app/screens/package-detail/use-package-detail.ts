@@ -22,10 +22,10 @@ import type {
 import { isPublishedWithProvenance } from "./ecosystem";
 import {
   groupKey,
+  imagePlatforms,
   imageSize,
   isHelmChartManifest,
   lastPathSegment,
-  layerHistoryByPosition,
   manifestDigestOf,
   manifestPathPrefix,
   MULTI_FILE_ECOSYSTEMS,
@@ -273,28 +273,44 @@ export function usePackageDetail(input: PackageDetailInput) {
     Boolean(configDigest) && isHelmChart,
   );
 
-  // A multi-arch index's rows are child manifests: expanding one fetches that child's own structure and history.
-  const [expandedChild, setExpandedChild] = useState<string | null>(null);
+  // A multi-arch index holds one image per platform: the reader picks one, and its structure and history are what the
+  // page shows. Until they pick, it is the first platform kurra has seen the layers of.
+  const platforms = useMemo(
+    () => imagePlatforms(manifestEntries),
+    [manifestEntries],
+  );
+  const [pickedPlatform, setPickedPlatform] = useState<string | undefined>(
+    undefined,
+  );
   useEffect(() => {
-    setExpandedChild(null);
+    setPickedPlatform(undefined);
   }, [manifestDigest]);
-  const childManifest = useOCIManifest(
+  const platformDigest =
+    pickedPlatform ??
+    (platforms.find((p) => p.image_size_bytes !== undefined) ?? platforms[0])
+      ?.digest ??
+    "";
+  const platformManifest = useOCIManifest(
     tenantID,
-    { ecosystem, name, digest: expandedChild ?? "" },
-    Boolean(expandedChild),
+    { ecosystem, name, digest: platformDigest },
+    Boolean(platformDigest),
   );
-  const childEntries = useMemo(
-    () => childManifest.data?.data ?? [],
-    [childManifest.data],
+  const platformEntries = useMemo(
+    () => platformManifest.data?.data ?? [],
+    [platformManifest.data],
   );
-  const childConfigDigest =
-    childEntries.find((e) => e.role === "config")?.digest ?? "";
-  const childIsHelmChart = isHelmChartManifest(childEntries);
-  const childHistory = useOCIImageHistory(
+  const platformConfigDigest =
+    platformEntries.find((e) => e.role === "config")?.digest ?? "";
+  const platformHistory = useOCIImageHistory(
     tenantID,
-    { ecosystem, name, config_digest: childConfigDigest },
-    Boolean(childConfigDigest) && !childIsHelmChart,
+    { ecosystem, name, config_digest: platformConfigDigest },
+    Boolean(platformConfigDigest),
   );
+  // The image the page describes: the picked platform of an index, else the manifest itself.
+  const isImageIndex = platforms.length > 0;
+  const imageEntries = isImageIndex ? platformEntries : manifestEntries;
+  const imageHistory = (isImageIndex ? platformHistory : history).data?.data;
+  const imageLoading = (isImageIndex ? platformManifest : manifest).isLoading;
 
   // An SBOM covers the whole image or chart: keyed by the manifest digest.
   const sbomFilter = { ecosystem, name, digest: manifestDigest };
@@ -349,17 +365,17 @@ export function usePackageDetail(input: PackageDetailInput) {
     upstream,
     manifest,
     manifestEntries,
-    imageSizeBytes: imageSize(manifestEntries),
+    imageSizeBytes: imageSize(imageEntries),
     isHelmChart,
     displayEcosystem,
-    layerHistory: layerHistoryByPosition(history.data?.data ?? []),
     chartMetadata,
-    expandedChild,
-    setExpandedChild,
-    childManifest,
-    childEntries,
-    childIsHelmChart,
-    childLayerHistory: layerHistoryByPosition(childHistory.data?.data ?? []),
+    platforms,
+    platformDigest,
+    setPlatformDigest: setPickedPlatform,
+    isImageIndex,
+    imageEntries,
+    imageHistory: imageHistory ?? [],
+    imageLoading,
     sbomFilter,
     sbomStatus,
     entitlements,

@@ -8,6 +8,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"strconv"
@@ -39,14 +40,17 @@ func ociTagToSummary(t ociimage.Tag) ociTagSummary {
 // config blob, a layer, or (role "manifest") a multi-arch index's
 // per-platform child manifest, in which case Platform is set and
 // Digest/SizeBytes/MediaType describe that child manifest itself, not a
-// layer.
+// layer. ImageSizeBytes is set only on such a child kurra has recorded the
+// structure of: the compressed size of its config and layers, which is the
+// size a registry page shows for that platform.
 type ociManifestEntrySummary struct {
-	Role      string `json:"role"`
-	Position  int    `json:"position"`
-	Digest    string `json:"digest"`
-	MediaType string `json:"media_type"`
-	SizeBytes int64  `json:"size_bytes"`
-	Platform  string `json:"platform,omitempty"`
+	Role           string `json:"role"`
+	Position       int    `json:"position"`
+	Digest         string `json:"digest"`
+	MediaType      string `json:"media_type"`
+	SizeBytes      int64  `json:"size_bytes"`
+	Platform       string `json:"platform,omitempty"`
+	ImageSizeBytes *int64 `json:"image_size_bytes,omitempty"`
 } //@name OciManifestEntry
 
 func ociManifestEntryToSummary(e ociimage.ManifestEntry) ociManifestEntrySummary {
@@ -217,9 +221,35 @@ func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 		summaries := make([]ociManifestEntrySummary, len(entries))
 		for i, e := range entries {
 			summaries[i] = ociManifestEntryToSummary(e)
+			if e.Role != ociimage.RoleManifest {
+				continue
+			}
+			size, err := recordedImageSize(c.Request.Context(), reads, tenantID, ecosystem, name, e.Digest)
+			if err != nil {
+				WriteInternalError(c, err, "get oci child manifest structure")
+				return
+			}
+			summaries[i].ImageSizeBytes = size
 		}
 		c.JSON(http.StatusOK, gin.H{"data": summaries})
 	}
+}
+
+// recordedImageSize sums the config and layer sizes of the child manifest
+// digest, nil when kurra has never recorded its structure (a platform nobody
+// pulled).
+func recordedImageSize(ctx context.Context, reads ociReads, tenantID, ecosystem, name, digest string) (*int64, error) {
+	entries, err := reads.GetManifest(ctx, tenantID, ecosystem, name, digest)
+	if err != nil || len(entries) == 0 {
+		return nil, err
+	}
+	var total int64
+	for _, e := range entries {
+		if e.Role == ociimage.RoleConfig || e.Role == ociimage.RoleLayer {
+			total += e.SizeBytes
+		}
+	}
+	return &total, nil
 }
 
 // @Summary		Get one image config's build history

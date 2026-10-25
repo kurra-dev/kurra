@@ -121,6 +121,8 @@ export type TableBaseProps<TRow extends { id: string }> = Omit<
   rows: readonly TRow[];
   getRowLabel: (row: TRow) => string;
   renderDetail?: (row: TRow) => ReactNode;
+  /** With `renderDetail`: whether this row has a detail to open. Every row does when this is left off. */
+  canExpand?: (row: TRow) => boolean;
   /**
    * When the row detail toggle shows. `auto`: always on a ledger, only below 960px (where columns fold into the detail)
    * on a registry table. `always`: at every width, for a registry table whose rows have no page of their own and whose

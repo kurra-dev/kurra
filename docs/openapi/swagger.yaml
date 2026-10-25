@@ -2823,6 +2823,8 @@ definitions:
     properties:
       digest:
         type: string
+      image_size_bytes:
+        type: integer
       media_type:
         type: string
       platform:

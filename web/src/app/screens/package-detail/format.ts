@@ -281,16 +281,56 @@ export function displayVersion(version: string): string {
   return version.startsWith("v") ? version : `v${version}`;
 }
 
-// A layer's "created by" text, keyed by layer position: the history's non-empty-layer entries line up 1:1, in
-// order, with the manifest's layer entries (empty_layer entries such as ENV/CMD/LABEL have no layer).
-export function layerHistoryByPosition(
+/** One Dockerfile step of an image: its instruction, and the layer it produced (none for ENV, CMD, LABEL and the like). */
+export interface ImageStep {
+  id: string;
+  command?: string;
+  layer?: OCIManifestEntry;
+}
+
+// A build records a RUN with its line continuations flattened: each `\` + newline + indent became one run of spaces,
+// the space before the backslash plus the indent. Three or more spaces mark one, so the Dockerfile's own lines and
+// indents can be rebuilt from them. Anything else, and a command that already has line breaks, is left as recorded.
+export function formatInstruction(command: string): string {
+  if (!command.startsWith("RUN ") || command.includes("\n")) return command;
+  return command.replace(
+    / {3,}/g,
+    (run) => ` \\\n${" ".repeat(run.length - 1)}`,
+  );
+}
+
+// The image's steps in build order. The history's non-empty-layer entries line up 1:1, in order, with the manifest's
+// layer entries. An image with no recorded history lists its layers alone, and a layer the history doesn't account
+// for follows the steps.
+export function imageSteps(
+  entries: OCIManifestEntry[],
   history: { empty_layer: boolean; created_by: string }[],
-): Map<number, string> {
-  const out = new Map<number, string>();
-  history
-    .filter((h) => !h.empty_layer)
-    .forEach((h, i) => out.set(i, h.created_by));
-  return out;
+): ImageStep[] {
+  const layers = entries
+    .filter((e) => e.role === "layer")
+    .sort((a, b) => a.position - b.position);
+  let next = 0;
+  const steps: ImageStep[] = history.map((h, i) => ({
+    id: `step-${i}`,
+    command: h.created_by,
+    layer: h.empty_layer ? undefined : layers[next++],
+  }));
+  return [
+    ...steps,
+    ...layers.slice(next).map((layer) => ({
+      id: `layer-${layer.position}`,
+      layer,
+    })),
+  ];
+}
+
+// An index's images, one per platform. The "unknown/unknown" entries are attestations about an image, not images.
+export function imagePlatforms(
+  entries: OCIManifestEntry[],
+): OCIManifestEntry[] {
+  return entries.filter(
+    (e) => e.role === "manifest" && e.platform !== "unknown/unknown",
+  );
 }
 
 // The image's real compressed size: config blob plus every layer blob. Zero for a multi-arch index, where no single

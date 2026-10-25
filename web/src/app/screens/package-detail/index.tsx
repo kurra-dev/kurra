@@ -162,6 +162,28 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
     loadingMore: m.versions.isFetchingNextPage,
     onLoadMore: () => void m.versions.fetchNextPage(),
   };
+  // A multi-arch image: its operating system and architecture choose which image's Dockerfile steps show below.
+  const imagePlatformPicker = m.isImageIndex ? (
+    <span className="inline-flex flex-wrap items-center gap-3">
+      <span className="text-small text-fg-muted">{t.platformLabel}</span>
+      <Picker
+        label={t.platformLabel}
+        items={m.platforms.map((p) => {
+          const label = p.platform || p.digest;
+          return {
+            key: p.digest,
+            label:
+              p.image_size_bytes === undefined
+                ? t.platformNotPulled(label)
+                : label,
+          };
+        })}
+        value={m.platformDigest}
+        placeholder={t.selectPlatform}
+        onSelect={m.setPlatformDigest}
+      />
+    </span>
+  ) : null;
   let versionRow: ReactNode;
   if (m.isPyPI) {
     versionRow = (
@@ -196,7 +218,9 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
           if (found)
             m.applySelection("", manifestPathPrefix + found.manifest_digest);
         }}
-      />
+      >
+        {imagePlatformPicker}
+      </VersionRow>
     );
   } else {
     const items: PickerItem[] = distinctVersions(m.versionList).map((v) => {
@@ -249,6 +273,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
         }}
         {...loadMore}
       >
+        {imagePlatformPicker}
         {/* Some ecosystems cache several rows per version, one per platform. Hidden for the common single-row case,
             and for terraform, maven and go, whose tables already show every row. */}
         {m.platformRows.length > 1 && !m.isMultiFile ? (

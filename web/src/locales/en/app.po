@@ -13387,6 +13387,12 @@ msgstr "Loading versions"
 msgid "package-detail.controls.platform"
 msgstr "Platform"
 
+#. Option in the platform list for a platform nobody has pulled through kurra. The placeholder is the platform, for example linux/amd64.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.controls.platform-not-pulled"
+msgstr "{platform} (not pulled)"
+
 #. Label of the control that selects which registry's cached copy of a file to show, when two registries cached the same file.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13951,31 +13957,7 @@ msgstr "kurra hasn't read Chart.yaml for this chart yet."
 msgid "package-detail.oci.chart-version"
 msgstr "Chart version"
 
-#. Lowercase name of a digest, used after Copy. The placeholder is a platform.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.child-digest-of-config"
-msgstr "digest of {platform} config"
-
-#. Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the layer's position.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.child-digest-of-layer"
-msgstr "digest of {platform} layer {position}"
-
-#. Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the manifest's position.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.child-digest-of-manifest"
-msgstr "digest of {platform} manifest {position}"
-
-#. Loading text in an expanded platform row. The placeholder is the platform, for example linux/amd64.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.child-loading"
-msgstr "Loading layers of {platform}"
-
-#. Shown in an expanded platform row when its layers aren't recorded.
+#. Shown in place of the Dockerfile steps when the selected platform of a multi-arch image was never pulled.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.child-not-recorded"
@@ -13993,17 +13975,11 @@ msgstr "Advisories"
 msgid "package-detail.oci.col-chart-part"
 msgstr "Content"
 
-#. Column header: the build step that created the layer.
+#. Column header: the Dockerfile instruction that built this part of the image, such as RUN or COPY.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.col-created-by"
-msgstr "Created by"
-
-#. Column header: content digest of an image part.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.col-digest"
-msgstr "Digest"
+msgid "package-detail.oci.col-instruction"
+msgstr "Instruction"
 
 #. Column header: media type of a part.
 #. js-lingui-explicit-id
@@ -14011,11 +13987,11 @@ msgstr "Digest"
 msgid "package-detail.oci.col-media-type"
 msgstr "Media type"
 
-#. Column header: whether the row is the config, a layer or a manifest of an image.
+#. Column header: the number of an instruction in an image's Dockerfile, counted from the first.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.col-role"
-msgstr "Role"
+msgid "package-detail.oci.col-step"
+msgstr "Step"
 
 #. Label of the charts a Helm chart depends on.
 #. js-lingui-explicit-id
@@ -14029,29 +14005,11 @@ msgstr "Dependencies"
 msgid "package-detail.oci.description"
 msgstr "Description"
 
-#. Lowercase name of a digest, used after Copy. The placeholder is a part name.
+#. Shown while the Dockerfile steps of an image load.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.digest-of-chart-part"
-msgstr "digest of {part}"
-
-#. Lowercase name of a digest, used after Copy.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.digest-of-config"
-msgstr "digest of config"
-
-#. Lowercase name of a digest, used after Copy. The number is the layer's position.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.digest-of-layer"
-msgstr "digest of layer {position}"
-
-#. Lowercase name of a digest, used after Copy. The placeholder is a platform or a manifest name.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.digest-of-manifest"
-msgstr "digest of {platform}"
+msgid "package-detail.oci.layers-loading"
+msgstr "Loading layers"
 
 #. Heading of the table of an image's config and layers.
 #. js-lingui-explicit-id
@@ -14065,35 +14023,17 @@ msgstr "Layers"
 msgid "package-detail.oci.maintainers"
 msgstr "Maintainers"
 
-#. Row name for an image manifest that records no platform.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.manifest-fallback"
-msgstr "Manifest"
-
 #. Shown when an image manifest's layers aren't recorded.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.manifest-not-recorded"
 msgstr "kurra hasn't recorded the structure of this manifest yet."
 
-#. Role of an image's configuration blob.
+#. Accessible name of a row in the table of an image's Dockerfile instructions. The number is the step's position.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.role-config"
-msgstr "Config"
-
-#. Role of an image layer.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.role-layer"
-msgstr "Layer"
-
-#. Role of an image manifest.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.role-manifest"
-msgstr "Manifest"
+msgid "package-detail.oci.step-label"
+msgstr "Step {n}"
 
 #. Accessible name of the button that copies a source commit's full hash.
 #. js-lingui-explicit-id

@@ -1687,6 +1687,7 @@ export interface components {
         };
         OciManifestEntry: {
             digest: string;
+            image_size_bytes?: number;
             media_type: string;
             platform?: string;
             position: number;
