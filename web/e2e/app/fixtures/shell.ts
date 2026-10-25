@@ -91,7 +91,6 @@ export const entitlementsAll = {
   minimum_age: true,
   registry_signatures: true,
   advisory_block: true,
-  private_registry: true,
   distributed_runtime: true,
   slsa_provenance: true,
   audit_export: true,

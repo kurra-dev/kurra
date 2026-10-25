@@ -1840,8 +1840,6 @@ definitions:
         type: integer
       minimum_age:
         type: boolean
-      private_registry:
-        type: boolean
       registry_signatures:
         type: boolean
       sbom:
@@ -1865,7 +1863,6 @@ definitions:
     - max_tenants
     - max_upstreams
     - minimum_age
-    - private_registry
     - registry_signatures
     - sbom
     - slsa_provenance
@@ -4557,8 +4554,6 @@ definitions:
         type: integer
       minimum_age:
         type: boolean
-      private_registry:
-        type: boolean
       registry_signatures:
         type: boolean
       sbom:
@@ -4580,7 +4575,6 @@ definitions:
     - distributed_runtime
     - max_upstreams
     - minimum_age
-    - private_registry
     - registry_signatures
     - sbom
     - slsa_provenance

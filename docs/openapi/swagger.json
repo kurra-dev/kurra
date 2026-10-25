@@ -25368,7 +25368,6 @@
                 "max_tenants",
                 "max_upstreams",
                 "minimum_age",
-                "private_registry",
                 "registry_signatures",
                 "sbom",
                 "slsa_provenance",
@@ -25418,9 +25417,6 @@
                     "type": "integer"
                 },
                 "minimum_age": {
-                    "type": "boolean"
-                },
-                "private_registry": {
                     "type": "boolean"
                 },
                 "registry_signatures": {
@@ -28835,7 +28831,6 @@
                 "distributed_runtime",
                 "max_upstreams",
                 "minimum_age",
-                "private_registry",
                 "registry_signatures",
                 "sbom",
                 "slsa_provenance",
@@ -28867,9 +28862,6 @@
                     "type": "integer"
                 },
                 "minimum_age": {
-                    "type": "boolean"
-                },
-                "private_registry": {
                     "type": "boolean"
                 },
                 "registry_signatures": {
