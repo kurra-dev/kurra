@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
+import { CodeBlock } from "@/components/code-block";
 import {
   DescriptionList,
   DescriptionListItem,
@@ -17,86 +18,52 @@ import {
 } from "../../lib/queries/package-detail";
 import type { OCIManifestEntry } from "../../lib/types-package-detail";
 import { FLUSH_TABLE } from "./flush-table";
-import { formatBytes } from "./format";
+import {
+  formatBytes,
+  formatInstruction,
+  imageSteps,
+  type ImageStep,
+} from "./format";
 import {
   PRICING_HREF,
   usePackageDetailMessages,
   type PackageDetailMessages,
 } from "./package-detail.messages";
-import { HashCell, Section, Time, Unavailable } from "./parts";
+import { Section, Time, Unavailable } from "./parts";
 import type { PackageDetailModel } from "./use-package-detail";
 
-interface LayerRow {
+interface ChartPartRow {
   id: string;
   entry: OCIManifestEntry;
-  createdBy?: string;
 }
 
-const rowId = (e: OCIManifestEntry) => `${e.role}-${e.position}`;
+interface StepRow extends ImageStep {
+  n: number;
+}
 
-const roleLabel = (
-  e: OCIManifestEntry,
-  helm: boolean,
+function chartColumns(
   t: PackageDetailMessages,
-) =>
-  e.role === "manifest"
-    ? e.platform || t.manifestFallback
-    : helm
-      ? t.chartRole(e.role)
-      : t.ociRole(e.role);
-
-// The lowercase noun that names a row's digest on its copy button.
-const digestNoun = (
-  e: OCIManifestEntry,
-  helm: boolean,
-  t: PackageDetailMessages,
-) =>
-  e.role === "manifest"
-    ? t.digestOfManifest(e.platform || t.manifestFallback)
-    : helm
-      ? t.digestOfChartPart(t.chartRole(e.role))
-      : e.role === "config"
-        ? t.digestOfConfig
-        : t.digestOfLayer(e.position);
-
-function columns(
-  helm: boolean,
-  t: PackageDetailMessages,
-): readonly TableColumn<LayerRow>[] {
+): readonly TableColumn<ChartPartRow>[] {
   return [
     {
       id: "role",
-      header: helm ? t.colChartPart : t.colLayerRole,
+      header: t.colChartPart,
       identity: true,
       priority: 1,
       sortable: true,
-      sortValue: (r) => roleLabel(r.entry, helm, t),
-      cell: (r) => roleLabel(r.entry, helm, t),
+      sortValue: (r) => t.chartRole(r.entry.role),
+      cell: (r) => t.chartRole(r.entry.role),
     },
-    helm
-      ? {
-          id: "media",
-          header: t.colMediaType,
-          priority: 2,
-          mono: true,
-          truncate: "middle",
-          sortable: true,
-          sortValue: (r) => r.entry.media_type,
-          cell: (r) => r.entry.media_type,
-        }
-      : {
-          id: "digest",
-          header: t.colDigest,
-          priority: 2,
-          sortable: true,
-          sortValue: (r) => r.entry.digest,
-          cell: (r) => (
-            <HashCell
-              value={r.entry.digest}
-              noun={digestNoun(r.entry, false, t)}
-            />
-          ),
-        },
+    {
+      id: "media",
+      header: t.colMediaType,
+      priority: 2,
+      mono: true,
+      truncate: "middle",
+      sortable: true,
+      sortValue: (r) => r.entry.media_type,
+      cell: (r) => r.entry.media_type,
+    },
     {
       id: "size",
       header: t.colSize,
@@ -106,141 +73,116 @@ function columns(
       sortValue: (r) => r.entry.size_bytes,
       cell: (r) => formatBytes(r.entry.size_bytes),
     },
-    ...(helm
-      ? []
-      : ([
-          {
-            id: "created",
-            header: t.colCreatedBy,
-            priority: 3,
-            mono: true,
-            truncate: "end",
-            sortable: true,
-            sortValue: (r: LayerRow) => r.createdBy ?? null,
-            cell: (r: LayerRow) => r.createdBy ?? EMPTY_VALUE,
-          },
-          {
-            id: "vulns",
-            header: t.colAdvisories,
-            priority: 3,
-            // Every row reads "not checked" until layer scanning exists, so the order stays as given.
-            sortable: true,
-            sortValue: () => t.layerAdvisoriesNotChecked,
-            cell: () => (
-              <span className="text-fg-muted">
-                {t.layerAdvisoriesNotChecked}
-              </span>
-            ),
-          },
-        ] as const)),
   ];
 }
 
-function ChildEntries({
-  entries,
-  loading,
-  platform,
-  helm,
-  history,
-}: {
-  entries: OCIManifestEntry[];
-  loading: boolean;
-  platform: string;
-  helm: boolean;
-  history: Map<number, string>;
-}) {
-  const t = usePackageDetailMessages();
-  if (loading) {
-    return (
-      <p className="m-0 text-small text-fg-muted">{t.childLoading(platform)}</p>
-    );
-  }
-  if (entries.length === 0) {
-    return <p className="m-0 text-small text-fg-muted">{t.childNotRecorded}</p>;
-  }
-  return (
-    <ul className="m-0 list-none p-0 flex flex-col divide-y divide-border-default">
-      {entries.map((e) => (
-        <li
-          key={rowId(e)}
-          className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2 text-small"
-        >
-          <span className="w-16 text-fg-muted">
-            {helm ? t.chartRole(e.role) : t.ociRole(e.role)}
-          </span>
-          <HashCell
-            value={e.digest}
-            noun={
-              e.role === "config"
-                ? t.childDigestOfConfig(platform)
-                : e.role === "layer"
-                  ? t.childDigestOfLayer(platform, e.position)
-                  : t.childDigestOfManifest(platform, e.position)
-            }
-          />
-          <span>{formatBytes(e.size_bytes)}</span>
-          {!helm && e.role === "layer" ? (
-            <span className="min-w-0 flex-1 truncate text-mono-small text-fg-muted">
-              {history.get(e.position) ?? EMPTY_VALUE}
-            </span>
-          ) : null}
-        </li>
-      ))}
-    </ul>
-  );
+// An image reads as its Dockerfile: one row per instruction, with the layer (and its size) the instruction produced.
+function stepColumns(
+  t: PackageDetailMessages,
+): readonly TableColumn<StepRow>[] {
+  return [
+    {
+      id: "step",
+      header: t.colStep,
+      priority: 1,
+      width: 64,
+      kind: "numeric",
+      sortable: true,
+      sortValue: (r) => r.n,
+      cell: (r) => r.n,
+    },
+    {
+      id: "instruction",
+      header: t.colInstruction,
+      identity: true,
+      priority: 1,
+      mono: true,
+      truncate: "end",
+      sortable: true,
+      sortValue: (r) => r.command ?? null,
+      cell: (r) => r.command ?? EMPTY_VALUE,
+    },
+    {
+      id: "size",
+      header: t.colSize,
+      priority: 1,
+      kind: "numeric",
+      sortable: true,
+      sortValue: (r) => r.layer?.size_bytes ?? null,
+      cell: (r) => (r.layer ? formatBytes(r.layer.size_bytes) : EMPTY_VALUE),
+    },
+    {
+      id: "vulns",
+      header: t.colAdvisories,
+      priority: 3,
+      width: 112,
+      // Every layer reads "not checked" until layer scanning exists, so the order stays as given.
+      sortable: true,
+      sortValue: (r) => (r.layer ? t.layerAdvisoriesNotChecked : null),
+      cell: (r) =>
+        r.layer ? (
+          <span className="text-fg-muted">{t.layerAdvisoriesNotChecked}</span>
+        ) : (
+          EMPTY_VALUE
+        ),
+    },
+  ];
 }
 
-/** A manifest's config, layers (or a multi-arch index's child manifests, each expandable). */
+/** A chart's parts, or an image's Dockerfile steps (the picked platform's, for a multi-arch index). */
 export function LayersSection({ m }: { m: PackageDetailModel }) {
   const t = usePackageDetailMessages();
   const helm = m.isHelmChart;
-  const entries = m.manifestEntries;
-  const isIndex =
-    entries.length > 0 && entries.every((e) => e.role === "manifest");
-  const rows: LayerRow[] = entries.map((e) => ({
-    id: rowId(e),
-    entry: e,
-    createdBy: e.role === "layer" ? m.layerHistory.get(e.position) : undefined,
-  }));
   const title = helm ? t.chartContentsPanel : t.layersPanel;
+  const steps: StepRow[] = imageSteps(m.imageEntries, m.imageHistory).map(
+    (s, i) => ({ ...s, n: i + 1 }),
+  );
+  const empty = helm ? m.manifestEntries.length === 0 : steps.length === 0;
   return (
-    <Section title={title} flush={entries.length > 0}>
-      {entries.length === 0 ? (
+    <Section title={title} flush={!empty}>
+      {empty ? (
         <div className="p-4">
-          <Unavailable>{t.manifestNotRecorded}</Unavailable>
+          <Unavailable>
+            {m.imageLoading
+              ? t.layersLoading
+              : m.isImageIndex
+                ? t.childNotRecorded
+                : t.manifestNotRecorded}
+          </Unavailable>
         </div>
-      ) : (
-        <Table<LayerRow>
+      ) : helm ? (
+        <Table<ChartPartRow>
           stickyHeader={false}
           clientSort
           className={FLUSH_TABLE}
           caption={title}
-          columns={columns(helm, t)}
-          rows={rows}
-          getRowLabel={(r) => roleLabel(r.entry, helm, t)}
-          {...(isIndex
-            ? {
-                expanded: rows
-                  .filter((r) => r.entry.digest === m.expandedChild)
-                  .map((r) => r.id),
-                onExpandedChange: (ids: readonly string[]) => {
-                  const fresh = rows.find(
-                    (r) =>
-                      ids.includes(r.id) && r.entry.digest !== m.expandedChild,
-                  );
-                  m.setExpandedChild(fresh ? fresh.entry.digest : null);
-                },
-                renderDetail: (r: LayerRow): ReactNode => (
-                  <ChildEntries
-                    entries={m.childEntries}
-                    loading={m.childManifest.isLoading}
-                    platform={roleLabel(r.entry, helm, t)}
-                    helm={m.childIsHelmChart}
-                    history={m.childLayerHistory}
-                  />
-                ),
-              }
-            : {})}
+          columns={chartColumns(t)}
+          rows={m.manifestEntries.map((entry) => ({
+            id: `${entry.role}-${entry.position}`,
+            entry,
+          }))}
+          getRowLabel={(r) => t.chartRole(r.entry.role)}
+        />
+      ) : (
+        <Table<StepRow>
+          stickyHeader={false}
+          clientSort
+          className={FLUSH_TABLE}
+          caption={title}
+          columns={stepColumns(t)}
+          rows={steps}
+          getRowLabel={(r) => t.stepLabel(r.n)}
+          detailToggle="always"
+          canExpand={(r) => r.command !== undefined}
+          renderDetail={(r) => (
+            <CodeBlock
+              label={t.stepLabel(r.n)}
+              code={r.command === undefined ? "" : formatInstruction(r.command)}
+              language="docker"
+              lineNumbers="off"
+              defaultWrap
+            />
+          )}
         />
       )}
     </Section>

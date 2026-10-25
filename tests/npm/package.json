@@ -4,6 +4,7 @@
   "description": "Manual cache-validation fixture — not a real package.",
   "dependencies": {
     "multer": "2.2.0",
-    "morgan": "1.11.0"
+    "morgan": "1.11.0",
+    "typescript": "5.4.5"
   }
 }

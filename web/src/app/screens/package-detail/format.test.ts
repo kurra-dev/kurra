@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import type { ArtifactSummary } from "../../lib/types-package-detail";
+import type {
+  ArtifactSummary,
+  OCIManifestEntry,
+} from "../../lib/types-package-detail";
 import {
   displayPath,
   displayVersion,
@@ -8,12 +11,14 @@ import {
   duplicatedRows,
   formatBytes,
   groupKey,
+  imagePlatforms,
   imageSize,
+  formatInstruction,
+  imageSteps,
   installCommand,
   isHelmChartManifest,
   isOCIEcosystem,
   isSafeHttpUrl,
-  layerHistoryByPosition,
   manifestDigestOf,
   mavenClassifier,
   npmVersionFromFilename,
@@ -199,14 +204,80 @@ describe("oci helpers", () => {
     ).toBe(true);
     expect(isHelmChartManifest([])).toBe(false);
   });
-  it("aligns non-empty history entries with layers", () => {
-    const map = layerHistoryByPosition([
-      { empty_layer: true, created_by: "ENV" },
-      { empty_layer: false, created_by: "RUN a" },
-      { empty_layer: false, created_by: "RUN b" },
+  it("lists every Dockerfile step and gives the layer-producing ones their layer", () => {
+    const layer = (position: number): OCIManifestEntry => ({
+      role: "layer",
+      position,
+      size_bytes: 10 * (position + 1),
+      digest: `sha256:${position}`,
+      media_type: "layer",
+    });
+    const steps = imageSteps(
+      [layer(1), layer(0)],
+      [
+        { empty_layer: true, created_by: "ENV A=1" },
+        { empty_layer: false, created_by: "RUN a" },
+        { empty_layer: false, created_by: "RUN b" },
+        { empty_layer: true, created_by: "CMD x" },
+      ],
+    );
+    expect(steps.map((s) => [s.command, s.layer?.position])).toEqual([
+      ["ENV A=1", undefined],
+      ["RUN a", 0],
+      ["RUN b", 1],
+      ["CMD x", undefined],
     ]);
-    expect(map.get(0)).toBe("RUN a");
-    expect(map.get(1)).toBe("RUN b");
+  });
+  it("lists the layers alone when no history was recorded", () => {
+    const steps = imageSteps(
+      [
+        {
+          role: "layer",
+          position: 0,
+          size_bytes: 1,
+          digest: "sha256:0",
+          media_type: "layer",
+        },
+      ],
+      [],
+    );
+    expect(steps).toHaveLength(1);
+    expect(steps[0]?.command).toBeUndefined();
+  });
+  it("rebuilds a RUN's lines and indents from the spaces its continuations left", () => {
+    expect(
+      formatInstruction(
+        "RUN /bin/sh -c set -x     && groupadd nginx     && apt-get update         && apt-get install -y curl",
+      ),
+    ).toBe(
+      [
+        "RUN /bin/sh -c set -x \\",
+        "    && groupadd nginx \\",
+        "    && apt-get update \\",
+        "        && apt-get install -y curl",
+      ].join("\n"),
+    );
+  });
+  it("leaves other instructions and ones that already have line breaks alone", () => {
+    expect(formatInstruction("ENV A=1     B=2")).toBe("ENV A=1     B=2");
+    expect(formatInstruction("COPY a   b /")).toBe("COPY a   b /");
+    expect(formatInstruction("RUN a\n    && b")).toBe("RUN a\n    && b");
+    expect(formatInstruction("RUN a  && b")).toBe("RUN a  && b");
+  });
+  it("leaves an index's attestations out of its platforms", () => {
+    const e = (platform: string): OCIManifestEntry => ({
+      role: "manifest",
+      position: 0,
+      size_bytes: 1,
+      digest: "sha256:0",
+      media_type: "m",
+      platform,
+    });
+    expect(
+      imagePlatforms([e("linux/arm64"), e("unknown/unknown")]).map(
+        (p) => p.platform,
+      ),
+    ).toEqual(["linux/arm64"]);
   });
 });
 

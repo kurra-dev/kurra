@@ -47,6 +47,7 @@ type fakeOCIImageStore struct {
 	tags            []ociimage.Tag
 	listTagsErr     error
 	entries         []ociimage.ManifestEntry
+	entriesByDigest map[string][]ociimage.ManifestEntry // when set, GetManifest answers from it instead of entries
 	getManifestErr  error
 	history         []ociimage.HistoryEntry
 	getHistoryErr   error
@@ -92,6 +93,9 @@ func (f *fakeOCIImageStore) ListTags(ctx context.Context, tenantID, ecosystem, n
 }
 
 func (f *fakeOCIImageStore) GetManifest(ctx context.Context, tenantID, ecosystem, name, digest string) ([]ociimage.ManifestEntry, error) {
+	if f.entriesByDigest != nil {
+		return f.entriesByDigest[digest], f.getManifestErr
+	}
 	return f.entries, f.getManifestErr
 }
 
@@ -237,6 +241,52 @@ func TestGetOCIManifestHandler(t *testing.T) {
 		}
 		if len(body.Data) != 2 || body.Data[0].Role != "config" || body.Data[1].Digest != "sha256:1a1e400100000000000000000000000000000000000000000000000000000000" {
 			t.Fatalf("unexpected data: %+v", body.Data)
+		}
+	})
+
+	t.Run("sizes the index children kurra has recorded", func(t *testing.T) {
+		const (
+			index    = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+			pulled   = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+			unpulled = "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+		)
+		store := &fakeOCIImageStore{entriesByDigest: map[string][]ociimage.ManifestEntry{
+			index: {
+				{Role: ociimage.RoleManifest, Position: 0, Digest: pulled, SizeBytes: 1000, Platform: "linux/arm64"},
+				{Role: ociimage.RoleManifest, Position: 1, Digest: unpulled, SizeBytes: 1000, Platform: "linux/amd64"},
+			},
+			pulled: {
+				{Role: ociimage.RoleConfig, Digest: "sha256:cf90000000000000000000000000000000000000000000000000000000000000", SizeBytes: 100},
+				{Role: ociimage.RoleLayer, Position: 0, Digest: "sha256:1a1e400100000000000000000000000000000000000000000000000000000000", SizeBytes: 200},
+				{Role: ociimage.RoleLayer, Position: 1, Digest: "sha256:1a1e400200000000000000000000000000000000000000000000000000000000", SizeBytes: 300},
+			},
+		}}
+
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/manifest?ecosystem=docker&name=library/nginx&digest="+index, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+
+		getOCIManifestHandler(Deps{OCIImages: store})(c)
+
+		if rec.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		var body struct {
+			Data []ociManifestEntrySummary `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if len(body.Data) != 2 {
+			t.Fatalf("unexpected data: %+v", body.Data)
+		}
+		if got := body.Data[0].ImageSizeBytes; got == nil || *got != 600 {
+			t.Errorf("pulled child image size = %v, want 600", got)
+		}
+		if got := body.Data[1].ImageSizeBytes; got != nil {
+			t.Errorf("unpulled child image size = %d, want absent", *got)
 		}
 	})
 

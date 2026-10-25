@@ -753,31 +753,34 @@ export function usePackageDetailMessages() {
         message: "Chart contents",
         comment: "Heading of the table of a Helm chart's parts.",
       }),
-      colLayerRole: t({
-        id: "package-detail.oci.col-role",
-        message: "Role",
+      colStep: t({
+        id: "package-detail.oci.col-step",
+        message: "Step",
         comment:
-          "Column header: whether the row is the config, a layer or a manifest of an image.",
+          "Column header: the number of an instruction in an image's Dockerfile, counted from the first.",
       }),
+      colInstruction: t({
+        id: "package-detail.oci.col-instruction",
+        message: "Instruction",
+        comment:
+          "Column header: the Dockerfile instruction that built this part of the image, such as RUN or COPY.",
+      }),
+      stepLabel: (n: number) =>
+        t({
+          id: "package-detail.oci.step-label",
+          message: `Step ${{ n: format.number(n) }}`,
+          comment:
+            "Accessible name of a row in the table of an image's Dockerfile instructions. The number is the step's position.",
+        }),
       colChartPart: t({
         id: "package-detail.oci.col-chart-part",
         message: "Content",
         comment: "Column header: which part of a Helm chart the row is.",
       }),
-      colDigest: t({
-        id: "package-detail.oci.col-digest",
-        message: "Digest",
-        comment: "Column header: content digest of an image part.",
-      }),
       colMediaType: t({
         id: "package-detail.oci.col-media-type",
         message: "Media type",
         comment: "Column header: media type of a part.",
-      }),
-      colCreatedBy: t({
-        id: "package-detail.oci.col-created-by",
-        message: "Created by",
-        comment: "Column header: the build step that created the layer.",
       }),
       colAdvisories: t({
         id: "package-detail.oci.col-advisories",
@@ -798,44 +801,22 @@ export function usePackageDetailMessages() {
       childNotRecorded: t({
         id: "package-detail.oci.child-not-recorded",
         message:
-          "kurra hasn't recorded the structure of this platform's manifest yet.",
+          "kurra hasn't recorded the layers of this platform yet. Pull it through kurra to see them.",
         comment:
-          "Shown in an expanded platform row when its layers aren't recorded.",
+          "Shown in place of the Dockerfile steps when the selected platform of a multi-arch image was never pulled.",
       }),
-      childLoading: (platform: string) =>
+      layersLoading: t({
+        id: "package-detail.oci.layers-loading",
+        message: "Loading layers",
+        comment: "Shown while the Dockerfile steps of an image load.",
+      }),
+      platformNotPulled: (platform: string) =>
         t({
-          id: "package-detail.oci.child-loading",
-          message: `Loading layers of ${{ platform }}`,
+          id: "package-detail.controls.platform-not-pulled",
+          message: `${{ platform }} (not pulled)`,
           comment:
-            "Loading text in an expanded platform row. The placeholder is the platform, for example linux/amd64.",
+            "Option in the platform list for a platform nobody has pulled through kurra. The placeholder is the platform, for example linux/amd64.",
         }),
-      manifestFallback: t({
-        id: "package-detail.oci.manifest-fallback",
-        message: "Manifest",
-        comment: "Row name for an image manifest that records no platform.",
-      }),
-      ociRole: (role: OciRole) => {
-        switch (role) {
-          case "config":
-            return t({
-              id: "package-detail.oci.role-config",
-              message: "Config",
-              comment: "Role of an image's configuration blob.",
-            });
-          case "layer":
-            return t({
-              id: "package-detail.oci.role-layer",
-              message: "Layer",
-              comment: "Role of an image layer.",
-            });
-          default:
-            return t({
-              id: "package-detail.oci.role-manifest",
-              message: "Manifest",
-              comment: "Role of an image manifest.",
-            });
-        }
-      },
       chartRole: (role: OciRole) => {
         switch (role) {
           case "layer":
@@ -858,53 +839,6 @@ export function usePackageDetailMessages() {
             });
         }
       },
-      digestOfConfig: t({
-        id: "package-detail.oci.digest-of-config",
-        message: "digest of config",
-        comment: "Lowercase name of a digest, used after Copy.",
-      }),
-      digestOfLayer: (position: number) =>
-        t({
-          id: "package-detail.oci.digest-of-layer",
-          message: `digest of layer ${{ position: format.number(position) }}`,
-          comment:
-            "Lowercase name of a digest, used after Copy. The number is the layer's position.",
-        }),
-      digestOfManifest: (platform: string) =>
-        t({
-          id: "package-detail.oci.digest-of-manifest",
-          message: `digest of ${{ platform }}`,
-          comment:
-            "Lowercase name of a digest, used after Copy. The placeholder is a platform or a manifest name.",
-        }),
-      digestOfChartPart: (part: string) =>
-        t({
-          id: "package-detail.oci.digest-of-chart-part",
-          message: `digest of ${{ part }}`,
-          comment:
-            "Lowercase name of a digest, used after Copy. The placeholder is a part name.",
-        }),
-      childDigestOfConfig: (platform: string) =>
-        t({
-          id: "package-detail.oci.child-digest-of-config",
-          message: `digest of ${{ platform }} config`,
-          comment:
-            "Lowercase name of a digest, used after Copy. The placeholder is a platform.",
-        }),
-      childDigestOfLayer: (platform: string, position: number) =>
-        t({
-          id: "package-detail.oci.child-digest-of-layer",
-          message: `digest of ${{ platform }} layer ${{ position: format.number(position) }}`,
-          comment:
-            "Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the layer's position.",
-        }),
-      childDigestOfManifest: (platform: string, position: number) =>
-        t({
-          id: "package-detail.oci.child-digest-of-manifest",
-          message: `digest of ${{ platform }} manifest ${{ position: format.number(position) }}`,
-          comment:
-            "Lowercase name of a digest, used after Copy. The first placeholder is a platform. The number is the manifest's position.",
-        }),
       chartMetadataPanel: t({
         id: "package-detail.oci.chart-metadata-panel",
         message: "Chart metadata",

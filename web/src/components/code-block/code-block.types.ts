@@ -1,7 +1,15 @@
 import type { ComponentProps, ReactNode } from "react";
 
 export type CodeLanguage =
-  "shell" | "ini" | "toml" | "xml" | "json" | "yaml" | "hcl" | "text";
+  | "shell"
+  | "ini"
+  | "toml"
+  | "xml"
+  | "json"
+  | "yaml"
+  | "hcl"
+  | "docker"
+  | "text";
 
 export type CodeBlockTab = {
   id: string;

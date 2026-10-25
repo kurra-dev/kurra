@@ -225,6 +225,7 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     rows: rowsProp,
     getRowLabel,
     renderDetail,
+    canExpand,
     detailToggle = "auto",
     empty,
     skeletonRows,
@@ -354,6 +355,8 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
   const factCount = visibleCols.filter((c) => c.fact > 0).length;
   const hasStatus = visibleCols.some((c) => c.kind === "status");
   const hasDetail = renderDetail !== undefined;
+  const rowExpandable = (row: AnyRow) =>
+    hasDetail && (canExpand?.(row as TRow) ?? true);
   const toggleAlways =
     hasDetail && (variant === "ledger" || detailToggle === "always");
 
@@ -481,11 +484,12 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     const out: Item[] = [];
     rows.forEach((row, index) => {
       out.push({ type: "row", row, index });
-      if (hasDetail && expandedSet.has(row.id))
+      if (rowExpandable(row) && expandedSet.has(row.id))
         out.push({ type: "detail", row, index });
     });
     return out;
-  }, [virtual, rows, hasDetail, expandedSet]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- rowExpandable is derived from hasDetail and canExpand
+  }, [virtual, rows, hasDetail, canExpand, expandedSet]);
 
   // Last-resort horizontal scroll: a behavior flag only (CC-33).
   const [overflowing, setOverflowing] = useState(false);
@@ -632,7 +636,8 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     if (event.key === "Enter") {
       lastFocus.current = { id: row.id, index };
       if (onRowActivate) onRowActivate(row as TRow);
-      else if (hasDetail && variant === "ledger") toggleExpanded(row.id);
+      else if (rowExpandable(row) && variant === "ledger")
+        toggleExpanded(row.id);
     }
   };
 
@@ -694,7 +699,8 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     measure?: (el: Element | null) => void,
   ) => {
     const isSel = selectedSet.has(row.id);
-    const isOpen = hasDetail && expandedSet.has(row.id);
+    const expandable = rowExpandable(row);
+    const isOpen = expandable && expandedSet.has(row.id);
     const label = getRowLabel(row as TRow);
     return (
       <tr
@@ -712,7 +718,9 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
         }
         data-selected={isSel ? "" : undefined}
         data-inserted={inserted.has(row.id) ? "" : undefined}
-        data-state={hasDetail ? (isOpen ? "expanded" : "collapsed") : undefined}
+        data-state={
+          expandable ? (isOpen ? "expanded" : "collapsed") : undefined
+        }
         aria-selected={selectable ? isSel : undefined}
         aria-rowindex={virtual ? index + 2 : undefined}
         className={rowClasses}
@@ -729,17 +737,19 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
             data-wide={toggleAlways ? "on" : "off"}
             data-first=""
           >
-            <IconButton
-              variant="ghost"
-              aria-label={(isOpen ? m.collapseRowLabel : m.expandRowLabel)(
-                label,
-              )}
-              aria-expanded={isOpen}
-              aria-controls={isOpen ? detailId(row.id) : undefined}
-              onClick={() => toggleExpanded(row.id)}
-            >
-              <Icon name={isOpen ? "chevron-up" : "chevron-down"} size={16} />
-            </IconButton>
+            {expandable && (
+              <IconButton
+                variant="ghost"
+                aria-label={(isOpen ? m.collapseRowLabel : m.expandRowLabel)(
+                  label,
+                )}
+                aria-expanded={isOpen}
+                aria-controls={isOpen ? detailId(row.id) : undefined}
+                onClick={() => toggleExpanded(row.id)}
+              >
+                <Icon name={isOpen ? "chevron-up" : "chevron-down"} size={16} />
+              </IconButton>
+            )}
           </td>
         )}
         {selectable && (
@@ -864,7 +874,9 @@ export function Table<TRow extends { id: string }>(props: TableProps<TRow>) {
     rows.map((row, index) => (
       <Fragment key={row.id}>
         {renderRow(row, index)}
-        {hasDetail && expandedSet.has(row.id) ? renderDetailRow(row) : null}
+        {rowExpandable(row) && expandedSet.has(row.id)
+          ? renderDetailRow(row)
+          : null}
       </Fragment>
     ));
 

@@ -294,6 +294,23 @@ describe("table", () => {
       expect(screen.getByText("Facts of requests")).toBeInTheDocument();
     });
 
+    it("canExpand: only the rows it allows get a toggle", () => {
+      renderWithProviders(
+        <Basic
+          renderDetail={(r) => <p>{`Facts of ${r.name}`}</p>}
+          canExpand={(r) => r.id === "a"}
+        />,
+      );
+      expect(
+        screen.getByRole("button", {
+          name: "Show details for lodash-es 4.17.22",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getAllByRole("button", { name: /^Show details for/ }),
+      ).toHaveLength(1);
+    });
+
     it("detailToggle: a registry table shows the toggle at every width only with always", () => {
       const { container, rerender } = renderWithProviders(
         <Basic renderDetail={(r) => <p>{`Facts of ${r.name}`}</p>} />,
