@@ -65,10 +65,10 @@ type OrgTenantStore interface {
 	// It applies no plan limit; request handlers use RestoreTenantWithinLimit.
 	RestoreTenant(ctx context.Context, organizationID, id string) (Tenant, error)
 	// RestoreTenantWithinLimit is RestoreTenant that refuses with
-	// *planlimit.Error when restoring would pass maxTenants live tenants
-	// (0 = unlimited), serialised per organization with CreateTenantWithinLimit.
-	// The limit is checked before the tenant is looked up.
-	RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, maxTenants int) (Tenant, error)
+	// *planlimit.Error when restoring would pass either ceiling of limits,
+	// serialised with CreateTenantWithinLimit. The limits are checked before
+	// the tenant is looked up.
+	RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, limits TenantLimits) (Tenant, error)
 	// DeletedTenantMemberIDs lists the users holding a membership in the
 	// removed tenant id of organizationID: the ones RestoreTenant drops, whose
 	// sessions held outside the database must be ended too.

@@ -129,14 +129,12 @@ func (s *Store) GetDeletedTenant(ctx context.Context, organizationID, id string)
 }
 
 func (s *Store) RestoreTenant(ctx context.Context, organizationID, id string) (tenancy.Tenant, error) {
-	return s.RestoreTenantWithinLimit(ctx, organizationID, id, 0)
+	return s.RestoreTenantWithinLimit(ctx, organizationID, id, tenancy.TenantLimits{})
 }
 
-func (s *Store) RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, maxTenants int) (tenancy.Tenant, error) {
+func (s *Store) RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, limits tenancy.TenantLimits) (tenancy.Tenant, error) {
 	var out tenancy.Tenant
-	err := planlimit.Insert(ctx, s.db,
-		planlimit.Claim{Resource: planlimit.Tenants, Scope: organizationID, Limit: maxTenants},
-		func(ctx context.Context, q bun.IDB) (int, error) { return countLiveTenants(ctx, q, organizationID) },
+	err := planlimit.InsertAll(ctx, s.db, tenantClaims(organizationID, limits),
 		func(ctx context.Context, tx bun.Tx) error {
 			var err error
 			out, err = restoreTenant(ctx, tx, organizationID, id)

@@ -52,10 +52,15 @@ func (r Resource) String() string { return r.name }
 
 // Declaration order is the lock order for a transaction that needs several.
 var (
-	Tenants   = New("tenants")   // scope: organization id
-	Upstreams = New("upstreams") // scope: tenant id
-	Members   = New("members")   // scope: organization id
+	DeploymentTenants = New("deployment_tenants") // scope: DeploymentScope
+	Tenants           = New("tenants")            // scope: organization id
+	Upstreams         = New("upstreams")          // scope: tenant id
+	HostedRegistries  = New("hosted_registries")  // scope: tenant id
+	Members           = New("members")            // scope: organization id
 )
+
+// DeploymentScope is the one scope of a deployment-wide resource.
+const DeploymentScope = "deployment"
 
 // Error reports a claim that does not fit.
 type Error struct {
@@ -136,6 +141,31 @@ func Insert(ctx context.Context, db bun.IDB, c Claim, count CountFunc, do func(c
 		}
 		if err := Check(ctx, tx, c, count); err != nil {
 			return err
+		}
+		return do(ctx, tx)
+	})
+}
+
+// Counted is a claim with the count its ceiling applies to.
+type Counted struct {
+	Claim Claim
+	Count CountFunc
+}
+
+// InsertAll is Insert for a write that must fit several ceilings at once.
+// claims are locked in the order given, which must be the resources'
+// declaration order, then all checked before do runs.
+func InsertAll(ctx context.Context, db bun.IDB, claims []Counted, do func(ctx context.Context, tx bun.Tx) error) error {
+	return db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(ctx context.Context, tx bun.Tx) error {
+		for _, c := range claims {
+			if err := Lock(ctx, tx, c.Claim.Resource, c.Claim.Scope); err != nil {
+				return err
+			}
+		}
+		for _, c := range claims {
+			if err := Check(ctx, tx, c.Claim, c.Count); err != nil {
+				return err
+			}
 		}
 		return do(ctx, tx)
 	})

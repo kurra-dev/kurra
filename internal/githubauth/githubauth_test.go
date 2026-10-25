@@ -176,7 +176,7 @@ func (fakeTenancy) CreateTenant(ctx context.Context, organizationID, name, slug 
 	return tenancy.Tenant{}, nil
 }
 
-func (fakeTenancy) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, _ int) (tenancy.Tenant, error) {
+func (fakeTenancy) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, _ tenancy.TenantLimits) (tenancy.Tenant, error) {
 	return tenancy.Tenant{}, nil
 }
 

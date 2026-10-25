@@ -821,6 +821,10 @@ type Deps struct {
 	// capability.
 	Entitlement entitlement.Checker `wire:"required"`
 
+	// Ceilings are the limits an organization runs under when its license
+	// offers none; the zero value is unlimited.
+	Ceilings entitlement.Ceilings `wire:"optional"`
+
 	// Edition is what this build is: EditionOSS, EditionEnterprise or
 	// EditionSaaS, reported on the entitlements response. Empty means OSS.
 	Edition string `wire:"optional"`

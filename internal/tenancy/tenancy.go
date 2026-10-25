@@ -79,12 +79,26 @@ const (
 	OrgRoleViewer OrgRole = "viewer"
 )
 
+// TenantLimits are the ceilings a tenant write must fit. A zero field is
+// unlimited.
+type TenantLimits struct {
+	// Organization is the live tenants one organization may hold.
+	Organization int
+	// Deployment is the live tenants the whole deployment may hold, across
+	// organizations.
+	Deployment int
+}
+
 // NewOrganization describes an organization created with its first tenant
 // and, when OwnerEmail is set, its first owner.
 type NewOrganization struct {
 	Name       string
 	TenantName string
 	TenantSlug string
+	// MaxDeploymentTenants refuses the organization with *planlimit.Error
+	// when the deployment already holds that many live tenants (0 =
+	// unlimited).
+	MaxDeploymentTenants int
 	// OwnerEmail names the creating user, who becomes the tenant's admin
 	// and the organization's owner. Empty only for the server's own
 	// first-start bootstrap, which has no human yet.
@@ -282,10 +296,10 @@ type Store interface {
 	// tests. Request handlers use CreateTenantWithinLimit.
 	CreateTenant(ctx context.Context, organizationID, name, slug string) (Tenant, error)
 	// CreateTenantWithinLimit is CreateTenant that refuses with
-	// *planlimit.Error when the organization already holds maxTenants live
-	// tenants (0 = unlimited), serialised per organization. It returns
-	// planlimit.ErrBusy when the organization's lock stays contended.
-	CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, maxTenants int) (Tenant, error)
+	// *planlimit.Error when it would pass either ceiling of limits,
+	// serialised per organization and per deployment. It returns
+	// planlimit.ErrBusy when a lock stays contended.
+	CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, limits TenantLimits) (Tenant, error)
 	GetTenant(ctx context.Context, id string) (Tenant, error)
 	// GetTenantBySlug looks up a Tenant by its (globally unique) slug
 	// rather than its generated id — used by internal/app/github_auth.go to

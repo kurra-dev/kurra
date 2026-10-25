@@ -9,26 +9,47 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/planlimit"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// effectiveMaxTenants is the organization's tenant ceiling: its own row
-// value, replaced by the license's when that is set. 0 is unlimited.
-func effectiveMaxTenants(ctx context.Context, deps Deps, organizationID string) (int, error) {
+// effectiveTenantLimits are the ceilings a tenant create or restore must
+// fit. A license that sets a tenant limit replaces both ceilings with an
+// organization one. Without it, the deployment's ceiling applies across all
+// organizations and the organization's own row value no longer matters.
+// A deployment with no ceiling (SaaS) keeps the row value. 0 is unlimited.
+func effectiveTenantLimits(ctx context.Context, deps Deps, organizationID string) (tenancy.TenantLimits, error) {
+	if deps.Entitlement != nil {
+		limits, err := deps.Entitlement.LimitsFor(ctx, organizationID)
+		if err != nil {
+			return tenancy.TenantLimits{}, fmt.Errorf("entitlement lookup: %w", err)
+		}
+		if limits.MaxTenants > 0 {
+			return tenancy.TenantLimits{Organization: limits.MaxTenants}, nil
+		}
+	}
+	if deps.Ceilings.MaxTenants > 0 {
+		return tenancy.TenantLimits{Deployment: deps.Ceilings.MaxTenants}, nil
+	}
 	organization, err := deps.Org.GetOrganization(ctx, organizationID)
 	if err != nil {
-		return 0, fmt.Errorf("organization lookup: %w", err)
+		return tenancy.TenantLimits{}, fmt.Errorf("organization lookup: %w", err)
 	}
-	limit := organization.MaxTenants
+	return tenancy.TenantLimits{Organization: organization.MaxTenants}, nil
+}
+
+// effectiveMaxHosted is the tenant's active hosted-registry ceiling: the
+// license's when it sets one, else the deployment's. 0 is unlimited.
+func effectiveMaxHosted(ctx context.Context, deps Deps, organizationID string) (int, error) {
 	if deps.Entitlement != nil {
 		limits, err := deps.Entitlement.LimitsFor(ctx, organizationID)
 		if err != nil {
 			return 0, fmt.Errorf("entitlement lookup: %w", err)
 		}
-		if limits.MaxTenants > 0 {
-			limit = limits.MaxTenants
+		if limits.MaxHostedRegistries > 0 {
+			return limits.MaxHostedRegistries, nil
 		}
 	}
-	return limit, nil
+	return deps.Ceilings.MaxHostedRegistries, nil
 }
 
 // effectiveMaxMirrors is the tenant's active-mirror ceiling: the lower of
@@ -79,10 +100,14 @@ func WriteLimitError(c *gin.Context, err error, message ...string) bool {
 
 func limitText(le *planlimit.Error) string {
 	switch le.Resource {
+	case planlimit.DeploymentTenants:
+		return fmt.Sprintf("this deployment has reached its tenant limit (%d); more tenants need an enterprise license", le.Limit)
 	case planlimit.Tenants:
 		return fmt.Sprintf("organization has reached its tenant limit (%d)", le.Limit)
 	case planlimit.Upstreams:
 		return fmt.Sprintf("tenant has reached its upstream limit (%d)", le.Limit)
+	case planlimit.HostedRegistries:
+		return fmt.Sprintf("tenant has reached its hosted registry limit (%d); more hosted registries need an enterprise license", le.Limit)
 	case planlimit.Members:
 		return fmt.Sprintf("organization has reached its member limit (%d of %d seats used)", le.Used, le.Limit)
 	}

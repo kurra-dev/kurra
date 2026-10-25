@@ -52,15 +52,15 @@ func TestCreateTenantWithinLimit_RefusesAtLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	first, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "One", uniqueSlug("lim"), 2)
+	first, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "One", uniqueSlug("lim"), tenancy.TenantLimits{Organization: 2})
 	if err != nil {
 		t.Fatalf("first: %v", err)
 	}
-	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Two", uniqueSlug("lim"), 2); err != nil {
+	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Two", uniqueSlug("lim"), tenancy.TenantLimits{Organization: 2}); err != nil {
 		t.Fatalf("second: %v", err)
 	}
 	var le *planlimit.Error
-	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Three", uniqueSlug("lim"), 2); !errors.As(err, &le) || le.Limit != 2 || le.Used != 2 || le.Resource != planlimit.Tenants {
+	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Three", uniqueSlug("lim"), tenancy.TenantLimits{Organization: 2}); !errors.As(err, &le) || le.Limit != 2 || le.Used != 2 || le.Resource != planlimit.Tenants {
 		t.Fatalf("third: %v, want *planlimit.Error{tenants, 2 of 2}", err)
 	}
 
@@ -68,12 +68,12 @@ func TestCreateTenantWithinLimit_RefusesAtLimit(t *testing.T) {
 	if err := tenancyStore.DeleteTenant(ctx, first.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Three", uniqueSlug("lim"), 2); err != nil {
+	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Three", uniqueSlug("lim"), tenancy.TenantLimits{Organization: 2}); err != nil {
 		t.Fatalf("after removal: %v", err)
 	}
 
 	// 0 is unlimited.
-	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Four", uniqueSlug("lim"), 0); err != nil {
+	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Four", uniqueSlug("lim"), tenancy.TenantLimits{}); err != nil {
 		t.Fatalf("unlimited: %v", err)
 	}
 }
@@ -86,10 +86,10 @@ func TestCreateTenantWithinLimit_SlugTakenStillReported(t *testing.T) {
 		t.Fatal(err)
 	}
 	slug := uniqueSlug("taken")
-	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "One", slug, 5); err != nil {
+	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "One", slug, tenancy.TenantLimits{Organization: 5}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Two", slug, 5); !errors.Is(err, tenancy.ErrSlugTaken) {
+	if _, err := tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "Two", slug, tenancy.TenantLimits{Organization: 5}); !errors.Is(err, tenancy.ErrSlugTaken) {
 		t.Fatalf("duplicate slug: %v, want ErrSlugTaken", err)
 	}
 }
@@ -113,14 +113,14 @@ func TestRestoreTenantWithinLimit_RefusedWhenFull(t *testing.T) {
 	}
 
 	var le *planlimit.Error
-	if _, err := tenancyStore.RestoreTenantWithinLimit(ctx, o.ID, removed.ID, 1); !errors.As(err, &le) || le.Limit != 1 || le.Used != 1 {
+	if _, err := tenancyStore.RestoreTenantWithinLimit(ctx, o.ID, removed.ID, tenancy.TenantLimits{Organization: 1}); !errors.As(err, &le) || le.Limit != 1 || le.Used != 1 {
 		t.Fatalf("full: %v, want *planlimit.Error 1 of 1", err)
 	}
 	// The limit is checked before the tenant is looked up.
-	if _, err := tenancyStore.RestoreTenantWithinLimit(ctx, o.ID, "00000000-0000-0000-0000-000000000000", 1); !errors.As(err, &le) {
+	if _, err := tenancyStore.RestoreTenantWithinLimit(ctx, o.ID, "00000000-0000-0000-0000-000000000000", tenancy.TenantLimits{Organization: 1}); !errors.As(err, &le) {
 		t.Fatalf("full, unknown id: %v, want *planlimit.Error", err)
 	}
-	if _, err := tenancyStore.RestoreTenantWithinLimit(ctx, o.ID, removed.ID, 2); err != nil {
+	if _, err := tenancyStore.RestoreTenantWithinLimit(ctx, o.ID, removed.ID, tenancy.TenantLimits{Organization: 2}); err != nil {
 		t.Fatalf("with room: %v", err)
 	}
 }
@@ -151,12 +151,12 @@ func TestCreateAndRestoreTenantRace(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, errs[0] = tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "New", uniqueSlug("new"), 1)
+			_, errs[0] = tenancyStore.CreateTenantWithinLimit(ctx, o.ID, "New", uniqueSlug("new"), tenancy.TenantLimits{Organization: 1})
 		}()
 		go func() {
 			defer wg.Done()
 			<-start
-			_, errs[1] = tenancyStore.RestoreTenantWithinLimit(ctx, o.ID, removed.ID, 1)
+			_, errs[1] = tenancyStore.RestoreTenantWithinLimit(ctx, o.ID, removed.ID, tenancy.TenantLimits{Organization: 1})
 		}()
 		close(start)
 		wg.Wait()

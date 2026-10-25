@@ -23,6 +23,9 @@ build); see
 [`docs/rubygems/README.md`](docs/rubygems/README.md) and
 [`docs/apk/README.md`](docs/apk/README.md) (apk-tools v2 format; ADB is not
 supported yet).
+An unlicensed deployment runs with at most two tenants, and each tenant may
+hold at most three active hosted registries across all ecosystems. An
+enterprise license raises both.
 Several have real gaps (e.g. Terraform doesn't cache `git::`-sourced
 modules, Cargo's auth scheme is unverified against a real client) — don't
 assume any of them is production-ready as-is. Security scanning

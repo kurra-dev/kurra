@@ -145,7 +145,7 @@ up() {
   go run -tags enterprise ./enterprise/cmd/licensemint \
     -private-key "$(cat deploy/dev-license/private.key)" -key-id dev -org "*" \
     -features sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection,distributed_runtime,advisory_block,audit_export,workload_identity \
-    -max-tenants 1000 -max-upstreams 1000 -expires-in 24h -out "${MX_STATE}/license" >/dev/null
+    -max-tenants 1000 -max-upstreams 1000 -max-hosted-registries 1000 -expires-in 24h -out "${MX_STATE}/license" >/dev/null
 
   docker network create "$NET" >/dev/null
   docker run -d --name "$PG" --network "$NET" --label kurra-matrix=stack \

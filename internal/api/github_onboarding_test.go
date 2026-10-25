@@ -95,7 +95,7 @@ func (s *onboardingTenancyStore) CreateTenant(ctx context.Context, organizationI
 	s.tenants[id] = t
 	return t, nil
 }
-func (s *onboardingTenancyStore) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, _ int) (tenancy.Tenant, error) {
+func (s *onboardingTenancyStore) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, _ tenancy.TenantLimits) (tenancy.Tenant, error) {
 	return s.CreateTenant(ctx, organizationID, name, slug)
 }
 func (s *onboardingTenancyStore) GetTenant(ctx context.Context, id string) (tenancy.Tenant, error) {

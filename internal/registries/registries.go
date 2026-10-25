@@ -296,12 +296,11 @@ type Store interface {
 	// is for the seed set and tests. Request handlers use CreateWithinLimit.
 	Create(ctx context.Context, r Registry) (Registry, error)
 
-	// CreateWithinLimit is Create that, for a mirror, refuses with
-	// *planlimit.Error when the tenant already holds maxMirrors active
-	// mirrors (0 = unlimited), serialised per tenant. maxMirrors does not
-	// apply to a hosted registry. It returns planlimit.ErrBusy when the
-	// tenant's lock stays contended.
-	CreateWithinLimit(ctx context.Context, r Registry, maxMirrors int) (Registry, error)
+	// CreateWithinLimit is Create that refuses with *planlimit.Error when the
+	// tenant already holds limit active registries of r's kind, mirror or
+	// hosted (0 = unlimited), serialised per tenant. It returns
+	// planlimit.ErrBusy when the tenant's lock stays contended.
+	CreateWithinLimit(ctx context.Context, r Registry, limit int) (Registry, error)
 
 	// Get and GetBySlug find live (not removed) registries only, which is
 	// what request resolution needs. GetAny also finds removed ones, for
@@ -343,12 +342,12 @@ type Store interface {
 	// It applies no plan limit; request handlers use RestoreWithinLimit.
 	Restore(ctx context.Context, tenantID, id string, now time.Time) (Registry, error)
 
-	// RestoreWithinLimit is Restore that, for a mirror, refuses with
-	// *planlimit.Error when restoring would pass maxMirrors active mirrors
-	// (0 = unlimited). The limit is checked after the state and retention
-	// checks, so a restore past retention is ErrRetentionExpired even when
-	// the tenant is full.
-	RestoreWithinLimit(ctx context.Context, tenantID, id string, now time.Time, maxMirrors int) (Registry, error)
+	// RestoreWithinLimit is Restore that refuses with *planlimit.Error when
+	// restoring would pass limit active registries of the same kind, mirror
+	// or hosted (0 = unlimited). The limit is checked after the state and
+	// retention checks, so a restore past retention is ErrRetentionExpired
+	// even when the tenant is full.
+	RestoreWithinLimit(ctx context.Context, tenantID, id string, now time.Time, limit int) (Registry, error)
 
 	// MarkPurged records that a registry's content is being deleted for
 	// good: removed becomes purged, which also blocks Restore. It is

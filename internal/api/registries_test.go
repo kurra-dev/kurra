@@ -52,27 +52,45 @@ func (f *fakeRegistryStore) Create(_ context.Context, r registries.Registry) (re
 	return f.createLocked(r)
 }
 
-// activeMirrorsLocked counts the tenant's active mirrors; f.mu is held.
-func (f *fakeRegistryStore) activeMirrorsLocked(tenantID string) int {
+// activeOfKindLocked counts the tenant's active registries of one kind; f.mu
+// is held.
+func (f *fakeRegistryStore) activeOfKindLocked(tenantID string, kind registries.Kind) int {
 	n := 0
 	for _, r := range f.rows {
-		if r.TenantID == tenantID && r.Kind == registries.KindMirror && r.State == registries.StateActive {
+		if r.TenantID == tenantID && r.Kind == kind && r.State == registries.StateActive {
 			n++
 		}
 	}
 	return n
 }
 
+// checkLimitLocked refuses once the tenant's active registries of the given
+// kind reach limit (0 = unlimited); f.mu is held.
+func (f *fakeRegistryStore) checkLimitLocked(tenantID string, kind registries.Kind, limit int) error {
+	if limit <= 0 {
+		return nil
+	}
+	used := f.activeOfKindLocked(tenantID, kind)
+	if used < limit {
+		return nil
+	}
+	res := planlimit.Upstreams
+	if kind == registries.KindHosted {
+		res = planlimit.HostedRegistries
+	}
+	return &planlimit.Error{Resource: res, Limit: limit, Used: used}
+}
+
 // CreateWithinLimit counts and inserts under one lock, as the Postgres store
 // does in one transaction.
-func (f *fakeRegistryStore) CreateWithinLimit(_ context.Context, r registries.Registry, maxMirrors int) (registries.Registry, error) {
+func (f *fakeRegistryStore) CreateWithinLimit(_ context.Context, r registries.Registry, limit int) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failWith != nil {
 		return registries.Registry{}, f.failWith
 	}
-	if used := f.activeMirrorsLocked(r.TenantID); r.Kind == registries.KindMirror && maxMirrors > 0 && used >= maxMirrors {
-		return registries.Registry{}, &planlimit.Error{Resource: planlimit.Upstreams, Limit: maxMirrors, Used: used}
+	if err := f.checkLimitLocked(r.TenantID, r.Kind, limit); err != nil {
+		return registries.Registry{}, err
 	}
 	return f.createLocked(r)
 }
@@ -302,7 +320,7 @@ func (f *fakeRegistryStore) Restore(ctx context.Context, tenantID, id string, no
 
 // RestoreWithinLimit checks state, then retention, then the limit, in the
 // Postgres store's order.
-func (f *fakeRegistryStore) RestoreWithinLimit(_ context.Context, tenantID, id string, now time.Time, maxMirrors int) (registries.Registry, error) {
+func (f *fakeRegistryStore) RestoreWithinLimit(_ context.Context, tenantID, id string, now time.Time, limit int) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.failWith != nil {
@@ -318,8 +336,8 @@ func (f *fakeRegistryStore) RestoreWithinLimit(_ context.Context, tenantID, id s
 	if registries.PastRetention(r, now) {
 		return registries.Registry{}, registries.ErrRetentionExpired
 	}
-	if used := f.activeMirrorsLocked(tenantID); r.Kind == registries.KindMirror && maxMirrors > 0 && used >= maxMirrors {
-		return registries.Registry{}, &planlimit.Error{Resource: planlimit.Upstreams, Limit: maxMirrors, Used: used}
+	if err := f.checkLimitLocked(tenantID, r.Kind, limit); err != nil {
+		return registries.Registry{}, err
 	}
 	r.State, r.DeletedAt = registries.StateActive, nil
 	f.rows[id] = r

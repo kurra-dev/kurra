@@ -2,10 +2,12 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -22,7 +24,16 @@ func (s *Store) ProvisionOrganization(ctx context.Context, p tenancy.NewOrganiza
 	}
 
 	var out tenancy.ProvisionedOrganization
-	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+	err := s.db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(ctx context.Context, tx bun.Tx) error {
+		if p.MaxDeploymentTenants > 0 {
+			claim := planlimit.Claim{Resource: planlimit.DeploymentTenants, Scope: planlimit.DeploymentScope, Limit: p.MaxDeploymentTenants}
+			if err := planlimit.Lock(ctx, tx, claim.Resource, claim.Scope); err != nil {
+				return err
+			}
+			if err := planlimit.Check(ctx, tx, claim, countDeploymentTenants); err != nil {
+				return err
+			}
+		}
 		o := &dbOrganizationRef{Name: p.Name}
 		if _, err := tx.NewInsert().Model(o).Returning("*").Exec(ctx); err != nil {
 			return fmt.Errorf("create organization: %w", err)

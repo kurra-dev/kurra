@@ -58,19 +58,24 @@ func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.R
 	return out, nil
 }
 
-func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, maxMirrors int) (registries.Registry, error) {
+// limitResource is the ceiling a registry of kind counts against.
+func limitResource(kind registries.Kind) planlimit.Resource {
+	if kind == registries.KindHosted {
+		return planlimit.HostedRegistries
+	}
+	return planlimit.Upstreams
+}
+
+func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, limit int) (registries.Registry, error) {
 	row, err := s.prepare(r)
 	if err != nil {
 		return registries.Registry{}, err
 	}
-	if r.Kind != registries.KindMirror {
-		maxMirrors = 0
-	}
 	var out registries.Registry
 	err = planlimit.Insert(ctx, s.db,
-		planlimit.Claim{Resource: planlimit.Upstreams, Scope: r.TenantID, Limit: maxMirrors},
+		planlimit.Claim{Resource: limitResource(r.Kind), Scope: r.TenantID, Limit: limit},
 		func(ctx context.Context, q bun.IDB) (int, error) {
-			return countActive(ctx, q, r.TenantID, registries.KindMirror)
+			return countActive(ctx, q, r.TenantID, r.Kind)
 		},
 		func(ctx context.Context, tx bun.Tx) error {
 			var err error
@@ -286,7 +291,7 @@ func (s *Store) CountActive(ctx context.Context, tenantID string, kind registrie
 	return countActive(ctx, s.db, tenantID, kind)
 }
 
-// countActive is the count the mirror ceiling applies to: seeded rows
+// countActive is the count a kind's ceiling applies to: seeded rows
 // included.
 func countActive(ctx context.Context, q bun.IDB, tenantID string, kind registries.Kind) (int, error) {
 	return q.NewSelect().Model((*dbRegistry)(nil)).
@@ -444,11 +449,22 @@ func (s *Store) Restore(ctx context.Context, tenantID, id string, now time.Time)
 // RestoreWithinLimit takes the tenant's mirror lock before the row lock when
 // a limit applies. A restore past retention is refused as such before the
 // limit is considered.
-func (s *Store) RestoreWithinLimit(ctx context.Context, tenantID, id string, now time.Time, maxMirrors int) (registries.Registry, error) {
+func (s *Store) RestoreWithinLimit(ctx context.Context, tenantID, id string, now time.Time, limit int) (registries.Registry, error) {
 	var out registries.Registry
 	err := s.db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(ctx context.Context, tx bun.Tx) error {
-		if maxMirrors > 0 {
-			if err := planlimit.Lock(ctx, tx, planlimit.Upstreams, tenantID); err != nil {
+		if limit > 0 {
+			// The kind never changes, so it can be read before the lock that
+			// depends on it.
+			var kind string
+			err := tx.NewSelect().Model((*dbRegistry)(nil)).Column("kind").
+				Where("id = ? AND tenant_id = ?", id, tenantID).Scan(ctx, &kind)
+			if errors.Is(err, sql.ErrNoRows) {
+				return registries.ErrNotFound
+			}
+			if err != nil {
+				return err
+			}
+			if err := planlimit.Lock(ctx, tx, limitResource(registries.Kind(kind)), tenantID); err != nil {
 				return err
 			}
 		}
@@ -467,10 +483,11 @@ func (s *Store) RestoreWithinLimit(ctx context.Context, tenantID, id string, now
 		if registries.PastRetention(row.toDomain(), now) {
 			return registries.ErrRetentionExpired
 		}
-		if maxMirrors > 0 && row.Kind == string(registries.KindMirror) {
-			claim := planlimit.Claim{Resource: planlimit.Upstreams, Scope: tenantID, Limit: maxMirrors}
+		if limit > 0 {
+			kind := registries.Kind(row.Kind)
+			claim := planlimit.Claim{Resource: limitResource(kind), Scope: tenantID, Limit: limit}
 			if err := planlimit.Check(ctx, tx, claim, func(ctx context.Context, q bun.IDB) (int, error) {
-				return countActive(ctx, q, tenantID, registries.KindMirror)
+				return countActive(ctx, q, tenantID, kind)
 			}); err != nil {
 				return err
 			}

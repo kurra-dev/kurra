@@ -262,6 +262,10 @@ type Handler struct {
 	// the organization's own max_members for seat checks.
 	Entitlement entitlement.Checker
 
+	// MaxDeploymentTenants, if set, returns the live tenants the deployment
+	// may hold before a new organization is refused (0 = unlimited).
+	MaxDeploymentTenants func(ctx context.Context) (int, error)
+
 	// SSOLinked, if set, reports whether an organization's IdP also signs in
 	// as userID. A GitHub identity is never linked to such a user: the IdP's
 	// owner chose the email that matched it.

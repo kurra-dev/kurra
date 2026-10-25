@@ -692,13 +692,13 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		maxTenants, err := effectiveMaxTenants(ctx, deps, orgID)
+		limits, err := effectiveTenantLimits(ctx, deps, orgID)
 		if err != nil {
 			WriteInternalError(c, err, "tenant limit")
 			return
 		}
 
-		tenant, err := deps.Tenancy.CreateTenantWithinLimit(ctx, orgID, name, slug, maxTenants)
+		tenant, err := deps.Tenancy.CreateTenantWithinLimit(ctx, orgID, name, slug, limits)
 		if WriteLimitError(c, err) {
 			return
 		}
