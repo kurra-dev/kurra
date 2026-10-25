@@ -8,6 +8,8 @@ import (
 	"testing/fstest"
 
 	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 )
 
 func spaFS(marker string) fstest.MapFS {
@@ -45,6 +47,17 @@ func TestSPARoutes(t *testing.T) {
 	}
 }
 
+func TestSPARoutes_RootRedirect(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	e := gin.New()
+	registerSPARoutes(e, spaFS("app"))
+	w := spaGet(e, "/")
+	if w.Code != http.StatusFound || w.Header().Get("Location") != "/dashboard/" {
+		t.Errorf("GET / = %d Location %q, want 302 to /dashboard/", w.Code, w.Header().Get("Location"))
+	}
+}
+
 func TestSPARoutes_Off(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
@@ -52,6 +65,9 @@ func TestSPARoutes_Off(t *testing.T) {
 	registerSPARoutes(e, nil)
 	if w := spaGet(e, "/dashboard/"); w.Code != http.StatusNotFound {
 		t.Errorf("/dashboard/ with no console = %d, want 404", w.Code)
+	}
+	if w := spaGet(e, "/"); w.Code != http.StatusNotFound {
+		t.Errorf("/ with no console = %d, want 404", w.Code)
 	}
 }
 
@@ -102,5 +118,35 @@ func TestLegacyDashboardRedirect(t *testing.T) {
 	// Never matches a different prefix that merely starts the same way.
 	if w := spaGet(e, "/dashboard-newer/"); w.Code != http.StatusNotFound {
 		t.Errorf("GET /dashboard-newer/ = %d, want 404", w.Code)
+	}
+}
+
+// On the full router, / must not collide with any ecosystem route, and the
+// routes around it must keep answering as before.
+func TestSPARoutes_RootRedirectOnFullRouter(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+
+	router := NewRouter(Deps{
+		Tokens:             newFakeTokenStore(),
+		PermissionResolver: NewPermissionResolver(rbactest.NewStore(), nil),
+		WebUI:              spaFS("app"),
+	})
+	for _, tt := range []struct {
+		method, path string
+		code         int
+		location     string
+	}{
+		{http.MethodGet, "/", http.StatusFound, "/dashboard/"},
+		{http.MethodHead, "/", http.StatusFound, "/dashboard/"},
+		{http.MethodGet, "/dashboard/", http.StatusOK, ""},
+		{http.MethodGet, "/healthz", http.StatusOK, ""},
+		{http.MethodGet, "/v2/", http.StatusNotFound, ""},
+		{http.MethodGet, "/.well-known/terraform.json", http.StatusNotFound, ""},
+	} {
+		w := httptest.NewRecorder()
+		router.ServeHTTP(w, httptest.NewRequest(tt.method, tt.path, nil))
+		if w.Code != tt.code || w.Header().Get("Location") != tt.location {
+			t.Errorf("%s %s = %d Location %q, want %d %q", tt.method, tt.path, w.Code, w.Header().Get("Location"), tt.code, tt.location)
+		}
 	}
 }
