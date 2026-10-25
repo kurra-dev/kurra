@@ -95,7 +95,7 @@ describe("SignIn", () => {
     expect(screen.getByText("kurra.dev")).toBeInTheDocument();
     // No navigation landmark; the logo shows in the brand region and, on narrow screens, above the form.
     for (const banner of screen.getAllByRole("banner"))
-      expect(banner).toHaveTextContent("kurra");
+      expect(banner).toHaveTextContent("Kurra");
     expect(container.querySelector("nav")).toBeNull();
     expect(link.getAttribute("data-slot")).toBe("button");
   });
@@ -148,8 +148,16 @@ describe("SignIn", () => {
     const list = screen.getByRole("list", {
       name: "Supported package registries",
     });
-    expect(list.querySelectorAll("li")).toHaveLength(12);
-    for (const name of ["npm", "PyPI", "Docker", "Terraform", "RubyGems"])
+    expect(list.querySelectorAll("li")).toHaveLength(14);
+    for (const name of [
+      "npm",
+      "PyPI",
+      "Docker",
+      "Terraform",
+      "RubyGems",
+      "apt",
+      "Alpine (apk)",
+    ])
       expect(list).toHaveTextContent(name);
     expect(
       list.querySelector("a, button, [tabindex], [role=button]"),
