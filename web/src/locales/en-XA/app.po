@@ -5018,6 +5018,12 @@ msgstr ""
 msgid "hosted.add-action"
 msgstr ""
 
+#. Reason Create and Restore are not available because the tenant has as many hosted registries as it may. The number is the limit. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.at-limit"
+msgstr ""
+
 #. Applied filter chip. The first placeholder is the filter name, the second is the chosen value, for example Ecosystem: npm.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -5286,6 +5292,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.filters-label"
+msgstr ""
+
+#. Header chip: hosted registries in use out of the number this tenant can have. The first placeholder is the registries in use, the second the limit with the noun.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.hosted-chip"
+msgstr ""
+
+#. Tooltip on the hosted registry count in the page header. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.hosted-chip-note"
 msgstr ""
 
 #. Error shown in place of the table. The placeholder is a full sentence that says why and what to do.
@@ -17195,7 +17213,7 @@ msgstr ""
 msgid "registry-common.settings.delivery-mode-inherit"
 msgstr ""
 
-#. Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through kurra or Redirect to storage.
+#. Option of the delivery mode setting: use the tenant's delivery mode. The placeholder is the tenant's current mode, Proxy through Kurra or Redirect to storage.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.delivery-mode-inherit-current"

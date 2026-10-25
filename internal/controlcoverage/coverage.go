@@ -168,7 +168,7 @@ const (
 	noAttestations = "The registry publishes no build attestations."
 	// noImageAdvisories is the known gap behind the Docker and Helm advisory
 	// entries. The SBOM is generated; matching it is not yet done.
-	noImageAdvisories = "Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
+	noImageAdvisories = "Not covered yet: Kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
 	byMirrorKeys      = ", against keys registered on the mirror."
 	publicRegistry    = ", for packages from the public registry."
 )
@@ -199,7 +199,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		MinimumAge:        covered(""),
 		Advisory:          covered(""),
 		License:           covered("From the public registry's licenses, normalized to SPDX by deps.dev."),
-		RegistrySignature: kurraLacks("Package signature: a gem can carry its author's signature (gem cert), which kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature."),
+		RegistrySignature: kurraLacks("Package signature: a gem can carry its author's signature (gem cert), which Kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature."),
 		BuildAttestation:  covered("Sigstore attestation" + publicRegistry).with(NeedsPublicUpstream),
 	},
 	ecosystem.Cargo: {
@@ -257,7 +257,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
 	ecosystem.Apk: {
-		DigestCheck:       kurraLacks("APKINDEX lists a SHA-1 of each package's control segment, which kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy."),
+		DigestCheck:       kurraLacks("APKINDEX lists a SHA-1 of each package's control segment, which Kurra does not use to hold the file. The package signature is checked after the fetch under the registry signature policy."),
 		Reputation:        ecosystemLacks(distroNames),
 		MinimumAge:        covered("The build time in the repository's APKINDEX, which lists only each package's current version. The builder writes it, so a package is also held for the age after this registry first saw it. A new security update is refused like any other new version."),
 		Advisory:          covered(""),
@@ -287,7 +287,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		DigestCheck:       partial("Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."),
 		Reputation:        covered(""),
 		MinimumAge:        partialEcosystem("Classic chart repositories, by the created time in their index, which whoever runs the index tool writes, so a chart is also held for the age after this registry first saw it. OCI charts are images and have no publish time."),
-		Advisory:          kurraLacks("Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."),
+		Advisory:          kurraLacks("Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which Kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories."),
 		License:           ecosystemLacks("A chart has no per-artifact license source."),
 		RegistrySignature: covered("Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy.").with(NeedsKeys),
 		BuildAttestation:  partialEcosystem("OCI charts only (keyless cosign signature). Classic chart repositories publish no attestation."),

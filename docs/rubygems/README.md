@@ -13,10 +13,10 @@ mirror of rubygems.org whose slug is `rubygems`.
 
 ## Registries
 
-| Kind | What it does |
-|---|---|
+| Kind     | What it does                                                                                                                                                                                                |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `mirror` | Caches the gem source its `upstream_url` names. `internal/registry/rubygems` fetches `.gem` files and live-proxies the index documents; `internal/api/rubygems.go` and `rubygems_mirror.go` own the routes. |
-| `hosted` | kurra is the origin. Gems are pushed to it with `gem push` and served from it by `internal/rubygemshosted`; a miss is a 404 and never a fetch from rubygems.org. |
+| `hosted` | kurra is the origin. Gems are pushed to it with `gem push` and served from it by `internal/rubygemshosted`; a miss is a 404 and never a fetch from rubygems.org.                                            |
 
 Create a hosted registry with the registries admin API
 (`POST /api/v1/tenants/{tenant}/registries`, `{"ecosystem":"rubygems",
@@ -135,7 +135,7 @@ failed lookup is a 502 on every route.
   metered; a download is, through the hosted-registry audit seam.
 - **Unsupported operations** answer in plain text, which `gem` prints, change
   nothing and are audited: `gem owner --add` and `--remove` (`POST` and `DELETE
-  .../api/v1/gems/{name}/owners`) and the key requests of `gem signin` (`GET` and
+.../api/v1/gems/{name}/owners`) and the key requests of `gem signin` (`GET` and
   `POST .../api/v1/api_key`) are 501 pointing to kurra's roles and tokens;
   `gem owner --list` (`owners.yaml`, `owners.json`) is a 404 for a gem the registry
   does not have and a 501 otherwise.
@@ -327,7 +327,7 @@ publishes nothing. Each reap is audited (`hosted.pending_reaped`).
   name, canonical version and platform: `1.0` and `1.0.0` are one version, and
   `1.0.0` and `1.0.0-java` are two. Pushing a version again, with any bytes, is
   409 with the text `gem push` prints (`Repushing of gem versions is not
-  allowed.`), and the stored gem is untouched. A version an administrator removed
+allowed.`), and the stored gem is untouched. A version an administrator removed
   is never pushed again (409), because lockfiles may already pin it.
 - **A download file name belongs to one version.** A gem is downloaded as
   `<name>-<version>[-<platform>].gem` and the download route carries nothing
@@ -336,7 +336,7 @@ publishes nothing. Each reap is audited (`hosted.pending_reaped`).
   the registry already uses, in any state (a yanked or purged version keeps its
   name for good) and compared ignoring case, is refused with 409.
 - **Publish order.** A short transaction creates the gem row and inserts the
-  version as a *pending* claim; the `.gem` is then written, with no transaction or
+  version as a _pending_ claim; the `.gem` is then written, with no transaction or
   lock held, to a content-addressed key `<registry-id>/rubygems/blobs/sha256/<sha256>`
   under the registry's storage prefix; a second short transaction turns the claim
   ready. A concurrent push of the same version is refused before it touches
@@ -465,28 +465,30 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 ## Control coverage
 
 <!-- controlcoverage:begin -->
+
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
 A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
 
-| Control | Coverage | Needs | Detail |
-| --- | --- | --- | --- |
-| Name reputation | ● Covered |  |  |
-| Minimum release age | ● Covered |  |  |
-| Advisory blocking | ● Covered |  |  |
-| License policy | ● Covered |  | From the public registry's licenses, normalized to SPDX by deps.dev. |
-| Registry signature | ✕ Gap |  | Package signature: a gem can carry its author's signature (gem cert), which kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature. |
-| Build attestation | ● Covered | Public upstream | Sigstore attestation, for packages from the public registry. |
-| Digest check | ● Covered |  | The SHA-256 of each file in the compact index. |
+| Control             | Coverage  | Needs           | Detail                                                                                                                                                                                                                  |
+| ------------------- | --------- | --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name reputation     | ● Covered |                 |                                                                                                                                                                                                                         |
+| Minimum release age | ● Covered |                 |                                                                                                                                                                                                                         |
+| Advisory blocking   | ● Covered |                 |                                                                                                                                                                                                                         |
+| License policy      | ● Covered |                 | From the public registry's licenses, normalized to SPDX by deps.dev.                                                                                                                                                    |
+| Registry signature  | ✕ Gap     |                 | Package signature: a gem can carry its author's signature (gem cert), which Kurra does not check; RubyGems' guide notes it is rarely used, as there is no chain of trust. RubyGems.org publishes no registry signature. |
+| Build attestation   | ● Covered | Public upstream | Sigstore attestation, for packages from the public registry.                                                                                                                                                            |
+| Digest check        | ● Covered |                 | The SHA-256 of each file in the compact index.                                                                                                                                                                          |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Needs | Detail |
-| --- | --- | --- | --- |
-| Registry signature | ✕ Gap |  | A gem can carry its author's signature (gem cert), which a hosted registry does not check. |
-| Build attestation | ✕ Gap |  | `gem push --attestation` sends Sigstore bundles with a gem; a hosted registry does not verify them. |
+| Control            | Coverage | Needs | Detail                                                                                              |
+| ------------------ | -------- | ----- | --------------------------------------------------------------------------------------------------- |
+| Registry signature | ✕ Gap    |       | A gem can carry its author's signature (gem cert), which a hosted registry does not check.          |
+| Build attestation  | ✕ Gap    |       | `gem push --attestation` sends Sigstore bundles with a gem; a hosted registry does not verify them. |
 
 ● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
+
 <!-- controlcoverage:end -->

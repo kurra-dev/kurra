@@ -182,7 +182,7 @@ export function useSignInMessages() {
       tagline: t({
         id: "sign-in.tagline",
         message:
-          "kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
+          "Kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
         comment:
           "Short description of the product, shown beside the sign-in form on wide screens. kurra is the product name. A package registry is a service such as npm or PyPI that hosts packages.",
       }),

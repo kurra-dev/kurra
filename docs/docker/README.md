@@ -319,7 +319,7 @@ credential budget or a setting.
   fallback tag, read once for both records.
   - **Registry signature**: a signature made with a cosign key pair, checked
     against the public keys registered on the mirror (`POST
-    /api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys` with
+/api/v1/tenants/{tenant_id}/registries/{registry_id}/signing-keys` with
     `key_type` `cosign` and the `cosign.pub` as `public_key`: ECDSA P-256 or RSA
     of 2048 bits or more). The signature policy (`signature_policy`) judges it. A
     signature does not name its key, so an image signed by a key the mirror
@@ -351,6 +351,7 @@ credential budget or a setting.
   its reason. A certificate is only as current as the registered copy, so
   revoke it on the mirror (`POST .../signing-keys/{key_id}/revoke`) to stop
   trusting a compromised one.
+
 - **Last good copy.** A tag-addressed manifest, a tag listing and a referrers
   listing are fetched conditionally and the last good answer is kept in memory.
   When the upstream is down, times out or answers `429`/`5xx`, that copy is
@@ -460,28 +461,30 @@ kurra. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
 ## Control coverage
 
 <!-- controlcoverage:begin -->
+
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
 A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
 
-| Control | Coverage | Needs | Detail |
-| --- | --- | --- | --- |
-| Name reputation | ● Covered |  |  |
-| Minimum release age | — Not offered |  | The registry protocol states no push time, and an image's created time is written by whoever built it. |
-| Advisory blocking | ✕ Gap |  | Not covered yet: kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached. |
-| License policy | — Not offered |  | An image has no per-artifact license source. |
-| Registry signature | ● Covered | Keys you register | The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. A Notation signature attached as an OCI referrer is trusted when its certificate chain contains a certificate registered on the mirror, and is held to the image, its expiry and the validity of its certificates; revocation of the signing certificate and timestamp countersignatures are not checked. Keyless cosign signatures are judged under the build attestation policy. |
-| Build attestation | ● Covered |  | Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. BuildKit's in-toto attestations are not checked. |
-| Digest check | ○ Partial |  | A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held. |
+| Control             | Coverage      | Needs             | Detail                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------------------- | ------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name reputation     | ● Covered     |                   |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Minimum release age | — Not offered |                   | The registry protocol states no push time, and an image's created time is written by whoever built it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| Advisory blocking   | ✕ Gap         |                   | Not covered yet: Kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| License policy      | — Not offered |                   | An image has no per-artifact license source.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Registry signature  | ● Covered     | Keys you register | The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. A Notation signature attached as an OCI referrer is trusted when its certificate chain contains a certificate registered on the mirror, and is held to the image, its expiry and the validity of its certificates; revocation of the signing certificate and timestamp countersignatures are not checked. Keyless cosign signatures are judged under the build attestation policy. |
+| Build attestation   | ● Covered     |                   | Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. BuildKit's in-toto attestations are not checked.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Digest check        | ○ Partial     |                   | A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Needs | Detail |
-| --- | --- | --- | --- |
-| Registry signature | ✕ Gap |  | Cosign and Notation signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it. |
-| Build attestation | ✕ Gap |  | BuildKit's in-toto attestations and cosign attestations are pushed as manifests with the image and are not judged, for the same reason. |
+| Control            | Coverage | Needs | Detail                                                                                                                                                                                      |
+| ------------------ | -------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Registry signature | ✕ Gap    |       | Cosign and Notation signatures are not checked when an image is pushed: a signature is a separate manifest pushed after the image, and which identity to trust is left to whoever pulls it. |
+| Build attestation  | ✕ Gap    |       | BuildKit's in-toto attestations and cosign attestations are pushed as manifests with the image and are not judged, for the same reason.                                                     |
 
 ● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
+
 <!-- controlcoverage:end -->

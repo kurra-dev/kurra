@@ -271,7 +271,7 @@ test.describe("the signed-out guard", () => {
     await expect(githubLink(page)).toHaveAttribute(
       "href",
       "/oauth/github/login?next=" +
-        encodeURIComponent("/dashboard/packages?q=lodash&ecosystem=npm"),
+      encodeURIComponent("/dashboard/packages?q=lodash&ecosystem=npm"),
     );
   });
 });

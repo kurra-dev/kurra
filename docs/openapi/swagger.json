@@ -6113,7 +6113,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant\nmember without an organization role can still see what the plan locks. Returns the plan's\nfeature flags (the same as GET /organizations/{org_id}/entitlements) and `max_upstreams` only.\nSeats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned\nonly by the organization route to holders of an organization role.",
+                "description": "Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant\nmember without an organization role can still see what the plan locks. Returns the plan's\nfeature flags (the same as GET /organizations/{org_id}/entitlements), `max_upstreams` and `max_hosted_registries` only.\nSeats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned\nonly by the organization route to holders of an organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -25365,6 +25365,7 @@
                 "custom_roles",
                 "distributed_runtime",
                 "edition",
+                "max_hosted_registries",
                 "max_tenants",
                 "max_upstreams",
                 "minimum_age",
@@ -25402,6 +25403,10 @@
                         "enterprise",
                         "saas"
                     ]
+                },
+                "max_hosted_registries": {
+                    "description": "MaxHostedRegistries is the active hosted registries each tenant may\nhold: the license's limit when it sets one, else the deployment's\nceiling. 0 means unlimited.",
+                    "type": "integer"
                 },
                 "max_members": {
                     "description": "MaxMembers is the organization's effective seat limit: a license\nlimit when one is offered, else the organization's own setting. Unlike\nthe two limits above, 0 means unlimited. MemberCount is the seats in\nuse (distinct members across the organization's tenants plus live\ninvites). Both are absent on a server without member limits.",
@@ -28829,6 +28834,7 @@
                 "audit_export",
                 "custom_roles",
                 "distributed_runtime",
+                "max_hosted_registries",
                 "max_upstreams",
                 "minimum_age",
                 "registry_signatures",
@@ -28856,6 +28862,10 @@
                 },
                 "distributed_runtime": {
                     "type": "boolean"
+                },
+                "max_hosted_registries": {
+                    "description": "MaxHostedRegistries is the active hosted registries each tenant may\nhold: the license's limit when it sets one, else the deployment's\nceiling. 0 means unlimited.",
+                    "type": "integer"
                 },
                 "max_upstreams": {
                     "description": "MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no\noverride (the tenant's own limit applies).",

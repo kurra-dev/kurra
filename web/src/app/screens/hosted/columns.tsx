@@ -33,6 +33,8 @@ export interface ColumnOptions {
   origin: string;
   canAdmin: boolean;
   canHardDelete: boolean;
+  /** Why Restore is unavailable when the tenant is at its hosted registry limit; undefined when it is not. */
+  atLimitReason?: string | undefined;
   onOpen: (row: Registry) => void;
   onEdit: (row: Registry) => void;
   onRemove: (row: Registry) => void;
@@ -49,6 +51,7 @@ export function hostedColumns({
   origin,
   canAdmin,
   canHardDelete,
+  atLimitReason,
   onOpen,
   onEdit,
   onRemove,
@@ -165,6 +168,11 @@ export function hostedColumns({
       width: 56,
       cell: (r) => {
         const gate = canAdmin ? {} : { unavailable: { reason: t.needsAdmin } };
+        // Permission wins over the limit.
+        const restoreReason = canAdmin ? atLimitReason : t.needsAdmin;
+        const restoreGate = restoreReason
+          ? { unavailable: { reason: restoreReason } }
+          : {};
         return (
           <DropdownMenu>
             <DropdownMenuRowActionsTrigger rowName={r.display_name} />
@@ -207,7 +215,7 @@ export function hostedColumns({
                   {isRestorable(r, now) ? (
                     <DropdownMenuItem
                       icon={<Icon name="undo" size={16} />}
-                      {...gate}
+                      {...restoreGate}
                       onSelect={() => onRestore(r)}
                     >
                       {t.restoreAction}

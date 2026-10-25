@@ -127,7 +127,7 @@ export const passingTest = (): ConnectionTest => ({
     status: "signed",
     host: "storage.example.com",
     message:
-      "kurra signed a test URL for storage.example.com but did not fetch it: the network between clients and storage is not something kurra can judge. Run the curl command from a client network; 200 means clients can download from storage.",
+      "Kurra signed a test URL for storage.example.com but did not fetch it: the network between clients and storage is not something Kurra can judge. Run the curl command from a client network; 200 means clients can download directly from the storage medium.",
     probe_url: "https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc",
     probe_expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
     curl_command:
@@ -204,14 +204,14 @@ export async function mockStorage(
       return world.bucket
         ? route.fulfill({ json: world.bucket })
         : route.fulfill({
-            status: 404,
-            json: {
-              error: {
-                code: "bucket_not_configured",
-                message: "no storage configured",
-              },
+          status: 404,
+          json: {
+            error: {
+              code: "bucket_not_configured",
+              message: "no storage configured",
             },
-          });
+          },
+        });
     },
   );
 }

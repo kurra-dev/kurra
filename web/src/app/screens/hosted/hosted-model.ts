@@ -13,6 +13,22 @@ import {
   type SortKey,
 } from "./hosted-state";
 
+/** The hosted-registry limit as the header chip and the Create and Restore actions need it. */
+export interface HostedQuota {
+  used: number;
+  max: number;
+  full: boolean;
+}
+
+/** Null when the count is unknown or the limit is zero or missing (unlimited or unknown): nothing is shown or blocked. */
+export function hostedQuota(
+  used: number | undefined,
+  max: number | undefined,
+): HostedQuota | null {
+  if (used === undefined || max === undefined || max <= 0) return null;
+  return { used, max, full: used >= max };
+}
+
 /** What the URL column and the search read: the path a client uses, or the hostname. */
 export const addressOf = (r: Registry) =>
   r.addressing === "hostname"

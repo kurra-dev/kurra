@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
+import { Chip } from "@/components/chip-scoped-label";
 import type { NavigationBlocker } from "@/components/create-edit-form";
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
@@ -10,6 +11,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import {
   PageHeader,
   PageHeaderActions,
+  PageHeaderBadges,
   PageHeaderDescription,
   PageHeaderTitle,
 } from "@/components/page-header";
@@ -36,6 +38,8 @@ import {
   useRegistries,
   useRestoreRegistry,
 } from "../../lib/queries/registries";
+import { useHostedCount } from "../../lib/queries/packages";
+import { useEntitlements } from "../../lib/queries/shell";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import {
   REGISTRY_STATES,
@@ -67,6 +71,7 @@ import {
   applyFilters,
   appliedFilterCount,
   effectiveSort,
+  hostedQuota,
   sortRows,
 } from "./hosted-model";
 import {
@@ -131,6 +136,10 @@ export function Hosted({
   );
   const bucket = useTenantBucket(tenantId, has("bucket:read"));
   const restore = useRestoreRegistry(tenantId);
+  const limit = useEntitlements(me.organization.id).data?.max_hosted_registries;
+  const used = useHostedCount(tenantId, canRead).data;
+  const quota = hostedQuota(used, limit);
+  const atLimitReason = quota?.full ? t.atLimit(quota.max) : undefined;
   const [removing, setRemoving] = useState<Registry | null>(null);
   const [purging, setPurging] = useState<Registry | null>(null);
   const justCreated = useRef(false);
@@ -215,23 +224,23 @@ export function Hosted({
     })),
     ...(nonDefaultStates
       ? states.map((v) => ({
-          id: `state:${v}`,
-          label: t.chip(t.filterState, t.stateOptions[v]),
-          onRemove: () =>
-            change({ state: joinList(states.filter((x) => x !== v)) }),
-        }))
+        id: `state:${v}`,
+        label: t.chip(t.filterState, t.stateOptions[v]),
+        onRemove: () =>
+          change({ state: joinList(states.filter((x) => x !== v)) }),
+      }))
       : []),
     ...(search.q?.trim()
       ? [
-          {
-            id: "q",
-            label: t.searchChip(search.q.trim()),
-            onRemove: () => {
-              setText("");
-              change({ q: undefined });
-            },
+        {
+          id: "q",
+          label: t.searchChip(search.q.trim()),
+          onRemove: () => {
+            setText("");
+            change({ q: undefined });
           },
-        ]
+        },
+      ]
       : []),
   ];
 
@@ -265,6 +274,7 @@ export function Hosted({
   };
 
   const doRestore = async (row: Registry) => {
+    if (quota?.full) return;
     try {
       await restore.mutateAsync(row.id);
       toast.success(common.restored(row.display_name));
@@ -289,6 +299,7 @@ export function Hosted({
         origin,
         canAdmin,
         canHardDelete,
+        atLimitReason,
         onOpen: (r) => onOpen(r.id),
         onEdit,
         onRemove: setRemoving,
@@ -298,7 +309,7 @@ export function Hosted({
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [t, iana, now, origin, canAdmin, canHardDelete],
+    [t, iana, now, origin, canAdmin, canHardDelete, atLimitReason],
   );
 
   const selected = selectedId
@@ -330,8 +341,13 @@ export function Hosted({
     settled &&
     data.failed.length === 0;
 
-  const canCreate = canAdmin;
-  const createGate = !canAdmin ? { unavailable: { reason: t.needsAdmin } } : {};
+  const canCreate = canAdmin && !quota?.full;
+  // Permission wins over the limit.
+  const createGate = !canAdmin
+    ? { unavailable: { reason: t.needsAdmin } }
+    : atLimitReason
+      ? { unavailable: { reason: atLimitReason } }
+      : {};
   const addAction = {
     id: "create-hosted",
     label: t.addAction,
@@ -344,19 +360,19 @@ export function Hosted({
   const empty =
     applied > 0
       ? {
-          variant: "no-match" as const,
-          title: t.noMatchTitle,
-          activeFilterCount: applied,
-          onClearFilters: clearAll,
-        }
+        variant: "no-match" as const,
+        title: t.noMatchTitle,
+        activeFilterCount: applied,
+        onClearFilters: clearAll,
+      }
       : {
-          variant: "no-data" as const,
-          title: t.emptyTitle,
-          description: t.emptyDescription,
-          ...(canCreate
-            ? { action: { label: t.addAction, onSelect: onAdd } }
-            : {}),
-        };
+        variant: "no-data" as const,
+        title: t.emptyTitle,
+        description: t.emptyDescription,
+        ...(canCreate
+          ? { action: { label: t.addAction, onSelect: onAdd } }
+          : {}),
+      };
 
   const registriesTab: ReactNode = (
     <div className="flex min-w-0 flex-col gap-4">
@@ -462,12 +478,12 @@ export function Hosted({
         }
         {...(status === "error"
           ? {
-              status: "error" as const,
-              error: {
-                message: t.loadError(apiError(data.failed[0]?.error).reason),
-                onRetry: data.refetch,
-              },
-            }
+            status: "error" as const,
+            error: {
+              message: t.loadError(apiError(data.failed[0]?.error).reason),
+              onRetry: data.refetch,
+            },
+          }
           : { status })}
         refreshing={data.isFetching && !data.isPending}
         scroll="self"
@@ -578,12 +594,21 @@ export function Hosted({
     <div data-slot="hosted" className="flex min-w-0 flex-col gap-4">
       <PageHeader variant="list" routeKey={t.routeKey}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
+        {quota && !forbidden ? (
+          <PageHeaderBadges
+            chips={[
+              <Chip key="hosted" title={t.hostedChipNote}>
+                {t.hostedChip(quota.used, quota.max)}
+              </Chip>,
+            ]}
+          />
+        ) : null}
         <PageHeaderDescription>
           <Trans
             id="hosted.description"
             comment="Page description. The placeholder is a tenant name, shown emphasized. A tenant is a team or business unit with its own registries."
           >
-            Hosted registries are registries kurra owns. Teams in the{" "}
+            Hosted registries are registries Kurra owns. Teams in the{" "}
             <TenantName>{tenant}</TenantName> tenant publish packages to them,
             and kurra stores and serves the packages.
           </Trans>
@@ -613,6 +638,7 @@ export function Hosted({
           bucket={bucketName}
           canAdmin={canAdmin}
           canHardDelete={canHardDelete}
+          atLimitReason={atLimitReason}
           onClose={onCloseOverlay}
           onEdit={() => onEdit(selected)}
           onRemove={() => setRemoving(selected)}

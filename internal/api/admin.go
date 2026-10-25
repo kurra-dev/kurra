@@ -859,6 +859,10 @@ type entitlementsResponse struct {
 	// invites). Both are absent on a server without member limits.
 	MaxMembers  *int `json:"max_members,omitempty"`
 	MemberCount *int `json:"member_count,omitempty"`
+	// MaxHostedRegistries is the active hosted registries each tenant may
+	// hold: the license's limit when it sets one, else the deployment's
+	// ceiling. 0 means unlimited.
+	MaxHostedRegistries int `json:"max_hosted_registries"`
 	planFeatures
 } //@name Entitlements
 
@@ -962,6 +966,11 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 			resp.MaxTenants = limits.MaxTenants
 			resp.MaxUpstreams = limits.MaxUpstreams
 		}
+		var err error
+		if resp.MaxHostedRegistries, err = effectiveMaxHosted(ctx, deps, orgID); err != nil {
+			WriteInternalError(c, err, "hosted registry limit")
+			return
+		}
 		features, err := loadPlanFeatures(ctx, deps.Entitlement, orgID)
 		if err != nil {
 			WriteInternalError(c, err, "entitlement lookup")
@@ -978,6 +987,10 @@ type tenantEntitlementsResponse struct {
 	// MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
 	// override (the tenant's own limit applies).
 	MaxUpstreams int `json:"max_upstreams"`
+	// MaxHostedRegistries is the active hosted registries each tenant may
+	// hold: the license's limit when it sets one, else the deployment's
+	// ceiling. 0 means unlimited.
+	MaxHostedRegistries int `json:"max_hosted_registries"`
 	planFeatures
 } //@name TenantEntitlements
 
@@ -987,7 +1000,7 @@ type tenantEntitlementsResponse struct {
 // @Summary		Get a tenant's view of its organization's plan
 // @Description	Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant
 // @Description	member without an organization role can still see what the plan locks. Returns the plan's
-// @Description	feature flags (the same as GET /organizations/{org_id}/entitlements) and `max_upstreams` only.
+// @Description	feature flags (the same as GET /organizations/{org_id}/entitlements), `max_upstreams` and `max_hosted_registries` only.
 // @Description	Seats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned
 // @Description	only by the organization route to holders of an organization role.
 // @Tags			tenants
@@ -1025,6 +1038,10 @@ func getTenantEntitlementsHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			resp.MaxUpstreams = limits.MaxUpstreams
+		}
+		if resp.MaxHostedRegistries, err = effectiveMaxHosted(ctx, deps, orgID); err != nil {
+			WriteInternalError(c, err, "hosted registry limit")
+			return
 		}
 		features, err := loadPlanFeatures(ctx, deps.Entitlement, orgID)
 		if err != nil {

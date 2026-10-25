@@ -50,6 +50,8 @@ export interface HostedDrawerProps {
   onClose: () => void;
   onEdit: () => void;
   onRemove: () => void;
+  /** Why Restore is unavailable when the tenant is at its hosted registry limit; undefined when it is not. */
+  atLimitReason?: string | undefined;
   onRestore: () => void;
   onPurge: () => void;
 }
@@ -72,6 +74,7 @@ export function HostedDrawer({
   onClose,
   onEdit,
   onRemove,
+  atLimitReason,
   onRestore,
   onPurge,
 }: HostedDrawerProps) {
@@ -82,6 +85,11 @@ export function HostedDrawer({
   const end = retentionEnd(registry);
   const strict = registry.strict_mode ?? true;
   const adminGate = canAdmin ? {} : { unavailable: { reason: t.needsAdmin } };
+  // Permission wins over the limit.
+  const restoreReason = canAdmin ? atLimitReason : t.needsAdmin;
+  const restoreGate = restoreReason
+    ? { unavailable: { reason: restoreReason } }
+    : {};
   const tabs = snippetTabs({ registry, origin, tenantId });
   const nativePublish = NATIVE_PUBLISH.has(registry.ecosystem);
   return (
@@ -103,13 +111,15 @@ export function HostedDrawer({
               <InlineAlert
                 tone="warning"
                 insertion="static"
-                {...(restorable
+                {...(restorable && !atLimitReason
                   ? { action: { label: t.restoreLabel, onClick: onRestore } }
                   : {})}
               >
                 {restorable
                   ? t.removedBanner(daysToRestore(registry, now))
                   : t.removedExpiredBanner}
+                {/* The banner's action cannot be unavailable, so the reason is said here. */}
+                {restorable && atLimitReason ? ` ${atLimitReason}` : null}
               </InlineAlert>
             ) : null}
             {registry.state === "purged" ? (
@@ -268,7 +278,7 @@ export function HostedDrawer({
               </>
             ) : null}
             {registry.state === "removed" && restorable ? (
-              <Button onClick={onRestore} {...adminGate}>
+              <Button onClick={onRestore} {...restoreGate}>
                 {t.restoreLabel}
               </Button>
             ) : null}

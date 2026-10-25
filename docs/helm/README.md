@@ -10,14 +10,14 @@ registry is never both.
 A hosted registry has two views of one set of charts:
 
 - **OCI**, on a hostname of its own, `<slug>.<registry base domain>`: `helm
-  registry login`, `helm push` and `helm pull oci://` address `/v2/` at the root
+registry login`, `helm push` and `helm pull oci://` address `/v2/` at the root
   of a host and accept no path prefix, exactly as Docker clients do. The
   registry hostname listener (`internal/registries/hostlistener`) resolves the
   request's `Host` to the registry row and hands it to `api.NewOCIHostHandler`,
   which dispatches by the registry's kind. The charts are OCI artifacts in the
   hosted OCI engine (`internal/ociregistry`), with the Helm config media type.
 - **Classic**, at `/helm/<slug>/` on the API host: `helm repo add <name>
-  https://<kurra host>/helm/<slug> --username x --password <token>`, the
+https://<kurra host>/helm/<slug> --username x --password <token>`, the
   `index.yaml` repository index, chart downloads and a ChartMuseum-style upload.
   The index is built from the registry's live OCI tags on every request, so a
   chart pushed with `helm push` is in `helm repo update` at once, and one
@@ -42,7 +42,12 @@ Create a hosted registry with the registries admin API
 (`POST /api/v1/tenants/{tenant}/registries`):
 
 ```json
-{"ecosystem": "helm", "kind": "hosted", "slug": "acme", "settings": {"oci": true}}
+{
+  "ecosystem": "helm",
+  "kind": "hosted",
+  "slug": "acme",
+  "settings": { "oci": true }
+}
 ```
 
 New hosted registries are in **strict mode**: a chart is accepted only if a
@@ -89,7 +94,7 @@ URL is the one place a path appears.
   at `charts/<name>/<name>-<version>.tgz` (the index entries carry that URL
   relative to the repository) and the provenance file next to it at
   `charts/<name>/<name>-<version>.tgz.prov`, which `helm pull --verify` and `helm
-  install --verify` fetch. The file is named `<name>-<version>.tgz` because Helm
+install --verify` fetch. The file is named `<name>-<version>.tgz` because Helm
   saves a downloaded chart under the file name of its URL, and the chart name
   in the directory above it keeps a hyphenated name from being ambiguous. The
   index digest is the sha256 of the chart archive.
@@ -161,7 +166,7 @@ leaves a registry, and it is a soft delete:
   **chart version**: every manifest it was pushed as (a push with and without
   provenance makes two). A removed version answers `404` at once on
   `index.yaml`, on the chart and provenance downloads and on every `helm pull
-  oci://`, by tag and by digest. Unlike a Docker registry, deleting a tag
+oci://`, by tag and by digest. Unlike a Docker registry, deleting a tag
   removes the version, because there is nothing else to unlist it with. All
   three need `helm:delete`, which `helm:publish` does not imply.
 - A removal writes a **version tombstone** on the chart name and the canonical
@@ -220,6 +225,7 @@ leaves a registry, and it is a soft delete:
   so the reason is in the audit log (`hosted.refused`) and in a `curl` of the same
   request. The ChartMuseum upload answers `403` with the same text in its JSON
   error.
+
 - **Ever-hosted record**: every chart name published to a hosted registry is
   recorded for the tenant, by the chart's name and not its repository path. It
   is written once the manifest is stored (or the upload finished), not inside
@@ -265,6 +271,7 @@ leaves a registry, and it is a soft delete:
   fingerprint of the key that vouched for it, the reason, and when it was
   checked. `helm pull --verify` and `helm install --verify` still verify the file
   client-side against the keyring they are given.
+
 - **Cosign signatures** of an OCI chart are stored like any manifest and not
   checked at push. A signature is pushed as a separate manifest after the chart,
   so a push cannot judge the chart by it, and which identity to trust is the
@@ -338,7 +345,7 @@ helm install web upstream/web
   answered from storage without asking the upstream for anything, the index
   included. `.prov` files are fetched from `<chart url>.prov`, cached, and passed
   on as they are (a missing one is `404`); kurra does not verify them, `helm
-  pull --verify` does.
+pull --verify` does.
 - **Integrity.** Helm never checks the `digest` of an index entry against the
   bytes it downloads, so kurra does: a chart whose sha256 differs from the
   entry's digest is refused (`502`) and nothing is cached. An entry with **no
@@ -359,7 +366,7 @@ helm install web upstream/web
   removed most of its history), which breaks a `Chart.lock` that pins one. A
   version kurra has cached keeps being served by its chart route either way. The
   setting `merge_pruned_versions` (default **off**) decides whether the mirror's
-  *index* still lists it: off, the index lists exactly what the upstream lists;
+  _index_ still lists it: off, the index lists exactly what the upstream lists;
   on, it also lists every version cached for this mirror that the upstream no
   longer lists, from the entry kept when it was cached, so a pinned dependency
   still resolves through `helm dependency update`. A version that was never
@@ -390,7 +397,7 @@ helm install web upstream/web
   repository-qualified (`helm install <repo>/<chart>`, a dependency's
   `repository:` URL), so the record of names once published to a hosted registry
   does not make a mirror refuse them: only explicit reservations do. A denied
-  classic chart is therefore *not found* to `helm install`, and a direct download
+  classic chart is therefore _not found_ to `helm install`, and a direct download
   of it is `403`; `helm pull oci://` reports the `403`.
 - **Provenance of an OCI chart.** A chart pushed with its `.prov` file (packaged
   with `helm package --sign`) carries it as a provenance layer. A mirror checks
@@ -466,28 +473,30 @@ manifests are still served by kurra. Redirected bytes are metered as
 ## Control coverage
 
 <!-- controlcoverage:begin -->
+
 Generated from `internal/controlcoverage`. Change that table, not this text.
 
 A **mirror** caches an upstream registry, and kurra checks what the upstream publishes.
 
-| Control | Coverage | Needs | Detail |
-| --- | --- | --- | --- |
-| Name reputation | ● Covered |  |  |
-| Minimum release age | ○ Partial, the rest not offered |  | Classic chart repositories, by the created time in their index, which whoever runs the index tool writes, so a chart is also held for the age after this registry first saw it. OCI charts are images and have no publish time. |
-| Advisory blocking | ✕ Gap |  | Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories. |
-| License policy | — Not offered |  | A chart has no per-artifact license source. |
-| Registry signature | ● Covered | Keys you register | Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy. |
-| Build attestation | ○ Partial, the rest not offered |  | OCI charts only (keyless cosign signature). Classic chart repositories publish no attestation. |
-| Digest check | ○ Partial |  | Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag. |
+| Control             | Coverage                        | Needs             | Detail                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------- | ------------------------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name reputation     | ● Covered                       |                   |                                                                                                                                                                                                                                                                                                                                                                                              |
+| Minimum release age | ○ Partial, the rest not offered |                   | Classic chart repositories, by the created time in their index, which whoever runs the index tool writes, so a chart is also held for the age after this registry first saw it. OCI charts are images and have no publish time.                                                                                                                                                              |
+| Advisory blocking   | ✕ Gap                           |                   | Not covered yet. A chart lists no installed packages: its risk is the images it deploys, which Kurra does not find or evaluate. An OCI chart's SBOM is generated but not matched against advisories.                                                                                                                                                                                         |
+| License policy      | — Not offered                   |                   | A chart has no per-artifact license source.                                                                                                                                                                                                                                                                                                                                                  |
+| Registry signature  | ● Covered                       | Keys you register | Package signature: the provenance (.prov) file of a chart, against keys registered on the mirror, whether it sits beside a classic repository's chart or is the provenance layer `helm push` uploads with an OCI chart. A chart with none is recorded as unsigned. A classic index.yaml is not signed. An OCI chart's keyless cosign signature is judged under the build attestation policy. |
+| Build attestation   | ○ Partial, the rest not offered |                   | OCI charts only (keyless cosign signature). Classic chart repositories publish no attestation.                                                                                                                                                                                                                                                                                               |
+| Digest check        | ○ Partial                       |                   | Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag.                                                                                                                                                                                                                                                           |
 
 ### Hosted registry
 
 A hosted registry checks these when a file is published, against the keys registered on that registry. The tenant's registry signature and build attestation policies govern mirrors only, and do not apply to a pull from a hosted registry.
 
-| Control | Coverage | Needs | Detail |
-| --- | --- | --- | --- |
+| Control            | Coverage                  | Needs             | Detail                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------ | ------------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Registry signature | ○ Partial, the rest a gap | Keys you register | Package signature: a chart's provenance (.prov) file, against the OpenPGP keys registered on the registry and the chart's own digest, when the chart is published. The registry's signature_policy (verify or require) decides whether a chart whose file does not verify, or that has none, is refused. The cosign signature of an OCI chart is not checked: that is left to whoever pulls it. |
-| Build attestation | ✕ Gap |  | A chart in an OCI registry can carry a cosign signature, which a push does not judge: that is left to whoever pulls it. A classic chart repository carries no attestation. |
+| Build attestation  | ✕ Gap                     |                   | A chart in an OCI registry can carry a cosign signature, which a push does not judge: that is left to whoever pulls it. A classic chart repository carries no attestation.                                                                                                                                                                                                                      |
 
 ● covered, ○ partial, ✕ gap (the ecosystem offers it and kurra does not use it), — not offered (the ecosystem has no such mechanism). The [full legend](../gateway/controls.md#which-ecosystems-each-control-covers) also explains mirrors, hosted registries, the kinds of signature and the Needs column.
+
 <!-- controlcoverage:end -->

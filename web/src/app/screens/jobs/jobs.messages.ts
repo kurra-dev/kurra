@@ -79,7 +79,7 @@ export function useJobsMessages() {
       description: t({
         id: "jobs.description",
         message:
-          "The work kurra does in the background, such as syncing advisories and cleaning up caches. See what ran, what failed and when the next run is due.",
+          "The work Kurra does in the background, such as syncing advisories and cleaning up caches. See what ran, what failed and when the next run is due.",
         comment: "Description under the heading of the background jobs page.",
       }),
       refreshAction: t({
@@ -473,7 +473,7 @@ export function useJobsMessages() {
       emptyDescription: t({
         id: "jobs.empty-description",
         message:
-          "Jobs appear here once kurra has background work to do. Finished jobs are removed after a while.",
+          "Jobs appear here once Kurra has background work to do. Finished jobs are removed after a while.",
         comment: "Description of the empty state of the jobs table.",
       }),
       noMatchTitle: t({
@@ -489,19 +489,19 @@ export function useJobsMessages() {
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({
-              id: "jobs.result-announcement-more",
-              message: plural(count, {
-                one: "# job, more available",
-                other: "# jobs, more available",
-              }),
-              comment:
-                "Announced to screen readers after jobs load, when more can be loaded.",
-            })
-          : t({
-              id: "jobs.result-announcement",
-              message: plural(count, { one: "# job", other: "# jobs" }),
-              comment: "Announced to screen readers after jobs load.",
+            id: "jobs.result-announcement-more",
+            message: plural(count, {
+              one: "# job, more available",
+              other: "# jobs, more available",
             }),
+            comment:
+              "Announced to screen readers after jobs load, when more can be loaded.",
+          })
+          : t({
+            id: "jobs.result-announcement",
+            message: plural(count, { one: "# job", other: "# jobs" }),
+            comment: "Announced to screen readers after jobs load.",
+          }),
       noPermissionTitle: t({
         id: "jobs.no-permission-title",
         message: "You need access to view background jobs",

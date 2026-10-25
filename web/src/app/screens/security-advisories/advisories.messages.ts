@@ -187,7 +187,7 @@ export function useAdvisoriesMessages() {
       description: t({
         id: "security-advisories.description",
         message:
-          "Cached package versions with an advisory on file, across every ecosystem kurra checks.",
+          "Cached package versions with an advisory on file, across every ecosystem Kurra checks.",
         comment:
           "Under the page heading. An advisory is a published security notice about a package version.",
       }),

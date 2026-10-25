@@ -165,7 +165,7 @@ export function useBlockedMessages() {
       description: t({
         id: "blocked-packages.description",
         message:
-          "Package versions kurra refuses to serve, including ones never downloaded because the first pull was stopped, and the exceptions and manual blocks that change that.",
+          "Package versions Kurra refuses to serve, including ones never downloaded because the first pull was stopped, and the exceptions and manual blocks that change that.",
         comment:
           "Description under the heading of the blocked packages page. An exception lets a blocked package through; a manual block is one a person set.",
       }),
@@ -300,22 +300,22 @@ export function useBlockedMessages() {
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({
-              id: "blocked-packages.result-announcement-more",
-              message: plural(count, {
-                one: "# blocked package, more available",
-                other: "# blocked packages, more available",
-              }),
-              comment:
-                "Announced to screen readers after the list loads, when more can be loaded.",
-            })
-          : t({
-              id: "blocked-packages.result-announcement",
-              message: plural(count, {
-                one: "# blocked package",
-                other: "# blocked packages",
-              }),
-              comment: "Announced to screen readers after the list loads.",
+            id: "blocked-packages.result-announcement-more",
+            message: plural(count, {
+              one: "# blocked package, more available",
+              other: "# blocked packages, more available",
             }),
+            comment:
+              "Announced to screen readers after the list loads, when more can be loaded.",
+          })
+          : t({
+            id: "blocked-packages.result-announcement",
+            message: plural(count, {
+              one: "# blocked package",
+              other: "# blocked packages",
+            }),
+            comment: "Announced to screen readers after the list loads.",
+          }),
       noPermissionTitle: t({
         id: "blocked-packages.no-permission-title",
         message: "You need access to view blocked packages",

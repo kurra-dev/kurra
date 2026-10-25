@@ -179,17 +179,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -474,7 +474,7 @@ describe("Object storage: addresses", () => {
     render();
     const page = await form();
     expect(page).toHaveTextContent(
-      "The address your clients use to download directly, if it differs from the address kurra uses. For example, an external load balancer in front of storage that runs inside your cluster.",
+      "The address your clients use to download directly, if it differs from the address Kurra uses. For example, an external load balancer in front of storage that runs inside your cluster.",
     );
   });
 
@@ -602,7 +602,7 @@ describe("Object storage: stored content", () => {
     const page = await form();
     expect(within(page).getByLabelText(/^Bucket/)).toHaveAttribute("readonly");
     expect(page).toHaveTextContent(
-      "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported yet.",
+      "This tenant has stored content, so the bucket can't change. Switching to a different bucket isn't supported.",
     );
     // Everything else stays editable.
     expect(within(page).getByLabelText(/^Region/)).not.toHaveAttribute("readonly");
@@ -749,7 +749,7 @@ describe("Object storage: test connection", () => {
       status: "signed",
       host: "storage.example.com",
       message:
-        "kurra signed a test URL for storage.example.com but did not fetch it: the network between clients and storage is not something kurra can judge. Run the curl command from a client network; 200 means clients can download from storage.",
+        "Kurra signed a test URL for storage.example.com but did not fetch it: the network between clients and storage is not something Kurra can judge. Run the curl command from a client network; 200 means clients can download directly from the storage medium.",
       probe_url: "https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc",
       probe_expires_at: "2026-03-01T10:05:00Z",
       curl_command:
@@ -765,7 +765,7 @@ describe("Object storage: test connection", () => {
     const panel = await screen.findByRole("region", { name: "Test connection" });
     await waitFor(() =>
       expect(panel).toHaveTextContent(
-        "kurra reached the bucket, and it belongs to this tenant.",
+        "Kurra can connect to the configured storage bucket.",
       ),
     );
     expect(panel).toHaveTextContent("Storage endpoint");

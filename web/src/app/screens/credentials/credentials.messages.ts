@@ -401,7 +401,7 @@ export function useCredentialsMessages() {
       secretNote: t({
         id: "credentials.secret-note",
         message:
-          "The secret is write-only, so kurra never shows it again. To replace it, rotate the secret.",
+          "The secret is write-only, so Kurra never shows it again. To replace it, rotate the secret.",
         comment:
           "Shown in place of the secret value. kurra is the product name.",
       }),
@@ -672,7 +672,7 @@ export function useCredentialsMessages() {
       secretHelp: t({
         id: "credentials.secret-help",
         message:
-          "Paste the value exactly as the upstream issued it. It's stored encrypted, and kurra never shows it again.",
+          "Paste the value exactly as the upstream issued it. It's stored encrypted, and Kurra never shows it again.",
         comment: "Helper text under a secret field. kurra is the product name.",
       }),
       nameRequired: t({
@@ -799,7 +799,7 @@ export function useCredentialsMessages() {
       addDescription: t({
         id: "credentials.add-description",
         message:
-          "Store a secret that kurra uses to authenticate to an upstream. After you add it, choose it on any mirror.",
+          "Store a secret that Kurra uses to authenticate to an upstream. After you add it, choose it on any mirror.",
         comment:
           "Description in the add dialog. kurra is the product name. It refers to the upstream credential.",
       }),

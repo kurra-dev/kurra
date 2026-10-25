@@ -182,7 +182,7 @@ export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
             id="object-storage.description"
             comment="Description under the Object storage heading. The placeholder is the tenant name, shown emphasized. S3 is the storage protocol and stays as written."
           >
-            The S3-compatible bucket where kurra keeps the packages it caches
+            The S3-compatible bucket where Kurra keeps the packages it caches
             and the packages that the <TenantName>{tenantName}</TenantName>{" "}
             tenant publishes.
           </Trans>

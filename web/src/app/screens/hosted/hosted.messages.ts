@@ -130,6 +130,33 @@ export function useHostedMessages() {
           "Reason a control is unavailable. registries:hard_delete is a permission key and stays in English.",
       }),
 
+      // Limit.
+      hostedChip: (used: number, max: number) =>
+        t({
+          id: "hosted.hosted-chip",
+          message: `${{ used: format.number(used) }} of ${plural(max, { one: "# hosted registry", other: "# hosted registries" })}`,
+          comment:
+            "Header chip: hosted registries in use out of the number this tenant can have. The first placeholder is the registries in use, the second the limit with the noun.",
+        }),
+      hostedChipNote: t({
+        id: "hosted.hosted-chip-note",
+        message:
+          "The most hosted registries this tenant can have, all ecosystems together.",
+        comment:
+          "Tooltip on the hosted registry count in the page header. A tenant is a team or business unit.",
+      }),
+      atLimit: (max: number) =>
+        t({
+          id: "hosted.at-limit",
+          message: plural(max, {
+            one: "This tenant can have # hosted registry, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.",
+            other:
+              "This tenant can have # hosted registries, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.",
+          }),
+          comment:
+            "Reason Create and Restore are not available because the tenant has as many hosted registries as it may. The number is the limit. A tenant is a team or business unit.",
+        }),
+
       // Actions.
       addAction: t({
         id: "hosted.add-action",
@@ -304,50 +331,50 @@ export function useHostedMessages() {
       resultAnnouncement: (n: number) =>
         n === 0
           ? t({
-              id: "hosted.result-announcement-none",
-              message: "No hosted registries match",
-              comment:
-                "Announced to screen readers after filtering finds nothing.",
-            })
+            id: "hosted.result-announcement-none",
+            message: "No hosted registries match",
+            comment:
+              "Announced to screen readers after filtering finds nothing.",
+          })
           : t({
-              id: "hosted.result-announcement",
-              message: plural(n, {
-                one: "# hosted registry shown",
-                other: "# hosted registries shown",
-              }),
-              comment:
-                "Announced to screen readers after the list changes. The number is how many rows are shown.",
+            id: "hosted.result-announcement",
+            message: plural(n, {
+              one: "# hosted registry shown",
+              other: "# hosted registries shown",
             }),
+            comment:
+              "Announced to screen readers after the list changes. The number is how many rows are shown.",
+          }),
       nameResultAnnouncement: (n: number) =>
         n === 0
           ? t({
-              id: "hosted.name-result-announcement-none",
-              message: "No names match",
-              comment:
-                "Announced to screen readers after filtering finds no previously published names.",
-            })
+            id: "hosted.name-result-announcement-none",
+            message: "No names match",
+            comment:
+              "Announced to screen readers after filtering finds no previously published names.",
+          })
           : t({
-              id: "hosted.name-result-announcement",
-              message: plural(n, {
-                one: "# name shown",
-                other: "# names shown",
-              }),
-              comment:
-                "Announced to screen readers after the list of previously published names changes.",
+            id: "hosted.name-result-announcement",
+            message: plural(n, {
+              one: "# name shown",
+              other: "# names shown",
             }),
+            comment:
+              "Announced to screen readers after the list of previously published names changes.",
+          }),
 
       // Storage.
       storageDescription: (bucket: string) =>
         t({
           id: "hosted.storage-description",
-          message: `kurra stores published packages in the storage bucket ${{ bucket }}, each registry under its own prefix.`,
+          message: `Kurra stores published packages in the storage bucket ${{ bucket }}, each registry under its own prefix.`,
           comment:
             "The placeholder is the name of an object storage bucket. A prefix is the start of the storage path.",
         }),
       storageUnknown: t({
         id: "hosted.storage-unknown",
         message:
-          "kurra stores published packages in the storage bucket, each registry under its own prefix.",
+          "Kurra stores published packages in the storage bucket, each registry under its own prefix.",
         comment:
           "Shown when the bucket name is not known. A prefix is the start of the storage path.",
       }),
@@ -445,7 +472,7 @@ export function useHostedMessages() {
       drawerDescription: t({
         id: "hosted.drawer-description",
         message:
-          "Where clients publish and install, which names it accepts, and where kurra stores its content.",
+          "Where clients publish and install, which names it accepts, and where Kurra stores its content.",
         comment: "Description in the details panel of a hosted registry.",
       }),
       notFoundTitle: t({
@@ -556,7 +583,7 @@ export function useHostedMessages() {
       strictOnDetail: t({
         id: "hosted.strict-on-detail",
         message:
-          "Only names that are reserved in this registry can be published. kurra refuses all others.",
+          "Only names that are reserved in this registry can be published. Kurra refuses all others.",
         comment: "Explains the strict mode setting when it is turned on.",
       }),
       strictOffDetail: t({
@@ -631,21 +658,21 @@ export function useHostedMessages() {
       connectNote: t({
         id: "hosted.connect-note",
         message:
-          "Replace the placeholders with your values. Use a kurra token from Access, then Tokens. Publishing needs the publish permission for the ecosystem, for example npm:publish.",
+          "Replace the placeholders with your values. Use a Kurra token from your personal Account page. Publishing needs the publish permission for the ecosystem, for example npm:publish.",
         comment:
           "Access and Tokens are navigation labels. npm:publish is a permission key and stays in English.",
       }),
       connectUploadNote: t({
         id: "hosted.connect-upload-note",
         message:
-          "This ecosystem has no client publish protocol, so you upload packages through the kurra API. The token needs the publish permission for the ecosystem, for example go:publish.",
+          "This ecosystem has no client publish protocol, so you upload packages through the Kurra API. The token needs the publish permission for the ecosystem, for example go:publish.",
         comment:
           "go:publish is a permission key and stays in English. API is the kurra REST API.",
       }),
       connectStrictNote: t({
         id: "hosted.connect-strict-note",
         message:
-          "Strict mode is on. Reserve the package name in Reserved names before you publish it, or kurra refuses the publish.",
+          "Strict mode is on. Reserve the package name in Reserved names before you publish it, or Kurra refuses the publish.",
         comment:
           "Reserved names is the heading of the section that lists reserved names.",
       }),
@@ -709,7 +736,7 @@ export function useHostedMessages() {
       }),
       reserveOverrideHelp: t({
         id: "hosted.reserve-override-help",
-        message: "Applies to one exact name only. kurra records the override.",
+        message: "Applies to one exact name only. Kurra records the override.",
         comment: "Helper text under the override checkbox.",
       }),
       reserveAdd: t({

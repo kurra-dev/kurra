@@ -414,9 +414,9 @@ test.describe("account", () => {
       (route) =>
         logout
           ? route.fulfill({
-              status: 401,
-              json: { error: { code: "unauthorized" } },
-            })
+            status: 401,
+            json: { error: { code: "unauthorized" } },
+          })
           : route.fallback(),
     );
     await mockProviders(page);

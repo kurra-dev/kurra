@@ -170,17 +170,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
+      observe() { }
+      unobserve() { }
+      disconnect() { }
       takeRecords() {
         return [];
       }
@@ -958,7 +958,7 @@ describe("Mirrors: delivery mode", () => {
       await screen.findByRole("option", { name: "Redirect to storage" }),
     ).toHaveAttribute("aria-disabled", "true");
     expect(
-      screen.getByRole("option", { name: "Proxy through kurra" }),
+      screen.getByRole("option", { name: "Proxy through Kurra" }),
     ).not.toHaveAttribute("aria-disabled", "true");
   });
 
@@ -1108,7 +1108,7 @@ describe("Mirrors: delivery mode", () => {
       renderPage(admin, { mirror: "deb" });
       const drawer = await screen.findByRole("dialog", { name: "Debian" });
       expect(drawer).toHaveTextContent("Delivery");
-      expect(drawer).toHaveTextContent("Proxy through kurra (default)");
+      expect(drawer).toHaveTextContent("Proxy through Kurra (default)");
     });
 
     it("says what happens instead, and why, when redirect can't be used", async () => {
@@ -1765,7 +1765,7 @@ describe("Mirrors: remove, restore and purge", () => {
         fn.mock.calls.some(
           ([u, i]) =>
             new URL(String(u), "http://x").pathname ===
-              "/api/v1/tenants/t1/registries/hub" &&
+            "/api/v1/tenants/t1/registries/hub" &&
             (i as RequestInit).method === "DELETE",
         ),
       ).toBe(true),

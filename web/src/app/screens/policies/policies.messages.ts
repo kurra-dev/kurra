@@ -159,11 +159,11 @@ export function usePoliciesMessages() {
         days > 0
           ? daysText(days)
           : t({
-              id: "policies.min-age-none",
-              message: "No minimum",
-              comment:
-                "Value of a minimum age that isn't set, so new versions are not held back.",
-            }),
+            id: "policies.min-age-none",
+            message: "No minimum",
+            comment:
+              "Value of a minimum age that isn't set, so new versions are not held back.",
+          }),
       minAgeDaysUnit: t({
         id: "policies.min-age-days-unit",
         message: "days",
@@ -307,17 +307,17 @@ export function usePoliciesMessages() {
         const wait = daysText(floor);
         return eco === null
           ? t({
-              id: "policies.min-age-below-floor",
-              message: `The minimum age can't be less than the organization's ${{ wait }}.`,
-              comment:
-                "Error when a tenant's minimum age is below the organization's. The placeholder is a number of days such as 7 days.",
-            })
+            id: "policies.min-age-below-floor",
+            message: `The minimum age can't be less than the organization's ${{ wait }}.`,
+            comment:
+              "Error when a tenant's minimum age is below the organization's. The placeholder is a number of days such as 7 days.",
+          })
           : t({
-              id: "policies.min-age-eco-below-floor",
-              message: `The ${{ eco }} minimum age can't be less than the organization's ${{ wait }}.`,
-              comment:
-                "Error when a tenant's minimum age for one ecosystem is below the organization's. The first placeholder is an ecosystem name, the second a number of days such as 30 days.",
-            });
+            id: "policies.min-age-eco-below-floor",
+            message: `The ${{ eco }} minimum age can't be less than the organization's ${{ wait }}.`,
+            comment:
+              "Error when a tenant's minimum age for one ecosystem is below the organization's. The first placeholder is an ecosystem name, the second a number of days such as 30 days.",
+          });
       },
       minAgeLockedTitle: t({
         id: "policies.min-age-locked-title",
@@ -328,7 +328,7 @@ export function usePoliciesMessages() {
       minAgeLockedDescription: t({
         id: "policies.min-age-locked-description",
         message:
-          "Without it, kurra doesn't hold back versions that were published recently. Advisory checks and ecosystem access still apply.",
+          "Without it, Kurra doesn't hold back versions that were published recently. Advisory checks and ecosystem access still apply.",
         comment: "Body of the locked state for minimum release age.",
       }),
       minAgeFeature: t({
@@ -390,17 +390,17 @@ export function usePoliciesMessages() {
       modeBelowFloor: (eco: string | null, mode: string) =>
         eco === null
           ? t({
-              id: "policies.mode-below-floor",
-              message: `The policy can't be less strict than the organization's ${{ mode }}.`,
-              comment:
-                "Error when a tenant's policy is less strict than the organization's. The placeholder is a policy option such as Warn or Require.",
-            })
+            id: "policies.mode-below-floor",
+            message: `The policy can't be less strict than the organization's ${{ mode }}.`,
+            comment:
+              "Error when a tenant's policy is less strict than the organization's. The placeholder is a policy option such as Warn or Require.",
+          })
           : t({
-              id: "policies.mode-eco-below-floor",
-              message: `The ${{ eco }} policy can't be less strict than the organization's ${{ mode }}.`,
-              comment:
-                "Error when a tenant's policy for one ecosystem is less strict than the organization's. The first placeholder is an ecosystem name, the second a policy option such as Warn or Require.",
-            }),
+            id: "policies.mode-eco-below-floor",
+            message: `The ${{ eco }} policy can't be less strict than the organization's ${{ mode }}.`,
+            comment:
+              "Error when a tenant's policy for one ecosystem is less strict than the organization's. The first placeholder is an ecosystem name, the second a policy option such as Warn or Require.",
+          }),
       verificationModeLabel: t({
         id: "policies.verification-mode-label",
         message: "Verification policy",
@@ -593,7 +593,7 @@ export function usePoliciesMessages() {
       verificationLockedDescription: t({
         id: "policies.verification-locked-description",
         message:
-          "Without them, kurra still checks and shows what each upstream publishes, but doesn't warn or block. The other policies still apply.",
+          "Without them, Kurra still checks and shows what each upstream publishes, but doesn't warn or block. The other policies still apply.",
         comment:
           "Body of the locked state for the upstream verification and build attestation policies.",
       }),
@@ -697,14 +697,14 @@ export function usePoliciesMessages() {
       ecosystemHelp: (eco: string) =>
         t({
           id: "policies.ecosystem-help",
-          message: `When off, kurra refuses every ${{ eco }} request through this tenant.`,
+          message: `When off, Kurra refuses every ${{ eco }} request through this tenant.`,
           comment:
             "Help text under an ecosystem switch at tenant level. The placeholder is an ecosystem name.",
         }),
       ecosystemOrgHelp: (eco: string) =>
         t({
           id: "policies.ecosystem-org-help",
-          message: `When off, kurra refuses every ${{ eco }} request in every tenant of the organization. This list replaces each tenant's own list.`,
+          message: `When off, Kurra refuses every ${{ eco }} request in every tenant of the organization. This list replaces each tenant's own list.`,
           comment:
             "Help text under an ecosystem switch at organization level. The placeholder is an ecosystem name.",
         }),
@@ -805,7 +805,7 @@ export function usePoliciesMessages() {
       advisoryLockedDescription: t({
         id: "policies.advisory-locked-description",
         message:
-          "Without them, kurra doesn't block packages for advisories. Ecosystem access still applies.",
+          "Without them, Kurra doesn't block packages for advisories. Ecosystem access still applies.",
         comment: "Body of the locked state for advisory checks.",
       }),
       belowMinimum: t({
@@ -961,7 +961,7 @@ export function usePoliciesMessages() {
       coverageDescription: t({
         id: "policies.coverage-description",
         message:
-          "Each cell shows whether the ecosystem offers a mechanism and whether kurra uses it. A dash means the ecosystem has none. A gap means it has one and kurra does not use it. A setting for a control does nothing in either.",
+          "Each cell shows whether the ecosystem offers a mechanism and whether Kurra uses it. A dash means the ecosystem has none. A gap means it has one and Kurra does not use it. A setting for a control does nothing in either.",
         comment:
           "Text under the heading of the control coverage table. It is the legend: a dash means the ecosystem offers no such mechanism, and a gap means it offers one that kurra does not use.",
       }),

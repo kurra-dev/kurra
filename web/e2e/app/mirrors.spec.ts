@@ -510,7 +510,7 @@ test.describe("delivery mode", () => {
       page.getByRole("option", { name: "Redirect to storage", exact: true }),
     ).toHaveAttribute("aria-disabled", "true");
     await expect(
-      page.getByRole("option", { name: "Proxy through kurra", exact: true }),
+      page.getByRole("option", { name: "Proxy through Kurra", exact: true }),
     ).not.toHaveAttribute("aria-disabled", "true");
   });
 
