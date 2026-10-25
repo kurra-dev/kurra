@@ -29,6 +29,12 @@ func registerSPARoutes(engine *gin.Engine, webFS fs.FS) {
 
 	fileServer := http.StripPrefix(dashboardPrefix, http.FileServer(http.FS(webFS)))
 
+	// The bare root has nothing to serve; send it to the console. Temporary,
+	// so a browser doesn't cache it past a future landing page.
+	toConsole := func(c *gin.Context) { c.Redirect(http.StatusFound, dashboardPrefix+"/") }
+	engine.GET("/", toConsole)
+	engine.HEAD("/", toConsole)
+
 	csp := apiCSP
 	if index, err := fs.ReadFile(webFS, "index.html"); err == nil {
 		csp = pageCSP(index)
