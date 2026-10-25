@@ -50,6 +50,10 @@ type Edition interface {
 	// operator configured but that does not verify must not degrade quietly.
 	Entitlement(ctx context.Context, cfg config.Config, auditLogger *audit.Logger) entitlement.Checker
 
+	// Ceilings are the limits an organization runs under until its license
+	// offers its own.
+	Ceilings() entitlement.Ceilings
+
 	// RegisterMigrations adds the edition's own migrations to the shared set.
 	// It runs before db.Migrate.
 	RegisterMigrations()
@@ -227,6 +231,9 @@ func (BaseEdition) Name() string { return api.EditionOSS }
 func (BaseEdition) Entitlement(context.Context, config.Config, *audit.Logger) entitlement.Checker {
 	return entitlement.Static{}
 }
+
+// Ceilings implements Edition: the unlicensed open-source limits.
+func (BaseEdition) Ceilings() entitlement.Ceilings { return entitlement.DefaultCeilings }
 
 // RegisterMigrations implements Edition.
 func (BaseEdition) RegisterMigrations() {}

@@ -942,6 +942,7 @@ func run(version string, ed Edition) int {
 				slog.ErrorContext(ctx, "seed default registries for new tenant", "tenant_id", tenantID, "error", err)
 			}
 		}
+		githubAuth.MaxDeploymentTenants = deploymentTenantLimit(entitlementChecker, ed.Ceilings())
 		if ext.SSOProfile != nil {
 			githubAuth.SSOLinked = func(ctx context.Context, userID string) (bool, error) {
 				_, linked, err := ext.SSOProfile.ResolveProfile(ctx, userID)
@@ -1134,6 +1135,7 @@ func run(version string, ed Edition) int {
 		RateLimitRejections:             rateLimitRejections,
 
 		Entitlement:      entitlementChecker,
+		Ceilings:         ed.Ceilings(),
 		Edition:          ed.Name(),
 		Jobs:             jobadmin.New(jobClient, jobRegistry, jobqueuePool, ed.Name() == api.EditionSaaS),
 		BlockedArtifacts: blockedArtifacts,

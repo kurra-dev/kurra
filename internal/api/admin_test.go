@@ -114,9 +114,10 @@ func (f *fakeAdminTenancyStore) CreateTenant(ctx context.Context, organizationID
 	return tenancy.Tenant{ID: "new-tenant", OrganizationID: organizationID, Name: name, Slug: slug}, nil
 }
 
-// CreateTenantWithinLimit refuses once tenantsPerOrg reaches max (0 =
-// unlimited), the way the Postgres store's count does.
-func (f *fakeAdminTenancyStore) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, max int) (tenancy.Tenant, error) {
+// CreateTenantWithinLimit refuses once tenantsPerOrg reaches the
+// organization limit (0 = unlimited), the way the Postgres store's count does.
+func (f *fakeAdminTenancyStore) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, limits tenancy.TenantLimits) (tenancy.Tenant, error) {
+	max := limits.Organization
 	if max > 0 && f.tenantsPerOrg >= max {
 		return tenancy.Tenant{}, &planlimit.Error{Resource: planlimit.Tenants, Limit: max, Used: f.tenantsPerOrg}
 	}

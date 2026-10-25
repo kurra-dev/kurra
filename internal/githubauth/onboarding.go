@@ -152,11 +152,18 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 	if !ok {
 		return "", "", errors.New("githubauth: tenancy store cannot provision organizations")
 	}
+	var maxDeploymentTenants int
+	if h.MaxDeploymentTenants != nil {
+		if maxDeploymentTenants, err = h.MaxDeploymentTenants(ctx); err != nil {
+			return "", "", fmt.Errorf("deployment tenant limit: %w", err)
+		}
+	}
 	created, err := provisioner.ProvisionOrganization(ctx, tenancy.NewOrganization{
-		Name:       orgName,
-		TenantName: tenantName,
-		TenantSlug: tenancy.DeriveSlug(t.Login),
-		OwnerEmail: t.Email,
+		Name:                 orgName,
+		TenantName:           tenantName,
+		TenantSlug:           tenancy.DeriveSlug(t.Login),
+		OwnerEmail:           t.Email,
+		MaxDeploymentTenants: maxDeploymentTenants,
 	})
 	if err != nil {
 		return "", "", err

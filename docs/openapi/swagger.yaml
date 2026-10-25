@@ -11016,8 +11016,9 @@ paths:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. A mirror needs an
         `upstream_url` (checked against the private-network rules) and may reference an
-        `upstream_credential_id`; a hosted registry has neither. The slug is immutable and
-        never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
+        `upstream_credential_id`; a hosted registry has neither. A tenant holds a limited number of
+        active mirrors and of active hosted registries (403 `quota_exceeded`); a license can raise
+        either. The slug is immutable and never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
         stays restorable after removal. `strict_mode` (hosted only, default true) is
         whether only names a reservation of the registry covers can be published.
       parameters:
@@ -11045,7 +11046,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
-            the tenant''s mirror limit is reached'
+            the tenant''s mirror or hosted registry limit is reached'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -15468,9 +15469,9 @@ paths:
         Requires the `registries:admin` permission on `tenant_id`. Only a removed registry
         within its retention period can be restored; an active one is a 409, and so is one
         whose retention has ended or that was purged.
-        Restoring a mirror counts against the tenant's mirror limit (403 quota_exceeded); the
-        state and retention checks come first, so a mirror past its retention is a 409 even when
-        the tenant is full.
+        Restoring counts against the tenant's mirror limit or, for a hosted registry, its hosted
+        registry limit (403 quota_exceeded); the state and retention checks come first, so a
+        registry past its retention is a 409 even when the tenant is full.
       parameters:
       - description: Tenant ID
         in: path
@@ -15491,7 +15492,7 @@ paths:
             $ref: '#/definitions/Registry'
         "403":
           description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
-            the tenant''s mirror limit is reached'
+            the tenant''s mirror or hosted registry limit is reached'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":

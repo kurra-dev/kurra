@@ -12,7 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
-func TestCreateWithinLimit_MirrorOnly(t *testing.T) {
+func TestCreateWithinLimit_CountsEachKindSeparately(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 	a := e.tenant(t)
@@ -28,16 +28,60 @@ func TestCreateWithinLimit_MirrorOnly(t *testing.T) {
 		t.Fatalf("third: %v, want *planlimit.Error{upstreams, 2 of 2}", err)
 	}
 
-	// The ceiling is for mirrors: a hosted registry is not counted or refused.
-	hosted := registries.Registry{TenantID: a, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: "hosted", DisplayName: "hosted"}
-	if _, err := e.store.CreateWithinLimit(ctx, hosted, 2); err != nil {
-		t.Fatalf("hosted at a full mirror limit: %v", err)
+	// Hosted registries are counted on their own: full mirrors do not refuse
+	// one, and the hosted ceiling refuses at its own limit across ecosystems.
+	for i, eco := range []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI, ecosystem.Cargo} {
+		if _, err := e.store.CreateWithinLimit(ctx, hostedRegistry(a, eco, "hosted"), 3); err != nil {
+			t.Fatalf("hosted %d at a full mirror limit: %v", i+1, err)
+		}
+	}
+	if _, err := e.store.CreateWithinLimit(ctx, hostedRegistry(a, ecosystem.Maven, "hosted"), 3); !errors.As(err, &le) || le.Limit != 3 || le.Used != 3 || le.Resource != planlimit.HostedRegistries {
+		t.Fatalf("fourth hosted: %v, want *planlimit.Error{hosted_registries, 3 of 3}", err)
+	}
+	if _, err := e.store.CreateWithinLimit(ctx, hostedRegistry(a, ecosystem.Maven, "unlimited"), 0); err != nil {
+		t.Fatalf("hosted with no limit: %v", err)
 	}
 
 	// Another tenant has its own count.
 	b := e.tenant(t)
 	if _, err := e.store.CreateWithinLimit(ctx, mirror(b, ecosystem.NPM, "other"), 2); err != nil {
-		t.Fatalf("other tenant: %v", err)
+		t.Fatalf("other tenant mirror: %v", err)
+	}
+	if _, err := e.store.CreateWithinLimit(ctx, hostedRegistry(b, ecosystem.NPM, "other-hosted"), 3); err != nil {
+		t.Fatalf("other tenant hosted: %v", err)
+	}
+}
+
+func hostedRegistry(tenantID string, eco ecosystem.Ecosystem, slug string) registries.Registry {
+	return registries.Registry{TenantID: tenantID, Ecosystem: eco, Kind: registries.KindHosted, Slug: slug, DisplayName: slug}
+}
+
+func TestRestoreWithinLimit_HostedKind(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	a := e.tenant(t)
+
+	gone, err := e.store.Create(ctx, hostedRegistry(a, ecosystem.NPM, "gone"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Remove(ctx, a, gone.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.Create(ctx, hostedRegistry(a, ecosystem.PyPI, "live")); err != nil {
+		t.Fatal(err)
+	}
+	// A full mirror ceiling is not the hosted one.
+	if _, err := e.store.Create(ctx, mirror(a, ecosystem.NPM, "mirror")); err != nil {
+		t.Fatal(err)
+	}
+
+	var le *planlimit.Error
+	if _, err := e.store.RestoreWithinLimit(ctx, a, gone.ID, time.Now(), 1); !errors.As(err, &le) || le.Resource != planlimit.HostedRegistries || le.Limit != 1 || le.Used != 1 {
+		t.Fatalf("full: %v, want *planlimit.Error{hosted_registries, 1 of 1}", err)
+	}
+	if _, err := e.store.RestoreWithinLimit(ctx, a, gone.ID, time.Now(), 2); err != nil {
+		t.Fatalf("with room: %v", err)
 	}
 }
 

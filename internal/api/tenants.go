@@ -591,7 +591,7 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		maxTenants, err := effectiveMaxTenants(ctx, deps, orgID)
+		limits, err := effectiveTenantLimits(ctx, deps, orgID)
 		if err != nil {
 			WriteInternalError(c, err, "tenant limit")
 			return
@@ -607,7 +607,7 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 		}
-		tenant, err := store.RestoreTenantWithinLimit(ctx, orgID, tenantID, maxTenants)
+		tenant, err := store.RestoreTenantWithinLimit(ctx, orgID, tenantID, limits)
 		switch {
 		case WriteLimitError(c, err):
 			return

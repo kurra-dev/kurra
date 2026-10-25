@@ -138,7 +138,25 @@ type Limits struct {
 	// Organization.MaxMembers). Zero defers to the organization row,
 	// whose own zero means unlimited.
 	MaxMembers int
+	// MaxHostedRegistries is the number of active hosted registries each
+	// tenant may hold. Zero defers to the deployment's Ceilings.
+	MaxHostedRegistries int
 }
+
+// Ceilings are the limits a deployment runs under until a license offers
+// its own. Zero fields are unlimited. They are fixed in code, not read from
+// a row, so editing the database does not raise them.
+type Ceilings struct {
+	// MaxTenants is the number of live tenants across the whole deployment,
+	// whatever organization they belong to.
+	MaxTenants int
+	// MaxHostedRegistries is the number of active hosted registries per
+	// tenant, across all ecosystems.
+	MaxHostedRegistries int
+}
+
+// DefaultCeilings are the ceilings of an unlicensed open-source deployment.
+var DefaultCeilings = Ceilings{MaxTenants: 2, MaxHostedRegistries: 3}
 
 // Checker resolves what a deployment is currently entitled to for a
 // given organization. Every method must be safe to call on every

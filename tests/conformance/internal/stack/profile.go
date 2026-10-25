@@ -134,7 +134,7 @@ func mintLicense(ctx context.Context, root string) ([]byte, error) {
 		defer func() { _ = os.Remove(name) }()
 		cmd := exec.CommandContext(ctx, "go", "run", "-tags", "enterprise", "./enterprise/cmd/licensemint",
 			"-private-key", priv, "-key-id", "dev", "-org", "*", "-features", licenseFeatures,
-			"-max-tenants", "1000", "-max-upstreams", "1000", "-expires-in", "24h", "-out", name)
+			"-max-tenants", "1000", "-max-upstreams", "1000", "-max-hosted-registries", "1000", "-expires-in", "24h", "-out", name)
 		cmd.Dir = root
 		if b, err := cmd.CombinedOutput(); err != nil {
 			licenseErr = fmt.Errorf("mint licence: %w: %s", err, strings.TrimSpace(string(b)))

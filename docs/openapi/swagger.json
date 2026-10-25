@@ -7052,7 +7052,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither. The slug is immutable and\nnever reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal. `strict_mode` (hosted only, default true) is\nwhether only names a reservation of the registry covers can be published.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither. A tenant holds a limited number of\nactive mirrors and of active hosted registries (403 `quota_exceeded`); a license can raise\neither. The slug is immutable and never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal. `strict_mode` (hosted only, default true) is\nwhether only names a reservation of the registry covers can be published.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7095,7 +7095,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror limit is reached",
+                        "description": "forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror or hosted registry limit is reached",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -12986,7 +12986,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Only a removed registry\nwithin its retention period can be restored; an active one is a 409, and so is one\nwhose retention has ended or that was purged.\nRestoring a mirror counts against the tenant's mirror limit (403 quota_exceeded); the\nstate and retention checks come first, so a mirror past its retention is a 409 even when\nthe tenant is full.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Only a removed registry\nwithin its retention period can be restored; an active one is a 409, and so is one\nwhose retention has ended or that was purged.\nRestoring counts against the tenant's mirror limit or, for a hosted registry, its hosted\nregistry limit (403 quota_exceeded); the state and retention checks come first, so a\nregistry past its retention is a 409 even when the tenant is full.",
                 "produces": [
                     "application/json"
                 ],
@@ -13018,7 +13018,7 @@
                         }
                     },
                     "403": {
-                        "description": "forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror limit is reached",
+                        "description": "forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror or hosted registry limit is reached",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

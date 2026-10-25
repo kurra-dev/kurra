@@ -37,6 +37,8 @@ func TestWriteLimitError(t *testing.T) {
 	}{
 		{"tenants", &planlimit.Error{Resource: planlimit.Tenants, Limit: 3, Used: 3}, nil, http.StatusForbidden, "organization has reached its tenant limit (3)"},
 		{"upstreams", &planlimit.Error{Resource: planlimit.Upstreams, Limit: 2, Used: 2}, nil, http.StatusForbidden, "tenant has reached its upstream limit (2)"},
+		{"deployment tenants", &planlimit.Error{Resource: planlimit.DeploymentTenants, Limit: 2, Used: 2}, nil, http.StatusForbidden, "this deployment has reached its tenant limit (2); more tenants need an enterprise license"},
+		{"hosted registries", &planlimit.Error{Resource: planlimit.HostedRegistries, Limit: 3, Used: 3}, nil, http.StatusForbidden, "tenant has reached its hosted registry limit (3); more hosted registries need an enterprise license"},
 		{"unmapped resource still fails closed", &planlimit.Error{Resource: unmappedResource, Limit: 7, Used: 7}, nil, http.StatusForbidden, "plan limit reached (7)"},
 		{"message override", &planlimit.Error{Resource: planlimit.Tenants, Limit: 3, Used: 3}, []string{"custom"}, http.StatusForbidden, "custom"},
 		{"busy", planlimit.ErrBusy, nil, http.StatusServiceUnavailable, "retry shortly"},
@@ -65,7 +67,7 @@ func TestWriteLimitError(t *testing.T) {
 
 type busyTenancy struct{ *fakeOrgTenantTenancy }
 
-func (busyTenancy) CreateTenantWithinLimit(context.Context, string, string, string, int) (tenancy.Tenant, error) {
+func (busyTenancy) CreateTenantWithinLimit(context.Context, string, string, string, tenancy.TenantLimits) (tenancy.Tenant, error) {
 	return tenancy.Tenant{}, planlimit.ErrBusy
 }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	githubauthpg "github.com/kurra-dev/kurra/internal/githubauth/postgres"
 	"github.com/kurra-dev/kurra/internal/org"
@@ -131,12 +132,28 @@ func warnGitHubJoinPosture(cfg githubauth.Config) {
 	}
 }
 
+// deploymentTenantLimit is the live-tenant ceiling a new organization must
+// fit: none when a license sets a tenant limit for the deployment, else the
+// edition's ceiling.
+func deploymentTenantLimit(checker entitlement.Checker, ceilings entitlement.Ceilings) func(context.Context) (int, error) {
+	return func(ctx context.Context) (int, error) {
+		// The organization does not exist yet, so only a license for every
+		// organization ("*") answers for it.
+		limits, err := checker.LimitsFor(ctx, "")
+		if err != nil {
+			return 0, err
+		}
+		if limits.MaxTenants > 0 {
+			return 0, nil
+		}
+		return ceilings.MaxTenants, nil
+	}
+}
+
 // resolveDefaultTenant picks the tenant that GitHub accounts admitted by a
-// join rule join when KURRA_GITHUB_DEFAULT_TENANT_ID is unset. More than one
-// tenant is an enterprise-only capability (Organization.MaxTenants,
-// internal/entitlement — see the architecture doc): the open-source edition
-// only ever has the one tenant bootstrap seeds on first run, so this looks
-// that tenant up by its known slug. Once a second tenant exists, which tenant
+// join rule join when KURRA_GITHUB_DEFAULT_TENANT_ID is unset. A deployment
+// starts with the one tenant bootstrap seeds on first run, so this looks that
+// tenant up by its known slug. Once a second tenant exists, which tenant
 // admitted accounts should land in stops being unambiguous, so this backs off
 // and returns "", leaving KURRA_GITHUB_DEFAULT_TENANT_ID required.
 func resolveDefaultTenant(ctx context.Context, tenancyStore tenancy.Store) string {

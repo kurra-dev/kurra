@@ -274,8 +274,9 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Summary		Create a registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. A mirror needs an
 // @Description	`upstream_url` (checked against the private-network rules) and may reference an
-// @Description	`upstream_credential_id`; a hosted registry has neither. The slug is immutable and
-// @Description	never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
+// @Description	`upstream_credential_id`; a hosted registry has neither. A tenant holds a limited number of
+// @Description	active mirrors and of active hosted registries (403 `quota_exceeded`); a license can raise
+// @Description	either. The slug is immutable and never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
 // @Description	stays restorable after removal. `strict_mode` (hosted only, default true) is
 // @Description	whether only names a reservation of the registry covers can be published.
 // @Tags			registries
@@ -286,7 +287,7 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Param			body		body	createRegistryRequest	true	"Registry"
 // @Success		201	{object}	registries.Registry
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror limit is reached"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror or hosted registry limit is reached"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: slug already used"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: bad slug, ecosystem, kind or upstream, or an unknown credential"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -337,7 +338,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			}
 			retentionDays = *req.RetentionDays
 		}
-		maxMirrors := 0 // a hosted registry has no mirror ceiling
+		limit := 0
 		switch kind {
 		case registries.KindMirror:
 			if !checkUpstreamURL(c, req.UpstreamURL) {
@@ -357,13 +358,18 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			var err error
-			if maxMirrors, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID, tenantID); err != nil {
+			if limit, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID, tenantID); err != nil {
 				WriteInternalError(c, err, "upstream limit")
 				return
 			}
 		case registries.KindHosted:
 			if req.UpstreamURL != "" || req.UpstreamCredentialID != "" {
 				validationFailure(c, "kind", "hosted registries have no upstream: omit upstream_url and upstream_credential_id")
+				return
+			}
+			var err error
+			if limit, err = effectiveMaxHosted(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID); err != nil {
+				WriteInternalError(c, err, "hosted registry limit")
 				return
 			}
 		}
@@ -373,7 +379,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			DisplayName: req.DisplayName, Settings: req.Settings, RetentionDays: retentionDays,
 			UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
 			StrictMode: req.StrictMode,
-		}, maxMirrors)
+		}, limit)
 		if WriteLimitError(c, err) {
 			return
 		}
@@ -883,16 +889,16 @@ func deleteRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Only a removed registry
 // @Description	within its retention period can be restored; an active one is a 409, and so is one
 // @Description	whose retention has ended or that was purged.
-// @Description	Restoring a mirror counts against the tenant's mirror limit (403 quota_exceeded); the
-// @Description	state and retention checks come first, so a mirror past its retention is a 409 even when
-// @Description	the tenant is full.
+// @Description	Restoring counts against the tenant's mirror limit or, for a hosted registry, its hosted
+// @Description	registry limit (403 quota_exceeded); the state and retention checks come first, so a
+// @Description	registry past its retention is a 409 even when the tenant is full.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			registry_id	path	string	true	"Registry ID"
 // @Success		200	{object}	registries.Registry
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror limit is reached"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror or hosted registry limit is reached"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: not removed, retention ended, or purged"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -909,14 +915,17 @@ func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "restore registry")
 			return
 		}
-		maxMirrors := 0 // a hosted registry has no mirror ceiling
+		var limit int
 		if current.Kind == registries.KindMirror {
-			if maxMirrors, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID, tenantID); err != nil {
+			if limit, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID, tenantID); err != nil {
 				WriteInternalError(c, err, "upstream limit")
 				return
 			}
+		} else if limit, err = effectiveMaxHosted(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID); err != nil {
+			WriteInternalError(c, err, "hosted registry limit")
+			return
 		}
-		restored, err := deps.Registries.RestoreWithinLimit(c.Request.Context(), tenantID, c.Param("registry_id"), time.Now(), maxMirrors)
+		restored, err := deps.Registries.RestoreWithinLimit(c.Request.Context(), tenantID, c.Param("registry_id"), time.Now(), limit)
 		if WriteLimitError(c, err) {
 			return
 		}

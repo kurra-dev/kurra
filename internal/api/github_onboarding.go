@@ -203,6 +203,9 @@ func githubCompleteOnboardingHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusForbidden, CodeForbidden, err.Error())
 			return
 		}
+		if WriteLimitError(c, err) {
+			return
+		}
 		if err != nil {
 			WriteInternalError(c, err, "github onboarding: complete")
 			return

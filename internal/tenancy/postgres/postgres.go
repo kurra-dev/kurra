@@ -45,11 +45,9 @@ func (s *Store) CreateTenant(ctx context.Context, organizationID, name, slug str
 	return insertTenant(ctx, s.db, organizationID, name, slug)
 }
 
-func (s *Store) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, maxTenants int) (tenancy.Tenant, error) {
+func (s *Store) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, limits tenancy.TenantLimits) (tenancy.Tenant, error) {
 	var out tenancy.Tenant
-	err := planlimit.Insert(ctx, s.db,
-		planlimit.Claim{Resource: planlimit.Tenants, Scope: organizationID, Limit: maxTenants},
-		func(ctx context.Context, q bun.IDB) (int, error) { return countLiveTenants(ctx, q, organizationID) },
+	err := planlimit.InsertAll(ctx, s.db, tenantClaims(organizationID, limits),
 		func(ctx context.Context, tx bun.Tx) error {
 			var err error
 			out, err = insertTenant(ctx, tx, organizationID, name, slug)
@@ -70,6 +68,26 @@ func insertTenant(ctx context.Context, idb bun.IDB, organizationID, name, slug s
 		return tenancy.Tenant{}, err
 	}
 	return row.toDomain(), nil
+}
+
+// tenantClaims are the ceilings a tenant create or restore must fit, in lock
+// order.
+func tenantClaims(organizationID string, limits tenancy.TenantLimits) []planlimit.Counted {
+	return []planlimit.Counted{
+		{
+			Claim: planlimit.Claim{Resource: planlimit.DeploymentTenants, Scope: planlimit.DeploymentScope, Limit: limits.Deployment},
+			Count: countDeploymentTenants,
+		},
+		{
+			Claim: planlimit.Claim{Resource: planlimit.Tenants, Scope: organizationID, Limit: limits.Organization},
+			Count: func(ctx context.Context, q bun.IDB) (int, error) { return countLiveTenants(ctx, q, organizationID) },
+		},
+	}
+}
+
+// countDeploymentTenants counts the live tenants of every organization.
+func countDeploymentTenants(ctx context.Context, q bun.IDB) (int, error) {
+	return q.NewSelect().Model((*dbTenant)(nil)).Where("deleted_at IS NULL").Count(ctx)
 }
 
 // countLiveTenants is the count the tenant ceiling applies to; restore

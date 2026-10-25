@@ -54,7 +54,8 @@ func (f *fakeOrgTenantTenancy) CreateTenant(_ context.Context, organizationID, n
 
 // CreateTenantWithinLimit checks the limit against tenantsPerOrg, then runs
 // this fake's own CreateTenant so slugTaken and created keep working.
-func (f *fakeOrgTenantTenancy) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, max int) (tenancy.Tenant, error) {
+func (f *fakeOrgTenantTenancy) CreateTenantWithinLimit(ctx context.Context, organizationID, name, slug string, limits tenancy.TenantLimits) (tenancy.Tenant, error) {
+	max := limits.Organization
 	if max > 0 && f.tenantsPerOrg >= max {
 		return tenancy.Tenant{}, &planlimit.Error{Resource: planlimit.Tenants, Limit: max, Used: f.tenantsPerOrg}
 	}
@@ -138,7 +139,8 @@ func (f *fakeOrgTenantTenancy) RestoreTenant(_ context.Context, _, id string) (t
 
 // RestoreTenantWithinLimit checks the limit against tenantsPerOrg, then runs
 // this fake's own RestoreTenant so restoreErr and removed keep working.
-func (f *fakeOrgTenantTenancy) RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, max int) (tenancy.Tenant, error) {
+func (f *fakeOrgTenantTenancy) RestoreTenantWithinLimit(ctx context.Context, organizationID, id string, limits tenancy.TenantLimits) (tenancy.Tenant, error) {
+	max := limits.Organization
 	if max > 0 && f.tenantsPerOrg >= max {
 		return tenancy.Tenant{}, &planlimit.Error{Resource: planlimit.Tenants, Limit: max, Used: f.tenantsPerOrg}
 	}

@@ -181,7 +181,7 @@ func handler(deps Deps) {
 	n, _ := deps.Tenancy.CountTenantsForOrg(nil, "")
 	WriteError(c, 403, CodeQuotaExceeded, "x")
 	sessions.Create(nil)
-	deps.Tenancy.CreateTenantWithinLimit(nil, "", "", "", 1)
+	deps.Tenancy.CreateTenantWithinLimit(nil, "", "", "", tenancy.TenantLimits{Organization: 1})
 }
 `
 	fset := token.NewFileSet()
