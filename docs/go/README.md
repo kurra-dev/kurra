@@ -25,10 +25,7 @@ unknown or removed slug is a 404 (plain text, `registry not found`), and a
 path without a slug, such as `/go/github.com/...`, is not served (the first
 path element is read as a slug).
 
-Creating a hosted registry and uploading to it need the license's
-hosted-registry feature, checked per request. Reading, removing, restoring and
-purging never do, so an organization whose license lapses keeps serving what it
-uploaded and can still take it away.
+Every organization can create a hosted registry and upload to it.
 
 ## Using a registry
 
@@ -73,7 +70,7 @@ pushing a version-control tag, and `proxy.golang.org` only mirrors), so
 uploading is an admin API route: `POST
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/go-modules`, a multipart
 form with `module`, `version` and the module source `zip`. The upload needs
-the `go:publish` permission and the hosted-registry license (`403`
+the `go:publish` permission (`403`
 otherwise); a mirror is `409` and an unknown registry `404`.
 
 What an upload must satisfy:
@@ -116,8 +113,8 @@ of the version's `.info`), and `allow_pseudo=true`. Without it a
 [pseudo-version](https://go.dev/ref/mod#pseudo-versions) is refused (`400`):
 a module proxy does not list them, so a hosted registry takes tagged versions.
 
-Every upload attempt is audited, accepted or refused (a missing permission, no
-license, an invalid module or zip, a duplicate), with the registry, module and
+Every upload attempt is audited, accepted or refused (a missing permission, an
+invalid module or zip, a duplicate), with the registry, module and
 version it named; the permission is checked inside the handler so that a
 refusal is recorded too.
 
@@ -178,7 +175,7 @@ are one) and, for a removal, an optional `reason`:
 | `POST .../restore` | `registries:admin` | Brings a removed version back; `version` is required. |
 | `POST .../purge` | `registries:hard_delete` | Deletes the content of one removed version, or of every removed version of the module when `version` is empty. |
 
-None of them checks the license, and each is audited (`hosted.delete` with
+Each is audited (`hosted.delete` with
 `via=admin`, `hosted.restore`, `hosted.purge`).
 
 A removal is one transaction: the version row turns `removed` and a permanent
@@ -222,7 +219,7 @@ An upload that crashes after it claimed its version leaves a `pending` row. A
 periodic job (`internal/pendingreaper`) deletes pending rows older than a
 grace period, their module row when nothing else is in it, and the zips nothing
 else references, which frees the version for a retry. It never touches a
-`ready`, `removed` or `purged` row, checks no license, and records each reap in
+`ready`, `removed` or `purged` row, and records each reap in
 the audit log. An upload that finishes after its claim was reaped is told so
 (`409`, nothing is published). Two settings control it:
 `KURRA_GO_PENDING_GRACE` (default `15m`) and `KURRA_GO_REAPER_INTERVAL`
@@ -248,7 +245,7 @@ are managed with the shared reservation routes (see
 **Strict mode.** It is on by default for a hosted registry: an upload whose
 module path no reservation of the registry covers is refused with `403` in the
 admin API's error envelope, and turning it off (`PATCH` the registry with
-`"strict_mode": false`, which needs the license) admits every path. The check
+`"strict_mode": false`) admits every path. The check
 runs after the form and the zip have been read and validated, so a refusal never
 hides a more basic problem:
 
@@ -320,13 +317,8 @@ the mirrors refuse the public one.
 **Releasing a path.** `DELETE .../ever-hosted?ecosystem=go&name=<module path>`
 removes a path from the record so the mirrors may serve the public module again,
 when every version of it is purged in every hosted Go registry of the tenant (or
-with `confirm=true`). It is audited and works under a lapsed license. A
+with `confirm=true`). It is audited. A
 reservation that still covers the path keeps the mirrors refusing it.
-
-**License lapse.** A lapsed hosted-registry license blocks uploading, adding a
-reservation, changing strict mode and recording an override. Removal, restore,
-purge, releasing a path and removing an override keep working, and reading is
-never gated.
 
 **What the go command prints.** The go command never uploads, so the refusals
 above are the admin API's JSON. What it prints is the mirror's refusal of a path

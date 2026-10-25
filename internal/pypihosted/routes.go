@@ -35,9 +35,7 @@ const maxYankReasonLength = 1024
 // genuine /api/v1 admin routes, not ecosystem adapter routes, all under
 // /api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name},
 // name given as originally uploaded (PEP 503-normalized before the lookup,
-// same as every read path here). None is license-gated, so a lapsed
-// organization can still remove, yank, restore and purge what it uploaded.
-// Removal, yank and unyank need pypi:delete; restore needs registries:admin
+// same as every read path here). Removal, yank and unyank need pypi:delete; restore needs registries:admin
 // and purge registries:hard_delete.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	pkgs := admin.Group("/tenants/:tenant_id/registries/:registry_id/pypi-packages")
@@ -91,7 +89,6 @@ func hostedPyPIRegistry(c *gin.Context, regs RegistryLookup, what string, includ
 // @Description	The content is kept in storage. twine upload's own protocol has no delete operation,
 // @Description	so this is the only way to remove an uploaded release. To keep a release downloadable
 // @Description	but steer resolvers away from it, yank it instead.
-// @Description	Not gated on the hosted-registry license, so a lapsed organization can still remove its releases.
 // @Tags			publish
 // @Produce		json
 // @Security		BearerAuth
@@ -155,7 +152,7 @@ type YankResponse struct {
 // @Description	and uv skip it unless an exact `==` pin selects it, and the files stay downloadable.
 // @Description	It is not a removal: nothing is tombstoned or purged and the flag is reversible.
 // @Description	Yanking a yanked release with a new reason changes the reason; with the same
-// @Description	reason it changes nothing. Not gated on the hosted-registry license.
+// @Description	reason it changes nothing.
 // @Tags			publish
 // @Accept			json
 // @Produce		json
@@ -180,7 +177,6 @@ func (e *Handler) yankHandler(regs RegistryLookup) gin.HandlerFunc { return e.se
 // @Summary		Unyank a release of a hosted PyPI registry
 // @Description	Requires the `pypi:delete` permission on `tenant_id`. Clears PEP 592's yank flag
 // @Description	and its reason; unyanking a release that is not yanked changes nothing.
-// @Description	Not gated on the hosted-registry license.
 // @Tags			publish
 // @Produce		json
 // @Security		BearerAuth

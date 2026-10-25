@@ -363,45 +363,20 @@ func TestRoutes_TokenPermissions(t *testing.T) {
 	}
 }
 
-func TestUpload_UnlicensedOrgForbidden(t *testing.T) {
-	e := newEnv(t)
-	e.ent.licensed = false
-	router := e.router()
-
-	rec := upload(t, router, uploadSpec{})
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("unlicensed upload: status = %d, want 403", rec.Code)
-	}
-	// twine prints the response body, so it must say why.
-	if !strings.Contains(rec.Body.String(), "not licensed") {
-		t.Fatalf("403 body = %q, want a not-licensed message", rec.Body.String())
-	}
-	if _, err := e.packages.GetPackage(t.Context(), "t1", hostedID, "my-package"); err == nil {
-		t.Fatal("refused upload was stored")
-	}
-}
-
-// A license that lapses after the upload stops further uploads but never
-// reads or removal: the tenant keeps serving and can still remove what it
-// uploaded.
-func TestHosted_LapsedLicenseKeepsReadingAndRemoval(t *testing.T) {
+// An uploaded release is readable and can be removed by an administrator.
+func TestHosted_UploadedReleaseIsReadableAndRemovable(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
 	mustUpload(t, router, uploadSpec{})
 
-	e.ent.licensed = false
-
-	if rec := upload(t, router, uploadSpec{version: "1.0.1"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("lapsed upload: status = %d, want 403", rec.Code)
-	}
 	if rec := get(router, "/pypi/main/simple/my-package/", "kurra_test"); rec.Code != http.StatusOK {
-		t.Fatalf("lapsed index GET: status = %d, want 200", rec.Code)
+		t.Fatalf("index GET: status = %d, want 200", rec.Code)
 	}
 	if rec := get(router, "/pypi/main/files/my-package/my-package-1.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusOK {
-		t.Fatalf("lapsed file GET: status = %d, want 200", rec.Code)
+		t.Fatalf("file GET: status = %d, want 200", rec.Code)
 	}
 	if rec := doAdminRequest(router, http.MethodDelete, "/api/v1/tenants/t1/registries/"+hostedID+"/pypi-packages/my-package/1.0.0", tokenAdmin); rec.Code != http.StatusNoContent {
-		t.Fatalf("lapsed admin delete: status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		t.Fatalf("admin delete: status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
 	}
 }
 

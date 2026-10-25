@@ -10,16 +10,14 @@ import (
 )
 
 // wireNuGet builds the handler for a tenant's own pushed NuGet packages.
-// Pushes check the hosted-registry entitlement per request; NuGet's wire
-// protocol unlists but does not remove; deprecation, removal, restore and
-// purge have admin routes.
+// NuGet's wire protocol unlists but does not remove; deprecation, removal,
+// restore and purge have admin routes.
 func wireNuGet(e *hostedEnv) hostedWiring {
 	h := &nugethosted.Handler{
 		Store:        e.Stores.NuGet,
 		Gateway:      e.Gateway,
 		Usage:        e.Usage,
 		Governance:   e.governance(),
-		Entitlement:  e.Entitlement,
 		Reservations: e.Reservations,
 		EverHosted:   e.MirrorDenier,
 		Guardrail:    e.guardrail,
@@ -27,7 +25,7 @@ func wireNuGet(e *hostedEnv) hostedWiring {
 	}
 
 	// Removes pending hosted-NuGet version rows that crashed pushes left
-	// behind. No entitlement check.
+	// behind.
 	registerPendingReaper(e.Jobs, nugetReaperArgs{}, nugetReaperSpec, []pendingreaper.Source{nugetReaperSource(e.Stores.NuGet)},
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.NuGetPendingGrace, e.Cfg.NuGetReaperInterval, e.Meter)
 

@@ -130,15 +130,14 @@ func TestYank_TenantIsolation(t *testing.T) {
 	}
 }
 
-// Yank and unyank are metadata only: a lapsed license does not stop them.
-func TestYank_AllowedDuringLicenseLapse(t *testing.T) {
+// Yank and unyank are metadata only: they set and clear the index flag.
+func TestYank_SetsAndClearsIndexFlag(t *testing.T) {
 	e := newEnv(t)
 	router := e.router()
 	mustUpload(t, router, uploadSpec{})
-	e.ent.licensed = false
 
-	yank(t, e, "my-package", "1.0.0", "lapsed")
-	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test"); doc.Files[0].Yanked != "lapsed" {
+	yank(t, e, "my-package", "1.0.0", "reason")
+	if doc := getIndex(t, e, "/pypi/main/simple/my-package/", "kurra_test"); doc.Files[0].Yanked != "reason" {
 		t.Fatalf("index = %+v, want the yank", doc.Files)
 	}
 	unyank(t, e, "my-package", "1.0.0")
@@ -172,14 +171,5 @@ func TestGovernance_AuditsUploadYankUnyankAndRemoval(t *testing.T) {
 	}
 	if ev := gov.events[1]; ev.Version != "1.0.0" || !strings.Contains(ev.Detail, `reason="why"`) {
 		t.Fatalf("yank event = %+v", ev)
-	}
-
-	// A refused upload is audited as refused.
-	e.ent.licensed = false
-	if rec := upload(t, router, uploadSpec{version: "2.0.0"}); rec.Code != http.StatusForbidden {
-		t.Fatalf("unlicensed upload: status = %d", rec.Code)
-	}
-	if ev := gov.last(); ev.Kind != "refused" || ev.Outcome != "refused" || !strings.Contains(ev.Detail, "status=403") {
-		t.Fatalf("refusal event = %+v", ev)
 	}
 }

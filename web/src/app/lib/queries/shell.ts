@@ -285,23 +285,17 @@ export function useShellCounts(
 ): ShellCounts {
   const q = shellCountQueries(scope, access, visible);
   const [counts, tenants] = useQueries({ queries: [q.counts, q.tenants] });
-  return toShellCounts(counts.data, tenants.data, access.entitlements);
+  return toShellCounts(counts.data, tenants.data);
 }
 
 /** The menu's counts from what the server sent; a count it left out stays undefined (none is shown). */
 export function toShellCounts(
   counts: TenantCounts | undefined,
   tenants: number | undefined,
-  plan: Entitlements | undefined,
 ): ShellCounts {
   return {
     mirrors: counts?.mirrors,
-    // A plan without hosted registries and none to show: no count (0 would only be noise).
-    hosted:
-      counts?.hosted !== undefined &&
-      (counts.hosted > 0 || plan?.hosted_registry)
-        ? counts.hosted
-        : undefined,
+    hosted: counts?.hosted,
     credentials: counts?.credentials,
     members: counts?.members,
     tenants,

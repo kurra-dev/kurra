@@ -68,7 +68,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     CI->>CG: POST /api/v1/tenants/{t}/registries/{r}/go-modules (multipart)
-    CG->>CG: registry is a hosted Go registry of the tenant; license check
+    CG->>CG: registry is a hosted Go registry of the tenant
     CG->>CG: stream the zip to a temp file while hashing it
     CG->>CG: module.Check, canonical version, zip.CheckZip, go.mod declares the path
     CG->>DB: tx 1: module row, tombstone check, version row as pending (the claim)

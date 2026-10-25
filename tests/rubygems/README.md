@@ -17,8 +17,7 @@ Run it with `go test ./internal/rubygemshosted/ -run TestRealClients` (set
 Ruby 4.0.6 (RubyGems and Bundler 4.0.16); the same push, install and yank were
 also run in a `ruby:3.3-slim` container (Bundler 2.5.22). The scripted versions
 against a running stack are `tests/scripts/functional-rubygems.sh` (the mirror)
-and `functional-rubygems-publish.sh` (a hosted registry, needs `make
-dev-up EDITION=enterprise`), both part of `make test-functional`.
+and `functional-rubygems-publish.sh` (a hosted registry), both part of `make test-functional`.
 
 Auth: kurra accepts HTTP Basic with the token as password (what Bundler sends for
 `bundle config set <source> user:token`, or credentials in the source URL) and the
@@ -68,8 +67,7 @@ curl -sk -H "Authorization: $KURRA_TOKEN" https://localhost:8080/rubygems/rubyge
 ## Publish flow (hosted registry)
 
 Pushing a tenant's own gems, with kurra as *origin*, needs a **hosted** registry,
-the `rubygems:publish` permission and, for `gem push`, a license with the
-hosted-registry feature (`make dev-up EDITION=enterprise`). Create the registry first:
+and the `rubygems:publish` permission. Create the registry first:
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \

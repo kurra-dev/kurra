@@ -78,11 +78,6 @@ never reused: image references in manifests and lock files carry it.
 - **Permissions**: `oci:pull` for reads of either kind of registry, `oci:publish`
   for pushes and `oci:delete` for deleting content. All are checked per request against the registry the host
   resolved to; a token of another tenant is refused on every route.
-- **Hosted-registry license**: publishing to a hosted registry (starting an
-  upload, uploading, putting a manifest) needs the hosted-registry feature;
-  reads, deleting a manifest, tag or blob link, and cancelling an upload
-  session never do, so an organization whose license lapses keeps serving and
-  can still remove what it pushed.
 - **Deleting content**: `DELETE` of a manifest by digest or tag and of a blob
   follows the Distribution spec (`202`), needs `oci:delete` (which
   `oci:publish` does not imply) and is per repository. A digest removes the manifest (see
@@ -180,8 +175,6 @@ could still use it.
   list, layers and build history are read from the registry itself
   (`/oci-images/*` with the `docker-published` id), so they are always the live
   state. No SBOM is generated for a hosted image.
-- **Neither is license gated.** Removal, restore, purge and collection work
-  whatever the license state; only publishing needs the hosted-registry feature.
 - **Garbage collection** runs for every active hosted registry every
   `KURRA_OCI_GC_INTERVAL` (default one hour) and needs no license. It
   (1) removes upload sessions idle for 24 hours with their chunks;
@@ -263,7 +256,7 @@ deny list: after `team/app` is pushed the tenant's mirrors still serve their own
 `team/app`. Only a reservation makes a mirror refuse a repository, for the whole
 prefix and for cached copies too (see [Mirror registries](#mirror-registries)). A
 release from the record needs every manifest of the repository purged, or an
-explicit confirmation (`confirm=true`), and works during a license lapse.
+explicit confirmation (`confirm=true`).
 
 **Reserving a public name.** Reserving a prefix such as `library` is allowed: the
 guardrail only warns. The `201` of the reservation carries a `public_prefix`
@@ -283,18 +276,13 @@ nor repository); a repository whose manifests
 are all purged no longer holds the name. A registry's own repositories never
 block its own reservation.
 
-**License lapse.** A lapsed license blocks pushes (`403` `DENIED` "not licensed",
-answered before the reservations are looked at), adding a reservation, changing
-strict mode and recording an override. Pulls, `DELETE`, removal, restore, purge,
-release of an ever-hosted name and removal of a reservation keep working.
-
 `internal/ocihosted/docker_client_test.go` runs a real Docker daemon (the
 `docker:dind` image, privileged, with the registry host mapped to the test's
 listener) against a strict registry and checks the output above, the push that
 succeeds once a prefix is reserved, and the refusal of `team-two/app` and
 `other`; it skips when that image is not available locally. The store-backed
 rules (strict mode, the record and its retries, cross-registry reservations,
-release, license lapse, tenant isolation) are in `namespace_test.go` against
+release, tenant isolation) are in `namespace_test.go` against
 Postgres.
 
 ## Mirror registries

@@ -143,12 +143,11 @@ describe("Hosted under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
-  it("localizes the empty, locked and no-bucket states", async () => {
+  it("localizes the empty and no-bucket states", async () => {
     stubRegistriesApi(
       world({
         registries: [],
         bucket: null,
-        entitlements: { hosted_registry: false },
       }),
     );
     const { container } = search({});

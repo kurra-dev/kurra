@@ -96,10 +96,8 @@ type ChartRequest struct {
 } //@name HelmChartRequest
 
 // RegisterRoutes registers the admin-API endpoints of hosted Helm registries:
-// listing, uploading, removing, restoring and purging charts. Removal,
-// restore and purge never check the license, so a lapsed organization can
-// still remove what it has. Upload needs helm:publish and the license, listing
-// helm:pull, removal helm:delete, restore registries:admin, purge
+// listing, uploading, removing, restoring and purging charts. Upload needs
+// helm:publish, listing helm:pull, removal helm:delete, restore registries:admin, purge
 // registries:hard_delete.
 func (h *Handler) RegisterRoutes(admin *gin.RouterGroup) {
 	regs := h.cfg.Registries
@@ -305,8 +303,7 @@ func (h *Handler) listHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Upload a chart to a hosted Helm registry
-// @Description	Requires the `helm:publish` permission on `tenant_id` and a license that includes hosted
-// @Description	registries. A multipart form with the chart archive in `chart` and an optional
+// @Description	Requires the `helm:publish` permission on `tenant_id`. A multipart form with the chart archive in `chart` and an optional
 // @Description	provenance file in `prov`. The chart name must be a valid OCI repository name
 // @Description	(lowercase, else 422); a chart name lives in one repository of the registry, fixed by
 // @Description	its first push, and a new name goes in the repository of its own name. In strict mode a
@@ -327,7 +324,7 @@ func (h *Handler) listHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Param			prov		formData	file	false	"Provenance file (.tgz.prov)"
 // @Success		201	{object}	HelmChartPublished
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: not a multipart form"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: tenant mismatch, permission or strict mode; quota_exceeded: the license does not include hosted registries"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: tenant mismatch, permission or strict mode"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: the version exists with other content, was removed, or the chart is bound to another repository"
 // @Failure		413	{object}	api.ErrorEnvelope	"bad_request: the upload is too large"
@@ -364,8 +361,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	`helm pull oci://`, with every manifest the version was pushed as. The version is
 // @Description	tombstoned for good, so it cannot be published again (not under another repository
 // @Description	either) until it is restored. The content is kept until it is purged, so the version
-// @Description	can be restored within the registry's `retention_days`. Allowed whatever the license
-// @Description	state. Clients that already pulled the chart keep their copy, and Helm caches
+// @Description	can be restored within the registry's `retention_days`. Clients that already pulled the chart keep their copy, and Helm caches
 // @Description	downloaded charts, so a removal does not reach a client's cache.
 // @Tags			registries
 // @Accept			json
@@ -408,7 +404,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	version back within the registry's `retention_days` of its removal: it is served again
 // @Description	by index.yaml, download and `helm pull oci://`, and its version tombstone is cleared so
 // @Description	the same chart can be pushed again. A version past its retention, a purged one, or one
-// @Description	whose content was deleted since is a 409. Allowed whatever the license state.
+// @Description	whose content was deleted since is a 409.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -469,7 +465,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	chart layer is deleted by the registry's garbage collection once nothing refers to it
 // @Description	and its grace period has passed. A permanent purged tombstone stays, so the version can
 // @Description	never be published again, and a purged version cannot be restored. The version must be
-// @Description	removed first (a live one is a 409). Allowed whatever the license state, and on a
+// @Description	removed first (a live one is a 409). Allowed on a
 // @Description	removed registry.
 // @Tags			registries
 // @Accept			json
@@ -541,8 +537,7 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Summary		Remove a chart version (ChartMuseum API)
 // @Description	Requires the `helm:delete` permission. Removes the chart version as an administrator's
 // @Description	removal does (see the admin API): it answers 404 at once, can be restored within the
-// @Description	registry's retention, and cannot be published again until restored. Allowed whatever
-// @Description	the license state.
+// @Description	registry's retention, and cannot be published again until restored.
 // @Tags			helm-classic
 // @Produce		json
 // @Security		BasicAuth

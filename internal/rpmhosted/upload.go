@@ -20,7 +20,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -92,22 +91,6 @@ func hostedRPMRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool)
 		return reg, false
 	}
 	return reg, true
-}
-
-// licensed reports whether the caller's organization may write to hosted
-// registries, writing a 403 or 500 when it may not.
-func (h *Handler) licensed(c *gin.Context, what string) bool {
-	principal := api.PrincipalFrom(c)
-	ok, err := h.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		api.WriteInternalError(c, err, "entitlement lookup")
-		return false
-	}
-	if !ok {
-		api.WriteError(c, http.StatusForbidden, api.CodeForbidden, what+" is not licensed for this organization")
-		return false
-	}
-	return true
 }
 
 // spooledRPM is the uploaded file, streamed to a temporary file while it was
@@ -212,8 +195,7 @@ var (
 const maxChangelogEntries = 64
 
 // @Summary		Upload an RPM package to a hosted registry
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. Multipart form: "rpm" (the .rpm file itself:
+// @Description	Requires the `admin` role on `tenant_id`. Multipart form: "rpm" (the .rpm file itself:
 // @Description	every field is read from its own header, nothing else is taken from the
 // @Description	request). A file that is not a valid rpm, or whose signature does not verify
 // @Description	against a key registered on the registry, is a 422; an unsigned package is
@@ -239,7 +221,7 @@ const maxChangelogEntries = 64
 // @Param			rpm				formData	file	true	"The .rpm file"
 // @Success		201	{object}	object	"{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state, warnings}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: missing rpm form field"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed, or strict mode is on and no reservation covers the name"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: strict mode is on and no reservation covers the name"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: package already published or removed, upload in progress, the name is already listed by a mirror of the tenant and has no override, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"rpm file too large"
@@ -250,9 +232,6 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reg, ok := hostedRPMRegistry(c, regs, false)
 		if !ok {
-			return
-		}
-		if !h.licensed(c, "hosted RPM package publishing") {
 			return
 		}
 		ctx := c.Request.Context()

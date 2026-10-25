@@ -385,7 +385,7 @@ func TestDeprecation_Registration(t *testing.T) {
 
 // The deprecation endpoint validates its input, is scoped to the caller's
 // tenant and to hosted NuGet registries, needs nuget:publish, and every attempt
-// is audited, refused ones included. It is a flag: not gated by the license.
+// is audited, refused ones included. It is a flag.
 func TestDeprecation_EndpointRules(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
@@ -433,9 +433,7 @@ func TestDeprecation_EndpointRules(t *testing.T) {
 			t.Errorf("recorded %d refused attempts, want 8 (every case that reached the hosted registry)", refused)
 		}
 
-		// A real change is audited as a deprecation, and a lapsed license
-		// does not stop it.
-		e.ent.licensed.Store(false)
+		// A real change is audited as a deprecation.
 		e.gov.reset()
 		requireStatus(t, put("kurra_test", path, `{"reasons":["Other"],"message":"m"}`), http.StatusOK)
 		ev := e.gov.only(t)
@@ -651,10 +649,6 @@ func TestAudit_PushOutcomes(t *testing.T) {
 		router.ServeHTTP(rec, newPush(t, hostedURL, tokenReader, simple(t, "Acme.Other", "1.0.0")))
 		refused("no permission", rec, http.StatusForbidden, hosted.OutcomeRefused, "", "")
 
-		e.ent.licensed.Store(false)
-		refused("not licensed", push(router, hostedURL, simple(t, "Acme.Other", "1.0.0"), t), http.StatusForbidden, hosted.OutcomeRefused, "", "")
-		e.ent.licensed.Store(true)
-
 		e.tombstone("acme.removed", "1.0.0")
 		refused("removed earlier", push(router, hostedURL, simple(t, "Acme.Removed", "1.0.0"), t), http.StatusForbidden, hosted.OutcomeRefused, "Acme.Removed", "1.0.0")
 
@@ -686,8 +680,7 @@ func TestPush_SymbolPackageIsRefused(t *testing.T) {
 }
 
 // Unlist, relist and their refusals are audited, with whether they changed
-// anything; a reader token is refused with 403 and audited; neither is
-// gated by the license.
+// anything; a reader token is refused with 403 and audited.
 func TestAudit_UnlistAndRelist(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
@@ -706,7 +699,6 @@ func TestAudit_UnlistAndRelist(t *testing.T) {
 				t.Errorf("%s: event = %+v", name, ev)
 			}
 		}
-		e.ent.licensed.Store(false)
 		check("unlist", http.MethodDelete, http.StatusNoContent, audit.ActionHostedUnlist, hosted.OutcomeSuccess, "changed=true")
 		check("unlist again", http.MethodDelete, http.StatusNoContent, audit.ActionHostedUnlist, hosted.OutcomeSuccess, "changed=false")
 		check("relist", http.MethodPost, http.StatusOK, audit.ActionHostedRelist, hosted.OutcomeSuccess, "changed=true")

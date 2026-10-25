@@ -191,11 +191,7 @@ func TestTenantSigning_RevokedKeyAndRegistryRules(t *testing.T) {
 	}
 	requireStatus(t, e.adminRequest(http.MethodPut, e.pendingPath(e.signed)+"/signature", tokenReader, s.sign(t, repomd)), http.StatusForbidden)
 
-	// A lapsed license stops activation, not the fetch of what to sign.
-	e.ent.licensed.Store(false)
-	requireStatus(t, e.putSignature(e.signed, "", s.sign(t, repomd)), http.StatusForbidden)
 	requireStatus(t, e.adminRequest(http.MethodGet, e.pendingPath(e.signed), tokenMember, nil), http.StatusOK)
-	e.ent.licensed.Store(true)
 
 	// A revoked key no longer verifies.
 	if _, err := e.keys.Revoke(context.Background(), e.tenant, e.signed.ID, keys[0].ID); err != nil {
@@ -205,8 +201,8 @@ func TestTenantSigning_RevokedKeyAndRegistryRules(t *testing.T) {
 	requireStatus(t, e.getMember("/rpm/signed/repodata/repomd.xml.key"), http.StatusNotFound)
 }
 
-// A signed repository keeps serving after the license lapses.
-func TestTenantSigning_LapsedLicenseStillServesSignedRepository(t *testing.T) {
+// A signed repository serves its signed metadata and packages.
+func TestTenantSigning_ServesSignedRepository(t *testing.T) {
 	e := newEnv(t)
 	s := newSigner(t)
 	e.registerKeys(t, e.signed, s.public(t))
@@ -214,7 +210,6 @@ func TestTenantSigning_LapsedLicenseStillServesSignedRepository(t *testing.T) {
 	_, repomd := e.pending(t, e.signed)
 	requireStatus(t, e.putSignature(e.signed, "", s.sign(t, repomd)), http.StatusOK)
 
-	e.ent.licensed.Store(false)
 	requireStatus(t, e.getMember("/rpm/signed/repodata/repomd.xml"), http.StatusOK)
 	requireStatus(t, e.getMember("/rpm/signed/repodata/repomd.xml.asc"), http.StatusOK)
 	requireStatus(t, e.getMember("/rpm/signed/Packages/kurra-test-1.0.0-1.noarch.rpm"), http.StatusOK)

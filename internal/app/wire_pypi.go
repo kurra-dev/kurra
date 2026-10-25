@@ -10,8 +10,7 @@ import (
 )
 
 // wirePyPI builds the handler for a tenant's own uploaded PyPI releases.
-// Uploads check the hosted-registry entitlement per request; the provenance
-// verifier is threaded through so a registry's attestation policy can be
+// The provenance verifier is threaded through so a registry's attestation policy can be
 // enforced (nil in the OSS build). The admin-API release delete, yank and
 // unyank are registered unconditionally.
 func wirePyPI(e *hostedEnv) hostedWiring {
@@ -19,7 +18,6 @@ func wirePyPI(e *hostedEnv) hostedWiring {
 		Store:          e.Stores.PyPI,
 		Gateway:        e.Gateway,
 		Usage:          e.Usage,
-		Entitlement:    e.Entitlement,
 		Governance:     e.governance(),
 		Reservations:   e.Reservations,
 		EverHosted:     e.MirrorDenier,
@@ -30,7 +28,7 @@ func wirePyPI(e *hostedEnv) hostedWiring {
 	}
 
 	// Removes pending hosted-PyPI file rows that crashed uploads left
-	// behind. No entitlement check.
+	// behind.
 	registerPendingReaper(e.Jobs, pypiReaperArgs{}, pypiReaperSpec, []pendingreaper.Source{pypiReaperSource(e.Stores.PyPI)},
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.PyPIPendingGrace, e.Cfg.PyPIReaperInterval, e.Meter)
 

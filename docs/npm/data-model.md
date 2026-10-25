@@ -138,7 +138,7 @@ then the row, so a publish that finishes concurrently waits and finds its
 claim gone. The key is derived from the version the claim holds, and the
 claim holds that version's unique key, so no other row can own that tarball:
 the reaper never deletes a tarball of a `ready`, `removed` or `purged`
-version. It checks no entitlement and records `hosted.pending_reaped`. A
+version. It records `hosted.pending_reaped`. A
 pending claim blocks the same version with a 409 until it is reaped.
 
 ### Removal, restore and purge

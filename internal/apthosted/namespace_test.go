@@ -444,27 +444,14 @@ func TestReservations_CannotCoverANameAnotherRegistryHolds(t *testing.T) {
 	e.mustReserve(t, other, "vfy-*")
 }
 
-// Releasing a name from the ever-hosted record works under a lapsed license,
-// like removal: it needs the versions purged (or a confirmation), and the
-// tenant's mirrors serve the name again afterwards. While the license is
-// lapsed, uploads are refused and the mirrors keep denying the name.
-func TestEverHosted_ReleaseUnderALapsedLicense(t *testing.T) {
+// Releasing a name from the ever-hosted record needs the versions purged (or a
+// confirmation), and the tenant's mirrors serve the name again afterwards.
+func TestEverHosted_Release(t *testing.T) {
 	e := newEnv(t)
 	e.enableNamespace(t)
 	mirror := e.newMirror(t, e.tenant, newFakeRepo(t).URL)
 	reg := e.newHosted(t, e.tenant, false)
 	e.mustUploadNamed(t, reg, "vfy-sup")
-	requireStatus(t, e.getMember(poolFile(mirror.Slug, "vfy-sup")), http.StatusForbidden)
-
-	e.ent.licensed.Store(false)
-	rec := e.uploadNamed(t, reg, "kurra-test")
-	requireStatus(t, rec, http.StatusForbidden)
-	if !strings.Contains(rec.Body.String(), "not licensed") {
-		t.Errorf("lapsed upload body = %s", rec.Body.String())
-	}
-	if e.hasPackage(t, reg, "kurra-test") || e.everHostedHas(t, e.tenant, "kurra-test") {
-		t.Fatal("an unlicensed upload was stored or recorded")
-	}
 	requireStatus(t, e.getMember(poolFile(mirror.Slug, "vfy-sup")), http.StatusForbidden)
 
 	release := "/ever-hosted?ecosystem=apt&name=vfy-sup"

@@ -85,8 +85,8 @@ func (g *spooledGem) spool(r io.Reader) error {
 // @Description	rubygems.org accepts (ASCII letters, digits, '-', '_' and '.', at least one
 // @Description	letter, at most 255 characters) and the version a gem version; names compare
 // @Description	case-insensitively. Pushing a version again, in any spelling that has the same
-// @Description	canonical version for the platform (1.0 and 1.0.0), answers 409. The
-// @Description	hosted-registry license is required; a mirror answers 405. With strict mode on
+// @Description	canonical version for the platform (1.0 and 1.0.0), answers 409. A
+// @Description	mirror answers 405. With strict mode on
 // @Description	(the default) the gem name must be covered by one of the registry's reservations,
 // @Description	or the push is a 403. The first push of a name the tenant's hosted registries have
 // @Description	not recorded is checked against the tenant's RubyGems mirrors: when one serves the
@@ -99,7 +99,7 @@ func (g *spooledGem) spool(r io.Reader) error {
 // @Param			slug	path		string	true	"Registry slug"
 // @Success		200		{string}	string	"Successfully registered gem"
 // @Failure		400		{string}	string	"invalid gem"
-// @Failure		403		{string}	string	"not licensed, missing the rubygems:publish permission, or strict mode is on and no reservation covers the name"
+// @Failure		403		{string}	string	"missing the rubygems:publish permission, or strict mode is on and no reservation covers the name"
 // @Failure		404		{string}	string	"unknown registry"
 // @Failure		405		{string}	string	"the registry is a mirror"
 // @Failure		409		{string}	string	"version already published, removed earlier, or being published, or the name is already served by a mirror of the tenant and has no override"
@@ -108,7 +108,7 @@ func (g *spooledGem) spool(r io.Reader) error {
 func (e *Handler) HandlePush(c *gin.Context) {
 	w := e.newWrite(c, opPush, "", "")
 	reg, principal := w.reg, w.principal
-	if !w.requirePermission(rbac.PermissionRubyGemsPublish) || !e.requireHostedLicensed(w) {
+	if !w.requirePermission(rbac.PermissionRubyGemsPublish) {
 		return
 	}
 

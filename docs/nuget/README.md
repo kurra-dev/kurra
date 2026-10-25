@@ -39,9 +39,7 @@ Use a source key of letters, digits and `_` if credentials come from
 silently ignored by NuGet. Every URL a registry generates is built on
 `KURRA_BASE_URL` and the registry's prefix, never on the request's `Host`.
 
-Creating a hosted registry and pushing need the license's hosted-registry
-feature. Reading, unlisting and relisting never do, so an organization whose
-license lapses keeps serving and can still take a version out of search.
+Every organization can create a hosted registry and push to it.
 
 ## Mirror
 
@@ -244,7 +242,7 @@ clients:
   handlers so a refusal names the id and version it was about. A push is
   `hosted.publish` (with the canonical version, sha256 and size); each refusal is
   `hosted.refused` with the operation, status and reason, and an outcome of
-  `refused` (permission, license, invalid package, removed version),
+  `refused` (permission, invalid package, removed version),
   `conflict` (duplicate, push in flight), `unsupported` or `failed` (storage or
   store error). A `.nupkg` or `.nuspec` download is metered as a read with the
   bytes served; a HEAD, a 304 and a miss are not reads.
@@ -315,8 +313,7 @@ spelling (`1.0`, `1.0.0` and `1.0.0+build` are one version):
   retried by calling it again, and it is allowed on a registry that was itself
   removed.
 
-None of them checks the license: a lapsed organization can still remove, restore
-and purge what it pushed. Each is audited through the governance seam
+Each is audited through the governance seam
 (`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`). A refused
 call is not audited.
 
@@ -350,7 +347,7 @@ A push that crashes after it claimed its version leaves a `pending` row. A
 periodic job (`internal/pendingreaper`) deletes pending rows older than a
 grace period, their package row when nothing else is in it, and the `.nupkg`s
 nothing else references, which frees the version for a retry. It never touches a
-`ready`, `removed` or `purged` row, checks no license, and records each reap in
+`ready`, `removed` or `purged` row, and records each reap in
 the audit log. A push that finishes after its claim was reaped is told so (`503`
 with `Retry-After`, nothing is published; run it again). Two settings control the
 job: `KURRA_NUGET_PENDING_GRACE` (default `15m`) and `KURRA_NUGET_REAPER_INTERVAL`
@@ -369,7 +366,7 @@ routes (see [api.md](api.md#namespace-admin-api)).
 
 **Strict mode.** It is on by default for a hosted registry: a push whose id no
 reservation of the registry covers is refused with `403`, and turning it off
-(`PATCH` the registry with `"strict_mode": false`, which needs the license) admits
+(`PATCH` the registry with `"strict_mode": false`) admits
 every id. The check runs once the whole package has been read and its nuspec
 validated, so the client is still listening when the answer arrives. The refusal
 is a `403` and never a `409`, because `dotnet nuget push --skip-duplicate` treats
@@ -425,14 +422,9 @@ package is pushed the mirrors refuse the public one.
 **Releasing an id.** `DELETE .../ever-hosted?ecosystem=nuget&name=<id>` removes an
 id from the record so the mirrors may serve the public package again, when every
 version of it is purged in every hosted NuGet registry of the tenant (or with
-`confirm=true`). It is audited and works under a lapsed license. A reservation
+`confirm=true`). It is audited. A reservation
 that still covers the id keeps the mirrors refusing it. Clients may keep the old
 answer for up to 30 minutes.
-
-**License lapse.** A lapsed hosted-registry license blocks pushing, adding a
-reservation, changing strict mode and recording an override. Unlist, relist,
-deprecation, removal, restore, purge, releasing an id and removing an override
-keep working, and reading is never gated.
 
 What `dotnet` prints. It shows only the status line of a refused push, never the
 body, so the reason (which names the missing reservation or the mirror and the

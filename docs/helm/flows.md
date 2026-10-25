@@ -39,7 +39,7 @@ sequenceDiagram
     participant T as tombstones
 
     Helm->>K: POST /v2/charts/mychart/blobs/uploads/ (x3), PUT ?digest= (x3)
-    K->>K: helm:publish, license, strict mode (chart name "mychart")
+    K->>K: helm:publish, strict mode (chart name "mychart")
     K->>E: store blobs under the registry's prefix
     Helm->>K: PUT /v2/charts/mychart/manifests/sha256:<manifest>
     K->>E: PutManifest

@@ -214,32 +214,27 @@ func TestAdminRemovalValidatesItsBody(t *testing.T) {
 	}
 }
 
-func TestAdminRemovalIsAllowedWithoutALicense(t *testing.T) {
+func TestAdminRemoveRestoreAndPurge(t *testing.T) {
 	s := newStack(t)
 	img := newImage("v1")
 	md := sum(img.manifest)
 	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
-	s.license.set(false)
-	if rec := s.push(s.hostA, "member", "team/app", "v2", newImage("v2")); rec.Code != http.StatusForbidden {
-		t.Fatalf("push without a license = %d", rec.Code)
-	}
 	if rec := s.adminDo("admin", "remove", s.regA.ID, map[string]string{"repository": "team/app"}); rec.Code != http.StatusOK {
-		t.Fatalf("remove without a license = %d %s", rec.Code, rec.Body)
+		t.Fatalf("remove = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.adminDo("admin", "restore", s.regA.ID, map[string]string{"repository": "team/app", "digest": md}); rec.Code != http.StatusOK {
-		t.Fatalf("restore without a license = %d %s", rec.Code, rec.Body)
+		t.Fatalf("restore = %d %s", rec.Code, rec.Body)
 	}
-	// Reads keep working under a lapsed license.
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {
-		t.Fatalf("read without a license = %d", rec.Code)
+		t.Fatalf("read after restore = %d", rec.Code)
 	}
 	if rec := s.adminDo("admin", "remove", s.regA.ID, map[string]string{"repository": "team/app", "reference": md}); rec.Code != http.StatusOK {
 		t.Fatalf("second remove = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.adminDo("admin", "purge", s.regA.ID, map[string]string{"repository": "team/app"}); rec.Code != http.StatusOK {
-		t.Fatalf("purge without a license = %d %s", rec.Code, rec.Body)
+		t.Fatalf("purge = %d %s", rec.Code, rec.Body)
 	}
 }
 

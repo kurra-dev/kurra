@@ -17,9 +17,7 @@ slug and a removed registry are all a 404 in plain text. A write (`PUT`) needs t
 `maven:publish` permission (403 without it, plain text), also on a mirror, where
 the answer for a token that has it is 405; a read needs only a valid token. The
 write permission is checked in the hosted handler, not by the resolver, so the
-refused attempt is audited with the coordinates it named. A
-deploy also needs the hosted-registry license (403 with a plain-text body saying
-so); reads, the generated metadata and the admin removal, restore and purge do not.
+refused attempt is audited with the coordinates it named.
 
 The writer lease of a staged version is held by the token that deployed it (the
 session or the user when a request has no token id), so two pipelines that may

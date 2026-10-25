@@ -437,18 +437,15 @@ func TestAdmin_PurgePackageNeedsEveryVersionRemoved(t *testing.T) {
 	})
 }
 
-// A lapsed license refuses uploading but never removal, restore, purge or the
-// reads.
-func TestAdmin_NotGatedByTheLicense(t *testing.T) {
+// Removal, restore and purge work alongside the reads.
+func TestAdmin_RemoveRestorePurge(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		for _, v := range []string{"1.0.0", "1.2.0"} {
 			e.mustUpload(t, router, v, buildZip(t, zipSpec{name: widgets, payload: v}))
 		}
 		zip := e.zipPath(t, router, widgets, "1.0.0")
-		e.ent.licensed.Store(false)
 
-		requireStatus(t, e.upload(t, router, e.hosted, "1.3.0", pkgZip(t, widgets)), http.StatusForbidden)
 		one := adminBody{"package": widgets, "version": "1.0.0"}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, one)
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/"+widgets+".json"), "kurra_test"), http.StatusOK)

@@ -83,8 +83,7 @@ func registerCargoRoutes(engine *gin.Engine, deps Deps) {
 	}
 	asCargo := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { cargoError(c, status, message) })
 	// Writes check cargo:publish (yank and unyank: cargo:delete) in the
-	// handler, so a refused attempt is audited with the crate it named; the
-	// hosted-registry license is checked per publish there too.
+	// handler, so a refused attempt is audited with the crate it named.
 	cargo := engine.Group("/cargo/:slug",
 		withCargoAuth(deps.Tokens, deps.PermissionResolver, deps.BaseURL),
 		ResolveRegistry(deps.RegistryResolver, ecosystem.Cargo, "slug", asCargo, WithHandlerWritePermissions()),

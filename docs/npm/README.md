@@ -10,9 +10,7 @@ its own packages and kurra is the origin. Every tenant starts with a mirror
 whose slug is `npmjs`, pointing at `registry.npmjs.org`. An unknown
 or removed slug is a 404 in npm's `{"error": "..."}` shape, and the slug
 is only looked up among the calling token's own tenant's registries.
-Hosted publishing is part of the open-source build; writes (publish,
-deprecate, dist-tag) need a license that includes hosted registries,
-while reads and unpublish keep working if it lapses.
+Hosted publishing is part of the open-source build and needs no license.
 
 A hosted registry only ever serves what was published to it: a miss is a
 404 and never a fetch from `registry.npmjs.org`, so a dependency-confusion
@@ -174,14 +172,9 @@ not fall back to another registry.
   a `403` with a JSON `error` naming it, never a `404`, because npm treats
   a 404 on unpublish as success and prints it. Reads stay gated purely by
   token validity like every other ecosystem, and `npm audit`'s POST needs
-  only a valid token. Publish, deprecate and dist-tag
-  add/rm additionally need the hosted-registry license
-  (`entitlement.FeatureHostedRegistry`); without it they answer 403
-  `{"error": ..., "code": "quota_exceeded"}`. Reads, tarball downloads
-  and unpublish are never license-gated, so a lapsed organization keeps
-  serving and can still remove what it published.
+  only a valid token.
 - `internal/npmhosted`'s own test suite covers publish/duplicate/
-  read-only/tenant-isolation/dist-tags/deprecate/unpublish/lapsed-license against real
+  read-only/tenant-isolation/dist-tags/deprecate/unpublish against real
   HTTP requests through `api.NewRouter`, and drives a real `npm` client
   (publish, deprecate, dist-tag, owner, unpublish with and without the
   `npm:delete` permission) against the in-memory and the Postgres store
@@ -528,8 +521,7 @@ version or the whole package) or from an administrator:
   routes sit in the registries admin namespace, next to the registry's own
   `restore` and `purge`, with the package name in the JSON body because scoped
   names do not fit a path segment; see api.md.
-- None of these checks the license: a lapsed organization can still unpublish,
-  remove, restore and purge. Each is audited through the governance seam:
+- Each is audited through the governance seam:
   `hosted.delete` (`state=removed`, `via=admin` for administrators),
   `hosted.restore`, `hosted.purge`.
 - Purging a whole registry also deletes its npm packages and versions
@@ -550,7 +542,7 @@ mirrors:
   name is accepted. Reservations are explicit (publishing never reserves) and
   unique across the organisation for an organization-wide reservation (a tenant
   admin's binds only its own tenant). The check runs before the body is
-  inspected and needs the hosted-registry license like the rest of publish.
+  inspected.
 - **Ever-hosted record.** Every published name enters the tenant's
   ever-hosted record (see the admin API), and the tenant's npm mirrors answer
   `403` for it on every route: the packument, a version, the tarball (also a
@@ -597,23 +589,18 @@ mirrors:
     and when) that only `registries:admin` can record, through the admin API
     or with `shadow_public_override: true` on an exact-name reservation. A
     name with an override is not asked about again, so later publishes (which
-    npm cannot annotate) go through. It is audited, needs the hosted-registry
-    license to set, and can be removed whatever the license state.
+    npm cannot annotate) go through. It is audited and can be removed.
 - **Releasing a name.** `DELETE .../ever-hosted` removes a name from the
   record so the mirrors can serve it again. It needs no confirmation when
   every version of the name is purged in every hosted npm registry of the
   tenant (`internal/npmpackage`'s `AllVersionsPurged`: a ready, pending or
   merely removed version counts as left); otherwise it needs `confirm=true`.
-  A reservation that still covers the name keeps denying it. It works during
-  a license lapse.
+  A reservation that still covers the name keeps denying it.
 - **Cross-registry rules.** A reservation is refused (`409`) when it covers a
   package another hosted registry of the tenant already holds (an
   organization-wide reservation also checks the other tenants; a
   package whose versions are all purged no longer holds its name); the
   message names the registry only when it belongs to the same tenant.
-- **License lapse.** Publish, reservation edits, strict mode changes and
-  overrides need the hosted-registry license; removal, restore, purge, ever-
-  hosted release, override removal and reservation removal do not.
 
 ### Audit
 
@@ -623,7 +610,7 @@ seam) with the registry id, package, version, actor and an `outcome`
 `hosted.deprecate`, `hosted.dist_tag`, `hosted.delete` (version or whole
 package), `hosted.restore`, `hosted.purge`, `hosted.unpublish_ack`, and
 `hosted.refused` for an attempt that changed nothing (owner, star, access,
-stage, missing permission, stale revision, license, strict mode, the
+stage, missing permission, stale revision, strict mode, the
 guardrail). The reaper records `hosted.pending_reaped` (see data-model.md).
 The namespace rules add `guardrail.probe_unavailable`,
 `guardrail.public_prefix`, `shadow_override.set`, `shadow_override.remove`,

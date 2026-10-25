@@ -48,12 +48,10 @@ mkdir -p /tmp/kurra-nuget-test && cd /tmp/kurra-nuget-test
 dotnet new console -o . && dotnet add package Newtonsoft.Json --version 13.0.3 --source kurra
 ```
 
-## Publish flow (`make dev-up EDITION=enterprise`)
+## Publish flow (`make dev-up`)
 
 Hosting a tenant's own packages, with kurra as the *origin* rather than a mirror,
-needs the license's hosted-registry feature. `make dev-up`'s OSS build never has
-it; bring up `make dev-up EDITION=enterprise` instead (it mints a fully-featured local dev
-license, see `make/Makefile.enterprise.mk`).
+runs against the plain `make dev-up` stack.
 
 Create a hosted registry. Its slug is permanent:
 

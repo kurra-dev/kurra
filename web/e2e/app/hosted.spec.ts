@@ -9,7 +9,6 @@ import {
   readOnlyMe,
   reg,
 } from "./fixtures/registries";
-import { entitlementsAll } from "./fixtures/shell";
 
 const BASE = "/dashboard/registry/hosted";
 
@@ -558,27 +557,6 @@ test.describe("ever-hosted names", () => {
 });
 
 test.describe("states", () => {
-  test("a plan without hosted registries is locked: the list stays readable, Create says why", async ({
-    page,
-  }) => {
-    await mockRegistries(page, newWorld(), {
-      entitlements: { ...entitlementsAll, hosted_registry: false },
-    });
-    await page.goto(BASE);
-    await expect(
-      page.locator('[data-slot="inline-alert-title"]', {
-        hasText: "Hosted registries require the Enterprise plan",
-      }),
-    ).toBeVisible();
-    await expect(rowFor(page, "Internal npm")).toBeVisible();
-    const create = page.getByRole("button", { name: "Create hosted registry" });
-    await expect(create).toHaveAttribute("aria-disabled", "true");
-    await create.hover();
-    await expect(page.getByRole("tooltip")).toContainText(
-      "Requires the Enterprise plan.",
-    );
-  });
-
   test("an empty tenant explains what hosted registries are", async ({
     page,
   }) => {

@@ -358,13 +358,7 @@ func TestWrites_AreAudited(t *testing.T) {
 		if d := lastDetail(); !strings.Contains(d, "outcome=refused") || !strings.Contains(d, string(rbac.PermissionRubyGemsPublish)) {
 			t.Errorf("permission refusal detail = %q", d)
 		}
-		e.ent.licensed.Store(false)
-		requireStatus(t, push(router, hostedURL, buildGem(t, gemOpts{version: "2.0.0"})), http.StatusForbidden)
-		if d := lastDetail(); !strings.Contains(d, "not licensed") {
-			t.Errorf("license refusal detail = %q", d)
-		}
 
-		// Yank is not gated by the license.
 		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "9.9.9"), http.StatusNotFound)
 		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="yank"`) || !strings.Contains(ev.Detail, `version="9.9.9"`) {
 			t.Errorf("unknown version event = %+v", ev)

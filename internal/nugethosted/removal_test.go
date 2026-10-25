@@ -371,17 +371,14 @@ func TestRemoval_PurgePackageNeedsEveryVersionRemoved(t *testing.T) {
 	})
 }
 
-// A lapsed license refuses pushes but never removal, restore, purge or the
-// reads.
-func TestRemoval_NotGatedByTheLicense(t *testing.T) {
+// Removal, restore and purge work alongside the reads.
+func TestRemoval_RemoveRestorePurge(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		for _, v := range []string{"1.0.0", "1.2.0"} {
 			mustPush(t, router, buildNupkg(t, pkgOpts{id: widgets, version: v, description: v}))
 		}
-		e.ent.licensed.Store(false)
 
-		requireStatus(t, push(router, hostedURL, simple(t, widgets, "1.3.0"), t), http.StatusForbidden)
 		one := adminBody{"package": widgets, "version": "1.0.0"}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, one)
 		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json"), http.StatusOK)

@@ -1,13 +1,12 @@
 # Hosted page (`/registry/hosted`)
 
 Route: `routes/_authenticated.registry.hosted.tsx` (search params `tab`, `q`, `eco`, `state`, `sort`, `dir`, `registry`, `edit`, `new`). Nav item
-`registry.hosted` (`implemented: true`), section Registry, entitlement `hosted_registry` (shown locked with "Hosted registry is not included in this plan." on a plan
-without it; the page still opens, because reading and cleaning up stay available), no nav permission (the list needs `registries:read`, which the page checks).
+`registry.hosted` (`implemented: true`), section Registry, no entitlement, no nav permission (the list needs `registries:read`, which the page checks).
 
 ## Functional requirements (the model, from the Go code)
 
-Sources: `internal/api/registries.go`, `ever_hosted.go`, `registry_reservations.go`, `internal/registries/*`, `internal/reservations`, `internal/entitlement`
-(`FeatureHostedRegistry`), `internal/rbac/permissions.go`, the `internal/*hosted` packages and `docs/<ecosystem>/*.md`, `docs/openapi/swagger.json`. The registry
+Sources: `internal/api/registries.go`, `ever_hosted.go`, `registry_reservations.go`, `internal/registries/*`, `internal/reservations`,
+`internal/rbac/permissions.go`, the `internal/*hosted` packages and `docs/<ecosystem>/*.md`, `docs/openapi/swagger.json`. The registry
 resource, its fields, errors and lifecycle are described in `../mirrors/README.md`; what is specific to **hosted** is below.
 
 **What a hosted registry is.** A registry with `kind: "hosted"`: kurra is the origin. Clients publish packages to it (with the ecosystem's own client, or through
@@ -23,11 +22,10 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
   `maven:publish`, `nuget:publish`, `cargo:publish`, `rubygems:publish`, `oci:publish`, `helm:publish`, and for the admin uploads `go:publish`, `composer:publish`,
   `terraform:publish`, `apt:publish`, `rpm:publish`, `apk:publish`). Removing content from a hosted registry is `<ecosystem>:delete` (admin only); restoring and
   the registry's own lifecycle are `registries:admin`.
-- **Create** (`POST`, `registries:admin`, **and a plan that includes hosted registries**, entitlement `hosted_registry`): `ecosystem`, `kind: "hosted"`, `slug`,
+- **Create** (`POST`, `registries:admin`): `ecosystem`, `kind: "hosted"`, `slug`,
   optional `display_name`, `retention_days` (1 to 3650, default 30), `settings`. A hosted registry takes **no** `upstream_url` or `upstream_credential_id`
-  (`422`). `strict_mode` is not accepted at creation: it starts **on**. Without the plan the server answers `403 quota_exceeded` ("creating a hosted registry
-  requires a license that includes hosted registries", the server's own wording). The slug is immutable and never reused.
-- **Strict mode** (`PATCH strict_mode`, needs the plan): on (the default), only names a **reservation** of this registry covers can be published (anything else is
+  (`422`). `strict_mode` is not accepted at creation: it starts **on**. The slug is immutable and never reused.
+- **Strict mode** (`PATCH strict_mode`, `registries:admin`): on (the default), only names a **reservation** of this registry covers can be published (anything else is
   `403` on the first publish); off, any name can be published except a name one of the tenant's mirrors already serves. So a new registry publishes nothing until a
   name is reserved or strict mode is turned off.
 - **Reservations** (`GET/POST/DELETE /registries/{id}/reservations`, `registries:admin`; adding needs the plan): a name pattern in the ecosystem's unit (npm
@@ -49,8 +47,7 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
   removes a name so mirrors can serve it again: allowed outright when every version was purged from every hosted registry, else `409 conflict` with a `confirm` detail until
   `confirm=true`; `404` when the name is not in the record; `422` for a bad ecosystem or name. The audit event records `all_versions_purged` and `confirmed`. A reservation
   that covers the name keeps denying it.
-- **Gates**: read `registries:read`; create, edit, remove, restore, reservations and previously published names `registries:admin`; purge `registries:hard_delete`; entitlement
-  `hosted_registry` for create, strict mode and adding a reservation (a lapsed plan keeps everything else).
+- **Gates**: read `registries:read`; create, edit, remove, restore, reservations and previously published names `registries:admin`; purge `registries:hard_delete`. No plan gates any of it.
 - **Storage**: the bucket is the tenant's own (`GET /tenants/{t}/bucket`, `bucket:read`, `404` = none configured). Per-registry usage (object or byte counts) is not in
   the API.
 
@@ -63,9 +60,8 @@ publisher or token scope for a hosted registry.
 One page, two sections as **tabs** (`Registries`, `Previously published names`; the tab is `?tab=names`), so only one self-scrolling ledger is on screen: two page-scroll tables on
 one page stack their sticky headers (the earlier bug), and each ledger here is `scroll="self"` and `isolate`. The first use of the shared `Tabs` (panel variant).
 
-- **Header**: title "Hosted", description, primary "Create hosted registry" (unavailable with "Requires registries:admin", or with the plan reason when the plan lacks hosted
-  registries; secondary while the first-use state carries its own, EMP-02).
-- **Above the tabs**: a plan note when the plan lacks hosted registries (what stays available and what does not), and the storage line: "Everything published is kept in
+- **Header**: title "Hosted", description, primary "Create hosted registry" (unavailable with "Requires registries:admin"; secondary while the first-use state carries its own, EMP-02).
+- **Above the tabs**: the storage line: "Everything published is kept in
   the tenant's bucket <name>" (read with `bucket:read`), or a warning with a link to configure the bucket when there is none (a `404`). The bucket itself is configured in the
   tenant page of the previous web console until a Settings page exists in this app.
 - **Registries tab**: the toolbar (search, Ecosystem and Show multi-filters as `FilterMulti`, Refresh, applied chips) and a ledger: Status (icon, same states as Mirrors), Name
@@ -81,7 +77,7 @@ one page stack their sticky headers (the earlier bug), and each ledger here is `
   literal), a note when the ecosystem uploads through the admin API instead of a native client, and a strict-mode note; then **Reserved names**: the list, an add form (name or prefix
   with an ecosystem-specific hint, an override checkbox for one exact name a mirror already serves, warnings from the server shown after adding), remove per row with a note that it
   deletes nothing already published. An empty list with strict mode on says nothing can be published. Footer: Edit, Remove, Restore, Purge content (no Close button: the header X, Escape and a press outside close it; the footer wraps).
-- **Edit page** (shared with Mirrors; always a page, whatever the control count, so every registry is edited the same way): name, **strict mode** (a switch; fixed with the reason when the plan lacks hosted registries), retention, and the ecosystem's settings
+- **Edit page** (shared with Mirrors; always a page, whatever the control count, so every registry is edited the same way): name, **strict mode** (a switch), retention, and the ecosystem's settings
   (PyPI, npm and Maven attestations and allowed publishers; Maven version and signature policy; apt, RPM and apk signing and apt Release validity; Docker and Helm garbage collection). Only changed fields are sent.
   Saving a list of allowed publishers that accepts more signers than before (a pattern added to a list that has some, or the list cleared) asks first, in the same confirmation the Policies screen uses for a looser tenant setting ("Accept more publishers?", Cancel keeps the form as it is); a first entry, a removed entry and an untouched list save without asking, because an empty list accepts every signer.
 - **Remove, Restore, Purge**: as for mirrors (`registry-common/lifecycle-dialogs.tsx`), with hosted copy: removal states the restore window and that the slug stays taken; purge says
@@ -104,10 +100,7 @@ marked), shared `Timestamp` for every time.
 
 ## Decisions
 
-- **Plan-locked is a state, not a hidden page.** The nav item is marked locked (entitlement `hosted_registry`), but the page opens: the API keeps reading, removing, restoring, purging and releasing
-  names available when a plan lapses, so hiding the page would strand a downgraded organization's content. The entitlement is read from `GET /organizations/{o}/entitlements` (`hosted_registry`,
-  added to `Entitlements`), or, for a caller without an organization role, from the tenant's view `GET /tenants/{t}/entitlements`
-  (`tenants:read`); while it loads, and when neither is readable, nothing is locked and the server decides.
+- **No plan gating.** Hosted registries are part of every edition, so the page reads no entitlement and the nav item is never locked; only permissions gate actions.
 - **The bucket link needs an organization role.** The bucket is configured on the tenant's page under Organization
   (`org_tenants:read`), so without that key the no-bucket warning has no link and says an organization owner can set it.
 - **Strict mode is edited, not chosen at creation** because the API has no field for it on create (it defaults on). The create dialog says so, and the drawer says what an empty reservation list means.

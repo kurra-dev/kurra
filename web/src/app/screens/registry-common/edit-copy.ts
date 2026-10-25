@@ -166,12 +166,6 @@ export function useEditMessages() {
           "On, the registry accepts only packages whose names are reserved in it. Off, it accepts any name except one that a mirror in this tenant already serves.",
         comment: "Helper text of the strict mode switch.",
       }),
-      strictLocked: t({
-        id: "registry-common.edit.strict-locked",
-        message: "Changing strict mode requires the Enterprise plan.",
-        comment:
-          "Shown next to the strict mode switch when the organization's plan has no hosted registries.",
-      }),
       intInvalid: (min: number, max: number) =>
         t({
           id: "registry-common.edit.int-invalid",

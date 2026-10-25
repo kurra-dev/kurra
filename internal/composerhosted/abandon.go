@@ -35,7 +35,7 @@ type AbandonResponse struct {
 // carries "abandoned" (true, or the replacement's name), and `composer install`
 // and `composer update` warn about it. It is a flag, not a removal: the
 // versions stay listed and downloadable, nothing is tombstoned or purged, the
-// flag is reversible, and it is not gated on the hosted-registry license.
+// flag is reversible.
 //
 // @Summary		Mark a package of a hosted Composer registry abandoned
 // @Description	Requires the `composer:publish` permission on `tenant_id`. Sets Composer's
@@ -44,7 +44,7 @@ type AbandonResponse struct {
 // @Description	installs it. https://getcomposer.org/doc/04-schema.md#abandoned
 // @Description	It is not a removal: the versions stay listed and downloadable, nothing is
 // @Description	tombstoned and the flag is reversible (DELETE). Setting the flag it already has
-// @Description	changes nothing. Every attempt is audited. Not gated on the hosted-registry license.
+// @Description	changes nothing. Every attempt is audited.
 // @Tags			publish
 // @Accept			json
 // @Produce		json
@@ -69,7 +69,7 @@ func (e *Handler) abandonHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Summary		Clear the abandoned flag of a package of a hosted Composer registry
 // @Description	Requires the `composer:publish` permission on `tenant_id`. Clears
 // @Description	Composer's abandoned flag and its replacement; clearing a flag that is not set
-// @Description	changes nothing. Every attempt is audited. Not gated on the hosted-registry license.
+// @Description	changes nothing. Every attempt is audited.
 // @Tags			publish
 // @Produce		json
 // @Security		BearerAuth

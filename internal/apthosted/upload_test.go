@@ -143,17 +143,10 @@ func TestUpload_Authorization(t *testing.T) {
 	}
 }
 
-func TestUpload_NeedsTheHostedRegistryLicenseButReadsDoNot(t *testing.T) {
+func TestUpload_PublishedPackageIsReadable(t *testing.T) {
 	e := newEnv(t)
 	e.publish(t, e.hosted, "stable", deb{name: "hello", version: "1.0", arch: "amd64"})
 
-	e.ent.licensed.Store(false)
-	rec := e.upload(t, e.hosted, uploadForm{data: deb{name: "hello", version: "2.0", arch: "amd64"}.bytes(), suite: "stable"})
-	requireStatus(t, rec, http.StatusForbidden)
-	if !strings.Contains(rec.Body.String(), "not licensed") {
-		t.Errorf("body = %s", rec.Body.String())
-	}
-	// A lapsed license keeps what was published readable.
 	requireStatus(t, e.getMember("/apt/corp/dists/stable/Release"), http.StatusOK)
 	requireStatus(t, e.getMember("/apt/corp/pool/h/hello/hello_1.0_amd64.deb"), http.StatusOK)
 	requireStatus(t, e.getMember("/apt/corp/dists/stable/main/binary-amd64/Packages.xz"), http.StatusOK)

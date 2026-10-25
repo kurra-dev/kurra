@@ -55,8 +55,7 @@ func registerRubyGemsRoutes(engine *gin.Engine, deps Deps) {
 	}
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
 	// Writes check rubygems:publish (yank: rubygems:delete) in the handler,
-	// so a refused attempt is audited with the gem it named; the
-	// hosted-registry license is checked per push there too.
+	// so a refused attempt is audited with the gem it named.
 	g := engine.Group("/rubygems/:slug",
 		withRubyGemsAuth(deps.Tokens, deps.PermissionResolver),
 		ResolveRegistry(deps.RegistryResolver, ecosystem.RubyGems, "slug", asText, WithHandlerWritePermissions()),

@@ -58,7 +58,6 @@ sequenceDiagram
 
     Tw->>CG: POST /pypi/team/legacy/ (multipart, Basic __token__:<token>)
     CG->>CG: ResolveRegistry(slug "team") -> hosted, check pypi:publish
-    CG->>CG: license check (hosted-registry)
     CG->>CG: stream content to a temp file, hashing as it goes (413 over the limit)
     CG->>CG: validate form, filename, version, digests; read wheel METADATA
     CG->>DB: claim: lock project + release, insert pending file row

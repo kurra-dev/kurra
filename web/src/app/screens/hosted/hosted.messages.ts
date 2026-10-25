@@ -104,7 +104,7 @@ export function useHostedMessages() {
           "Browser tab title of the hosted registries page. kurra is the product name.",
       }),
       routeKey: "registry/hosted",
-      // Permission and plan gates.
+      // Permission gates.
       noPermissionTitle: t({
         id: "hosted.no-permission-title",
         message: "You can't view hosted registries",
@@ -128,32 +128,6 @@ export function useHostedMessages() {
         message: "Requires the registries:hard_delete permission.",
         comment:
           "Reason a control is unavailable. registries:hard_delete is a permission key and stays in English.",
-      }),
-      licenseTitle: t({
-        id: "hosted.license-title",
-        message: "Hosted registries require the Enterprise plan",
-        comment:
-          "Title of a notice about the plan. Enterprise is the name of a plan.",
-      }),
-      licenseDescription: t({
-        id: "hosted.license-description",
-        message:
-          "Your plan doesn't include the hosted registry feature. You can still view hosted registries, remove, restore, and purge them, and release their names. Creating a hosted registry, publishing to one, changing strict mode, and adding reserved names require the Enterprise plan.",
-        comment:
-          "Notice shown when the plan lacks hosted registries. Strict mode is a setting that accepts only reserved package names. Enterprise is the name of a plan.",
-      }),
-      licenseReason: t({
-        id: "hosted.license-reason",
-        message:
-          "Requires the Enterprise plan. Ask an organization owner about your plan.",
-        comment:
-          "Reason a button is unavailable. An organization owner is a person who manages the paying organization.",
-      }),
-      reserveLicenseNote: t({
-        id: "hosted.reserve-license-note",
-        message: "Adding a reserved name requires the Enterprise plan.",
-        comment:
-          "Reason a button is unavailable. Enterprise is the name of a plan.",
       }),
 
       // Actions.
@@ -330,37 +304,37 @@ export function useHostedMessages() {
       resultAnnouncement: (n: number) =>
         n === 0
           ? t({
-            id: "hosted.result-announcement-none",
-            message: "No hosted registries match",
-            comment:
-              "Announced to screen readers after filtering finds nothing.",
-          })
+              id: "hosted.result-announcement-none",
+              message: "No hosted registries match",
+              comment:
+                "Announced to screen readers after filtering finds nothing.",
+            })
           : t({
-            id: "hosted.result-announcement",
-            message: plural(n, {
-              one: "# hosted registry shown",
-              other: "# hosted registries shown",
+              id: "hosted.result-announcement",
+              message: plural(n, {
+                one: "# hosted registry shown",
+                other: "# hosted registries shown",
+              }),
+              comment:
+                "Announced to screen readers after the list changes. The number is how many rows are shown.",
             }),
-            comment:
-              "Announced to screen readers after the list changes. The number is how many rows are shown.",
-          }),
       nameResultAnnouncement: (n: number) =>
         n === 0
           ? t({
-            id: "hosted.name-result-announcement-none",
-            message: "No names match",
-            comment:
-              "Announced to screen readers after filtering finds no previously published names.",
-          })
+              id: "hosted.name-result-announcement-none",
+              message: "No names match",
+              comment:
+                "Announced to screen readers after filtering finds no previously published names.",
+            })
           : t({
-            id: "hosted.name-result-announcement",
-            message: plural(n, {
-              one: "# name shown",
-              other: "# names shown",
+              id: "hosted.name-result-announcement",
+              message: plural(n, {
+                one: "# name shown",
+                other: "# names shown",
+              }),
+              comment:
+                "Announced to screen readers after the list of previously published names changes.",
             }),
-            comment:
-              "Announced to screen readers after the list of previously published names changes.",
-          }),
 
       // Storage.
       storageDescription: (bucket: string) =>
@@ -390,13 +364,6 @@ export function useHostedMessages() {
           "A hosted registry is a registry kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem's own client, and kurra stores and serves them. Choose an ecosystem and a slug to create one.",
         comment:
           "Explains hosted registries on first use. An upstream is the external registry a mirror fetches from. A slug is the short name in a registry's address.",
-      }),
-      emptyLockedDescription: t({
-        id: "hosted.empty-locked-description",
-        message:
-          "A hosted registry is a registry kurra owns, not a cache of an upstream. Creating one requires the Enterprise plan. Ask an organization owner about your plan.",
-        comment:
-          "Empty state when the plan lacks hosted registries. Enterprise is the name of a plan.",
       }),
       noMatchTitle: t({
         id: "hosted.no-match-title",

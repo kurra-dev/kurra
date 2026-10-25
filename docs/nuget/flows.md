@@ -82,7 +82,7 @@ sequenceDiagram
     Dn->>CG: GET /nuget/main/v3/index.json (Basic, after a 401 challenge)
     CG-->>Dn: 200 service index (PackagePublish -> /nuget/main/v3/push)
     Dn->>CG: PUT /nuget/main/v3/push/ (X-NuGet-ApiKey, multipart .nupkg)
-    CG->>CG: nuget:publish, hosted-registry license
+    CG->>CG: nuget:publish
     CG->>CG: stream the part to a temp file (sha256, sha512), bounded
     CG->>CG: read the root .nuspec; check id (ASCII) and version
     CG->>DB: claim: package row, tombstone check, pending version row

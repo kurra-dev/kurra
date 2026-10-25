@@ -23,7 +23,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -84,10 +83,6 @@ type Handler struct {
 	// Governance audits every write, refused attempts included, and meters
 	// downloads. Nil skips both; downloads are then metered through Usage.
 	Governance hosted.Governance
-	// Entitlement gates deploys behind entitlement.FeatureHostedRegistry;
-	// see requireHostedLicensed. Reads and the admin removal are never
-	// gated. Required: a nil Entitlement is a caller bug, not "unlicensed."
-	Entitlement entitlement.Checker
 	// Reservations holds each registry's reserved groupId prefixes, which
 	// strict mode checks a deploy against. Required: deploying is refused
 	// without it, because a missing store must not read as "nothing is
@@ -144,24 +139,6 @@ func (e *Handler) claimGrace() time.Duration {
 }
 
 var _ api.MavenHosted = (*Handler)(nil)
-
-// requireHostedLicensed answers 403 (a plain-text body, which is what Maven
-// prints) and returns false when the organization has no hosted-registry
-// license. Only deploys call it: reads and the admin removal stay open, so a
-// lapsed organization keeps serving and can still remove what it deployed.
-func (e *Handler) requireHostedLicensed(c *gin.Context) bool {
-	orgID := api.PrincipalFrom(c).OrganizationID
-	licensed, err := e.Entitlement.HasFeature(c.Request.Context(), orgID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "entitlement lookup failed")
-		return false
-	}
-	if !licensed {
-		c.String(http.StatusForbidden, "hosted Maven publishing is not licensed for this organization")
-		return false
-	}
-	return true
-}
 
 // principalKey identifies who deploys, for the writer lease: the token, else
 // the session, else the user. Two pipelines that may deploy one version at the

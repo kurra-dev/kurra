@@ -429,34 +429,6 @@ describe("Hosted: states", () => {
     ).toBeGreaterThan(0);
   });
 
-  it("is plan-locked: says so, keeps the list readable and makes Create unavailable with the reason", async () => {
-    stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
-    const { user } = renderPage();
-    expect(
-      await screen.findByText("Hosted registries require the Enterprise plan"),
-    ).toBeInTheDocument();
-    await screen.findByText("Corp apt");
-    const create = screen.getByRole("button", {
-      name: "Create hosted registry",
-    });
-    expect(create).toHaveAttribute("aria-disabled", "true");
-    await user.click(create);
-    expect(screen.queryByRole("dialog")).toBeNull();
-  });
-
-  it("says a plan without hosted registries and none created cannot create the first", async () => {
-    stubRegistriesApi(
-      world({ registries: [], entitlements: { hosted_registry: false } }),
-    );
-    renderPage();
-    expect(
-      await screen.findByText(/Creating one requires the Enterprise plan/),
-    ).toBeInTheDocument();
-    expect(
-      screen.getAllByRole("button", { name: "Create hosted registry" })[0],
-    ).toHaveAttribute("aria-disabled", "true");
-  });
-
   it("says no permission without registries:read and fetches nothing", async () => {
     const fn = stubRegistriesApi(world());
     renderPage(nobody);
@@ -659,7 +631,7 @@ describe("Hosted: create", () => {
     expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
   });
 
-  it("puts a taken slug on its field and a licence refusal in the summary", async () => {
+  it("puts a taken slug on its field", async () => {
     stubRegistriesApi(
       world({
         postError: () =>
@@ -671,44 +643,13 @@ describe("Hosted: create", () => {
           ),
       }),
     );
-    const first = renderPage();
-    let dialog = await openCreate(first.user);
-    await first.user.type(within(dialog).getByLabelText(/^Slug/), "internal");
-    await submit(first.user, dialog);
+    const { user } = renderPage();
+    const dialog = await openCreate(user);
+    await user.type(within(dialog).getByLabelText(/^Slug/), "internal");
+    await submit(user, dialog);
     expect(
       await within(dialog).findByText(/That slug is taken/),
     ).toBeInTheDocument();
-    first.unmount();
-
-    stubRegistriesApi(
-      world({
-        postError: () =>
-          failure(
-            403,
-            "quota_exceeded",
-            "creating a hosted registry requires a license that includes hosted registries",
-          ),
-      }),
-    );
-    const second = renderPage();
-    dialog = await openCreate(second.user);
-    await second.user.type(within(dialog).getByLabelText(/^Slug/), "fresh");
-    await submit(second.user, dialog);
-    expect(
-      await within(dialog).findByText(/Your plan doesn't include this/),
-    ).toBeInTheDocument();
-  });
-
-  it("makes the primary unavailable on a plan without hosted registries", async () => {
-    stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
-    renderPage(admin, { new: "npm" });
-    const dialog = await formPage("Create hosted registry");
-    // The plan loads after the page opens: nothing is locked until it is known.
-    await waitFor(() =>
-      expect(
-        within(dialog).getByRole("button", { name: "Create registry" }),
-      ).toHaveAttribute("aria-disabled", "true"),
-    );
   });
 });
 
@@ -885,20 +826,6 @@ describe("Hosted: reserved names", () => {
     ).toBeInTheDocument();
     expect(urls(fn).some((u) => u.includes("/reservations"))).toBe(false);
   });
-
-  it("makes Reserve unavailable on a plan without hosted registries", async () => {
-    stubRegistriesApi(
-      world({ reservations: [], entitlements: { hosted_registry: false } }),
-    );
-    renderPage(admin, { registry: "h-npm" });
-    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
-    await within(drawer).findByLabelText(/^Name or prefix/);
-    await waitFor(() =>
-      expect(
-        within(drawer).getByRole("button", { name: "Reserve name" }),
-      ).toHaveAttribute("aria-disabled", "true"),
-    );
-  });
 });
 
 describe("Hosted: edit", () => {
@@ -1020,26 +947,10 @@ describe("Hosted: edit", () => {
     ).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("fixes strict mode, with the reason, on a plan without hosted registries", async () => {
-    stubRegistriesApi(world({ entitlements: { hosted_registry: false } }));
-    renderPage(admin, { edit: "h-npm" });
-    const dialog = await formPage("Edit Internal npm");
-    await waitFor(() =>
-      expect(
-        within(dialog).getByRole("switch", { name: /Strict mode/ }),
-      ).toHaveAttribute("aria-disabled", "true"),
-    );
-  });
-
   it("shows a server refusal in the summary", async () => {
     stubRegistriesApi(
       world({
-        patchError: () =>
-          failure(
-            403,
-            "quota_exceeded",
-            "strict_mode needs a license that includes hosted registries",
-          ),
+        patchError: () => failure(403, "forbidden", "insufficient permission"),
       }),
     );
     const { user } = renderPage(admin, { edit: "h-npm" });
@@ -1050,9 +961,7 @@ describe("Hosted: edit", () => {
     await user.click(
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
-    expect(
-      await within(dialog).findByText(/Your plan doesn't include this/),
-    ).toBeInTheDocument();
+    expect(await within(dialog).findByRole("alert")).toBeInTheDocument();
   });
 });
 

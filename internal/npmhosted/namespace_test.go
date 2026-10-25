@@ -338,7 +338,7 @@ func TestCrossRegistry_SameNameAndReservations(t *testing.T) {
 
 // Releasing an ever-hosted name: refused while a version is still hosted,
 // allowed without confirmation once every version is purged (the npm purge
-// checker), and allowed during a license lapse. The mirror serves the name
+// checker). The mirror serves the name
 // again afterwards, unless a reservation still covers it.
 func TestEverHosted_ReleaseUsesTheNpmPurgeChecker(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env *npmEnv) {
@@ -366,12 +366,10 @@ func TestEverHosted_ReleaseUsesTheNpmPurgeChecker(t *testing.T) {
 		}
 		mustAdmin(t, env.admin(router, tokenAdmin, "purge", map[string]string{"name": "foo"}), "purged")
 
-		// Every version is purged: no confirmation needed, even in a lapse.
-		env.ent.licensed = false
+		// Every version is purged: no confirmation needed.
 		if code := release(""); code != http.StatusNoContent {
-			t.Fatalf("release with everything purged during a lapse: %d, want 204", code)
+			t.Fatalf("release with everything purged: %d, want 204", code)
 		}
-		env.ent.licensed = true
 		if everHostedHas(t, env, "foo") {
 			t.Fatal("the name is still recorded")
 		}
@@ -402,31 +400,20 @@ func TestEverHosted_ReleaseKeepsReservedNamesDenied(t *testing.T) {
 	}
 }
 
-// A lapsed license blocks publishing and reservation edits; removal, restore,
-// purge and release keep working.
-func TestLicenseLapse_NamespaceRules(t *testing.T) {
+// Removal, restore, purge and release of a reserved-scope package work.
+func TestNamespaceRules_RemoveRestorePurgeAndRelease(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env *npmEnv) {
 		router := api.NewRouter(env.deps)
 		regID := env.hostedRegID()
 		mustReserve(t, env, router, regID, "@acme")
 		mustPublish(t, router, hostedSlug, "@acme/widget", "1.0.0")
 
-		env.ent.licensed = false
-		if rec := publishTo(router, hostedSlug, "@acme/widget", "1.1.0", "kurra_test"); rec.Code != http.StatusForbidden || errorCode(t, rec) != api.CodeQuotaExceeded {
-			t.Fatalf("publish in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-		if rec := env.reserveOn(router, regID, "other-*", nil); rec.Code != http.StatusForbidden {
-			t.Fatalf("reservation add in a lapse: %d", rec.Code)
-		}
-		if rec := env.apiCall(router, http.MethodPut, "/shadow-overrides", tokenAdmin, map[string]string{"ecosystem": "npm", "name": "left-pad"}); rec.Code != http.StatusForbidden {
-			t.Fatalf("override in a lapse: %d", rec.Code)
-		}
 		mustAdmin(t, env.admin(router, tokenAdmin, "remove", map[string]string{"name": "@acme/widget"}), "removed")
 		mustAdmin(t, env.admin(router, tokenAdmin, "restore", map[string]string{"name": "@acme/widget", "version": "1.0.0"}), "ready")
 		mustAdmin(t, env.admin(router, tokenAdmin, "remove", map[string]string{"name": "@acme/widget"}), "removed")
 		mustAdmin(t, env.admin(router, tokenAdmin, "purge", map[string]string{"name": "@acme/widget"}), "purged")
 		if code := env.apiCall(router, http.MethodDelete, "/ever-hosted?ecosystem=npm&name=@acme/widget", tokenAdmin, nil).Code; code != http.StatusNoContent {
-			t.Fatalf("release in a lapse: %d", code)
+			t.Fatalf("release: %d", code)
 		}
 	})
 }

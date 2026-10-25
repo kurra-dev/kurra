@@ -115,7 +115,6 @@ sequenceDiagram
     Admin->>CG: POST .../registries/{id}/rpm-packages (multipart rpm=@file.rpm)
     CG->>CG: RequireAdminPermission(rpm:publish), SameAdminTenant
     CG->>CG: registry is hosted RPM of this tenant (404 / 409)
-    CG->>CG: entitlement HasFeature(hosted registry)
     CG->>CG: stream to a temp file, sha256, size cap (413)
     CG->>CG: rpmheader.Parse: pre-check, go-rpmutils under recover (422)
     CG->>KS: List(registry)

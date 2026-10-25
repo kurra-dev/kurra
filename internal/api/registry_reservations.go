@@ -76,8 +76,7 @@ func recordReservationAudit(c *gin.Context, deps Deps, action string, reg regist
 // addReservationHandler reserves a name pattern on a hosted registry.
 //
 // @Summary		Reserve a name on a hosted registry
-// @Description	Requires the `registries:admin` permission on `tenant_id` and a license that includes
-// @Description	hosted registries. A reservation made by a caller holding `org_settings:write` is
+// @Description	Requires the `registries:admin` permission on `tenant_id`. A reservation made by a caller holding `org_settings:write` is
 // @Description	organization-wide: every mirror of every tenant of the organization refuses what it
 // @Description	covers. Anyone else's is `tenant_only`: it binds only this tenant's mirrors and is
 // @Description	ignored by the other tenants. A pattern that overlaps another reservation of the same
@@ -102,7 +101,7 @@ func recordReservationAudit(c *gin.Context, deps Deps, action string, reg regist
 // @Param			body		body	addReservationRequest	true	"Reservation"
 // @Success		201	{object}	reservationResult
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: overlaps an existing reservation, covers a package hosted in another registry, is a name a mirror already serves, or the registry is removed"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: invalid pattern, shadow_public_override on a pattern that is not one exact name, or the registry is not hosted"
@@ -130,9 +129,6 @@ func addReservationHandler(deps Deps) gin.HandlerFunc {
 		}
 		if err := reservations.ValidatePattern(reg.Ecosystem, req.Pattern); err != nil {
 			writeReservationError(c, tenantID, err, "validate reservation")
-			return
-		}
-		if !requireHostedLicense(c, deps) {
 			return
 		}
 		normalized, _ := reservations.NormalizePattern(reg.Ecosystem, req.Pattern)
@@ -262,8 +258,7 @@ func listReservationsHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Remove a reservation
 // @Description	Requires the `registries:admin` permission on `tenant_id`, and `org_settings:write`
 // @Description	for an organization-wide reservation. Works whatever the
-// @Description	license state and the registry's state, so a removed registry's names can be
-// @Description	released. Removing a reservation does not delete anything already published; the
+// @Description	registry's state, so a removed registry's names can be released. Removing a reservation does not delete anything already published; the
 // @Description	ever-hosted record keeps blocking mirrors for names that were published.
 // @Tags			registries
 // @Produce		json

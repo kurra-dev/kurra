@@ -6,12 +6,12 @@ Under `/api/v1/tenants/{tenantID}`, `withAdminAuth` (Bearer) + RBAC:
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/registries/{registryID}/composer-packages` | `composer:publish` | Needs the hosted-registry license. Multipart form: `version` (e.g. `1.2.3`, `dev-main`) and `zip` (package source with `composer.json` at the root or exactly one directory deep). 201 `{"ok":true,"name","version","reference"}`; `reference` is the upload's dist reference. A release is written once; a dev version uploaded again replaces the earlier upload, which stays downloadable by its reference for the registry's retention window. Every attempt is audited, refused ones included. |
-| `PUT` | `/registries/{registryID}/composer-packages/{vendor}/{name}/abandoned` | `composer:publish` | Sets Composer's abandoned flag. Optional JSON body `{"replacement":"vendor/other"}`. 200 `{"name","abandoned","replacement"}`. Not gated on the license; changing nothing when the flag is already so; audited. 404 for an unknown package, 400 for a replacement that is not a package name. |
+| `POST` | `/registries/{registryID}/composer-packages` | `composer:publish` | Multipart form: `version` (e.g. `1.2.3`, `dev-main`) and `zip` (package source with `composer.json` at the root or exactly one directory deep). 201 `{"ok":true,"name","version","reference"}`; `reference` is the upload's dist reference. A release is written once; a dev version uploaded again replaces the earlier upload, which stays downloadable by its reference for the registry's retention window. Every attempt is audited, refused ones included. |
+| `PUT` | `/registries/{registryID}/composer-packages/{vendor}/{name}/abandoned` | `composer:publish` | Sets Composer's abandoned flag. Optional JSON body `{"replacement":"vendor/other"}`. 200 `{"name","abandoned","replacement"}`. Changing nothing when the flag is already so; audited. 404 for an unknown package, 400 for a replacement that is not a package name. |
 | `DELETE` | `/registries/{registryID}/composer-packages/{vendor}/{name}/abandoned` | `composer:publish` | Clears the flag and its replacement. Same rules. |
-| `POST` | `/registries/{registryID}/composer-packages/remove` | `composer:delete` | JSON `{"package":"vendor/name","version":"1.0.0","reason":"..."}`; an empty `version` removes every published version. 200 `{"package","state":"removed","versions":[...]}`. Soft delete: 404 on every route at once, a release is tombstoned under its normalized version, a dev version is not. Not license-gated; audited. 404 when the package or a published version is unknown. |
-| `POST` | `/registries/{registryID}/composer-packages/restore` | `registries:admin` | JSON `{"package","version"}` (version required). 200 with `state` `ready`. 409 when not removed, past `retention_days`, purged, or a dev version uploaded again since. Not license-gated; audited. |
-| `POST` | `/registries/{registryID}/composer-packages/purge` | `registries:hard_delete` | JSON `{"package","version"}`; an empty `version` purges every removed version. 200 with `state` `purged`. Deletes zips no other row references, keeps a permanent purged tombstone, is repeatable, 409 while a version is still published. Not license-gated; allowed on a removed registry; audited. |
+| `POST` | `/registries/{registryID}/composer-packages/remove` | `composer:delete` | JSON `{"package":"vendor/name","version":"1.0.0","reason":"..."}`; an empty `version` removes every published version. 200 `{"package","state":"removed","versions":[...]}`. Soft delete: 404 on every route at once, a release is tombstoned under its normalized version, a dev version is not. Audited. 404 when the package or a published version is unknown. |
+| `POST` | `/registries/{registryID}/composer-packages/restore` | `registries:admin` | JSON `{"package","version"}` (version required). 200 with `state` `ready`. 409 when not removed, past `retention_days`, purged, or a dev version uploaded again since. Audited. |
+| `POST` | `/registries/{registryID}/composer-packages/purge` | `registries:hard_delete` | JSON `{"package","version"}`; an empty `version` purges every removed version. 200 with `state` `purged`. Deletes zips no other row references, keeps a permanent purged tombstone, is repeatable, 409 while a version is still published. Allowed on a removed registry; audited. |
 
 The three routes above take the validation errors of the admin API: 400 for a
 body that is not JSON, 422 for a package that is not lowercase `vendor/name` or a
@@ -30,20 +30,20 @@ reservation is a vendor, compared case-insensitively.
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves a vendor (`acme`). `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation); `422` for a glob, a package name or `shadow_public_override`. A vendor is never probed: the `201` body carries a `guardrail.public_prefix` warning. Needs the license. |
-| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
-| `PUT` | `/shadow-overrides` | `{"ecosystem": "composer", "name": "vendor/name"}`: records the override (who and when), idempotent. `422` for a name that is not `vendor/name`. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a vendor (`acme`). `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation); `422` for a glob, a package name or `shadow_public_override`. A vendor is never probed: the `201` body carries a `guardrail.public_prefix` warning. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "composer", "name": "vendor/name"}`: records the override (who and when), idempotent. `422` for a name that is not `vendor/name`. |
 | `GET` | `/shadow-overrides?ecosystem=composer` | Lists the tenant's overrides. |
 | `DELETE` | `/shadow-overrides?ecosystem=composer&name=vendor/name` | Removes one; `404` if there is none. |
 | `GET` | `/ever-hosted?ecosystem=composer` | Lists the package names ever uploaded. |
-| `DELETE` | `/ever-hosted?ecosystem=composer&name=vendor/name[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
+| `DELETE` | `/ever-hosted?ecosystem=composer&name=vendor/name[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. |
 
 Upload errors (all in the standard error envelope, see `contributing/api.md`):
 
 | Status | Code | When |
 |---|---|---|
 | 400 | `bad_request` | missing `version` or `zip`; a version that is not a Composer version; a body that is not multipart; a zip that is unreadable or has no `composer.json` in reach; `composer.json` that is not a JSON object, is over 1 MiB, or has a missing or invalid `name`; a `version` in `composer.json` that differs from the upload's |
-| 403 | `forbidden` | the token lacks `composer:publish`, the organization is not licensed for hosted registries, the tenant in the path is not the caller's, or strict mode is on and no reservation of the registry covers the package's vendor |
+| 403 | `forbidden` | the token lacks `composer:publish`, the tenant in the path is not the caller's, or strict mode is on and no reservation of the registry covers the package's vendor |
 | 404 | `not_found` | the registry does not exist, belongs to another tenant or is removed |
 | 409 | `conflict` | the release, or another spelling of it, is already published or was removed; another upload of the same version is in progress (with `Retry-After`); the upload took too long and was abandoned; the registry is a mirror; or a mirror of the tenant already serves the package and no override exists (the message names the mirror) |
 | 413 | `bad_request` | the zip, or the form around it, is over its limit |

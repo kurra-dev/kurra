@@ -42,10 +42,7 @@ requests.
 The admin upload and signing routes need a Bearer token with
 `rpm:publish` (granted to the built-in `admin` and `publisher` roles),
 a same-tenant token (`SameAdminTenant`; another tenant's registry id is a
-404), and, for the upload and for activating a signed snapshot, an
-organization license that includes `FeatureHostedRegistry` (403 otherwise).
-Fetching the pending `repomd.xml` and every read of a hosted registry need
-no license. Registering and revoking the public keys needs
+404). Registering and revoking the public keys needs
 `registries:admin`.
 
 Removing a package needs `rpm:delete`, which `rpm:publish` does not imply;

@@ -3,8 +3,8 @@
 // another registry. It puts the tenant's storage, the registry's metadata and
 // the engine in internal/ociregistry behind the wire handler in
 // internal/ociwire, and adds what the registry model needs around them: the
-// push permission, the hosted-registry license for writes, and audit and
-// usage through the governance seam. Handler satisfies api.OCIHosted.
+// push permission, and audit and usage through the governance seam. Handler
+// satisfies api.OCIHosted.
 //
 // Hosted registries are addressed by hostname; the host listener
 // (internal/registries/hostlistener) resolves the Host to the registry and
@@ -24,7 +24,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/ociwire"
@@ -67,10 +66,6 @@ type Handler struct {
 	// Governance audits publishes and refused writes and meters downloads.
 	// Nil skips both.
 	Governance hosted.Governance
-	// Entitlement gates writes behind entitlement.FeatureHostedRegistry.
-	// Reads never check it, so a lapsed organization keeps serving what it
-	// pushed. Required: a nil Entitlement is a caller bug, not "unlicensed".
-	Entitlement entitlement.Checker
 	// Reservations holds each registry's reserved repository-name prefixes,
 	// which strict mode checks a push against. Required: pushing is refused
 	// without it, because a missing store must not read as "nothing is
@@ -274,10 +269,9 @@ func isWrite(method string) bool {
 }
 
 // authorize checks the token holds the write's permission and, for a request
-// that publishes, that the organization is licensed for hosted registries
-// and, in strict mode, that a reservation covers the repository, refusing (and
-// auditing) otherwise. Only publishing is licensed and held to reservations: reads,
-// removals and cancelling an upload session are not.
+// that publishes, in strict mode, that a reservation covers the repository,
+// refusing (and auditing) otherwise. Only publishing is held to reservations:
+// reads, removals and cancelling an upload session are not.
 func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
 	if perm := h.writePermission(c.Request.Method, target); !api.HasPermission(principal, perm) {
 		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
@@ -286,17 +280,6 @@ func (h *Handler) authorize(c *gin.Context, reg registries.Registry, principal a
 	}
 	if c.Request.Method == http.MethodDelete {
 		return true
-	}
-	licensed, err := h.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		slog.ErrorContext(c.Request.Context(), "entitlement lookup", "error", err)
-		h.refuse(c, reg, principal, target, http.StatusInternalServerError, hosted.OutcomeFailed, "internal error")
-		return false
-	}
-	if !licensed {
-		h.refuse(c, reg, principal, target, http.StatusForbidden, hosted.OutcomeRefused,
-			"hosted registry publishing is not licensed for this organization")
-		return false
 	}
 	if !h.checkReserved(c, reg, principal, target) {
 		return false

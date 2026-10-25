@@ -423,7 +423,7 @@ func TestReservingAPublicChartNameOnlyWarnsAndAsksNoMirror(t *testing.T) {
 	}
 }
 
-func TestReservationsNeedTheLicenseButRemovalAndLiftingDoNot(t *testing.T) {
+func TestAReservationCanBeLifted(t *testing.T) {
 	s := newStack(t)
 	s.setStrict(&s.regA, true)
 	s.mustReserve(s.regA.ID, "acme")
@@ -432,20 +432,14 @@ func TestReservationsNeedTheLicenseButRemovalAndLiftingDoNot(t *testing.T) {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
 
-	s.license.set(false)
-	if rec := s.reserve(s.regA.ID, "other", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "license") {
-		t.Fatalf("reserve without a license = %d %s", rec.Code, rec.Body)
-	}
-	// Without a license the publish is refused for the license, before the
-	// reservations are looked at, and reads go on.
+	// A publish outside the reservations is refused, and reads go on.
 	rec := s.push(s.regA.Hostname, "member", "other-web", newChart(t, "other-web", "1.0.0", "a"), created1)
-	if _, msg := decodeOCIError(t, rec); rec.Code != http.StatusForbidden || !strings.Contains(msg, "not licensed") {
-		t.Fatalf("push without a license = %d %s", rec.Code, rec.Body)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("push outside the reservations = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.do(s.regA.Hostname, http.MethodGet, "/v2/acme-web/manifests/1.0.0", "member", nil); rec.Code != http.StatusOK {
-		t.Fatalf("pull without a license = %d", rec.Code)
+		t.Fatalf("pull = %d", rec.Code)
 	}
-	// A reservation can be lifted whatever the license.
 	list := s.api(http.MethodGet, "/registries/"+s.regA.ID+"/reservations", "admin", nil)
 	var got struct {
 		Data []struct {
@@ -456,7 +450,7 @@ func TestReservationsNeedTheLicenseButRemovalAndLiftingDoNot(t *testing.T) {
 		t.Fatalf("list = %d %s", list.Code, list.Body)
 	}
 	if rec := s.api(http.MethodDelete, "/registries/"+s.regA.ID+"/reservations/"+got.Data[0].ID, "admin", nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("lift without a license = %d %s", rec.Code, rec.Body)
+		t.Fatalf("lift = %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -487,8 +481,6 @@ func TestReleasingAChartNameNeedsItsVersionsPurged(t *testing.T) {
 		t.Fatalf("purge = %d %s", rec.Code, rec.Body)
 	}
 
-	// Release works under a lapsed license, like removal.
-	s.license.set(false)
 	if rec := release(false); rec.Code != http.StatusNoContent {
 		t.Fatalf("release after the purge = %d %s", rec.Code, rec.Body)
 	}
@@ -500,7 +492,6 @@ func TestReleasingAChartNameNeedsItsVersionsPurged(t *testing.T) {
 	}
 
 	// With confirm an administrator releases a name whose versions remain.
-	s.license.set(true)
 	if rec := s.chartMuseumUpload(s.regA, "member", newChart(t, "mychart", "2.0.0", "a").archive, nil); rec.Code != http.StatusCreated {
 		t.Fatalf("upload = %d %s", rec.Code, rec.Body)
 	}

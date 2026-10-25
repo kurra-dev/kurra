@@ -1040,7 +1040,6 @@ export interface components {
              * @enum {string}
              */
             edition: "oss" | "enterprise" | "saas";
-            hosted_registry: boolean;
             /**
              * @description MaxMembers is the organization's effective seat limit: a license
              *     limit when one is offered, else the organization's own setting. Unlike
@@ -2631,7 +2630,6 @@ export interface components {
             audit_export: boolean;
             custom_roles: boolean;
             distributed_runtime: boolean;
-            hosted_registry: boolean;
             /**
              * @description MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
              *     override (the tenant's own limit applies).
@@ -2804,7 +2802,7 @@ export interface components {
             /**
              * @description StrictMode turns strict mode on or off for a hosted registry. On is
              *     the default: only names a reservation of the registry covers can be
-             *     published. Needs a license that includes hosted registries.
+             *     published.
              */
             strict_mode?: boolean;
             /**

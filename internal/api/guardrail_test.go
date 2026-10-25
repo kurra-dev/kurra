@@ -206,18 +206,11 @@ func TestShadowOverrides_AuthzIsolationValidationAndLicense(t *testing.T) {
 		t.Errorf("remove without a name: %d, want 422", rec.Code)
 	}
 
-	// A lapsed license blocks setting but not removing.
-	e.ent.licensed = false
-	rec := e.do(http.MethodPut, overridesPath("t1"), "tok-admin", map[string]string{"ecosystem": "npm", "name": "other"})
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "quota_exceeded") {
-		t.Fatalf("set in a lapse: %d %s", rec.Code, rec.Body.String())
-	}
 	if rec := e.do(http.MethodDelete, overridesPath("t1")+"?ecosystem=npm&name=left-pad", "tok-admin", nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("remove in a lapse: %d", rec.Code)
+		t.Fatalf("remove: %d", rec.Code)
 	}
 
 	// A store failure is a 500.
-	e.ent.licensed = true
 	ov.err = errors.New("db down")
 	if rec := e.do(http.MethodPut, overridesPath("t1"), "tok-admin", body); rec.Code != http.StatusInternalServerError {
 		t.Fatalf("store error: %d", rec.Code)

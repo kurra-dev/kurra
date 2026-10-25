@@ -10,7 +10,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Tenant->>CG: POST .../registries/{r}/apt-packages (deb, suite, component)
-    CG->>CG: license, apt:publish, same tenant, registry is hosted apt
+    CG->>CG: apt:publish, same tenant, registry is hosted apt
     CG->>CG: stream to a temp file, sha256/sha512/md5
     CG->>CG: debfile.Parse (ar, control archive, control file), validate
     CG->>CG: strict mode: a reservation covers the name
@@ -115,7 +115,7 @@ sequenceDiagram
     CG-->>Tenant: Release (X-Kurra-Snapshot-Revision: 3)
     Tenant->>Tenant: gpg --armor --detach-sign, gpg --clearsign (kurra never signs)
     Tenant->>CG: PUT .../pending-release/signature?revision=3 (release_gpg, in_release)
-    CG->>CG: license; verify against the registered keys (strict policy)
+    CG->>CG: verify against the registered keys (strict policy)
     CG->>CG: InRelease contains exactly the pending Release
     CG->>ST: ActivatePending(revision 3, signatures)
     ST-->>CG: active snapshot

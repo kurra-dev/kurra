@@ -34,8 +34,7 @@ type RegistryLookup interface {
 // hosted Maven registry. `mvn deploy`'s own wire protocol has no delete and no
 // way to say a version is complete other than uploading maven-metadata.xml, so
 // removing, restoring and purging a version and promoting one by hand are
-// genuine /api/v1 admin routes, not ecosystem adapter routes. None is
-// license-gated, so a lapsed organization can still remove what it deployed.
+// genuine /api/v1 admin routes, not ecosystem adapter routes.
 // The permission checks are in the handlers, so a refused attempt is audited
 // with the registry it named.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
@@ -107,8 +106,7 @@ func hostedMavenRegistry(c *gin.Context, regs RegistryLookup, includeRemoved boo
 // @Description	other file uses. `mvn deploy`'s own protocol has no delete operation, so this is
 // @Description	the only way to remove a deployed version. Clients that already downloaded the
 // @Description	version keep their copy, and a client that cached the 404 keeps it until its
-// @Description	update interval passes or it runs with `-U`. Not gated on the hosted-registry
-// @Description	license, so a lapsed organization can still remove its versions. Every
+// @Description	update interval passes or it runs with `-U`. Every
 // @Description	attempt is audited, a refused one included.
 // @Tags			publish
 // @Produce		json
@@ -191,8 +189,7 @@ type VersionResponse struct {
 //
 // @Summary		Promote, restore or purge a version of a hosted Maven registry
 // @Description	The last path segment is the version followed by the action, for example
-// @Description	`1.0.0:promote`. None of the actions is gated on the hosted-registry license,
-// @Description	and every attempt is audited, a refused one included.
+// @Description	`1.0.0:promote`. Every attempt is audited, a refused one included.
 // @Description
 // @Description	`:promote` requires the `registries:admin` permission on `tenant_id`. Makes a
 // @Description	staged version available to readers, whatever principal deployed it, for

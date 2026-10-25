@@ -29,10 +29,7 @@ built-in `admin` role only, and `rubygems:publish` does not imply it. The hosted
 handlers check the permission themselves, so that a refused attempt is audited
 with the gem it named. A write to a mirror is 405 (a token without the
 permission the request needs, `rubygems:delete` for a yank, still gets 403
-first). For `gem push` only, the
-handler then checks the caller's organization for `FeatureHostedRegistry` (403
-`hosted RubyGems publishing is not licensed for this organization` otherwise).
-Yank and every read stay available when the license lapses.
+first).
 
 ## Outbound credential
 

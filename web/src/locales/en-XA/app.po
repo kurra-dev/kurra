@@ -5186,12 +5186,6 @@ msgstr ""
 msgid "hosted.empty-description"
 msgstr ""
 
-#. Empty state when the plan lacks hosted registries. Enterprise is the name of a plan.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.empty-locked-description"
-msgstr ""
-
 #. Title of the empty state before any hosted registry exists.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -5292,24 +5286,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.filters-label"
-msgstr ""
-
-#. Notice shown when the plan lacks hosted registries. Strict mode is a setting that accepts only reserved package names. Enterprise is the name of a plan.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.license-description"
-msgstr ""
-
-#. Reason a button is unavailable. An organization owner is a person who manages the paying organization.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.license-reason"
-msgstr ""
-
-#. Title of a notice about the plan. Enterprise is the name of a plan.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.license-title"
 msgstr ""
 
 #. Error shown in place of the table. The placeholder is a full sentence that says why and what to do.
@@ -5628,12 +5604,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-intro"
-msgstr ""
-
-#. Reason a button is unavailable. Enterprise is the name of a plan.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.reserve-license-note"
 msgstr ""
 
 #. Accessible name of the list of reserved names.
@@ -8673,12 +8643,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.locked-fallback"
-msgstr ""
-
-#. Tooltip on a locked menu link. A hosted registry stores packages that a team publishes.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.locked-hosted"
 msgstr ""
 
 #. Accessible name of a menu link whose page needs the Enterprise plan. The label, for example Custom roles, comes first.
@@ -16355,12 +16319,6 @@ msgstr ""
 msgid "registry-common.create.hosted-failed"
 msgstr ""
 
-#. Shown in the Create hosted registry dialog when the plan has no hosted registries.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.hosted-license-reason"
-msgstr ""
-
 #. Button that creates a hosted registry.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
@@ -16827,12 +16785,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.strict-label"
-msgstr ""
-
-#. Shown next to the strict mode switch when the organization's plan has no hosted registries.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/edit-copy.ts
-msgid "registry-common.edit.strict-locked"
 msgstr ""
 
 #. Button that saves the edit dialog of a registry.

@@ -9,8 +9,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
-// wireOCI builds the handler for the Docker registries of kind hosted. Pushes
-// check the hosted-registry entitlement per request; reads never do. Its
+// wireOCI builds the handler for the Docker registries of kind hosted. Its
 // garbage collection job is registered by wireEcosystems, which can hand it
 // the Helm handler's purge hook.
 func wireOCI(e *hostedEnv) hostedWiring {
@@ -18,7 +17,6 @@ func wireOCI(e *hostedEnv) hostedWiring {
 		Meta:         e.Stores.OCIMeta,
 		Storage:      e.Gateway.TenantStorage,
 		Governance:   e.governance(),
-		Entitlement:  e.Entitlement,
 		Reservations: e.Reservations,
 		EverHosted:   e.MirrorDenier,
 		Names:        e.Stores.OCIMeta,

@@ -12,9 +12,8 @@ import (
 )
 
 // wireTerraform builds the handler for the modules and providers of hosted
-// Terraform registries. Uploads check the hosted-registry entitlement per
-// request. The registry protocols have no public write API, so the write side
-// is admin-API routes.
+// Terraform registries. The registry protocols have no public write API, so
+// the write side is admin-API routes.
 func wireTerraform(e *hostedEnv) hostedWiring {
 	h := &terraformhosted.Handler{
 		Store:                   e.Stores.TerraformModules,
@@ -23,7 +22,6 @@ func wireTerraform(e *hostedEnv) hostedWiring {
 		Gateway:                 e.Gateway,
 		Usage:                   e.Usage,
 		Governance:              e.governance(),
-		Entitlement:             e.Entitlement,
 		Reservations:            e.Reservations,
 		EverHosted:              e.MirrorDenier,
 		MaxUploadBytes:          e.Cfg.PublishLimits.TerraformModule,
@@ -31,7 +29,7 @@ func wireTerraform(e *hostedEnv) hostedWiring {
 	}
 
 	// Removes pending hosted-Terraform version rows that crashed uploads left
-	// behind. No entitlement check.
+	// behind.
 	registerPendingReaper(e.Jobs, terraformReaperArgs{}, terraformReaperSpec,
 		[]pendingreaper.Source{terraformReaperSource("module", e.Stores.TerraformModules), terraformReaperSource("provider", e.Stores.TerraformProviders)},
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.TerraformPendingGrace, e.Cfg.TerraformReaperInterval, e.Meter)

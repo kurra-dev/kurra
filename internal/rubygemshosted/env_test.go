@@ -31,7 +31,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -291,17 +290,6 @@ func (r *recordingUsage) count() int {
 	return n
 }
 
-// fakeEntitlement grants only FeatureHostedRegistry, and only while licensed
-// is set.
-type fakeEntitlement struct{ licensed atomic.Bool }
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
-}
-
 // fakeRegistries is the registries.Store the resolver reads.
 type fakeRegistries struct {
 	registries.Store
@@ -414,7 +402,6 @@ type env struct {
 	fake     *fakeStore // nil with a Postgres store
 	regs     *fakeRegistries
 	blobs    *memstore.Store
-	ent      *fakeEntitlement
 	audit    *recordingAudit
 	metered  *recordingUsage
 	gateway  *cache.Gateway
@@ -441,8 +428,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: "t1", hosted: hostedID, second: "reg-second"}
-	e.ent.licensed.Store(true)
+	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, tenant: "t1", hosted: hostedID, second: "reg-second"}
 	e.fake = newFakeStore()
 	e.packages = e.fake
 	e.tombstone = func(name, version, platform string) { e.fake.tombstone(e.tenant, e.hosted, name, version, platform) }
@@ -460,7 +446,7 @@ func newEnv(t *testing.T) *env {
 
 	e.audit, e.metered = &recordingAudit{}, &recordingUsage{}
 	e.handler = &rubygemshosted.Handler{
-		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, Entitlement: e.ent,
+		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{},
 		Governance: hosted.NewDefault(e.audit, e.metered, nil),
 		// Pushing needs a reservation store; the guardrail and the rest of
 		// the namespace and trust wiring come with enableNamespace.

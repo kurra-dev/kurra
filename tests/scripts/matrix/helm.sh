@@ -84,7 +84,7 @@ create_registry() { # BODY ID_VAR HOST_VAR
   id="$(printf '%s' "$out" | jq -r '.id // empty')"
   host="$(printf '%s' "$out" | jq -r '.hostname // empty')"
   if [ -z "$id" ]; then
-    fail_setup "creating a registry answered: ${out} (the stack needs the hosted_registry license and KURRA_REGISTRY_BASE_DOMAIN: make test-clients-stack-up)"
+    fail_setup "creating a registry answered: ${out} (the stack needs KURRA_REGISTRY_BASE_DOMAIN: make test-clients-stack-up)"
   fi
   mx_on_exit "mx_api -o /dev/null -X DELETE ${T}/registries/${id}"
   printf -v "$2" '%s' "$id"

@@ -304,9 +304,9 @@ func TestRemoval_ModulePurge(t *testing.T) {
 	})
 }
 
-// A lapsed license stops uploads and nothing else: an administrator can still
-// remove, restore and purge, and everything published stays readable.
-func TestRemoval_NotGatedByTheLicense(t *testing.T) {
+// An administrator can remove, restore and purge, and everything published
+// stays readable.
+func TestRemoval_RemoveRestorePurge(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		e.mustUploadModule(t, nsAcme, modVPC, sysAWS, "1.0.0", moduleArchive(t, "a"))
 		e.mustUploadModule(t, nsAcme, modVPC, sysAWS, "1.1.0", moduleArchive(t, "b"))
@@ -314,8 +314,6 @@ func TestRemoval_NotGatedByTheLicense(t *testing.T) {
 		e.registerKey(t, e.hosted.ID, s)
 		e.mustUploadProvider(t, nsAcme, newRelease(t, s, "random", "1.0.0", "linux_amd64"), "5.0")
 
-		e.ent.licensed.Store(false)
-		requireStatus(t, e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "2.0.0", moduleArchive(t, "c")), http.StatusForbidden)
 		requireStatus(t, e.get(e.hosted, versionsPath(nsAcme, modVPC, sysAWS), tokenOwner), http.StatusOK)
 
 		mustModule(t, e, http.StatusOK, "remove", tokenAdmin, vpcBody("1.0.0"))

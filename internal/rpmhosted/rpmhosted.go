@@ -26,7 +26,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -54,12 +53,6 @@ type Handler struct {
 	// carry a signature must verify against them, and so must the signature
 	// of a repomd.xml.
 	Keys signingkeys.Store
-	// Entitlement gates uploads and the activation of a signed snapshot
-	// behind entitlement.FeatureHostedRegistry. Reads, removal, restore and
-	// purge never check it, so a lapsed organization keeps serving what it
-	// uploaded and can still take it down. Required: a nil Entitlement is a
-	// caller bug, not "unlicensed."
-	Entitlement entitlement.Checker
 	// Governance audits uploads, removals, restores and purges. Nil skips
 	// auditing.
 	Governance hosted.Governance

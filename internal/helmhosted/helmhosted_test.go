@@ -435,8 +435,6 @@ func TestAdministratorsRemoveRestoreAndPurgeChartVersions(t *testing.T) {
 		t.Fatalf("restore of a live version = %d %s", rec.Code, rec.Body)
 	}
 
-	// Removal, restore and purge never check the license.
-	s.license.set(false)
 	rec := s.api(http.MethodPost, path+"/remove", "admin", map[string]any{"name": "mychart", "version": "1.0.0", "reason": "bad build"})
 	var res ChartAdminResult
 	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil || rec.Code != http.StatusOK || res.State != "removed" || len(res.Digests) != 1 {
@@ -464,7 +462,6 @@ func TestAdministratorsRemoveRestoreAndPurgeChartVersions(t *testing.T) {
 	if rec := s.api(http.MethodPost, path+"/restore", "admin", body); rec.Code != http.StatusConflict {
 		t.Fatalf("restore of a purged version = %d %s", rec.Code, rec.Body)
 	}
-	s.license.set(true)
 	wantOCIError(t, s.push(s.regA.Hostname, "member", "mychart", c, created2), http.StatusConflict, "DENIED", "removed")
 
 	// Bad input is a 422, and an unknown chart or registry a 404.
@@ -609,15 +606,6 @@ func TestAdminUploadAndList(t *testing.T) {
 	if rec := s.api(http.MethodGet, "/registries/"+s.regA.ID+"/helm-charts", "stranger", nil); rec.Code != http.StatusForbidden {
 		t.Fatalf("list by another tenant = %d", rec.Code)
 	}
-	// Without a license nothing is uploaded; the list still works.
-	s.license.set(false)
-	rec = s.adminUpload(s.regA, "admin", newChart(t, "other", "1.0.0", "a").archive, nil)
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "quota_exceeded") {
-		t.Fatalf("upload without a license = %d %s", rec.Code, rec.Body)
-	}
-	if rec := s.api(http.MethodGet, "/registries/"+s.regA.ID+"/helm-charts", "admin", nil); rec.Code != http.StatusOK {
-		t.Fatalf("list without a license = %d", rec.Code)
-	}
 }
 
 func TestPermissionsOfReadsAndWrites(t *testing.T) {
@@ -706,34 +694,24 @@ func TestPermissionsOfReadsAndWrites(t *testing.T) {
 	}
 }
 
-func TestLapsedLicenseKeepsReadsAndRemovalsAndRefusesPublishing(t *testing.T) {
+func TestReadsAndClassicDeleteOfAPublishedChart(t *testing.T) {
 	s := newStack(t)
 	c := newChart(t, "mychart", "1.0.0", "a")
 	if rec := s.push(s.regA.Hostname, "member", "mychart", c, created1); rec.Code != http.StatusCreated {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
-	s.license.set(false)
 
-	next := newChart(t, "mychart", "2.0.0", "b")
-	rec := s.do(s.regA.Hostname, http.MethodPost, "/v2/mychart/blobs/uploads/", "member", nil)
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
-		t.Fatalf("push without a license = %d %s", rec.Code, rec.Body)
-	}
-	if rec := s.chartMuseumUpload(s.regA, "member", next.archive, nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
-		t.Fatalf("upload without a license = %d %s", rec.Code, rec.Body)
-	}
-	// Reads and removals carry on.
 	if rec := s.classic(http.MethodGet, "/helm/"+s.regA.Slug+"/charts/mychart/mychart-1.0.0.tgz", "member", nil); rec.Code != http.StatusOK {
-		t.Fatalf("download without a license = %d", rec.Code)
+		t.Fatalf("download = %d", rec.Code)
 	}
 	if rec := s.do(s.regA.Hostname, http.MethodGet, "/v2/mychart/manifests/1.0.0", "member", nil); rec.Code != http.StatusOK {
-		t.Fatalf("pull without a license = %d", rec.Code)
+		t.Fatalf("pull = %d", rec.Code)
 	}
 	if got, _ := s.indexVersions(s.regA, "member"); len(got["mychart"]) != 1 {
-		t.Fatalf("index without a license = %v", got)
+		t.Fatalf("index = %v", got)
 	}
 	if rec := s.classic(http.MethodDelete, "/helm/"+s.regA.Slug+"/api/charts/mychart/1.0.0", "admin", nil); rec.Code != http.StatusOK {
-		t.Fatalf("delete without a license = %d %s", rec.Code, rec.Body)
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
 	}
 }
 

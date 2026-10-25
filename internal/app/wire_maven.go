@@ -11,9 +11,9 @@ import (
 )
 
 // wireMaven builds the handler for a tenant's own deployed Maven artifacts.
-// Deploys check the hosted-registry entitlement per request; the provenance
-// ingester is threaded through so a real Maven Central .sigstore.json sibling
-// is recognized inline, and the registry's signing keys verify .asc files.
+// The provenance ingester is threaded through so a real Maven Central
+// .sigstore.json sibling is recognized inline, and the registry's signing keys
+// verify .asc files.
 // The admin-API version removal, restore, purge and promotion are registered
 // unconditionally.
 func wireMaven(e *hostedEnv) hostedWiring {
@@ -22,7 +22,6 @@ func wireMaven(e *hostedEnv) hostedWiring {
 		Gateway:        e.Gateway,
 		Usage:          e.Usage,
 		Governance:     e.governance(),
-		Entitlement:    e.Entitlement,
 		SigningKeys:    signingkeyspg.New(e.Database),
 		Reservations:   e.Reservations,
 		EverHosted:     e.MirrorDenier,
@@ -32,7 +31,7 @@ func wireMaven(e *hostedEnv) hostedWiring {
 	}
 
 	// Removes pending hosted-Maven file claims that crashed deploys left
-	// behind. No entitlement check.
+	// behind.
 	registerPendingReaper(e.Jobs, mavenReaperArgs{}, mavenReaperSpec, []pendingreaper.Source{mavenReaperSource(e.Stores.Maven)},
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.MavenPendingGrace, e.Cfg.MavenReaperInterval, e.Meter)
 

@@ -79,10 +79,9 @@ func TestEverHosted_ReleaseUsesThePurgeChecker(t *testing.T) {
 	})
 }
 
-// A lapsed license blocks adding a reservation, changing strict mode,
-// recording an override and uploading; removal, restore, purge, yank and
-// unyank, ever-hosted release and override removal keep working.
-func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) {
+// Removal, restore, purge, yank and unyank, ever-hosted release and override
+// removal work on reserved names.
+func TestNamespace_RemovalReleaseAndOverrideRemoval(t *testing.T) {
 	namespaceCases(t, func(t *testing.T, e *env, router http.Handler) {
 		e.setStrict(t, e.hosted, true)
 		mustReserve(t, e, router, e.hosted, "lapse-*")
@@ -93,24 +92,8 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			t.Fatalf("override: %d", rec.Code)
 		}
 
-		e.ent.licensed = false
-
-		if rec := uploadTo(router, t, hostedSlug, "lapse-three", "1.0.0"); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
-			t.Fatalf("upload in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-		if rec := e.reserveOn(router, e.hosted, "other-name", nil); rec.Code != http.StatusForbidden {
-			t.Fatalf("reservation in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-		if rec := e.apiCall(router, http.MethodPatch, "/registries/"+e.hosted, tokenAdmin, map[string]any{"strict_mode": false}); rec.Code != http.StatusForbidden {
-			t.Fatalf("strict mode change in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-		if rec := e.apiCall(router, http.MethodPut, "/shadow-overrides", tokenAdmin, map[string]string{"ecosystem": "pypi", "name": "lapse-new"}); rec.Code != http.StatusForbidden {
-			t.Fatalf("override in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-
-		// Reading and the rest keep working.
 		if rec := get(router, "/pypi/main/simple/lapse-one/", "kurra_test"); rec.Code != http.StatusOK {
-			t.Fatalf("read in a lapse: %d", rec.Code)
+			t.Fatalf("read: %d", rec.Code)
 		}
 		for _, step := range []struct {
 			method, path string
@@ -124,14 +107,14 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			{http.MethodPost, e.pkgURL("lapse-two", "purge"), http.StatusOK},
 		} {
 			if rec := e.adminDo(step.method, step.path, tokenAdmin); rec.Code != step.want {
-				t.Fatalf("%s %s in a lapse: %d %s, want %d", step.method, step.path, rec.Code, rec.Body.String(), step.want)
+				t.Fatalf("%s %s: %d %s, want %d", step.method, step.path, rec.Code, rec.Body.String(), step.want)
 			}
 		}
 		if code := e.release(router, "lapse-two", false); code != http.StatusNoContent {
-			t.Fatalf("release in a lapse: %d", code)
+			t.Fatalf("release: %d", code)
 		}
 		if rec := e.apiCall(router, http.MethodDelete, "/shadow-overrides?ecosystem=pypi&name=lapse-old", tokenAdmin, nil); rec.Code != http.StatusNoContent {
-			t.Fatalf("override removal in a lapse: %d", rec.Code)
+			t.Fatalf("override removal: %d", rec.Code)
 		}
 	})
 }

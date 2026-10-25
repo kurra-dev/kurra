@@ -10,16 +10,13 @@ import (
 )
 
 // wireApt builds the handler for a tenant's own hosted apt registries.
-// Uploads and signature activation check the hosted-registry entitlement per
-// request; reads never do. apt has no push protocol, so the write side is an
-// admin-API route.
+// apt has no push protocol, so the write side is an admin-API route.
 func wireApt(e *hostedEnv) hostedWiring {
 	h := &apthosted.Handler{
 		Store:          e.Stores.Apt,
 		Gateway:        e.Gateway,
 		Usage:          e.Usage,
 		Keys:           signingkeyspg.New(e.Database),
-		Entitlement:    e.Entitlement,
 		Governance:     e.governance(),
 		Reservations:   e.Reservations,
 		EverHosted:     e.MirrorDenier,
@@ -28,7 +25,7 @@ func wireApt(e *hostedEnv) hostedWiring {
 	}
 
 	// Deletes the .deb files of hosted apt registries that no package
-	// references. No entitlement check.
+	// references.
 	newAptReaperExtension(e.Jobs, e.Stores.Apt, e.Gateway.TenantStorage, e.Audit, e.Cfg.AptPoolGrace, e.Cfg.AptReaperInterval, e.Meter)
 
 	return hostedWiring{

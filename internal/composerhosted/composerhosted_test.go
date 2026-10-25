@@ -216,21 +216,15 @@ func TestRemovedVersionCannotBePublishedAgain(t *testing.T) {
 	})
 }
 
-func TestLicense(t *testing.T) {
+func TestReadsAfterUpload(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		zipBytes := pkgZip(t, "acme/widgets")
 		e.mustUpload(t, router, "1.0.0", zipBytes)
 
-		e.ent.licensed.Store(false)
-		rec := e.upload(t, router, e.hosted, "1.0.1", zipBytes)
-		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
-			t.Fatalf("unlicensed upload: status = %d, body = %s", rec.Code, rec.Body.String())
-		}
-		// Reads never check the license.
 		requireStatus(t, get(router, composerPath(hostedSlug, "packages.json"), "kurra_test"), http.StatusOK)
 		requireStatus(t, get(router, composerPath(hostedSlug, "p2/acme/widgets.json"), "kurra_test"), http.StatusOK)
-		rec = get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test")
+		rec := get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test")
 		requireStatus(t, rec, http.StatusOK)
 		if rec.Body.String() != string(zipBytes) {
 			t.Fatal("zip differs")

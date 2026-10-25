@@ -70,8 +70,6 @@ export interface EditRegistryFormProps {
   allowlistHref?: string | undefined;
   /** Where the tenant's object storage is set up, for the delivery mode help. */
   storageHref?: string | undefined;
-  /** Hosted: false when the plan has no hosted registries (strict mode is then fixed). */
-  licensed?: boolean | undefined;
   /** The router's blocker, for the page form's unsaved-changes guard. */
   navigationBlocker?: NavigationBlocker | undefined;
   onClose: () => void;
@@ -91,7 +89,6 @@ export function EditRegistryForm({
   credentialsHref,
   allowlistHref,
   storageHref,
-  licensed,
   navigationBlocker,
   onClose,
   onSaved,
@@ -158,7 +155,7 @@ export function EditRegistryForm({
         if (chosen !== before)
           input.upstream_credential_id = chosen === NONE ? "" : chosen;
       }
-    } else if (licensed !== false) {
+    } else {
       const strict = values.get("strict_mode") === "on";
       if (strict !== strictNow) input.strict_mode = strict;
     }
@@ -304,9 +301,6 @@ export function EditRegistryForm({
               name="strict_mode"
               defaultChecked={strictNow}
               description={m.strictHelp}
-              {...(licensed === false
-                ? { unavailable: { reason: m.strictLocked } }
-                : {})}
             >
               {m.strictLabel}
             </Switch>

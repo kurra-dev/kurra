@@ -57,10 +57,8 @@ type adminRequest struct {
 } //@name RPMAdminRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove,
-// restore and purge a hosted RPM package, next to the upload. None of them
-// checks the license: a lapsed organization can still remove, restore and
-// purge what it uploaded. Removal needs rpm:delete, restore registries:admin,
-// purge registries:hard_delete.
+// restore and purge a hosted RPM package, next to the upload. Removal needs
+// rpm:delete, restore registries:admin, purge registries:hard_delete.
 func (h *Handler) registerRemovalRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
 	remove := api.RequireAdminPermission(rbac.PermissionRPMDelete)
 	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
@@ -204,8 +202,7 @@ const removedByAdmin = "removed by an administrator"
 // @Description	leaves the package out, a removed package never reaches a mirror, and the same
 // @Description	name, version, release and architecture is tombstoned for good, whatever its epoch,
 // @Description	so it cannot be uploaded again. The file is kept until it is purged, so the package
-// @Description	can be restored within the registry's `retention_days`. Allowed whatever the license
-// @Description	state. A registry with tenant signing keeps serving its last signed repodata, which
+// @Description	can be restored within the registry's `retention_days`. A registry with tenant signing keeps serving its last signed repodata, which
 // @Description	still lists the package, until the tenant signs the new snapshot (see
 // @Description	`rpm/pending-repomd`); installing the package fails in between because its file is
 // @Description	gone. A client that cached the repodata (dnf keeps it for `metadata_expire`, 48 hours
@@ -257,8 +254,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Brings a removed
 // @Description	package back within the registry's `retention_days` of its removal: the `.rpm` is
 // @Description	served again, the next repodata snapshot lists it and its removal tombstone is
-// @Description	cleared. A package past its retention, or purged, is a 409. Allowed whatever the
-// @Description	license state. With tenant signing the repodata lists it again only once the
+// @Description	cleared. A package past its retention, or purged, is a 409. With tenant signing the repodata lists it again only once the
 // @Description	tenant signs the new snapshot.
 // @Tags			registries
 // @Accept			json
@@ -307,7 +303,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	stays, so the same name, version, release and architecture can never be uploaded
 // @Description	again, and a purged package cannot be restored. The package must be removed first (a
 // @Description	published package is a 409). Purging a purged package repeats the delete, so a purge
-// @Description	that failed part-way can be retried. Allowed whatever the license state, and on a
+// @Description	that failed part-way can be retried. Allowed on a
 // @Description	removed registry.
 // @Tags			registries
 // @Accept			json

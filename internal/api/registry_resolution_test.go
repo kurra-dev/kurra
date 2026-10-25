@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -53,7 +54,7 @@ func newResolutionEnv(t *testing.T) *resolutionEnv {
 	e.admin = NewRouter(Deps{
 		Tokens: tokens, PermissionResolver: permissions,
 		Registries: store, RegistryInvalidator: resolver,
-		Entitlement: &fakeEntitlement{licensed: true},
+		Entitlement: entitlement.Static{},
 		RegistryContent: func(context.Context, string) (storage.Store, error) {
 			return memstore.New(), nil
 		},

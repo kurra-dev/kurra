@@ -60,13 +60,10 @@ Re-run `go clean -modcache && go mod download github.com/pkg/errors` to force a
 second round-trip and confirm the `.zip`/`.mod`/`.info` requests hit kurra's
 cache (`../README.md`'s usage check again).
 
-## Publish flow (needs a hosted-registry license — `make dev-up EDITION=enterprise`)
+## Publish flow (`make dev-up`)
 
 Self-hosted publish — a tenant's own uploaded modules, kurra as *origin* rather
-than a mirror — is open source but gated at runtime on
-`entitlement.FeatureHostedRegistry`. `make dev-up` runs without a license, so
-uploads there get `403`; bring up `make dev-up EDITION=enterprise` instead (mints a
-fully-featured local dev license — see `make/Makefile.enterprise.mk`).
+than a mirror — runs against the plain `make dev-up` stack.
 
 GOPROXY has no public write protocol at all (modules are "published" by pushing
 to VCS), so uploading is a plain `/api/v1` admin endpoint scoped to a hosted

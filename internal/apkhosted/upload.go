@@ -23,7 +23,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/apkpackage"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -105,22 +104,6 @@ func hostedApkRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool)
 		return reg, false
 	}
 	return reg, true
-}
-
-// licensed reports whether the caller's organization may write to hosted
-// registries, writing a 403 or 500 when it may not.
-func (h *Handler) licensed(c *gin.Context, what string) bool {
-	principal := api.PrincipalFrom(c)
-	ok, err := h.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		api.WriteInternalError(c, err, "entitlement lookup")
-		return false
-	}
-	if !ok {
-		api.WriteError(c, http.StatusForbidden, api.CodeForbidden, what+" is not licensed for this organization")
-		return false
-	}
-	return true
 }
 
 // repoRefs expands a branch, repository names and a package architecture into
@@ -329,8 +312,7 @@ func verifyPackageSignature(keys []signingkeys.Key, p *apkfile.Package) (string,
 }
 
 // @Summary		Upload an .apk package to a hosted apk registry
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. Either a multipart form with the file in the
+// @Description	Requires the `admin` role on `tenant_id`. Either a multipart form with the file in the
 // @Description	"apk" part, or the raw .apk as the request body with an optional `filename` query
 // @Description	parameter. `branch` (required, for example `v3.20` or `edge`) and `repositories`
 // @Description	(comma separated, default `main`) are form fields or query parameters; every other
@@ -362,7 +344,7 @@ func verifyPackageSignature(keys []signingkeys.Key, p *apkfile.Package) (string,
 // @Param			apk				formData	file	false	"The .apk file"
 // @Success		201	{object}	object	"{ok, name, version, arch, filename, sha256, repositories: [{branch, repo, arch, snapshot_revision, snapshot_state}]}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: missing file or branch"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed, or strict mode is on and no reservation covers the name"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: strict mode is on and no reservation covers the name"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: the package exists with other content or is listed already, the package was removed, the name is already listed by a mirror of the tenant and has no override, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"apk file too large"
@@ -373,9 +355,6 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		maxApk := h.maxUploadBytes()
 		reg, ok := hostedApkRegistry(c, regs, false)
 		if !ok {
-			return
-		}
-		if !h.licensed(c, "hosted apk package publishing") {
 			return
 		}
 		ctx := c.Request.Context()

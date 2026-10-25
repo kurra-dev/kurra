@@ -27,7 +27,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -51,11 +50,6 @@ type Handler struct {
 	// Governance audits every write, including refused attempts, and meters
 	// downloads. Nil skips auditing.
 	Governance hosted.Governance
-	// Entitlement gates pushes behind entitlement.FeatureHostedRegistry.
-	// Reads, unlist, relist and deprecation are never gated, so a lapsed
-	// organization keeps serving and can still take a version out of search.
-	// Required: a nil Entitlement is a caller bug, not "unlicensed."
-	Entitlement entitlement.Checker
 	// Reservations holds each registry's reserved id prefixes, which strict
 	// mode checks a push against. Required: pushing is refused without it,
 	// because a missing store must not read as "nothing is reserved".

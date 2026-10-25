@@ -96,8 +96,7 @@ func validateOverrideTarget(c *gin.Context, rawEcosystem, name string) (ecosyste
 // setShadowOverrideHandler records a per-name guardrail override.
 //
 // @Summary		Override the public-name guardrail for a name
-// @Description	Requires the `registries:admin` permission on `tenant_id` and a license that includes
-// @Description	hosted registries. Publishing a name to a hosted registry, or reserving it, is refused
+// @Description	Requires the `registries:admin` permission on `tenant_id`. Publishing a name to a hosted registry, or reserving it, is refused
 // @Description	with a 409 when one of the tenant's mirrors already serves a public package of that
 // @Description	name, because every mirror of the tenant would refuse it from then on. Recording an
 // @Description	override for the exact name accepts that: later publishes and reservations of the name
@@ -111,7 +110,7 @@ func validateOverrideTarget(c *gin.Context, rawEcosystem, name string) (ecosyste
 // @Param			body		body	setShadowOverrideRequest	true	"Override"
 // @Success		200	{object}	reservations.Override
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown ecosystem or invalid name"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/shadow-overrides [put]
@@ -127,9 +126,6 @@ func setShadowOverrideHandler(deps Deps) gin.HandlerFunc {
 		}
 		eco, ok := validateOverrideTarget(c, req.Ecosystem, req.Name)
 		if !ok {
-			return
-		}
-		if !requireHostedLicenseFor(c, deps, "recording a guardrail override") {
 			return
 		}
 		o, err := deps.ShadowOverrides.Set(c.Request.Context(), tenantID, eco, req.Name, PrincipalFrom(c).UserID)
@@ -186,8 +182,7 @@ func listShadowOverridesHandler(deps Deps) gin.HandlerFunc {
 // removeShadowOverrideHandler clears a guardrail override.
 //
 // @Summary		Remove a guardrail override
-// @Description	Requires the `registries:admin` permission on `tenant_id`. Allowed whatever the license
-// @Description	state. The name is probed again at its next publish or reservation; names already
+// @Description	Requires the `registries:admin` permission on `tenant_id`. The name is probed again at its next publish or reservation; names already
 // @Description	published stay published.
 // @Tags			registries
 // @Produce		json

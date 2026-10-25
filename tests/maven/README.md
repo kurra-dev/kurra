@@ -63,13 +63,11 @@ Maven 3.8.1 and later block plain-http repositories that no `<mirror>` covers;
 the local dev server is plain http, so add a `<mirror>` for it (the
 `<server>` id is then the mirror's id) or use an https registry.
 
-## Publish flow (needs a hosted-registry license)
+## Publish flow
 
 Self-hosted publish — a tenant's own `mvn deploy`d artifacts, kurra as
-*origin* rather than a mirror — is part of the open-source build, but
-deploys are gated behind `entitlement.FeatureHostedRegistry`. `make
-dev-up EDITION=enterprise` mints a fully-featured local dev license (see
-`make/Makefile.enterprise.mk`). `$KURRA_TOKEN` and the Basic-auth
+*origin* rather than a mirror — runs against the plain `make dev-up`
+stack. `$KURRA_TOKEN` and the Basic-auth
 convention are unchanged from the read side above.
 
 Create a hosted registry first. Its slug is permanent and is part of every URL:

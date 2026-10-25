@@ -77,10 +77,9 @@ func TestEverHosted_ReleaseUsesThePurgeChecker(t *testing.T) {
 	})
 }
 
-// A lapsed license blocks adding a reservation, changing strict mode,
-// recording an override and publishing; removal, restore, purge, yank and
-// unyank, ever-hosted release and override removal keep working.
-func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) {
+// Removal, restore, purge, yank and unyank, ever-hosted release and override
+// removal work on reserved names.
+func TestNamespace_RemovalReleaseAndOverrideRemoval(t *testing.T) {
 	namespaceCases(t, func(t *testing.T, e *env, router http.Handler) {
 		e.setStrict(t, e.hosted, true)
 		mustReserve(t, e, router, e.hosted, "lapse-*")
@@ -91,22 +90,6 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			t.Fatalf("override: %d", rec.Code)
 		}
 
-		e.ent.licensed.Store(false)
-
-		if detail := requireCargoError(t, publishTo(t, router, hostedSlug, "lapse-three", "1.0.0"), http.StatusForbidden); !strings.Contains(detail, "not licensed") {
-			t.Fatalf("publish in a lapse: %s", detail)
-		}
-		if rec := e.reserveOn(router, e.hosted, "other-name", nil); rec.Code != http.StatusForbidden {
-			t.Fatalf("reservation in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-		if rec := e.apiCall(router, http.MethodPatch, "/registries/"+e.hosted, tokenAdmin, map[string]any{"strict_mode": false}); rec.Code != http.StatusForbidden {
-			t.Fatalf("strict mode change in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-		if rec := e.apiCall(router, http.MethodPut, "/shadow-overrides", tokenAdmin, map[string]string{"ecosystem": "cargo", "name": "lapse-new"}); rec.Code != http.StatusForbidden {
-			t.Fatalf("override in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-
-		// Reading and the rest keep working.
 		requireStatus(t, get(router, indexPath("lapse-one"), "kurra_test"), http.StatusOK)
 		yank := hostedURL + "/api/v1/crates/lapse-one/1.0.0/"
 		for _, step := range []struct {
@@ -133,14 +116,14 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			}},
 		} {
 			if rec := step.do(); rec.Code != http.StatusOK {
-				t.Fatalf("%s in a lapse: %d %s", step.name, rec.Code, rec.Body.String())
+				t.Fatalf("%s: %d %s", step.name, rec.Code, rec.Body.String())
 			}
 		}
 		if code := e.release(router, "lapse-two", false); code != http.StatusNoContent {
-			t.Fatalf("release in a lapse: %d", code)
+			t.Fatalf("release: %d", code)
 		}
 		if rec := e.apiCall(router, http.MethodDelete, "/shadow-overrides?ecosystem=cargo&name=lapse-old", tokenAdmin, nil); rec.Code != http.StatusNoContent {
-			t.Fatalf("override removal in a lapse: %d", rec.Code)
+			t.Fatalf("override removal: %d", rec.Code)
 		}
 	})
 }

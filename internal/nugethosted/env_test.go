@@ -27,7 +27,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/nugethosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	nugetpackagepg "github.com/kurra-dev/kurra/internal/nugetpackage/postgres"
@@ -293,17 +292,6 @@ func (f *fakeStore) tombstone(tenantID, registryID, id, version string) {
 
 var _ nugetpackage.Store = (*fakeStore)(nil)
 
-// fakeEntitlement grants only FeatureHostedRegistry, and only while licensed
-// is set.
-type fakeEntitlement struct{ licensed atomic.Bool }
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
-}
-
 // fakeRegistries is the registries.Store the resolver reads.
 type fakeRegistries struct {
 	registries.Store
@@ -420,7 +408,6 @@ type env struct {
 	fake     *fakeStore // nil with a Postgres store
 	regs     *fakeRegistries
 	blobs    *memstore.Store
-	ent      *fakeEntitlement
 	gov      *recordingGovernance
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake nuget.org.
@@ -451,8 +438,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: "t1", hosted: hostedID, second: secondID, mirror: mirrorID}
-	e.ent.licensed.Store(true)
+	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, tenant: "t1", hosted: hostedID, second: secondID, mirror: mirrorID}
 	e.fake = newFakeStore()
 	e.packages = e.fake
 	e.tombstone = func(id, version string) { e.fake.tombstone(e.tenant, e.hosted, id, version) }
@@ -471,7 +457,7 @@ func newEnv(t *testing.T) *env {
 
 	e.gov = &recordingGovernance{}
 	e.handler = &nugethosted.Handler{
-		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, Governance: e.gov, Entitlement: e.ent,
+		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, Governance: e.gov,
 		// Pushing needs a reservation store; the guardrail and the rest of
 		// the namespace and trust wiring come with enableNamespace.
 		Reservations: &reservationstest.Reservations{Regs: e.regs},

@@ -457,7 +457,7 @@ func TestReservingAPublicNamespaceWarnsAndAsksNoMirror(t *testing.T) {
 	}
 }
 
-func TestReservationsNeedTheLicenseButRemovalAndPushDeniedDoNot(t *testing.T) {
+func TestAReservationCanBeLifted(t *testing.T) {
 	s := newStack(t)
 	s.setStrict(&s.regA, true)
 	s.mustReserve(s.regA.ID, "team")
@@ -466,20 +466,14 @@ func TestReservationsNeedTheLicenseButRemovalAndPushDeniedDoNot(t *testing.T) {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}
 
-	s.license.set(false)
-	if rec := s.reserve(s.regA.ID, "other", nil); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "license") {
-		t.Fatalf("reserve without a license = %d %s", rec.Code, rec.Body)
-	}
-	// Without a license the push is refused for the license, before the
-	// reservations are looked at, and reads go on.
+	// A push outside the reserved prefixes is refused, and reads go on.
 	rec := s.push(s.hostA, "member", "other/app", "v1", img)
-	if _, msg := decodeOCIError(t, rec); rec.Code != http.StatusForbidden || !strings.Contains(msg, "not licensed") {
-		t.Fatalf("push without a license = %d %s", rec.Code, rec.Body)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("push outside the reservations = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {
-		t.Fatalf("pull without a license = %d", rec.Code)
+		t.Fatalf("pull = %d", rec.Code)
 	}
-	// A reservation can be lifted, and the name released, whatever the license.
 	list := s.api(http.MethodGet, "/registries/"+s.regA.ID+"/reservations", "admin", nil)
 	var got struct {
 		Data []struct {
@@ -490,7 +484,7 @@ func TestReservationsNeedTheLicenseButRemovalAndPushDeniedDoNot(t *testing.T) {
 		t.Fatalf("list = %d %s", list.Code, list.Body)
 	}
 	if rec := s.api(http.MethodDelete, "/registries/"+s.regA.ID+"/reservations/"+got.Data[0].ID, "admin", nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("remove reservation without a license = %d %s", rec.Code, rec.Body)
+		t.Fatalf("remove reservation = %d %s", rec.Code, rec.Body)
 	}
 }
 
@@ -521,8 +515,6 @@ func TestReleasingAHostedRepositoryNeedsItsManifestsPurged(t *testing.T) {
 		t.Fatalf("purge = %d %s", rec.Code, rec.Body)
 	}
 
-	// Release works under a lapsed license, like removal.
-	s.license.set(false)
 	if rec := release(false); rec.Code != http.StatusNoContent {
 		t.Fatalf("release after the purge = %d %s", rec.Code, rec.Body)
 	}
@@ -534,7 +526,6 @@ func TestReleasingAHostedRepositoryNeedsItsManifestsPurged(t *testing.T) {
 	}
 
 	// With confirm an administrator releases a name whose images remain.
-	s.license.set(true)
 	if rec := s.push(s.hostA, "member", "team/app", "v9", newImage("v9")); rec.Code != http.StatusCreated {
 		t.Fatalf("push = %d %s", rec.Code, rec.Body)
 	}

@@ -181,7 +181,7 @@ func (e *Handler) readUpload(c *gin.Context) (*upload, bool) {
 // @Description	blake2_256_digest is required and must match. Uploading the same file again
 // @Description	answers 200; a different file with the same name answers 400, a claim held by
 // @Description	another upload of the same file 503 with Retry-After, and a removed filename 400.
-// @Description	The hosted-registry license is required; a mirror answers 405. With strict mode
+// @Description	A mirror answers 405. With strict mode
 // @Description	on (the default) the project name must be covered by one of the registry's
 // @Description	reservations, or the upload is a 403. The first upload of a name no mirror of the
 // @Description	tenant has been told about is checked against the tenant's PyPI mirrors: when one
@@ -200,7 +200,7 @@ func (e *Handler) readUpload(c *gin.Context) (*upload, bool) {
 // @Success		200	{string}	string	"ok"
 // @Failure		400	{string}	string	"invalid upload payload"
 // @Failure		401	{string}	string	"missing/invalid token"
-// @Failure		403	{string}	string	"hosted registry not licensed, strict mode is on and no reservation covers the name, or the release was removed"
+// @Failure		403	{string}	string	"strict mode is on and no reservation covers the name, or the release was removed"
 // @Failure		404	{string}	string	"unknown registry"
 // @Failure		405	{string}	string	"the registry is a mirror"
 // @Failure		409	{string}	string	"the name is already served by a mirror of the tenant and has no override"
@@ -208,9 +208,6 @@ func (e *Handler) readUpload(c *gin.Context) (*upload, bool) {
 // @Failure		503	{string}	string	"another upload of this file is in progress"
 // @Router			/pypi/{slug}/legacy/ [post]
 func (e *Handler) HandleUpload(c *gin.Context) {
-	if !e.requireHostedLicensed(c) {
-		return
-	}
 	reg := api.RegistryFrom(c)
 	principal := api.PrincipalFrom(c)
 	policy := registries.AttestationPolicy(reg.Settings)

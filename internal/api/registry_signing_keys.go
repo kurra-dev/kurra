@@ -113,9 +113,8 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 //
 // @Summary		Register signing keys on a registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys
-// @Description	verify what is uploaded to it, and a license that includes hosted registries is required; on
-// @Description	an apt, rpm, apk, maven, helm or docker mirror they verify what its upstream publishes, and no license is
-// @Description	required. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
+// @Description	verify what is uploaded to it; on an apt, rpm, apk, maven, helm or docker mirror they
+// @Description	verify what its upstream publishes. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
 // @Description	form base64-encoded; every primary key in it is registered, all or none. kurra only verifies
 // @Description	signatures against these keys and never holds private keys: a keyring containing private key
 // @Description	material, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with
@@ -143,7 +142,7 @@ func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registr
 // @Param			body		body	addSigningKeyRequest	true	"Public key"
 // @Success		201	{object}	object{data=[]signingkeys.Key,warnings=[]string}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the license does not include hosted registries"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: fingerprint already registered, or the registry is removed"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: unusable key, or the registry cannot hold signing keys"
@@ -238,11 +237,6 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 			writeSigningKeyError(c, err, "parse signing key")
 			return
 		}
-		// Keys on a mirror are part of verifying what it caches, which every build
-		// does; only hosting a registry is licensed.
-		if reg.Kind == registries.KindHosted && !requireHostedLicense(c, deps) {
-			return
-		}
 		turnsOnChecking := false
 		if isApk && reg.Kind == registries.KindHosted {
 			existing, err := deps.SigningKeys.List(ctx, tenantID, reg.ID)
@@ -272,7 +266,7 @@ func addSigningKeyHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		List a registry's signing keys
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Revoked keys are included
-// @Description	with `revoked_at` set. Works whatever the license state.
+// @Description	with `revoked_at` set.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth
@@ -316,8 +310,8 @@ func listSigningKeysHandler(deps Deps) gin.HandlerFunc {
 //
 // @Summary		Revoke a signing key
 // @Description	Requires the `registries:admin` permission on `tenant_id`. The key stays listed with
-// @Description	`revoked_at` set and is no longer used to verify signatures. Works whatever the license
-// @Description	state and the registry's state. Revoking twice is a 409.
+// @Description	`revoked_at` set and is no longer used to verify signatures. Works whatever the
+// @Description	registry's state. Revoking twice is a 409.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth

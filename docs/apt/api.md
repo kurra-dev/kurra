@@ -8,13 +8,13 @@ is created like any other registry (`POST /registries`, `ecosystem: "apt"`,
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/registries/{registryID}/apt-packages` | `apt:publish` | Upload a `.deb` to a hosted registry (needs the hosted-registry license); see below. |
-| `POST` | `/registries/{registryID}/apt-packages/remove` | `apt:delete` | Soft-remove a package; see below. Not license-gated. |
-| `POST` | `/registries/{registryID}/apt-packages/restore` | `registries:admin` | Bring a removed package back within the retention; see below. Not license-gated. |
-| `POST` | `/registries/{registryID}/apt-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good; see below. Not license-gated. |
+| `POST` | `/registries/{registryID}/apt-packages` | `apt:publish` | Upload a `.deb` to a hosted registry; see below. |
+| `POST` | `/registries/{registryID}/apt-packages/remove` | `apt:delete` | Soft-remove a package; see below. |
+| `POST` | `/registries/{registryID}/apt-packages/restore` | `registries:admin` | Bring a removed package back within the retention; see below. |
+| `POST` | `/registries/{registryID}/apt-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good; see below. |
 | `GET` | `/registries/{registryID}/apt/suites` | `apt:publish` | The registry's suites with, for each, the change counter and the snapshot it serves (`active`: revision, `date`, `valid_until`, `signed_by`) and the one waiting for a signature (`pending`). Looking also renews a `Release` that is due for it (see Valid-Until in [README.md](README.md)). |
 | `GET` | `/registries/{registryID}/apt/suites/{suite}/pending-release` | `apt:publish` | The `Release` file a registry with tenant signing is waiting to have signed: the exact bytes to sign, with the revision in the `X-Kurra-Snapshot-Revision` header. 404 if nothing is pending, 409 if the registry does not use tenant signing. |
-| `PUT` | `/registries/{registryID}/apt/suites/{suite}/pending-release/signature` | `apt:publish` | Upload the signatures of the pending `Release` (needs the hosted-registry license); see below. |
+| `PUT` | `/registries/{registryID}/apt/suites/{suite}/pending-release/signature` | `apt:publish` | Upload the signatures of the pending `Release`; see below. |
 | `GET`/`POST` | `/registries/{registryID}/signing-keys` | `registries:admin` | List and register the public keys the signatures are verified against. `POST /signing-keys/{keyID}/revoke` revokes one. Shared with every ecosystem. |
 | `POST` | `/registries` | `registries:admin` | `{"ecosystem":"apt","kind":"mirror","slug","upstream_url","upstream_credential_id"}`. A mirror, served at `/apt/{slug}/`. `slug` must be a lowercase DNS label; 409 if already used by this tenant's apt registries. `upstream_url` must be an absolute http(s) URL with no embedded userinfo (422 otherwise: reference a credential instead, see below). |
 | `GET`/`PATCH`/`DELETE` | `/registries[/{registryID}]` | `registries:read`/`registries:admin` | Shared with every ecosystem. Removing a registry stops serving it at once; a mirror's cache is just a cache. |
@@ -61,7 +61,7 @@ regenerated just now; the next read or upload regenerates them).
 |---|---|
 | `400` `bad_request` | no `deb` or no `suite` field, or the body is not multipart |
 | `401` | no token |
-| `403` `forbidden` | the organization's license lacks the hosted-registry feature, the token lacks `apt:publish`, or strict mode is on and no reservation of the registry covers the package name |
+| `403` `forbidden` | the token lacks `apt:publish`, or strict mode is on and no reservation of the registry covers the package name |
 | `404` `not_found` | unknown registry (also another tenant's) |
 | `409` `conflict` | the registry is a mirror; the name, version and architecture exists with other content or is listed in the suite already; the suite lists the same package and architecture at the same or a newer version; the name, version and architecture was removed earlier; a mirror of the tenant already lists the package name and no `registries:admin` user recorded an override for it (see [Uploading a name a mirror already lists](README.md#uploading-a-name-a-mirror-already-lists)) |
 | `413` | the file is larger than `KURRA_APT_MAX_UPLOAD_BYTES` |
@@ -116,7 +116,7 @@ optional `revision` query parameter is the `X-Kurra-Snapshot-Revision` of the
 |---|---|
 | `200` | activated: `{ok, suite, revision, state, signed_by}` |
 | `400` | no signature in the body, or a bad `revision` |
-| `403` | not licensed, or the token lacks `apt:publish` |
+| `403` | the token lacks `apt:publish` |
 | `404` | unknown registry or suite, or nothing is waiting for a signature |
 | `409` | `stale_pending`: a newer change replaced the `Release` that was signed (the signature verifies an older `Release`, or `revision` names another one); or the registry does not use tenant signing |
 | `413` | a document is larger than 1 MiB |

@@ -47,11 +47,9 @@ type adminRequest struct {
 } //@name NuGetAdminRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove, restore
-// and purge hosted NuGet content, next to the deprecation routes. None of them
-// checks the license: a lapsed organization can still remove, restore and
-// purge what it pushed. Removal needs nuget:delete, restore registries:admin,
-// purge registries:hard_delete. The protocol's delete is an unlist and is not
-// a removal.
+// and purge hosted NuGet content, next to the deprecation routes. Removal
+// needs nuget:delete, restore registries:admin, purge registries:hard_delete.
+// The protocol's delete is an unlist and is not a removal.
 func (e *Handler) registerRemovalRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
 	remove := api.RequireAdminPermission(rbac.PermissionNuGetDelete)
 	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
@@ -146,8 +144,8 @@ const removedByAdmin = "removed by an administrator"
 // @Description	removal: the id and version are tombstoned for good under their canonical form, so
 // @Description	the same version cannot be pushed again in any spelling. The .nupkg is kept until it
 // @Description	is purged, so the version can be restored within the registry's `retention_days`.
-// @Description	Removing every version keeps the package with the registry. Allowed whatever the
-// @Description	license state. A client that already holds the package in its global packages
+// @Description	Removing every version keeps the package with the registry. A client that
+// @Description	already holds the package in its global packages
 // @Description	folder keeps using it, and one that cached the version list may see the version for
 // @Description	up to the client's own HTTP cache lifetime.
 // @Tags			registries
@@ -205,7 +203,7 @@ func (e *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
 // @Description	back within the registry's `retention_days` of its removal: it is listed and served
 // @Description	again and its removal tombstone is cleared. A version past its retention, or purged,
-// @Description	is a 409. Allowed whatever the license state.
+// @Description	is a 409.
 // @Tags			registries
 // @Accept			json
 // @Produce			json
@@ -250,7 +248,7 @@ func (e *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	and version can never be pushed again, and a purged version cannot be restored. The
 // @Description	content must be removed first (a published version is a 409). Purging purged
 // @Description	content repeats the delete, so a purge that failed part-way can be retried. Allowed
-// @Description	whatever the license state, and on a removed registry.
+// @Description	on a removed registry.
 // @Tags			registries
 // @Accept			json
 // @Produce			json

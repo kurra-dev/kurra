@@ -25,7 +25,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/npmhosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
@@ -464,18 +463,6 @@ func (f *fakeNpmPackageStore) FindHostedName(ctx context.Context, _ reservations
 
 var _ npmpackage.Store = (*fakeNpmPackageStore)(nil)
 
-// fakeEntitlement grants only the hosted-registry feature, and only while
-// licensed, so a handler that checked any other feature would be denied.
-type fakeEntitlement struct{ licensed bool }
-
-func (f *fakeEntitlement) LimitsFor(ctx context.Context, organizationID string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-
-func (f *fakeEntitlement) HasFeature(ctx context.Context, organizationID string, feature entitlement.Feature) (bool, error) {
-	return f.licensed && feature == entitlement.FeatureHostedRegistry, nil
-}
-
 // newNpmPublishTestDeps builds api.Deps for a push-capable principal
 // against npm's write path. Wires a real PermissionResolver (rbactest's
 // fixture, mirroring the seeded system-role catalog): HasPermission fails
@@ -578,7 +565,6 @@ type npmEnv struct {
 	resolver *registries.Resolver
 	blobs    *memstore.Store
 	audits   *recordingAudit
-	ent      *fakeEntitlement
 	// upstream is the fake registry the default mirror (mirrorSlug)
 	// points at.
 	upstream    *fakeNpmUpstream
@@ -637,7 +623,6 @@ func newNpmEnv(t *testing.T) *npmEnv {
 		t.Fatal(err)
 	}
 	audits := &recordingAudit{}
-	ent := &fakeEntitlement{licensed: true}
 
 	deps := api.Deps{
 		Gateway: gw,
@@ -658,12 +643,12 @@ func newNpmEnv(t *testing.T) *npmEnv {
 		RegistryResolver:     resolver,
 		Registries:           regs,
 		BaseURL:              "https://kurra.example.com",
-		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &usagetest.Store{}, Entitlement: ent, Governance: hosted.NewDefault(audits, nil, nil), BaseURL: "https://kurra.example.com"},
+		NpmHosted:            &npmhosted.Handler{Store: packages, Gateway: gw, Usage: &usagetest.Store{}, Governance: hosted.NewDefault(audits, nil, nil), BaseURL: "https://kurra.example.com"},
 		Usage:                &usagetest.Store{},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 	}
-	env := &npmEnv{deps: deps, packages: packages, regs: regs, resolver: resolver, blobs: blobs, audits: audits, ent: ent, upstream: upstream, mirrorRegID: mirrorID, mirror: mirrorReg}
+	env := &npmEnv{deps: deps, packages: packages, regs: regs, resolver: resolver, blobs: blobs, audits: audits, upstream: upstream, mirrorRegID: mirrorID, mirror: mirrorReg}
 	env.wireNamespace(&fakeReservations{regs: regs}, &fakeEverHosted{}, &fakeOverrides{})
 	return env
 }
@@ -1057,77 +1042,12 @@ func TestNpmUnpublish_ViaPublishPayload_MultipleRemovalsConflict(t *testing.T) {
 	}
 }
 
-// lapse flips the organization to unlicensed, as when a license expires
-// after content was published.
-func lapse(deps api.Deps) {
-	deps.NpmHosted.(*npmhosted.Handler).Entitlement = &fakeEntitlement{licensed: false}
-}
-
-// A lapsed tenant cannot publish, deprecate or touch dist-tags; each
-// refusal is a 403 in the {"error": ...} shape the npm client prints,
-// carrying the quota_exceeded code, and changes nothing.
-func TestNpmPublish_LapsedOrgIsForbiddenFromWrites(t *testing.T) {
-	deps, packages := newNpmPublishTestDeps(t)
-	router := api.NewRouter(deps)
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
-	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
-	lapse(deps)
-
-	deprecateBody, _ := json.Marshal(map[string]any{
-		"name":     "left-pad",
-		"versions": map[string]any{"1.0.0": map[string]any{"name": "left-pad", "version": "1.0.0", "deprecated": "old"}},
-	})
-	cases := []struct {
-		name   string
-		method string
-		path   string
-		body   []byte
-	}{
-		{"publish", http.MethodPut, "/npm/main/left-pad", buildNpmPublishBody("left-pad", "1.2.0", "v3")},
-		{"publish new package", http.MethodPut, "/npm/main/right-pad", buildNpmPublishBody("right-pad", "1.0.0", "v1")},
-		{"deprecate", http.MethodPut, "/npm/main/left-pad", deprecateBody},
-		{"dist-tag add", http.MethodPut, "/npm/main/-/package/left-pad/dist-tags/beta", []byte(`"1.0.0"`)},
-		{"dist-tag rm", http.MethodDelete, "/npm/main/-/package/left-pad/dist-tags/latest", nil},
-	}
-	for _, tc := range cases {
-		t.Run(tc.name, func(t *testing.T) {
-			rec := doNpmRequest(router, tc.method, tc.path, "kurra_test", tc.body)
-			if rec.Code != http.StatusForbidden {
-				t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
-			}
-			var body map[string]string
-			if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body["error"] == "" {
-				t.Fatalf("want a JSON {\"error\": ...} body, got %q", rec.Body.String())
-			}
-			if body["code"] != api.CodeQuotaExceeded {
-				t.Fatalf("code = %q, want %q", body["code"], api.CodeQuotaExceeded)
-			}
-		})
-	}
-
-	if _, err := packages.GetVersion(t.Context(), "t1", hostedID, "left-pad", "1.2.0"); err == nil {
-		t.Fatal("a refused publish stored a version")
-	}
-	if _, err := packages.GetPackage(t.Context(), "t1", hostedID, "right-pad"); err == nil {
-		t.Fatal("a refused publish created a package")
-	}
-	v, err := packages.GetVersion(t.Context(), "t1", hostedID, "left-pad", "1.0.0")
-	if err != nil || v.Deprecated != "" {
-		t.Fatalf("a refused deprecate changed the version: %+v, %v", v, err)
-	}
-	pkg, _ := packages.GetPackage(t.Context(), "t1", hostedID, "left-pad")
-	if _, ok := pkg.DistTags["beta"]; ok || pkg.DistTags["latest"] != "1.1.0" {
-		t.Fatalf("a refused dist-tag write changed the tags: %v", pkg.DistTags)
-	}
-}
-
-// A lapsed tenant keeps reading what it published: packument, tarball and
-// dist-tag listing.
-func TestNpmPublish_LapsedOrgCanStillReadAlreadyPublishedPackage(t *testing.T) {
+// A publisher reads what it published: packument, tarball and dist-tag
+// listing.
+func TestNpmPublish_CanReadPublishedPackage(t *testing.T) {
 	deps, _ := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
 	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
-	lapse(deps)
 
 	for _, path := range []string{
 		"/npm/main/left-pad",
@@ -1141,15 +1061,14 @@ func TestNpmPublish_LapsedOrgCanStillReadAlreadyPublishedPackage(t *testing.T) {
 	}
 }
 
-// A lapsed tenant can still unpublish, both the whole package and one of
-// several versions.
-func TestNpmUnpublish_LapsedOrgCanStillUnpublish(t *testing.T) {
+// An administrator can unpublish both the whole package and one of several
+// versions.
+func TestNpmUnpublish_OneVersionAndWholePackage(t *testing.T) {
 	deps, packages := newNpmPublishTestDeps(t)
 	router := api.NewRouter(deps)
 	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.0.0", "v1"))
 	doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.1.0", "v2"))
 	doNpmRequest(router, http.MethodPut, "/npm/main/right-pad", "kurra_test", buildNpmPublishBody("right-pad", "1.0.0", "v1"))
-	lapse(deps)
 
 	body, _ := json.Marshal(map[string]any{
 		"_id":       "left-pad",

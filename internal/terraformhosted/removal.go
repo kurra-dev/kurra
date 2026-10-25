@@ -65,9 +65,7 @@ type ProviderAdminRequest struct {
 } //@name TerraformProviderAdminRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove, restore
-// and purge hosted Terraform content. None of them checks the license: a
-// lapsed organization can still remove, restore and purge what it uploaded.
-// Removal needs terraform:delete, restore registries:admin, purge
+// and purge hosted Terraform content. Removal needs terraform:delete, restore registries:admin, purge
 // registries:hard_delete. The registry protocols have no removal, so this is
 // the only way to take a release away.
 func (e *Handler) registerRemovalRoutes(group *gin.RouterGroup, regs RegistryLookup) {
@@ -256,7 +254,7 @@ func providerTarget(c *gin.Context, regs RegistryLookup, includeRemoved, needVer
 // @Description	version cannot be uploaded again, with or without build metadata. The archive is
 // @Description	kept until it is purged, so the version can be restored within the registry's
 // @Description	`retention_days`. Removing every version keeps the module with the registry.
-// @Description	Allowed whatever the license state. A configuration that already installed the
+// @Description	A configuration that already installed the
 // @Description	module keeps its `.terraform` copy and a lock file pins no module, so the next
 // @Description	`terraform init` fails for a pinned version.
 // @Tags			registries
@@ -310,7 +308,7 @@ func (e *Handler) removeModuleHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
 // @Description	back within the registry's `retention_days` of its removal: it is listed and served
 // @Description	again and its removal tombstone is cleared. A version past its retention, or purged,
-// @Description	is a 409. Allowed whatever the license state.
+// @Description	is a 409.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -351,8 +349,8 @@ func (e *Handler) restoreModuleHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	references the same content. A permanent purged tombstone stays, so the version can
 // @Description	never be uploaded again, and a purged version cannot be restored. The content must
 // @Description	be removed first (a published version is a 409). Purging purged content repeats the
-// @Description	delete, so a purge that failed part-way can be retried. Allowed whatever the license
-// @Description	state, and on a removed registry.
+// @Description	delete, so a purge that failed part-way can be retried. Allowed
+// @Description	on a removed registry.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -405,8 +403,7 @@ func (e *Handler) purgeModuleHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	including links already issued; a removed version never reaches a mirror. The
 // @Description	provider and canonical version are tombstoned for good, so the same version cannot
 // @Description	be uploaded again. The content is kept until it is purged, so the version can be
-// @Description	restored within the registry's `retention_days`. Allowed whatever the license
-// @Description	state. A lock file that pins the version fails its next `terraform init` unless the
+// @Description	restored within the registry's `retention_days`. A lock file that pins the version fails its next `terraform init` unless the
 // @Description	provider is already in the plugin cache.
 // @Tags			registries
 // @Accept			json
@@ -463,7 +460,7 @@ func (e *Handler) removeProviderHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
 // @Description	back within the registry's `retention_days` of its removal: it is listed and served
 // @Description	again with every platform and its removal tombstone is cleared. A version past its
-// @Description	retention, or purged, is a 409. Allowed whatever the license state.
+// @Description	retention, or purged, is a 409.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -509,7 +506,7 @@ func (e *Handler) restoreProviderHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	stays, so the version can never be uploaded again, and a purged version cannot be
 // @Description	restored. The content must be removed first (a published version is a 409).
 // @Description	Purging purged content repeats the delete, so a purge that failed part-way can be
-// @Description	retried. Allowed whatever the license state, and on a removed registry.
+// @Description	retried. Allowed on a removed registry.
 // @Tags			registries
 // @Accept			json
 // @Produce		json

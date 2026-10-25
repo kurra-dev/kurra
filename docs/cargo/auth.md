@@ -25,8 +25,6 @@ hosted handler checks itself so that a refused attempt is audited with the
 crate it named. A mirror refuses all of them: a token without the permission
 the request needs (`cargo:delete` for a yank or unyank) gets 403, one with it
 gets 405.
-Publishing to a hosted registry also needs the organization's hosted-registry
-license, checked per publish.
 
 ## The `auth-required` bootstrap
 

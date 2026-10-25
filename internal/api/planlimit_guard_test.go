@@ -44,11 +44,8 @@ var unlimitedAllowed = map[string]string{
 // file#function. Plan limits go through WriteLimitError; the rest are
 // entitlement gates (a feature the license lacks), not counters.
 var quotaAllowed = map[string]string{
-	"internal/api/limits.go":                             "WriteLimitError, the one writer of plan limits",
-	"internal/api/members.go#writeSeatLimit":             "seat limit text (the seat error carries members and invites separately)",
-	"internal/api/registries.go#requireHostedLicenseFor": "license gate: hosted registries",
-	"internal/helmhosted/upload.go":                      "license gate: hosted charts",
-	"internal/npmhosted/write.go":                        "license gate: hosted npm",
+	"internal/api/limits.go":                 "WriteLimitError, the one writer of plan limits",
+	"internal/api/members.go#writeSeatLimit": "seat limit text (the seat error carries members and invites separately)",
 }
 
 // guardRoots are scanned for non-test Go files; enterprise is absent on a

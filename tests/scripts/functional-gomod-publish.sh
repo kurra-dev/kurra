@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Scripted version of tests/gomod/README.md's "Publish flow" section —
-# needs the hosted-registry license (entitlement.FeatureHostedRegistry),
-# so `make dev-up EDITION=enterprise` running, not the unlicensed `make dev-up`. The script
+# against a running `make dev-up`. The script
 # creates a hosted Go registry for its run and removes it on exit.
 # Unlike the mirror's own functional-gomod.sh, this needs no real `go`
 # CLI and isn't affected by its plain-HTTP credential refusal — the
@@ -28,7 +27,7 @@ echo "0. Creating a hosted Go registry (${slug})"
 registry_id="$(curl -sk -X POST -H "Authorization: Bearer ${KURRA_TOKEN}" -H 'Content-Type: application/json' \
   -d "{\"ecosystem\":\"go\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up EDITION=enterprise)" >&2; exit 1; }
+[ -n "$registry_id" ] || { echo "could not create the hosted registry" >&2; exit 1; }
 upload_url="${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/${registry_id}/go-modules"
 registry_url="${KURRA_BASE_URL}/go/${slug}"
 

@@ -28,7 +28,6 @@ import (
 	cargopackagepg "github.com/kurra-dev/kurra/internal/cargopackage/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -227,17 +226,6 @@ func (f *fakeStore) tombstone(tenantID, registryID, name, version string) {
 
 var _ cargopackage.Store = (*fakeStore)(nil)
 
-// fakeEntitlement grants only FeatureHostedRegistry, and only while licensed
-// is set.
-type fakeEntitlement struct{ licensed atomic.Bool }
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
-}
-
 // fakeRegistries is the registries.Store the resolver reads.
 type fakeRegistries struct {
 	registries.Store
@@ -352,7 +340,6 @@ type env struct {
 	fake     *fakeStore // nil with a Postgres store
 	regs     *fakeRegistries
 	blobs    *memstore.Store
-	ent      *fakeEntitlement
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake crates.io.
 	upstreamHits atomic.Int64
@@ -376,8 +363,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: "t1", hosted: hostedID}
-	e.ent.licensed.Store(true)
+	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, tenant: "t1", hosted: hostedID}
 	e.fake = newFakeStore()
 	e.packages = e.fake
 	e.tombstone = func(name, version string) { e.fake.tombstone(e.tenant, e.hosted, name, version) }
@@ -392,7 +378,7 @@ func newEnv(t *testing.T) *env {
 	e.regs.add(registries.Registry{ID: hostedID, TenantID: "t1", Kind: registries.KindHosted, Slug: hostedSlug, DisplayName: "main"})
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "crates", UpstreamURL: upstream.URL})
 
-	e.handler = &cargohosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, Entitlement: e.ent}
+	e.handler = &cargohosted.Handler{Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}}
 	// Publishing needs a reservation store; the guardrail and the rest of the
 	// namespace and trust wiring come with enableNamespace.
 	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}

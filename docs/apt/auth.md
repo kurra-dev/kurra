@@ -47,9 +47,7 @@ A removed registry is a 404 as well, and its slug is never reused.
 ## Publishing
 
 Uploads and signature activation are admin API calls and need
-`apt:publish` (granted to the `admin` and `publisher` roles) and, for the
-organization, a license that includes the hosted-registry feature (a lapsed
-license refuses uploads and activations with a 403 but never stops reads).
+`apt:publish` (granted to the `admin` and `publisher` roles).
 Registering signing keys needs `registries:admin`. Removing a package needs
 `apt:delete`, which `apt:publish` does not imply; restoring needs
 `registries:admin` and purging `registries:hard_delete`.

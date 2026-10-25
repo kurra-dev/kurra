@@ -442,16 +442,6 @@ func TestFidelity_UploadsAreAudited(t *testing.T) {
 			}
 		}
 
-		cap.reset()
-		e.ent.licensed.Store(false)
-		if rec := e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "4.0.0", archive); rec.Code != http.StatusForbidden {
-			t.Fatalf("lapsed license: %s", describe(rec))
-		}
-		if !cap.has(audit.ActionHostedRefused, "outcome=refused", "not licensed") {
-			t.Errorf("no audit line for the license refusal:\n%s", cap.describe())
-		}
-		e.ent.licensed.Store(true)
-
 		// A mirror takes no upload and is not audited.
 		cap.reset()
 		requireStatus(t, e.post(t, tokenOwner, e.moduleUploadPath(e.mirror.ID),
@@ -500,15 +490,6 @@ func TestFidelity_ProviderUploadsAreAudited(t *testing.T) {
 		}
 		if !cap.has(audit.ActionHostedRefused, "outcome=refused", "not made by a key registered") {
 			t.Errorf("no audit line for the unknown signer:\n%s", cap.describe())
-		}
-
-		cap.reset()
-		e.ent.licensed.Store(false)
-		if rec := e.uploadProvider(t, e.hosted.ID, nsAcme, newRelease(t, s, "random", "4.0.0", "linux_amd64"), "5.0"); rec.Code != http.StatusForbidden {
-			t.Fatalf("lapsed license: %s", describe(rec))
-		}
-		if !cap.has(audit.ActionHostedRefused, "outcome=refused", "not licensed") {
-			t.Errorf("no audit line for the license refusal:\n%s", cap.describe())
 		}
 	})
 }

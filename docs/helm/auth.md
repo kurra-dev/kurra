@@ -17,9 +17,7 @@ Helm has its own pair, separate from Docker's:
 token that can pull Docker images cannot read a chart, and `oci:publish` cannot
 publish one. `helm:publish` does not imply `helm:delete`. The default roles:
 `admin` has all three Helm permissions, `publisher` has `helm:pull` and
-`helm:publish`, `reader` has `helm:pull`. Publishing also needs
-a license that includes hosted registries, checked per request; reads, removals
-and restores never do.
+`helm:publish`, `reader` has `helm:pull`.
 
 Removing chart versions through the admin API needs `helm:delete`. Restoring
 needs `registries:admin` and purging `registries:hard_delete`.

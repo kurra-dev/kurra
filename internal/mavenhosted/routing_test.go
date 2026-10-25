@@ -188,25 +188,16 @@ func TestMethods_MirrorAndUnsupported(t *testing.T) {
 	})
 }
 
-// A deploy needs the hosted-registry license; reads, the generated metadata
-// and the admin removal keep working when it lapses.
-func TestLicense_LapseKeepsReadsAndRemoval(t *testing.T) {
+// Reads, the generated metadata and the admin removal work on a deployed
+// release.
+func TestReadsAndRemoval(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		deployRelease(t, router, "1.0.0")
 
-		e.ent.licensed.Store(false)
-		rec := put(router, hostedURL+"/"+filePath("2.0.0", "billing-2.0.0.jar"), tokenA, []byte("x"))
-		requireStatus(t, rec, http.StatusForbidden)
-		if !strings.Contains(rec.Body.String(), "not licensed") {
-			t.Errorf("body = %q", rec.Body.String())
-		}
-		requireStatus(t, put(router, hostedURL+"/"+gaDir+"maven-metadata.xml", tokenA, artifactMetadata("1.0.0")), http.StatusForbidden)
-		requireStatus(t, put(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0.jar.sha1"), tokenA, []byte("x")), http.StatusForbidden)
-
 		requireStatus(t, get(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0.jar")), http.StatusOK)
 		requireStatus(t, get(router, hostedURL+"/"+gaDir+"maven-metadata.xml"), http.StatusOK)
-		rec = adminRequest(router, http.MethodDelete, adminPackages(e)+"/com.acme/billing/1.0.0", tokenAdmin)
+		rec := adminRequest(router, http.MethodDelete, adminPackages(e)+"/com.acme/billing/1.0.0", tokenAdmin)
 		requireStatus(t, rec, http.StatusNoContent)
 		requireStatus(t, get(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0.jar")), http.StatusNotFound)
 	})

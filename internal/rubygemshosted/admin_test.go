@@ -343,17 +343,15 @@ func TestAdmin_PurgeGemNeedsEveryVersionRemoved(t *testing.T) {
 	})
 }
 
-// A lapsed license refuses pushing but never removal, restore, purge or the
-// reads, and yank still works on what is published.
-func TestAdmin_NotGatedByTheLicense(t *testing.T) {
+// Removal, restore, purge and yank interleave with reads of what is
+// published.
+func TestAdmin_RemoveRestorePurgeAndYankWithReads(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		mustPushGem(t, router, gemOpts{name: "my-gem", version: "1.0.0", payload: "one"})
 		mustPushGem(t, router, gemOpts{name: "my-gem", version: "2.0.0", payload: "two"})
 		mustPushGem(t, router, gemOpts{name: "my-gem", version: "3.0.0", payload: "three"})
-		e.ent.licensed.Store(false)
 
-		requireStatus(t, push(router, hostedURL, buildGem(t, gemOpts{name: "my-gem", version: "4.0.0"})), http.StatusForbidden)
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.gemURL("my-gem", "1.0.0"), tokenAdmin)
 		requireStatus(t, get(router, hostedURL+"/info/my-gem"), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.gemURL("my-gem", "1.0.0", "restore"), tokenAdmin)

@@ -18,11 +18,9 @@ follow-through.
 
 Each of PyPI/Maven/NuGet/Cargo/Go modules/Terraform (modules)/Composer/RPM/apt/apk/RubyGems also has
 a **"Publish flow"** section — a tenant using kurra as the *origin* for
-its own artifacts, not just a mirror. That needs a license with the
-hosted-registry feature (`entitlement.FeatureHostedRegistry`), so it needs
-`make dev-up EDITION=enterprise` running instead of the plain `make dev-up` above (see
-"Prerequisites" below) — the scripted equivalents are a separate
-target for the same reason: `make test-functional-publish` (or
+its own artifacts, not just a mirror. That runs against the plain
+`make dev-up` above — the scripted equivalents are a separate
+target: `make test-functional-publish` (or
 `make test-functional-publish E=<ecosystem>` for one at a time).
 Terraform registries are addressed by hostname, so its scripts need the
 registry listener (`make dev-up` starts it, see `tests/terraform/README.md`); its
@@ -162,12 +160,8 @@ If it already ran in a previous session, reset to a clean slate first:
 make db-reset
 ```
 
-For a "Publish flow" section specifically, use `make dev-up EDITION=enterprise` instead
-of `make run`/`make dev-up` — it needs the enterprise build (the license
-checker) and a license with `hosted_registry` in its feature set, which that target
-mints locally (see `enterprise/make/Makefile.enterprise.mk`'s `license-generate`
-target). It runs the same `cmd/devseed` fixture-seeding as `make dev-up`
-on the same `https://localhost:8080`, so nothing else below changes.
+A "Publish flow" section runs against the same `make run`/`make dev-up`
+stack; no license or enterprise build is needed.
 
 On first run against an empty database, the server logs the organization/tenant
 it bootstrapped and writes the one-time admin token to a file (it never logs the

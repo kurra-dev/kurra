@@ -10,15 +10,14 @@ import (
 )
 
 // wireGoModule builds the handler for a tenant's own uploaded Go modules.
-// Uploads check the hosted-registry entitlement per request. GOPROXY has no
-// public write protocol, so the write side is an admin-API route.
+// GOPROXY has no public write protocol, so the write side is an admin-API
+// route.
 func wireGoModule(e *hostedEnv) hostedWiring {
 	h := &gomodhosted.Handler{
 		Store:          e.Stores.Go,
 		Gateway:        e.Gateway,
 		Usage:          e.Usage,
 		Governance:     e.governance(),
-		Entitlement:    e.Entitlement,
 		Reservations:   e.Reservations,
 		EverHosted:     e.MirrorDenier,
 		Guardrail:      e.guardrail,
@@ -26,7 +25,6 @@ func wireGoModule(e *hostedEnv) hostedWiring {
 	}
 
 	// Removes pending hosted-Go version rows that crashed uploads left behind.
-	// No entitlement check.
 	registerPendingReaper(e.Jobs, goReaperArgs{}, goReaperSpec, []pendingreaper.Source{goReaperSource(e.Stores.Go)},
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.GoPendingGrace, e.Cfg.GoReaperInterval, e.Meter)
 

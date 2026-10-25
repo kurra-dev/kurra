@@ -11,7 +11,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -111,21 +110,10 @@ func (u *uploadCall) failed(err error, what string) {
 	u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "internal error")
 }
 
-// authorize checks the token may upload and the organization is licensed for
-// hosted registries, refusing (and auditing) otherwise. Only uploads are
-// licensed: reads and removals are not.
-func (u *uploadCall) authorize(what string) bool {
+// authorize checks the token may upload, refusing (and auditing) otherwise.
+func (u *uploadCall) authorize() bool {
 	if !api.HasPermission(u.principal, rbac.PermissionTerraformPublish) {
 		u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionTerraformPublish)+" permission")
-		return false
-	}
-	licensed, err := u.h.Entitlement.HasFeature(u.c.Request.Context(), u.principal.OrganizationID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		u.failed(err, "entitlement lookup")
-		return false
-	}
-	if !licensed {
-		u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "hosted Terraform "+what+" publishing is not licensed for this organization")
 		return false
 	}
 	return true

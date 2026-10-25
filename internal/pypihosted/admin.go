@@ -88,7 +88,6 @@ func releaseVersions(rels []pypipackage.Release) []string {
 // @Description	release of the project as removing each one would: the files leave the index at once,
 // @Description	the file routes answer 404 and each version is tombstoned. The index still answers
 // @Description	200 with no files, so the name stays with the registry. Content is kept until purged.
-// @Description	Not gated on the hosted-registry license.
 // @Tags			publish
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -126,7 +125,7 @@ func (e *Handler) deletePackageHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	it leaves the index at once and its file, `.metadata` and provenance routes answer 404.
 // @Description	The release and its other files stay. The filename is recorded for good: PyPI never
 // @Description	reuses a filename, so uploading it again is refused, even with identical content.
-// @Description	Content is kept until purged. Not gated on the hosted-registry license.
+// @Description	Content is kept until purged.
 // @Tags			publish
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
@@ -165,7 +164,7 @@ func (e *Handler) deleteFileHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	(any spelling of the version) back within the registry's `retention_days` of its
 // @Description	removal, with the files its removal took: they are listed and served again and the
 // @Description	removal tombstone is cleared. Files removed on their own stay removed. A release past
-// @Description	its retention, or purged, is a 409. Allowed whatever the license state.
+// @Description	its retention, or purged, is a 409.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -206,7 +205,7 @@ func (e *Handler) restoreReleaseHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	removed on its own back within the registry's `retention_days` of its removal. A file
 // @Description	removed with its release is restored by restoring the release (409 here). A file past
 // @Description	its retention, or purged, is a 409, as is one whose release has another source
-// @Description	distribution now. Allowed whatever the license state.
+// @Description	distribution now.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -249,7 +248,7 @@ func (e *Handler) restoreFileHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	identical bytes). A permanent purged tombstone stays, so the version can never be
 // @Description	uploaded again, and the filenames stay recorded. The release must be removed first
 // @Description	(an active release is a 409). Purging a purged release repeats the delete, so a purge
-// @Description	that failed part-way can be retried. Allowed whatever the license state.
+// @Description	that failed part-way can be retried.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -287,8 +286,7 @@ func (e *Handler) purgeReleaseHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Summary		Purge the removed releases of a PyPI project
 // @Description	Requires the `registries:hard_delete` permission on `tenant_id`. Purges every
 // @Description	removed release of the project as purging each one would. Every release must be
-// @Description	removed first: a project with an active release is a 409. Allowed whatever the
-// @Description	license state.
+// @Description	removed first: a project with an active release is a 409.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -328,7 +326,7 @@ func (e *Handler) purgePackageHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	the removed file purged and deletes its content, except objects another file still
 // @Description	references. The filename stays recorded and can never be uploaded again. The file
 // @Description	must be removed first (a ready file is a 409). Purging a purged file repeats the
-// @Description	delete. Allowed whatever the license state.
+// @Description	delete.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth

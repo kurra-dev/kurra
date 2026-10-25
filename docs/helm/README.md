@@ -39,8 +39,7 @@ Hostname-addressed registries need `KURRA_REGISTRY_BASE_DOMAIN` and
 [docs/docker](../docker/README.md#running-the-listener).
 
 Create a hosted registry with the registries admin API
-(`POST /api/v1/tenants/{tenant}/registries`, a hosted registry needs a license
-that includes hosted registries):
+(`POST /api/v1/tenants/{tenant}/registries`):
 
 ```json
 {"ecosystem": "helm", "kind": "hosted", "slug": "acme", "settings": {"oci": true}}
@@ -150,11 +149,6 @@ URL is the one place a path appears.
     manifest by digest claims nothing and never shows in the index.
 - **Removal and restore** with Helm's own semantics, below. **Namespace
   controls**: strict mode and reservations, below.
-- **Entitlement**: creating a hosted registry and every way of publishing (a
-  push, an upload, starting a blob upload) need a license that includes hosted
-  registries, checked per request. Reads, `helm pull`, the index, removals,
-  restores and purges never do, so an organization whose license lapsed keeps
-  serving and can still remove what it has.
 
 ## Removing and restoring
 
@@ -184,7 +178,6 @@ leaves a registry, and it is a soft delete:
   the same to a removal whose retention period has ended, and deletes the blobs
   nothing refers to once their grace period has passed (the registry settings
   `gc_grace_hours` and `untagged_retention_days` apply as for Docker).
-- Removal, restore and purge never check the license.
 - **The package browser lists live versions only.** A published chart version is
   filed in the catalog as `helm` (hosted) under its chart name, so the console
   finds it with every other package and package detail shows its provenance
@@ -226,8 +219,7 @@ leaves a registry, and it is a soft delete:
   (`Error: unexpected status from POST request to https://.../v2/charts/other-web/blobs/uploads/: 403 Forbidden`),
   so the reason is in the audit log (`hosted.refused`) and in a `curl` of the same
   request. The ChartMuseum upload answers `403` with the same text in its JSON
-  error. Without a license for hosted registries the same writes are refused
-  first, with "not licensed".
+  error.
 - **Ever-hosted record**: every chart name published to a hosted registry is
   recorded for the tenant, by the chart's name and not its repository path. It
   is written once the manifest is stored (or the upload finished), not inside
@@ -249,10 +241,8 @@ leaves a registry, and it is a soft delete:
   repository, so a hosted `nginx` and a public `nginx` are different charts and
   nothing is refused for shadowing a public name. The exact-name override flag
   therefore does not apply and is a 422.
-- **The license.** Reserving a prefix and publishing need the hosted-registry
-  license. Lifting a reservation, releasing a name, reading, removing, restoring
-  and purging work under a lapsed license. The reservation and ever-hosted
-  routes need `registries:admin`.
+- **Permissions.** The reservation and ever-hosted routes need
+  `registries:admin`.
 - **Provenance** (`.prov`) is stored and served as pushed, and checked when the
   chart is published, by `helm push` or an upload alike. The file is a
   clear-signed statement of the chart's SHA-256 (as `helm package --sign` writes

@@ -150,10 +150,6 @@ func TestUpload_Validation(t *testing.T) {
 	if rec := e.upload(t, e.mirror, uploadForm{data: good.bytes(), filename: good.filename(), branch: branch}); rec.Code != http.StatusConflict {
 		t.Errorf("mirror: status = %d", rec.Code)
 	}
-	e.ent.licensed.Store(false)
-	if rec := e.upload(t, e.hosted, uploadForm{data: good.bytes(), filename: good.filename(), branch: branch}); rec.Code != http.StatusForbidden {
-		t.Errorf("unlicensed: status = %d", rec.Code)
-	}
 }
 
 func TestUpload_RawBody(t *testing.T) {

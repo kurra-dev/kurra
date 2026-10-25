@@ -233,8 +233,7 @@ func validateMetadata(raw map[string]any) (name, version, versionKey string, f *
 // @Description	'_', a letter first, at most 64 characters, not reserved) and the version a
 // @Description	semantic version. '-' and '_' are the same character and case is folded when
 // @Description	comparing names, so Foo_Bar and foo-bar are one crate. Publishing a version again,
-// @Description	in any spelling that differs only by build metadata, answers 409. The hosted-registry
-// @Description	license is required; a mirror answers 405. With strict mode on (the default) the
+// @Description	in any spelling that differs only by build metadata, answers 409. A mirror answers 405. With strict mode on (the default) the
 // @Description	crate name must be covered by one of the registry's reservations, or the publish is a
 // @Description	403. The first publish of a name the tenant's hosted registries have not recorded is
 // @Description	checked against the tenant's Cargo mirrors: when one serves the crate the publish is a
@@ -247,7 +246,7 @@ func validateMetadata(raw map[string]any) (name, version, versionKey string, f *
 // @Param			slug	path	string	true	"Registry slug"
 // @Success		200	{object}	object	"{warnings: {...}}"
 // @Failure		400	{object}	object	"{errors: [{detail}]}: invalid payload, name or version"
-// @Failure		403	{object}	object	"{errors: [{detail}]}: not licensed, missing the cargo:publish permission, or strict mode is on and no reservation covers the name"
+// @Failure		403	{object}	object	"{errors: [{detail}]}: missing the cargo:publish permission, or strict mode is on and no reservation covers the name"
 // @Failure		404	{object}	object	"{errors: [{detail}]}: unknown registry"
 // @Failure		405	{object}	object	"{errors: [{detail}]}: the registry is a mirror"
 // @Failure		409	{object}	object	"{errors: [{detail}]}: version already published, or removed earlier, or being published, or the name is already served by a mirror of the tenant and has no override"
@@ -256,7 +255,7 @@ func validateMetadata(raw map[string]any) (name, version, versionKey string, f *
 func (e *Handler) HandlePublish(c *gin.Context) {
 	w := e.newWrite(c, opPublish, "", "")
 	reg, principal := w.reg, w.principal
-	if !w.requirePermission(rbac.PermissionCargoPublish) || !e.requireHostedLicensed(c, w) {
+	if !w.requirePermission(rbac.PermissionCargoPublish) {
 		return
 	}
 

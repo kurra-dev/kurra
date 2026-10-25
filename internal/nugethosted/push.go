@@ -103,8 +103,8 @@ func (p *spooledPackage) spool(r io.Reader) error {
 // @Description	true duplicate answers 409, because `--skip-duplicate` treats every 409 as
 // @Description	success: a version that was removed earlier answers 403, a push of the same
 // @Description	version in flight answers 503 with Retry-After. A symbol package (.snupkg) is
-// @Description	refused with 501 and nothing is stored. Needs the nuget:publish permission
-// @Description	and the hosted-registry license; a mirror answers 405. The token is sent as
+// @Description	refused with 501 and nothing is stored. Needs the nuget:publish permission;
+// @Description	a mirror answers 405. The token is sent as
 // @Description	X-NuGet-ApiKey, as the Basic password after a challenge, or as a Bearer
 // @Description	token. Every attempt is audited. With strict mode on (the default) the id
 // @Description	must be covered by one of the registry's reservations, or the push is a 403.
@@ -121,7 +121,7 @@ func (p *spooledPackage) spool(r io.Reader) error {
 // @Param			slug	path		string	true	"Registry slug"
 // @Success		201		{string}	string	"pushed"
 // @Failure		400		{string}	string	"invalid package"
-// @Failure		403		{string}	string	"missing the nuget:publish permission, not licensed, the version was removed earlier, strict mode is on and no reservation covers the id, or the id is already served by a mirror of the tenant and has no override"
+// @Failure		403		{string}	string	"missing the nuget:publish permission, the version was removed earlier, strict mode is on and no reservation covers the id, or the id is already served by a mirror of the tenant and has no override"
 // @Failure		404		{string}	string	"unknown registry"
 // @Failure		405		{string}	string	"the registry is a mirror"
 // @Failure		409		{string}	string	"version already pushed"
@@ -132,7 +132,7 @@ func (p *spooledPackage) spool(r io.Reader) error {
 // @Router			/nuget/{slug}/v3/push [put]
 func (e *Handler) HandlePush(c *gin.Context) {
 	w := e.newWrite(c, opPush, "", "")
-	if !w.requirePermission(rbac.PermissionNuGetPublish) || !w.requireHostedLicensed() {
+	if !w.requirePermission(rbac.PermissionNuGetPublish) {
 		return
 	}
 	reg, principal := w.reg, w.principal

@@ -76,13 +76,10 @@ The admin upload requires all of:
 - the `composer:publish` RBAC permission (seeded onto the global `admin` and
   `publisher` roles), checked inside the handler so that a refused attempt is
   audited with the registry it named;
-- `entitlement.FeatureHostedRegistry` on the tenant's organization (403
-  `forbidden` otherwise; checked per upload, never on reads);
 - the caller's admin tenant matching `{tenant}` (`SameAdminTenant`), and a
   hosted Composer registry of that tenant in the path.
 
-Setting or clearing the abandoned flag needs only `composer:publish`:
-it is not license-gated, so a lapsed organization can still flag a package.
+Setting or clearing the abandoned flag needs only `composer:publish`.
 Removing a package version (`composer-packages/remove`) needs `composer:delete`,
 which `composer:publish` does not imply; restore stays `registries:admin` and
 purge `registries:hard_delete`.

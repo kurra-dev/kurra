@@ -77,10 +77,9 @@ func TestEverHosted_ReleaseUsesThePurgeChecker(t *testing.T) {
 	})
 }
 
-// A lapsed license blocks adding a reservation, changing strict mode,
-// recording an override and uploading; removal, restore, purge, ever-hosted
-// release and override removal keep working, and so do reads.
-func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) {
+// Removal, restore, purge, ever-hosted release and override removal work on
+// a registry with reservations and an override, and so do reads.
+func TestNamespace_RemovalRestorePurgeAndRelease(t *testing.T) {
 	namespaceCases(t, func(t *testing.T, e *env, router http.Handler) {
 		e.setStrict(t, e.hosted, true)
 		mustReserve(t, e, router, e.hosted, "example.com/lapse")
@@ -91,24 +90,6 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			t.Fatalf("override: %d", rec.Code)
 		}
 
-		e.ent.licensed.Store(false)
-
-		rec := e.uploadTo(t, router, e.hosted, "example.com/lapse/three", "v1.0.0")
-		requireStatus(t, rec, http.StatusForbidden)
-		if msg := errMessage(t, rec); !strings.Contains(msg, "not licensed") {
-			t.Fatalf("upload in a lapse: %s", msg)
-		}
-		if rec := e.reserveOn(router, e.hosted, "example.com/other", nil); rec.Code != http.StatusForbidden {
-			t.Fatalf("reservation in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-		if rec := e.apiCall(router, http.MethodPatch, "/registries/"+e.hosted, tokenAdmin, map[string]any{"strict_mode": false}); rec.Code != http.StatusForbidden {
-			t.Fatalf("strict mode change in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-		if rec := e.apiCall(router, http.MethodPut, "/shadow-overrides", tokenAdmin, map[string]string{"ecosystem": "go", "name": "example.com/lapse/new"}); rec.Code != http.StatusForbidden {
-			t.Fatalf("override in a lapse: %d %s", rec.Code, rec.Body.String())
-		}
-
-		// Reading and the rest keep working.
 		requireStatus(t, get(router, goPath(hostedSlug, "example.com/lapse/one/@v/list")), http.StatusOK)
 		for _, step := range []struct {
 			name, action string
@@ -120,15 +101,15 @@ func TestLicenseLapse_BlocksNamespaceWritesButNotRemovalOrRelease(t *testing.T) 
 			{"purge", "purge", adminBody{"module": "example.com/lapse/two"}},
 		} {
 			if rec := e.adminDo(step.action, tokenAdmin, step.body); rec.Code != http.StatusOK {
-				t.Fatalf("%s in a lapse: %d %s", step.name, rec.Code, rec.Body.String())
+				t.Fatalf("%s: %d %s", step.name, rec.Code, rec.Body.String())
 			}
 		}
 		if code := e.release(router, "example.com/lapse/two", false); code != http.StatusNoContent {
-			t.Fatalf("release in a lapse: %d", code)
+			t.Fatalf("release: %d", code)
 		}
 		removal := "/shadow-overrides?ecosystem=go&name=" + url.QueryEscape("example.com/lapse/old")
 		if rec := e.apiCall(router, http.MethodDelete, removal, tokenAdmin, nil); rec.Code != http.StatusNoContent {
-			t.Fatalf("override removal in a lapse: %d", rec.Code)
+			t.Fatalf("override removal: %d", rec.Code)
 		}
 	})
 }

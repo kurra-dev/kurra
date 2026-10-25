@@ -80,7 +80,7 @@ sequenceDiagram
     participant S3 as storage
 
     Mvn->>CG: PUT /maven/releases/com/acme/billing/1.0.0/billing-1.0.0.pom (Basic)
-    CG->>CG: license, path and version policy, spool + hash
+    CG->>CG: path and version policy, spool + hash
     CG->>DB: ClaimFile (package, staged version, pending file; lease = this token)
     CG->>S3: write <registry-id>/maven/blobs/sha256/<digest>
     CG->>DB: CompleteFile

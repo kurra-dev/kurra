@@ -401,18 +401,14 @@ func TestAdmin_PurgeFileAndProject(t *testing.T) {
 	})
 }
 
-// Removal, restore and purge are not gated on the hosted-registry license;
-// an upload is.
-func TestAdmin_AllowedDuringLicenseLapse(t *testing.T) {
+// Removal, restore and purge walk releases and files through their
+// lifecycle while reads of the remaining files keep working.
+func TestAdmin_RemoveRestoreAndPurgeLifecycle(t *testing.T) {
 	adminCases(t, func(t *testing.T, e *env) {
 		router := e.router()
 		uploadSdistAndWheel(t, e, "my-package", "1.0.0")
 		mustUpload(t, router, uploadSpec{name: "my-package", version: "2.0.0"})
-		e.ent.licensed = false
 
-		if rec := upload(t, router, uploadSpec{name: "my-package", version: "3.0.0"}); rec.Code != http.StatusForbidden {
-			t.Fatalf("unlicensed upload: status = %d, want 403", rec.Code)
-		}
 		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "1.0.0", "restore"), tokenAdmin)
 		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "files", "my-package-2.0.0.tar.gz"), tokenAdmin)
@@ -420,7 +416,7 @@ func TestAdmin_AllowedDuringLicenseLapse(t *testing.T) {
 		e.mustAdmin(t, http.StatusNoContent, http.MethodDelete, e.pkgURL("my-package", "1.0.0"), tokenAdmin)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.pkgURL("my-package", "1.0.0", "purge"), tokenAdmin)
 		if rec := get(router, "/pypi/main/files/my-package/my-package-2.0.0.tar.gz", "kurra_test"); rec.Code != http.StatusOK {
-			t.Fatalf("reads under a lapse: status = %d, want 200", rec.Code)
+			t.Fatalf("read after lifecycle: status = %d, want 200", rec.Code)
 		}
 	})
 }

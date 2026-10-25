@@ -52,8 +52,7 @@ func registerNuGetRoutes(engine *gin.Engine, deps Deps) {
 	}
 	asText := WithRegistryErrors(func(c *gin.Context, status int, _, message string) { c.String(status, message) })
 	// Writes need nuget:publish (unlist and relist: nuget:delete), checked in
-	// the handler so a refused attempt is audited with the package it named;
-	// the hosted-registry license is checked per push there too.
+	// the handler so a refused attempt is audited with the package it named.
 	g := engine.Group("/nuget/:slug",
 		withNugetAuth(deps.Tokens, deps.PermissionResolver),
 		ResolveRegistry(deps.RegistryResolver, ecosystem.NuGet, "slug", asText, WithHandlerWritePermissions()),

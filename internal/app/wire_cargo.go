@@ -10,13 +10,11 @@ import (
 )
 
 // wireCargo builds the handler for a tenant's own published Cargo crates.
-// Publishing checks the hosted-registry entitlement per request.
 func wireCargo(e *hostedEnv) hostedWiring {
 	h := &cargohosted.Handler{
 		Store:           e.Stores.Cargo,
 		Gateway:         e.Gateway,
 		Usage:           e.Usage,
-		Entitlement:     e.Entitlement,
 		Governance:      e.governance(),
 		Reservations:    e.Reservations,
 		EverHosted:      e.MirrorDenier,
@@ -26,7 +24,7 @@ func wireCargo(e *hostedEnv) hostedWiring {
 	}
 
 	// Removes pending hosted-Cargo version rows that crashed publishes left
-	// behind. No entitlement check.
+	// behind.
 	registerPendingReaper(e.Jobs, cargoReaperArgs{}, cargoReaperSpec, []pendingreaper.Source{cargoReaperSource(e.Stores.Cargo)},
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.CargoPendingGrace, e.Cfg.CargoReaperInterval, e.Meter)
 
