@@ -29,7 +29,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -369,17 +368,6 @@ func (f *fakeKeys) Revoke(_ context.Context, tenantID, registryID, id string) (s
 
 var _ signingkeys.Store = (*fakeKeys)(nil)
 
-// fakeEntitlement grants only entitlement.FeatureHostedRegistry, and only
-// while licensed is set, so a test can lapse the license mid-run.
-type fakeEntitlement struct{ licensed atomic.Bool }
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
-}
-
 // fakeRegistries is the registries.Store the resolver and the upload routes
 // read.
 type fakeRegistries struct {
@@ -485,7 +473,6 @@ type env struct {
 	fakeProv  *fakeProviders // nil with a Postgres store
 	regs      *fakeRegistries
 	blobs     *memstore.Store
-	ent       *fakeEntitlement
 	gateway   *cache.Gateway
 	keys      signingkeys.Store
 	// reservations is the store strict mode reads.
@@ -517,8 +504,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: "t1", organization: "org1"}
-	e.ent.licensed.Store(true)
+	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, tenant: "t1", organization: "org1"}
 	e.reservations = &reservationstest.Reservations{Regs: e.regs}
 	e.fake, e.fakeProv = newFakeStore(), newFakeProviders()
 	e.modules, e.providers = e.fake, e.fakeProv
@@ -589,7 +575,7 @@ func (e *env) build(t *testing.T, principals map[string]auth.Principal, resolver
 
 	e.handler = &terraformhosted.Handler{
 		Store: e.modules, Providers: e.providers, SigningKeys: e.keys,
-		Gateway: e.gateway, Usage: &usagetest.Store{}, Entitlement: e.ent,
+		Gateway: e.gateway, Usage: &usagetest.Store{},
 		// Uploading needs a reservation store; the rest of the namespace and
 		// trust wiring comes with enableNamespace.
 		Reservations: e.reservations,
@@ -679,8 +665,7 @@ func newPostgresEnv(t *testing.T) *env {
 		return r
 	}
 
-	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: tenant.ID, organization: organization.ID}
-	e.ent.licensed.Store(true)
+	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, tenant: tenant.ID, organization: organization.ID}
 	e.reservations = reservationspg.New(database)
 	pg := terraformpackagepg.New(database)
 	e.modules, e.providers = pg, terraformpackagepg.NewProviders(database)

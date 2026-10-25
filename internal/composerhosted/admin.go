@@ -46,10 +46,8 @@ type adminRequest struct {
 } //@name ComposerAdminRequest
 
 // registerAdminRoutes registers the admin-API endpoints that remove, restore
-// and purge hosted Composer content, next to the upload route. None of them
-// checks the license: a lapsed organization can still remove, restore and
-// purge what it uploaded. Removal needs composer:delete, restore
-// registries:admin, purge registries:hard_delete.
+// and purge hosted Composer content, next to the upload route. Removal needs
+// composer:delete, restore registries:admin, purge registries:hard_delete.
 func (e *Handler) registerAdminRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
 	remove := api.RequireAdminPermission(rbac.PermissionComposerDelete)
 	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
@@ -150,7 +148,7 @@ const removedByAdmin = "removed by an administrator"
 // @Description	zip is kept until it is purged, so the version can be restored within the
 // @Description	registry's `retention_days`. Removing every version leaves the package with the
 // @Description	registry: its p2 document is an empty list, not a 404, so Composer does not look
-// @Description	for the name in another repository. Allowed whatever the license state. A client
+// @Description	for the name in another repository. A client
 // @Description	that already has the zip in its own Composer cache keeps installing it.
 // @Tags			registries
 // @Accept			json
@@ -209,8 +207,7 @@ func (e *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	again and a release's removal tombstone is cleared. Restoring a dev version brings
 // @Description	back its newest removed upload, and the uploads removed with it are superseded
 // @Description	again, with a new retention window. A version past its retention, or purged, is a
-// @Description	409, and so is a dev version that was uploaded again after its removal. Allowed
-// @Description	whatever the license state.
+// @Description	409, and so is a dev version that was uploaded again after its removal.
 // @Tags			registries
 // @Accept			json
 // @Produce			json
@@ -255,7 +252,7 @@ func (e *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	the package and version can never be uploaded again, and a purged version cannot be
 // @Description	restored. The content must be removed first (a published version is a 409).
 // @Description	Purging purged content repeats the delete, so a purge that failed part-way can be
-// @Description	retried. Allowed whatever the license state, and on a removed registry.
+// @Description	retried. Allowed on a removed registry.
 // @Tags			registries
 // @Accept			json
 // @Produce			json

@@ -9,10 +9,7 @@ custom index. Verified live against a real `pip install`, `uv` and `twine`
 After authentication, `api.ResolveRegistry` maps `/pypi/<slug>/` to one of
 the token's own tenant's PyPI registries (404 if there is none, in plain
 text) and checks the permission the request needs: reads (GET) need only a
-valid token; `POST /legacy/` needs `pypi:publish`. The hosted-registry
-license is checked per upload inside the handler, so a lapsed organization
-keeps reading its hosted content and can still remove releases.
-
+valid token; `POST /legacy/` needs `pypi:publish`.
 ## Outbound credential
 
 A mirror registry can reference a shared upstream credential

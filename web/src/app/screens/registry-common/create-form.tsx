@@ -65,8 +65,6 @@ export interface CreateRegistryFormProps {
   allowlistHref?: string | undefined;
   /** Where the tenant's object storage is set up, for the delivery mode help. */
   storageHref?: string | undefined;
-  /** Hosted: false when the plan has no hosted registries (the primary is then unavailable). */
-  licensed?: boolean | undefined;
   /** The router's blocker, for the page form's unsaved-changes guard. */
   navigationBlocker?: NavigationBlocker | undefined;
   /** The new registry, after the form has closed. */
@@ -92,7 +90,6 @@ export function CreateRegistryForm({
   credentialsHref,
   allowlistHref,
   storageHref,
-  licensed,
   navigationBlocker,
   onCreated,
 }: CreateRegistryFormProps) {
@@ -194,7 +191,6 @@ export function CreateRegistryForm({
     }
   };
 
-  const locked = !mirror && licensed === false;
   return (
     <RegistryFormShell
       open={open}
@@ -213,11 +209,9 @@ export function CreateRegistryForm({
         if (created.current) onCreated(created.current);
       }}
       {...(navigationBlocker ? { navigationBlocker } : {})}
-      {...(locked
-        ? { unavailable: { reason: copy.licenseReason } }
-        : hostnameAddressed && noBaseDomain
-          ? { unavailable: { reason: m.noBaseDomainReason } }
-          : {})}
+      {...(hostnameAddressed && noBaseDomain
+        ? { unavailable: { reason: m.noBaseDomainReason } }
+        : {})}
     >
       <CreateEditField name="ecosystem" required>
         <FieldLabel>{m.ecosystemLabel}</FieldLabel>

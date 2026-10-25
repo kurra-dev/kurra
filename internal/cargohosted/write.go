@@ -21,7 +21,7 @@ import (
 // @Summary		cargo yank
 // @Description	Marks a version yanked: it stays downloadable and listed in the index with
 // @Description	yanked set, so existing lockfiles keep building and new resolution skips it.
-// @Description	Reversible with unyank, never removed or purged, and not gated by the license.
+// @Description	Reversible with unyank, never removed or purged.
 // @Description	Needs the cargo:delete permission. Yanking a yanked version answers ok. A version
 // @Description	an administrator removed answers 404.
 // @Description	https://doc.rust-lang.org/cargo/reference/registry-web-api.html#yank
@@ -43,8 +43,7 @@ func (e *Handler) HandleYank(c *gin.Context, crate, version string) {
 // /cargo/{slug}/api/v1/crates/{crate}/{version}/unyank.
 //
 // @Summary		cargo unyank
-// @Description	Clears a version's yanked flag. Needs the cargo:delete permission and is not
-// @Description	gated by the license. A version an administrator removed answers 404.
+// @Description	Clears a version's yanked flag. Needs the cargo:delete permission. A version an administrator removed answers 404.
 // @Description	https://doc.rust-lang.org/cargo/reference/registry-web-api.html#unyank
 // @Tags			cargo
 // @Security		BearerAuth

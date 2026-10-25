@@ -173,13 +173,3 @@ func TestSigning_StalePending(t *testing.T) {
 	// Nothing is pending after activation.
 	requireStatus(t, e.admin(http.MethodGet, e.repoPath(e.signed, "main", "x86_64", "pending-index"), tokenAdmin, nil), http.StatusNotFound)
 }
-
-func TestSigning_LapsedLicenseCannotActivate(t *testing.T) {
-	e := newEnv(t)
-	s := newSigner(t)
-	e.register(t, e.signed, s)
-	e.publish(t, e.signed, s.pkg("hello", "1.0-r0"))
-	revision, content := e.pending(t, e.signed, "x86_64")
-	e.ent.licensed.Store(false)
-	requireStatus(t, e.putSignature(e.signed, "x86_64", sigQuery(s, revision), s.sign(t, apkfile.AlgoSHA256, content)), http.StatusForbidden)
-}

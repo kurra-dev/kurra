@@ -188,7 +188,7 @@ func TestTombstones_TenantIsolation(t *testing.T) {
 	}
 }
 
-func TestTombstones_ListsRemovedRegistryAndWithoutLicense(t *testing.T) {
+func TestTombstones_ListsRemovedRegistry(t *testing.T) {
 	ts := &fakeTombstoneStore{}
 	e := newRegistryEnv(t, func(d *Deps) { d.Tombstones = ts })
 	reg := e.mustCreate(t, hostedBody("npm", "internal"))
@@ -196,10 +196,9 @@ func TestTombstones_ListsRemovedRegistryAndWithoutLicense(t *testing.T) {
 	if rec := e.do(http.MethodDelete, registriesPath+"/"+reg.ID, "tok-admin", nil); rec.Code != http.StatusNoContent && rec.Code != http.StatusOK {
 		t.Fatalf("remove: %d %s", rec.Code, rec.Body.String())
 	}
-	e.ent.licensed = false
 	rec := e.do(http.MethodGet, tombstonesPath("t1", reg.ID), "tok-admin", nil)
 	var got tombstoneList
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || rec.Code != http.StatusOK || len(got.Data) != 1 {
-		t.Fatalf("list of a removed registry in a lapse: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("list of a removed registry: %d %s", rec.Code, rec.Body.String())
 	}
 }

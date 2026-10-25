@@ -330,14 +330,10 @@ func TestRemoval_ValidatesTheBody(t *testing.T) {
 	}
 }
 
-// Removal, restore and purge are not license gated, while an upload is.
-func TestRemoval_NotGatedByTheLicense(t *testing.T) {
+// Remove, restore and purge a package in turn.
+func TestRemoval_RemoveRestorePurge(t *testing.T) {
 	e := newEnv(t)
 	e.mustUpload(t, e.hosted, testRPM(t))
-	e.ent.licensed.Store(false)
-	if rec := e.upload(t, e.hosted, headerFixture(t, "unsigned-v4.vfy-sup-1.0-1.noarch.rpm")); rec.Code != http.StatusForbidden {
-		t.Fatalf("upload while lapsed = %d, want 403", rec.Code)
-	}
 	e.mustAdmin(t, e.hosted, http.StatusOK, "remove", tokenAdmin, kurraTest)
 	e.requireGone(t, hostedSlug, kurraTestFile)
 	e.mustAdmin(t, e.hosted, http.StatusOK, "restore", tokenAdmin, kurraTest)

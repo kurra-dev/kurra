@@ -47,8 +47,7 @@ type AdminResult struct {
 // version in any spelling of the release ("1.0.0+a" and "1.0.0+b" are one).
 // Cargo's own protocol has no removal (cargo yank only flags a version), so
 // these are genuine /api/v1 admin routes, not registry-protocol routes.
-// None of them checks the license: a lapsed organization can still remove,
-// restore and purge what it published. Removal needs cargo:delete, restore
+// Removal needs cargo:delete, restore
 // registries:admin, purge registries:hard_delete.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	crates := admin.Group("/tenants/:tenant_id/registries/:registry_id/cargo-crates")
@@ -142,7 +141,6 @@ const removedByAdmin = "removed by an administrator"
 // @Description	`retention_days`. Cargo's own protocol has no removal (`cargo yank` only flags a
 // @Description	version and keeps it downloadable), so this is the only way to remove one. Builds
 // @Description	that already have the crate in their cargo cache keep working.
-// @Description	Not gated on the hosted-registry license.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -180,7 +178,7 @@ func (e *Handler) removeVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	Requires the `cargo:delete` permission on `tenant_id`. Soft-removes every published
 // @Description	version of the crate as removing each one would. The crate keeps its name in the
 // @Description	registry, so new versions can be published at once; the removed versions can never be
-// @Description	published again. Not gated on the hosted-registry license.
+// @Description	published again.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -218,7 +216,7 @@ func (e *Handler) removeCrateHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Brings a removed version back
 // @Description	within the registry's `retention_days` of its removal: it downloads again, its removal
 // @Description	tombstone is cleared and its index line shows the author's own yank flag again. A
-// @Description	version past its retention, or purged, is a 409. Allowed whatever the license state.
+// @Description	version past its retention, or purged, is a 409.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -259,8 +257,7 @@ func (e *Handler) restoreVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	version still references the same content. A permanent purged tombstone stays, so the
 // @Description	version can never be published again, and its index line stays marked yanked. The
 // @Description	version must be removed first (a published version is a 409). Purging a purged version
-// @Description	repeats the delete, so a purge that failed part-way can be retried. Allowed whatever
-// @Description	the license state.
+// @Description	repeats the delete, so a purge that failed part-way can be retried.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -297,7 +294,7 @@ func (e *Handler) purgeVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Summary		Purge the removed versions of a hosted Cargo crate
 // @Description	Requires the `registries:hard_delete` permission on `tenant_id`. Purges every removed
 // @Description	version of the crate as purging each one would. Every version must be removed first: a
-// @Description	crate with a published version is a 409. Allowed whatever the license state.
+// @Description	crate with a published version is a 409.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth

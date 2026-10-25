@@ -26,18 +26,16 @@ import { useHostedMessages } from "./hosted.messages";
 
 /**
  * A hosted registry's reserved names (registries:admin). With strict mode on this is the list of names that can be published at
- * all, so an empty list is called out. A reservation can be added only while the plan includes hosted registries.
+ * all, so an empty list is called out.
  */
 export function ReservationsSection({
   registry,
   tenantId,
   canAdmin,
-  licensed,
 }: {
   registry: Registry;
   tenantId: string;
   canAdmin: boolean;
-  licensed: boolean | undefined;
 }) {
   const t = useHostedMessages();
   const apiError = useApiErrorCopy();
@@ -191,13 +189,7 @@ export function ReservationsSection({
               {t.reserveOverrideLabel}
             </Checkbox>
             <div>
-              <Button
-                type="submit"
-                loading={reserve.isPending}
-                {...(licensed === false
-                  ? { unavailable: { reason: t.reserveLicenseNote } }
-                  : {})}
-              >
+              <Button type="submit" loading={reserve.isPending}>
                 {t.reserveAdd}
               </Button>
             </div>

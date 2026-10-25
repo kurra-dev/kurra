@@ -241,20 +241,11 @@ func readPart(fh *multipart.FileHeader, field string, limit int64) ([]byte, *upl
 	return body, nil
 }
 
-// upload is the whole of a chart upload for the REST handlers: the license,
-// the files, the publish and the audit and ever-hosted record that go with it.
+// upload is the whole of a chart upload for the REST handlers: the files,
+// the publish and the audit and ever-hosted record that go with it.
 // The caller has checked the push permission.
 func (h *Handler) upload(c *gin.Context, reg registries.Registry, principal auth.Principal) (Published, *uploadError) {
 	ctx := c.Request.Context()
-	licensed, err := h.licensed(ctx, principal.OrganizationID)
-	if err != nil {
-		return Published{}, internalUpload(ctx, "entitlement lookup", err)
-	}
-	if !licensed {
-		e := &uploadError{status: http.StatusForbidden, code: api.CodeQuotaExceeded, message: "hosted registry publishing is not licensed for this organization"}
-		h.reportRefused(ctx, reg, principal, "", "", e)
-		return Published{}, e
-	}
 	chart, prov, uerr := h.readUpload(c)
 	if uerr != nil {
 		h.reportRefused(ctx, reg, principal, "", "", uerr)
@@ -296,7 +287,7 @@ func (h *Handler) reportRefused(ctx context.Context, reg registries.Registry, pr
 // chart archive in "chart" and an optional provenance file in "prov".
 //
 // @Summary		Upload a chart to a hosted Helm registry (ChartMuseum API)
-// @Description	Requires the `helm:publish` permission and a license that includes hosted registries.
+// @Description	Requires the `helm:publish` permission.
 // @Description	A multipart form with the chart archive in `chart` and an optional `.prov` file in
 // @Description	`prov`. The chart name must be a valid OCI repository name (lowercase), else 422; a
 // @Description	chart name lives in one repository of the registry, fixed by its first push. A
@@ -311,7 +302,7 @@ func (h *Handler) reportRefused(ctx context.Context, reg registries.Registry, pr
 // @Param			chart	formData	file	true	"Chart archive (.tgz)"
 // @Param			prov	formData	file	false	"Provenance file (.tgz.prov)"
 // @Success		201		{object}	map[string]bool	"saved"
-// @Failure		403		{object}	map[string]string	"missing permission, no license, or strict mode"
+// @Failure		403		{object}	map[string]string	"missing permission or strict mode"
 // @Failure		409		{object}	map[string]string	"conflicts with a published version"
 // @Failure		413		{object}	map[string]string	"too large"
 // @Failure		422		{object}	map[string]string	"not a valid chart"

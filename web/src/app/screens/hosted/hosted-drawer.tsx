@@ -45,8 +45,6 @@ export interface HostedDrawerProps {
   origin: string;
   /** The tenant's bucket name when known. */
   bucket: string | undefined;
-  /** undefined while the plan loads. */
-  licensed: boolean | undefined;
   canAdmin: boolean;
   canHardDelete: boolean;
   onClose: () => void;
@@ -69,7 +67,6 @@ export function HostedDrawer({
   now,
   origin,
   bucket,
-  licensed,
   canAdmin,
   canHardDelete,
   onClose,
@@ -250,7 +247,6 @@ export function HostedDrawer({
               registry={registry}
               tenantId={tenantId}
               canAdmin={canAdmin}
-              licensed={licensed}
             />
           </div>
         </DrawerBody>

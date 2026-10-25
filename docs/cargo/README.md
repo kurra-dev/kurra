@@ -104,12 +104,7 @@ kurra mirror, in which case this check applies.
 
 ## Hosted registries
 
-Creating a hosted registry, and publishing to one, needs the hosted-registry
-license (`entitlement.FeatureHostedRegistry`), checked per publish: an
-unlicensed organization's `cargo publish` is answered `403` in Cargo's JSON
-error shape. Reading, yank, unyank and the owners endpoints are never
-license-gated, so a lapsed organization keeps serving and can still yank a
-bad version.
+Hosted registries are part of the open-source build and need no license.
 
 `config.json` is generated: `dl` and `api` under the registry's own URL and
 `auth-required: true`. The sparse index of a crate is built from the stored
@@ -176,7 +171,7 @@ storage recovers. A crash between the steps leaves a pending row, which reads
 never see.
 
 Responses, all in Cargo's error shape: `200` with `{"warnings": {...}}`; `400`
-for an invalid payload, name or version; `403` when not licensed, the token
+for an invalid payload, name or version; `403` when the token
 lacks `cargo:publish`, or the registry is in strict mode and no reservation
 covers the name; `404` for an unknown registry; `405` on a mirror; `409`
 when the version (or another spelling of it) is already published
@@ -209,8 +204,7 @@ the version's `yanked` flag, shown in the index line. The version stays
 downloadable and listed, nothing is removed or purged, and it is reversible at
 any time; cargo's resolver skips a yanked version for new resolutions and
 still builds a lockfile that pins it. Both need `cargo:delete`, which
-`cargo:publish` does not imply (a publisher can publish but not yank), are not
-license-gated, and answer `{"ok":true}` (also when the flag already had that
+`cargo:publish` does not imply (a publisher can publish but not yank), and answer `{"ok":true}` (also when the flag already had that
 value; the audit line says `changed=false`). An unknown crate or version is a
 404 with the message "no such published version"; a version an administrator
 removed is a 404 with "removed by an administrator", since a flag on content
@@ -228,8 +222,7 @@ Cargo's protocol has no removal: `cargo yank` only flags a version. Removing
 content is therefore an admin API operation, under
 `/api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}`,
 the crate name in any spelling Cargo equates and the version in any spelling
-of the release (`1.0.0+a` and `1.0.0+b` are one). None of them is
-license-gated, so a lapsed organization can still remove, restore and purge.
+of the release (`1.0.0+a` and `1.0.0+b` are one).
 
 | Call | Permission | Effect |
 | --- | --- | --- |
@@ -290,8 +283,7 @@ with the shared reservation routes (see [api.md](api.md#namespace-admin-api)).
 
 **Strict mode.** It is on by default for a hosted registry: a publish whose
 crate name no reservation of the registry covers is refused with `403`, and
-turning it off (`PATCH` the registry with `"strict_mode": false`, which needs
-the license) admits every name. The check runs after the whole publish body
+turning it off (`PATCH` the registry with `"strict_mode": false`) admits every name. The check runs after the whole publish body
 has been read, so cargo is still listening when the answer arrives. Cargo
 prints the registry's message:
 
@@ -356,7 +348,7 @@ not probed. Once such a crate is published the mirrors refuse the public one.
 **Releasing a name.** `DELETE .../ever-hosted?ecosystem=cargo&name=<crate>`
 removes a name from the record so the mirrors may serve the public crate again,
 when every version of it is purged in every hosted registry of the tenant (or
-with `confirm=true`). It is audited and works under a lapsed license. A
+with `confirm=true`). It is audited. A
 reservation that still covers the name keeps the mirrors refusing it.
 
 **Dependencies.** A publish whose dependencies are taken from crates.io (the
@@ -366,11 +358,6 @@ organisation reserves or has hosted is reported in `warnings.other` of the
 response, which cargo prints as a warning, because a build that resolves it
 through the tenant's crates.io mirror would be refused. The publish itself is
 not affected.
-
-**License lapse.** A lapsed hosted-registry license blocks publishing, adding
-a reservation, changing strict mode and recording an override. Removal,
-restore, purge, yank and unyank, releasing a name and removing an override keep
-working, and reading is never gated.
 
 What cargo prints when a build asks the tenant's mirror for a name the tenant
 hosts (the mirror's `403` carries the reason):
@@ -394,7 +381,7 @@ Caused by:
 
 A publish that dies between its claim and its finish leaves a `pending`
 version row that answers `409` with `Retry-After` for that version. A periodic
-job (`internal/pendingreaper`, a River job, no entitlement check)
+job (`internal/pendingreaper`, a River job)
 deletes pending rows older than `KURRA_CARGO_PENDING_GRACE` (default 15m)
 every `KURRA_CARGO_REAPER_INTERVAL` (default 5m), with the crate row when
 nothing else is in it and the objects only the claim used (never one a ready,
@@ -406,7 +393,7 @@ or `purged` rows. A publish that finishes after its claim was reaped answers
 ### Audit and metering
 
 Every write goes through the governance seam: a publish, a yank, an unyank
-and every refused attempt (missing `cargo:publish` or `cargo:delete`, no license, invalid name
+and every refused attempt (missing `cargo:publish` or `cargo:delete`, invalid name
 or payload, duplicate version, unknown version, owner change) is recorded with
 the registry, crate, version, actor and outcome. Removal, restore and purge
 are recorded as `hosted.delete` (with `via=admin`), `hosted.restore` and

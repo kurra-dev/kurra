@@ -18,7 +18,6 @@ import (
 	composerpackagepg "github.com/kurra-dev/kurra/internal/composerpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
 	helmhostedpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
@@ -87,7 +86,6 @@ type hostedEnv struct {
 	Registries     registries.Store
 	Catalog        catalog.PrefixChecker
 	Usage          usage.Store
-	Entitlement    entitlement.Checker
 	Audit          *audit.Logger
 	Reservations   reservations.Store
 	EverHosted     reservations.EverHostedStore

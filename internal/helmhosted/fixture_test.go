@@ -32,7 +32,6 @@ import (
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
 	helmpg "github.com/kurra-dev/kurra/internal/helmhosted/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
@@ -83,22 +82,6 @@ func (tokens) ListTokens(context.Context, string, auth.TokenListFilter) (auth.To
 }
 func (tokens) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
 	return nil, nil
-}
-
-// license answers HasFeature from a switch the test flips.
-type license struct {
-	mu  sync.Mutex
-	has bool
-}
-
-func (l *license) set(v bool) { l.mu.Lock(); l.has = v; l.mu.Unlock() }
-func (l *license) HasFeature(context.Context, string, entitlement.Feature) (bool, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.has, nil
-}
-func (l *license) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
 }
 
 type auditLog struct {
@@ -169,7 +152,6 @@ type stack struct {
 	t        *testing.T
 	oci      http.Handler // the registry hostname listener
 	router   http.Handler // the API router: classic repositories and the admin API
-	license  *license
 	audit    *auditLog
 	meter    *meter
 	bucket   *storagetest.PresignStore
@@ -255,7 +237,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 		t.Fatal(err)
 	}
 
-	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: storagetest.NewPresignStore(), database: database,
+	s := &stack{t: t, audit: &auditLog{}, meter: &meter{}, bucket: storagetest.NewPresignStore(), database: database,
 		tenantID: tenant.ID, regs: regs, resolver: registries.NewResolver(regs), apiAudit: &auditLog{}}
 	s.regA = create("ha-"+suffix, map[string]any{registries.SettingHelmOCI: true})
 	s.regB = create("hb-"+suffix, map[string]any{registries.SettingHelmOCI: true})
@@ -323,7 +305,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 	s.gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: 1, PresignTTL: time.Minute}
 	cfg := helmhosted.Config{
 		Meta: s.meta, Charts: s.charts, Tombstones: tombstonespg.New(database), Storage: storageOf,
-		Governance: hosted.NewDefault(s.audit, s.meter, nil), Entitlement: s.license,
+		Governance:   hosted.NewDefault(s.audit, s.meter, nil),
 		Reservations: s.reservations, EverHosted: s.recorder, Registries: regs,
 		Gateway: s.gateway, SigningKeys: s.keys,
 	}
@@ -343,7 +325,6 @@ func newStackWith(t *testing.T, tweak func(s *stack, cfg *helmhosted.Config)) *s
 		Registries:           regs,
 		RegistryResolver:     s.resolver,
 		RegistryInvalidator:  s.resolver,
-		Entitlement:          s.license,
 		Reservations:         s.reservations,
 		EverHosted:           s.everHosted,
 		ShadowOverrides:      overrides,

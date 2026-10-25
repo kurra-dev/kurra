@@ -6,7 +6,6 @@ package cargohosted
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -18,7 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
 	"github.com/kurra-dev/kurra/internal/config"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -40,12 +38,6 @@ type Handler struct {
 	// Governance audits every write, including refused attempts, and meters
 	// downloads. Nil skips auditing.
 	Governance hosted.Governance
-	// Entitlement gates publishing behind entitlement.FeatureHostedRegistry —
-	// see requireHostedLicensed. Reads, yank, unyank and the owners
-	// endpoints are never gated, so a lapsed organization keeps serving and
-	// can still yank. Required: a nil Entitlement is a caller bug, not
-	// "unlicensed."
-	Entitlement entitlement.Checker
 	// Reservations holds each registry's reserved names, which strict mode
 	// checks a publish against. Required: publishing is refused without it,
 	// because a missing store must not read as "nothing is reserved".
@@ -81,22 +73,6 @@ const (
 	opUnyank  = "unyank"
 	opOwners  = "owners"
 )
-
-// requireHostedLicensed answers 403 (in Cargo's JSON error envelope, which
-// cargo prints) when the organization isn't entitled to hosted registries.
-func (e *Handler) requireHostedLicensed(c *gin.Context, w *writeCall) bool {
-	orgID := api.PrincipalFrom(c).OrganizationID
-	licensed, err := e.Entitlement.HasFeature(c.Request.Context(), orgID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, fmt.Sprintf("entitlement lookup failed: %v", err))
-		return false
-	}
-	if !licensed {
-		w.fail(http.StatusForbidden, hosted.OutcomeRefused, "hosted Cargo publishing is not licensed for this organization")
-		return false
-	}
-	return true
-}
 
 // cargoError writes an error in Cargo's own registry-API envelope
 // (`{"errors":[{"detail":"..."}]}`): cargo parses errors[].detail to show the

@@ -225,34 +225,17 @@ func TestUpload_FailedUploadKeepsOriginal(t *testing.T) {
 	assertServesOriginal(t, e, zipBytes, "module example.com/acme/foo\n\ngo 1.21\n")
 }
 
-func TestUpload_UnlicensedOrgForbidden(t *testing.T) {
-	eachStore(t, func(t *testing.T, e *env) {
-		e.ent.licensed.Store(false)
-		rec := e.upload(t, e.router(), e.hosted, testModule, "v1.0.0", buildModuleZip(t, testModule, "v1.0.0"))
-		requireStatus(t, rec, http.StatusForbidden)
-		if !strings.Contains(rec.Body.String(), "not licensed") {
-			t.Fatalf("body = %s, want the license named", rec.Body.String())
-		}
-	})
-}
-
-// A license that lapses after an upload stops further uploads but never
-// reads: the module keeps resolving through the proxy routes.
-func TestUpload_LapsedLicenseKeepsReads(t *testing.T) {
+// An uploaded module keeps resolving through the proxy routes.
+func TestUpload_KeepsResolving(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		zipBytes := buildModuleZip(t, testModule, "v1.0.0")
 		e.mustUpload(t, router, testModule, "v1.0.0", zipBytes)
 
-		e.ent.licensed.Store(false)
-
-		rec := e.upload(t, router, e.hosted, testModule, "v1.1.0", buildModuleZip(t, testModule, "v1.1.0"))
-		requireStatus(t, rec, http.StatusForbidden)
-
 		assertServesOriginal(t, e, zipBytes, "module example.com/acme/foo\n\ngo 1.21\n")
-		rec = get(router, goPath(hostedSlug, testModule+"/@v/list"))
+		rec := get(router, goPath(hostedSlug, testModule+"/@v/list"))
 		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != "v1.0.0" {
-			t.Fatalf("@v/list after lapse: status = %d, body = %q, want only v1.0.0", rec.Code, rec.Body.String())
+			t.Fatalf("@v/list: status = %d, body = %q, want only v1.0.0", rec.Code, rec.Body.String())
 		}
 		requireStatus(t, get(router, goPath(hostedSlug, testModule+"/@latest")), http.StatusOK)
 	})

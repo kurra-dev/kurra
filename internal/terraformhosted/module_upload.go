@@ -28,8 +28,7 @@ const (
 )
 
 // @Summary		Upload a Terraform module to a hosted registry
-// @Description	Requires the `terraform:publish` permission on `tenant_id`, and a license
-// @Description	that includes hosted registries for the organization. Every attempt, refused
+// @Description	Requires the `terraform:publish` permission on `tenant_id`. Every attempt, refused
 // @Description	ones included, is audited. Multipart form: "namespace", "name", "system"
 // @Description	(the module's target provider, such as "aws"), "version" (a semantic version, with
 // @Description	or without a leading "v"; build metadata such as 1.0.0+build is kept for display
@@ -54,7 +53,7 @@ const (
 // @Param			archive			formData	file	true	"Module archive (.tar.gz)"
 // @Success		201	{object}	object	"{ok: true, namespace, name, system, version}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid fields or archive"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform:publish permission, not licensed, or strict mode is on and no reservation covers the namespace"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the terraform:publish permission, or strict mode is on and no reservation covers the namespace"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"module archive too large"
@@ -68,7 +67,7 @@ func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		principal := api.PrincipalFrom(c)
 		u := e.newUpload(c, reg, "upload module")
-		if !u.authorize("module") {
+		if !u.authorize() {
 			return
 		}
 

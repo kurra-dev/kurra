@@ -536,13 +536,6 @@ func TestFidelity_UploadsAreAudited(t *testing.T) {
 			}
 		}
 
-		// A lapsed license is refused and audited, and reads are unaffected.
-		e.ent.licensed.Store(false)
-		n := len(rec.all())
-		requireStatus(t, e.upload(t, router, e.hosted, testModule, "v1.2.0", buildModuleZip(t, testModule, "v1.2.0")), http.StatusForbidden)
-		if ev := rec.last(t); len(rec.all()) != n+1 || ev.Kind != hosted.EventRefused || !strings.Contains(ev.Detail, "not licensed") {
-			t.Errorf("license refusal: event = %+v", ev)
-		}
 		requireStatus(t, get(router, moduleListPath(testModule)), http.StatusOK)
 
 		if got := rec.count(hosted.EventPublish); got != 1 {

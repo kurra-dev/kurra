@@ -68,7 +68,7 @@ sequenceDiagram
     participant S as tenant bucket
 
     Cargo->>CG: PUT /cargo/main/api/v1/crates/new (Authorization: <token>)
-    CG->>CG: resolve slug "main" to a hosted registry; cargo:publish; license
+    CG->>CG: resolve slug "main" to a hosted registry; cargo:publish
     CG->>CG: check both length prefixes; validate name, version, deps
     CG->>CG: spool the crate to a temp file while hashing it
     CG->>DB: short tx: crate row, tombstone check, version row as pending (the claim)

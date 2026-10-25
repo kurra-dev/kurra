@@ -394,7 +394,6 @@ func (e *npmEnv) wireNamespace(res reservations.Store, eh reservations.EverHoste
 	e.deps.DenyInvalidator = e.denier
 	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{ecosystem.NPM: h}
 	e.deps.HostedNameFinders = reservations.HostedNameFinders{ecosystem.NPM: h}
-	e.deps.Entitlement = e.ent
 	e.deps.Audit = audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: e.audits})
 }
 

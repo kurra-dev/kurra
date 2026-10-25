@@ -326,17 +326,14 @@ func TestAdmin_PurgeModuleNeedsEveryVersionRemoved(t *testing.T) {
 	})
 }
 
-// A lapsed license refuses uploading but never removal, restore, purge or the
-// reads.
-func TestAdmin_NotGatedByTheLicense(t *testing.T) {
+// Removal, restore and purge work alongside the reads.
+func TestAdmin_RemoveRestorePurge(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		for _, v := range []string{"v1.0.0", "v1.2.0"} {
 			e.uploadVersion(t, router, testModule, v)
 		}
-		e.ent.licensed.Store(false)
 
-		requireStatus(t, e.upload(t, router, e.hosted, testModule, "v1.3.0", buildModuleZip(t, testModule, "v1.3.0")), http.StatusForbidden)
 		one := adminBody{"module": testModule, "version": "v1.0.0"}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, one)
 		requireStatus(t, get(router, moduleListPath(testModule)), http.StatusOK)

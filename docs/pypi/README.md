@@ -116,13 +116,7 @@ alone, so the rewrite bakes it in as
 
 ## Hosted registries
 
-Uploads need the hosted-registry license (`entitlement.FeatureHostedRegistry`),
-checked per request: an unlicensed organization's `twine upload` is answered
-`403` with a plain-text body that says so (`uv publish` prints it, twine only
-with `--verbose`; see "Namespace and trust"). Reading uploaded
-projects and removing a release are never license-gated, so a lapsed
-organization keeps serving and can clean up what it uploaded. Uploading
-needs the `pypi:publish` permission, checked when the registry is resolved;
+Uploading needs the `pypi:publish` permission, checked when the registry is resolved;
 reading needs only a valid token.
 
 **Upload validation** follows Warehouse's legacy upload API
@@ -225,8 +219,7 @@ under another spelling, and a removal or tombstone covers every spelling.
 
 **Removal, restore and purge** have no wire protocol (real PyPI only removes
 through its web UI), so they are admin API routes under
-`/api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}`,
-none of them license-gated:
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/pypi-packages/{name}`:
 
 | Call | Permission | Effect |
 | --- | --- | --- |
@@ -276,7 +269,7 @@ Removal, restore and purge are audited through the governance seam
 
 **Pending claims.** An upload that dies between its claim and its finish leaves
 a `pending` file row that answers `503` with `Retry-After` for its filename. A
-periodic job (`internal/pendingreaper`, a River job, no entitlement check)
+periodic job (`internal/pendingreaper`, a River job)
 deletes pending rows older than `KURRA_PYPI_PENDING_GRACE` (default 15m) every
 `KURRA_PYPI_REAPER_INTERVAL` (default 5m), with the release and project rows
 when nothing else is in them and the objects only the claim used (never one a
@@ -295,9 +288,8 @@ steers resolvers away without breaking anyone who pinned it.
   with an optional body `{"reason": "..."}` (at most 1024 bytes) and
   `POST .../unyank`, under the same path as removal. Both need
   `pypi:delete`, the permission that governs removing content, which
-  `pypi:publish` does not imply (a publisher can upload but cannot yank), and
-  are never license-gated: they only change metadata, so a lapsed
-  organization can still yank and unyank. `{version}` matches by canonical form.
+  `pypi:publish` does not imply (a publisher can upload but cannot yank).
+  They only change metadata. `{version}` matches by canonical form.
 - The release stays listed, with `yanked` (the reason, or `true`; HTML
   `data-yanked`) on each of its files, including files uploaded to it later.
   Every file stays downloadable (also by HEAD and Range), nothing is
@@ -321,7 +313,7 @@ none, was removed or the version is not its release). The `publisher` entry is
 left out: kurra does not know which identity signed. What happens at upload
 is set by the registry's `attestations` setting (a hosted PyPI registry takes
 no other setting than `delivery_mode` and `attestation_publishers`, below; change
-them with `PATCH .../registries/{id}`, admin permission, not license-gated):
+them with `PATCH .../registries/{id}`, admin permission):
 
 | policy | an upload with attestations | an upload without |
 |---|---|---|
@@ -355,7 +347,7 @@ changing it does not re-judge earlier uploads. Every change is audited
 
 **Governance.** Uploads (`hosted.publish`, with the file name, digest,
 whether attestations were carried and the policy), refused uploads
-(`hosted.refused`, including license and attestation refusals), yanks,
+(`hosted.refused`, including attestation refusals), yanks,
 unyanks and removals are reported through the governance seam, which audits
 them; downloads are metered through it. No scan or SBOM check runs.
 
@@ -374,8 +366,7 @@ that does to the tenant's mirrors:
   or a glob (`acme-*`, which may not start with `*`). With strict mode off
   every name is accepted. Reservations are explicit (uploading never reserves)
   and unique across the organisation for an organization-wide reservation (a
-  tenant admin's binds only its own tenant). The check needs the license like the
-  rest of upload, and runs once the form is parsed, because the name is a form
+  tenant admin's binds only its own tenant). The check runs once the form is parsed, because the name is a form
   field; the whole body has been read by then, so twine is still listening
   when the refusal arrives.
 - **Ever-hosted record.** Every uploaded project enters the tenant's
@@ -425,23 +416,19 @@ that does to the tenant's mirrors:
     `registries:admin` can record, through `PUT .../shadow-overrides` or with
     `shadow_public_override: true` on an exact-name reservation. A name with
     an override is not asked about again, so later uploads (which twine cannot
-    annotate) go through. It is audited, needs the license to set, and can be
-    removed whatever the license state. The override is the same table the
+    annotate) go through. It is audited and can be
+    removed. The override is the same table the
     other ecosystems use, keyed by ecosystem (`pypi`) and normalized name.
 - **Releasing a name.** `DELETE .../ever-hosted?ecosystem=pypi&name=...`
   removes a name from the record so the mirrors can serve it again. It needs
   no confirmation when every file of the project is purged in every hosted
   PyPI registry of the tenant (a ready, pending or merely removed file counts
   as left); otherwise it needs `confirm=true`. A reservation that still covers
-  the name keeps denying it. It works during a license lapse.
+  the name keeps denying it.
 - **Cross-registry rule.** A reservation is refused (`409`) when it covers a
   project another hosted PyPI registry of the organisation already holds (a
   project whose files are all purged no longer holds its name); the message
   names the registry only when it belongs to the same tenant.
-- **License lapse.** Upload, reservation adds, strict mode changes and
-  overrides need the hosted-registry license; removal, restore, purge, yank,
-  unyank, ever-hosted release, override removal and reservation removal do
-  not.
 
 What the real clients print (the current twine, pip 26.2 and uv 0.12 against
 kurra, in `internal/pypihosted`'s client tests):

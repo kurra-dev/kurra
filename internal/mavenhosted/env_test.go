@@ -23,7 +23,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/mavenhosted"
 	"github.com/kurra-dev/kurra/internal/mavenpackage"
 	mavenpackagepg "github.com/kurra-dev/kurra/internal/mavenpackage/postgres"
@@ -45,17 +44,6 @@ import (
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
-
-// fakeEntitlement grants only FeatureHostedRegistry, and only while licensed
-// is set.
-type fakeEntitlement struct{ licensed atomic.Bool }
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
-}
 
 // fakeSigningKeys is the signingkeys.Store the handler reads.
 type fakeSigningKeys struct {
@@ -194,7 +182,6 @@ type env struct {
 	fake     *fakeStore // nil with a Postgres store
 	regs     *fakeRegistries
 	blobs    *memstore.Store
-	ent      *fakeEntitlement
 	keys     *fakeSigningKeys
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake repo1.maven.org.
@@ -229,8 +216,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, keys: &fakeSigningKeys{}, tenant: "t1"}
-	e.ent.licensed.Store(true)
+	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, keys: &fakeSigningKeys{}, tenant: "t1"}
 	e.fake = newFakeStore()
 	e.packages = e.fake
 	e.tombstone = func(g, a, v string) { e.fake.tombstone(e.tenant, e.hosted, g, a, v) }
@@ -267,7 +253,7 @@ func newEnv(t *testing.T) *env {
 	}
 
 	e.handler = &mavenhosted.Handler{
-		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, Entitlement: e.ent, SigningKeys: e.keys,
+		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, SigningKeys: e.keys,
 		// Deploying needs a reservation store; the guardrail and the rest of
 		// the namespace and trust wiring come with enableNamespace.
 		Reservations: &reservationstest.Reservations{Regs: e.regs},

@@ -20,7 +20,6 @@ export interface CreateCopy {
   submit: string;
   created: (name: string) => string;
   failed: (reason: string) => string;
-  licenseReason: string;
 }
 
 export function useCreateMessages() {
@@ -236,7 +235,6 @@ export function useCreateMessages() {
             comment:
               "Error in the Add mirror dialog. The placeholder is a sentence that says why and what to do.",
           }),
-        licenseReason: "",
       } satisfies CreateCopy,
       hosted: {
         title: t({
@@ -270,13 +268,6 @@ export function useCreateMessages() {
             comment:
               "Error in the Create hosted registry dialog. The placeholder is a sentence that says why and what to do.",
           }),
-        licenseReason: t({
-          id: "registry-common.create.hosted-license-reason",
-          message:
-            "Creating a hosted registry requires the Enterprise plan. Ask an organization owner about your plan.",
-          comment:
-            "Shown in the Create hosted registry dialog when the plan has no hosted registries.",
-        }),
       } satisfies CreateCopy,
 
       // Mirror-only fields.

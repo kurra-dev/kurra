@@ -382,34 +382,22 @@ func TestReservations_Validation(t *testing.T) {
 	}
 }
 
-func TestReservations_RemovedRegistryAndLicense(t *testing.T) {
+func TestReservations_RemovedRegistry(t *testing.T) {
 	e := newRegistryEnv(t)
 	reg := e.mustCreate(t, hostedBody("npm", "internal"))
 	r := e.mustReserve(t, "t1", "tok-admin", reg.ID, "@acme")
-
-	// A lapsed license blocks adding, but not reading or releasing a name.
-	e.ent.licensed = false
-	rec := e.do(http.MethodPost, resPath("t1", reg.ID), "tok-admin", map[string]any{"pattern": "@other"})
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), CodeQuotaExceeded) {
-		t.Fatalf("add while lapsed: %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := e.do(http.MethodGet, resPath("t1", reg.ID), "tok-admin", nil); rec.Code != http.StatusOK {
-		t.Fatalf("list while lapsed: %d", rec.Code)
-	}
-	e.ent.licensed = true
 
 	// A removed registry keeps its reservations and refuses new ones; its
 	// names can still be released.
 	if rec := e.do(http.MethodDelete, registriesPath+"/"+reg.ID, "tok-admin", nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove registry: %d", rec.Code)
 	}
-	rec = e.do(http.MethodPost, resPath("t1", reg.ID), "tok-admin", map[string]any{"pattern": "@other"})
+	rec := e.do(http.MethodPost, resPath("t1", reg.ID), "tok-admin", map[string]any{"pattern": "@other"})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("add to a removed registry: %d %s", rec.Code, rec.Body.String())
 	}
-	e.ent.licensed = false
 	if rec := e.do(http.MethodDelete, resPath("t1", reg.ID)+"/"+r.ID, "tok-admin", nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("release from a removed registry while lapsed: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("release from a removed registry: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
@@ -457,11 +445,6 @@ func TestRegistries_StrictModeSetting(t *testing.T) {
 	if rec := patch("tok-admin-t2", hosted.ID, false); rec.Code != http.StatusForbidden {
 		t.Fatalf("other tenant: %d", rec.Code)
 	}
-	e.ent.licensed = false
-	if rec := patch("tok-admin", hosted.ID, false); rec.Code != http.StatusForbidden {
-		t.Fatalf("strict_mode while lapsed: %d", rec.Code)
-	}
-	e.ent.licensed = true
 
 	var strictAudits int
 	for _, a := range e.auditActions() {

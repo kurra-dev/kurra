@@ -381,20 +381,6 @@ func (f *fakeRegistryStore) ageRemoval(id string, d time.Duration) {
 
 var _ registries.Store = (*fakeRegistryStore)(nil)
 
-// fakeEntitlement grants FeatureHostedRegistry according to licensed.
-type fakeEntitlement struct {
-	licensed bool
-	err      error
-}
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed && feature == entitlement.FeatureHostedRegistry, f.err
-}
-
 // upstreamCredNew is a bearer credential bound to the origin publicUpstream
 // lives on (and the other 93.184.216.34 paths the tests repoint to).
 func upstreamCredNew(name string) upstreamcred.New {
@@ -408,7 +394,6 @@ type registryEnv struct {
 	router http.Handler
 	store  *fakeRegistryStore
 	creds  *fakeUpstreamCredStore
-	ent    *fakeEntitlement
 	rs     *fakeReservationStore
 	sk     *fakeSigningKeyStore
 	eh     *fakeEverHostedStore
@@ -458,8 +443,7 @@ func (f failingPrefixStore) DeletePrefix(context.Context, string) (int, error) {
 }
 
 // newRegistryEnv wires the real router with one token per role for tenant
-// t1, plus an admin token for t2. The organization is licensed for hosted
-// registries unless a test flips ent.licensed.
+// t1, plus an admin token for t2.
 // A mutate function may change the Deps before the router is built.
 func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 	t.Helper()
@@ -489,8 +473,8 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 
 	e := &registryEnv{
 		store: newFakeRegistryStore(), creds: newFakeUpstreamCredStore(),
-		ent: &fakeEntitlement{licensed: true}, content: memstore.New(),
-		cache: &fakeMirrorCache{prefixes: map[string]bool{}},
+		content: memstore.New(),
+		cache:   &fakeMirrorCache{prefixes: map[string]bool{}},
 	}
 	// t1 and t2 share an organization; t3 is in another.
 	e.rs = newFakeReservationStore(e.store, map[string]string{"t1": "o1", "t2": "o1", "t3": "o2"})
@@ -508,7 +492,7 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 		EverHostedPurgeCheck: e.purge,
 		DenyInvalidator:      e.deny,
 		UpstreamCredentials:  e.creds,
-		Entitlement:          e.ent,
+		Entitlement:          entitlement.Static{},
 		Audit:                auditLogger,
 		MirrorCache:          e.cache,
 		RegistryContent: func(context.Context, string) (storage.Store, error) {
@@ -778,13 +762,6 @@ func TestRegistries_CreateStrictMode(t *testing.T) {
 	if b := decodeErr(t, rec); len(b.Error.Details) == 0 || b.Error.Details[0].Field != "strict_mode" {
 		t.Fatalf("error = %+v, want field strict_mode", b.Error)
 	}
-
-	// An unlicensed organization cannot create a hosted registry, strict or not.
-	e.ent.licensed = false
-	rec = e.do(http.MethodPost, registriesPath, "tok-admin", map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "nope", "strict_mode": false})
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("unlicensed create: status %d: %s", rec.Code, rec.Body.String())
-	}
 }
 
 func TestRegistries_CreateValidation(t *testing.T) {
@@ -971,49 +948,16 @@ func TestRegistries_ListFilters(t *testing.T) {
 	}
 }
 
-func TestRegistries_HostedEntitlement(t *testing.T) {
+func TestRegistries_CreateHosted(t *testing.T) {
 	hosted := map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "internal"}
 
-	t.Run("licensed", func(t *testing.T) {
+	t.Run("has no upstream", func(t *testing.T) {
 		e := newRegistryEnv(t)
 		if r := e.mustCreate(t, hosted); r.Kind != registries.KindHosted || r.UpstreamURL != "" {
 			t.Fatalf("created = %+v", r)
 		}
 	})
-	t.Run("lapsed entitlement blocks create only", func(t *testing.T) {
-		e := newRegistryEnv(t)
-		r := e.mustCreate(t, hosted) // created while licensed
-		e.ent.licensed = false
-
-		rec := e.do(http.MethodPost, registriesPath, "tok-admin", map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "second"})
-		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodeQuotaExceeded {
-			t.Fatalf("create while lapsed: %d %s", rec.Code, rec.Body.String())
-		}
-		if len(e.store.rows) != 1 {
-			t.Fatalf("lapsed create stored a row")
-		}
-		// Reads, updates and removal keep working.
-		if rec := e.do(http.MethodGet, registriesPath+"/"+r.ID, "tok-reader", nil); rec.Code != http.StatusOK {
-			t.Fatalf("get while lapsed: %d", rec.Code)
-		}
-		if rec := e.do(http.MethodGet, registriesPath, "tok-reader", nil); rec.Code != http.StatusOK {
-			t.Fatalf("list while lapsed: %d", rec.Code)
-		}
-		if rec := e.do(http.MethodPatch, registriesPath+"/"+r.ID, "tok-admin", map[string]any{"display_name": "renamed"}); rec.Code != http.StatusOK {
-			t.Fatalf("patch while lapsed: %d", rec.Code)
-		}
-		if rec := e.do(http.MethodDelete, registriesPath+"/"+r.ID, "tok-admin", nil); rec.Code != http.StatusNoContent {
-			t.Fatalf("delete while lapsed: %d", rec.Code)
-		}
-		// Mirrors are never gated.
-		if rec := e.do(http.MethodPost, registriesPath, "tok-admin", mirrorBody("mirror")); rec.Code != http.StatusCreated {
-			t.Fatalf("mirror while lapsed: %d", rec.Code)
-		}
-	})
-	t.Run("static checker never grants", func(t *testing.T) {
-		if ok, _ := (entitlement.Static{}).HasFeature(t.Context(), "o1", entitlement.FeatureHostedRegistry); ok {
-			t.Fatal("Static grants hosted registries")
-		}
+	t.Run("without any license", func(t *testing.T) {
 		e := newRegistryEnv(t)
 		e.router = NewRouter(Deps{
 			Tokens:             e.tokenStoreForStatic(),
@@ -1023,18 +967,11 @@ func TestRegistries_HostedEntitlement(t *testing.T) {
 			RateLimitTokens: ratelimit.NewTokenBucket(), RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),
 			RateLimitDefaultRPS: 1000, RateLimitDefaultBurst: 1000, RateLimitDefaultConcurrency: 100,
 		})
-		if rec := e.do(http.MethodPost, registriesPath, "tok-admin", hosted); rec.Code != http.StatusForbidden {
-			t.Fatalf("status %d", rec.Code)
+		if rec := e.do(http.MethodPost, registriesPath, "tok-admin", hosted); rec.Code != http.StatusCreated {
+			t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 		}
-	})
-	t.Run("lookup failure fails closed", func(t *testing.T) {
-		e := newRegistryEnv(t)
-		e.ent.err = errors.New("license service down")
-		if rec := e.do(http.MethodPost, registriesPath, "tok-admin", hosted); rec.Code != http.StatusInternalServerError {
-			t.Fatalf("status %d", rec.Code)
-		}
-		if len(e.store.rows) != 0 {
-			t.Fatal("created despite lookup failure")
+		if len(e.store.rows) != 1 {
+			t.Fatalf("rows = %d, want 1", len(e.store.rows))
 		}
 	})
 }

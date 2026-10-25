@@ -19,7 +19,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
@@ -58,10 +57,6 @@ type Handler struct {
 	Store   npmpackage.Store
 	Gateway *cache.Gateway
 	Usage   usage.Store
-	// Entitlement gates publish, deprecate and dist-tag writes behind
-	// entitlement.FeatureHostedRegistry — see requireHostedLicensed.
-	// Required: a nil Entitlement is a caller bug, not "unlicensed."
-	Entitlement entitlement.Checker
 	// Governance records the audit event of every write, refused attempts
 	// included. nil skips auditing.
 	Governance hosted.Governance
@@ -168,14 +163,6 @@ var (
 // HostedNames implements api.NpmHosted.
 func (e *Handler) HostedNames(ctx context.Context, tenantID string, names []string) (map[string]bool, error) {
 	return e.Store.HostedNames(ctx, tenantID, names)
-}
-
-// licensed reports whether the calling principal's organization is licensed
-// for entitlement.FeatureHostedRegistry. Called only for publish, deprecate
-// and dist-tag writes. Reads and unpublish stay ungated so a lapsed
-// organization's packages keep serving and can still be removed.
-func (e *Handler) licensed(c *gin.Context) (bool, error) {
-	return e.Entitlement.HasFeature(c.Request.Context(), api.PrincipalFrom(c).OrganizationID, entitlement.FeatureHostedRegistry)
 }
 
 // notFound writes a 404 in the registry's {"error": ...} shape.

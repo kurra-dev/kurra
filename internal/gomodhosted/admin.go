@@ -48,10 +48,8 @@ type adminRequest struct {
 } //@name GoModuleAdminRequest
 
 // registerAdminRoutes registers the admin-API endpoints that remove, restore
-// and purge hosted Go content, next to the upload route. None of them checks
-// the license: a lapsed organization can still remove, restore and purge what
-// it uploaded. Removal needs go:delete, restore registries:admin, purge
-// registries:hard_delete.
+// and purge hosted Go content, next to the upload route. Removal needs
+// go:delete, restore registries:admin, purge registries:hard_delete.
 func (e *Handler) registerAdminRoutes(modules *gin.RouterGroup, regs RegistryLookup) {
 	remove := api.RequireAdminPermission(rbac.PermissionGoDelete)
 	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
@@ -146,8 +144,7 @@ const removedByAdmin = "removed by an administrator"
 // @Description	clients), so this is the only way to take a version away. The zip is kept until it is
 // @Description	purged, so the version can be restored within the registry's `retention_days`.
 // @Description	Removing a module leaves its path with the registry, so new versions can be uploaded
-// @Description	at once. Entries in the public checksum database are not affected. Allowed
-// @Description	whatever the license state.
+// @Description	at once. Entries in the public checksum database are not affected.
 // @Tags			registries
 // @Accept			json
 // @Produce			json
@@ -203,7 +200,7 @@ func (e *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
 // @Description	back within the registry's `retention_days` of its removal: it is listed and served
 // @Description	again and its removal tombstone is cleared. A version past its retention, or purged,
-// @Description	is a 409. Allowed whatever the license state.
+// @Description	is a 409.
 // @Tags			registries
 // @Accept			json
 // @Produce			json
@@ -248,7 +245,7 @@ func (e *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	path and version can never be uploaded again, and a purged version cannot be
 // @Description	restored. The content must be removed first (a published version is a 409).
 // @Description	Purging purged content repeats the delete, so a purge that failed part-way can
-// @Description	be retried. Allowed whatever the license state, and on a removed registry.
+// @Description	be retried. Allowed on a removed registry.
 // @Tags			registries
 // @Accept			json
 // @Produce			json

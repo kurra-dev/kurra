@@ -10,7 +10,6 @@ package rubygemshosted
 
 import (
 	"context"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -21,7 +20,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -45,11 +43,6 @@ type Handler struct {
 	// Governance audits every write, including refused attempts, and meters
 	// downloads. Nil skips auditing.
 	Governance hosted.Governance
-	// Entitlement gates push behind entitlement.FeatureHostedRegistry. Reads
-	// and yank are never gated, so a lapsed organization keeps serving and can
-	// still take a version out of service. Required: a nil Entitlement is a
-	// caller bug, not "unlicensed."
-	Entitlement entitlement.Checker
 	// Reservations holds each registry's reserved names, which strict mode
 	// checks a push against. Required: pushing is refused without it, because
 	// a missing store must not read as "nothing is reserved".
@@ -84,23 +77,6 @@ const (
 	opOwners = "owners"
 	opAPIKey = "api_key"
 )
-
-// requireHostedLicensed answers 403 (plain text, which `gem` prints) unless
-// the organization holds the hosted-registry entitlement. Called only for
-// pushes: reads and yank stay available to a lapsed organization.
-func (e *Handler) requireHostedLicensed(w *writeCall) bool {
-	orgID := w.principal.OrganizationID
-	licensed, err := e.Entitlement.HasFeature(w.c.Request.Context(), orgID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, fmt.Sprintf("entitlement lookup failed: %v", err))
-		return false
-	}
-	if !licensed {
-		w.fail(http.StatusForbidden, hosted.OutcomeRefused, "hosted RubyGems publishing is not licensed for this organization")
-		return false
-	}
-	return true
-}
 
 // lookupFailed answers a store error with a 502 and never falls back to a
 // mirror.

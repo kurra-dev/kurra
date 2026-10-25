@@ -29,7 +29,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	"github.com/kurra-dev/kurra/internal/config"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -58,11 +57,6 @@ type Handler struct {
 	// Governance audits every write, including refused attempts, and meters
 	// reads. Nil skips auditing.
 	Governance hosted.Governance
-	// Entitlement gates the upload route behind
-	// entitlement.FeatureHostedRegistry. Reads never check it, so a lapsed
-	// organization keeps serving what it uploaded. Required: a nil
-	// Entitlement is a caller bug, not "unlicensed."
-	Entitlement entitlement.Checker
 	// Reservations holds each registry's reserved vendors, which strict mode
 	// checks an upload against. Required: uploading is refused without it,
 	// because a missing store must not read as "nothing is reserved".

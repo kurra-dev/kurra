@@ -479,25 +479,20 @@ func TestModule_UploadRouteAuthAndRegistryChecks(t *testing.T) {
 	})
 }
 
-// An upload is refused once the organization's hosted-registry license lapses,
-// and what was already published keeps being served.
-func TestModule_LapsedLicenseRefusesUploadsOnly(t *testing.T) {
+// A published module is listed and its archive is served.
+func TestModule_PublishedArchiveIsServed(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		archive := moduleArchive(t, "v")
 		e.mustUploadModule(t, nsAcme, modVPC, sysAWS, "1.0.0", archive)
 
-		e.ent.licensed.Store(false)
-		if rec := e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "1.1.0", archive); rec.Code != http.StatusForbidden {
-			t.Fatalf("upload after the lapse: status = %d, want 403", rec.Code)
-		}
 		if got := listVersions(t, e, e.hosted, nsAcme, modVPC, sysAWS); len(got) != 1 {
-			t.Fatalf("versions after the lapse = %v, want the published one", got)
+			t.Fatalf("versions = %v, want the published one", got)
 		}
 		loc := archiveLocation(t, e, e.hosted, nsAcme, modVPC, sysAWS, "1.0.0")
 		rec := e.get(e.hosted, loc, "")
 		requireStatus(t, rec, http.StatusOK)
 		if !bytes.Equal(rec.Body.Bytes(), archive) {
-			t.Fatal("the archive is not served after the lapse")
+			t.Fatal("the archive is not served")
 		}
 	})
 }

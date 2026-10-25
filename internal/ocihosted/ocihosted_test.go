@@ -24,7 +24,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
 	ociimagehostedpg "github.com/kurra-dev/kurra/internal/ociimage/hostedpg"
@@ -67,22 +66,6 @@ func (tokens) ListTokens(context.Context, string, auth.TokenListFilter) (auth.To
 }
 func (tokens) LastUsedForUsers(context.Context, string, []string) (map[string]time.Time, error) {
 	return nil, nil
-}
-
-// license answers HasFeature from a switch the test flips.
-type license struct {
-	mu  sync.Mutex
-	has bool
-}
-
-func (l *license) set(v bool) { l.mu.Lock(); l.has = v; l.mu.Unlock() }
-func (l *license) HasFeature(context.Context, string, entitlement.Feature) (bool, error) {
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	return l.has, nil
-}
-func (l *license) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
 }
 
 type auditLog struct {
@@ -138,7 +121,6 @@ type stack struct {
 	t        *testing.T
 	handler  http.Handler
 	admin    http.Handler // the admin API router
-	license  *license
 	audit    *auditLog
 	meter    *meter
 	bucket   *storagetest.PresignStore
@@ -213,7 +195,7 @@ func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *sta
 		t.Fatal(err)
 	}
 
-	s := &stack{t: t, license: &license{has: true}, audit: &auditLog{}, meter: &meter{}, bucket: storagetest.NewPresignStore(),
+	s := &stack{t: t, audit: &auditLog{}, meter: &meter{}, bucket: storagetest.NewPresignStore(),
 		tenantID: f.A.TenantID, hostA: regA.Hostname, hostB: regB.Hostname, regA: regA, regB: regB, regs: regs,
 		resolver: registries.NewResolver(regs)}
 	publisher := auth.Principal{TenantID: f.A.TenantID, OrganizationID: "org-1", UserID: "user-1", Role: tenancy.RolePublisher, RoleID: string(tenancy.RolePublisher)}
@@ -252,7 +234,6 @@ func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *sta
 		Meta:         meta,
 		Storage:      func(context.Context, string) (storage.Store, error) { return s.bucket, nil },
 		Governance:   hosted.NewDefault(s.audit, s.meter, nil),
-		Entitlement:  s.license,
 		Reservations: s.reservations,
 		EverHosted:   s.recorder,
 		Names:        meta,
@@ -273,7 +254,6 @@ func newStackWith(t *testing.T, tweak func(s *stack, h *ocihosted.Handler)) *sta
 		OCIHosted:            hostedHandler,
 		Registries:           regs,
 		RegistryResolver:     s.resolver,
-		Entitlement:          s.license,
 		Reservations:         s.reservations,
 		EverHosted:           s.everHosted,
 		ShadowOverrides:      overrides,
@@ -476,40 +456,20 @@ func TestPushNeedsThePushPermission(t *testing.T) {
 	}
 }
 
-func TestLapsedLicenseKeepsReadsAndRefusesPushes(t *testing.T) {
+func TestCancellingAnUploadSessionNeedsOnlyThePushPermission(t *testing.T) {
 	s := newStack(t)
-	img := newImage("v1")
-	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
-		t.Fatalf("push = %d %s", rec.Code, rec.Body)
-	}
-
-	s.license.set(false)
-	for _, rec := range []*httptest.ResponseRecorder{
-		s.do(s.hostA, http.MethodPost, "/v2/team/app/blobs/uploads/", "member", nil),
-		s.do(s.hostA, http.MethodPut, "/v2/team/app/manifests/v2", "member", img.manifest, "Content-Type", ociregistry.MediaTypeOCIManifest),
-	} {
-		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
-			t.Fatalf("push without a license = %d %s", rec.Code, rec.Body)
-		}
-	}
-	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/manifests/v1", "member", nil); rec.Code != http.StatusOK {
-		t.Fatalf("pull without a license = %d %s", rec.Code, rec.Body)
-	}
-	if rec := s.do(s.hostA, http.MethodGet, "/v2/team/app/tags/list", "member", nil); rec.Code != http.StatusOK {
-		t.Fatalf("tag list without a license = %d", rec.Code)
-	}
-	// Cancelling an upload session is not publishing.
-	s.license.set(true)
 	start := s.do(s.hostA, http.MethodPost, "/v2/team/app/blobs/uploads/", "member", nil)
-	s.license.set(false)
+	if start.Code != http.StatusAccepted {
+		t.Fatalf("start upload = %d %s", start.Code, start.Body)
+	}
 	if rec := s.do(s.hostA, http.MethodDelete, start.Header().Get("Location"), "member", nil); rec.Code != http.StatusNoContent {
-		t.Fatalf("cancel without a license = %d %s", rec.Code, rec.Body)
+		t.Fatalf("cancel = %d %s", rec.Code, rec.Body)
 	}
 }
 
-// A protocol delete needs oci:delete, which oci:publish does not imply, and
-// not the license; a refused delete is audited.
-func TestProtocolDeleteNeedsDeleteAndNotTheLicense(t *testing.T) {
+// A protocol delete needs oci:delete, which oci:publish does not imply; a
+// refused delete is audited.
+func TestProtocolDeleteNeedsDelete(t *testing.T) {
 	s := newStack(t)
 	img := newImage("v1")
 	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
@@ -530,13 +490,11 @@ func TestProtocolDeleteNeedsDeleteAndNotTheLicense(t *testing.T) {
 		t.Fatalf("manifest after a refused delete = %d", rec.Code)
 	}
 
-	// A lapsed license keeps removal available.
-	s.license.set(false)
 	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "admin", nil); rec.Code != http.StatusConflict {
 		t.Fatalf("delete of a referenced blob = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/manifests/"+md, "admin", nil); rec.Code != http.StatusAccepted {
-		t.Fatalf("delete without a license = %d %s", rec.Code, rec.Body)
+		t.Fatalf("manifest delete = %d %s", rec.Code, rec.Body)
 	}
 	if rec := s.do(s.hostA, http.MethodDelete, "/v2/team/app/blobs/"+sum(img.layer), "admin", nil); rec.Code != http.StatusAccepted {
 		t.Fatalf("blob delete after the manifest = %d %s", rec.Code, rec.Body)

@@ -38,13 +38,13 @@ check):
 
 | Request | Notes |
 |---|---|
-| `PUT api/v1/crates/new` | `cargo publish`. `<u32 LE metadata length><metadata JSON><u32 LE .crate length><.crate bytes>`. Needs the hosted-registry license. Success is `200` with `{"warnings":{"invalid_categories":[],"invalid_badges":[],"other":[]}}`; `other` lists a dependency on crates.io whose name the tenant's mirrors refuse because a hosted registry reserves or hosts it. `403` also when the registry is in strict mode and no reservation covers the name; `409` also when a mirror of the tenant already serves the crate and no override exists for it (the message names the mirror). |
+| `PUT api/v1/crates/new` | `cargo publish`. `<u32 LE metadata length><metadata JSON><u32 LE .crate length><.crate bytes>`. Success is `200` with `{"warnings":{"invalid_categories":[],"invalid_badges":[],"other":[]}}`; `other` lists a dependency on crates.io whose name the tenant's mirrors refuse because a hosted registry reserves or hosts it. `403` also when the registry is in strict mode and no reservation covers the name; `409` also when a mirror of the tenant already serves the crate and no override exists for it (the message names the mirror). |
 | `DELETE api/v1/crates/{crate}/{version}/yank` | `cargo yank` (`cargo:delete`): sets the flag, `{"ok":true}`. Yanking a yanked version is also ok and changes nothing. 404 for a version that does not exist or that an administrator removed. |
 | `PUT api/v1/crates/{crate}/{version}/unyank` | `cargo yank --undo` (`cargo:delete`). |
 | `PUT`/`DELETE api/v1/crates/{crate}/owners` | `cargo owner --add`/`--remove`: 501, nothing changes; who may publish is managed with kurra's roles. |
 
 Every write is audited with the registry, crate, version, actor and outcome,
-including attempts that were refused (missing permission, no license, invalid
+including attempts that were refused (missing permission, invalid
 payload, a duplicate, an unknown version, an owner change). A yank or unyank
 is recorded as `hosted.yank` / `hosted.unyank`.
 
@@ -60,8 +60,7 @@ Cargo's protocol has no removal, so removing, restoring and purging hosted
 content are admin routes under
 `/api/v1/tenants/{tenant_id}/registries/{registry_id}/cargo-crates/{name}`
 (crate name in any spelling Cargo equates, version in any spelling of the
-release). None is license-gated.
-
+release).
 | Request | Permission | Notes |
 |---|---|---|
 | `DELETE .../{name}/{version}` | `cargo:delete` | Soft-removes one published version; 200 `{name, state, versions}`. 404 for an unknown registry, crate or published version; 409 for a mirror. |
@@ -81,10 +80,10 @@ Crate names compare with `-` and `_` as one character and case folded.
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves an exact crate name or a glob (`acme-*`). `409` when it overlaps an existing reservation of the organisation, covers a crate another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation), or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
-| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
-| `PUT` | `/shadow-overrides` | `{"ecosystem": "cargo", "name": "serde"}`: records the override (who and when), idempotent. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves an exact crate name or a glob (`acme-*`). `409` when it overlaps an existing reservation of the organisation, covers a crate another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation), or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "cargo", "name": "serde"}`: records the override (who and when), idempotent. |
 | `GET` | `/shadow-overrides?ecosystem=cargo` | Lists the tenant's overrides. |
 | `DELETE` | `/shadow-overrides?ecosystem=cargo&name=serde` | Removes one; `404` if there is none. |
 | `GET` | `/ever-hosted?ecosystem=cargo` | Lists the crate names ever published. |
-| `DELETE` | `/ever-hosted?ecosystem=cargo&name=serde[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
+| `DELETE` | `/ever-hosted?ecosystem=cargo&name=serde[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. |

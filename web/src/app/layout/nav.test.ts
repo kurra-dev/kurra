@@ -14,7 +14,6 @@ import {
   isLocked,
   keywordsOf,
   labelOf,
-  lockedReason,
   searchHref,
   visibleItems,
 } from "./nav";
@@ -74,7 +73,6 @@ const licensed = (over: Partial<Entitlements> = {}): Entitlements => ({
   slsa_provenance: true,
   audit_export: true,
   workload_identity: true,
-  hosted_registry: true,
   ...over,
 });
 
@@ -331,17 +329,14 @@ describe("entitlement locked state", () => {
     expect(blocked && isLocked(blocked, access)).toBe(false);
   });
 
-  it("marks Hosted locked on a plan without hosted registries, and Mirrors never", () => {
+  it("never locks Hosted or Mirrors, whatever the plan", () => {
     const hosted = NAV_ITEMS.find((i) => i.id === "registry.hosted");
     const mirrors = NAV_ITEMS.find((i) => i.id === "registry.mirrors");
     const access = {
       permissions: ALL,
-      entitlements: licensed({ hosted_registry: false }),
+      entitlements: licensed({ custom_roles: false }),
     };
-    expect(hosted && isLocked(hosted, access)).toBe(true);
-    expect(hosted && lockedReason(hosted)).toBe(
-      "Hosted registries require the Enterprise plan.",
-    );
+    expect(hosted && isLocked(hosted, access)).toBe(false);
     expect(mirrors && isLocked(mirrors, access)).toBe(false);
   });
 

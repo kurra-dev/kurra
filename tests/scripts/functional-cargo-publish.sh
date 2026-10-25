@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Scripted version of tests/cargo/README.md's "Publish flow" section —
-# needs a stack whose license grants the hosted-registry feature
-# (`make dev-up EDITION=enterprise`, which mints a fully-featured local dev license), not
-# the plain `make dev-up`. No cargo/rustc toolchain needed — python3's
+# runs against `make dev-up`. No cargo/rustc toolchain needed — python3's
 # struct module builds cargo publish's own <u32 LE length>-prefixed binary
 # framing directly. Note the auth header has no `Bearer` prefix, matching
 # cargo's own RFC 3139 convention (same as the mirror's own
@@ -34,7 +32,7 @@ echo "0. Creating a hosted Cargo registry (${slug})"
 registry_id="$(curl -sk -X POST -H "Authorization: Bearer ${KURRA_TOKEN}" -H 'Content-Type: application/json' \
   -d "{\"ecosystem\":\"cargo\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up EDITION=enterprise)" >&2; exit 1; }
+[ -n "$registry_id" ] || { echo "could not create the hosted registry" >&2; exit 1; }
 base="${KURRA_BASE_URL}/cargo/${slug}"
 
 echo "1. Building a real cargo-publish binary-framed body for ${name}"

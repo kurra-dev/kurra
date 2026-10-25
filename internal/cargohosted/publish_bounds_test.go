@@ -163,14 +163,12 @@ func TestPublish_TrailingDataRejected(t *testing.T) {
 func TestPublish_TempFilesAreCleanedUp(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("TMPDIR", dir)
-	router, e := newBoundedRouter(t, 1024)
+	router, _ := newBoundedRouter(t, 1024)
 
 	mustPublish(t, router, publishSpec{meta: meta("clean", "1.0.0")})
 	requireCargoError(t, publish(t, router, publishSpec{meta: meta("clean", "1.0.0")}), http.StatusConflict)
 	requireCargoError(t, publish(t, router, publishSpec{meta: meta("0bad", "1.0.0")}), http.StatusBadRequest)
 	requireCargoError(t, publish(t, router, publishSpec{meta: meta("big", "1.0.0"), crate: make([]byte, 2000)}), http.StatusRequestEntityTooLarge)
-	e.ent.licensed.Store(false)
-	requireCargoError(t, publish(t, router, publishSpec{meta: meta("clean", "2.0.0")}), http.StatusForbidden)
 
 	entries, err := filepath.Glob(filepath.Join(dir, "kurra-cargo-publish-*"))
 	if err != nil {

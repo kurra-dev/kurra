@@ -76,7 +76,6 @@ sequenceDiagram
     Gem->>CG: POST /rubygems/main/api/v1/gems (raw .gem body)
     CG->>CG: auth, resolve registry "main" (hosted), rubygems:publish
     CG->>H: HandlePush
-    H->>H: entitlement (hosted_registry)
     H->>H: stream body to a temp file, bounded, hashing sha256/sha1/sha512
     H->>H: read the tar: metadata.gz (name, version, platform, runtime deps), data.tar.gz is gzip, checksums.yaml.gz matches
     H->>H: validate name and canonical version

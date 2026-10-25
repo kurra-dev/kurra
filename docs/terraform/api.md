@@ -50,7 +50,7 @@ kind of file, or for an item other than the one the URL names is `401`.
 
 | Method | Path | Notes |
 |---|---|---|
-| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules` | Multipart `namespace`, `name`, `system`, `version`, `archive`. `201` with `{ok, namespace, name, system, version}`; `400` invalid fields or archive, `403` missing the permission, not licensed, or strict mode is on and no reservation of the registry covers the namespace, `404` unknown registry, `409` version exists, was removed, is being uploaded (with `Retry-After`) or the registry is a mirror, `413` too large, `424` no storage bucket. Needs `terraform:publish`. |
+| `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules` | Multipart `namespace`, `name`, `system`, `version`, `archive`. `201` with `{ok, namespace, name, system, version}`; `400` invalid fields or archive, `403` missing the permission, or strict mode is on and no reservation of the registry covers the namespace, `404` unknown registry, `409` version exists, was removed, is being uploaded (with `Retry-After`) or the registry is a mirror, `413` too large, `424` no storage bucket. Needs `terraform:publish`. |
 | `POST` | `/api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-providers` | Multipart `namespace`, `type`, `version`, `protocols`, `shasums`, `shasums_sig` and one `package` per platform. `201` with `{ok, namespace, type, version, platforms, warnings}`; the same errors as modules, with `400` for a checksum or signature that does not verify. Needs `terraform:publish` too: one permission gates all Terraform uploads. |
 
 Every upload attempt, refused ones included, is audited. See
@@ -67,20 +67,19 @@ ever-hosted record are `namespace/name/system` for a module and
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves a namespace. `409` when it is already reserved in the organisation or covers a namespace another hosted registry of the tenant holds content in (of any tenant, for an organization-wide reservation); `422` for an invalid namespace, or for `shadow_public_override` (which needs an exact name, and a namespace is never exact). The `201` body carries a `public_prefix` warning that the tenant's mirrors will refuse everything the namespace covers. Needs the license. |
-| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
-| `PUT` | `/shadow-overrides` | `{"ecosystem": "terraform", "name": "acme/vpc/aws"}`: records and audits the override (who and when), idempotent. Uploads are not probed, so nothing reads it. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a namespace. `409` when it is already reserved in the organisation or covers a namespace another hosted registry of the tenant holds content in (of any tenant, for an organization-wide reservation); `422` for an invalid namespace, or for `shadow_public_override` (which needs an exact name, and a namespace is never exact). The `201` body carries a `public_prefix` warning that the tenant's mirrors will refuse everything the namespace covers. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "terraform", "name": "acme/vpc/aws"}`: records and audits the override (who and when), idempotent. Uploads are not probed, so nothing reads it. |
 | `GET` | `/shadow-overrides?ecosystem=terraform` | Lists the tenant's overrides. |
 | `DELETE` | `/shadow-overrides?ecosystem=terraform&name=acme/vpc/aws` | Removes one; `404` if there is none. |
 | `GET` | `/ever-hosted?ecosystem=terraform` | Lists the modules and providers ever uploaded. |
-| `DELETE` | `/ever-hosted?ecosystem=terraform&name=acme/vpc/aws[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
+| `DELETE` | `/ever-hosted?ecosystem=terraform&name=acme/vpc/aws[&confirm=true]` | Releases a name: `204` when every version is purged (or with `confirm=true`), `409` otherwise. |
 
 ## Removal, restore and purge (API host)
 
 The same actions exist for modules (`terraform-modules`) and providers
 (`terraform-providers`), under
-`/api/v1/tenants/{tenant_id}/registries/{registry_id}/`. None of them is
-license-gated, and each is audited.
+`/api/v1/tenants/{tenant_id}/registries/{registry_id}/`. Each is audited.
 
 | Method | Path | Notes |
 |---|---|---|

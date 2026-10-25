@@ -108,7 +108,7 @@ sequenceDiagram
 
     Admin->>CG: POST .../registries/{id}/composer-packages (multipart version, zip)
     CG->>CP: RequireAdminPermission(composer:publish)
-    CP->>CP: registry is a hosted Composer registry of the tenant? licensed?
+    CP->>CP: registry is a hosted Composer registry of the tenant?
     CP->>CP: stream the zip to a temp file, computing sha256 and sha1
     CP->>CP: parse the version, read composer.json, validate vendor/name
     CP->>PS: PublishVersion(...)

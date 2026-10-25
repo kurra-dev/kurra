@@ -31,7 +31,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -74,17 +73,6 @@ const (
 	tokenDeleter = "kurra_deleter"
 )
 
-// fakeEntitlement grants only entitlement.FeatureHostedRegistry, and only
-// while licensed is set, so a test can lapse the license mid-run.
-type fakeEntitlement struct{ licensed atomic.Bool }
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
-}
-
 // recordingAudit keeps the audit events the handler records.
 type recordingAudit struct {
 	mu     sync.Mutex
@@ -117,7 +105,6 @@ type env struct {
 	store    rpmpackage.Store
 	keys     signingkeys.Store
 	blobs    *memstore.Store
-	ent      *fakeEntitlement
 	audits   *recordingAudit
 	gateway  *cache.Gateway
 	database *bun.DB
@@ -186,8 +173,7 @@ func newEnv(t *testing.T) *env {
 		t.Fatalf("CreateTenant: %v", err)
 	}
 
-	e := &env{blobs: memstore.New(), ent: &fakeEntitlement{}, database: database, tenant: tenant.ID, org: organization.ID, otherTenant: other.ID}
-	e.ent.licensed.Store(true)
+	e := &env{blobs: memstore.New(), database: database, tenant: tenant.ID, org: organization.ID, otherTenant: other.ID}
 
 	e.upstreamPackage = []byte("upstream rpm bytes")
 	e.upstreamRepomd, e.upstreamPrimary = upstreamRepodata("Packages/up-1.0-1.noarch.rpm", e.upstreamPackage)
@@ -251,7 +237,7 @@ func newEnv(t *testing.T) *env {
 	e.gateway = cache.New(storagetest.Shared{Store: e.blobs})
 	e.gateway.UpstreamCredentials = credentials
 	e.audits = &recordingAudit{}
-	e.handler = &rpmhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &usagetest.Store{}, Keys: e.keys, Entitlement: e.ent,
+	e.handler = &rpmhosted.Handler{Store: e.store, Gateway: e.gateway, Usage: &usagetest.Store{}, Keys: e.keys,
 		Governance: hosted.NewDefault(e.audits, nil, nil), Reservations: reservationspg.New(database)}
 	roles := rbactest.NewStore()
 	deleter, err := roles.CreateRole(ctx, tenant.ID, "deleter", "", rbactest.Keys(rbac.PermissionRPMPull, rbac.PermissionRPMDelete))

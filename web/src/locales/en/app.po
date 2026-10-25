@@ -5186,12 +5186,6 @@ msgstr "Edit hosted registry"
 msgid "hosted.empty-description"
 msgstr "A hosted registry is a registry kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem's own client, and kurra stores and serves them. Choose an ecosystem and a slug to create one."
 
-#. Empty state when the plan lacks hosted registries. Enterprise is the name of a plan.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.empty-locked-description"
-msgstr "A hosted registry is a registry kurra owns, not a cache of an upstream. Creating one requires the Enterprise plan. Ask an organization owner about your plan."
-
 #. Title of the empty state before any hosted registry exists.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -5293,24 +5287,6 @@ msgstr "Status"
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.filters-label"
 msgstr "Filter hosted registries"
-
-#. Notice shown when the plan lacks hosted registries. Strict mode is a setting that accepts only reserved package names. Enterprise is the name of a plan.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.license-description"
-msgstr "Your plan doesn't include the hosted registry feature. You can still view hosted registries, remove, restore, and purge them, and release their names. Creating a hosted registry, publishing to one, changing strict mode, and adding reserved names require the Enterprise plan."
-
-#. Reason a button is unavailable. An organization owner is a person who manages the paying organization.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.license-reason"
-msgstr "Requires the Enterprise plan. Ask an organization owner about your plan."
-
-#. Title of a notice about the plan. Enterprise is the name of a plan.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.license-title"
-msgstr "Hosted registries require the Enterprise plan"
 
 #. Error shown in place of the table. The placeholder is a full sentence that says why and what to do.
 #. js-lingui-explicit-id
@@ -5629,12 +5605,6 @@ msgstr "No names are reserved. Strict mode is on, so nothing can be published un
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-intro"
 msgstr "A reserved name is a package name or prefix that only this registry can publish. Reserved names are unique across your organization, and no mirror in the organization will serve them."
-
-#. Reason a button is unavailable. Enterprise is the name of a plan.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.reserve-license-note"
-msgstr "Adding a reserved name requires the Enterprise plan."
 
 #. Accessible name of the list of reserved names.
 #. js-lingui-explicit-id
@@ -8674,12 +8644,6 @@ msgstr "Custom roles require the Enterprise plan."
 #: src/app/layout/nav.ts
 msgid "navigation.locked-fallback"
 msgstr "This page requires the Enterprise plan."
-
-#. Tooltip on a locked menu link. A hosted registry stores packages that a team publishes.
-#. js-lingui-explicit-id
-#: src/app/layout/nav.ts
-msgid "navigation.locked-hosted"
-msgstr "Hosted registries require the Enterprise plan."
 
 #. Accessible name of a menu link whose page needs the Enterprise plan. The label, for example Custom roles, comes first.
 #. js-lingui-explicit-id
@@ -16357,12 +16321,6 @@ msgstr "kurra stores and serves the packages your teams publish to it, in this t
 msgid "registry-common.create.hosted-failed"
 msgstr "Couldn't create the hosted registry. {reason}"
 
-#. Shown in the Create hosted registry dialog when the plan has no hosted registries.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/create-copy.ts
-msgid "registry-common.create.hosted-license-reason"
-msgstr "Creating a hosted registry requires the Enterprise plan. Ask an organization owner about your plan."
-
 #. Button that creates a hosted registry.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
@@ -16830,12 +16788,6 @@ msgstr "On, the registry accepts only packages whose names are reserved in it. O
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.strict-label"
 msgstr "Strict mode"
-
-#. Shown next to the strict mode switch when the organization's plan has no hosted registries.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/edit-copy.ts
-msgid "registry-common.edit.strict-locked"
-msgstr "Changing strict mode requires the Enterprise plan."
 
 #. Button that saves the edit dialog of a registry.
 #. js-lingui-explicit-id

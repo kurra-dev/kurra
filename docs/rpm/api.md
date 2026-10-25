@@ -10,12 +10,12 @@ mirror's `upstream_url` must lie at or below one).
 
 | Method | Path | Permission | Notes |
 |---|---|---|---|
-| `POST` | `/registries/{registryID}/rpm-packages` | `rpm:publish` | Upload a package to a hosted registry (needs the hosted-registry license); see below. |
-| `POST` | `/registries/{registryID}/rpm-packages/remove` | `rpm:delete` | Soft-remove a package; see below. Not license-gated. |
-| `POST` | `/registries/{registryID}/rpm-packages/restore` | `registries:admin` | Bring a removed package back within the retention period. Not license-gated. |
-| `POST` | `/registries/{registryID}/rpm-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good. Not license-gated; allowed on a removed registry. |
+| `POST` | `/registries/{registryID}/rpm-packages` | `rpm:publish` | Upload a package to a hosted registry; see below. |
+| `POST` | `/registries/{registryID}/rpm-packages/remove` | `rpm:delete` | Soft-remove a package; see below. |
+| `POST` | `/registries/{registryID}/rpm-packages/restore` | `registries:admin` | Bring a removed package back within the retention period. |
+| `POST` | `/registries/{registryID}/rpm-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good. Allowed on a removed registry. |
 | `GET` | `/registries/{registryID}/rpm/pending-repomd` | `rpm:publish` | The `repomd.xml` a registry with tenant signing is waiting to have signed. |
-| `PUT` | `/registries/{registryID}/rpm/pending-repomd/signature` | `rpm:publish` | Upload its detached signature (needs the hosted-registry license). |
+| `PUT` | `/registries/{registryID}/rpm/pending-repomd/signature` | `rpm:publish` | Upload its detached signature. |
 | `GET`/`POST` | `/registries/{registryID}/signing-keys` | `registries:admin` | List and register the public keys that package and `repomd.xml` signatures are verified against. Shared with every hosted ecosystem. |
 | `POST` | `/registries/{registryID}/signing-keys/{keyID}/revoke` | `registries:admin` | Revoke a key: signatures made with it no longer verify. |
 
@@ -35,7 +35,7 @@ sha256 and size are computed server-side.
 |---|---|
 | `201` | stored. Body `{ok, name, epoch, version, release, arch, filename, sha256, snapshot_revision, snapshot_state, warnings}`; `snapshot_state` is `active` (served), `pending` (tenant signing: waiting for a signature) or `stale` (the package is published but regenerating the repodata failed; the next read or upload retries); `warnings` is present when the package provides or obsoletes a name another hosted registry of the organization reserves, one entry `{kind: "reserved_capability", relation, capability, registry, reservation, message}` per name (`registry` and `reservation` are left out for another tenant's reservation) |
 | `400` `bad_request` | missing or unreadable `rpm` field |
-| `403` `forbidden` | the organization's license lacks the hosted-registry feature, the token lacks `rpm:publish`, or strict mode is on and no reservation of the registry covers the package name |
+| `403` `forbidden` | the token lacks `rpm:publish`, or strict mode is on and no reservation of the registry covers the package name |
 | `404` `not_found` | no such registry of this tenant |
 | `409` `conflict` | the same name, version, release and architecture is published (whatever the epoch or bytes), was removed, or another upload of it is in progress (`Retry-After`); or the registry is a mirror; or a mirror of the tenant already lists a package of that name and no override was recorded |
 | `413` | the file is over `KURRA_RPM_MAX_UPLOAD_BYTES` |
@@ -75,7 +75,7 @@ With `signing: tenant`:
 |---|---|
 | `200` `{ok, revision, state, signed_by}` | verified and activated |
 | `400` | no body, or a `revision` that is not a positive whole number |
-| `403` | not licensed, or the token lacks `rpm:publish` |
+| `403` | the token lacks `rpm:publish` |
 | `404` | no such registry, or nothing waits for a signature |
 | `409` `conflict` | `stale_pending`: a newer upload replaced the repomd.xml that was signed (`revision` names another, or the signature verifies an older one); or the registry does not use tenant signing, or is a mirror |
 | `413` | signature too large |

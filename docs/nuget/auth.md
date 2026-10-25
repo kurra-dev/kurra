@@ -17,8 +17,7 @@ not imply; a read needs only a valid token. The permission is checked in the
 write handlers rather than before them, so a refused attempt on a hosted
 registry is audited with the id and version it named; on a mirror, where nothing
 is audited, it still decides between 403 and 405 (`nuget:delete` for an unlist
-or relist). A push also needs the hosted-registry license (403 with a plain-text
-body saying so); unlisting, relisting and deprecation do not. The deprecation
+or relist). The deprecation
 admin route needs `nuget:publish`, on the tenant the token belongs to. Removing
 a version through the admin API (`nuget-packages/remove`) needs `nuget:delete`.
 

@@ -255,12 +255,6 @@ func TestGovernance_AuditsEveryWriteAndMetersReads(t *testing.T) {
 		if ev := rec.last(t); ev.Kind != hosted.EventRefused || ev.Name != "1bad" {
 			t.Fatalf("invalid publish event = %+v", ev)
 		}
-		e.ent.licensed.Store(false)
-		requireStatus(t, publish(t, router, publishSpec{meta: meta("aud", "3.0.0")}), http.StatusForbidden)
-		if ev := rec.last(t); ev.Kind != hosted.EventRefused || !strings.Contains(ev.Detail, "not licensed") {
-			t.Fatalf("unlicensed publish event = %+v", ev)
-		}
-		e.ent.licensed.Store(true)
 
 		yankPath := hostedURL + "/api/v1/crates/aud/1.0.0/"
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, yankPath+"yank", tokenAdmin, nil), http.StatusOK)

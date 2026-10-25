@@ -42,9 +42,6 @@ registries, including that one). A tenant can add mirrors of other registries,
 `registry.opentofu.org` or a private one, each with its own upstream URL and
 credential.
 
-Creating a hosted registry and uploading to it need the license's
-hosted-registry feature, checked per request. Reading never does, so an
-organization whose license lapses keeps serving what it published.
 
 ## Running the listener
 
@@ -100,8 +97,7 @@ from VCS tags, which kurra does not do), so uploading is an admin API route: `PO
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/terraform-modules`, a
 multipart form with `namespace`, `name`, `system` (the module's target
 provider, such as `aws`), `version` and the module `archive`. It needs the
-`terraform:publish` permission and the hosted-registry license (`403`
-otherwise); a mirror is `409` and an unknown registry `404`. A CI job that runs
+`terraform:publish` permission (`403` otherwise); a mirror is `409` and an unknown registry `404`. A CI job that runs
 on a version tag and calls the route is the closest thing to a tag-driven
 publish:
 
@@ -201,8 +197,8 @@ Every upload attempt is audited through the hosted-registry audit seam, refused
 ones included, with the registry, the module or provider and the version it
 named: a publish (`hosted.publish`, with the sha256 and size of a module or the
 platform count and signing key of a provider), and `hosted.refused` with the
-status and reason for a missing `terraform:publish` permission, a lapsed
-license, invalid fields, an invalid archive, a signature that does not verify, a
+status and reason for a missing `terraform:publish` permission, invalid
+fields, an invalid archive, a signature that does not verify, a
 duplicate, an upload in flight, a removed version, a missing bucket and an
 internal failure. The check for `terraform:publish` is made in the upload
 handler (after the registry is found) so a refused attempt is recorded with the
@@ -281,8 +277,7 @@ so `1.0.0`, `v1.0.0` and `1.0.0+build` are one version):
   retried by calling it again, and it is allowed on a registry that was itself
   removed.
 
-None of them checks the license: a lapsed organization can still remove, restore
-and purge what it uploaded. Each is audited through the governance seam
+Each is audited through the governance seam
 (`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`). A refused
 call is not audited. Terraform has no yank or deprecate flag for a version, so an
 administrator's removal is the only removal.
@@ -326,8 +321,7 @@ An upload that crashes after it claimed its version leaves a `pending` row. A
 periodic job (`internal/pendingreaper`) deletes pending module and
 provider rows older than a grace period, the module or provider row when nothing
 else is in it, and the objects nothing else references, which frees the version
-for a retry. It never touches a `ready`, `removed` or `purged` row, checks no
-license, and records each reap in the audit log. An upload that finishes after
+for a retry. It never touches a `ready`, `removed` or `purged` row, and records each reap in the audit log. An upload that finishes after
 its claim was reaped is told so (`409` with `Retry-After`, nothing is published;
 run it again). Two settings control the job: `KURRA_TERRAFORM_PENDING_GRACE`
 (default `15m`) and `KURRA_TERRAFORM_REAPER_INTERVAL` (default `5m`).
@@ -364,8 +358,7 @@ stands and `ever_hosted.record_failed` is audited. Unlike the path-addressed
 ecosystems the record does not feed the mirror deny list: after `acme/vpc/aws` is
 uploaded the tenant's mirrors still serve their own `acme/vpc/aws`. Only a
 reservation makes a mirror refuse a name. A release from the record needs every
-version of the name purged, or an explicit confirmation, and works during a
-license lapse.
+version of the name purged, or an explicit confirmation.
 
 **Mirrors and reservations.** A namespace reserved on any hosted registry of the
 organisation is a `403` on every Terraform mirror of its tenants, for every
@@ -386,10 +379,6 @@ registry of the organisation holds content in; a namespace whose versions are al
 purged no longer holds it. The same module may be uploaded to two hosted registries
 of a tenant: the record holds the name once, against the registry that received it
 first.
-
-**License lapse.** A lapsed license blocks uploads, adding a reservation, changing
-strict mode and recording an override. Reading, removal, restore, purge, release
-of an ever-hosted name and removal of an override keep working.
 
 What the real clients print (Terraform 1.x and OpenTofu 1.x): neither has a
 publish command, so an upload refusal is seen only by whatever calls the admin

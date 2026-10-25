@@ -96,7 +96,6 @@ export const entitlementsAll = {
   slsa_provenance: true,
   audit_export: true,
   workload_identity: true,
-  hosted_registry: true,
 };
 
 export const entitlementsCore = {

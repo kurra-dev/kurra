@@ -17,7 +17,7 @@ unprefixed path. Errors are plain text. `HEAD` is answered wherever `GET` is.
 | `GET` | `/nuget/{slug}/v3/registration-semver2/{id}/...` | both | The same three documents in the SemVer 2.0.0 hive. |
 | `GET` | `/nuget/{slug}/v3/search` | both | `q`, `skip`, `take`, `prerelease`, `semVerLevel`, `packageType`. A mirror forwards only these, 400 for a bad `skip`, `take` or `prerelease`. |
 | `GET` | `/nuget/{slug}/v3/autocomplete` | both | `q` or `id`, plus `skip`, `take`, `prerelease`, `semVerLevel`. |
-| `PUT` | `/nuget/{slug}/v3/push` and `.../v3/push/` | hosted | `nuget push`: multipart, the first part is the `.nupkg`. `nuget:publish` and the hosted-registry license. 201, 400, 403 (also strict mode with no covering reservation, or an id a mirror of the tenant already serves and no override exists: never a 409, which `--skip-duplicate` reads as success), 409 (version already pushed), 413, 422, 501 (symbol package), 503. |
+| `PUT` | `/nuget/{slug}/v3/push` and `.../v3/push/` | hosted | `nuget push`: multipart, the first part is the `.nupkg`. `nuget:publish`. 201, 400, 403 (also strict mode with no covering reservation, or an id a mirror of the tenant already serves and no override exists: never a 409, which `--skip-duplicate` reads as success), 409 (version already pushed), 413, 422, 501 (symbol package), 503. |
 | `DELETE` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | `nuget delete`: unlist, a flag. `nuget:delete`. 204, 403, 404. |
 | `POST` | `/nuget/{slug}/v3/push/{id}/{version}` | hosted | Relist. `nuget:delete`. 200, 403, 404. |
 
@@ -49,9 +49,9 @@ references a shared upstream credential (see [auth.md](auth.md)).
 
 | Method | Path | Notes |
 |---|---|---|
-| `PUT` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/{id}/versions/{version}/deprecation` | Deprecate a version of a hosted registry. Body `{"reasons": ["Legacy" \| "CriticalBugs" \| "Other"], "message": "...", "alternate_package": {"id": "...", "range": "..."}}`. `nuget:publish`; not license-gated; audited. 200 with the version's deprecation; 400, 403, 404, 409 (a mirror). A flag: the version stays listed and downloadable. |
+| `PUT` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/{id}/versions/{version}/deprecation` | Deprecate a version of a hosted registry. Body `{"reasons": ["Legacy" \| "CriticalBugs" \| "Other"], "message": "...", "alternate_package": {"id": "...", "range": "..."}}`. `nuget:publish`; audited. 200 with the version's deprecation; 400, 403, 404, 409 (a mirror). A flag: the version stays listed and downloadable. |
 | `DELETE` | same path | Clear the deprecation. 200 also when there was none. |
-| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/remove` | Remove one version (listed or not) or, with no `version`, every published version of a package: `404` on every route at once, tombstoned for good. Body `{"package": "Acme.Widgets", "version": "1.0", "reason": "..."}`. `nuget:delete`; not license-gated; audited. 200 `{"package", "state", "versions"}`; 400, 403, 404, 409 (a mirror), 422. The `.nupkg` is kept until purged. |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/nuget-packages/remove` | Remove one version (listed or not) or, with no `version`, every published version of a package: `404` on every route at once, tombstoned for good. Body `{"package": "Acme.Widgets", "version": "1.0", "reason": "..."}`. `nuget:delete`; audited. 200 `{"package", "state", "versions"}`; 400, 403, 404, 409 (a mirror), 422. The `.nupkg` is kept until purged. |
 | `POST` | `.../nuget-packages/restore` | Bring a removed version back within the registry's `retention_days` and clear its tombstone. Body as above, `version` required. `registries:admin`. 409 when the version is not removed, past retention or purged. |
 | `POST` | `.../nuget-packages/purge` | Delete the `.nupkg` of a removed version (every removed version when no `version`); a permanent purged tombstone stays. `registries:hard_delete`; repeatable; allowed on a removed registry. 409 while a version is still published. |
 
@@ -68,10 +68,10 @@ are id prefixes of whole dot-separated segments, compared case-insensitively
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves an id prefix. `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation); `422` for an invalid prefix, or for `shadow_public_override` (which needs an exact name). The `201` body carries a `public_prefix` warning, since a prefix is not checked against the mirrors' upstreams. Needs the license. |
-| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
-| `PUT` | `/shadow-overrides` | `{"ecosystem": "nuget", "name": "Newtonsoft.Json"}`: records the override for the exact id (who and when), idempotent. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves an id prefix. `409` when it overlaps an existing reservation of the organisation or covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation); `422` for an invalid prefix, or for `shadow_public_override` (which needs an exact name). The `201` body carries a `public_prefix` warning, since a prefix is not checked against the mirrors' upstreams. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "nuget", "name": "Newtonsoft.Json"}`: records the override for the exact id (who and when), idempotent. |
 | `GET` | `/shadow-overrides?ecosystem=nuget` | Lists the tenant's overrides. |
 | `DELETE` | `/shadow-overrides?ecosystem=nuget&name=newtonsoft.json` | Removes one; `404` if there is none. |
 | `GET` | `/ever-hosted?ecosystem=nuget` | Lists the ids ever pushed (lowercase). |
-| `DELETE` | `/ever-hosted?ecosystem=nuget&name=acme.core[&confirm=true]` | Releases an id: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
+| `DELETE` | `/ever-hosted?ecosystem=nuget&name=acme.core[&confirm=true]` | Releases an id: `204` when every version is purged (or with `confirm=true`), `409` otherwise. |

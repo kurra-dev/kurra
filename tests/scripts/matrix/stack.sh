@@ -141,11 +141,10 @@ up() {
   chmod 644 "${MX_STATE}/registry-tls/key.pem" "${MX_STATE}/registry-tls/cert.pem"
   cat deploy/dev-tls/cert.pem "${MX_STATE}/registry-tls/cert.pem" >"${MX_STATE}/ca-bundle.pem"
   chmod 644 "${MX_STATE}/ca-bundle.pem"
-  # The stack's own license under the dev keypair: the one `make dev-up EDITION=enterprise`
-  # mints predates hosted registries, which the npm checks need.
+  # The stack's own license under the dev keypair.
   go run -tags enterprise ./enterprise/cmd/licensemint \
     -private-key "$(cat deploy/dev-license/private.key)" -key-id dev -org "*" \
-    -features sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection,private_registry,hosted_registry,distributed_runtime,advisory_block,audit_export,workload_identity \
+    -features sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection,private_registry,distributed_runtime,advisory_block,audit_export,workload_identity \
     -max-tenants 1000 -max-upstreams 1000 -expires-in 24h -out "${MX_STATE}/license" >/dev/null
 
   docker network create "$NET" >/dev/null

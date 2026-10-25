@@ -7,15 +7,11 @@ package pypihosted
 import (
 	"context"
 	"log/slog"
-	"net/http"
-
-	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -35,10 +31,6 @@ type Handler struct {
 	Gateway *cache.Gateway
 	// Usage meters file downloads when Governance is nil.
 	Usage usage.Store
-	// Entitlement gates uploads behind entitlement.FeatureHostedRegistry —
-	// see requireHostedLicensed. Reads, yank and release removal are never
-	// gated. Required: a nil Entitlement is a caller bug, not "unlicensed."
-	Entitlement entitlement.Checker
 	// Governance meters reads and records the audit event of every upload,
 	// yank, unyank and removal. nil skips auditing and meters through Usage.
 	Governance hosted.Governance
@@ -77,24 +69,6 @@ func (e *Handler) maxUploadBytes() int64 {
 }
 
 var _ api.PyPIHosted = (*Handler)(nil)
-
-// requireHostedLicensed answers 403 (a plain-text body, which is what
-// twine prints) unless the organization holds the hosted-registry
-// entitlement. Called only for uploads: reads and removal stay available
-// to a lapsed organization.
-func (e *Handler) requireHostedLicensed(c *gin.Context) bool {
-	orgID := api.PrincipalFrom(c).OrganizationID
-	licensed, err := e.Entitlement.HasFeature(c.Request.Context(), orgID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		c.String(http.StatusInternalServerError, "entitlement lookup failed: %v", err)
-		return false
-	}
-	if !licensed {
-		e.refuseUpload(c, api.RegistryFrom(c), "", http.StatusForbidden, "hosted PyPI publishing is not licensed for this organization")
-		return false
-	}
-	return true
-}
 
 // principalActor is the audit actor of an authenticated principal.
 func principalActor(p auth.Principal) string {

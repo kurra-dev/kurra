@@ -160,38 +160,20 @@ func TestPublish_DuplicateVersion_Returns409(t *testing.T) {
 	})
 }
 
-func TestPublish_UnlicensedOrgForbidden(t *testing.T) {
-	e := newEnv(t)
-	e.ent.licensed.Store(false)
-	rec := publish(t, e.router(), publishSpec{meta: meta("left-pad", "1.0.0")})
-	if detail := requireCargoError(t, rec, http.StatusForbidden); !strings.Contains(detail, "not licensed") {
-		t.Fatalf("detail = %q", detail)
-	}
-	if e.blobs.Len() != 0 {
-		t.Fatal("a refused publish stored something")
-	}
-}
-
-// A license that lapses after publishing refuses new publishes but keeps
-// serving the index and crate, and still lets the tenant yank and unyank.
-func TestLapsedLicenseRefusesPublishKeepsReadsAndYank(t *testing.T) {
+// A published crate is served from the index and download routes, and the
+// tenant can yank and unyank it.
+func TestPublishedCrateIsReadableAndYankable(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		mustPublish(t, router, publishSpec{meta: meta("left-pad", "1.0.0"), crate: []byte("v1")})
 
-		e.ent.licensed.Store(false)
-
-		rec := publish(t, router, publishSpec{meta: meta("left-pad", "1.1.0"), crate: []byte("v2")})
-		if detail := requireCargoError(t, rec, http.StatusForbidden); !strings.Contains(detail, "not licensed") {
-			t.Fatalf("detail = %q", detail)
-		}
-		rec = get(router, hostedURL+"/le/ft/left-pad", "kurra_test")
-		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"vers":"1.0.0"`) || strings.Contains(rec.Body.String(), "1.1.0") {
-			t.Fatalf("index after lapse: status = %d, body = %s", rec.Code, rec.Body.String())
+		rec := get(router, hostedURL+"/le/ft/left-pad", "kurra_test")
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"vers":"1.0.0"`) {
+			t.Fatalf("index: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 		rec = get(router, hostedURL+"/api/v1/crates/left-pad/1.0.0/download", "kurra_test")
 		if rec.Code != http.StatusOK || rec.Body.String() != "v1" {
-			t.Fatalf("download after lapse: status = %d, body = %q", rec.Code, rec.Body.String())
+			t.Fatalf("download: status = %d, body = %q", rec.Code, rec.Body.String())
 		}
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, hostedURL+"/api/v1/crates/left-pad/1.0.0/yank", tokenAdmin, nil), http.StatusOK)
 		requireStatus(t, doCargoRequest(router, http.MethodPut, hostedURL+"/api/v1/crates/left-pad/1.0.0/unyank", tokenAdmin, nil), http.StatusOK)

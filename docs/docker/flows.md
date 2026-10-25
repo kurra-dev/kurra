@@ -34,7 +34,7 @@ sequenceDiagram
 
     C->>H: POST /v2/team/app/blobs/uploads/
     H->>O: Serve (same tenant already checked)
-    O->>O: oci:publish? hosted-registry license? strict mode: a reservation covers team/app?
+    O->>O: oci:publish? strict mode: a reservation covers team/app?
     alt missing permission or license, or no reservation covers the repository
         O-->>C: 403 DENIED
         O->>G: hosted.refused

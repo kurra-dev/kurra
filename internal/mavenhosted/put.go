@@ -138,8 +138,7 @@ func spoolBody(c *gin.Context, limit int64) (*spooled, bool) {
 // @Description	decides whether release or snapshot versions are accepted, and its signature
 // @Description	policy whether a version needs verified signatures before it becomes available.
 // @Description	A request without a valid token gets 401 with a Basic challenge. The token
-// @Description	needs the maven:publish permission (403 otherwise) and the hosted-registry
-// @Description	license is required; a mirror answers 405. Every attempt is audited: each file
+// @Description	needs the maven:publish permission (403 otherwise); a mirror answers 405. Every attempt is audited: each file
 // @Description	stored (and one found already stored), the version becoming available, and each
 // @Description	refusal with the coordinates it named and the reason given. With strict mode on
 // @Description	(the default) the groupId must be covered by one of the registry's reservations,
@@ -155,7 +154,7 @@ func spoolBody(c *gin.Context, limit int64) (*spooled, bool) {
 // @Param			path	path	string	true	"Maven 2 repository layout path"
 // @Success		201	{string}	string	"deployed"
 // @Failure		400	{string}	string	"invalid path, checksum or metadata, a version the registry does not accept, or a signature that does not verify"
-// @Failure		403	{string}	string	"missing the maven:publish permission, not licensed, or strict mode is on and no reservation covers the groupId"
+// @Failure		403	{string}	string	"missing the maven:publish permission, or strict mode is on and no reservation covers the groupId"
 // @Failure		404	{string}	string	"unknown registry"
 // @Failure		405	{string}	string	"the registry is a mirror"
 // @Failure		409	{string}	string	"different bytes at a published path, a removed version, a version deployed by another principal, or an artifact a mirror of the tenant already serves and that has no override"
@@ -167,7 +166,7 @@ func (e *Handler) HandlePut(c *gin.Context) {
 	p, err := mavenpackage.ParsePath(strings.Trim(c.Param("path"), "/"))
 	name, version := coordinates(p)
 	defer e.auditWrites(c, reg, opDeploy, name, version)()
-	if !requirePublishPermission(c) || !e.requireHostedLicensed(c) {
+	if !requirePublishPermission(c) {
 		return
 	}
 	if err != nil {

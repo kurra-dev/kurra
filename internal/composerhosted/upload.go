@@ -25,7 +25,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -272,9 +271,8 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup, includeRemoved 
 }
 
 // @Summary		Upload a Composer package to a hosted registry
-// @Description	Requires the `composer:publish` permission on `tenant_id`, and a license
-// @Description	that includes hosted registries for the organization. Every attempt, refused
-// @Description	ones included, is audited. Multipart form: "version" (e.g. "1.2.3",
+// @Description	Requires the `composer:publish` permission on `tenant_id`. Every attempt,
+// @Description	refused ones included, is audited. Multipart form: "version" (e.g. "1.2.3",
 // @Description	"v1.2.3-beta1" or "dev-main"), "zip" (the package source, a zip with
 // @Description	composer.json at its root or exactly one directory deep, the layout a GitHub
 // @Description	archive download or `composer archive` produces). The composer.json must name
@@ -302,7 +300,7 @@ func hostedComposerRegistry(c *gin.Context, regs RegistryLookup, includeRemoved 
 // @Param			zip				formData	file	true	"Package zip"
 // @Success		201	{object}	UploadResponse
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid version or zip"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the composer:publish permission, not licensed, or strict mode is on and no reservation covers the vendor"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the composer:publish permission, or strict mode is on and no reservation covers the vendor"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: release already published or removed, upload in progress, the registry is a mirror, or the name is already served by a mirror of the tenant and has no override"
 // @Failure		413	{object}	api.ErrorEnvelope	"package zip too large"
@@ -318,15 +316,6 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		u := &uploadCall{h: e, c: c, reg: reg, principal: principal, operation: "upload"}
 		if !api.HasPermission(principal, rbac.PermissionComposerPublish) {
 			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionComposerPublish)+" permission")
-			return
-		}
-		licensed, err := e.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
-		if err != nil {
-			u.failed(err, "entitlement lookup")
-			return
-		}
-		if !licensed {
-			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "hosted Composer package publishing is not licensed for this organization")
 			return
 		}
 

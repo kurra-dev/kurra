@@ -272,10 +272,8 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 		if len(env.auditEvents(audit.ActionShadowOverrideRemove)) != 1 {
 			t.Fatal("the removal was not audited")
 		}
-		// Removal is allowed in a license lapse.
-		env.ent.licensed = false
 		if rec := env.apiCall(router, http.MethodDelete, "/shadow-overrides?ecosystem=npm&name=numpy", tokenAdmin, nil); rec.Code != http.StatusNotFound {
-			t.Fatalf("remove in a lapse: %d, want 404 (nothing to remove), not 403", rec.Code)
+			t.Fatalf("remove of an absent override: %d, want 404", rec.Code)
 		}
 	})
 }

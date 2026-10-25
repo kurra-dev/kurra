@@ -257,18 +257,15 @@ func TestPurge_IsAllowedOnARemovedRegistry(t *testing.T) {
 	requireStatus(t, e.adminPost(e.hosted, "purge", tokenAdmin, ref("hello", "1.0", "amd64")), http.StatusOK)
 }
 
-func TestRemoval_NeedsNoLicense(t *testing.T) {
+func TestRemoval_RemoveRestorePurgeKeepsNewerReadable(t *testing.T) {
 	e := newEnv(t)
 	e.publish(t, e.hosted, "stable", hello("1.0"))
 	e.publish(t, e.hosted, "stable", hello("2.0"))
-	e.ent.licensed.Store(false)
 
-	requireStatus(t, e.upload(t, e.hosted, uploadForm{data: hello("3.0").bytes(), suite: "stable"}), http.StatusForbidden)
 	e.remove(t, e.hosted, ref("hello", "1.0", "amd64"))
 	requireStatus(t, e.adminPost(e.hosted, "restore", tokenAdmin, ref("hello", "1.0", "amd64")), http.StatusOK)
 	e.remove(t, e.hosted, ref("hello", "1.0", "amd64"))
 	requireStatus(t, e.adminPost(e.hosted, "purge", tokenAdmin, ref("hello", "1.0", "amd64")), http.StatusOK)
-	// Reads keep working through the lapse.
 	requireStatus(t, e.getMember("/apt/corp/pool/h/hello/hello_2.0_amd64.deb"), http.StatusOK)
 }
 

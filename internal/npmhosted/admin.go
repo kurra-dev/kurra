@@ -29,8 +29,7 @@ func versionNames(versions []npmpackage.Version) []string {
 
 func quoteList(items []string) string { return strconv.Quote(strings.Join(items, ",")) }
 
-// AdminRemove implements api.NpmAdmin: an administrator's soft removal. It
-// is not gated by the license, like unpublishing.
+// AdminRemove implements api.NpmAdmin: an administrator's soft removal.
 func (e *Handler) AdminRemove(ctx context.Context, reg registries.Registry, actor auth.Principal, name, version, reason string) (api.NpmAdminResult, error) {
 	removal := npmpackage.Removal{By: principalActor(actor), Reason: reason}
 	if removal.Reason == "" {

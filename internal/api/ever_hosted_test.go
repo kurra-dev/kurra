@@ -273,12 +273,10 @@ func TestEverHosted_ReleaseGuard(t *testing.T) {
 		t.Fatalf("audit event = %+v", last)
 	}
 
-	// Releasing is allowed during a license lapse.
 	e.purge.purged = false
-	e.ent.licensed = false
 	e.seedEverHosted(t, "t1", "cargo", "serde")
 	if rec := release("ecosystem=cargo&name=serde&confirm=true"); rec.Code != http.StatusNoContent {
-		t.Fatalf("release while lapsed: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("release with confirm: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

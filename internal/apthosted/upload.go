@@ -24,7 +24,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/debfile"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -98,22 +97,6 @@ func hostedAptRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool)
 		return reg, false
 	}
 	return reg, true
-}
-
-// licensed reports whether the caller's organization may write to hosted
-// registries, writing a 403 or 500 when it may not.
-func (h *Handler) licensed(c *gin.Context, what string) bool {
-	principal := api.PrincipalFrom(c)
-	ok, err := h.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		api.WriteInternalError(c, err, "entitlement lookup")
-		return false
-	}
-	if !ok {
-		api.WriteError(c, http.StatusForbidden, api.CodeForbidden, what+" is not licensed for this organization")
-		return false
-	}
-	return true
 }
 
 // spooledDeb is the uploaded file, streamed to a temporary file while it was
@@ -223,8 +206,7 @@ func readUpload(c *gin.Context, maxDeb int64, up *spooledDeb) bool {
 }
 
 // @Summary		Upload a .deb package to a hosted apt registry
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. Multipart form: "deb" (the .deb file itself:
+// @Description	Requires the `admin` role on `tenant_id`. Multipart form: "deb" (the .deb file itself:
 // @Description	every field is read from its own control file), "suite" (required, for example
 // @Description	`stable` or `bookworm`) and "component" (default `main`). A file that is not a
 // @Description	binary .deb is a 422: source packages, `.udeb` and `.ddeb` files are not hosted.
@@ -256,7 +238,7 @@ func readUpload(c *gin.Context, maxDeb int64, up *spooledDeb) bool {
 // @Param			component		formData	string	false	"Component to list it under (default main)"
 // @Success		201	{object}	object	"{ok, name, version, arch, suite, component, filename, pool_path, sha256, superseded, snapshot_revision, snapshot_state}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: missing deb or suite form field"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed, or strict mode is on and no reservation covers the name"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: strict mode is on and no reservation covers the name"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: the package exists with other content or is listed already, the suite lists a newer version, the package was removed, the name is already listed by a mirror of the tenant and has no override, or the registry is a mirror"
 // @Failure		413	{object}	api.ErrorEnvelope	"deb file too large"
@@ -267,9 +249,6 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		maxDeb := h.maxUploadBytes()
 		reg, ok := hostedAptRegistry(c, regs, false)
 		if !ok {
-			return
-		}
-		if !h.licensed(c, "hosted apt package publishing") {
 			return
 		}
 		ctx := c.Request.Context()

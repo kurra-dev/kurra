@@ -26,10 +26,6 @@ or removed slug is a 404 (plain text, `registry not found`), and the old
 unprefixed `/rubygems/versions` style paths no longer exist. A write to a mirror
 is a 405.
 
-Creating a hosted registry and `gem push` need the license's hosted-registry
-feature. Reading and yanking never do, so an organization whose license lapses
-keeps serving and can still take a version out of service.
-
 ## Mirror
 
 A mirror works from its own registry row: `upstream_url` is the base URL of the
@@ -146,7 +142,7 @@ failed lookup is a 502 on every route.
 - **Writes are audited**, including refused ones. Every `gem push`, `gem yank`,
   owner and key attempt records an event with the gem and version it named, the
   operation, the outcome and the reason: `hosted.publish` and `hosted.delete` for
-  the successes and `hosted.refused` for each refusal (missing permission, license,
+  the successes and `hosted.refused` for each refusal (missing permission,
   invalid gem, a version that exists, was removed or is being pushed, an unknown
   version, an unsupported operation). The `rubygems:publish` permission (or
   `rubygems:delete` for a yank) is checked in the handler, so a refused attempt
@@ -174,10 +170,7 @@ version is purged.
 `gem yank` cannot be undone by the client, but an administrator can undo it
 within the retention period. The removal routes are admin API calls under
 `/api/v1/tenants/{tenant_id}/registries/{registry_id}/rubygems-gems/{name}`, the
-gem name in any letter case and the version in any spelling of the release. None
-of them is license-gated, so a lapsed organization can still remove, restore and
-purge.
-
+gem name in any letter case and the version in any spelling of the release.
 | Call | Permission | Effect |
 | --- | --- | --- |
 | `DELETE .../{name}/{version}[?platform=]` | `rubygems:delete` | Removes one published version, as `gem yank` does. |
@@ -221,7 +214,7 @@ They are managed with the shared reservation routes (see
 
 **Strict mode.** It is on by default for a hosted registry: a push whose gem
 name no reservation of the registry covers is refused with `403`, and turning it
-off (`PATCH` the registry with `"strict_mode": false`, which needs the license)
+off (`PATCH` the registry with `"strict_mode": false`)
 admits every name. The check runs after the whole `.gem` has been read and
 validated, so `gem` is still listening when the answer arrives. `gem` prints the
 registry's plain-text message:
@@ -287,13 +280,8 @@ probed. Once such a gem is pushed the mirrors refuse the public one.
 **Releasing a name.** `DELETE .../ever-hosted?ecosystem=rubygems&name=<gem>`
 removes a name from the record so the mirrors may serve the public gem again,
 when every version of it is purged in every hosted registry of the tenant (or
-with `confirm=true`). It is audited and works under a lapsed license. A
+with `confirm=true`). It is audited. A
 reservation that still covers the name keeps the mirrors refusing it.
-
-**License lapse.** A lapsed hosted-registry license blocks pushing, adding a
-reservation, changing strict mode and recording an override. Yank, removal,
-restore, purge, releasing a name and removing an override keep working, and
-reading is never gated.
 
 What `bundle install` prints when a Gemfile asks the tenant's mirror for a name
 the tenant hosts: the mirror's `versions` document no longer lists the gem, so
@@ -310,7 +298,7 @@ http://x:kurra_test@127.0.0.1:64224/rubygems/rubygems/ or installed locally.
 
 A push that dies between its claim and its finish leaves a `pending` version row
 that answers `409` with `Retry-After` for that version. A periodic job
-(`internal/pendingreaper`, a River job, no entitlement check) deletes
+(`internal/pendingreaper`, a River job) deletes
 pending rows older than `KURRA_RUBYGEMS_PENDING_GRACE` (default 15m) every
 `KURRA_RUBYGEMS_REAPER_INTERVAL` (default 5m), with the gem row when nothing else
 is in it and the objects only the claim used (never one a ready, removed or purged

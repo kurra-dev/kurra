@@ -61,9 +61,8 @@ func ociDocManifestGet() {}
 
 // @Summary		Push a manifest or image index
 // @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary
-// @Description	host. A hosted registry needs the `oci:publish` permission (Docker) or `helm:publish` (Helm)
-// @Description	and the hosted-registry license; every blob and child manifest the manifest names
-// @Description	must already be in the repository. A hosted Helm registry accepts only Helm charts:
+// @Description	host. A hosted registry needs the `oci:publish` permission (Docker) or `helm:publish` (Helm);
+// @Description	every blob and child manifest the manifest names must already be in the repository. A hosted Helm registry accepts only Helm charts:
 // @Description	the chart name must be the last component of the repository, the tag must be the
 // @Description	chart version (`+` written as `_`), a published version is immutable (the same chart
 // @Description	again is accepted, other content is a 409 `DENIED`), a removed version cannot be
@@ -89,8 +88,7 @@ func ociDocManifestPut() {}
 // @Description	registry a tag removes only the tag; on a Helm registry a tag removes the chart version
 // @Description	(Helm has no other way to remove), with every manifest it was pushed as, and the version
 // @Description	cannot be published again until an administrator restores it. Needs `oci:delete` (Docker)
-// @Description	or `helm:delete` (Helm) but not the hosted-registry license. A mirror answers 405
-// @Description	`UNSUPPORTED`.
+// @Description	or `helm:delete` (Helm). A mirror answers 405 `UNSUPPORTED`.
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name		path	string	true	"Repository name (may contain slashes)"
@@ -107,8 +105,7 @@ func ociDocManifestDelete() {}
 // @Description	Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
 // @Description	Removes the repository's link to the blob; other repositories keep theirs. Refused
 // @Description	with 409 `DENIED` while a manifest of the repository still names the blob, so delete
-// @Description	the manifest first. Needs `oci:delete` (Docker) or `helm:delete` (Helm) but not the
-// @Description	hosted-registry license.
+// @Description	the manifest first. Needs `oci:delete` (Docker) or `helm:delete` (Helm).
 // @Tags			oci-distribution-spec
 // @Security		BearerAuth
 // @Param			name	path	string	true	"Repository name (may contain slashes)"

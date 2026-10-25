@@ -313,16 +313,13 @@ func TestAdmin_PurgeCrateNeedsEveryVersionRemoved(t *testing.T) {
 	})
 }
 
-// A lapsed license refuses publishing but never removal, restore, purge or the
-// reads, and yank still works on what is published.
-func TestAdmin_NotGatedByTheLicense(t *testing.T) {
+// Removal, restore and purge interleave with reads of what is published.
+func TestAdmin_RemoveRestorePurgeWithReads(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		mustPublish(t, router, publishSpec{meta: meta("my-crate", "1.0.0"), crate: []byte("one")})
 		mustPublish(t, router, publishSpec{meta: meta("my-crate", "2.0.0"), crate: []byte("two")})
-		e.ent.licensed.Store(false)
 
-		requireStatus(t, publish(t, router, publishSpec{meta: meta("my-crate", "3.0.0")}), http.StatusForbidden)
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.crateURL("my-crate", "1.0.0"), tokenAdmin)
 		requireStatus(t, get(router, indexPath("my-crate"), "kurra_test"), http.StatusOK)
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.crateURL("my-crate", "1.0.0", "restore"), tokenAdmin)

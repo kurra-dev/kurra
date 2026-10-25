@@ -253,15 +253,13 @@ func TestRemoval_SnapshotIsAnOrdinaryDelete(t *testing.T) {
 	})
 }
 
-// Removal, restore and purge are not license-gated, deploys are.
-func TestRemoval_NotGatedByTheLicense(t *testing.T) {
+// Removal, restore and purge work on a registry that still serves reads.
+func TestRemoval_RestoreAndRepeatedPurge(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		deployRelease(t, router, "1.0.0")
 		deployRelease(t, router, "2.0.0")
-		e.ent.licensed.Store(false)
 
-		requireStatus(t, put(router, hostedURL+"/"+filePath("3.0.0", "billing-3.0.0.jar"), tokenA, []byte("x")), http.StatusForbidden)
 		requireStatus(t, get(router, hostedURL+"/"+filePath("1.0.0", "billing-1.0.0.jar")), http.StatusOK)
 		requireStatus(t, removeVersion(e, router, tokenAdmin, "1.0.0"), http.StatusNoContent)
 		requireStatus(t, action(e, router, tokenAdmin, "1.0.0", "restore"), http.StatusOK)

@@ -475,21 +475,17 @@ func TestProvider_AuthTenantsAndRegistries(t *testing.T) {
 	})
 }
 
-func TestProvider_LapsedLicenseRefusesUploadsOnly(t *testing.T) {
+func TestProvider_PublishedZipIsServed(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		s := newSigner(t, "release")
 		e.registerKey(t, e.hosted.ID, s)
 		r := newRelease(t, s, "random", "1.0.0", "linux_amd64")
 		e.mustUploadProvider(t, nsAcme, r, "5.0")
-		e.ent.licensed.Store(false)
-		if rec := e.uploadProvider(t, e.hosted.ID, nsAcme, newRelease(t, s, "random", "1.1.0", "linux_amd64"), "5.0"); rec.Code != http.StatusForbidden {
-			t.Fatalf("upload after the lapse: status = %d, want 403", rec.Code)
-		}
 		doc := providerDownload(t, e, e.hosted, nsAcme, "random", "1.0.0", "linux", "amd64")
 		rec := e.get(e.hosted, doc.DownloadURL, "")
 		requireStatus(t, rec, http.StatusOK)
 		if !bytes.Equal(rec.Body.Bytes(), r.zips[0].data) {
-			t.Fatal("the zip is not served after the lapse")
+			t.Fatal("the zip is not served")
 		}
 	})
 }

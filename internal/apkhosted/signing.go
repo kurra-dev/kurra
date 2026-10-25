@@ -119,8 +119,7 @@ func verifyIndexSignature(keys []signingkeys.Key, keyName string, algo apkfile.H
 }
 
 // @Summary		Upload the signature of a repository's pending index
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. The body is the raw signature of the pending index
+// @Description	Requires the `admin` role on `tenant_id`. The body is the raw signature of the pending index
 // @Description	content segment (the bytes the pending-index call returns); `key_name` is the name
 // @Description	clients know the key by, such as `corp@example.rsa.pub`, and `hash` is `sha256`
 // @Description	(default) or `sha1`. kurra verifies the signature against the RSA public keys
@@ -144,7 +143,6 @@ func verifyIndexSignature(keys []signingkeys.Key, keyName string, algo apkfile.H
 // @Param			revision		query	int		false	"Revision of the index that was signed"
 // @Success		200	{object}	object	"{ok, repository, revision, state, signed_by}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: missing signature or key_name"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry or repository, or nothing is waiting for a signature"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: stale_pending, or the registry does not use tenant signing"
 // @Failure		413	{object}	api.ErrorEnvelope	"signature too large"
@@ -154,9 +152,6 @@ func (h *Handler) signatureHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reg, ref, ok := signingRegistry(c, regs)
 		if !ok {
-			return
-		}
-		if !h.licensed(c, "activating a signed apk index") {
 			return
 		}
 		ctx := c.Request.Context()

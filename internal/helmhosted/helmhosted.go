@@ -25,7 +25,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -41,8 +40,8 @@ import (
 // not set a limit.
 const DefaultMaxChartBytes int64 = 100 << 20
 
-// Config wires a Handler. Meta, Charts, Tombstones, Storage, Entitlement and
-// Reservations are required.
+// Config wires a Handler. Meta, Charts, Tombstones, Storage and Reservations
+// are required.
 type Config struct {
 	// Meta is the OCI engine's metadata store.
 	Meta ociregistry.MetaStore
@@ -56,9 +55,6 @@ type Config struct {
 	// Governance audits publishes, removals and refused writes and meters
 	// downloads. Nil skips both.
 	Governance hosted.Governance
-	// Entitlement gates publishing behind entitlement.FeatureHostedRegistry.
-	// Reads, removals and restores never check it.
-	Entitlement entitlement.Checker
 	// Reservations and EverHosted are the namespace rules of ocihosted: strict
 	// mode against a registry's reserved chart-name prefixes and the
 	// ever-hosted record of chart names.
@@ -108,7 +104,6 @@ func New(cfg Config) *Handler {
 		Meta:             cfg.Meta,
 		Storage:          cfg.Storage,
 		Governance:       cfg.Governance,
-		Entitlement:      cfg.Entitlement,
 		Reservations:     cfg.Reservations,
 		EverHosted:       cfg.EverHosted,
 		Names:            cfg.Charts,
@@ -139,11 +134,6 @@ func (h *Handler) AllVersionsPurged(ctx context.Context, tenantID string, ecosys
 // FindHostedName implements reservations.HostedNameFinder.
 func (h *Handler) FindHostedName(ctx context.Context, scope reservations.NameScope, tenantID string, globs []string, excludeRegistryID string) (reservations.HostedName, bool, error) {
 	return h.oci.FindHostedName(ctx, scope, tenantID, globs, excludeRegistryID)
-}
-
-// licensed reports whether the organization may publish to hosted registries.
-func (h *Handler) licensed(ctx context.Context, organizationID string) (bool, error) {
-	return h.cfg.Entitlement.HasFeature(ctx, organizationID, entitlement.FeatureHostedRegistry)
 }
 
 // statusOf maps an engine error to the status a REST client is answered with.

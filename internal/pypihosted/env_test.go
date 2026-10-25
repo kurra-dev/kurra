@@ -27,7 +27,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth/authtest"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -297,17 +296,6 @@ func (f *fakeStore) DeleteRegistryRows(_ context.Context, tenantID, registryID s
 
 var _ pypipackage.Store = (*fakeStore)(nil)
 
-// fakeEntitlement grants only FeatureHostedRegistry, and only while
-// licensed is set.
-type fakeEntitlement struct{ licensed bool }
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed && feature == entitlement.FeatureHostedRegistry, nil
-}
-
 // fakeRegistries is the registries.Store the resolver and the admin routes
 // read.
 type fakeRegistries struct {
@@ -424,7 +412,6 @@ type env struct {
 	regs     *fakeRegistries
 	resolver *registries.Resolver
 	blobs    *memstore.Store
-	ent      *fakeEntitlement
 	// upstreamHits counts the requests that reached the fake pypi.org.
 	upstreamHits atomic.Int64
 	// upstream is the fake pypi.org the mirror points at; it serves only
@@ -443,7 +430,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), packages: newFakeStore(), regs: &fakeRegistries{}, ent: &fakeEntitlement{licensed: true}, tenant: "t1", hosted: hostedID}
+	e := &env{blobs: memstore.New(), packages: newFakeStore(), regs: &fakeRegistries{}, tenant: "t1", hosted: hostedID}
 	e.ageRemovals = func(name string, d time.Duration) { e.packages.backdate("t1", hostedID, name, d) }
 
 	e.upstream = newFakeUpstream(t, &e.upstreamHits)
@@ -456,7 +443,7 @@ func newEnv(t *testing.T) *env {
 	e.regs.add(registries.Registry{ID: mirrorID, TenantID: "t1", Ecosystem: ecosystem.PyPI, Kind: registries.KindMirror, Slug: mirrorSlug, DisplayName: "pypi", UpstreamURL: upstream.URL})
 	e.resolver = registries.NewResolver(e.regs)
 
-	e.handler = &pypihosted.Handler{Store: e.packages, Gateway: gw, Usage: &usagetest.Store{}, Entitlement: e.ent, BaseURL: publicBase}
+	e.handler = &pypihosted.Handler{Store: e.packages, Gateway: gw, Usage: &usagetest.Store{}, BaseURL: publicBase}
 	// Uploads need a reservation store; the guardrail and the rest of the
 	// namespace and trust wiring come with enableNamespace.
 	e.handler.Reservations = &reservationstest.Reservations{Regs: e.regs}

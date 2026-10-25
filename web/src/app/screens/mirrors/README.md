@@ -39,7 +39,7 @@ Create (`POST`, `registries:admin`, audited as `registry.create`)
   `slug`, `display_name`, `upstream_url`, `upstream_credential_id`, `retention_days`, `settings.<key>`, `body`. The private-network refusal is
   a `422` on `upstream_url` ("must be a public, resolvable host: not loopback, link-local, or a private address"); a malformed URL is a `422`
   on the same field with a different message. There is **no quota on mirrors** any more (`max_upstreams` no longer applies to this endpoint);
-  `403 quota_exceeded` happens only for hosted registries.
+  `403 quota_exceeded` is the tenant's mirror limit being reached.
 - `settings` that apply to mirrors: Docker `blob_fetch_mode` (`cache_first` default, or `direct`: the first pull of a layer is streamed and its digest, signature and
   attestation are checked at the end of the stream; the change is audited), Terraform `module_passthrough` (`allow` default or `block`), Helm `oci` (fixed at creation:
   OCI chart registry on its own hostname, or a classic chart repository at `/helm/<slug>/`), and for a classic Helm mirror
@@ -87,7 +87,7 @@ Gates
 
 - Read: `registries:read` (list, get). Write: `registries:admin` (create, patch, delete, restore). Hard delete: `registries:hard_delete`.
   Credentials list: `credentials:read`. Allowlist: `upstream_access:write`.
-- Entitlements: none for mirrors. (`hosted_registry` gates creating hosted registries; see Registry > Hosted.)
+- Entitlements: none for mirrors.
 
 Not in the API (so not on the page)
 
@@ -167,8 +167,7 @@ shared `Timestamp` for every time.
   is never recreated. There is no table that ignores the filters any more; the filters are the only way to hide a default.
 - **Health is dropped.** The registry JSON carries no health, so the old rolling success-rate pill and its drawer fact are gone; the status column is the
   lifecycle state plus the server's `warnings`. (Recommended: add the passive health to the registry response, see the report.)
-- **No quota message.** `max_upstreams` no longer applies to this endpoint; `403 quota_exceeded` exists only for hosted registries, so the dialog only shows
-  it if a server sends it, in the summary.
+- **No quota message.** The dialog shows a `403 quota_exceeded` (the tenant's mirror limit) only if a server sends it, in the summary.
 - **Credential linkage is by id.** The credentials list (`/upstream-credentials`) is read once with `credentials:read`; a mirror's credential is looked up by
   `upstream_credential_id`. The credential is chosen, not created, here: the Credentials page (a later task) owns creating and rotating, and a link goes there.
   No secret is ever shown or typed on this page.

@@ -65,9 +65,7 @@ type PurgeRequest struct {
 } //@name DockerImagePurgeRequest
 
 // RegisterRoutes registers the admin-API endpoints that remove, restore and
-// purge hosted Docker images. None of them checks the license: a lapsed
-// organization can still remove, restore and purge what it pushed. Removal
-// needs oci:delete, restore registries:admin, purge registries:hard_delete.
+// purge hosted Docker images. Removal needs oci:delete, restore registries:admin, purge registries:hard_delete.
 func (h *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	if regs == nil {
 		return
@@ -205,7 +203,7 @@ func (h *Handler) reportAdmin(c *gin.Context, reg registries.Registry, ev hosted
 // @Description	can no longer be read. The digest is tombstoned for good, so the same manifest cannot
 // @Description	be pushed to the repository again until it is restored; a tag can be pushed to a
 // @Description	different image. The content is kept until it is purged, so the image can be restored
-// @Description	within the registry's `retention_days`. Allowed whatever the license state. Clients
+// @Description	within the registry's `retention_days`. Clients
 // @Description	that already pulled the image keep their copy.
 // @Tags			registries
 // @Accept			json
@@ -256,7 +254,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	back within the registry's `retention_days` of its removal: it is served again with
 // @Description	the tags its removal took, and its digest tombstone is cleared so the image can be
 // @Description	pushed again. An image past its retention, a purged one, or one whose layers were
-// @Description	deleted since is a 409. Allowed whatever the license state.
+// @Description	deleted since is a 409.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -300,7 +298,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	the registry's garbage collection once their grace period has passed. A permanent
 // @Description	purged tombstone stays, so the digest can never be pushed again, and a purged image
 // @Description	cannot be restored. The image must be removed first (a live one is a 409). Allowed
-// @Description	whatever the license state, and on a removed registry.
+// @Description	on a removed registry.
 // @Tags			registries
 // @Accept			json
 // @Produce		json

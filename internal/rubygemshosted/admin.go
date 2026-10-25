@@ -48,10 +48,8 @@ type AdminResult struct {
 // release ("1.0" and "1.0.0" are one). A platform-specific gem is addressed
 // with the platform query parameter; without it the call means the pure-ruby
 // gem. `gem yank` removes a version as these routes do, but only these routes
-// can restore or purge it, and remove a whole gem at once. None of them checks
-// the license: a lapsed organization can still remove, restore and purge what
-// it pushed. Removal needs rubygems:delete, restore registries:admin, purge
-// registries:hard_delete.
+// can restore or purge it, and remove a whole gem at once. Removal needs
+// rubygems:delete, restore registries:admin, purge registries:hard_delete.
 func (e *Handler) RegisterRoutes(admin *gin.RouterGroup, regs RegistryLookup) {
 	gems := admin.Group("/tenants/:tenant_id/registries/:registry_id/rubygems-gems")
 	remove := api.RequireAdminPermission(rbac.PermissionRubyGemsDelete)
@@ -143,7 +141,7 @@ const removedByAdmin = "removed by an administrator"
 // @Description	pushed again. The content is kept until it is purged, so the version can be restored
 // @Description	within the registry's `retention_days`, which `gem yank` cannot do. A
 // @Description	platform-specific gem is removed with the `platform` query parameter and leaves the
-// @Description	other platforms of the version alone. Not gated on the hosted-registry license.
+// @Description	other platforms of the version alone.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -182,7 +180,7 @@ func (e *Handler) removeVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	Requires the `rubygems:delete` permission on `tenant_id`. Soft-removes every
 // @Description	published version of the gem, on every platform, as removing each one would. The gem
 // @Description	keeps its name in the registry, so new versions can be pushed at once; the removed
-// @Description	versions can never be pushed again. Not gated on the hosted-registry license.
+// @Description	versions can never be pushed again.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -221,7 +219,7 @@ func (e *Handler) removeGemHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	back within the registry's `retention_days` of its removal, whether `gem yank` or an
 // @Description	administrator removed it: it downloads again, appears in the info document and
 // @Description	loses its "-" in `versions`, and its removal tombstone is cleared. A version past its
-// @Description	retention, or purged, is a 409. Allowed whatever the license state.
+// @Description	retention, or purged, is a 409.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -263,8 +261,7 @@ func (e *Handler) restoreVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	version still references the same content. A permanent purged tombstone stays, so the
 // @Description	version can never be pushed again, and the version stays marked "-" in `versions`.
 // @Description	The version must be removed first (a published version is a 409). Purging a purged
-// @Description	version repeats the delete, so a purge that failed part-way can be retried. Allowed
-// @Description	whatever the license state.
+// @Description	version repeats the delete, so a purge that failed part-way can be retried.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth
@@ -302,8 +299,7 @@ func (e *Handler) purgeVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Summary		Purge the removed versions of a hosted RubyGems gem
 // @Description	Requires the `registries:hard_delete` permission on `tenant_id`. Purges every removed
 // @Description	version of the gem, on every platform, as purging each one would. Every version must
-// @Description	be removed first: a gem with a published version is a 409. Allowed whatever the
-// @Description	license state.
+// @Description	be removed first: a gem with a published version is a 409.
 // @Tags			registries
 // @Produce			json
 // @Security		BearerAuth

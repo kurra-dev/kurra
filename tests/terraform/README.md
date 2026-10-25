@@ -90,7 +90,7 @@ On the API host: `GET /oauth/terraform/authz`, `POST /oauth/terraform/authorize`
 The archive routes are authenticated by the signed token in the URL, not a
 bearer token: Terraform sends no credentials to `download_url`/`X-Terraform-Get`.
 
-## Publish flow (needs a hosted-registry license: `make dev-up EDITION=enterprise`)
+## Publish flow (`make dev-up`)
 
 Create a hosted registry, then upload (`tests/scripts/functional-terraform-publish.sh`
 does all of this with curl):

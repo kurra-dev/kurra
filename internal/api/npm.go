@@ -65,8 +65,7 @@ func registerNpmRoutes(engine *gin.Engine, deps Deps) {
 	engine.POST("/npm/:slug/*pkg", authenticate, resolveForAudit, TenantRateLimit(deps), npmSecurityHandler(deps))
 	// Which permission a write needs (publish, unpublish) depends on what
 	// the request turns out to do, so the hosted handler classifies it and
-	// checks the permission itself. The hosted-registry license is checked
-	// per write there too, since unpublish must keep working when it lapses.
+	// checks the permission itself.
 	resolveForWrite := ResolveRegistry(deps.RegistryResolver, ecosystem.NPM, "slug", errorsAsNpm, WithHandlerPermissions())
 	engine.PUT("/npm/:slug/*pkg", authenticate, resolveForWrite, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandlePublish))
 	engine.DELETE("/npm/:slug/*pkg", authenticate, resolveForWrite, TenantRateLimit(deps), npmWriteHandler(deps, NpmHosted.HandleDelete))

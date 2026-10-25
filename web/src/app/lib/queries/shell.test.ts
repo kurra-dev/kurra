@@ -94,11 +94,7 @@ describe("shellCountQueries", () => {
 describe("toShellCounts", () => {
   it("passes through what the server sent and leaves out what it did not", () => {
     expect(
-      toShellCounts(
-        { mirrors: 2, credentials: 3, members: 7, tokens: 4 },
-        5,
-        undefined,
-      ),
+      toShellCounts({ mirrors: 2, credentials: 3, members: 7, tokens: 4 }, 5),
     ).toEqual({
       mirrors: 2,
       hosted: undefined,
@@ -106,7 +102,7 @@ describe("toShellCounts", () => {
       members: 7,
       tenants: 5,
     });
-    expect(toShellCounts(undefined, undefined, undefined)).toEqual({
+    expect(toShellCounts(undefined, undefined)).toEqual({
       mirrors: undefined,
       hosted: undefined,
       credentials: undefined,
@@ -115,21 +111,9 @@ describe("toShellCounts", () => {
     });
   });
 
-  it("shows no hosted count of zero on a plan without hosted registries (it would only be noise)", () => {
-    expect(toShellCounts({ hosted: 0 }, undefined, undefined).hosted).toBe(
-      undefined,
-    );
-    expect(
-      toShellCounts({ hosted: 0 }, undefined, {
-        hosted_registry: false,
-      } as never).hosted,
-    ).toBe(undefined);
-    expect(
-      toShellCounts({ hosted: 0 }, undefined, {
-        hosted_registry: true,
-      } as never).hosted,
-    ).toBe(0);
-    expect(toShellCounts({ hosted: 3 }, undefined, undefined).hosted).toBe(3);
+  it("shows the hosted count the server sent, zero included", () => {
+    expect(toShellCounts({ hosted: 0 }, undefined).hosted).toBe(0);
+    expect(toShellCounts({ hosted: 3 }, undefined).hosted).toBe(3);
   });
 });
 

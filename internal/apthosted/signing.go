@@ -210,8 +210,7 @@ func readSignatures(c *gin.Context) (releaseGPG, inRelease []byte, ok bool) {
 }
 
 // @Summary		Upload the signatures of a suite's pending Release file
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. Multipart form: "release_gpg" (the armored
+// @Description	Requires the `admin` role on `tenant_id`. Multipart form: "release_gpg" (the armored
 // @Description	detached signature of the pending Release file, which apt reads as
 // @Description	Release.gpg) and/or "in_release" (the cleartext signed InRelease, which must
 // @Description	contain exactly the pending Release file). kurra verifies every document it is
@@ -234,7 +233,6 @@ func readSignatures(c *gin.Context) (releaseGPG, inRelease []byte, ok bool) {
 // @Param			in_release		formData	file	false	"Cleartext signed Release file"
 // @Success		200	{object}	object	"{ok, suite, revision, state, signed_by}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: no signature given"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry or suite, or nothing is waiting for a signature"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: stale_pending, or the registry does not use tenant signing"
 // @Failure		413	{object}	api.ErrorEnvelope	"signature too large"
@@ -244,9 +242,6 @@ func (h *Handler) signatureHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reg, suite, ok := signingRegistry(c, regs)
 		if !ok {
-			return
-		}
-		if !h.licensed(c, "activating a signed apt Release file") {
 			return
 		}
 		ctx := c.Request.Context()

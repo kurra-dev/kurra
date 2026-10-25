@@ -18,7 +18,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -115,7 +114,7 @@ type updateRegistryRequest struct {
 	RetentionDays *int `json:"retention_days,omitempty"`
 	// StrictMode turns strict mode on or off for a hosted registry. On is
 	// the default: only names a reservation of the registry covers can be
-	// published. Needs a license that includes hosted registries.
+	// published.
 	StrictMode *bool `json:"strict_mode,omitempty"`
 } //@name UpdateRegistryRequest
 
@@ -275,9 +274,8 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Summary		Create a registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. A mirror needs an
 // @Description	`upstream_url` (checked against the private-network rules) and may reference an
-// @Description	`upstream_credential_id`; a hosted registry has neither and needs a license that
-// @Description	includes hosted registries. The slug is immutable and never reused, even after
-// @Description	the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
+// @Description	`upstream_credential_id`; a hosted registry has neither. The slug is immutable and
+// @Description	never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
 // @Description	stays restorable after removal. `strict_mode` (hosted only, default true) is
 // @Description	whether only names a reservation of the registry covers can be published.
 // @Tags			registries
@@ -288,7 +286,7 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Param			body		body	createRegistryRequest	true	"Registry"
 // @Success		201	{object}	registries.Registry
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror limit is reached, or the license does not include hosted registries"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror limit is reached"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: slug already used"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: bad slug, ecosystem, kind or upstream, or an unknown credential"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -368,9 +366,6 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 				validationFailure(c, "kind", "hosted registries have no upstream: omit upstream_url and upstream_credential_id")
 				return
 			}
-			if !requireHostedLicense(c, deps) {
-				return
-			}
 		}
 
 		created, err := deps.Registries.CreateWithinLimit(c.Request.Context(), registries.Registry{
@@ -402,32 +397,6 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		created.Environment = registryEnvironment(c.Request.Context(), deps, created.TenantID)
 		c.JSON(http.StatusCreated, created)
 	}
-}
-
-// requireHostedLicense writes a 403 quota_exceeded and returns false unless
-// the principal's organization is licensed for hosted registries. A failed
-// lookup denies: this gates a paid capability.
-func requireHostedLicense(c *gin.Context, deps Deps) bool {
-	return requireHostedLicenseFor(c, deps, "creating a hosted registry")
-}
-
-// requireHostedLicenseFor is requireHostedLicense for an action other than
-// creating a registry, named in the 403's message.
-func requireHostedLicenseFor(c *gin.Context, deps Deps, action string) bool {
-	licensed := false
-	if deps.Entitlement != nil {
-		var err error
-		licensed, err = deps.Entitlement.HasFeature(c.Request.Context(), PrincipalFrom(c).OrganizationID, entitlement.FeatureHostedRegistry)
-		if err != nil {
-			WriteInternalError(c, err, "entitlement lookup")
-			return false
-		}
-	}
-	if !licensed {
-		WriteError(c, http.StatusForbidden, CodeQuotaExceeded, action+" requires a license that includes hosted registries")
-		return false
-	}
-	return true
 }
 
 // listRegistriesHandler lists a tenant's registries.
@@ -538,8 +507,7 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Update a registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Only the fields present
 // @Description	change. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.
-// @Description	A removed registry is a 404. `strict_mode` is for hosted registries only and needs
-// @Description	a license that includes hosted registries.
+// @Description	A removed registry is a 404. `strict_mode` is for hosted registries only.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -549,7 +517,7 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Param			body		body	updateRegistryRequest	true	"Fields to change"
 // @Success		200	{object}	registries.Registry
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: strict_mode needs a license that includes hosted registries"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: immutable field sent, no fields given, or an invalid value"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
@@ -616,9 +584,6 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if req.StrictMode != nil {
 			if current.Kind != registries.KindHosted {
 				validationFailure(c, "strict_mode", "applies to hosted registries only")
-				return
-			}
-			if !requireHostedLicense(c, deps) {
 				return
 			}
 		}
@@ -879,8 +844,7 @@ func changedFields(req updateRegistryRequest) string {
 // @Summary		Remove a registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Soft delete: the registry
 // @Description	stops serving at once but the row is kept, so its slug is never reused.
-// @Description	Removing an already removed registry is a no-op. Allowed for hosted registries
-// @Description	whatever the license state.
+// @Description	Removing an already removed registry is a no-op.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth
@@ -918,7 +882,7 @@ func deleteRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Summary		Restore a removed registry
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Only a removed registry
 // @Description	within its retention period can be restored; an active one is a 409, and so is one
-// @Description	whose retention has ended or that was purged. Allowed whatever the license state.
+// @Description	whose retention has ended or that was purged.
 // @Description	Restoring a mirror counts against the tenant's mirror limit (403 quota_exceeded); the
 // @Description	state and retention checks come first, so a mirror past its retention is a 409 even when
 // @Description	the tenant is full.
@@ -973,9 +937,8 @@ func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Description	Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes
 // @Description	every object under the registry's storage prefix and marks it purged. The registry
 // @Description	must be removed first (an active one is a 409). Purging an already purged registry
-// @Description	repeats the content delete, so a purge that failed part-way can be retried. Allowed
-// @Description	whatever the license state. Fails with 501 when the tenant's storage backend cannot
-// @Description	delete by prefix.
+// @Description	repeats the content delete, so a purge that failed part-way can be retried. Fails
+// @Description	with 501 when the tenant's storage backend cannot delete by prefix.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth

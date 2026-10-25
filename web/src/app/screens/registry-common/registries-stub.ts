@@ -254,7 +254,6 @@ export function stubRegistriesApi(world: RegistryWorld) {
 
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({
-        hosted_registry: true,
         advanced_rbac: true,
         ...world.entitlements,
       });

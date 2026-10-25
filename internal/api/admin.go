@@ -877,7 +877,6 @@ type planFeatures struct {
 	SLSAProvenance     bool `json:"slsa_provenance"`
 	AuditExport        bool `json:"audit_export"`
 	WorkloadIdentity   bool `json:"workload_identity"`
-	HostedRegistry     bool `json:"hosted_registry"`
 	MinimumAge         bool `json:"minimum_age"`
 	RegistrySignatures bool `json:"registry_signatures"`
 }
@@ -905,7 +904,6 @@ func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organiza
 		{entitlement.FeatureSLSAProvenance, &f.SLSAProvenance},
 		{entitlement.FeatureAuditExport, &f.AuditExport},
 		{entitlement.FeatureWorkloadIdentity, &f.WorkloadIdentity},
-		{entitlement.FeatureHostedRegistry, &f.HostedRegistry},
 		{entitlement.FeatureMinimumAge, &f.MinimumAge},
 		{entitlement.FeatureRegistrySignatures, &f.RegistrySignatures},
 	} {

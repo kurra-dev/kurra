@@ -22,7 +22,7 @@ import (
 // @Description	Removes a version, as yank does on rubygems.org: it leaves the info document,
 // @Description	is marked with a "-" in versions and its .gem answers 404 at once. There is no
 // @Description	unyank, and the version can never be pushed again. Needs the rubygems:delete
-// @Description	permission and is not gated by the license. Parameters come from the query or a
+// @Description	permission. Parameters come from the query or a
 // @Description	form body; a second yank of the version answers 422.
 // @Description	https://guides.rubygems.org/rubygems-org-api/
 // @Tags			rubygems

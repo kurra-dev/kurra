@@ -836,7 +836,6 @@ func run(version string, ed Edition) int {
 		Registries:     registryStore,
 		Catalog:        catalogStore,
 		Usage:          usageStore,
-		Entitlement:    entitlementChecker,
 		Audit:          auditLogger,
 		Reservations:   reservationStore,
 		EverHosted:     everHostedStore,

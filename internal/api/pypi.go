@@ -83,8 +83,7 @@ func registerPyPIRoutes(engine *gin.Engine, deps Deps) {
 	pypi.GET("/integrity/:name/:version/:filename/provenance", pypiProvenanceHandler(deps))
 	pypi.HEAD("/integrity/:name/:version/:filename/provenance", pypiProvenanceHandler(deps))
 	// `twine upload` publishes to a hosted registry; ResolveRegistry has
-	// already checked the pypi:publish permission for the POST, and the
-	// hosted-registry license is checked per upload inside the handler. No
+	// already checked the pypi:publish permission for the POST. No
 	// DELETE here — twine's own wire protocol has no delete; see
 	// internal/pypihosted.RegisterRoutes for the admin-API equivalent.
 	pypi.POST("/legacy/", pypiUploadHandler(deps))

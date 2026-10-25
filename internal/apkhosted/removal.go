@@ -70,10 +70,8 @@ type membershipRequest struct {
 } //@name ApkMembershipRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove,
-// restore and purge a hosted apk package. None of them checks the license: a
-// lapsed organization can still remove, restore and purge what it uploaded.
-// Removal needs apk:delete, restore registries:admin, purge
-// registries:hard_delete.
+// restore and purge a hosted apk package. Removal needs apk:delete, restore
+// registries:admin, purge registries:hard_delete.
 func (h *Handler) registerRemovalRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
 	remove := api.RequireAdminPermission(rbac.PermissionApkDelete)
 	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
@@ -201,8 +199,7 @@ func (h *Handler) reportAll(ctx context.Context, reg registries.Registry, p auth
 // @Description	has an index without them, and their `.apk` files answer 404 at once. A removed
 // @Description	package never reaches a mirror, and the same name and version is tombstoned for good,
 // @Description	so it cannot be uploaded again. The files are kept until purged, so the package can
-// @Description	be restored within the registry's `retention_days`. Allowed whatever the license
-// @Description	state. A client that fetched the index before the removal gets a 404 for the file
+// @Description	be restored within the registry's `retention_days`. A client that fetched the index before the removal gets a 404 for the file
 // @Description	until it runs `apk update`. A registry with tenant signing keeps serving its last
 // @Description	signed `APKINDEX`, which still lists the package, until the tenant signs the new
 // @Description	snapshot.
@@ -253,7 +250,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	packages back within the registry's `retention_days` of their removal: the `.apk`
 // @Description	files are served again, the repositories that listed them list them again in a new
 // @Description	snapshot, and the removal tombstone is cleared. A package past its retention, or
-// @Description	purged, is a 409. Allowed whatever the license state. With tenant signing the
+// @Description	purged, is a 409. With tenant signing the
 // @Description	repositories list it again only once the tenant signs the new snapshot.
 // @Tags			registries
 // @Accept			json
@@ -301,7 +298,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	tombstone stays, so the same name and version can never be uploaded again, and a
 // @Description	purged package cannot be restored. The package must be removed first (a published
 // @Description	package is a 409). Purging a purged package repeats the delete, so a purge that
-// @Description	failed part-way can be retried. Allowed whatever the license state, and on a removed
+// @Description	failed part-way can be retried. Allowed on a removed
 // @Description	registry.
 // @Tags			registries
 // @Accept			json
@@ -366,8 +363,7 @@ func membershipTarget(c *gin.Context, regs RegistryLookup) (reg registries.Regis
 }
 
 // @Summary		List a published apk package in more repositories
-// @Description	Requires the `apk:publish` permission on `tenant_id`, and a license that includes hosted
-// @Description	registries. Lists the already published package (name, version and `arch`, which
+// @Description	Requires the `apk:publish` permission on `tenant_id`. Lists the already published package (name, version and `arch`, which
 // @Description	is `noarch` or the architecture it is built for) in each named repository of
 // @Description	`branch`: a promotion. A noarch package goes into the repository of every accepted
 // @Description	architecture unless `architectures` narrows it. A package already listed in one of
@@ -381,7 +377,6 @@ func membershipTarget(c *gin.Context, regs RegistryLookup) (reg registries.Regis
 // @Param			body		body	membershipRequest	true	"Package and repositories"
 // @Success		200	{object}	object	"{ok, repositories: [{branch, repo, arch, snapshot_revision, snapshot_state}]}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid body"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: registry or published package"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: already listed, or the registry is a mirror"
 // @Failure		422	{object}	api.ErrorEnvelope	"validation_error: invalid package or repository"
@@ -390,9 +385,6 @@ func (h *Handler) addToReposHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reg, pkg, repos, ok := membershipTarget(c, regs)
 		if !ok {
-			return
-		}
-		if !h.licensed(c, "hosted apk package publishing") {
 			return
 		}
 		ctx := c.Request.Context()
@@ -412,7 +404,7 @@ func (h *Handler) addToReposHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	and `arch`) in each named repository of `branch`, so the next index lacks it and its
 // @Description	file answers 404 there. The package and its file stay, and it stays listed in the
 // @Description	other repositories; use the remove call to take it out of the registry. A package
-// @Description	not listed in one of the repositories is a 404. Allowed whatever the license state.
+// @Description	not listed in one of the repositories is a 404.
 // @Tags			publish
 // @Accept			json
 // @Produce		json

@@ -34,9 +34,6 @@ libdnf waits for before it sends credentials.
 
 A tenant uses kurra as the *origin* for its own RPMs by creating a
 registry of kind `hosted` (`POST .../registries`, ecosystem `rpm`).
-Creating a hosted registry and uploading need an organization license that
-includes `entitlement.FeatureHostedRegistry`; reads never do, so a lapsed
-organization keeps serving what it already published.
 
 yum and dnf have no client push protocol (a repository is the output of
 `createrepo` beside a directory of `.rpm` files), so uploads are an admin
@@ -140,8 +137,7 @@ setting:
   `repomd.xml` (or `?revision=` naming one) is a 409 `stale_pending`, not a
   422: fetch the pending one again and sign that.
 - Until the first signature is accepted a `tenant`-signing registry serves
-  no `repomd.xml` (404). Activating a snapshot needs the hosted-registry
-  license like an upload; fetching the pending one and every read do not.
+  no `repomd.xml` (404).
 
 Because the metadata is generated and signed as a whole, `createrepo`-style
 tenant-generated metadata is never accepted: tombstones and the deny list
@@ -158,8 +154,6 @@ cannot be bypassed by a tenant's own repodata.
   turn strict mode off. Nothing was uploaded." It is checked once the file is
   read and its header validated, before anything is stored, and audited as
   `hosted.refused`. Reads, removal, restore and purge are never held to it.
-  Without a license for hosted registries an upload is refused first, with
-  "not licensed".
 - **Reservations** (`POST .../registries/{id}/reservations`, permission
   `registries:admin`) are package-name patterns: letters, digits and `._+-`,
   with `*` standing for any run of characters. Names are case-sensitive, as
@@ -181,8 +175,7 @@ cannot be bypassed by a tenant's own repodata.
   owns](#names-a-hosted-registry-owns). An administrator releases a name with
   `DELETE .../ever-hosted?ecosystem=rpm&name=<name>`: it is a 409 while any
   version of it is live or removed and not purged, unless `confirm=true`, and
-  it is audited (`ever_hosted.release`). Releasing works under a lapsed
-  license, like removal.
+  it is audited (`ever_hosted.release`).
 - **Public-name check.** Uploading a name for the first time, or reserving
   an exact name, asks the tenant's RPM mirrors whether their repository
   already has a package of that name. A repository has no per-package
@@ -234,10 +227,8 @@ cannot be bypassed by a tenant's own repodata.
   mirror's `priority=99`) dnf5 resolves the name to the hosted repository and
   never asks the mirror for the file. The reason for the refusal is in the
   mirror's response body (`curl` shows it) and in the audit log.
-- **The license.** Reserving a name and uploading need the hosted-registry
-  license. Lifting a reservation, releasing a name, reading, removing,
-  restoring and purging work under a lapsed license. The reservation and
-  ever-hosted routes need `registries:admin`.
+- **Permissions.** The reservation and ever-hosted routes need
+  `registries:admin`.
 
 ## Mirror registries
 
@@ -408,8 +399,7 @@ are compared in their canonical form (`1.02` and `1.2` are one version, as
   so a purge whose storage delete failed is retried by calling it again, and it
   is allowed on a registry that was itself removed.
 
-None of them checks the license: a lapsed organization can still remove,
-restore and purge what it uploaded. Each is audited through the governance
+Each is audited through the governance
 seam (`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`); a
 refused call is not audited.
 
@@ -456,8 +446,7 @@ name, in every hosted RPM registry of the tenant, is purged.
 An upload that crashes after it claimed its file name leaves a `pending` row.
 A periodic job (`internal/pendingreaper`) deletes pending rows older than a
 grace period and the `.rpm`s nothing else references, which frees the file name
-for a retry. It never touches a `ready`, `removed` or `purged` row, checks no
-license, and records each reap in the audit log. An upload that finishes after
+for a retry. It never touches a `ready`, `removed` or `purged` row, and records each reap in the audit log. An upload that finishes after
 its claim was reaped is told so (`409` with `Retry-After`, nothing is
 published; run it again). Two settings control the job:
 `KURRA_RPM_PENDING_GRACE` (default `15m`) and `KURRA_RPM_REAPER_INTERVAL`

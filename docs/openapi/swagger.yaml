@@ -1824,8 +1824,6 @@ definitions:
         - enterprise
         - saas
         type: string
-      hosted_registry:
-        type: boolean
       max_members:
         description: |-
           MaxMembers is the organization's effective seat limit: a license
@@ -1864,7 +1862,6 @@ definitions:
     - custom_roles
     - distributed_runtime
     - edition
-    - hosted_registry
     - max_tenants
     - max_upstreams
     - minimum_age
@@ -4553,8 +4550,6 @@ definitions:
         type: boolean
       distributed_runtime:
         type: boolean
-      hosted_registry:
-        type: boolean
       max_upstreams:
         description: |-
           MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
@@ -4583,7 +4578,6 @@ definitions:
     - audit_export
     - custom_roles
     - distributed_runtime
-    - hosted_registry
     - max_upstreams
     - minimum_age
     - private_registry
@@ -4908,7 +4902,7 @@ definitions:
         description: |-
           StrictMode turns strict mode on or off for a hosted registry. On is
           the default: only names a reservation of the registry covers can be
-          published. Needs a license that includes hosted registries.
+          published.
         type: boolean
       upstream_credential_id:
         description: |-
@@ -11028,9 +11022,8 @@ paths:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. A mirror needs an
         `upstream_url` (checked against the private-network rules) and may reference an
-        `upstream_credential_id`; a hosted registry has neither and needs a license that
-        includes hosted registries. The slug is immutable and never reused, even after
-        the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
+        `upstream_credential_id`; a hosted registry has neither. The slug is immutable and
+        never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
         stays restorable after removal. `strict_mode` (hosted only, default true) is
         whether only names a reservation of the registry covers can be published.
       parameters:
@@ -11058,8 +11051,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
           description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
-            the tenant''s mirror limit is reached, or the license does not include
-            hosted registries'
+            the tenant''s mirror limit is reached'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
@@ -11090,8 +11082,7 @@ paths:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. Soft delete: the registry
         stops serving at once but the row is kept, so its slug is never reused.
-        Removing an already removed registry is a no-op. Allowed for hosted registries
-        whatever the license state.
+        Removing an already removed registry is a no-op.
       parameters:
       - description: Tenant ID
         in: path
@@ -11168,8 +11159,7 @@ paths:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. Only the fields present
         change. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.
-        A removed registry is a 404. `strict_mode` is for hosted registries only and needs
-        a license that includes hosted registries.
+        A removed registry is a 404. `strict_mode` is for hosted registries only.
       parameters:
       - description: Tenant ID
         in: path
@@ -11199,8 +11189,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
-            strict_mode needs a license that includes hosted registries'
+          description: 'forbidden: tenant mismatch or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -11356,8 +11345,7 @@ paths:
       - multipart/form-data
       - application/vnd.apk
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
-        registries for the organization. Either a multipart form with the file in the
+        Requires the `admin` role on `tenant_id`. Either a multipart form with the file in the
         "apk" part, or the raw .apk as the request body with an optional `filename` query
         parameter. `branch` (required, for example `v3.20` or `edge`) and `repositories`
         (comma separated, default `main`) are form fields or query parameters; every other
@@ -11416,8 +11404,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: not licensed, or strict mode is on and no reservation
-            covers the name'
+          description: 'forbidden: strict mode is on and no reservation covers the
+            name'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -11455,7 +11443,7 @@ paths:
         tombstone stays, so the same name and version can never be uploaded again, and a
         purged package cannot be restored. The package must be removed first (a published
         package is a 409). Purging a purged package repeats the delete, so a purge that
-        failed part-way can be retried. Allowed whatever the license state, and on a removed
+        failed part-way can be retried. Allowed on a removed
         registry.
       parameters:
       - description: Tenant ID
@@ -11522,8 +11510,7 @@ paths:
         has an index without them, and their `.apk` files answer 404 at once. A removed
         package never reaches a mirror, and the same name and version is tombstoned for good,
         so it cannot be uploaded again. The files are kept until purged, so the package can
-        be restored within the registry's `retention_days`. Allowed whatever the license
-        state. A client that fetched the index before the removal gets a 404 for the file
+        be restored within the registry's `retention_days`. A client that fetched the index before the removal gets a 404 for the file
         until it runs `apk update`. A registry with tenant signing keeps serving its last
         signed `APKINDEX`, which still lists the package, until the tenant signs the new
         snapshot.
@@ -11585,8 +11572,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `apk:publish` permission on `tenant_id`, and a license that includes hosted
-        registries. Lists the already published package (name, version and `arch`, which
+        Requires the `apk:publish` permission on `tenant_id`. Lists the already published package (name, version and `arch`, which
         is `noarch` or the architecture it is built for) in each named repository of
         `branch`: a promotion. A noarch package goes into the repository of every accepted
         architecture unless `architectures` narrows it. A package already listed in one of
@@ -11620,10 +11606,6 @@ paths:
           description: 'bad_request: invalid body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: registry or published package'
           schema:
@@ -11650,7 +11632,7 @@ paths:
         and `arch`) in each named repository of `branch`, so the next index lacks it and its
         file answers 404 there. The package and its file stay, and it stays listed in the
         other repositories; use the remove call to take it out of the registry. A package
-        not listed in one of the repositories is a 404. Allowed whatever the license state.
+        not listed in one of the repositories is a 404.
       parameters:
       - description: Tenant ID
         in: path
@@ -11706,7 +11688,7 @@ paths:
         packages back within the registry's `retention_days` of their removal: the `.apk`
         files are served again, the repositories that listed them list them again in a new
         snapshot, and the removal tombstone is cleared. A package past its retention, or
-        purged, is a 409. Allowed whatever the license state. With tenant signing the
+        purged, is a 409. With tenant signing the
         repositories list it again only once the tenant signs the new snapshot.
       parameters:
       - description: Tenant ID
@@ -11913,8 +11895,7 @@ paths:
       consumes:
       - application/octet-stream
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
-        registries for the organization. The body is the raw signature of the pending index
+        Requires the `admin` role on `tenant_id`. The body is the raw signature of the pending index
         content segment (the bytes the pending-index call returns); `key_name` is the name
         clients know the key by, such as `corp@example.rsa.pub`, and `hash` is `sha256`
         (default) or `sha1`. kurra verifies the signature against the RSA public keys
@@ -11974,10 +11955,6 @@ paths:
           description: 'bad_request: missing signature or key_name'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: unknown registry or repository, or nothing is waiting
             for a signature'
@@ -12006,8 +11983,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
-        registries for the organization. Multipart form: "deb" (the .deb file itself:
+        Requires the `admin` role on `tenant_id`. Multipart form: "deb" (the .deb file itself:
         every field is read from its own control file), "suite" (required, for example
         `stable` or `bookworm`) and "component" (default `main`). A file that is not a
         binary .deb is a 422: source packages, `.udeb` and `.ddeb` files are not hosted.
@@ -12066,8 +12042,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: not licensed, or strict mode is on and no reservation
-            covers the name'
+          description: 'forbidden: strict mode is on and no reservation covers the
+            name'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -12105,7 +12081,7 @@ paths:
         tombstone stays, so the same name, version and architecture can never be uploaded
         again, and a purged package cannot be restored. The package must be removed first
         (a published package is a 409). Purging a purged package repeats the delete, so a
-        purge that failed part-way can be retried. Allowed whatever the license state, and
+        purge that failed part-way can be retried. Allowed
         on a removed registry.
       parameters:
       - description: Tenant ID
@@ -12174,7 +12150,7 @@ paths:
         good, so it cannot be uploaded again. The file is kept until it is purged, so the
         package can be restored within the registry's `retention_days`. A package that a
         newer version superseded is not removed by that, and removing the newest version
-        does not list the older ones again. Allowed whatever the license state. A client
+        does not list the older ones again. A client
         that fetched the index before the removal gets a 404 for the file until it runs
         `apt update`. A registry with tenant signing keeps serving its last signed
         `Release`, which still lists the package, until the tenant signs the new snapshot.
@@ -12242,8 +12218,7 @@ paths:
         `Date` is later than the one before, and its removal tombstone is cleared. If a
         suite lists a newer version of the package by then, the restored version is
         served but not listed there, and an older listed version is superseded by it. A
-        package past its retention, or purged, is a 409. Allowed whatever the license
-        state. With tenant signing the suite lists it again only once the tenant signs
+        package past its retention, or purged, is a 409. With tenant signing the suite lists it again only once the tenant signs
         the new snapshot.
       parameters:
       - description: Tenant ID
@@ -12391,8 +12366,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
-        registries for the organization. Multipart form: "release_gpg" (the armored
+        Requires the `admin` role on `tenant_id`. Multipart form: "release_gpg" (the armored
         detached signature of the pending Release file, which apt reads as
         Release.gpg) and/or "in_release" (the cleartext signed InRelease, which must
         contain exactly the pending Release file). kurra verifies every document it is
@@ -12440,10 +12414,6 @@ paths:
             type: object
         "400":
           description: 'bad_request: no signature given'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: not licensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -12529,7 +12499,7 @@ paths:
         Requires the `cargo:delete` permission on `tenant_id`. Soft-removes every published
         version of the crate as removing each one would. The crate keeps its name in the
         registry, so new versions can be published at once; the removed versions can never be
-        published again. Not gated on the hosted-registry license.
+        published again.
       parameters:
       - description: Tenant ID
         in: path
@@ -12585,7 +12555,6 @@ paths:
         `retention_days`. Cargo's own protocol has no removal (`cargo yank` only flags a
         version and keeps it downloadable), so this is the only way to remove one. Builds
         that already have the crate in their cargo cache keep working.
-        Not gated on the hosted-registry license.
       parameters:
       - description: Tenant ID
         in: path
@@ -12643,8 +12612,7 @@ paths:
         version still references the same content. A permanent purged tombstone stays, so the
         version can never be published again, and its index line stays marked yanked. The
         version must be removed first (a published version is a 409). Purging a purged version
-        repeats the delete, so a purge that failed part-way can be retried. Allowed whatever
-        the license state.
+        repeats the delete, so a purge that failed part-way can be retried.
       parameters:
       - description: Tenant ID
         in: path
@@ -12701,7 +12669,7 @@ paths:
         Requires the `registries:admin` permission on `tenant_id`. Brings a removed version back
         within the registry's `retention_days` of its removal: it downloads again, its removal
         tombstone is cleared and its index line shows the author's own yank flag again. A
-        version past its retention, or purged, is a 409. Allowed whatever the license state.
+        version past its retention, or purged, is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -12757,7 +12725,7 @@ paths:
       description: |-
         Requires the `registries:hard_delete` permission on `tenant_id`. Purges every removed
         version of the crate as purging each one would. Every version must be removed first: a
-        crate with a published version is a 409. Allowed whatever the license state.
+        crate with a published version is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -12808,9 +12776,8 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `composer:publish` permission on `tenant_id`, and a license
-        that includes hosted registries for the organization. Every attempt, refused
-        ones included, is audited. Multipart form: "version" (e.g. "1.2.3",
+        Requires the `composer:publish` permission on `tenant_id`. Every attempt,
+        refused ones included, is audited. Multipart form: "version" (e.g. "1.2.3",
         "v1.2.3-beta1" or "dev-main"), "zip" (the package source, a zip with
         composer.json at its root or exactly one directory deep, the layout a GitHub
         archive download or `composer archive` produces). The composer.json must name
@@ -12861,8 +12828,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the composer:publish permission, not licensed,
-            or strict mode is on and no reservation covers the vendor'
+          description: 'forbidden: missing the composer:publish permission, or strict
+            mode is on and no reservation covers the vendor'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -12889,7 +12856,7 @@ paths:
       description: |-
         Requires the `composer:publish` permission on `tenant_id`. Clears
         Composer's abandoned flag and its replacement; clearing a flag that is not set
-        changes nothing. Every attempt is audited. Not gated on the hosted-registry license.
+        changes nothing. Every attempt is audited.
       parameters:
       - description: Tenant ID
         in: path
@@ -12946,7 +12913,7 @@ paths:
         installs it. https://getcomposer.org/doc/04-schema.md#abandoned
         It is not a removal: the versions stay listed and downloadable, nothing is
         tombstoned and the flag is reversible (DELETE). Setting the flag it already has
-        changes nothing. Every attempt is audited. Not gated on the hosted-registry license.
+        changes nothing. Every attempt is audited.
       parameters:
       - description: Tenant ID
         in: path
@@ -13014,7 +12981,7 @@ paths:
         the package and version can never be uploaded again, and a purged version cannot be
         restored. The content must be removed first (a published version is a 409).
         Purging purged content repeats the delete, so a purge that failed part-way can be
-        retried. Allowed whatever the license state, and on a removed registry.
+        retried. Allowed on a removed registry.
       parameters:
       - description: Tenant ID
         in: path
@@ -13085,7 +13052,7 @@ paths:
         zip is kept until it is purged, so the version can be restored within the
         registry's `retention_days`. Removing every version leaves the package with the
         registry: its p2 document is an empty list, not a 404, so Composer does not look
-        for the name in another repository. Allowed whatever the license state. A client
+        for the name in another repository. A client
         that already has the zip in its own Composer cache keeps installing it.
       parameters:
       - description: Tenant ID
@@ -13150,8 +13117,7 @@ paths:
         again and a release's removal tombstone is cleared. Restoring a dev version brings
         back its newest removed upload, and the uploads removed with it are superseded
         again, with a new retention window. A version past its retention, or purged, is a
-        409, and so is a dev version that was uploaded again after its removal. Allowed
-        whatever the license state.
+        409, and so is a dev version that was uploaded again after its removal.
       parameters:
       - description: Tenant ID
         in: path
@@ -13218,7 +13184,7 @@ paths:
         the registry's garbage collection once their grace period has passed. A permanent
         purged tombstone stays, so the digest can never be pushed again, and a purged image
         cannot be restored. The image must be removed first (a live one is a 409). Allowed
-        whatever the license state, and on a removed registry.
+        on a removed registry.
       parameters:
       - description: Tenant ID
         in: path
@@ -13288,7 +13254,7 @@ paths:
         can no longer be read. The digest is tombstoned for good, so the same manifest cannot
         be pushed to the repository again until it is restored; a tag can be pushed to a
         different image. The content is kept until it is purged, so the image can be restored
-        within the registry's `retention_days`. Allowed whatever the license state. Clients
+        within the registry's `retention_days`. Clients
         that already pulled the image keep their copy.
       parameters:
       - description: Tenant ID
@@ -13356,7 +13322,7 @@ paths:
         back within the registry's `retention_days` of its removal: it is served again with
         the tags its removal took, and its digest tombstone is cleared so the image can be
         pushed again. An image past its retention, a purged one, or one whose layers were
-        deleted since is a 409. Allowed whatever the license state.
+        deleted since is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -13420,9 +13386,8 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `go:publish` permission on `tenant_id`, and a license that
-        includes hosted registries for the organization. Every attempt, refused ones
-        included, is audited. Multipart form: "module" (the module path,
+        Requires the `go:publish` permission on `tenant_id`. Every attempt, refused
+        ones included, is audited. Multipart form: "module" (the module path,
         unescaped, e.g. "example.com/acme/foo"), "version" (canonical, e.g. "v1.0.0" or
         "v2.0.0+incompatible"), "zip" (the module source zip, following the standard Go
         module zip layout: files rooted under "<module>@<version>/"), and optionally
@@ -13487,8 +13452,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the go:publish permission, not licensed,
-            or strict mode is on and no reservation covers the path'
+          description: 'forbidden: missing the go:publish permission, or strict mode
+            is on and no reservation covers the path'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -13522,7 +13487,7 @@ paths:
         path and version can never be uploaded again, and a purged version cannot be
         restored. The content must be removed first (a published version is a 409).
         Purging purged content repeats the delete, so a purge that failed part-way can
-        be retried. Allowed whatever the license state, and on a removed registry.
+        be retried. Allowed on a removed registry.
       parameters:
       - description: Tenant ID
         in: path
@@ -13591,8 +13556,7 @@ paths:
         clients), so this is the only way to take a version away. The zip is kept until it is
         purged, so the version can be restored within the registry's `retention_days`.
         Removing a module leaves its path with the registry, so new versions can be uploaded
-        at once. Entries in the public checksum database are not affected. Allowed
-        whatever the license state.
+        at once. Entries in the public checksum database are not affected.
       parameters:
       - description: Tenant ID
         in: path
@@ -13654,7 +13618,7 @@ paths:
         Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
         back within the registry's `retention_days` of its removal: it is listed and served
         again and its removal tombstone is cleared. A version past its retention, or purged,
-        is a 409. Allowed whatever the license state.
+        is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -13762,8 +13726,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `helm:publish` permission on `tenant_id` and a license that includes hosted
-        registries. A multipart form with the chart archive in `chart` and an optional
+        Requires the `helm:publish` permission on `tenant_id`. A multipart form with the chart archive in `chart` and an optional
         provenance file in `prov`. The chart name must be a valid OCI repository name
         (lowercase, else 422); a chart name lives in one repository of the registry, fixed by
         its first push, and a new name goes in the repository of its own name. In strict mode a
@@ -13806,8 +13769,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: tenant mismatch, permission or strict mode; quota_exceeded:
-            the license does not include hosted registries'
+          description: 'forbidden: tenant mismatch, permission or strict mode'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -13851,7 +13813,7 @@ paths:
         chart layer is deleted by the registry's garbage collection once nothing refers to it
         and its grace period has passed. A permanent purged tombstone stays, so the version can
         never be published again, and a purged version cannot be restored. The version must be
-        removed first (a live one is a 409). Allowed whatever the license state, and on a
+        removed first (a live one is a 409). Allowed on a
         removed registry.
       parameters:
       - description: Tenant ID
@@ -13921,8 +13883,7 @@ paths:
         `helm pull oci://`, with every manifest the version was pushed as. The version is
         tombstoned for good, so it cannot be published again (not under another repository
         either) until it is restored. The content is kept until it is purged, so the version
-        can be restored within the registry's `retention_days`. Allowed whatever the license
-        state. Clients that already pulled the chart keep their copy, and Helm caches
+        can be restored within the registry's `retention_days`. Clients that already pulled the chart keep their copy, and Helm caches
         downloaded charts, so a removal does not reach a client's cache.
       parameters:
       - description: Tenant ID
@@ -13990,7 +13951,7 @@ paths:
         version back within the registry's `retention_days` of its removal: it is served again
         by index.yaml, download and `helm pull oci://`, and its version tombstone is cleared so
         the same chart can be pushed again. A version past its retention, a purged one, or one
-        whose content was deleted since is a 409. Allowed whatever the license state.
+        whose content was deleted since is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -14062,8 +14023,7 @@ paths:
         other file uses. `mvn deploy`'s own protocol has no delete operation, so this is
         the only way to remove a deployed version. Clients that already downloaded the
         version keep their copy, and a client that cached the 404 keeps it until its
-        update interval passes or it runs with `-U`. Not gated on the hosted-registry
-        license, so a lapsed organization can still remove its versions. Every
+        update interval passes or it runs with `-U`. Every
         attempt is audited, a refused one included.
       parameters:
       - description: Tenant ID
@@ -14120,8 +14080,7 @@ paths:
     post:
       description: |-
         The last path segment is the version followed by the action, for example
-        `1.0.0:promote`. None of the actions is gated on the hosted-registry license,
-        and every attempt is audited, a refused one included.
+        `1.0.0:promote`. Every attempt is audited, a refused one included.
 
         `:promote` requires the `registries:admin` permission on `tenant_id`. Makes a
         staged version available to readers, whatever principal deployed it, for
@@ -14404,7 +14363,7 @@ paths:
       description: |-
         Requires the `nuget:publish` permission on `tenant_id`. Clears the version's
         deprecation; clearing one that is not set changes nothing. Every attempt is
-        audited. Not gated on the hosted-registry license.
+        audited.
       parameters:
       - description: Tenant ID
         in: path
@@ -14460,8 +14419,7 @@ paths:
         show it. The id and version are matched as NuGet matches them. It is not a
         removal: the version stays listed and downloadable, nothing is tombstoned and
         the flag is reversible (DELETE). Setting the deprecation the version already
-        has changes nothing. Every attempt is audited. Not gated on the
-        hosted-registry license.
+        has changes nothing. Every attempt is audited.
         https://learn.microsoft.com/nuget/api/registration-base-url-resource#package-deprecation
       parameters:
       - description: Tenant ID
@@ -14530,7 +14488,7 @@ paths:
         and version can never be pushed again, and a purged version cannot be restored. The
         content must be removed first (a published version is a 409). Purging purged
         content repeats the delete, so a purge that failed part-way can be retried. Allowed
-        whatever the license state, and on a removed registry.
+        on a removed registry.
       parameters:
       - description: Tenant ID
         in: path
@@ -14598,8 +14556,8 @@ paths:
         removal: the id and version are tombstoned for good under their canonical form, so
         the same version cannot be pushed again in any spelling. The .nupkg is kept until it
         is purged, so the version can be restored within the registry's `retention_days`.
-        Removing every version keeps the package with the registry. Allowed whatever the
-        license state. A client that already holds the package in its global packages
+        Removing every version keeps the package with the registry. A client that
+        already holds the package in its global packages
         folder keeps using it, and one that cached the version list may see the version for
         up to the client's own HTTP cache lifetime.
       parameters:
@@ -14663,7 +14621,7 @@ paths:
         Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
         back within the registry's `retention_days` of its removal: it is listed and served
         again and its removal tombstone is cleared. A version past its retention, or purged,
-        is a 409. Allowed whatever the license state.
+        is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -14724,9 +14682,8 @@ paths:
         Requires the `registries:hard_delete` permission on `tenant_id`. Irreversible: deletes
         every object under the registry's storage prefix and marks it purged. The registry
         must be removed first (an active one is a 409). Purging an already purged registry
-        repeats the content delete, so a purge that failed part-way can be retried. Allowed
-        whatever the license state. Fails with 501 when the tenant's storage backend cannot
-        delete by prefix.
+        repeats the content delete, so a purge that failed part-way can be retried. Fails
+        with 501 when the tenant's storage backend cannot delete by prefix.
       parameters:
       - description: Tenant ID
         in: path
@@ -14777,7 +14734,6 @@ paths:
         release of the project as removing each one would: the files leave the index at once,
         the file routes answer 404 and each version is tombstoned. The index still answers
         200 with no files, so the name stays with the registry. Content is kept until purged.
-        Not gated on the hosted-registry license.
       parameters:
       - description: Tenant ID
         in: path
@@ -14827,7 +14783,6 @@ paths:
         The content is kept in storage. twine upload's own protocol has no delete operation,
         so this is the only way to remove an uploaded release. To keep a release downloadable
         but steer resolvers away from it, yank it instead.
-        Not gated on the hosted-registry license, so a lapsed organization can still remove its releases.
       parameters:
       - description: Tenant ID
         in: path
@@ -14884,7 +14839,7 @@ paths:
         identical bytes). A permanent purged tombstone stays, so the version can never be
         uploaded again, and the filenames stay recorded. The release must be removed first
         (an active release is a 409). Purging a purged release repeats the delete, so a purge
-        that failed part-way can be retried. Allowed whatever the license state.
+        that failed part-way can be retried.
       parameters:
       - description: Tenant ID
         in: path
@@ -14942,7 +14897,7 @@ paths:
         (any spelling of the version) back within the registry's `retention_days` of its
         removal, with the files its removal took: they are listed and served again and the
         removal tombstone is cleared. Files removed on their own stay removed. A release past
-        its retention, or purged, is a 409. Allowed whatever the license state.
+        its retention, or purged, is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -14998,7 +14953,6 @@ paths:
       description: |-
         Requires the `pypi:delete` permission on `tenant_id`. Clears PEP 592's yank flag
         and its reason; unyanking a release that is not yanked changes nothing.
-        Not gated on the hosted-registry license.
       parameters:
       - description: Tenant ID
         in: path
@@ -15059,7 +15013,7 @@ paths:
         and uv skip it unless an exact `==` pin selects it, and the files stay downloadable.
         It is not a removal: nothing is tombstoned or purged and the flag is reversible.
         Yanking a yanked release with a new reason changes the reason; with the same
-        reason it changes nothing. Not gated on the hosted-registry license.
+        reason it changes nothing.
       parameters:
       - description: Tenant ID
         in: path
@@ -15129,7 +15083,7 @@ paths:
         it leaves the index at once and its file, `.metadata` and provenance routes answer 404.
         The release and its other files stay. The filename is recorded for good: PyPI never
         reuses a filename, so uploading it again is refused, even with identical content.
-        Content is kept until purged. Not gated on the hosted-registry license.
+        Content is kept until purged.
       parameters:
       - description: Tenant ID
         in: path
@@ -15182,7 +15136,7 @@ paths:
         the removed file purged and deletes its content, except objects another file still
         references. The filename stays recorded and can never be uploaded again. The file
         must be removed first (a ready file is a 409). Purging a purged file repeats the
-        delete. Allowed whatever the license state.
+        delete.
       parameters:
       - description: Tenant ID
         in: path
@@ -15239,7 +15193,7 @@ paths:
         removed on its own back within the registry's `retention_days` of its removal. A file
         removed with its release is restored by restoring the release (409 here). A file past
         its retention, or purged, is a 409, as is one whose release has another source
-        distribution now. Allowed whatever the license state.
+        distribution now.
       parameters:
       - description: Tenant ID
         in: path
@@ -15295,8 +15249,7 @@ paths:
       description: |-
         Requires the `registries:hard_delete` permission on `tenant_id`. Purges every
         removed release of the project as purging each one would. Every release must be
-        removed first: a project with an active release is a 409. Allowed whatever the
-        license state.
+        removed first: a project with an active release is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -15397,8 +15350,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id` and a license that includes
-        hosted registries. A reservation made by a caller holding `org_settings:write` is
+        Requires the `registries:admin` permission on `tenant_id`. A reservation made by a caller holding `org_settings:write` is
         organization-wide: every mirror of every tenant of the organization refuses what it
         covers. Anyone else's is `tenant_only`: it binds only this tenant's mirrors and is
         ignored by the other tenants. A pattern that overlaps another reservation of the same
@@ -15443,8 +15395,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
-            the license does not include hosted registries'
+          description: 'forbidden: tenant mismatch or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -15476,8 +15427,7 @@ paths:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`, and `org_settings:write`
         for an organization-wide reservation. Works whatever the
-        license state and the registry's state, so a removed registry's names can be
-        released. Removing a reservation does not delete anything already published; the
+        registry's state, so a removed registry's names can be released. Removing a reservation does not delete anything already published; the
         ever-hosted record keeps blocking mirrors for names that were published.
       parameters:
       - description: Tenant ID
@@ -15523,7 +15473,7 @@ paths:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. Only a removed registry
         within its retention period can be restored; an active one is a 409, and so is one
-        whose retention has ended or that was purged. Allowed whatever the license state.
+        whose retention has ended or that was purged.
         Restoring a mirror counts against the tenant's mirror limit (403 quota_exceeded); the
         state and retention checks come first, so a mirror past its retention is a 409 even when
         the tenant is full.
@@ -15577,8 +15527,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
-        registries for the organization. Multipart form: "rpm" (the .rpm file itself:
+        Requires the `admin` role on `tenant_id`. Multipart form: "rpm" (the .rpm file itself:
         every field is read from its own header, nothing else is taken from the
         request). A file that is not a valid rpm, or whose signature does not verify
         against a key registered on the registry, is a 422; an unsigned package is
@@ -15624,8 +15573,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: not licensed, or strict mode is on and no reservation
-            covers the name'
+          description: 'forbidden: strict mode is on and no reservation covers the
+            name'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -15662,7 +15611,7 @@ paths:
         stays, so the same name, version, release and architecture can never be uploaded
         again, and a purged package cannot be restored. The package must be removed first (a
         published package is a 409). Purging a purged package repeats the delete, so a purge
-        that failed part-way can be retried. Allowed whatever the license state, and on a
+        that failed part-way can be retried. Allowed on a
         removed registry.
       parameters:
       - description: Tenant ID
@@ -15729,8 +15678,7 @@ paths:
         leaves the package out, a removed package never reaches a mirror, and the same
         name, version, release and architecture is tombstoned for good, whatever its epoch,
         so it cannot be uploaded again. The file is kept until it is purged, so the package
-        can be restored within the registry's `retention_days`. Allowed whatever the license
-        state. A registry with tenant signing keeps serving its last signed repodata, which
+        can be restored within the registry's `retention_days`. A registry with tenant signing keeps serving its last signed repodata, which
         still lists the package, until the tenant signs the new snapshot (see
         `rpm/pending-repomd`); installing the package fails in between because its file is
         gone. A client that cached the repodata (dnf keeps it for `metadata_expire`, 48 hours
@@ -15796,8 +15744,7 @@ paths:
         Requires the `registries:admin` permission on `tenant_id`. Brings a removed
         package back within the registry's `retention_days` of its removal: the `.rpm` is
         served again, the next repodata snapshot lists it and its removal tombstone is
-        cleared. A package past its retention, or purged, is a 409. Allowed whatever the
-        license state. With tenant signing the repodata lists it again only once the
+        cleared. A package past its retention, or purged, is a 409. With tenant signing the repodata lists it again only once the
         tenant signs the new snapshot.
       parameters:
       - description: Tenant ID
@@ -15897,8 +15844,7 @@ paths:
       consumes:
       - application/octet-stream
       description: |-
-        Requires the `admin` role on `tenant_id`, and a license that includes hosted
-        registries for the organization. The body is the detached OpenPGP signature
+        Requires the `admin` role on `tenant_id`. The body is the detached OpenPGP signature
         (armored or binary) of the pending repomd.xml. kurra verifies it against the
         public keys registered on the registry, never signs, and on success serves the
         repomd.xml with this signature, byte for byte, as repodata/repomd.xml.asc.
@@ -15928,10 +15874,6 @@ paths:
           description: '{ok, revision, state, signed_by}'
           schema:
             type: object
-        "403":
-          description: 'forbidden: not licensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: unknown registry, or nothing is waiting for a signature'
           schema:
@@ -15960,7 +15902,7 @@ paths:
         Requires the `rubygems:delete` permission on `tenant_id`. Soft-removes every
         published version of the gem, on every platform, as removing each one would. The gem
         keeps its name in the registry, so new versions can be pushed at once; the removed
-        versions can never be pushed again. Not gated on the hosted-registry license.
+        versions can never be pushed again.
       parameters:
       - description: Tenant ID
         in: path
@@ -16015,7 +15957,7 @@ paths:
         pushed again. The content is kept until it is purged, so the version can be restored
         within the registry's `retention_days`, which `gem yank` cannot do. A
         platform-specific gem is removed with the `platform` query parameter and leaves the
-        other platforms of the version alone. Not gated on the hosted-registry license.
+        other platforms of the version alone.
       parameters:
       - description: Tenant ID
         in: path
@@ -16077,8 +16019,7 @@ paths:
         version still references the same content. A permanent purged tombstone stays, so the
         version can never be pushed again, and the version stays marked "-" in `versions`.
         The version must be removed first (a published version is a 409). Purging a purged
-        version repeats the delete, so a purge that failed part-way can be retried. Allowed
-        whatever the license state.
+        version repeats the delete, so a purge that failed part-way can be retried.
       parameters:
       - description: Tenant ID
         in: path
@@ -16140,7 +16081,7 @@ paths:
         back within the registry's `retention_days` of its removal, whether `gem yank` or an
         administrator removed it: it downloads again, appears in the info document and
         loses its "-" in `versions`, and its removal tombstone is cleared. A version past its
-        retention, or purged, is a 409. Allowed whatever the license state.
+        retention, or purged, is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -16200,8 +16141,7 @@ paths:
       description: |-
         Requires the `registries:hard_delete` permission on `tenant_id`. Purges every removed
         version of the gem, on every platform, as purging each one would. Every version must
-        be removed first: a gem with a published version is a 409. Allowed whatever the
-        license state.
+        be removed first: a gem with a published version is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -16251,7 +16191,7 @@ paths:
     get:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. Revoked keys are included
-        with `revoked_at` set. Works whatever the license state.
+        with `revoked_at` set.
       parameters:
       - description: Tenant ID
         in: path
@@ -16301,9 +16241,8 @@ paths:
       - application/json
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. On a hosted registry the keys
-        verify what is uploaded to it, and a license that includes hosted registries is required; on
-        an apt, rpm, apk, maven, helm or docker mirror they verify what its upstream publishes, and no license is
-        required. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
+        verify what is uploaded to it; on an apt, rpm, apk, maven, helm or docker mirror they
+        verify what its upstream publishes. `public_key` is an OpenPGP public keyring, ASCII-armored or the binary
         form base64-encoded; every primary key in it is registered, all or none. kurra only verifies
         signatures against these keys and never holds private keys: a keyring containing private key
         material, an expired or revoked key, RSA below 2048 bits, DSA, or binding signatures made with
@@ -16360,8 +16299,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
-            the license does not include hosted registries'
+          description: 'forbidden: tenant mismatch or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -16391,8 +16329,8 @@ paths:
     post:
       description: |-
         Requires the `registries:admin` permission on `tenant_id`. The key stays listed with
-        `revoked_at` set and is no longer used to verify signatures. Works whatever the license
-        state and the registry's state. Revoking twice is a 409.
+        `revoked_at` set and is no longer used to verify signatures. Works whatever the
+        registry's state. Revoking twice is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -16442,8 +16380,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `terraform:publish` permission on `tenant_id`, and a license
-        that includes hosted registries for the organization. Every attempt, refused
+        Requires the `terraform:publish` permission on `tenant_id`. Every attempt, refused
         ones included, is audited. Multipart form: "namespace", "name", "system"
         (the module's target provider, such as "aws"), "version" (a semantic version, with
         or without a leading "v"; build metadata such as 1.0.0+build is kept for display
@@ -16503,8 +16440,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the terraform:publish permission, not licensed,
-            or strict mode is on and no reservation covers the namespace'
+          description: 'forbidden: missing the terraform:publish permission, or strict
+            mode is on and no reservation covers the namespace'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -16536,8 +16473,8 @@ paths:
         references the same content. A permanent purged tombstone stays, so the version can
         never be uploaded again, and a purged version cannot be restored. The content must
         be removed first (a published version is a 409). Purging purged content repeats the
-        delete, so a purge that failed part-way can be retried. Allowed whatever the license
-        state, and on a removed registry.
+        delete, so a purge that failed part-way can be retried. Allowed
+        on a removed registry.
       parameters:
       - description: Tenant ID
         in: path
@@ -16605,7 +16542,7 @@ paths:
         version cannot be uploaded again, with or without build metadata. The archive is
         kept until it is purged, so the version can be restored within the registry's
         `retention_days`. Removing every version keeps the module with the registry.
-        Allowed whatever the license state. A configuration that already installed the
+        A configuration that already installed the
         module keeps its `.terraform` copy and a lock file pins no module, so the next
         `terraform init` fails for a pinned version.
       parameters:
@@ -16669,7 +16606,7 @@ paths:
         Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
         back within the registry's `retention_days` of its removal: it is listed and served
         again and its removal tombstone is cleared. A version past its retention, or purged,
-        is a 409. Allowed whatever the license state.
+        is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -16729,8 +16666,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `terraform:publish` permission on `tenant_id`, and a license
-        that includes hosted registries for the organization. Every attempt, refused
+        Requires the `terraform:publish` permission on `tenant_id`. Every attempt, refused
         ones included, is audited. Multipart form: "namespace", "type" (for example
         "random" for terraform-provider-random), "version" (a semantic version, with or
         without a leading "v"), "protocols" (optional, comma separated plugin protocol
@@ -16803,8 +16739,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: missing the terraform:publish permission, not licensed,
-            or strict mode is on and no reservation covers the namespace'
+          description: 'forbidden: missing the terraform:publish permission, or strict
+            mode is on and no reservation covers the namespace'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -16837,7 +16773,7 @@ paths:
         stays, so the version can never be uploaded again, and a purged version cannot be
         restored. The content must be removed first (a published version is a 409).
         Purging purged content repeats the delete, so a purge that failed part-way can be
-        retried. Allowed whatever the license state, and on a removed registry.
+        retried. Allowed on a removed registry.
       parameters:
       - description: Tenant ID
         in: path
@@ -16904,8 +16840,7 @@ paths:
         including links already issued; a removed version never reaches a mirror. The
         provider and canonical version are tombstoned for good, so the same version cannot
         be uploaded again. The content is kept until it is purged, so the version can be
-        restored within the registry's `retention_days`. Allowed whatever the license
-        state. A lock file that pins the version fails its next `terraform init` unless the
+        restored within the registry's `retention_days`. A lock file that pins the version fails its next `terraform init` unless the
         provider is already in the plugin cache.
       parameters:
       - description: Tenant ID
@@ -16968,7 +16903,7 @@ paths:
         Requires the `registries:admin` permission on `tenant_id`. Brings a removed version
         back within the registry's `retention_days` of its removal: it is listed and served
         again with every platform and its removal tombstone is cleared. A version past its
-        retention, or purged, is a 409. Allowed whatever the license state.
+        retention, or purged, is a 409.
       parameters:
       - description: Tenant ID
         in: path
@@ -18338,8 +18273,7 @@ paths:
   /api/v1/tenants/{tenant_id}/shadow-overrides:
     delete:
       description: |-
-        Requires the `registries:admin` permission on `tenant_id`. Allowed whatever the license
-        state. The name is probed again at its next publish or reservation; names already
+        Requires the `registries:admin` permission on `tenant_id`. The name is probed again at its next publish or reservation; names already
         published stay published.
       parameters:
       - description: Tenant ID
@@ -18428,8 +18362,7 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `registries:admin` permission on `tenant_id` and a license that includes
-        hosted registries. Publishing a name to a hosted registry, or reserving it, is refused
+        Requires the `registries:admin` permission on `tenant_id`. Publishing a name to a hosted registry, or reserving it, is refused
         with a 409 when one of the tenant's mirrors already serves a public package of that
         name, because every mirror of the tenant would refuse it from then on. Recording an
         override for the exact name accepts that: later publishes and reservations of the name
@@ -18459,8 +18392,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: tenant mismatch or insufficient permission; quota_exceeded:
-            the license does not include hosted registries'
+          description: 'forbidden: tenant mismatch or insufficient permission'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -19549,8 +19481,7 @@ paths:
   /cargo/{slug}/api/v1/crates/{crate}/{version}/unyank:
     put:
       description: |-
-        Clears a version's yanked flag. Needs the cargo:delete permission and is not
-        gated by the license. A version an administrator removed answers 404.
+        Clears a version's yanked flag. Needs the cargo:delete permission. A version an administrator removed answers 404.
         https://doc.rust-lang.org/cargo/reference/registry-web-api.html#unyank
       parameters:
       - description: Registry slug
@@ -19595,7 +19526,7 @@ paths:
       description: |-
         Marks a version yanked: it stays downloadable and listed in the index with
         yanked set, so existing lockfiles keep building and new resolution skips it.
-        Reversible with unyank, never removed or purged, and not gated by the license.
+        Reversible with unyank, never removed or purged.
         Needs the cargo:delete permission. Yanking a yanked version answers ok. A version
         an administrator removed answers 404.
         https://doc.rust-lang.org/cargo/reference/registry-web-api.html#yank
@@ -19702,8 +19633,7 @@ paths:
         '_', a letter first, at most 64 characters, not reserved) and the version a
         semantic version. '-' and '_' are the same character and case is folded when
         comparing names, so Foo_Bar and foo-bar are one crate. Publishing a version again,
-        in any spelling that differs only by build metadata, answers 409. The hosted-registry
-        license is required; a mirror answers 405. With strict mode on (the default) the
+        in any spelling that differs only by build metadata, answers 409. A mirror answers 405. With strict mode on (the default) the
         crate name must be covered by one of the registry's reservations, or the publish is a
         403. The first publish of a name the tenant's hosted registries have not recorded is
         checked against the tenant's Cargo mirrors: when one serves the crate the publish is a
@@ -19727,8 +19657,8 @@ paths:
           schema:
             type: object
         "403":
-          description: '{errors: [{detail}]}: not licensed, missing the cargo:publish
-            permission, or strict mode is on and no reservation covers the name'
+          description: '{errors: [{detail}]}: missing the cargo:publish permission,
+            or strict mode is on and no reservation covers the name'
           schema:
             type: object
         "404":
@@ -20033,7 +19963,7 @@ paths:
       consumes:
       - multipart/form-data
       description: |-
-        Requires the `helm:publish` permission and a license that includes hosted registries.
+        Requires the `helm:publish` permission.
         A multipart form with the chart archive in `chart` and an optional `.prov` file in
         `prov`. The chart name must be a valid OCI repository name (lowercase), else 422; a
         chart name lives in one repository of the registry, fixed by its first push. A
@@ -20065,7 +19995,7 @@ paths:
               type: boolean
             type: object
         "403":
-          description: missing permission, no license, or strict mode
+          description: missing permission or strict mode
           schema:
             additionalProperties:
               type: string
@@ -20098,8 +20028,7 @@ paths:
       description: |-
         Requires the `helm:delete` permission. Removes the chart version as an administrator's
         removal does (see the admin API): it answers 404 at once, can be restored within the
-        registry's retention, and cannot be published again until restored. Allowed whatever
-        the license state.
+        registry's retention, and cannot be published again until restored.
       parameters:
       - description: Registry slug
         in: path
@@ -20389,8 +20318,7 @@ paths:
         decides whether release or snapshot versions are accepted, and its signature
         policy whether a version needs verified signatures before it becomes available.
         A request without a valid token gets 401 with a Basic challenge. The token
-        needs the maven:publish permission (403 otherwise) and the hosted-registry
-        license is required; a mirror answers 405. Every attempt is audited: each file
+        needs the maven:publish permission (403 otherwise); a mirror answers 405. Every attempt is audited: each file
         stored (and one found already stored), the version becoming available, and each
         refusal with the coordinates it named and the reason given. With strict mode on
         (the default) the groupId must be covered by one of the registry's reservations,
@@ -20422,8 +20350,8 @@ paths:
           schema:
             type: string
         "403":
-          description: missing the maven:publish permission, not licensed, or strict
-            mode is on and no reservation covers the groupId
+          description: missing the maven:publish permission, or strict mode is on
+            and no reservation covers the groupId
           schema:
             type: string
         "404":
@@ -20501,8 +20429,7 @@ paths:
           schema:
             type: object
         "403":
-          description: missing permission (JSON error naming it), or (dist-tag rm)
-            the license does not include hosted registries
+          description: missing permission (JSON error naming it)
           schema:
             type: object
         "404":
@@ -20659,9 +20586,8 @@ paths:
           schema:
             type: object
         "403":
-          description: missing npm:publish (or npm:delete) permission, the license
-            does not include hosted registries, or strict mode is on and no reservation
-            of the registry covers the name (JSON error)
+          description: missing npm:publish (or npm:delete) permission, or strict mode
+            is on and no reservation of the registry covers the name (JSON error)
           schema:
             type: object
         "405":
@@ -20896,8 +20822,8 @@ paths:
         true duplicate answers 409, because `--skip-duplicate` treats every 409 as
         success: a version that was removed earlier answers 403, a push of the same
         version in flight answers 503 with Retry-After. A symbol package (.snupkg) is
-        refused with 501 and nothing is stored. Needs the nuget:publish permission
-        and the hosted-registry license; a mirror answers 405. The token is sent as
+        refused with 501 and nothing is stored. Needs the nuget:publish permission;
+        a mirror answers 405. The token is sent as
         X-NuGet-ApiKey, as the Basic password after a challenge, or as a Bearer
         token. Every attempt is audited. With strict mode on (the default) the id
         must be covered by one of the registry's reservations, or the push is a 403.
@@ -20924,9 +20850,9 @@ paths:
           schema:
             type: string
         "403":
-          description: missing the nuget:publish permission, not licensed, the version
-            was removed earlier, strict mode is on and no reservation covers the id,
-            or the id is already served by a mirror of the tenant and has no override
+          description: missing the nuget:publish permission, the version was removed
+            earlier, strict mode is on and no reservation covers the id, or the id
+            is already served by a mirror of the tenant and has no override
           schema:
             type: string
         "404":
@@ -20970,8 +20896,8 @@ paths:
         and autocomplete. The id and version are matched as NuGet matches them, so
         the client's spelling does not matter. Unlisting a version that is unlisted
         answers 204 and changes nothing. It is not a removal: it is reversible with a
-        relist and nothing is deleted or purged. Needs the nuget:delete permission and
-        is not gated by the license; a mirror answers 405. Every attempt is audited.
+        relist and nothing is deleted or purged. Needs the nuget:delete permission; a
+        mirror answers 405. Every attempt is audited.
         https://learn.microsoft.com/nuget/api/package-publish-resource#delete-a-package
       parameters:
       - description: Registry slug
@@ -21014,8 +20940,7 @@ paths:
     post:
       description: |-
         Lists a version again. Succeeds when the version is already listed. Needs the
-        nuget:delete permission and is not gated by the license; a mirror answers
-        405. Every attempt is audited.
+        nuget:delete permission; a mirror answers 405. Every attempt is audited.
         https://learn.microsoft.com/nuget/api/package-publish-resource#relist-a-package
       parameters:
       - description: Registry slug
@@ -21830,7 +21755,7 @@ paths:
         blake2_256_digest is required and must match. Uploading the same file again
         answers 200; a different file with the same name answers 400, a claim held by
         another upload of the same file 503 with Retry-After, and a removed filename 400.
-        The hosted-registry license is required; a mirror answers 405. With strict mode
+        A mirror answers 405. With strict mode
         on (the default) the project name must be covered by one of the registry's
         reservations, or the upload is a 403. The first upload of a name no mirror of the
         tenant has been told about is checked against the tenant's PyPI mirrors: when one
@@ -21863,8 +21788,8 @@ paths:
           schema:
             type: string
         "403":
-          description: hosted registry not licensed, strict mode is on and no reservation
-            covers the name, or the release was removed
+          description: strict mode is on and no reservation covers the name, or the
+            release was removed
           schema:
             type: string
         "404":
@@ -22255,8 +22180,8 @@ paths:
         rubygems.org accepts (ASCII letters, digits, '-', '_' and '.', at least one
         letter, at most 255 characters) and the version a gem version; names compare
         case-insensitively. Pushing a version again, in any spelling that has the same
-        canonical version for the platform (1.0 and 1.0.0), answers 409. The
-        hosted-registry license is required; a mirror answers 405. With strict mode on
+        canonical version for the platform (1.0 and 1.0.0), answers 409. A
+        mirror answers 405. With strict mode on
         (the default) the gem name must be covered by one of the registry's reservations,
         or the push is a 403. The first push of a name the tenant's hosted registries have
         not recorded is checked against the tenant's RubyGems mirrors: when one serves the
@@ -22279,8 +22204,8 @@ paths:
           schema:
             type: string
         "403":
-          description: not licensed, missing the rubygems:publish permission, or strict
-            mode is on and no reservation covers the name
+          description: missing the rubygems:publish permission, or strict mode is
+            on and no reservation covers the name
           schema:
             type: string
         "404":
@@ -22373,7 +22298,7 @@ paths:
         Removes a version, as yank does on rubygems.org: it leaves the info document,
         is marked with a "-" in versions and its .gem answers 404 at once. There is no
         unyank, and the version can never be pushed again. Needs the rubygems:delete
-        permission and is not gated by the license. Parameters come from the query or a
+        permission. Parameters come from the query or a
         form body; a second yank of the version answers 422.
         https://guides.rubygems.org/rubygems-org-api/
       parameters:
@@ -23056,8 +22981,7 @@ paths:
         Served on a hosted Docker or Helm registry hostname, never on kurra's own primary host.
         Removes the repository's link to the blob; other repositories keep theirs. Refused
         with 409 `DENIED` while a manifest of the repository still names the blob, so delete
-        the manifest first. Needs `oci:delete` (Docker) or `helm:delete` (Helm) but not the
-        hosted-registry license.
+        the manifest first. Needs `oci:delete` (Docker) or `helm:delete` (Helm).
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -23203,8 +23127,7 @@ paths:
         registry a tag removes only the tag; on a Helm registry a tag removes the chart version
         (Helm has no other way to remove), with every manifest it was pushed as, and the version
         cannot be published again until an administrator restores it. Needs `oci:delete` (Docker)
-        or `helm:delete` (Helm) but not the hosted-registry license. A mirror answers 405
-        `UNSUPPORTED`.
+        or `helm:delete` (Helm). A mirror answers 405 `UNSUPPORTED`.
       parameters:
       - description: Repository name (may contain slashes)
         in: path
@@ -23261,9 +23184,8 @@ paths:
     put:
       description: |-
         Served on a hosted Docker or Helm registry hostname, never on kurra's own primary
-        host. A hosted registry needs the `oci:publish` permission (Docker) or `helm:publish` (Helm)
-        and the hosted-registry license; every blob and child manifest the manifest names
-        must already be in the repository. A hosted Helm registry accepts only Helm charts:
+        host. A hosted registry needs the `oci:publish` permission (Docker) or `helm:publish` (Helm);
+        every blob and child manifest the manifest names must already be in the repository. A hosted Helm registry accepts only Helm charts:
         the chart name must be the last component of the repository, the tag must be the
         chart version (`+` written as `_`), a published version is immutable (the same chart
         again is accepted, other content is a 409 `DENIED`), a removed version cannot be

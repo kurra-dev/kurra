@@ -217,28 +217,19 @@ func TestUpload_MirrorUnknownRegistryAndPermissions(t *testing.T) {
 	}
 }
 
-func TestUpload_UnlicensedOrganizationIsForbidden(t *testing.T) {
-	e := newEnv(t)
-	e.ent.licensed.Store(false)
-	requireStatus(t, e.upload(t, e.hosted, testRPM(t)), http.StatusForbidden)
-}
-
-// A license that lapses after publishing stops new uploads but never reads: the
-// repository keeps serving what it already holds.
-func TestLapsedLicenseStillServesReads(t *testing.T) {
+// The repository serves what was published.
+func TestPublishedPackageIsServed(t *testing.T) {
 	e := newEnv(t)
 	rpmBytes := testRPM(t)
 	e.mustUpload(t, e.hosted, rpmBytes)
-	e.ent.licensed.Store(false)
 
-	requireStatus(t, e.upload(t, e.hosted, headerFixture(t, "unsigned-v4.vfy-sup-1.0-1.noarch.rpm")), http.StatusForbidden)
 	rec := e.getMember("/rpm/corp/repodata/repomd.xml")
 	requireStatus(t, rec, http.StatusOK)
 	requireStatus(t, e.getMember("/rpm/corp/repodata/"+metadataName(t, rec.Body.String(), "primary")), http.StatusOK)
 	rec = e.getMember("/rpm/corp/Packages/kurra-test-1.0.0-1.noarch.rpm")
 	requireStatus(t, rec, http.StatusOK)
 	if !bytes.Equal(rec.Body.Bytes(), rpmBytes) {
-		t.Fatal("package bytes differ after the license lapsed")
+		t.Fatal("package bytes differ from the upload")
 	}
 }
 

@@ -28,7 +28,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -263,9 +262,8 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) 
 }
 
 // @Summary		Upload a Go module to a hosted registry
-// @Description	Requires the `go:publish` permission on `tenant_id`, and a license that
-// @Description	includes hosted registries for the organization. Every attempt, refused ones
-// @Description	included, is audited. Multipart form: "module" (the module path,
+// @Description	Requires the `go:publish` permission on `tenant_id`. Every attempt, refused
+// @Description	ones included, is audited. Multipart form: "module" (the module path,
 // @Description	unescaped, e.g. "example.com/acme/foo"), "version" (canonical, e.g. "v1.0.0" or
 // @Description	"v2.0.0+incompatible"), "zip" (the module source zip, following the standard Go
 // @Description	module zip layout: files rooted under "<module>@<version>/"), and optionally
@@ -297,7 +295,7 @@ func hostedGoRegistry(c *gin.Context, regs RegistryLookup, includeRemoved bool) 
 // @Param			allow_pseudo	formData	string	false	"true to accept a pseudo-version"
 // @Success		201	{object}	object	"{ok: true, module, version}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid module/version/zip"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the go:publish permission, not licensed, or strict mode is on and no reservation covers the path"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: missing the go:publish permission, or strict mode is on and no reservation covers the path"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: version already published or removed, upload in progress, the registry is a mirror, or the path is already served by a mirror of the tenant and has no override"
 // @Failure		413	{object}	api.ErrorEnvelope	"module zip too large"
@@ -313,16 +311,6 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		u := &uploadCall{h: e, c: c, reg: reg, principal: principal}
 		if !api.HasPermission(principal, rbac.PermissionGoPublish) {
 			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "this token lacks the "+string(rbac.PermissionGoPublish)+" permission")
-			return
-		}
-		licensed, err := e.Entitlement.HasFeature(c.Request.Context(), principal.OrganizationID, entitlement.FeatureHostedRegistry)
-		if err != nil {
-			slog.ErrorContext(c.Request.Context(), "entitlement lookup", "error", err)
-			u.refuse(http.StatusInternalServerError, api.CodeInternalError, hosted.OutcomeFailed, "internal error")
-			return
-		}
-		if !licensed {
-			u.refuse(http.StatusForbidden, api.CodeForbidden, hosted.OutcomeRefused, "hosted Go module publishing is not licensed for this organization")
 			return
 		}
 

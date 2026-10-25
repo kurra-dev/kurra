@@ -10,8 +10,7 @@ import (
 )
 
 // wireComposer builds the handler for a tenant's own published Composer
-// packages. The admin upload checks the hosted-registry entitlement per
-// request. Composer has no public write protocol, so the write side is an
+// packages. Composer has no public write protocol, so the write side is an
 // admin-API route.
 func wireComposer(e *hostedEnv) hostedWiring {
 	h := &composerhosted.Handler{
@@ -19,7 +18,6 @@ func wireComposer(e *hostedEnv) hostedWiring {
 		Gateway:        e.Gateway,
 		Usage:          e.Usage,
 		Governance:     e.governance(),
-		Entitlement:    e.Entitlement,
 		Reservations:   e.Reservations,
 		EverHosted:     e.MirrorDenier,
 		Guardrail:      e.guardrail,
@@ -28,7 +26,7 @@ func wireComposer(e *hostedEnv) hostedWiring {
 	}
 
 	// Removes pending hosted-Composer version rows that crashed uploads left
-	// behind. No entitlement check.
+	// behind.
 	registerPendingReaper(e.Jobs, composerReaperArgs{}, composerReaperSpec, []pendingreaper.Source{composerReaperSource(e.Stores.Composer)},
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.ComposerPendingGrace, e.Cfg.ComposerReaperInterval, e.Meter)
 

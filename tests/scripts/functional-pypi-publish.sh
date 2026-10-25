@@ -1,8 +1,6 @@
 #!/usr/bin/env bash
 # Scripted version of tests/pypi/README.md's "Publish flow" section —
-# needs a stack whose license grants the hosted-registry feature
-# (`make dev-up EDITION=enterprise`, which mints a fully-featured local dev license), not
-# the plain `make dev-up`. curl -F builds the same multipart shape twine's
+# runs against `make dev-up`. curl -F builds the same multipart shape twine's
 # Warehouse legacy upload API sends — no twine install needed.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -24,7 +22,7 @@ echo "0. Creating a hosted PyPI registry (${slug})"
 registry_id="$(curl -sk -X POST -H "Authorization: Bearer ${KURRA_TOKEN}" -H 'Content-Type: application/json' \
   -d "{\"ecosystem\":\"pypi\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "could not create the hosted registry (needs make dev-up EDITION=enterprise)" >&2; exit 1; }
+[ -n "$registry_id" ] || { echo "could not create the hosted registry" >&2; exit 1; }
 base="${KURRA_BASE_URL}/pypi/${slug}"
 
 # The served filename is whatever curl's -F sends as the form file's own

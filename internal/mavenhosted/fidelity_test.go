@@ -403,11 +403,6 @@ func TestAudit_DeploySuccessAndRefusals(t *testing.T) {
 		refused("another principal's staged version", http.StatusConflict, hosted.OutcomeConflict, "another principal", func() *httptest.ResponseRecorder {
 			return request(router, http.MethodPut, hostedURL+"/"+filePath("3.0.0", "billing-3.0.0.jar"), tokenB, []byte("x"), nil)
 		})
-
-		e.ent.licensed.Store(false)
-		refused("a lapsed license", http.StatusForbidden, hosted.OutcomeRefused, "not licensed", func() *httptest.ResponseRecorder {
-			return put(router, hostedURL+"/"+filePath("4.0.0", "billing-4.0.0.pom"), tokenA, []byte("x"))
-		})
 	})
 }
 
@@ -455,8 +450,7 @@ func TestAudit_UnsupportedMethods(t *testing.T) {
 	})
 }
 
-// The admin removal and promotion are audited, a refused attempt included, and
-// both keep working under a lapsed license.
+// The admin removal and promotion are audited, a refused attempt included.
 func TestAudit_AdminRemovalAndPromotion(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		gov := withGovernance(e)
@@ -473,7 +467,6 @@ func TestAudit_AdminRemovalAndPromotion(t *testing.T) {
 			t.Fatalf("refused promotion: %+v", ev)
 		}
 
-		e.ent.licensed.Store(false)
 		gov.reset()
 		requireStatus(t, adminRequest(router, http.MethodPost, admin+"1.0.0:promote", tokenAdmin), http.StatusOK)
 		ev = gov.only(t)

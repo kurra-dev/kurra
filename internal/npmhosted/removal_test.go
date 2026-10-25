@@ -379,20 +379,17 @@ func TestRemoval_AdminRoutesNeedTheirPermissions(t *testing.T) {
 	mustAdmin(t, env.admin(router, tokenAdmin, "restore", body), "ready")
 }
 
-// Removal, restore and purge ignore the license; publishing does not.
-func TestRemoval_LicenseLapseStillAllowsRemovalRestoreAndPurge(t *testing.T) {
+// Unpublish, admin removal, restore and purge walk a version through its
+// lifecycle.
+func TestRemoval_UnpublishRemoveRestoreAndPurge(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env *npmEnv) {
 		router := api.NewRouter(env.deps)
 		publishV(t, router, "left-pad", "1.0.0")
 		publishV(t, router, "left-pad", "1.1.0")
 		publishV(t, router, "left-pad", "1.2.0")
-		lapse(env.deps)
 
-		if rec := doNpmRequest(router, http.MethodPut, "/npm/main/left-pad", "kurra_test", buildNpmPublishBody("left-pad", "1.3.0", "x")); rec.Code != http.StatusForbidden {
-			t.Fatalf("publish while lapsed: status = %d, want 403", rec.Code)
-		}
 		if rec := unpublishVersionWire(t, router, "left-pad", []string{"1.0.0", "1.1.0"}, "1.1.0"); rec.Code != http.StatusOK {
-			t.Fatalf("npm unpublish while lapsed: status = %d, body = %s", rec.Code, rec.Body.String())
+			t.Fatalf("npm unpublish: status = %d, body = %s", rec.Code, rec.Body.String())
 		}
 		mustAdmin(t, env.admin(router, tokenAdmin, "remove", map[string]string{"name": "left-pad", "version": "1.1.0"}), "removed")
 		mustAdmin(t, env.admin(router, tokenAdmin, "restore", map[string]string{"name": "left-pad", "version": "1.1.0"}), "ready")

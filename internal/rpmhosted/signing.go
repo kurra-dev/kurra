@@ -82,8 +82,7 @@ func (h *Handler) pendingRepomdHandler(regs RegistryLookup) gin.HandlerFunc {
 }
 
 // @Summary		Upload the signature of a hosted RPM registry's pending repomd.xml
-// @Description	Requires the `admin` role on `tenant_id`, and a license that includes hosted
-// @Description	registries for the organization. The body is the detached OpenPGP signature
+// @Description	Requires the `admin` role on `tenant_id`. The body is the detached OpenPGP signature
 // @Description	(armored or binary) of the pending repomd.xml. kurra verifies it against the
 // @Description	public keys registered on the registry, never signs, and on success serves the
 // @Description	repomd.xml with this signature, byte for byte, as repodata/repomd.xml.asc.
@@ -99,7 +98,6 @@ func (h *Handler) pendingRepomdHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Param			registry_id		path	string	true	"Hosted RPM registry ID"
 // @Param			revision		query	int		false	"Revision of the repomd.xml that was signed"
 // @Success		200	{object}	object	"{ok, revision, state, signed_by}"
-// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: not licensed"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: unknown registry, or nothing is waiting for a signature"
 // @Failure		409	{object}	api.ErrorEnvelope	"conflict: stale_pending, or the registry does not use tenant signing"
 // @Failure		413	{object}	api.ErrorEnvelope	"signature too large"
@@ -109,9 +107,6 @@ func (h *Handler) signatureHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reg, ok := signingRegistry(c, regs)
 		if !ok {
-			return
-		}
-		if !h.licensed(c, "activating a signed RPM repository snapshot") {
 			return
 		}
 		ctx := c.Request.Context()

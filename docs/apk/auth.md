@@ -42,15 +42,13 @@ A removed registry is a 404 as well, and its slug is never reused.
 ## Publishing
 
 Uploads and signature activation are admin API calls and need
-`apk:publish` (granted to the `admin` and `publisher` roles) and, for the
-organization, a license that includes the hosted-registry feature (a lapsed
-license refuses uploads and activations with a 403 but never stops reads).
+`apk:publish` (granted to the `admin` and `publisher` roles).
 Listing the repositories and packages and fetching the pending index need
-`apk:publish` but no license. Registering signing keys needs
+`apk:publish`. Registering signing keys needs
 `registries:admin`. Removing a package, or stopping a repository from listing
 it (`repositories/remove`), needs `apk:delete`, which `apk:publish` does not
 imply. Restoring a package needs `registries:admin` and purging
-`registries:hard_delete`; none of these needs a license.
+`registries:hard_delete`.
 Hosted publishing is admin/API upload only, so `apk:publish` is not one
 of the permissions a client protocol checks.
 

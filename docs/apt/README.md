@@ -35,10 +35,7 @@ needs a trailing `/` and, for plain http, an `http://` prefix.
 ## Hosted registries
 
 A tenant uses kurra as the *origin* for its own packages by creating a
-registry of kind `hosted` (`POST .../registries`, ecosystem `apt`). Creating
-a hosted registry and uploading need an organization license that includes
-`entitlement.FeatureHostedRegistry`; reads never do, so a lapsed
-organization keeps serving what it already published.
+registry of kind `hosted` (`POST .../registries`, ecosystem `apt`).
 
 apt has no client push protocol (a repository is a tree of index files and
 `.deb` files that a tool such as `apt-ftparchive` or `reprepro` writes), so
@@ -165,8 +162,7 @@ architecture. Spelling variants of a version name the same package
   cannot be restored. A purge can be repeated, which retries a delete that
   failed, and is allowed on a removed registry.
 
-None of the three checks the license: a lapsed organization can still remove,
-restore and purge what it uploaded. Each is recorded in the audit log
+Each is recorded in the audit log
 (`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`). A name
 is released from the ever-hosted record only when every package of that name in
 the tenant's hosted apt registries is purged.
@@ -196,7 +192,7 @@ refused (a duplicate, an older version) or interrupted leaves a file no package
 points at, and a purge whose delete failed leaves the file of a purged package.
 A periodic job (`internal/aptpackage/reaper`) lists each hosted registry's pool
 and deletes the files older than a grace period that no package that is not
-purged references. It checks no license and records each cleanup in the audit
+purged references. It records each cleanup in the audit
 log (`hosted.cleanup`). `KURRA_APT_POOL_GRACE` (default `1h`) is the grace
 period and `KURRA_APT_REAPER_INTERVAL` (default `15m`) how often it runs. The
 check and the delete happen under a per-registry lock that an upload takes
@@ -239,8 +235,6 @@ A registry's `signing` setting is `none` (the default) or `tenant`.
   A newer change replaces the pending snapshot while the last signed one
   keeps serving; a signature of a replaced snapshot (or a `revision` query
   naming one) is a 409 `stale_pending`. Each suite is signed on its own.
-  Activating a signature needs the hosted-registry license, like an upload;
-  reads and fetching the pending `Release` never do.
   `GET /apt/{slug}/key.pgp` serves the registered public keys, armored, for
   clients that take the repository key from a URL. Trust is the client's
   `Signed-By`, not this file: register one key per registry if a client
@@ -304,7 +298,7 @@ after `kurra-hello` is uploaded, the tenant's mirrors answer 403 for its
 `.deb`, a cached copy included, and no other tenant's mirror is affected. A
 name leaves the record by an audited release (`DELETE .../ever-hosted`), which
 needs every version of the name purged in every hosted apt registry of the
-tenant or an explicit confirmation, and is allowed under a lapsed license.
+tenant or an explicit confirmation.
 
 ### Uploading a name a mirror already lists
 
@@ -452,8 +446,8 @@ package.
 ### Cache growth
 
 The files of a mirror's cache are kept under its registry prefix and evicted
-when nobody has fetched them for a while, by a periodic job that checks no
-license (an evicted file is fetched from the upstream again when it is next
+when nobody has fetched them for a while, by a periodic job
+(an evicted file is fetched from the upstream again when it is next
 asked for, so eviction costs a request and never serves a wrong file):
 
 | Setting | Default | |

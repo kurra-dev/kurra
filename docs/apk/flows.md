@@ -10,7 +10,7 @@ sequenceDiagram
     participant S3 as tenant bucket
 
     Tenant->>CG: POST .../registries/{r}/apk-packages (apk, branch, repositories)
-    CG->>CG: license, apk:publish, same tenant, registry is hosted apk
+    CG->>CG: apk:publish, same tenant, registry is hosted apk
     CG->>CG: stream to a temp file, sha256
     CG->>CG: apkfile.Parse (signature and control segments, .PKGINFO), validate
     CG->>CG: expand noarch into every accepted architecture
@@ -117,7 +117,7 @@ sequenceDiagram
     CG-->>Tenant: index content segment (X-Kurra-Snapshot-Revision: 3)
     Tenant->>Tenant: openssl dgst -sha256 -sign (kurra never signs)
     Tenant->>CG: PUT .../pending-index/signature?key_name=...&hash=sha256&revision=3
-    CG->>CG: license; verify against the registered RSA keys
+    CG->>CG: verify against the registered RSA keys
     CG->>CG: build the signature segment and prepend it to the content segment
     CG->>S3: write the signed APKINDEX.tar.gz
     CG->>ST: ActivatePending(revision 3, signed index)

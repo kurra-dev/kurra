@@ -52,7 +52,7 @@ import (
 // @Param			pkg	path	string	true	"Package name (percent-encoded if scoped), name/-rev/rev, or -/package/name/dist-tags/tag"
 // @Success		200	{object}	object	"{ok, id, rev}"
 // @Success		201	{object}	object	"{ok, id, rev} for a publish"
-// @Failure		403	{object}	object	"missing npm:publish (or npm:delete) permission, the license does not include hosted registries, or strict mode is on and no reservation of the registry covers the name (JSON error)"
+// @Failure		403	{object}	object	"missing npm:publish (or npm:delete) permission, or strict mode is on and no reservation of the registry covers the name (JSON error)"
 // @Failure		409	{object}	object	"version already published, stale _rev, an unpublish that would remove more than one version, or the name is already served by a mirror of the tenant and has no shadow_public_override (JSON error naming the mirror)"
 // @Failure		405	{object}	object	"the registry is a mirror"
 // @Failure		501	{object}	object	"npm owner or npm star: not supported, nothing changed"
@@ -77,7 +77,7 @@ func (e *Handler) HandlePublish(c *gin.Context) { e.handleWrite(c) }
 // @Param			slug	path	string	true	"Registry slug"
 // @Param			pkg	path	string	true	"name/-rev/rev, name/-/file/-rev/rev, or -/package/name/dist-tags/tag"
 // @Success		200	{object}	object	"{ok}"
-// @Failure		403	{object}	object	"missing permission (JSON error naming it), or (dist-tag rm) the license does not include hosted registries"
+// @Failure		403	{object}	object	"missing permission (JSON error naming it)"
 // @Failure		404	{object}	object	"not found"
 // @Failure		409	{object}	object	"stale revision"
 // @Failure		405	{object}	object	"the registry is a mirror"
@@ -172,24 +172,6 @@ func (w *writeCall) require(perm rbac.Permission) bool {
 		"code":  api.CodeForbidden,
 	})
 	return false
-}
-
-// requireLicensed answers 403 (code quota_exceeded) when the organization's
-// license does not include hosted registries.
-func (w *writeCall) requireLicensed() bool {
-	ok, err := w.h.licensed(w.c)
-	if err != nil {
-		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, "entitlement lookup failed")
-		return false
-	}
-	if !ok {
-		w.failWith(http.StatusForbidden, hosted.OutcomeRefused, gin.H{
-			"error": "the license does not include hosted registries; existing packages stay readable and can be unpublished",
-			"code":  api.CodeQuotaExceeded,
-		})
-		return false
-	}
-	return true
 }
 
 // handleWrite is the one entry point of every write to a hosted registry.
@@ -365,9 +347,6 @@ func (w *writeCall) ok(pkg npmpackage.Package) {
 func (w *writeCall) publish(payload putDocument) {
 	e, c, reg, name := w.h, w.c, w.reg, w.name
 	ctx := c.Request.Context()
-	if !w.requireLicensed() {
-		return
-	}
 	if !w.checkReserved() {
 		return
 	}
@@ -578,9 +557,6 @@ func (w *writeCall) publish(payload putDocument) {
 // "deprecated" set (or removed) on versions. Only that field is applied; the
 // write is a compare-and-swap on the packument's "_rev".
 func (w *writeCall) deprecate(doc putDocument) {
-	if !w.requireLicensed() {
-		return
-	}
 	if len(doc.Versions) == 0 {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "no versions in payload")
 		return
@@ -750,9 +726,6 @@ func (w *writeCall) unpublishTarball() {
 // addDistTag handles `npm dist-tag add`: the body is the target version as a
 // bare JSON string (e.g. `"1.0.0"`), npm's wire format for this endpoint.
 func (w *writeCall) addDistTag(route writeRoute) {
-	if !w.requireLicensed() {
-		return
-	}
 	if route.tag == "" {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "missing dist-tag name")
 		return
@@ -783,9 +756,6 @@ func (w *writeCall) addDistTag(route writeRoute) {
 
 // removeDistTag handles `npm dist-tag rm`.
 func (w *writeCall) removeDistTag(route writeRoute) {
-	if !w.requireLicensed() {
-		return
-	}
 	if route.tag == "" {
 		w.fail(http.StatusBadRequest, hosted.OutcomeRefused, "missing dist-tag name")
 		return

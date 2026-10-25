@@ -114,8 +114,6 @@ func TestRegistries_Restore(t *testing.T) {
 		t.Fatalf("restore unknown: %d", rec.Code)
 	}
 
-	// A lapsed license does not block restore.
-	e.ent.licensed = false
 	rec := e.do(http.MethodPost, restore, "tok-admin-no-purge", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("restore: %d %s", rec.Code, rec.Body.String())
@@ -273,8 +271,6 @@ func TestRegistries_Purge(t *testing.T) {
 		t.Fatal("rejected purges deleted content")
 	}
 
-	// A lapsed license does not block purge.
-	e.ent.licensed = false
 	rec := e.do(http.MethodPost, purge, "tok-purge-only", nil)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("purge: %d %s", rec.Code, rec.Body.String())

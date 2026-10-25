@@ -13,7 +13,7 @@ name of a Basic header with an empty password.
 |---|---|---|---|
 | `GET` | `/maven/{slug}/{path}` | both | Mirror: `maven-metadata.xml` (and `maven-metadata.xml.*`, any depth) and `.meta/` files live-proxied unmodified (served stale when the upstream is down or throttling), everything else cache-through, all from the registry's own upstream URL and credential; 400 for an unsafe or malformed path, 403 for a group or artifact a hosted registry reserves or ever held (also when a copy is cached), 404 (or 410) for what the upstream does not have, 429 or 503 with `Retry-After` while the upstream is throttling and no copy exists, 502 for another upstream failure, an upstream 401 or 403, or an upstream credential that cannot be resolved. Hosted: a file, a checksum of it (`.sha1`, `.md5`, `.sha256`, `.sha512`) or the generated `maven-metadata.xml`; 404 for anything it does not have, including a version that is still staged or was removed and `.meta/prefixes.txt`; 502 when storage fails. Never reaches an upstream. On both kinds a `GET` of a jar or other artifact file is `307` to a presigned storage URL when the registry's delivery mode is `redirect`, the file is at least `KURRA_REDIRECT_MIN_BYTES` and the store can presign; otherwise streamed. Checksums, `.asc`, POMs and `maven-metadata.xml` are always streamed. |
 | `HEAD` | `/maven/{slug}/{path}` | hosted | The headers of the same `GET` (a file's HEAD checks that its object is in storage). A mirror answers 404. |
-| `PUT` | `/maven/{slug}/{path}` | hosted | A deploy: a file, a checksum sidecar, a signature, a Sigstore bundle or `maven-metadata.xml`. `maven:publish` and the hosted-registry license. 201, 400, 401, 403, 404, 409, 413, 424, 502, 503. A mirror answers 405 with `Allow: GET`. |
+| `PUT` | `/maven/{slug}/{path}` | hosted | A deploy: a file, a checksum sidecar, a signature, a Sigstore bundle or `maven-metadata.xml`. `maven:publish`. 201, 400, 401, 403, 404, 409, 413, 424, 502, 503. A mirror answers 405 with `Allow: GET`. |
 | `POST`, `PATCH`, `DELETE` | `/maven/{slug}/{path}` | both | 405 with `Allow` (`GET, HEAD, PUT` on a hosted registry, where the attempt is audited; `GET` on a mirror, where a token without `maven:publish` gets 403 instead). Nothing changes. |
 
 A hosted file is served with `Content-Length`, `Content-Type` by extension, a
@@ -33,7 +33,7 @@ The status of a deploy tells the client what to do:
 |---|---|
 | 201 | Stored (or identical to what is stored), or a sidecar or metadata document accepted. |
 | 400 | Not a layout path, a file not named for its directory, a version the registry's `version_policy` refuses, a checksum that is malformed or does not match, malformed or mismatched `maven-metadata.xml`, a snapshot build with no files, a version a signature policy refuses, or a signature that does not verify on an available version. |
-| 403 | The organization has no hosted-registry license, the token lacks `maven:publish`, or strict mode is on and no reservation of the registry covers the groupId. The attempt is audited either way. |
+| 403 | The token lacks `maven:publish`, or strict mode is on and no reservation of the registry covers the groupId. The attempt is audited either way. |
 | 409 | Different bytes at a path of an available version, a removed version, a staged version held by another principal, or an artifact a Maven mirror of the tenant already serves and that has no shadow override (the text names the mirror). |
 | 413 | A body past its limit. |
 | 424 | The tenant has no storage bucket. |
@@ -48,10 +48,10 @@ the slug is permanent). `version_policy` is `release`, `snapshot` or `mixed` and
 
 | Method | Path | Notes |
 |---|---|---|
-| `DELETE` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}` | Remove a version of a hosted registry. `maven:delete`; not license-gated; audited, a refusal included. 204; 403, 404 (no such deployed version), 409 (a mirror). A release turns removed with a permanent tombstone and its content is kept until a purge; a snapshot is deleted. |
-| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:promote` | Make a staged version available. `registries:admin`; not license-gated. 200 `{"group_id","artifact_id","version","state"}`; 400 (the signature policy refuses it), 403, 404, 409 (a mirror, a removed version, files still being written). |
-| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:restore` | Return a removed release within the registry's `retention_days` and clear its tombstone. `registries:admin`; not license-gated. 200 with the same body, state `ready`; 403, 404, 409 (a mirror, not removed, retention ended, purged). |
-| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:purge` | Irreversibly purge a removed release: a permanent purged tombstone, and its objects no other live file uses are deleted. Repeatable; allowed on a removed registry. `registries:hard_delete`; not license-gated. 200 with the same body, state `purged`; 403, 404, 409 (a mirror, not removed). |
+| `DELETE` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}` | Remove a version of a hosted registry. `maven:delete`; audited, a refusal included. 204; 403, 404 (no such deployed version), 409 (a mirror). A release turns removed with a permanent tombstone and its content is kept until a purge; a snapshot is deleted. |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:promote` | Make a staged version available. `registries:admin`. 200 `{"group_id","artifact_id","version","state"}`; 400 (the signature policy refuses it), 403, 404, 409 (a mirror, a removed version, files still being written). |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:restore` | Return a removed release within the registry's `retention_days` and clear its tombstone. `registries:admin`. 200 with the same body, state `ready`; 403, 404, 409 (a mirror, not removed, retention ended, purged). |
+| `POST` | `/api/v1/tenants/{tenantID}/registries/{registryID}/maven-packages/{groupId}/{artifactId}/{version}:purge` | Irreversibly purge a removed release: a permanent purged tombstone, and its objects no other live file uses are deleted. Repeatable; allowed on a removed registry. `registries:hard_delete`. 200 with the same body, state `purged`; 403, 404, 409 (a mirror, not removed). |
 
 `groupId` and `artifactId` are the literal coordinates, and `version` the literal
 version directory.
@@ -67,13 +67,13 @@ artifacts are `groupId:artifactId`.
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves a groupId prefix. `409` when it overlaps an existing reservation of the organisation or covers a group another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation); `422` for an invalid prefix, or for `shadow_public_override` (which needs an exact name, and a prefix is never exact). The `201` body carries a `public_prefix` warning, since a prefix is not checked against the mirrors' upstreams. Needs the license. |
-| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. Needs the license. |
-| `PUT` | `/shadow-overrides` | `{"ecosystem": "maven", "name": "org.acme:billing"}`: records the override for the exact artifact (who and when), idempotent. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a groupId prefix. `409` when it overlaps an existing reservation of the organisation or covers a group another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation); `422` for an invalid prefix, or for `shadow_public_override` (which needs an exact name, and a prefix is never exact). The `201` body carries a `public_prefix` warning, since a prefix is not checked against the mirrors' upstreams. |
+| `PATCH` | `/registries/{registry_id}` | `{"strict_mode": false}` turns strict mode off or on. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "maven", "name": "org.acme:billing"}`: records the override for the exact artifact (who and when), idempotent. |
 | `GET` | `/shadow-overrides?ecosystem=maven` | Lists the tenant's overrides. |
 | `DELETE` | `/shadow-overrides?ecosystem=maven&name=org.acme:billing` | Removes one; `404` if there is none. |
 | `GET` | `/ever-hosted?ecosystem=maven` | Lists the artifacts ever deployed (lowercase `groupId:artifactId`). |
-| `DELETE` | `/ever-hosted?ecosystem=maven&name=org.acme:billing[&confirm=true]` | Releases an artifact: `204` when every version is purged (or with `confirm=true`), `409` otherwise. Works under a lapsed license. |
+| `DELETE` | `/ever-hosted?ecosystem=maven&name=org.acme:billing[&confirm=true]` | Releases an artifact: `204` when every version is purged (or with `confirm=true`), `409` otherwise. |
 
 The shared credentials and signing-key endpoints apply as for every ecosystem
 (see [auth.md](auth.md)); a hosted registry's public keys are

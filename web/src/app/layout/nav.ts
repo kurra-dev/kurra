@@ -129,7 +129,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: "/registry/hosted",
     implemented: true,
     permission: "registries:read",
-    entitlement: "hosted_registry",
     count: "hosted",
     keywords: msg({
       id: "navigation.keywords-hosted",
@@ -481,12 +480,6 @@ const LOCKED_REASONS: Partial<Record<keyof Entitlements, MessageDescriptor>> = {
     message: "Custom roles require the Enterprise plan.",
     comment:
       "Tooltip on a locked menu link. A custom role is a role the tenant defines itself.",
-  }),
-  hosted_registry: msg({
-    id: "navigation.locked-hosted",
-    message: "Hosted registries require the Enterprise plan.",
-    comment:
-      "Tooltip on a locked menu link. A hosted registry stores packages that a team publishes.",
   }),
 };
 

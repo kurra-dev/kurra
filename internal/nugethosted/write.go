@@ -12,7 +12,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -97,31 +96,13 @@ func (w *writeCall) requirePermission(perm rbac.Permission) bool {
 	return false
 }
 
-// requireHostedLicensed answers 403 (a plain-text body, which is what the
-// nuget client prints) when the organization lacks the hosted-registry
-// entitlement. Called only for pushes: reads, unlist, relist and deprecation
-// stay available after a license lapses.
-func (w *writeCall) requireHostedLicensed() bool {
-	licensed, err := w.h.Entitlement.HasFeature(w.c.Request.Context(), w.principal.OrganizationID, entitlement.FeatureHostedRegistry)
-	if err != nil {
-		slog.WarnContext(w.c.Request.Context(), "nuget entitlement lookup failed", "err", err)
-		w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, "entitlement lookup failed")
-		return false
-	}
-	if !licensed {
-		w.fail(http.StatusForbidden, hosted.OutcomeRefused, "hosted NuGet publishing is not licensed for this organization")
-		return false
-	}
-	return true
-}
-
 // HandleDelete serves `nuget delete`/`dotnet nuget delete` — DELETE
 // /nuget/{slug}/v3/push/{id}/{version}. As on nuget.org it unlists the
 // version: it stays in the flat container and downloadable by exact version,
 // so restore and lock files keep working, but leaves search and is marked
 // unlisted in registration. It is a flag, not a removal: reversible with a
-// relist, never tombstoned or purged, and not gated on the hosted-registry
-// license. Removing a version for good is an administrator's call.
+// relist, never tombstoned or purged. Removing a version for good is an
+// administrator's call.
 //
 // @Summary		nuget delete (unlist)
 // @Description	Unlists the version: still downloadable by exact version and listed in the
@@ -129,8 +110,8 @@ func (w *writeCall) requireHostedLicensed() bool {
 // @Description	and autocomplete. The id and version are matched as NuGet matches them, so
 // @Description	the client's spelling does not matter. Unlisting a version that is unlisted
 // @Description	answers 204 and changes nothing. It is not a removal: it is reversible with a
-// @Description	relist and nothing is deleted or purged. Needs the nuget:delete permission and
-// @Description	is not gated by the license; a mirror answers 405. Every attempt is audited.
+// @Description	relist and nothing is deleted or purged. Needs the nuget:delete permission; a
+// @Description	mirror answers 405. Every attempt is audited.
 // @Description	https://learn.microsoft.com/nuget/api/package-publish-resource#delete-a-package
 // @Tags			nuget
 // @Security		BearerAuth
@@ -151,8 +132,7 @@ func (e *Handler) HandleDelete(c *gin.Context) {
 //
 // @Summary		nuget relist
 // @Description	Lists a version again. Succeeds when the version is already listed. Needs the
-// @Description	nuget:delete permission and is not gated by the license; a mirror answers
-// @Description	405. Every attempt is audited.
+// @Description	nuget:delete permission; a mirror answers 405. Every attempt is audited.
 // @Description	https://learn.microsoft.com/nuget/api/package-publish-resource#relist-a-package
 // @Tags			nuget
 // @Security		BearerAuth

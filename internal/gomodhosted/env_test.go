@@ -27,7 +27,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/gomodhosted"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	gomodpackagepg "github.com/kurra-dev/kurra/internal/gomodpackage/postgres"
@@ -185,17 +184,6 @@ func (f *fakeStore) tombstone(tenantID, registryID, escapedModule, version strin
 
 var _ gomodpackage.Store = (*fakeStore)(nil)
 
-// fakeEntitlement grants only entitlement.FeatureHostedRegistry, and only
-// while licensed is set, so a test can lapse the license mid-run.
-type fakeEntitlement struct{ licensed atomic.Bool }
-
-func (f *fakeEntitlement) LimitsFor(context.Context, string) (entitlement.Limits, error) {
-	return entitlement.Limits{}, nil
-}
-func (f *fakeEntitlement) HasFeature(_ context.Context, _ string, feature entitlement.Feature) (bool, error) {
-	return f.licensed.Load() && feature == entitlement.FeatureHostedRegistry, nil
-}
-
 // fakeRegistries is the registries.Store the resolver and the upload route
 // read.
 type fakeRegistries struct {
@@ -312,7 +300,6 @@ type env struct {
 	fake     *fakeStore // nil with a Postgres store
 	regs     *fakeRegistries
 	blobs    *memstore.Store
-	ent      *fakeEntitlement
 	gateway  *cache.Gateway
 	// upstreamHits counts the requests that reached the fake proxy.
 	upstreamHits atomic.Int64
@@ -340,8 +327,7 @@ type env struct {
 
 func newEnv(t *testing.T) *env {
 	t.Helper()
-	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, ent: &fakeEntitlement{}, tenant: "t1", hosted: hostedID, second: secondID, mirror: mirrorID}
-	e.ent.licensed.Store(true)
+	e := &env{blobs: memstore.New(), regs: &fakeRegistries{}, tenant: "t1", hosted: hostedID, second: secondID, mirror: mirrorID}
 	e.fake = newFakeStore()
 	e.packages = e.fake
 	e.tombstone = func(modulePath, version string) {
@@ -373,7 +359,7 @@ func newEnv(t *testing.T) *env {
 	// Uploading needs a reservation store; the guardrail and the rest of the
 	// namespace and trust wiring come with enableNamespace.
 	e.handler = &gomodhosted.Handler{
-		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{}, Entitlement: e.ent,
+		Store: e.packages, Gateway: e.gateway, Usage: &usagetest.Store{},
 		Reservations: &reservationstest.Reservations{Regs: e.regs},
 	}
 	roles := rbactest.NewStore()

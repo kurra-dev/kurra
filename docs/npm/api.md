@@ -72,8 +72,8 @@ with the other ecosystems; see the swagger for the full schemas):
 
 | Method | Path | What it does |
 |---|---|---|
-| `POST` | `/registries/{registry_id}/reservations` | Reserves a scope, name or glob. `409` when it overlaps an existing reservation of the organisation, covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation), or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. Needs the license. |
-| `PUT` | `/shadow-overrides` | `{"ecosystem": "npm", "name": "left-pad"}`: records the override (who and when), idempotent. Needs the license. |
+| `POST` | `/registries/{registry_id}/reservations` | Reserves a scope, name or glob. `409` when it overlaps an existing reservation of the organisation, covers a package another hosted registry of the tenant holds (of any tenant, for an organization-wide reservation), or is an exact name a mirror's upstream serves (unless `shadow_public_override: true`). The `201` body may carry `warnings`. |
+| `PUT` | `/shadow-overrides` | `{"ecosystem": "npm", "name": "left-pad"}`: records the override (who and when), idempotent. |
 | `GET` | `/shadow-overrides?ecosystem=npm` | Lists the tenant's overrides. |
 | `DELETE` | `/shadow-overrides?ecosystem=npm&name=left-pad` | Removes one; `404` if there is none. |
 | `GET` | `/ever-hosted?ecosystem=npm` | Lists the names ever published. |
@@ -86,8 +86,7 @@ registry's own `restore` and `purge`. The body is JSON `{"name": "@scope/pkg",
 "version": "1.0.0", "reason": "..."}`; `version` is any spelling of the
 release (`1.0.0`, `v1.0.0`, `1.0.0+build` are one) and optional for `remove`
 and `purge`, which then act on the whole package. The answer is `{"name",
-"state", "versions", "dist_tags"}`. None of them is license-gated.
-
+"state", "versions", "dist_tags"}`.
 | Method | Path | Needs | What it does |
 |---|---|---|---|
 | `POST` | `.../npm/remove` | `npm:delete` | Soft-removes a version or the whole package (`404` if there is no ready version). |

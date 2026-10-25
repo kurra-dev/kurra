@@ -36,7 +36,6 @@ import {
   useRegistries,
   useRestoreRegistry,
 } from "../../lib/queries/registries";
-import { useEntitlements } from "../../lib/queries/shell";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import {
   REGISTRY_STATES,
@@ -95,8 +94,7 @@ export interface HostedProps {
 
 /**
  * Registry > Hosted: the registries this tenant publishes to (kurra is the origin) and the ever-hosted names its mirrors
- * refuse to serve. Two sections as tabs so only one self-scrolling ledger is on screen. Creating needs registries:admin and a
- * plan that includes hosted registries; reading, removing, restoring and releasing stay available when the plan lapses. Add
+ * refuse to serve. Two sections as tabs so only one self-scrolling ledger is on screen. Creating needs registries:admin. Add
  * is a dialog; Edit is a dialog, or a page that replaces the list when the registry has six or more controls (CEF-01). See
  * ./README.md.
  */
@@ -131,7 +129,6 @@ export function Hosted({
     search.tab === "names" ? ["active"] : states,
     canRead,
   );
-  const entitlements = useEntitlements(me.organization.id);
   const bucket = useTenantBucket(tenantId, has("bucket:read"));
   const restore = useRestoreRegistry(tenantId);
   const [removing, setRemoving] = useState<Registry | null>(null);
@@ -140,9 +137,6 @@ export function Hosted({
   // "Now" for the days-left text: refreshed whenever the rows are (the reference changes with each fetch).
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const now = useMemo(() => new Date(), [data.rows]);
-  /** undefined while the plan loads: nothing is marked locked until it is known. */
-  const licensed = entitlements.data?.hosted_registry;
-  const locked = licensed === false;
   const bucketName = bucket.data?.bucket;
   const noBucket = storageStateOf(bucket) === "none";
 
@@ -336,12 +330,8 @@ export function Hosted({
     settled &&
     data.failed.length === 0;
 
-  const canCreate = canAdmin && !locked;
-  const createGate = !canAdmin
-    ? { unavailable: { reason: t.needsAdmin } }
-    : locked
-      ? { unavailable: { reason: t.licenseReason } }
-      : {};
+  const canCreate = canAdmin;
+  const createGate = !canAdmin ? { unavailable: { reason: t.needsAdmin } } : {};
   const addAction = {
     id: "create-hosted",
     label: t.addAction,
@@ -362,7 +352,7 @@ export function Hosted({
       : {
           variant: "no-data" as const,
           title: t.emptyTitle,
-          description: locked ? t.emptyLockedDescription : t.emptyDescription,
+          description: t.emptyDescription,
           ...(canCreate
             ? { action: { label: t.addAction, onSelect: onAdd } }
             : {}),
@@ -500,11 +490,6 @@ export function Hosted({
   } else {
     body = (
       <>
-        {locked ? (
-          <InlineAlert tone="info" insertion="static" title={t.licenseTitle}>
-            {t.licenseDescription}
-          </InlineAlert>
-        ) : null}
         {noBucket ? (
           <StorageBanner canWrite={has("bucket:write")} href={storageHref} />
         ) : (
@@ -554,7 +539,6 @@ export function Hosted({
         onChoiceChange={(id) => onSearchChange({ new: id }, { replace: true })}
         tenantId={tenantId}
         tenantName={me.tenant.name}
-        licensed={licensed}
         storageHref={storageHref}
         navigationBlocker={navigationBlocker}
         onCreated={(created) => {
@@ -570,7 +554,6 @@ export function Hosted({
         registry={editing}
         tenantId={tenantId}
         tenantName={me.tenant.name}
-        licensed={licensed}
         storageHref={storageHref}
         navigationBlocker={navigationBlocker}
         onClose={onCloseEdit}
@@ -628,7 +611,6 @@ export function Hosted({
           now={now}
           origin={origin}
           bucket={bucketName}
-          licensed={licensed}
           canAdmin={canAdmin}
           canHardDelete={canHardDelete}
           onClose={onCloseOverlay}

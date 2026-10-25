@@ -260,43 +260,27 @@ func TestPush_ReadsMetadataIncludingDependencies(t *testing.T) {
 	})
 }
 
-func TestPush_UnlicensedForbidden(t *testing.T) {
-	eachStore(t, func(t *testing.T, e *env) {
-		e.ent.licensed.Store(false)
-		rec := push(e.router(), hostedURL, fixture(t))
-		requireStatus(t, rec, http.StatusForbidden)
-		if !strings.Contains(rec.Body.String(), "not licensed") {
-			t.Errorf("body = %q, want it to name the license", rec.Body.String())
-		}
-	})
-}
-
-// An organization whose license lapses after pushing can no longer push, but
-// keeps serving what it published and can still yank it.
-func TestLapsedLicense_PushRefusedReadsAndYankStillWork(t *testing.T) {
+// A pushed gem is served from the info, versions and download routes, and
+// can be yanked.
+func TestPush_ReadsAndYankWork(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		gem := fixture(t)
 		mustPush(t, router, gem)
-		e.ent.licensed.Store(false)
 
-		rec := push(router, hostedURL, buildGem(t, gemOpts{version: "2.0.0"}))
-		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
-			t.Fatalf("push after lapse: status = %d, body = %q, want 403 naming the license", rec.Code, rec.Body.String())
-		}
 		if rec := get(router, hostedURL+"/info/kurra-test"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "1.0.0 ") {
-			t.Errorf("info after lapse: status = %d, body = %q", rec.Code, rec.Body.String())
+			t.Errorf("info: status = %d, body = %q", rec.Code, rec.Body.String())
 		}
 		if rec := get(router, hostedURL+"/versions"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "kurra-test 1.0.0 ") {
-			t.Errorf("versions after lapse: status = %d, body = %q", rec.Code, rec.Body.String())
+			t.Errorf("versions: status = %d, body = %q", rec.Code, rec.Body.String())
 		}
 		if rec := get(router, hostedURL+"/gems/kurra-test-1.0.0.gem"); rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), gem) {
-			t.Errorf("gem download after lapse: status = %d", rec.Code)
+			t.Errorf("gem download: status = %d", rec.Code)
 		}
 		form := url.Values{"gem_name": {"kurra-test"}, "version": {"1.0.0"}}
 		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/api/v1/gems/yank", tokenAdmin, nil, form), http.StatusOK)
 		if rec := get(router, hostedURL+"/gems/kurra-test-1.0.0.gem"); rec.Code != http.StatusNotFound {
-			t.Errorf("yanked gem after lapse: status = %d, want 404", rec.Code)
+			t.Errorf("yanked gem: status = %d, want 404", rec.Code)
 		}
 	})
 }

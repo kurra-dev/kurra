@@ -9,15 +9,13 @@ import (
 	"github.com/kurra-dev/kurra/internal/rubygemshosted"
 )
 
-// wireRubyGems builds the handler for a tenant's own pushed gems. Pushes check
-// the hosted-registry entitlement per request. `gem push` is a real client
-// protocol, so the admin routes only manage what was pushed.
+// wireRubyGems builds the handler for a tenant's own pushed gems. `gem push`
+// is a real client protocol, so the admin routes only manage what was pushed.
 func wireRubyGems(e *hostedEnv) hostedWiring {
 	h := &rubygemshosted.Handler{
 		Store:        e.Stores.RubyGems,
 		Gateway:      e.Gateway,
 		Usage:        e.Usage,
-		Entitlement:  e.Entitlement,
 		Governance:   e.governance(),
 		Reservations: e.Reservations,
 		EverHosted:   e.MirrorDenier,
@@ -26,7 +24,7 @@ func wireRubyGems(e *hostedEnv) hostedWiring {
 	}
 
 	// Removes pending hosted-RubyGems version rows that crashed pushes left
-	// behind. No entitlement check.
+	// behind.
 	registerPendingReaper(e.Jobs, rubygemsReaperArgs{}, rubygemsReaperSpec, []pendingreaper.Source{rubygemsReaperSource(e.Stores.RubyGems)},
 		e.Gateway.TenantStorage, e.Audit, e.Cfg.RubyGemsPendingGrace, e.Cfg.RubyGemsReaperInterval, e.Meter)
 

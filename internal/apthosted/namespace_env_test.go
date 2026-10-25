@@ -234,7 +234,6 @@ func (e *env) enableNamespace(t *testing.T) *namespaceWiring {
 	e.deps.DenyInvalidator = n.denier
 	e.deps.EverHostedPurgeCheck = reservations.PurgeCheckers{ecosystem.Apt: e.handler}
 	e.deps.HostedNameFinders = reservations.HostedNameFinders{ecosystem.Apt: e.handler}
-	e.deps.Entitlement = e.ent
 	e.deps.Audit = audit.NewLogger(slog.New(slog.NewTextHandler(io.Discard, nil)), auditSink{rec: e.audits})
 	e.router = api.NewRouter(e.deps)
 	e.namespace = n

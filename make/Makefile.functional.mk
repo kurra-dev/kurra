@@ -9,9 +9,7 @@
 # Requires `make setup-dev && make dev-up` already running — these
 # targets don't start the stack themselves (CI's functional.yml does;
 # locally, bring it up once and re-run against it as you iterate).
-# test-functional-publish is the exception: publishing a tenant's own
-# artifacts needs a license with the hosted-registry feature, so it needs
-# `make dev-up EDITION=enterprise` instead.
+# test-functional-publish runs against the same `make dev-up` stack.
 
 # conformance-auth and conformance-cache are cross-ecosystem checks, not tied
 # to one registry protocol.
@@ -33,5 +31,5 @@ pull: ## Warm the cache: pull a fixed set of packages per ecosystem with stock c
 	@PULL_ECOSYSTEMS="$(PULL_ECOSYSTEMS)" E="$(subst $(comma), ,$(E))" KURRA_TOKEN="$(KURRA_TOKEN)" ./tests/scripts/pull.sh
 
 .PHONY: test-functional-publish
-test-functional-publish: ## Run the scripted publish-flow tests (kurra as origin, not a mirror): all of them, or E=maven,cargo (names: see PUBLISH_ECOSYSTEMS in make/Makefile.functional.mk). Needs `make dev-up EDITION=enterprise`
+test-functional-publish: ## Run the scripted publish-flow tests (kurra as origin, not a mirror): all of them, or E=maven,cargo (names: see PUBLISH_ECOSYSTEMS in make/Makefile.functional.mk). Runs against `make dev-up`
 	$(call each-ecosystem,functional publish,$(PUBLISH_ECOSYSTEMS),./tests/scripts/functional-,-publish.sh)

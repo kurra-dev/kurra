@@ -13,8 +13,7 @@ import (
 
 // wireHelm builds the handler for the Helm registries of kind hosted: charts
 // as OCI artifacts in the same engine, listed by a classic chart repository
-// under /helm/<slug>/. Pushes and uploads check the hosted-registry
-// entitlement per request; reads, removals, restores and purges never do. It
+// under /helm/<slug>/. It
 // records the handler's Purged as env.helmPurged for OCI garbage collection.
 func wireHelm(e *hostedEnv) hostedWiring {
 	h := helmhosted.New(helmhosted.Config{
@@ -23,7 +22,6 @@ func wireHelm(e *hostedEnv) hostedWiring {
 		Tombstones:    tombstonespg.New(e.Database),
 		Storage:       e.Gateway.TenantStorage,
 		Governance:    e.governance(),
-		Entitlement:   e.Entitlement,
 		Reservations:  e.Reservations,
 		EverHosted:    e.MirrorDenier,
 		Registries:    e.Registries,

@@ -121,10 +121,8 @@ repo_gpgcheck=0
 
 ## Publish flow
 
-Hosting a tenant's own RPMs, kurra as *origin*, is gated behind
-`entitlement.FeatureHostedRegistry`. A stack without that license refuses
-registry creation and uploads with 403; `make dev-up EDITION=enterprise` mints a
-fully-featured local dev license (see `make/Makefile.enterprise.mk`).
+Hosting a tenant's own RPMs, kurra as *origin*, runs against the plain
+`make dev-up` stack.
 
 yum/dnf has no client push protocol, so upload is an admin-API call (curl),
 not an ecosystem route; the consumer side is the real client. Create a

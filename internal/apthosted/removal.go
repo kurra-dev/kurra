@@ -55,9 +55,7 @@ type adminRequest struct {
 } //@name AptAdminRequest
 
 // registerRemovalRoutes registers the admin-API endpoints that remove,
-// restore and purge a hosted apt package. None of them checks the license: a
-// lapsed organization can still remove, restore and purge what it uploaded.
-// Removal needs apt:delete, restore registries:admin, purge
+// restore and purge a hosted apt package. Removal needs apt:delete, restore registries:admin, purge
 // registries:hard_delete.
 func (h *Handler) registerRemovalRoutes(packages *gin.RouterGroup, regs RegistryLookup) {
 	remove := api.RequireAdminPermission(rbac.PermissionAptDelete)
@@ -173,7 +171,7 @@ const removedByAdmin = "removed by an administrator"
 // @Description	good, so it cannot be uploaded again. The file is kept until it is purged, so the
 // @Description	package can be restored within the registry's `retention_days`. A package that a
 // @Description	newer version superseded is not removed by that, and removing the newest version
-// @Description	does not list the older ones again. Allowed whatever the license state. A client
+// @Description	does not list the older ones again. A client
 // @Description	that fetched the index before the removal gets a 404 for the file until it runs
 // @Description	`apt update`. A registry with tenant signing keeps serving its last signed
 // @Description	`Release`, which still lists the package, until the tenant signs the new snapshot.
@@ -227,8 +225,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	`Date` is later than the one before, and its removal tombstone is cleared. If a
 // @Description	suite lists a newer version of the package by then, the restored version is
 // @Description	served but not listed there, and an older listed version is superseded by it. A
-// @Description	package past its retention, or purged, is a 409. Allowed whatever the license
-// @Description	state. With tenant signing the suite lists it again only once the tenant signs
+// @Description	package past its retention, or purged, is a 409. With tenant signing the suite lists it again only once the tenant signs
 // @Description	the new snapshot.
 // @Tags			registries
 // @Accept			json
@@ -277,7 +274,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Description	tombstone stays, so the same name, version and architecture can never be uploaded
 // @Description	again, and a purged package cannot be restored. The package must be removed first
 // @Description	(a published package is a 409). Purging a purged package repeats the delete, so a
-// @Description	purge that failed part-way can be retried. Allowed whatever the license state, and
+// @Description	purge that failed part-way can be retried. Allowed
 // @Description	on a removed registry.
 // @Tags			registries
 // @Accept			json

@@ -599,7 +599,7 @@ func TestFidelity_ReadsAreMeteredWithoutGovernance(t *testing.T) {
 }
 
 // Every write attempt is audited, refused ones too: the permission, the
-// license, the content and the conflicts, each with the registry and the
+// content and the conflicts, each with the registry and the
 // package and version it named.
 func TestFidelity_UploadAuditsEveryAttempt(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
@@ -644,10 +644,6 @@ func TestFidelity_UploadAuditsEveryAttempt(t *testing.T) {
 		e.tombstone("acme/widgets", "2.0.0")
 		refused("removed", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "2.0.0", zipBytes), http.StatusConflict, hosted.OutcomeConflict, "acme/widgets", "2.0.0")
 
-		e.ent.licensed.Store(false)
-		refused("unlicensed", newUploadRequest(t, "kurra_test", e.uploadPath(e.hosted), "3.0.0", zipBytes), http.StatusForbidden, hosted.OutcomeRefused, "", "")
-		e.ent.licensed.Store(true)
-
 		// A registry that is a mirror has nothing to audit under a hosted registry.
 		before := len(e.gov.all())
 		requireStatus(t, e.upload(t, router, e.mirror, "1.0.0", zipBytes), http.StatusConflict)
@@ -666,9 +662,8 @@ func actorSuffix(e *env) string {
 	return "t1"
 }
 
-// The abandoned flag needs composer:publish, works without a license,
-// is audited whether it changed anything or was refused, and never touches the
-// versions.
+// The abandoned flag needs composer:publish, is audited whether it changed
+// anything or was refused, and never touches the versions.
 func TestFidelity_AbandonEndpoint(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
@@ -695,13 +690,10 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 			t.Fatalf("repeat event = %+v", ev)
 		}
 
-		// Not gated by the license: a lapsed organization can still flag or unflag.
-		e.ent.licensed.Store(false)
 		requireStatus(t, e.adminDo(router, http.MethodDelete, path, "kurra_test", ""), http.StatusOK)
 		if ev := e.gov.last(t); ev.Action != audit.ActionHostedDeprecate || !strings.Contains(ev.Detail, `operation="unabandon"`) {
 			t.Fatalf("unabandon event = %+v", ev)
 		}
-		e.ent.licensed.Store(true)
 
 		// The versions were never touched.
 		requireStatus(t, get(router, e.zipPath(t, router, "acme/widgets", "1.0.0"), "kurra_test"), http.StatusOK)

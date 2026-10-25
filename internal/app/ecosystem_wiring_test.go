@@ -11,7 +11,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -25,7 +24,6 @@ func newTestHostedEnv() hostedEnv {
 		Cfg:           &config.Config{},
 		Gateway:       cache.New(nil),
 		Registries:    fakeRegistries{},
-		Entitlement:   entitlement.Static{},
 		Jobs:          jobqueue.NewRegistry(),
 		Meter:         noop.NewMeterProvider(),
 		PublicBaseURL: "http://kurra.test",

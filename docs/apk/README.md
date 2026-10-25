@@ -47,10 +47,7 @@ a 404, and a mirror never forwards it to its upstream.
 ## Hosted registries
 
 A tenant uses kurra as the *origin* for its own packages by creating a
-registry of kind `hosted` (`POST .../registries`, ecosystem `apk`). Creating a
-hosted registry and uploading need an organization license that includes
-`entitlement.FeatureHostedRegistry`; reads never do, so a lapsed organization
-keeps serving what it already published.
+registry of kind `hosted` (`POST .../registries`, ecosystem `apk`).
 
 apk has no client push protocol (a repository is a directory that `abuild` or
 `apk index` writes), so uploads are an admin API call, not an ecosystem route:
@@ -143,8 +140,7 @@ architecture of that name and version.
   the package, its file and its other listings alone. Neither removes the
   package.
 
-None of the removal calls checks the license: a lapsed organization can still
-remove, restore and purge what it uploaded. Each is recorded in the audit log
+Each is recorded in the audit log
 (`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`).
 
 What a client sees: a machine that fetched the index before the removal still
@@ -202,8 +198,7 @@ a key in `/etc/apk/keys`, named in the entry `.SIGN.RSA.{key name}` (SHA-1) or
   serving, and a repository that was never signed serves nothing (404).
   A newer change replaces the pending snapshot; a signature of a replaced
   snapshot (or a `revision` query naming one) is a 409 `stale_pending`.
-  Activating a signature needs the hosted-registry license, like an upload;
-  reads and fetching the pending index never do. Each repository (branch,
+  Each repository (branch,
   repository, architecture) is signed on its own, so a `noarch` upload to a
   registry with two architectures leaves two pending indexes.
   `GET /apk/{slug}/keys.pem` and `GET /apk/{slug}/keys/{key name}` serve the

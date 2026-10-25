@@ -26,10 +26,7 @@ unknown or removed slug is a 404 (plain text, `registry not found`), and a path
 without a slug, such as `/composer/packages.json`, is not served (the first path
 element is read as a slug).
 
-Creating a hosted registry and uploading to it need the license's
-hosted-registry feature, checked per request. Reading, removing, restoring and
-purging never do, so an organization whose license lapses keeps serving what it
-uploaded and can still take it away.
+Every organization can create a hosted registry and upload to it.
 
 Unlike a hostname-addressed ecosystem, a Composer repository URL accepts an
 arbitrary path prefix, so registries share kurra's one listener and are told
@@ -146,7 +143,7 @@ Satis or private Packagist regenerates from stored packages), so uploading is an
 admin API route: `POST
 /api/v1/tenants/{tenant_id}/registries/{registry_id}/composer-packages`, a
 multipart form with `version` and the package source `zip`. The upload needs
-the `composer:publish` permission and the hosted-registry license (`403`
+the `composer:publish` permission (`403`
 otherwise); a mirror is `409` and an unknown registry `404`.
 
 What an upload must satisfy:
@@ -192,7 +189,7 @@ download is a `404`. Only one upload of a dev version can be in flight at a time
 (`409` with `Retry-After`). Dev versions are never tombstoned.
 
 Every upload attempt is audited through the hosted-registry governance seam,
-refused ones included (missing permission, missing license, invalid content,
+refused ones included (missing permission, invalid content,
 conflicts), with the registry, package and version it named; a success records
 the zip's sha256, size and reference, and, for a moved branch, the reference it
 replaced.
@@ -265,8 +262,7 @@ every version entry carries (`true`, or the replacement package's name) and
 which `composer install` and `update` warn about. Set it with
 `PUT /api/v1/tenants/{tenant}/registries/{registry}/composer-packages/{vendor}/{name}/abandoned`
 (optional body `{"replacement":"vendor/other"}`) and clear it with `DELETE` on
-the same path. It needs `composer:publish`, is not gated on the license,
-is reversible, and is not a removal: the versions stay listed and downloadable
+the same path. It needs `composer:publish`, is reversible, and is not a removal: the versions stay listed and downloadable
 and nothing is tombstoned. Setting the flag it already has changes nothing and
 does not move the validators. A flag in the uploaded `composer.json` is ignored;
 the registry's flag decides. Each attempt is audited as a deprecation.
@@ -292,8 +288,7 @@ spelling (`1.0.0`, `v1.0.0` and `1.0.0.0` are one release):
   retried by calling it again, and it is allowed on a registry that was itself
   removed.
 
-None of them checks the license: a lapsed organization can still remove, restore
-and purge what it uploaded. Each is audited through the governance seam
+Each is audited through the governance seam
 (`hosted.delete` with `via=admin`, `hosted.restore`, `hosted.purge`).
 
 A removal turns the version row `removed` (with `removed_at` and `removed_by`) in
@@ -329,7 +324,7 @@ An upload that crashes after it claimed its version leaves a `pending` row. A
 periodic job (`internal/pendingreaper`) deletes pending rows older than
 a grace period, their package row when nothing else is in it, and the zips
 nothing else references, which frees the version for a retry. It never touches a
-`ready`, `superseded`, `removed` or `purged` row, checks no license, and records
+`ready`, `superseded`, `removed` or `purged` row, and records
 each reap in the audit log. An upload that finishes after its claim was reaped is
 told so (`409`, nothing is published). Two settings control it:
 `KURRA_COMPOSER_PENDING_GRACE` (default `15m`) and
@@ -413,13 +408,8 @@ uploaded the mirrors refuse the public one.
 **Releasing a name.** `DELETE .../ever-hosted?ecosystem=composer&name=vendor/name`
 removes a name from the record so the mirrors may serve the public package again,
 when every version of it is purged in every hosted registry of the tenant (or
-with `confirm=true`). It is audited and works under a lapsed license. A
+with `confirm=true`). It is audited. A
 reservation that still covers the vendor keeps the mirrors refusing it.
-
-**License lapse.** A lapsed hosted-registry license blocks uploading, adding a
-reservation, changing strict mode and recording an override. Removal, restore,
-purge, releasing a name and removing an override keep working, and reading is
-never gated.
 
 What the real client prints when a project asks the tenant's mirror for a package
 the tenant hosts (Composer 2 does not show the body, only the status):

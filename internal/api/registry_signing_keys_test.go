@@ -339,43 +339,29 @@ func TestSigningKeys_Validation(t *testing.T) {
 	}
 }
 
-func TestSigningKeys_RemovedRegistryAndLicense(t *testing.T) {
+func TestSigningKeys_RemovedRegistry(t *testing.T) {
 	e := newRegistryEnv(t)
 	reg := e.mustCreate(t, hostedBody("terraform", "acmetf"))
 	k := e.mustAddKey(t, "t1", "tok-admin", reg.ID, armoredPublic(t, testEntity(t, edConfig)))
 	next := armoredPublic(t, testEntity(t, edConfig))
 
-	// A lapsed license blocks adding, but not listing or revoking.
-	e.ent.licensed = false
-	rec := e.do(http.MethodPost, skPath("t1", reg.ID), "tok-admin", map[string]any{"public_key": next})
-	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), CodeQuotaExceeded) {
-		t.Fatalf("add while lapsed: %d %s", rec.Code, rec.Body.String())
-	}
-	if rec := e.do(http.MethodGet, skPath("t1", reg.ID), "tok-admin", nil); rec.Code != http.StatusOK {
-		t.Fatalf("list while lapsed: %d", rec.Code)
-	}
-	e.ent.licensed = true
-
 	if rec := e.do(http.MethodDelete, registriesPath+"/"+reg.ID, "tok-admin", nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("remove registry: %d", rec.Code)
 	}
-	rec = e.do(http.MethodPost, skPath("t1", reg.ID), "tok-admin", map[string]any{"public_key": next})
+	rec := e.do(http.MethodPost, skPath("t1", reg.ID), "tok-admin", map[string]any{"public_key": next})
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("add to a removed registry: %d %s", rec.Code, rec.Body.String())
 	}
-	e.ent.licensed = false
 	if rec := e.do(http.MethodPost, skPath("t1", reg.ID)+"/"+k.ID+"/revoke", "tok-admin", nil); rec.Code != http.StatusOK {
-		t.Fatalf("revoke in a removed registry while lapsed: %d %s", rec.Code, rec.Body.String())
+		t.Fatalf("revoke in a removed registry: %d %s", rec.Code, rec.Body.String())
 	}
 }
 
-// A mirror's keys verify what its upstream publishes, which every build does,
-// so they need no hosted-registry licence; only the ecosystems whose upstream has
-// no list of its own take them.
-func TestSigningKeys_MirrorsOfApacheStyleRepositoriesTakeKeysWithoutAHostedLicence(t *testing.T) {
+// A mirror's keys verify what its upstream publishes, so only the ecosystems
+// whose upstream has no list of its own take them.
+func TestSigningKeys_MirrorsOfApacheStyleRepositoriesTakeKeys(t *testing.T) {
 	e := newRegistryEnv(t)
 	hosted := e.mustCreate(t, hostedBody("terraform", "acmetf"))
-	e.ent.licensed = false
 	key := armoredPublic(t, testEntity(t, edConfig))
 
 	for _, eco := range []string{"apt", "rpm", "maven", "helm"} {
@@ -385,7 +371,7 @@ func TestSigningKeys_MirrorsOfApacheStyleRepositoriesTakeKeysWithoutAHostedLicen
 			mirror := e.mustCreate(t, body)
 			rec := e.do(http.MethodPost, skPath("t1", mirror.ID), "tok-admin", map[string]any{"public_key": armoredPublic(t, testEntity(t, edConfig))})
 			if rec.Code != http.StatusCreated {
-				t.Fatalf("add on a %s mirror while unlicensed: %d %s", eco, rec.Code, rec.Body.String())
+				t.Fatalf("add on a %s mirror: %d %s", eco, rec.Code, rec.Body.String())
 			}
 			if rec := e.do(http.MethodGet, skPath("t1", mirror.ID), "tok-admin", nil); rec.Code != http.StatusOK {
 				t.Fatalf("list on a %s mirror: %d", eco, rec.Code)
@@ -403,9 +389,8 @@ func TestSigningKeys_MirrorsOfApacheStyleRepositoriesTakeKeysWithoutAHostedLicen
 		}
 	}
 
-	// Hosting a registry is still licensed.
-	if rec := e.do(http.MethodPost, skPath("t1", hosted.ID), "tok-admin", map[string]any{"public_key": key}); rec.Code != http.StatusForbidden {
-		t.Fatalf("add on a hosted registry while unlicensed: %d, want 403", rec.Code)
+	if rec := e.do(http.MethodPost, skPath("t1", hosted.ID), "tok-admin", map[string]any{"public_key": key}); rec.Code != http.StatusCreated {
+		t.Fatalf("add on a hosted registry: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

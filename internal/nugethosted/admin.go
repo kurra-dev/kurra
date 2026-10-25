@@ -106,8 +106,7 @@ type DeprecationResponse struct {
 // for steering users away from a version without removing it. Registration
 // carries the deprecation and `dotnet list package --deprecated` and Visual
 // Studio show it. It is a flag, not a removal: the version stays listed and
-// downloadable, nothing is tombstoned or purged, the flag is reversible, and
-// it is not gated on the hosted-registry license.
+// downloadable, nothing is tombstoned or purged, the flag is reversible.
 //
 // @Summary		Deprecate a NuGet package version of a hosted registry
 // @Description	Requires the `nuget:publish` permission on `tenant_id`. Sets the version's
@@ -116,8 +115,7 @@ type DeprecationResponse struct {
 // @Description	show it. The id and version are matched as NuGet matches them. It is not a
 // @Description	removal: the version stays listed and downloadable, nothing is tombstoned and
 // @Description	the flag is reversible (DELETE). Setting the deprecation the version already
-// @Description	has changes nothing. Every attempt is audited. Not gated on the
-// @Description	hosted-registry license.
+// @Description	has changes nothing. Every attempt is audited.
 // @Description	https://learn.microsoft.com/nuget/api/registration-base-url-resource#package-deprecation
 // @Tags			publish
 // @Accept			json
@@ -143,7 +141,7 @@ func (e *Handler) deprecateHandler(regs RegistryLookup) gin.HandlerFunc {
 // @Summary		Clear the deprecation of a NuGet package version of a hosted registry
 // @Description	Requires the `nuget:publish` permission on `tenant_id`. Clears the version's
 // @Description	deprecation; clearing one that is not set changes nothing. Every attempt is
-// @Description	audited. Not gated on the hosted-registry license.
+// @Description	audited.
 // @Tags			publish
 // @Produce		json
 // @Security		BearerAuth

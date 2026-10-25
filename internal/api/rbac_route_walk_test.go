@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -180,7 +181,7 @@ func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *Permission
 		Sessions:             &fakeAdminSessionStore{sessions: map[string]session.Session{}},
 		Registries:           store,
 		RegistryResolver:     registries.NewResolver(store, registries.WithResolverTTL(time.Hour)),
-		Entitlement:          &fakeEntitlement{licensed: true},
+		Entitlement:          entitlement.Static{},
 		OrgMemberships:       newFakeOrgMemberships(),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
 		RateLimitConcurrency: ratelimit.NewConcurrencyLimiter(),

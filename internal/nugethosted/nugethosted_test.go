@@ -377,24 +377,18 @@ func TestTombstonedVersionIsRefused(t *testing.T) {
 	})
 }
 
-// A lapsed license refuses pushes but keeps the registry readable and the
-// unlist and relist calls working.
-func TestLapsedLicense(t *testing.T) {
+// A pushed package stays readable, and the unlist and relist calls work.
+func TestReadsAndUnlist(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
 		nupkg := simple(t, "Acme.Widgets", "1.0.0")
 		mustPush(t, router, nupkg)
 
-		e.ent.licensed.Store(false)
-		rec := push(router, hostedURL, simple(t, "Acme.Widgets", "2.0.0"), t)
-		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "not licensed") {
-			t.Fatalf("push in a lapse: status = %d, body = %q", rec.Code, rec.Body.String())
-		}
 		requireStatus(t, get(router, hostedURL+"/v3/index.json"), http.StatusOK)
-		rec = get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg")
+		rec := get(router, hostedURL+"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg")
 		requireStatus(t, rec, http.StatusOK)
 		if !bytes.Equal(rec.Body.Bytes(), nupkg) {
-			t.Fatal("the package is not served in a lapse")
+			t.Fatal("the package is not served")
 		}
 		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusNoContent)
 		requireStatus(t, request(router, http.MethodPost, hostedURL+"/v3/push/acme.widgets/1.0.0", tokenAdmin, nil, nil), http.StatusOK)

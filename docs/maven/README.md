@@ -27,11 +27,7 @@ unprefixed `/maven/com/acme/...` paths no longer exist. A write to a mirror is a
 405. A client points at one registry, so releases and snapshots can live in two
 registries (a release one and a snapshot one) or share one.
 
-Creating a hosted registry and deploying need the license's hosted-registry
-feature. Reading, the generated metadata, the admin removal, restore, purge and
-promotion and the pending-claim reaper never do, so an organization whose
-license lapses keeps serving and can still remove, restore and purge what it
-deployed.
+Every organization can create a hosted registry and deploy to it.
 
 A hosted registry has two settings:
 
@@ -224,7 +220,7 @@ computed, bounded by `KURRA_MAVEN_MAX_DEPLOY_BYTES` (1 GiB by default) against
 `Content-Length` and as bytes arrive (413). Signatures and Sigstore bundles are
 capped at 1 MiB, checksums at 64 KiB, `maven-metadata.xml` at 1 MiB; the temporary
 file is removed on every outcome. A deploy needs the `maven:publish` permission
-and the hosted-registry license (403, plain text). Status codes beyond those
+(403, plain text). Status codes beyond those
 above: 401 with a Basic challenge, 503 with `Retry-After` while another deploy of
 the same file is in flight (or this one took too long), 424 when the tenant has
 no storage bucket, 502 on a storage failure.
@@ -299,7 +295,7 @@ principal, the registry and the coordinates it named:
 | A restore | `hosted.restore` | an administrator returned a removed release (`via=admin`) |
 | A purge | `hosted.purge` | an administrator purged a removed release (`via=admin`) |
 | A reaped claim | `hosted.pending_reaped` | the reaper deleted a file claim a crashed deploy left behind; the actor is `system:maven-pending-reaper` |
-| A refusal | `hosted.refused` | any deploy, removal, restore, purge or promotion that did not succeed: a missing permission, no license, an invalid path or checksum, a signature that does not verify, a conflict, a storage failure, an unsupported method. The line carries the operation, the status and the reason the client was told, and its outcome is one of `refused`, `conflict`, `unsupported` or `failed` |
+| A refusal | `hosted.refused` | any deploy, removal, restore, purge or promotion that did not succeed: a missing permission, an invalid path or checksum, a signature that does not verify, a conflict, a storage failure, an unsupported method. The line carries the operation, the status and the reason the client was told, and its outcome is one of `refused`, `conflict`, `unsupported` or `failed` |
 
 Checksum sidecars and metadata uploads that change nothing are not audited when
 they succeed; a refused one is.
@@ -433,7 +429,7 @@ deploy stands and `ever_hosted.record_failed` is audited. The record feeds the
 mirror deny list: after `com.foo:bar` is deployed, the tenant's mirrors answer
 403 for its `maven-metadata.xml`, its files and its checksums, cached copies
 included, without asking the upstream. A release from the record needs every
-version purged, or an explicit confirmation, and works during a license lapse.
+version purged, or an explicit confirmation.
 
 **The public-name guardrail.** The first file of an artifact the registry does not
 hold yet is checked against the tenant's Maven mirrors: kurra asks each mirror's
@@ -467,10 +463,6 @@ tenant holds an artifact in (an organization-wide reservation also checks the
 other tenants, and its refusal names neither tenant, registry nor artifact); an artifact whose versions are all purged no
 longer holds it. The same artifact may be deployed to two hosted registries of a
 tenant: the record holds it once, against the registry that deployed it first.
-
-**License lapse.** A lapsed license blocks deploys, adding a reservation, changing
-strict mode and recording an override. Removal, restore, purge, promotion, release
-of an ever-hosted name and removal of an override keep working.
 
 What the real clients print (Gradle 8, Maven 3.9): strict mode is `Could not PUT
 '.../billing-client-1.0.0.jar'. Received status code 403 from server: Forbidden`, the

@@ -221,7 +221,7 @@ func TestSigning_EachSuiteIsSignedOnItsOwn(t *testing.T) {
 	requireStatus(t, e.putSignatures(e.signed, "testing", "", s.detach(t, testingRelease), nil), http.StatusOK)
 }
 
-func TestSigning_NeedsTheTenantSigningSettingAndTheLicense(t *testing.T) {
+func TestSigning_NeedsTheTenantSigningSetting(t *testing.T) {
 	e := newEnv(t)
 	s := newSigner(t)
 	e.registerKeys(t, e.hosted, s.public(t))
@@ -237,10 +237,6 @@ func TestSigning_NeedsTheTenantSigningSettingAndTheLicense(t *testing.T) {
 
 	e.registerKeys(t, e.signed, s.public(t))
 	e.publish(t, e.signed, "stable", hello("1.0"))
-	revision, release := e.pending(t, e.signed, "stable")
-	e.ent.licensed.Store(false)
-	requireStatus(t, e.putSignatures(e.signed, "stable", revision, s.detach(t, release), nil), http.StatusForbidden)
-	// Fetching the pending Release needs no license.
 	e.pending(t, e.signed, "stable")
 	// An unknown suite.
 	requireStatus(t, httptestGet(e, e.adminPath(e.signed, "/apt/suites/nothing/pending-release"), tokenAdmin), http.StatusNotFound)

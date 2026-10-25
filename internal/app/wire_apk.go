@@ -10,16 +10,13 @@ import (
 )
 
 // wireApk builds the handler for a tenant's own hosted apk registries.
-// Uploads and signature activation check the hosted-registry entitlement per
-// request; reads never do. apk has no push protocol, so the write side is an
-// admin-API route.
+// apk has no push protocol, so the write side is an admin-API route.
 func wireApk(e *hostedEnv) hostedWiring {
 	h := &apkhosted.Handler{
 		Store:          e.Stores.Apk,
 		Gateway:        e.Gateway,
 		Usage:          e.Usage,
 		Keys:           signingkeyspg.New(e.Database),
-		Entitlement:    e.Entitlement,
 		Governance:     e.governance(),
 		Reservations:   e.Reservations,
 		EverHosted:     e.MirrorDenier,
@@ -28,7 +25,7 @@ func wireApk(e *hostedEnv) hostedWiring {
 	}
 
 	// Deletes the .apk files of hosted apk registries that no package
-	// references. No entitlement check.
+	// references.
 	newApkReaperExtension(e.Jobs, e.Stores.Apk, e.Gateway.TenantStorage, e.Audit, e.Cfg.ApkPoolGrace, e.Cfg.ApkReaperInterval, e.Meter)
 
 	return hostedWiring{

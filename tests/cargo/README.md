@@ -99,13 +99,10 @@ isolated `mktemp -d` project and `CARGO_HOME`, never touching your real
 `~/.cargo/`) automatically as part of `make test-functional E=cargo`,
 skipping gracefully if `cargo`/`rustc` aren't on `PATH`.
 
-## Publish flow (needs a license with the hosted-registry feature — `make dev-up EDITION=enterprise`)
+## Publish flow (`make dev-up`)
 
 Self-hosted publish — a tenant's own published crates, kurra as *origin*
-rather than a mirror — goes to a **hosted** Cargo registry, which needs the
-organization's license to include the hosted-registry feature. `make dev-up`
-has none; `make dev-up EDITION=enterprise` mints a fully-featured local dev license (see
-`make/Makefile.enterprise.mk`). Create a hosted registry first:
+rather than a mirror — goes to a **hosted** Cargo registry. Create one first:
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
