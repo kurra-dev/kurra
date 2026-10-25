@@ -187,7 +187,7 @@ describe("focus, semantics and chrome", () => {
     renderWithProviders(<NotFoundPage />);
     expect(screen.getByRole("main")).toBeInTheDocument();
     expect(screen.queryByRole("navigation")).toBeNull();
-    expect(screen.getByText("kurra")).toBeInTheDocument();
+    expect(screen.getByText("Kurra")).toBeInTheDocument();
     expect(document.querySelector('[data-slot="error-page"]')).toHaveAttribute(
       "data-chrome",
       "bare",

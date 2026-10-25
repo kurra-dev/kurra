@@ -4910,7 +4910,7 @@ msgstr ""
 msgid "error-pages.not-found-title"
 msgstr ""
 
-#. The product name, shown beside the logo mark on pages that have no menu. It stays lowercase and is not translated.
+#. The product name, shown beside the logo mark on pages that have no menu. It is not translated.
 #. js-lingui-explicit-id
 #: src/app/screens/error-pages/error-pages.messages.ts
 msgid "error-pages.product-name"

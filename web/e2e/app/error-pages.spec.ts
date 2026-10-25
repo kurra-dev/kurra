@@ -70,7 +70,7 @@ test.describe("404", () => {
       "data-chrome",
       "bare",
     );
-    await expect(page.getByText("kurra", { exact: true })).toBeVisible();
+    await expect(page.getByText("Kurra", { exact: true })).toBeVisible();
   });
 
   test("keyboard: Tab from the heading reaches Go to Search, Enter opens it", async ({

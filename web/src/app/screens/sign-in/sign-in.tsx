@@ -16,8 +16,10 @@ const DevSignInLogin = import.meta.env.DEV
   ? lazy(() => import("../../dev/sign-in-dev-login"))
   : null;
 
-// The registries kurra fronts, in the order the old sign-in page listed them.
+// The registries kurra fronts: every ecosystem the console knows.
 const SIGN_IN_ECOSYSTEMS: readonly Ecosystem[] = [
+  "apk",
+  "apt",
   "cargo",
   "composer",
   "oci",

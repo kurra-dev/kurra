@@ -8,9 +8,9 @@ export function useErrorPagesMessages() {
     () => ({
       productName: t({
         id: "error-pages.product-name",
-        message: "kurra",
+        message: "Kurra",
         comment:
-          "The product name, shown beside the logo mark on pages that have no menu. It stays lowercase and is not translated.",
+          "The product name, shown beside the logo mark on pages that have no menu. It is not translated.",
       }),
       statusCaption: (code: number) =>
         t({

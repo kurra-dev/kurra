@@ -99,6 +99,15 @@ export function buildClients(endpoint: string): readonly FirstRunClient[] {
       ),
     },
     {
+      ecosystem: "apt",
+      label: "apt",
+      language: "shell",
+      command: cmd(
+        `echo "deb ${endpoint}/apt/kurra/ stable main" | sudo tee /etc/apt/sources.list.d/kurra.list`,
+        "sudo apt update && sudo apt install jq",
+      ),
+    },
+    {
       ecosystem: "rpm",
       label: "RPM",
       language: "shell",

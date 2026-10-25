@@ -43,7 +43,7 @@ test.describe("the page", () => {
     const brand = page.locator('[data-slot="sign-in-brand"]');
     const form = page.getByRole("main");
     await expect(brand).toBeVisible();
-    await expect(brand.getByText("kurra", { exact: true })).toBeVisible();
+    await expect(brand.getByText("Kurra", { exact: true })).toBeVisible();
     await expect(
       brand.getByText(/sits in front of the package registries/),
     ).toBeVisible();
@@ -86,7 +86,7 @@ test.describe("the page", () => {
     await expect(
       page.getByText(/sits in front of the package registries/),
     ).toBeHidden();
-    await expect(page.getByRole("banner").getByText("kurra")).toBeVisible();
+    await expect(page.getByRole("banner").getByText("Kurra")).toBeVisible();
     await expect(heading(page)).toBeVisible();
     await expect(githubLink(page)).toBeVisible();
     const logo = (await page.getByRole("banner").boundingBox())!;
