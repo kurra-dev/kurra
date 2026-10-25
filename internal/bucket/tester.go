@@ -2,27 +2,14 @@ package bucket
 
 import (
 	"context"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/xml"
 	"errors"
-	"fmt"
-	"io"
-	"net"
-	"net/http"
-	"net/url"
-	"strings"
 	"time"
 
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // ProbeTTL is how long the public-endpoint probe URL stays valid.
 const ProbeTTL = 10 * time.Minute
-
-// publicCheckTimeout bounds kurra's own fetch of the probe URL.
-const publicCheckTimeout = 10 * time.Second
 
 // Errors a connection test or a marker check reports about ownership.
 var (
@@ -37,29 +24,23 @@ var (
 // PublicStatus is the outcome of the public-endpoint check.
 type PublicStatus string //@name BucketPublicEndpointStatus
 
-// Public-endpoint check outcomes. Unreachable is normal when the public
-// address is only reachable from client networks.
+// Public-endpoint check outcomes. kurra never fetches the public address: the
+// network between kurra and clients is not kurra's to judge, so a probe URL is
+// signed for an admin to try from a client network.
 const (
-	PublicOK                PublicStatus = "ok"
-	PublicSignatureMismatch PublicStatus = "signature_mismatch"
-	PublicAccessDenied      PublicStatus = "access_denied"
-	PublicTLSError          PublicStatus = "tls_error"
-	PublicDNSError          PublicStatus = "dns_error"
-	PublicTimeout           PublicStatus = "timeout"
-	PublicUnreachable       PublicStatus = "unreachable"
-	PublicError             PublicStatus = "error"
-	PublicNotChecked        PublicStatus = "not_checked"
-	PublicCannotPresign     PublicStatus = "cannot_presign"
+	PublicSigned        PublicStatus = "signed"
+	PublicError         PublicStatus = "error"
+	PublicNotChecked    PublicStatus = "not_checked"
+	PublicCannotPresign PublicStatus = "cannot_presign"
 )
 
-// PublicCheck is the public-endpoint check: whether a URL presigned for the
-// public endpoint works when fetched from kurra, plus a probe URL an admin
-// can fetch from a client network.
+// PublicCheck is the public-endpoint check: a probe URL presigned for the
+// public endpoint, which an admin can fetch from a client network.
 type PublicCheck struct {
 	Status PublicStatus
 	// Host is the host the probe URL was signed for.
 	Host string
-	// Detail is the S3 error code or HTTP status behind a failure.
+	// Detail is the reason behind an error.
 	Detail string
 	// ProbeURL is a presigned GET of the ownership marker, valid until
 	// ProbeExpiresAt. It answers 200 from any network that can reach
@@ -86,8 +67,8 @@ type TestResult struct {
 type Tester interface {
 	// Test checks b for tenantID: the bucket exists and can be read through
 	// its endpoint; its ownership marker is this tenant's (written on the
-	// first successful test); and a URL presigned for the public endpoint
-	// works. For AuthModeAssumeRole it assumes the role first.
+	// first successful test); and a probe URL is presigned for the public
+	// endpoint. For AuthModeAssumeRole it assumes the role first.
 	Test(ctx context.Context, tenantID string, b ResolvedBucket) TestResult
 
 	// VerifyMarker reads b's ownership marker through b's own settings and
@@ -99,9 +80,6 @@ type Tester interface {
 type tester struct {
 	sts        STSSource
 	presignTTL time.Duration
-	// httpClient fetches probe URLs; nil means the netguard-checked client
-	// matching the bucket's private-endpoint approval.
-	httpClient *http.Client
 }
 
 // NewTester returns a Tester using stsSource — the same shared AWS identity
@@ -138,7 +116,7 @@ func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) Te
 			return res
 		}
 	}
-	res.Public = t.checkPublic(ctx, store, tenantID, b)
+	res.Public = signProbe(ctx, store)
 	return res
 }
 
@@ -159,9 +137,9 @@ func (t *tester) VerifyMarker(ctx context.Context, tenantID string, b ResolvedBu
 	return nil
 }
 
-// checkPublic presigns a GET of the ownership marker for the public endpoint
-// and fetches it from kurra.
-func (t *tester) checkPublic(ctx context.Context, store storage.Store, tenantID string, b ResolvedBucket) PublicCheck {
+// signProbe presigns a GET of the ownership marker for the public endpoint.
+// It makes no request to it.
+func signProbe(ctx context.Context, store storage.Store) PublicCheck {
 	presigner, ok := store.(storage.Presigner)
 	if !ok {
 		return PublicCheck{Status: PublicCannotPresign}
@@ -170,82 +148,5 @@ func (t *tester) checkPublic(ctx context.Context, store storage.Store, tenantID 
 	if err != nil {
 		return PublicCheck{Status: PublicError, Detail: "presign failed"}
 	}
-	check := PublicCheck{Host: p.Host, ProbeURL: p.URL, ProbeExpiresAt: p.ExpiresAt}
-	check.Status, check.Detail = t.fetchProbe(ctx, p.URL, tenantID, b.AllowPrivateEndpoint)
-	return check
-}
-
-func (t *tester) fetchProbe(ctx context.Context, probeURL, tenantID string, allowPrivate bool) (PublicStatus, string) {
-	client := t.httpClient
-	if client == nil {
-		base := registry.NewUpstreamHTTPClient()
-		if allowPrivate {
-			base = registry.NewPrivateAwareHTTPClient()
-		}
-		client = &http.Client{
-			Transport:     base.Transport,
-			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-		}
-	}
-	ctx, cancel := context.WithTimeout(ctx, publicCheckTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, probeURL, nil)
-	if err != nil {
-		return PublicError, "invalid probe URL"
-	}
-	resp, err := client.Do(req)
-	if err != nil {
-		return classifyTransportError(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode == http.StatusOK {
-		if strings.TrimSpace(string(body)) == tenantID {
-			return PublicOK, ""
-		}
-		return PublicError, "the public endpoint answered with content that is not this bucket's"
-	}
-	code := s3ErrorCode(body)
-	switch code {
-	case "SignatureDoesNotMatch":
-		return PublicSignatureMismatch, code
-	case "AccessDenied":
-		return PublicAccessDenied, code
-	}
-	if code == "" {
-		code = fmt.Sprintf("HTTP %d", resp.StatusCode)
-	}
-	return PublicError, code
-}
-
-// s3ErrorCode extracts <Code> from an S3 XML error body.
-func s3ErrorCode(body []byte) string {
-	var e struct {
-		Code string `xml:"Code"`
-	}
-	if xml.Unmarshal(body, &e) != nil {
-		return ""
-	}
-	return e.Code
-}
-
-func classifyTransportError(err error) (PublicStatus, string) {
-	var dnsErr *net.DNSError
-	var certErr *tls.CertificateVerificationError
-	var unknownAuthority x509.UnknownAuthorityError
-	var hostnameErr x509.HostnameError
-	var recordErr tls.RecordHeaderError
-	var netErr net.Error
-	var urlErr *url.Error
-	switch {
-	case errors.As(err, &dnsErr):
-		return PublicDNSError, "the public host name does not resolve from kurra"
-	case errors.As(err, &certErr), errors.As(err, &unknownAuthority), errors.As(err, &hostnameErr), errors.As(err, &recordErr):
-		return PublicTLSError, "TLS handshake with the public endpoint failed"
-	case errors.As(err, &netErr) && netErr.Timeout():
-		return PublicTimeout, "the public endpoint did not answer in time"
-	case errors.As(err, &urlErr):
-		return PublicUnreachable, "kurra cannot connect to the public endpoint"
-	}
-	return PublicUnreachable, "kurra cannot connect to the public endpoint"
+	return PublicCheck{Status: PublicSigned, Host: p.Host, ProbeURL: p.URL, ProbeExpiresAt: p.ExpiresAt}
 }

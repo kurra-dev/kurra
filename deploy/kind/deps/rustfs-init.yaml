@@ -1,0 +1,27 @@
+# Creates the tenant's bucket, like rustfs-init in deploy/docker-compose.dev.yml.
+# Retries until rustfs answers.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rustfs-init
+  namespace: kurra-deps
+spec:
+  backoffLimit: 20
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mb
+          image: amazon/aws-cli:2.37.11
+          env:
+            - {name: AWS_ACCESS_KEY_ID, value: kurra}
+            - {name: AWS_SECRET_ACCESS_KEY, value: kurra123}
+          # One bucket per tenant: kurra-dev is the bootstrap tenant's, kurra-org
+          # is for the tenant a first GitHub sign-in creates.
+          command: ["sh", "-c"]
+          args:
+            - |
+              for b in kurra-dev kurra-org; do
+                aws --endpoint-url http://rustfs:9000 --region us-east-1 s3api head-bucket --bucket "$b" 2>/dev/null ||
+                  aws --endpoint-url http://rustfs:9000 --region us-east-1 s3 mb "s3://$b" || exit 1
+              done

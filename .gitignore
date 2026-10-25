@@ -5,6 +5,7 @@
 /deploy/dev-tls/
 /deploy/dev-license/
 /deploy/certs/
+/deploy/kind/.work/
 /.env
 /deploy/.env
 /vendor/

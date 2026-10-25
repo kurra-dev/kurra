@@ -1,0 +1,30 @@
+# Traefik as the test cluster's ingress controller (ingress-nginx is retired).
+# Listens on the node's ports 80/443 (kind-config.yaml maps them to the host);
+# no LoadBalancer in kind.
+deployment:
+  replicas: 1
+service:
+  type: ClusterIP
+ports:
+  web:
+    hostPort: 80
+  websecure:
+    hostPort: 443
+nodeSelector:
+  ingress-ready: "true"
+tolerations:
+  - key: node-role.kubernetes.io/control-plane
+    operator: Exists
+    effect: NoSchedule
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+providers:
+  kubernetesIngress:
+    publishedService:
+      enabled: false
+  kubernetesGateway:
+    enabled: false
+ingressRoute:
+  dashboard:
+    enabled: false

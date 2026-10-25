@@ -9059,12 +9059,6 @@ msgstr ""
 msgid "object-storage.public-endpoint-label"
 msgstr ""
 
-#. Validation error when the public endpoint is the same host as this console, or a subdomain of it.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.public-endpoint-own-host"
-msgstr ""
-
 #. Validation error when the public endpoint has more than a host. A fragment is the part of an address after a hash sign.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
@@ -9329,22 +9323,10 @@ msgstr ""
 msgid "object-storage.test-public-title"
 msgstr ""
 
-#. Result of the public endpoint check.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-access-denied"
-msgstr ""
-
 #. Result of the public endpoint check: this storage can't create presigned URLs.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-status-cannot-presign"
-msgstr ""
-
-#. Result of the public endpoint check: the host name has no address from kurra's network.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-dns-error"
 msgstr ""
 
 #. Result of the public endpoint check.
@@ -9359,34 +9341,10 @@ msgstr ""
 msgid "object-storage.test-status-not-checked"
 msgstr ""
 
-#. Result of the public endpoint check.
+#. Result of the public endpoint check: kurra made a signed test link but did not open it, because clients may reach storage over a network kurra can't.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-ok"
-msgstr ""
-
-#. Result of the public endpoint check: storage refused the signature of the link.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-signature-mismatch"
-msgstr ""
-
-#. Result of the public endpoint check.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-timeout"
-msgstr ""
-
-#. Result of the public endpoint check: the secure connection failed because of the certificate.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-tls-error"
-msgstr ""
-
-#. Result of the public endpoint check.
-#. js-lingui-explicit-id
-#: src/app/screens/storage/storage.messages.ts
-msgid "object-storage.test-status-unreachable"
+msgid "object-storage.test-status-signed"
 msgstr ""
 
 #. Heading of the panel that tests the saved object storage.

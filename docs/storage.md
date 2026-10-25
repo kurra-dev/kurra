@@ -22,9 +22,11 @@ endpoint must:
   only: apt and the go command refuse an https-to-http redirect, and a signed URL sent over http can be read);
 - have **no path, query or fragment**: a signature covers the request path, so storage served under a path prefix
   (`https://lb.example.com/storage/`) fails every request with `SignatureDoesNotMatch`. Serve storage at the root of
-  its host;
-- not be **kurra's own host or a subdomain of it**: clients send their kurra credentials to those, and storage refuses a
-  request that carries two kinds of authentication.
+  its host.
+
+kurra never opens the public endpoint itself: the network between clients and storage is not one it can judge, and
+the address may only resolve on client networks. The connection test signs a link and leaves checking it to you (see
+[Test connection](#test-connection)).
 
 The proxy or load balancer in front of the public endpoint must pass the `Host` header (the public host) and the path
 through unchanged. TLS can end at the load balancer. The public endpoint uses the same addressing style (path-style
@@ -70,14 +72,12 @@ request:
 
 - **Endpoint** (`ok`, `reason`): kurra assumes the role (for `assume_role`), checks the bucket exists, reads it, and
   checks the bucket's ownership marker (below), writing it on the first success.
-- **Public endpoint** (`public_endpoint`): kurra presigns a `GET` of the marker for the public endpoint and fetches it
-  itself. `status` is `ok`, `signature_mismatch` (the proxy rewrites the `Host` header or the path, or the region or
-  path-style setting is wrong), `access_denied` (a bucket policy refuses kurra's address), `tls_error`, `dns_error`,
-  `timeout`, `unreachable`, `error`, `not_checked` (the endpoint check failed first) or `cannot_presign`.
-  `unreachable`, `dns_error` and `timeout` are normal when the public address is reachable only from client networks.
-- Either way it returns `probe_url`, a presigned URL valid for a few minutes, and `curl_command`, which prints the HTTP
-  status of fetching it. Run the command from a client network: `200` proves clients can download from storage. The
-  probe URL is a credential for that one small object; share it only with whoever runs the check.
+- **Public endpoint** (`public_endpoint`): kurra presigns a `GET` of the marker for the public endpoint and does not
+  request it. `status` is `signed`, `error` (signing failed), `not_checked` (the endpoint check failed first) or
+  `cannot_presign`.
+- It returns `probe_url`, a presigned URL valid for a few minutes, and `curl_command`, which prints the HTTP status of
+  fetching it. Run the command from a client network: `200` proves clients can download from storage. The probe URL is
+  a credential for that one small object; share it only with whoever runs the check.
 
 ## One bucket per tenant
 
@@ -193,6 +193,10 @@ test-connection, then the returned `curl_command` from a machine outside the clu
 - **Unreachable host or timeouts** from clients: their network can't reach the public endpoint (egress rules, split
   DNS). Allow it, or set the registry's delivery mode to `proxy`.
 - **apt or go refuse the redirect**: the public endpoint is plain http; use https.
+- **Go clients get `403` from storage while others work**: the go command forwards its kurra `Authorization` header to
+  a redirect target on the host it dialed or below it, and storage refuses a request with two kinds of authentication.
+  Put storage beside kurra's host (`s3.example.com` for `kurra.example.com`), not under it
+  (`s3.kurra.example.com`).
 - **`403 AccessDenied`** on presigned URLs: a bucket policy condition (source address, VPC endpoint, signature age)
   refuses the client.
 - **`424` `bucket_not_configured`** everywhere: the tenant has no bucket yet.

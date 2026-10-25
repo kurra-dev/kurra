@@ -1,0 +1,20 @@
+# Bundled Postgres and rustfs with fixed credentials (what a GitOps install
+# sets, since lookup does not work under `helm template`), a bigger data
+# volume, and the bucket hook off.
+secrets:
+  credentialEncryptionKey: "0000000000000000000000000000000000000000000000000000000000000001"
+  urlSigningKey: "0000000000000000000000000000000000000000000000000000000000000002"
+bundledCredentials:
+  postgresPassword: "ci-postgres-password"
+  rustfsAccessKey: "ci-rustfs-access"
+  rustfsSecretKey: "ci-rustfs-secret-key"
+postgresql:
+  storage:
+    requestedSize: 20Gi
+    className: fast
+rustfs:
+  storageclass:
+    name: fast
+    dataStorageSize: 100Gi
+rustfsBucket:
+  enabled: false

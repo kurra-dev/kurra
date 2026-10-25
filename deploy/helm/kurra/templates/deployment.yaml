@@ -31,6 +31,24 @@ spec:
       terminationGracePeriodSeconds: {{ add (int .Values.lifecycle.preStop.sleepSeconds) (int .Values.shutdown.timeout) 8 }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.postgresql.enabled }}
+      # kurra exits when it cannot reach its database at start, so wait for the
+      # bundled one instead of crash-looping until it is up.
+      initContainers:
+        - name: wait-for-postgres
+          image: "{{ .Values.postgresql.image.registry | default "docker.io" }}/{{ .Values.postgresql.image.repository | default "postgres" }}:{{ .Values.postgresql.image.tag }}"
+          imagePullPolicy: {{ .Values.postgresql.image.pullPolicy | default "IfNotPresent" }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          command:
+            - /bin/sh
+            - -c
+            - until pg_isready -h {{ include "kurra.postgresqlHost" . }} -p 5432 -U kurra; do sleep 2; done
+      {{- end }}
       containers:
         - name: {{ .Chart.Name }}
           securityContext:

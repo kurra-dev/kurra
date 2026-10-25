@@ -1,0 +1,9 @@
+dependencies:
+- name: postgres
+  repository: https://groundhog2k.github.io/helm-charts/
+  version: 1.6.8
+- name: rustfs
+  repository: https://charts.rustfs.com
+  version: 1.0.3
+digest: sha256:fba6cc5b12755352006bfd4b0e84e7562f705158d3437ffadbf0d95f833279f0
+generated: "2026-10-25T01:17:11.421843+11:00"

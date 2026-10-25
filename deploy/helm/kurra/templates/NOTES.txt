@@ -24,9 +24,64 @@ KURRA_CREDENTIAL_ENCRYPTION_KEY / KURRA_URL_SIGNING_KEY already fixed.)
 
 --------------------------------------------------------------------------
 
+{{- if .Values.rustfs.enabled }}
+kurra starts without object storage: a tenant's bucket is its own setting,
+so registering the bundled rustfs is a manual step. Until it is done every
+fetch, publish and download for the tenant answers 424.
+
+The bundled rustfs is at
+
+  http://{{ include "kurra.rustfsHost" . }}:{{ .Values.rustfs.service.endpoint.port }}
+{{- if .Values.rustfsBucket.enabled }}   (bucket "{{ .Values.rustfsBucket.name }}" is created for you)
+{{- else }}   (create the bucket yourself first)
+{{- end }}
+
+Sign in as an organization owner and open Storage in the console (or use
+PUT /api/v1/tenants/{id}/bucket) with:
+
+  endpoint          http://{{ include "kurra.rustfsHost" . }}:{{ .Values.rustfs.service.endpoint.port }}
+  bucket            {{ .Values.rustfsBucket.name }}
+  region            {{ .Values.rustfsBucket.region }}
+  access key        kubectl --namespace {{ .Release.Namespace }} get secret {{ .Values.rustfs.secret.existingSecret }} -o jsonpath='{.data.RUSTFS_ACCESS_KEY}' | base64 -d
+  secret key        kubectl --namespace {{ .Release.Namespace }} get secret {{ .Values.rustfs.secret.existingSecret }} -o jsonpath='{.data.RUSTFS_SECRET_KEY}' | base64 -d
+  path-style        on
+  allow private endpoint   on (the in-cluster address is private)
+
+Then run the connection test on the same screen.
+{{- else }}
 kurra starts without object storage. Each tenant must configure its own
 bucket (console Object storage screen, or PUT /api/v1/tenants/{id}/bucket)
 before any fetch, publish or download works for that tenant.
+{{- end }}
+{{- if or .Values.postgresql.enabled .Values.rustfs.enabled }}
+
+--------------------------------------------------------------------------
+
+The bundled {{ if and .Values.postgresql.enabled .Values.rustfs.enabled }}Postgres and rustfs are{{ else if .Values.postgresql.enabled }}Postgres is{{ else }}rustfs is{{ end }} for evaluation and small installs: one replica, no
+backups. For production set postgresql.enabled=false and rustfs.enabled=false
+and use a managed Postgres (secrets.databaseURL) and real object storage.
+
+  - `helm uninstall` keeps the data volumes and the generated credentials
+    Secrets, so a reinstall under the same release name and namespace picks
+    them up. Delete them yourself to start clean:
+{{- if .Values.postgresql.enabled }}
+      kubectl --namespace {{ .Release.Namespace }} delete secret {{ .Values.postgresql.settings.existingSecret }}
+      kubectl --namespace {{ .Release.Namespace }} delete pvc postgres-data-{{ include "kurra.postgresqlHost" . }}-0
+{{- end }}
+{{- if .Values.rustfs.enabled }}
+      kubectl --namespace {{ .Release.Namespace }} delete secret {{ .Values.rustfs.secret.existingSecret }}
+      kubectl --namespace {{ .Release.Namespace }} delete pvc {{ trimSuffix "-svc" (include "kurra.rustfsHost" .) }}-data {{ trimSuffix "-svc" (include "kurra.rustfsHost" .) }}-logs
+{{- end }}
+  - The generated passwords are kept by looking the Secret up. That needs a
+    live cluster: under `helm template`, and in Argo CD, they would be
+    regenerated on every render and kurra would lose its database. Set
+    bundledCredentials.* or create the Secrets yourself and set
+    bundledCredentials.generate=false.
+{{- if .Values.postgresql.enabled }}
+  - Postgres major-version upgrades are a dump and restore; changing
+    postgresql.image.tag across a major version will not start.
+{{- end }}
+{{- end }}
 
 --------------------------------------------------------------------------
 

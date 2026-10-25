@@ -1,7 +1,6 @@
 secrets:
   credentialEncryptionKey: "0000000000000000000000000000000000000000000000000000000000000001"
   urlSigningKey: "0000000000000000000000000000000000000000000000000000000000000002"
-  databaseURL: "postgres://kurra:kurra@db:5432/kurra?sslmode=require"
 tls:
   enabled: true
   secretName: kurra-tls

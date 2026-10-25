@@ -128,8 +128,6 @@ export function StorageForm({
   const locked = !canWrite;
   const static_ = mode === "static";
   const hasContent = bucket?.has_content === true;
-  const ownHost =
-    typeof window === "undefined" ? "" : window.location.hostname;
   const count = static_ ? 8 : 7;
 
   const validate = (values: FormData): FormErrors => {
@@ -149,10 +147,7 @@ export function StorageForm({
     }
     if (validateEndpoint(text(values.get("endpoint"))))
       errors.endpoint = t.endpointInvalid;
-    const problem = validatePublicEndpoint(
-      text(values.get("public_endpoint")),
-      ownHost,
-    );
+    const problem = validatePublicEndpoint(text(values.get("public_endpoint")));
     if (problem) errors.public_endpoint = t.publicEndpointProblem(problem);
     return errors;
   };

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -82,23 +83,8 @@ func useStore(t *testing.T, store storage.Store) *[]storeCall {
 
 var testBucket = ResolvedBucket{Bucket: Bucket{Name: "b", Region: "us-east-1", RoleARN: "arn:aws:iam::1:role/r"}}
 
-// s3Server answers every request with status and an S3 XML error body for
-// code (or body verbatim when code is empty).
-func s3Server(t *testing.T, status int, code, body string) *httptest.Server {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(status)
-		if code != "" {
-			body = `<?xml version="1.0" encoding="UTF-8"?><Error><Code>` + code + `</Code><Message>m</Message></Error>`
-		}
-		_, _ = io.WriteString(w, body)
-	}))
-	t.Cleanup(srv.Close)
-	return srv
-}
-
-func newTestTester(client *http.Client) *tester {
-	return &tester{presignTTL: time.Minute, httpClient: client}
+func newTestTester() *tester {
+	return &tester{presignTTL: time.Minute}
 }
 
 func TestTester_Test_EndpointChecks(t *testing.T) {
@@ -110,7 +96,7 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 		store.bucketErr = wantErr
 		useStore(t, store)
 
-		res := newTestTester(nil).Test(ctx, "t1", testBucket)
+		res := newTestTester().Test(ctx, "t1", testBucket)
 		if !errors.Is(res.EndpointErr, wantErr) {
 			t.Fatalf("EndpointErr = %v, want %v", res.EndpointErr, wantErr)
 		}
@@ -132,7 +118,7 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 		newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
 			return nil, wantErr
 		}
-		res := newTestTester(nil).Test(ctx, "t1", testBucket)
+		res := newTestTester().Test(ctx, "t1", testBucket)
 		if !errors.Is(res.EndpointErr, wantErr) || res.Public.Status != PublicNotChecked || res.CanPresign {
 			t.Fatalf("result = %+v", res)
 		}
@@ -143,17 +129,16 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 		store := newProbeStore("")
 		store.getErr = wantErr
 		useStore(t, store)
-		if res := newTestTester(nil).Test(ctx, "t1", testBucket); !errors.Is(res.EndpointErr, wantErr) {
+		if res := newTestTester().Test(ctx, "t1", testBucket); !errors.Is(res.EndpointErr, wantErr) {
 			t.Fatalf("EndpointErr = %v, want %v", res.EndpointErr, wantErr)
 		}
 	})
 
 	t.Run("a bucket without a marker gets this tenant's", func(t *testing.T) {
-		srv := s3Server(t, http.StatusOK, "", "")
-		store := newProbeStore(srv.URL)
+		store := newProbeStore("https://storage.example.com/probe")
 		useStore(t, store)
 
-		newTestTester(srv.Client()).Test(ctx, "tenant-1", testBucket)
+		newTestTester().Test(ctx, "tenant-1", testBucket)
 
 		owner, found, err := ReadMarker(ctx, store)
 		if err != nil || !found || owner != "tenant-1" {
@@ -162,15 +147,14 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 	})
 
 	t.Run("a marker naming this tenant passes and is left alone", func(t *testing.T) {
-		srv := s3Server(t, http.StatusOK, "", "tenant-1")
-		store := newProbeStore(srv.URL)
+		store := newProbeStore("https://storage.example.com/probe")
 		if _, err := store.Put(ctx, MarkerKey, strings.NewReader("tenant-1\n")); err != nil {
 			t.Fatal(err)
 		}
 		before, _ := store.Stat(ctx, MarkerKey)
 		useStore(t, store)
 
-		res := newTestTester(srv.Client()).Test(ctx, "tenant-1", testBucket)
+		res := newTestTester().Test(ctx, "tenant-1", testBucket)
 		if res.EndpointErr != nil {
 			t.Fatalf("EndpointErr = %v", res.EndpointErr)
 		}
@@ -181,13 +165,13 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 	})
 
 	t.Run("a marker naming another tenant is refused and not overwritten", func(t *testing.T) {
-		store := newProbeStore("http://127.0.0.1:1/never-fetched")
+		store := newProbeStore("http://127.0.0.1:1/never-signed")
 		if _, err := store.Put(ctx, MarkerKey, strings.NewReader("someone-else")); err != nil {
 			t.Fatal(err)
 		}
 		useStore(t, store)
 
-		res := newTestTester(nil).Test(ctx, "tenant-1", testBucket)
+		res := newTestTester().Test(ctx, "tenant-1", testBucket)
 		if !errors.Is(res.EndpointErr, ErrMarkerMismatch) {
 			t.Fatalf("EndpointErr = %v, want ErrMarkerMismatch", res.EndpointErr)
 		}
@@ -195,15 +179,14 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 			t.Fatalf("marker is now %q: another tenant's marker was overwritten", owner)
 		}
 		if res.Public.Status != PublicNotChecked || len(store.presigns) != 0 {
-			t.Fatalf("a bucket that belongs to another tenant was probed: %+v", res.Public)
+			t.Fatalf("a bucket that belongs to another tenant got a probe URL: %+v", res.Public)
 		}
 	})
 
 	t.Run("the store is built from the tester's own settings", func(t *testing.T) {
-		srv := s3Server(t, http.StatusOK, "", "t1")
-		calls := useStore(t, newProbeStore(srv.URL))
+		calls := useStore(t, newProbeStore("https://storage.example.com/probe"))
 		src := StaticSTS{}
-		tt := &tester{sts: src, presignTTL: 7 * time.Minute, httpClient: srv.Client()}
+		tt := &tester{sts: src, presignTTL: 7 * time.Minute}
 		b := testBucket
 		b.PublicEndpoint = "https://storage.example.com"
 		tt.Test(ctx, "t1", b)
@@ -217,9 +200,8 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 	})
 
 	t.Run("never reuses a client across calls", func(t *testing.T) {
-		srv := s3Server(t, http.StatusOK, "", "t1")
-		calls := useStore(t, newProbeStore(srv.URL))
-		tt := newTestTester(srv.Client())
+		calls := useStore(t, newProbeStore("https://storage.example.com/probe"))
+		tt := newTestTester()
 		tt.Test(ctx, "t1", testBucket)
 		tt.Test(ctx, "t1", testBucket)
 		if len(*calls) != 2 {
@@ -229,7 +211,7 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 
 	t.Run("a store that cannot presign has no public check", func(t *testing.T) {
 		useStore(t, memstore.New())
-		res := newTestTester(nil).Test(ctx, "t1", testBucket)
+		res := newTestTester().Test(ctx, "t1", testBucket)
 		if res.EndpointErr != nil {
 			t.Fatalf("EndpointErr = %v", res.EndpointErr)
 		}
@@ -242,28 +224,15 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 func TestTester_Test_PublicCheck(t *testing.T) {
 	ctx := context.Background()
 
-	run := func(t *testing.T, store *probeStore, client *http.Client) TestResult {
-		t.Helper()
+	t.Run("a probe URL is signed for the public host", func(t *testing.T) {
+		store := newProbeStore("https://storage.example.com/b/.kurra/tenant?sig=x")
 		useStore(t, store)
-		res := newTestTester(client).Test(ctx, "tenant-1", testBucket)
-		if res.EndpointErr != nil {
-			t.Fatalf("EndpointErr = %v", res.EndpointErr)
+		res := newTestTester().Test(ctx, "tenant-1", testBucket)
+		if res.EndpointErr != nil || !res.CanPresign {
+			t.Fatalf("EndpointErr = %v, CanPresign = %v", res.EndpointErr, res.CanPresign)
 		}
-		if !res.CanPresign {
-			t.Fatal("CanPresign = false")
-		}
-		return res
-	}
-
-	t.Run("a URL that serves the tenant's marker is ok, and a probe URL is returned", func(t *testing.T) {
-		srv := s3Server(t, http.StatusOK, "", "tenant-1\n")
-		store := newProbeStore(srv.URL + "/probe?sig=x")
-		res := run(t, store, srv.Client())
-		if res.Public.Status != PublicOK {
-			t.Fatalf("status = %q (%s), want ok", res.Public.Status, res.Public.Detail)
-		}
-		if res.Public.ProbeURL != srv.URL+"/probe?sig=x" || res.Public.Host != strings.TrimPrefix(srv.URL, "http://") {
-			t.Fatalf("probe = %q host %q", res.Public.ProbeURL, res.Public.Host)
+		if res.Public.Status != PublicSigned || res.Public.Host != "storage.example.com" || res.Public.ProbeURL != store.probeURL {
+			t.Fatalf("public = %+v", res.Public)
 		}
 		if d := time.Until(res.Public.ProbeExpiresAt); d <= 0 || d > ProbeTTL {
 			t.Fatalf("ProbeExpiresAt in %v, want within ProbeTTL", d)
@@ -273,108 +242,39 @@ func TestTester_Test_PublicCheck(t *testing.T) {
 		}
 	})
 
-	t.Run("a URL that serves some other content is an error", func(t *testing.T) {
-		srv := s3Server(t, http.StatusOK, "", "<html>a captive portal</html>")
-		res := run(t, newProbeStore(srv.URL), srv.Client())
-		if res.Public.Status != PublicError {
-			t.Fatalf("status = %q, want error", res.Public.Status)
-		}
-	})
-
-	tests := []struct {
-		name       string
-		status     int
-		code, body string
-		want       PublicStatus
-		wantDetail string
-	}{
-		{"SignatureDoesNotMatch", http.StatusForbidden, "SignatureDoesNotMatch", "", PublicSignatureMismatch, "SignatureDoesNotMatch"},
-		{"AccessDenied", http.StatusForbidden, "AccessDenied", "", PublicAccessDenied, "AccessDenied"},
-		{"another S3 error", http.StatusNotFound, "NoSuchKey", "", PublicError, "NoSuchKey"},
-		{"a non-S3 error", http.StatusBadGateway, "", "bad gateway", PublicError, "HTTP 502"},
-		{"an empty error", http.StatusInternalServerError, "", "", PublicError, "HTTP 500"},
-	}
-	for _, tt := range tests {
-		t.Run("a "+tt.name+" response", func(t *testing.T) {
-			srv := s3Server(t, tt.status, tt.code, tt.body)
-			res := run(t, newProbeStore(srv.URL), srv.Client())
-			if res.Public.Status != tt.want || res.Public.Detail != tt.wantDetail {
-				t.Fatalf("status = %q detail = %q, want %q %q", res.Public.Status, res.Public.Detail, tt.want, tt.wantDetail)
-			}
-		})
-	}
-
-	t.Run("a TLS endpoint whose certificate is not trusted is a tls_error", func(t *testing.T) {
-		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(w, "tenant-1")
-		}))
+	t.Run("kurra never requests the signed URL", func(t *testing.T) {
+		// The network between clients and storage is not kurra's to judge: a
+		// public address that only client networks reach must not change the
+		// result, and kurra must not dial it at all.
+		var hits atomic.Int32
+		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))
 		t.Cleanup(srv.Close)
-		// A client with the system roots only, as kurra's own has.
-		res := run(t, newProbeStore(srv.URL), &http.Client{})
-		if res.Public.Status != PublicTLSError {
-			t.Fatalf("status = %q (%s), want tls_error", res.Public.Status, res.Public.Detail)
+		useStore(t, newProbeStore(srv.URL+"/probe"))
+
+		res := newTestTester().Test(ctx, "tenant-1", testBucket)
+		if res.Public.Status != PublicSigned {
+			t.Fatalf("status = %q, want signed", res.Public.Status)
+		}
+		if n := hits.Load(); n != 0 {
+			t.Fatalf("the public endpoint was requested %d times", n)
 		}
 	})
 
-	t.Run("a TLS endpoint with a trusted certificate is ok", func(t *testing.T) {
-		srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-			_, _ = io.WriteString(w, "tenant-1")
-		}))
-		t.Cleanup(srv.Close)
-		res := run(t, newProbeStore(srv.URL), srv.Client())
-		if res.Public.Status != PublicOK {
-			t.Fatalf("status = %q (%s), want ok", res.Public.Status, res.Public.Detail)
+	t.Run("an unresolvable public host does not change the result", func(t *testing.T) {
+		useStore(t, newProbeStore("https://kurra-no-such-host.invalid/probe"))
+		res := newTestTester().Test(ctx, "tenant-1", testBucket)
+		if res.EndpointErr != nil || res.Public.Status != PublicSigned {
+			t.Fatalf("EndpointErr = %v, public = %+v", res.EndpointErr, res.Public)
 		}
 	})
 
-	t.Run("a host name that does not resolve is a dns_error or unreachable", func(t *testing.T) {
-		res := run(t, newProbeStore("http://kurra-no-such-host.invalid/probe"), &http.Client{Timeout: 5 * time.Second})
-		// A sandbox without a resolver reports a plain dial failure.
-		if res.Public.Status != PublicDNSError && res.Public.Status != PublicUnreachable {
-			t.Fatalf("status = %q (%s), want dns_error or unreachable", res.Public.Status, res.Public.Detail)
-		}
-	})
-
-	t.Run("a closed port is unreachable", func(t *testing.T) {
-		srv := httptest.NewServer(http.NotFoundHandler())
-		url := srv.URL
-		srv.Close()
-		res := run(t, newProbeStore(url), &http.Client{Timeout: 5 * time.Second})
-		if res.Public.Status != PublicUnreachable {
-			t.Fatalf("status = %q (%s), want unreachable", res.Public.Status, res.Public.Detail)
-		}
-	})
-
-	t.Run("an endpoint that does not answer in time is a timeout", func(t *testing.T) {
-		release := make(chan struct{})
-		srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-release }))
-		t.Cleanup(func() { close(release); srv.Close() })
-		res := run(t, newProbeStore(srv.URL), &http.Client{Timeout: 100 * time.Millisecond})
-		if res.Public.Status != PublicTimeout {
-			t.Fatalf("status = %q (%s), want timeout", res.Public.Status, res.Public.Detail)
-		}
-	})
-
-	t.Run("a failure to presign is an error and the URL is never fetched", func(t *testing.T) {
-		store := newProbeStore("http://127.0.0.1:1/never-fetched")
+	t.Run("a failure to sign is an error with no probe URL", func(t *testing.T) {
+		store := newProbeStore("http://127.0.0.1:1/never-signed")
 		store.presignErr = errors.New("no credentials")
-		res := run(t, store, nil)
+		useStore(t, store)
+		res := newTestTester().Test(ctx, "tenant-1", testBucket)
 		if res.Public.Status != PublicError || res.Public.Detail != "presign failed" || res.Public.ProbeURL != "" {
 			t.Fatalf("public = %+v", res.Public)
-		}
-	})
-
-	t.Run("kurra's own client refuses a loopback public endpoint", func(t *testing.T) {
-		srv := s3Server(t, http.StatusOK, "", "tenant-1")
-		for _, allowPrivate := range []bool{false, true} {
-			store := newProbeStore(srv.URL)
-			useStore(t, store)
-			b := testBucket
-			b.AllowPrivateEndpoint = allowPrivate
-			res := newTestTester(nil).Test(ctx, "tenant-1", b)
-			if res.Public.Status != PublicUnreachable {
-				t.Fatalf("allowPrivate=%v: status = %q (%s), want unreachable: the probe must obey the same dial guard as every other outbound fetch", allowPrivate, res.Public.Status, res.Public.Detail)
-			}
 		}
 	})
 }
@@ -386,14 +286,14 @@ func TestTester_VerifyMarker(t *testing.T) {
 		store := newProbeStore("")
 		_ = WriteMarker(ctx, store, "t1")
 		useStore(t, store)
-		if err := newTestTester(nil).VerifyMarker(ctx, "t1", testBucket); err != nil {
+		if err := newTestTester().VerifyMarker(ctx, "t1", testBucket); err != nil {
 			t.Fatalf("VerifyMarker: %v", err)
 		}
 	})
 
 	t.Run("no marker means this is not the bucket the tenant has been using", func(t *testing.T) {
 		useStore(t, newProbeStore(""))
-		if err := newTestTester(nil).VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, ErrMarkerMissing) {
+		if err := newTestTester().VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, ErrMarkerMissing) {
 			t.Fatalf("VerifyMarker = %v, want ErrMarkerMissing", err)
 		}
 	})
@@ -402,7 +302,7 @@ func TestTester_VerifyMarker(t *testing.T) {
 		store := newProbeStore("")
 		_ = WriteMarker(ctx, store, "t2")
 		useStore(t, store)
-		if err := newTestTester(nil).VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, ErrMarkerMismatch) {
+		if err := newTestTester().VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, ErrMarkerMismatch) {
 			t.Fatalf("VerifyMarker = %v, want ErrMarkerMismatch", err)
 		}
 	})
@@ -412,7 +312,7 @@ func TestTester_VerifyMarker(t *testing.T) {
 		store := newProbeStore("")
 		store.getErr = wantErr
 		useStore(t, store)
-		if err := newTestTester(nil).VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, wantErr) {
+		if err := newTestTester().VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, wantErr) {
 			t.Fatalf("VerifyMarker = %v, want %v", err, wantErr)
 		}
 	})
@@ -424,7 +324,7 @@ func TestTester_VerifyMarker(t *testing.T) {
 		newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
 			return nil, wantErr
 		}
-		if err := newTestTester(nil).VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, wantErr) {
+		if err := newTestTester().VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, wantErr) {
 			t.Fatalf("VerifyMarker = %v, want %v", err, wantErr)
 		}
 	})
@@ -432,7 +332,7 @@ func TestTester_VerifyMarker(t *testing.T) {
 	t.Run("it never writes a marker", func(t *testing.T) {
 		store := newProbeStore("")
 		useStore(t, store)
-		_ = newTestTester(nil).VerifyMarker(ctx, "t1", testBucket)
+		_ = newTestTester().VerifyMarker(ctx, "t1", testBucket)
 		if store.Len() != 0 {
 			t.Fatal("VerifyMarker wrote to the bucket")
 		}

@@ -102,7 +102,7 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 
-		details := validatePutBucketRequest(c.Request.Context(), PrincipalFrom(c).OrganizationID, deps, req, ownHosts(c, deps))
+		details := validatePutBucketRequest(c.Request.Context(), PrincipalFrom(c).OrganizationID, deps, req)
 		if len(details) > 0 {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError,
 				"bucket config is invalid for the given auth_mode", details...)
@@ -283,7 +283,7 @@ func recordBucketAudit(c *gin.Context, deps Deps, tenantID, action, detail strin
 // validatePutBucketRequest checks req's fields against its own auth_mode,
 // plus (for assume_role) that this deployment even has an assumer role
 // identity configured to assume from.
-func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req putBucketRequest, own []string) []FieldError {
+func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req putBucketRequest) []FieldError {
 	var details []FieldError
 	if req.Bucket == "" {
 		details = append(details, FieldError{Field: "bucket", Message: "is required"})
@@ -324,7 +324,7 @@ func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req 
 		details = append(details, FieldError{Field: "auth_mode", Message: "must be \"assume_role\" or \"static\""})
 	}
 	if req.PublicEndpoint != "" {
-		if msg := validatePublicEndpoint(req.PublicEndpoint, deps.AllowHTTPPublicEndpoint, own); msg != "" {
+		if msg := validatePublicEndpoint(req.PublicEndpoint, deps.AllowHTTPPublicEndpoint); msg != "" {
 			details = append(details, FieldError{Field: "public_endpoint", Message: msg})
 		}
 	}
@@ -337,11 +337,8 @@ func validatePutBucketRequest(ctx context.Context, orgID string, deps Deps, req 
 //     redirect, and a signed URL sent over http can be read on the wire;
 //   - no path, query or fragment: SigV4 signs the request path, so storage
 //     served under a path prefix fails every request with
-//     SignatureDoesNotMatch;
-//   - not one of kurra's own hosts or a subdomain of one: Go clients forward
-//     their kurra Authorization header to those, and S3 refuses a request
-//     with two authentication mechanisms.
-func validatePublicEndpoint(raw string, allowHTTP bool, own []string) string {
+//     SignatureDoesNotMatch.
+func validatePublicEndpoint(raw string, allowHTTP bool) string {
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || u.Opaque != "" {
 		return "must be an absolute URL such as https://storage.example.com"
@@ -361,35 +358,7 @@ func validatePublicEndpoint(raw string, allowHTTP bool, own []string) string {
 	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.Fragment != "" || u.ForceQuery {
 		return "must have no path, query or fragment: storage must be served at the root of the public host, because signed URLs cover the request path"
 	}
-	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
-	for _, h := range own {
-		if h != "" && (host == h || strings.HasSuffix(host, "."+h)) {
-			return "must not be kurra's own host or a subdomain of it: clients would send their kurra credentials to storage, which refuses them"
-		}
-	}
 	return ""
-}
-
-// ownHosts are the host names kurra itself answers on: the request's host,
-// KURRA_BASE_URL's host, and the hostname-addressed registry domain.
-func ownHosts(c *gin.Context, deps Deps) []string {
-	var hosts []string
-	addHost := func(h string) {
-		h = strings.TrimSuffix(strings.ToLower(h), ".")
-		if h != "" {
-			hosts = append(hosts, h)
-		}
-	}
-	if u, err := url.Parse("//" + c.Request.Host); err == nil {
-		addHost(u.Hostname())
-	}
-	if deps.BaseURL != "" {
-		if u, err := url.Parse(deps.BaseURL); err == nil {
-			addHost(u.Hostname())
-		}
-	}
-	addHost(deps.RegistryBaseDomain)
-	return hosts
 }
 
 // getBucketHandler returns the tenant's configured S3-compatible bucket.
@@ -528,12 +497,11 @@ type bucketTestConnectionResponse struct {
 } //@name BucketConnectionTestResult
 
 // publicEndpointCheckResponse is the public-endpoint check: a URL presigned
-// for the address clients use, fetched from kurra, plus that URL and a curl
-// command an admin can run from a client network, where it matters.
+// for the address clients use, never fetched by kurra, plus that URL and a
+// curl command an admin can run from a client network.
 type publicEndpointCheckResponse struct {
-	// Status is ok, signature_mismatch, access_denied, tls_error, dns_error,
-	// timeout, unreachable, error, not_checked (the endpoint check failed
-	// first) or cannot_presign.
+	// Status is signed, error (signing failed), not_checked (the endpoint
+	// check failed first) or cannot_presign.
 	Status bucket.PublicStatus `json:"status"`
 	// Host is the host presigned URLs are signed for.
 	Host string `json:"host,omitempty"`
@@ -558,10 +526,9 @@ type publicEndpointCheckResponse struct {
 // @Description	Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.
 // @Description	The endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for
 // @Description	assume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The
-// @Description	public-endpoint check presigns a GET of that marker for the public endpoint and fetches it from kurra,
-// @Description	reporting the S3 error (signature_mismatch, access_denied) or network failure (tls_error, dns_error, timeout,
-// @Description	unreachable). unreachable is normal when the public address is only reachable from client networks: run the
-// @Description	returned curl command from one. Failures are reported in the body, not as an HTTP error status.
+// @Description	public-endpoint check presigns a GET of that marker for the public endpoint (status signed) but never fetches
+// @Description	it: the network between clients and storage is not kurra's to judge. Run the returned curl command from a
+// @Description	client network to check it. Failures are reported in the body, not as an HTTP error status.
 // @Tags			storage
 // @Produce		json
 // @Security		BearerAuth
@@ -618,20 +585,8 @@ func toPublicCheckResponse(p bucket.PublicCheck) publicEndpointCheckResponse {
 
 func publicCheckMessage(p bucket.PublicCheck) string {
 	switch p.Status {
-	case bucket.PublicOK:
-		return "A URL signed for " + p.Host + " downloads from storage. Run the curl command from a client network to confirm clients can reach it too."
-	case bucket.PublicSignatureMismatch:
-		return "Storage rejected the signature (SignatureDoesNotMatch). The proxy in front of " + p.Host + " must pass the Host header and the path through unchanged, and the region and path-style setting must match the store."
-	case bucket.PublicAccessDenied:
-		return "Storage answered AccessDenied. A bucket policy (for example an IP or VPC endpoint condition) may refuse requests from kurra's network; run the curl command from a client network."
-	case bucket.PublicTLSError:
-		return "The TLS handshake with " + p.Host + " failed: its certificate isn't trusted or doesn't cover the host name."
-	case bucket.PublicDNSError:
-		return p.Host + " doesn't resolve from kurra. That is normal when the public address only resolves on client networks; run the curl command from one."
-	case bucket.PublicTimeout:
-		return p.Host + " didn't answer in time from kurra. Run the curl command from a client network."
-	case bucket.PublicUnreachable:
-		return "kurra can't connect to " + p.Host + ". That is normal when the public address is only reachable from client networks; run the curl command from one."
+	case bucket.PublicSigned:
+		return "kurra signed a test URL for " + p.Host + " but did not fetch it: the network between clients and storage is not something kurra can judge. Run the curl command from a client network; 200 means clients can download from storage. SignatureDoesNotMatch means the proxy in front of " + p.Host + " must pass the Host header and the path through unchanged, and the region and path-style setting must match the store."
 	case bucket.PublicNotChecked:
 		return "Not checked: the endpoint check failed first."
 	case bucket.PublicCannotPresign:
