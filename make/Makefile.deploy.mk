@@ -14,9 +14,16 @@ prod-pull: ## Pull the production stack's images (the published kurra image at i
 
 HELM_CHART := deploy/helm/kurra
 
+.PHONY: helm-deps
+helm-deps: ## Refresh the Helm chart's vendored dependencies (charts/ and Chart.lock) from the versions pinned in Chart.yaml (needs helm and network)
+	helm dependency update $(HELM_CHART)
+
 .PHONY: helm-lint
 helm-lint: ## Lint and render the Helm chart for every value set in ci/, and assert ci/fail/ sets refuse to render (needs helm)
 	@set -e; \
+	if helm dependency list $(HELM_CHART) | awk 'NR>1 && NF && $$NF != "ok"' | grep -q .; then \
+		echo "the chart's vendored dependencies are missing or do not match Chart.yaml: run 'make helm-deps'"; exit 1; \
+	fi; \
 	for f in $(HELM_CHART)/ci/*.yaml; do \
 		echo "helm lint+template: $$f"; \
 		helm lint $(HELM_CHART) -f $$f >/dev/null; \
@@ -28,3 +35,24 @@ helm-lint: ## Lint and render the Helm chart for every value set in ci/, and ass
 			echo "  rendered, but should have failed"; exit 1; \
 		fi; \
 	done
+
+##@ Deploy (kubernetes)
+
+# deploy/kind/kind.sh reads these from the environment; see deploy/kind/README.md.
+KIND_CLUSTER    ?= kurra-kind
+KIND_REPLICAS   ?= 2
+KIND_BUILD      ?= 1
+KIND_HTTPS_PORT ?= 443
+KIND_ENV = KIND_CLUSTER=$(KIND_CLUSTER) KIND_REPLICAS=$(KIND_REPLICAS) KIND_BUILD=$(KIND_BUILD) KIND_HTTPS_PORT=$(KIND_HTTPS_PORT) EDITION=$(EDITION)
+
+.PHONY: kind-up
+kind-up: ## Run kurra from the Helm chart in a local kind cluster (Traefik, Postgres, rustfs), built from this tree — needs docker, kind, kubectl, helm, openssl; re-run to rebuild and upgrade. KIND_REPLICAS=n, KIND_BUILD= reuses the kurra:kind image
+	$(KIND_ENV) deploy/kind/kind.sh up
+
+.PHONY: kind-down
+kind-down: ## Delete the kind cluster and deploy/kind/.work (its kubeconfig, certificate and keys)
+	$(KIND_ENV) deploy/kind/kind.sh down
+
+.PHONY: kind-status
+kind-status: ## Show the kind cluster's pods and ingress, and whether kurra answers through it
+	$(KIND_ENV) deploy/kind/kind.sh status

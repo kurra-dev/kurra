@@ -1,0 +1,30 @@
+# The S3 API at https://s3.local.kurra.dev, so clients on the host can follow the
+# presigned URLs kurra hands out (set it as the bucket's public endpoint). It
+# serves the same wildcard certificate as kurra (kind.sh copies the kurra-tls
+# secret here). The priority beats the registry listener's *.local.kurra.dev
+# wildcard, whose rule is longer.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: rustfs
+  namespace: kurra-deps
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.priority: "1000"
+spec:
+  ingressClassName: traefik
+  tls:
+    - secretName: kurra-tls
+      hosts:
+        - s3.local.kurra.dev
+  rules:
+    - host: s3.local.kurra.dev
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: rustfs
+                port:
+                  number: 9000

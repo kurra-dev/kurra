@@ -560,14 +560,13 @@ export interface components {
              */
             probe_url?: string;
             /**
-             * @description Status is ok, signature_mismatch, access_denied, tls_error, dns_error,
-             *     timeout, unreachable, error, not_checked (the endpoint check failed
-             *     first) or cannot_presign.
+             * @description Status is signed, error (signing failed), not_checked (the endpoint
+             *     check failed first) or cannot_presign.
              */
             status: components["schemas"]["BucketPublicEndpointStatus"];
         };
         /** @enum {string} */
-        BucketPublicEndpointStatus: "ok" | "signature_mismatch" | "access_denied" | "tls_error" | "dns_error" | "timeout" | "unreachable" | "error" | "not_checked" | "cannot_presign";
+        BucketPublicEndpointStatus: "signed" | "error" | "not_checked" | "cannot_presign";
         CargoAdminResult: {
             name: string;
             /**

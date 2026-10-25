@@ -6,7 +6,6 @@ import (
 )
 
 func TestValidatePublicEndpoint(t *testing.T) {
-	own := []string{"kurra.example.com", "registries.example.com"}
 	cases := []struct {
 		name      string
 		raw       string
@@ -25,17 +24,15 @@ func TestValidatePublicEndpoint(t *testing.T) {
 		{"credentials refused", "https://user:pass@storage.example.net", false, "credentials"},
 		{"other scheme refused", "ftp://storage.example.net", false, "https URL"},
 		{"not a URL", "storage.example.net", false, "absolute URL"},
-		{"kurra's own host", "https://kurra.example.com", false, "kurra's own host"},
-		{"kurra's own host on another port", "https://kurra.example.com:9000", false, "kurra's own host"},
-		{"subdomain of kurra's host", "https://s3.kurra.example.com", false, "kurra's own host"},
-		{"subdomain of the registry domain", "https://docker.registries.example.com", false, "kurra's own host"},
-		{"host case and trailing dot", "https://KURRA.example.com.", false, "kurra's own host"},
-		{"sibling of kurra's host is fine", "https://storage.example.com", false, ""},
-		{"suffix that is not a subdomain is fine", "https://notkurra.example.com", false, ""},
+		// Storage may sit on kurra's own domain, as a sibling of its host or
+		// below it: the operator knows their DNS, and kurra does not reach it.
+		{"a sibling of kurra's host", "https://s3.example.com", false, ""},
+		{"a subdomain of kurra's host", "https://s3.kurra.example.com", false, ""},
+		{"kurra's own host", "https://kurra.example.com", false, ""},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got := validatePublicEndpoint(tc.raw, tc.allowHTTP, own)
+			got := validatePublicEndpoint(tc.raw, tc.allowHTTP)
 			if tc.wantErr == "" {
 				if got != "" {
 					t.Fatalf("validatePublicEndpoint(%q) = %q, want accepted", tc.raw, got)

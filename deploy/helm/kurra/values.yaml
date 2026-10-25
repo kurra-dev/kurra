@@ -1,19 +1,18 @@
 # Default values for the kurra Helm chart.
 #
-# This chart deliberately bundles NOTHING stateful — no Postgres, no
-# S3-compatible object storage. Unlike deploy/docker-compose.yml (which
-# bundles both for a single-VM install with nothing else running), a
-# Kubernetes-target operator has almost always already got a managed
-# Postgres (RDS/Cloud SQL/CloudNativePG) and a real object store (cloud
-# S3/GCS, or an existing MinIO tenant) as part of their platform. See
-# deploy/helm/kurra/README.md's "What's bundled vs. bring-your-own"
-# section — this is a deliberate choice, not an oversight.
+# A single-node Postgres and S3-compatible store (rustfs) are bundled as
+# subcharts and ON by default, so a trial install needs nothing else.
+# That is for evaluation and small installs: no backups, one replica each.
+# For production set postgresql.enabled=false and rustfs.enabled=false and
+# bring a managed Postgres (secrets.databaseURL) and real object storage.
+# See deploy/helm/kurra/README.md's "What's bundled vs. bring-your-own".
 #
 # kurra starts without any object storage configured. Each tenant
 # configures its own bucket (the console's Object storage screen, or
 # PUT /api/v1/tenants/{id}/bucket) before anything can be fetched,
-# published or downloaded for that tenant; there are no storage values
-# in this chart.
+# published or downloaded for that tenant. The bundled rustfs only
+# provides the S3 endpoint and its bucket; registering it for a tenant is
+# still that manual, per-tenant step (the install notes print the values).
 
 nameOverride: ""
 fullnameOverride: ""
@@ -218,7 +217,81 @@ secrets:
 
   # Standard PostgreSQL connection string, e.g.:
   # postgres://user:password@my-postgres-host:5432/kurra?sslmode=require
+  # Required when postgresql.enabled is false. With the bundled Postgres the
+  # chart builds this itself, and setting it too is an error.
   databaseURL: ""
+
+# -----------------------------------------------------------------------
+# Bundled Postgres (upstream groundhog2k/postgres chart, alias
+# `postgresql`) and S3-compatible storage (upstream rustfs chart). Every
+# value of those charts can be set under `postgresql:` / `rustfs:`; the
+# defaults below are what this chart changes. Not for production: one
+# replica each, no backups, and Postgres major-version upgrades are a
+# manual dump and restore (pin the image tag).
+# -----------------------------------------------------------------------
+postgresql:
+  enabled: true
+  image:
+    tag: "18.6"
+  settings:
+    # The credentials Secret (see bundledCredentials). POSTGRES_USER makes
+    # the superuser `kurra`, which the image also uses as the database name.
+    existingSecret: kurra-postgresql-credentials
+    superuser:
+      secretKey: POSTGRES_USER
+  storage:
+    # Unset, the upstream chart uses an emptyDir and the data is lost on a
+    # restart. Leave className unset to use the cluster's default class.
+    requestedSize: 8Gi
+
+rustfs:
+  enabled: true
+  mode:
+    standalone:
+      enabled: true
+    distributed:
+      enabled: false
+  secret:
+    existingSecret: kurra-rustfs-credentials
+  storageclass:
+    # Empty renders no class, so the cluster's default is used (the upstream
+    # default, local-path, exists only on k3s and kind). Not null: a null in
+    # this file does not remove the upstream default.
+    name: ""
+    dataStorageSize: 20Gi
+    logStorageSize: 1Gi
+  ingress:
+    # The upstream chart enables an nginx Ingress by default.
+    enabled: false
+
+# The bundled Secrets above: generated if absent, never overwritten. The
+# chart looks each one up; if it exists (made by you, or by an earlier
+# install of this release) it is reused, and if not it is created with a
+# random password, kept when the release is uninstalled (the data volumes
+# outlive the release too). The lookup needs a live cluster, so under
+# `helm template`, and in Argo CD (which renders with it), the passwords
+# would be regenerated on every render: set the values below, or create the
+# Secrets yourself and set generate=false. The two kurra keys in `secrets`
+# are never generated, because losing them fails silently.
+bundledCredentials:
+  generate: true
+  # Optional fixed values, used when the Secret is created.
+  postgresPassword: ""
+  rustfsAccessKey: ""
+  rustfsSecretKey: ""
+
+# Creates the bucket in the bundled rustfs after install and upgrade (a
+# hook Job; idempotent). Registering it for a tenant in kurra is still
+# manual. Ignored when rustfs.enabled is false.
+rustfsBucket:
+  enabled: true
+  name: kurra
+  region: us-east-1
+  image:
+    repository: amazon/aws-cli
+    tag: "2.37.11"
+    pullPolicy: IfNotPresent
+  resources: {}
 
 # -----------------------------------------------------------------------
 # env — named values for the well-known, commonly-set KURRA_* variables.

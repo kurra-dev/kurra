@@ -6027,7 +6027,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.\nThe endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for\nassume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The\npublic-endpoint check presigns a GET of that marker for the public endpoint and fetches it from kurra,\nreporting the S3 error (signature_mismatch, access_denied) or network failure (tls_error, dns_error, timeout,\nunreachable). unreachable is normal when the public address is only reachable from client networks: run the\nreturned curl command from one. Failures are reported in the body, not as an HTTP error status.",
+                "description": "Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.\nThe endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for\nassume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The\npublic-endpoint check presigns a GET of that marker for the public endpoint (status signed) but never fetches\nit: the network between clients and storage is not kurra's to judge. Run the returned curl command from a\nclient network to check it. Failures are reported in the body, not as an HTTP error status.",
                 "produces": [
                     "application/json"
                 ],
@@ -24408,7 +24408,7 @@
                     "type": "string"
                 },
                 "status": {
-                    "description": "Status is ok, signature_mismatch, access_denied, tls_error, dns_error,\ntimeout, unreachable, error, not_checked (the endpoint check failed\nfirst) or cannot_presign.",
+                    "description": "Status is signed, error (signing failed), not_checked (the endpoint\ncheck failed first) or cannot_presign.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/BucketPublicEndpointStatus"
@@ -24420,25 +24420,13 @@
         "BucketPublicEndpointStatus": {
             "type": "string",
             "enum": [
-                "ok",
-                "signature_mismatch",
-                "access_denied",
-                "tls_error",
-                "dns_error",
-                "timeout",
-                "unreachable",
+                "signed",
                 "error",
                 "not_checked",
                 "cannot_presign"
             ],
             "x-enum-varnames": [
-                "PublicOK",
-                "PublicSignatureMismatch",
-                "PublicAccessDenied",
-                "PublicTLSError",
-                "PublicDNSError",
-                "PublicTimeout",
-                "PublicUnreachable",
+                "PublicSigned",
                 "PublicError",
                 "PublicNotChecked",
                 "PublicCannotPresign"

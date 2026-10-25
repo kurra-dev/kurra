@@ -14,6 +14,10 @@
 #                                 test-conformance runs (E= picks ecosystems);
 #                                 KEEP=1, VERBOSE=1, FORMAT=junit OUT=file switch a mode
 #   MEASURE=1                     popular-names reports the false-positive rate instead of writing
+#   KIND_REPLICAS=2 KIND_BUILD=   kind-up: replica count; an empty KIND_BUILD reuses the kurra:kind image
+#   KIND_HTTPS_PORT=443           kind-up: host port for HTTPS (other values suit host-side clients only)
+#   KIND_CLUSTER=kurra-kind       the kind cluster's name
+#   KIND_ENV_FILE=path            kind-up: the .env whose GitHub/SSO/telemetry settings it passes on (default: .env)
 
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help

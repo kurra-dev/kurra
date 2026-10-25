@@ -76,6 +76,57 @@ creates from values.
 {{- end -}}
 
 {{/*
+The bundled subcharts' Service names, computed the way each subchart names
+its own resources (the parent cannot call another chart's helpers with
+that chart's values). The Postgres subchart is aliased `postgresql`.
+*/}}
+{{- define "kurra.postgresqlHost" -}}
+{{- if .Values.postgresql.fullnameOverride -}}
+{{- .Values.postgresql.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default "postgresql" .Values.postgresql.nameOverride -}}
+{{- if contains $name .Release.Name -}}
+{{- .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{- define "kurra.rustfsHost" -}}
+{{- $base := "" -}}
+{{- if .Values.rustfs.fullnameOverride -}}
+{{- $base = .Values.rustfs.fullnameOverride | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $name := default "rustfs" .Values.rustfs.nameOverride -}}
+{{- if contains $name .Release.Name -}}
+{{- $base = .Release.Name | trunc 63 | trimSuffix "-" -}}
+{{- else -}}
+{{- $base = printf "%s-%s" .Release.Name $name | trunc 63 | trimSuffix "-" -}}
+{{- end -}}
+{{- end -}}
+{{- printf "%s-svc" $base -}}
+{{- end -}}
+
+{{/*
+Looks up a Secret and reports what the credentials template needs to decide:
+whether it exists, whether this release owns it, and its decoded data.
+Returns JSON. Call with (dict "root" $ "name" <secret name>).
+*/}}
+{{- define "kurra.secretState" -}}
+{{- $existing := lookup "v1" "Secret" .root.Release.Namespace .name -}}
+{{- $data := dict -}}
+{{- $owned := false -}}
+{{- if $existing -}}
+{{- range $k, $v := (get $existing "data" | default dict) -}}
+{{- $_ := set $data $k ($v | b64dec) -}}
+{{- end -}}
+{{- $owned = eq (dig "metadata" "annotations" "meta.helm.sh/release-name" "" $existing) .root.Release.Name -}}
+{{- end -}}
+{{- dict "found" (ne (len $existing) 0) "owned" $owned "data" $data | toJson -}}
+{{- end -}}
+
+{{/*
 Resolved image reference: repository:tag, where an empty tag falls back
 to the chart's own appVersion (see values.yaml's image.tag comment).
 A non-empty image.digest is appended (repository:tag@sha256:...).

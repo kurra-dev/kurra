@@ -17,9 +17,9 @@ import { Timestamp } from "../../lib/timestamp";
 import { useStorageMessages } from "./storage.messages";
 
 /**
- * Tests the saved configuration and shows both answers: whether kurra reaches the bucket through its endpoint, and whether a
- * signed link works at the public endpoint, with a curl command that checks it from a client network. The probe link is a
- * bearer URL that expires within minutes, so the result is kept only in this panel.
+ * Tests the saved configuration and shows both answers: whether kurra reaches the bucket through its endpoint, and the signed
+ * test link for the public endpoint, which kurra does not open itself: a curl command checks it from a client network. The
+ * probe link is a bearer URL that expires within minutes, so the result is kept only in this panel.
  */
 export function StorageTest({
   tenantId,

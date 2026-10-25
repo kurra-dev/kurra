@@ -1,24 +1,39 @@
 # kurra Helm chart
 
-A production Helm chart for self-hosted kurra deployment on Kubernetes.
-For a single-VM self-hosted install instead, see `deploy/docker-compose.yml`
-and `deploy/README.md` — that's a different, bundled-batteries posture
-from this chart (see below).
+A Helm chart for self-hosted kurra on Kubernetes. By default it also runs
+a single-node Postgres and S3-compatible store (rustfs) so a trial install
+needs nothing else; for production you bring a managed Postgres and real
+object storage instead (see "What's bundled vs. bring-your-own"). For a
+single-VM install, see `deploy/docker-compose.yml` and `deploy/README.md`.
 
 ## Prerequisites
 
 - Kubernetes 1.23+ (this chart's Ingress template uses the
   `networking.k8s.io/v1` API, stable since 1.19)
 - Helm 3
-- A reachable PostgreSQL database and, for each tenant, an S3-compatible
-  bucket — see "What's bundled vs. bring-your-own" and "Storage" below.
-  **Nothing stateful is bundled by this chart.**
+- To use the bundled Postgres and rustfs: a default StorageClass (they
+  ask for persistent volumes). To bring your own: a reachable PostgreSQL
+  database and an S3-compatible bucket for each tenant — see
+  "What's bundled vs. bring-your-own" and "Storage" below.
 
 ## Quickstart
+
+Trial install with the bundled Postgres and rustfs (only the two keys are
+required; see the warning below about them):
 
 ```sh
 helm install kurra deploy/helm/kurra \
   --set image.tag=vX.Y.Z \
+  --set secrets.credentialEncryptionKey=$(openssl rand -hex 32) \
+  --set secrets.urlSigningKey=$(openssl rand -hex 32)
+```
+
+Production install with your own Postgres and object storage:
+
+```sh
+helm install kurra deploy/helm/kurra \
+  --set image.tag=vX.Y.Z \
+  --set postgresql.enabled=false --set rustfs.enabled=false \
   --set secrets.databaseURL="postgres://user:pass@my-postgres-host:5432/kurra?sslmode=require" \
   --set secrets.credentialEncryptionKey=$(openssl rand -hex 32) \
   --set secrets.urlSigningKey=$(openssl rand -hex 32)
@@ -66,39 +81,71 @@ to the web console at `<kurra-url>/dashboard/` (always served).
 
 ## What's bundled vs. bring-your-own
 
-**Nothing stateful is bundled here.** This is a very different framing
-from `deploy/docker-compose.yml`, which bundles both `postgres:16` and
-`rustfs/rustfs` — appropriate there because a single-VM self-hosted
-install usually has *nothing else* running. A Kubernetes-target operator
-has almost always already got a managed Postgres (RDS, Cloud SQL,
-CloudNativePG) and a real object store (cloud S3/GCS, or an existing
-MinIO/rustfs tenant) as part of their platform, so this chart takes
-connection details for both via `secrets`/`env` values rather than
-shipping a Bitnami postgresql/minio subchart dependency — that would
-mean taking on their maintenance churn (including Bitnami's recent shift
-toward a paid "Secure Images" tier for hardened image variants) for
-infrastructure the target customer almost certainly already has
-elsewhere. Do not assume parity with the docker-compose deployment on
-this point — if you're looking for a batteries-included stack, use
-`deploy/docker-compose.yml` instead, or stand up your own Postgres/S3
-alongside this chart before installing it.
+**The bundled Postgres and rustfs are for evaluation and small installs.**
+Both are on by default, one replica each, with no backups. For production,
+set `postgresql.enabled=false` and `rustfs.enabled=false` and use a managed
+Postgres (RDS, Cloud SQL, CloudNativePG, ...) and real object storage.
 
-| Piece | This chart | docker-compose equivalent |
+| Piece | Default | Bring your own |
 |---|---|---|
-| Database | BYO — set `secrets.databaseURL` (or `secrets.existingSecret`) | Bundles `postgres:16` |
-| Blob storage | BYO — each tenant registers its own bucket in kurra (see "Storage"); no chart values | Bundles `rustfs/rustfs`, which the admin then registers as a tenant bucket |
-| TLS | Optional `tls.*` (kurra terminates in-process) or bring your own Ingress controller + `ingress.*` | Optional `KURRA_TLS_CERT_FILE`/`KEY_FILE` bind mount |
-| Ingress controller | BYO — this chart's `templates/ingress.yaml` is declarative config for whatever controller you already run (nginx-ingress, Traefik, a cloud LB controller); none is installed by this chart | N/A (no ingress concept in plain compose) |
+| Database | the upstream [groundhog2k/postgres](https://github.com/groundhog2k/helm-charts/tree/master/charts/postgres) chart (official `postgres` image, a StatefulSet, 8Gi volume), values under `postgresql:` | `postgresql.enabled=false` and `secrets.databaseURL` (or `secrets.existingSecret`) |
+| Blob storage | the upstream [rustfs](https://docs.rustfs.com/installation/cloud-native/helm-chart) chart in standalone mode (20Gi data volume), values under `rustfs:`; the chart creates the bucket | `rustfs.enabled=false`; each tenant registers its own bucket (see "Storage") |
+| TLS | Optional `tls.*` (kurra terminates in-process) or bring your own Ingress controller + `ingress.*` | same |
+| Ingress controller | none installed; `templates/ingress.yaml` is declarative config for whatever controller you run (Traefik, a cloud LB controller, ...) | same |
+
+Every value of the two upstream charts can be set under `postgresql:` and
+`rustfs:`. This chart changes only what its defaults need: Postgres gets a
+persistent volume (upstream uses an `emptyDir`, which loses the data on a
+restart), and rustfs runs in standalone mode on the cluster's default
+StorageClass with a useful volume size and no Ingress (upstream defaults to
+a 4-node distributed layout on `local-path`, which exists only on k3s and
+kind). The packaged upstream charts are vendored in `charts/` so installing
+from a clone works offline; `make helm-deps` refreshes them from the
+versions pinned in `Chart.yaml`.
+
+**Credentials.** The bundled pieces read their passwords from two Secrets,
+`kurra-postgresql-credentials` and `kurra-rustfs-credentials` (the names
+are values: `postgresql.settings.existingSecret`, `rustfs.secret.existingSecret`).
+If a Secret does not exist the chart creates it with a random password
+(`bundledCredentials.postgresPassword` / `rustfsAccessKey` / `rustfsSecretKey`
+set fixed values instead); if it exists, the chart uses it. A Secret you
+created is never modified, and the generated ones survive `helm uninstall`
+along with the data volumes, so reinstalling under the same release name
+and namespace opens the old data. This works because the chart looks the
+Secret up in the cluster, so it only holds when Helm talks to the cluster:
+under `helm template`, and in **Argo CD** (which renders with it), the
+passwords would be regenerated on every render and kurra would lose its
+database. Set `bundledCredentials.*`, or create the Secrets yourself and
+set `bundledCredentials.generate=false`. The two kurra keys
+(`secrets.credentialEncryptionKey`, `secrets.urlSigningKey`) are never
+generated, because losing them fails silently.
+
+**Operations.** There are no backups and one replica of each. Postgres
+major-version upgrades are a dump and restore (upstream says the same);
+pin `postgresql.image.tag`. To delete the data after an uninstall, remove
+the PVCs and the two Secrets (the install notes print the commands).
 
 ## Storage
 
-kurra starts without any object storage configured, and the chart has no
-storage values. Every tenant configures its own bucket — from the
-console's Object storage screen, or with
-`PUT /api/v1/tenants/{id}/bucket` followed by
+kurra starts without any object storage configured. Every tenant
+configures its own bucket — from the console's Object storage screen, or
+with `PUT /api/v1/tenants/{id}/bucket` followed by
 `POST /api/v1/tenants/{id}/bucket/test-connection` — before anything
 works for that tenant. Until then every fetch, publish and download for
 it fails with HTTP 424. One bucket belongs to one tenant.
+
+With the bundled rustfs the chart creates the bucket (`rustfsBucket.name`,
+default `kurra`) but does not register it: that is the tenant's own
+setting. As a signed-in organization owner, enter these in the Storage
+screen (the install notes print them): endpoint
+`http://<release>-rustfs-svc:9000`, the bucket, region `us-east-1`, the
+access and secret key from the `kurra-rustfs-credentials` Secret,
+path-style addressing on, and **allow private endpoint** on, because the
+in-cluster address is private. Only an organization owner can approve a
+private endpoint, and that needs a GitHub or SSO sign-in; a headless
+cluster with neither can only use the operator-wide
+`env.allowPrivateUpstreams` switch with the bootstrap token (do not use it
+in production).
 
 A bucket has an `endpoint` (what the kurra pod connects to, for example
 an in-cluster RustFS service) and an optional `public_endpoint` (the
@@ -137,7 +184,9 @@ wildcard-host Ingress (`*.<baseDomain>`). You supply wildcard DNS for the
 base domain and a certificate that covers `*.<baseDomain>`: either in the
 Ingress `tls` list, or set `registryListener.tls.secretName` so the listener
 terminates TLS itself (the Ingress then needs a backend-protocol annotation
-for your controller).
+for your controller). Set `registryListener.port` to something other than
+443 (for example 8443) when the listener is plain HTTP: Traefik treats a
+Service port of 443 as HTTPS and would speak TLS to it, answering 500.
 
 ## TLS / Ingress
 
@@ -298,13 +347,17 @@ least that long, or Kubernetes kills the pod mid-drain.
 
 ## Verification
 
-`helm lint` and `helm template` (rendering default values, an
-`ingress.enabled` values set, and a `secrets.existingSecret` values set)
-all pass. This chart has also been **smoke-tested against a local `kind`
-cluster** — a real `helm install` into an isolated `kind` cluster, wired
-to a throwaway in-cluster Postgres and rustfs (test scaffolding, not
-part of this chart), confirming the pod starts non-root as uid/gid
-10001, `/healthz` returns 200, and the bootstrap admin-token file exists. It has **not** been tested against a real production cluster,
-a real cloud-managed Postgres/S3, or a real ingress controller —
-treat those integration points as reviewed-by-design, not yet
-field-verified.
+`make helm-lint` lints and renders every values set in `ci/` (bundled,
+bundled with fixed credentials, bring-your-own, ingress, TLS, multi-replica,
+pre-stop, existing Secret) and asserts the sets in `ci/fail/` refuse to
+render. The bundled install has also been **run on a local `kind` cluster**:
+a fresh install with only the two keys comes up with kurra, Postgres and
+rustfs ready and no restarts; the bucket is created; a bucket registered by
+hand stores an npm package; `helm upgrade` with the same values keeps the
+generated credentials and rolls nothing; deleting the Postgres pod keeps the
+data; `helm uninstall` leaves the volumes and Secrets and a reinstall under
+the same name reuses them with the data intact; and Secrets created before
+the install are used and left untouched. It has **not** been tested against a
+real production cluster, a managed Postgres or cloud object storage, a
+namespace enforcing the `restricted` Pod Security Standard, or Argo CD (where
+the generated credentials need the care described above).

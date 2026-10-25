@@ -1,0 +1,44 @@
+# S3-compatible storage for the tenant bucket. fsGroup lets the image's
+# uid 10001 write the emptyDir volumes.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rustfs
+  namespace: kurra-deps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: rustfs}
+  template:
+    metadata:
+      labels: {app: rustfs}
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: rustfs
+          image: rustfs/rustfs:latest
+          env:
+            - {name: RUSTFS_ACCESS_KEY, value: kurra}
+            - {name: RUSTFS_SECRET_KEY, value: kurra123}
+          ports:
+            - containerPort: 9000
+          readinessProbe:
+            httpGet: {path: /health, port: 9000}
+            periodSeconds: 2
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: logs, mountPath: /logs}
+      volumes:
+        - {name: data, emptyDir: {}}
+        - {name: logs, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rustfs
+  namespace: kurra-deps
+spec:
+  selector: {app: rustfs}
+  ports:
+    - port: 9000

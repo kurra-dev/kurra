@@ -7,17 +7,15 @@ export type StoragePublicEndpointProblem =
   | "credentials"
   | "path"
   | "scheme"
-  | "own-host"
   | null;
 
 /**
  * The address clients download from, when it differs from the one kurra uses. Refused here: not an absolute http(s) URL, a
- * user or password in it, a path, query or fragment, and this console's own host or a subdomain of it. http is only warned
- * about (see `publicEndpointUsesHttp`): a deployment may allow it, and only the server knows.
+ * user or password in it, a path, query or fragment. http is only warned about (see `publicEndpointUsesHttp`): a deployment
+ * may allow it, and only the server knows.
  */
 export function validatePublicEndpoint(
   raw: string,
-  ownHost: string,
 ): StoragePublicEndpointProblem {
   const value = raw.trim();
   if (!value) return null;
@@ -37,9 +35,6 @@ export function validatePublicEndpoint(
     /[?#]/.test(value)
   )
     return "path";
-  const host = url.hostname.toLowerCase().replace(/\.$/, "");
-  const own = ownHost.toLowerCase().replace(/\.$/, "");
-  if (own && (host === own || host.endsWith(`.${own}`))) return "own-host";
   return null;
 }
 
@@ -146,6 +141,6 @@ export function parseMaxAge(raw: string): number | "invalid" | undefined {
   return n >= 1 ? n : "invalid";
 }
 
-/** Whether the public endpoint check passed outright. */
+/** Whether the public endpoint check made its signed test link. */
 export const publicCheckPassed = (status: PublicEndpointStatus) =>
-  status === "ok";
+  status === "signed";

@@ -1,0 +1,6 @@
+# What the Helm chart expects from the platform (it bundles nothing stateful).
+# Test cluster only: throwaway data, fixed credentials.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: kurra-deps

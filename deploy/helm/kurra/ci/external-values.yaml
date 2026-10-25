@@ -1,0 +1,9 @@
+# Bring your own Postgres and object storage: both bundled charts off.
+postgresql:
+  enabled: false
+rustfs:
+  enabled: false
+secrets:
+  credentialEncryptionKey: "0000000000000000000000000000000000000000000000000000000000000001"
+  urlSigningKey: "0000000000000000000000000000000000000000000000000000000000000002"
+  databaseURL: "postgres://kurra:kurra@db:5432/kurra?sslmode=require"

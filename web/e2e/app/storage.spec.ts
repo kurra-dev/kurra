@@ -77,7 +77,7 @@ test.describe("page", () => {
       await page.getByRole("button", { name: "Test connection" }).click();
       await expect(
         page.getByRole("region", { name: "Test connection" }),
-      ).toContainText("Reachable");
+      ).toContainText("Test link signed");
       await expectNoAxeViolations(page);
     });
   }
@@ -413,7 +413,7 @@ test.describe("test connection", () => {
       "kurra reached the bucket, and it belongs to this tenant.",
     );
     await expect(panel).toContainText("Public endpoint");
-    await expect(panel).toContainText("Reachable");
+    await expect(panel).toContainText("Test link signed");
     await expect(panel).toContainText(world.test.public_endpoint.message);
     await expect(panel).toContainText(world.test.public_endpoint.curl_command!);
     await expect(

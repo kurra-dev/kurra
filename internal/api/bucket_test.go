@@ -135,7 +135,7 @@ func TestValidatePutBucketRequest_EndpointSSRF(t *testing.T) {
 	for _, endpoint := range unsafe {
 		req := base
 		req.Endpoint = endpoint
-		if details := validatePutBucketRequest(context.Background(), "", Deps{}, req, nil); len(details) == 0 {
+		if details := validatePutBucketRequest(context.Background(), "", Deps{}, req); len(details) == 0 {
 			t.Errorf("endpoint %q: want a validation error, got none", endpoint)
 		}
 	}
@@ -148,7 +148,7 @@ func TestValidatePutBucketRequest_EndpointSSRF(t *testing.T) {
 	for _, endpoint := range safe {
 		req := base
 		req.Endpoint = endpoint
-		if details := validatePutBucketRequest(context.Background(), "", Deps{}, req, nil); len(details) != 0 {
+		if details := validatePutBucketRequest(context.Background(), "", Deps{}, req); len(details) != 0 {
 			t.Errorf("endpoint %q: want no validation error, got %+v", endpoint, details)
 		}
 	}
@@ -419,7 +419,7 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 		tester := &fakeBucketTester{result: bucket.TestResult{
 			CanPresign: true,
 			Public: bucket.PublicCheck{
-				Status: bucket.PublicOK, Host: "storage.example.net",
+				Status: bucket.PublicSigned, Host: "storage.example.net",
 				ProbeURL: "https://storage.example.net/.kurra/tenant?X-Amz-Signature=abc", ProbeExpiresAt: expires,
 			},
 		}}
@@ -435,9 +435,9 @@ func TestBucketTestConnectionHandler(t *testing.T) {
 			t.Fatalf("unexpected body: %+v", got)
 		}
 		pub := got.PublicEndpoint
-		if pub.Status != bucket.PublicOK || pub.Host != "storage.example.net" || pub.Message == "" ||
+		if pub.Status != bucket.PublicSigned || pub.Host != "storage.example.net" || pub.Message == "" ||
 			pub.ProbeURL != tester.result.Public.ProbeURL || pub.ProbeExpiresAt == nil {
-			t.Fatalf("public_endpoint = %+v, want the ok check with its probe", pub)
+			t.Fatalf("public_endpoint = %+v, want the signed check with its probe", pub)
 		}
 		if !strings.HasPrefix(pub.CurlCommand, "curl ") || !strings.Contains(pub.CurlCommand, pub.ProbeURL) {
 			t.Fatalf("curl_command = %q, want a curl of the probe URL", pub.CurlCommand)

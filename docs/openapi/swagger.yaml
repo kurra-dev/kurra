@@ -983,34 +983,21 @@ definitions:
         allOf:
         - $ref: '#/definitions/BucketPublicEndpointStatus'
         description: |-
-          Status is ok, signature_mismatch, access_denied, tls_error, dns_error,
-          timeout, unreachable, error, not_checked (the endpoint check failed
-          first) or cannot_presign.
+          Status is signed, error (signing failed), not_checked (the endpoint
+          check failed first) or cannot_presign.
     required:
     - message
     - status
     type: object
   BucketPublicEndpointStatus:
     enum:
-    - ok
-    - signature_mismatch
-    - access_denied
-    - tls_error
-    - dns_error
-    - timeout
-    - unreachable
+    - signed
     - error
     - not_checked
     - cannot_presign
     type: string
     x-enum-varnames:
-    - PublicOK
-    - PublicSignatureMismatch
-    - PublicAccessDenied
-    - PublicTLSError
-    - PublicDNSError
-    - PublicTimeout
-    - PublicUnreachable
+    - PublicSigned
     - PublicError
     - PublicNotChecked
     - PublicCannotPresign
@@ -10295,10 +10282,9 @@ paths:
         Requires the `bucket:test` permission on `tenant_id`. Checks the saved config, never client-supplied values.
         The endpoint check (ok, reason) reaches the bucket through its endpoint (assuming the role first for
         assume_role), reads it, and checks the bucket's ownership marker, writing it on the first success. The
-        public-endpoint check presigns a GET of that marker for the public endpoint and fetches it from kurra,
-        reporting the S3 error (signature_mismatch, access_denied) or network failure (tls_error, dns_error, timeout,
-        unreachable). unreachable is normal when the public address is only reachable from client networks: run the
-        returned curl command from one. Failures are reported in the body, not as an HTTP error status.
+        public-endpoint check presigns a GET of that marker for the public endpoint (status signed) but never fetches
+        it: the network between clients and storage is not kurra's to judge. Run the returned curl command from a
+        client network to check it. Failures are reported in the body, not as an HTTP error status.
       parameters:
       - description: Tenant ID
         in: path

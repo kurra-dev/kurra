@@ -1,0 +1,6 @@
+# The bundled Postgres is off and there is no database URL.
+postgresql:
+  enabled: false
+secrets:
+  credentialEncryptionKey: "0000000000000000000000000000000000000000000000000000000000000001"
+  urlSigningKey: "0000000000000000000000000000000000000000000000000000000000000002"

@@ -124,10 +124,10 @@ export const passingTest = (): ConnectionTest => ({
   ok: true,
   can_presign: true,
   public_endpoint: {
-    status: "ok",
+    status: "signed",
     host: "storage.example.com",
     message:
-      "A URL signed for storage.example.com downloads from storage. Run the curl command from a client network to confirm clients can reach it too.",
+      "kurra signed a test URL for storage.example.com but did not fetch it: the network between clients and storage is not something kurra can judge. Run the curl command from a client network; 200 means clients can download from storage.",
     probe_url: "https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc",
     probe_expires_at: new Date(Date.now() + 5 * 60_000).toISOString(),
     curl_command:

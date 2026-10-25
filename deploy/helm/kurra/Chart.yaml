@@ -28,3 +28,17 @@ keywords:
   - security
 maintainers:
   - name: kurra-dev
+
+# A single-node Postgres and S3-compatible store, on by default so a trial
+# install needs nothing else. Packaged copies are vendored in charts/ (refresh
+# with `make helm-deps`) so installing from a plain clone works offline.
+dependencies:
+  - name: postgres
+    alias: postgresql
+    version: 1.6.8
+    repository: https://groundhog2k.github.io/helm-charts/
+    condition: postgresql.enabled
+  - name: rustfs
+    version: 1.0.3
+    repository: https://charts.rustfs.com
+    condition: rustfs.enabled

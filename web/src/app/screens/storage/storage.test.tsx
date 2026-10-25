@@ -484,8 +484,6 @@ describe("Object storage: addresses", () => {
     ["https://user:pw@storage.example.com", /Remove the user name and password/],
     ["ftp://storage.example.com", /Use an https address/],
     ["not an address", /Enter an address such as https:\/\/storage\.example\.com/],
-    ["https://localhost", /Use a different host/],
-    ["https://console.localhost", /Use a different host/],
   ])("refuses the public endpoint %s before sending", async (value, message) => {
     const fn = stub({ bucket: null });
     const { user } = render();
@@ -498,6 +496,22 @@ describe("Object storage: addresses", () => {
     expect(await within(page).findByText(message)).toBeInTheDocument();
     expect(bodies(fn, "PUT")).toEqual([]);
   });
+
+  it.each(["https://localhost", "https://s3.localhost"])(
+    "sends the public endpoint %s, on the console's own domain",
+    async (value) => {
+      const fn = stub({ bucket: null });
+      const { user } = render();
+      const page = await form();
+      await fillRequired(user, page);
+      await type(user, page, /^Public endpoint/, value);
+      await user.click(
+        within(page).getByRole("button", { name: "Save object storage" }),
+      );
+      await waitFor(() => expect(bodies(fn, "PUT")).toHaveLength(1));
+      expect(bodies(fn, "PUT")[0]).toMatchObject({ public_endpoint: value });
+    },
+  );
 
   it("warns about http but leaves the decision to the server", async () => {
     const fn = stub({ bucket: null });
@@ -732,10 +746,10 @@ describe("Object storage: test connection", () => {
     ok: true,
     can_presign: true,
     public_endpoint: {
-      status: "ok",
+      status: "signed",
       host: "storage.example.com",
       message:
-        "A URL signed for storage.example.com downloads from storage. Run the curl command from a client network to confirm clients can reach it too.",
+        "kurra signed a test URL for storage.example.com but did not fetch it: the network between clients and storage is not something kurra can judge. Run the curl command from a client network; 200 means clients can download from storage.",
       probe_url: "https://storage.example.com/acme-kurra/probe?X-Amz-Signature=abc",
       probe_expires_at: "2026-03-01T10:05:00Z",
       curl_command:
@@ -756,7 +770,7 @@ describe("Object storage: test connection", () => {
     );
     expect(panel).toHaveTextContent("Storage endpoint");
     expect(panel).toHaveTextContent("Public endpoint");
-    expect(panel).toHaveTextContent("Reachable");
+    expect(panel).toHaveTextContent("Test link signed");
     expect(panel).toHaveTextContent("Signed links are made for storage.example.com.");
     // The server's sentence is shown as it came.
     expect(panel).toHaveTextContent(ok.public_endpoint.message);
@@ -801,18 +815,15 @@ describe("Object storage: test connection", () => {
     expect(within(panel).queryByRole("button", { name: /Copy/ })).toBeNull();
   });
 
-  it("names a failing public endpoint with the server's explanation", async () => {
+  it("names a link that could not be signed with the server's explanation", async () => {
     stub({
       bucket: assumeRole(),
       test: {
         ok: true,
         can_presign: true,
         public_endpoint: {
-          status: "signature_mismatch",
-          host: "storage.example.com",
-          message: "Storage rejected the signature (SignatureDoesNotMatch).",
-          curl_command: "curl 'https://x'",
-          probe_expires_at: "2026-03-01T10:05:00Z",
+          status: "error",
+          message: "The check failed: presign failed.",
         },
       },
     });
@@ -820,10 +831,9 @@ describe("Object storage: test connection", () => {
     await form();
     await user.click(screen.getByRole("button", { name: "Test connection" }));
     const panel = await screen.findByRole("region", { name: "Test connection" });
-    await waitFor(() => expect(panel).toHaveTextContent("Signature rejected"));
-    expect(panel).toHaveTextContent(
-      "Storage rejected the signature (SignatureDoesNotMatch).",
-    );
+    await waitFor(() => expect(panel).toHaveTextContent("Check failed"));
+    expect(panel).toHaveTextContent("The check failed: presign failed.");
+    expect(within(panel).queryByRole("button", { name: /Copy/ })).toBeNull();
   });
 
   it("says the test itself failed", async () => {

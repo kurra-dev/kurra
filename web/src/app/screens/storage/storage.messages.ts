@@ -276,14 +276,6 @@ export function useStorageMessages() {
               comment:
                 "Validation error when the public endpoint has more than a host. A fragment is the part of an address after a hash sign.",
             });
-          case "own-host":
-            return t({
-              id: "object-storage.public-endpoint-own-host",
-              message:
-                "Use a different host. Clients would send their kurra credentials to this address, and storage refuses them.",
-              comment:
-                "Validation error when the public endpoint is the same host as this console, or a subdomain of it.",
-            });
           default:
             return t({
               id: "object-storage.public-endpoint-invalid",
@@ -521,50 +513,12 @@ export function useStorageMessages() {
         }),
       testPublicStatus: (status: PublicEndpointStatus) => {
         switch (status) {
-          case "ok":
+          case "signed":
             return t({
-              id: "object-storage.test-status-ok",
-              message: "Reachable",
-              comment: "Result of the public endpoint check.",
-            });
-          case "signature_mismatch":
-            return t({
-              id: "object-storage.test-status-signature-mismatch",
-              message: "Signature rejected",
+              id: "object-storage.test-status-signed",
+              message: "Test link signed",
               comment:
-                "Result of the public endpoint check: storage refused the signature of the link.",
-            });
-          case "access_denied":
-            return t({
-              id: "object-storage.test-status-access-denied",
-              message: "Access denied",
-              comment: "Result of the public endpoint check.",
-            });
-          case "tls_error":
-            return t({
-              id: "object-storage.test-status-tls-error",
-              message: "Certificate problem",
-              comment:
-                "Result of the public endpoint check: the secure connection failed because of the certificate.",
-            });
-          case "dns_error":
-            return t({
-              id: "object-storage.test-status-dns-error",
-              message: "Address doesn't resolve",
-              comment:
-                "Result of the public endpoint check: the host name has no address from kurra's network.",
-            });
-          case "timeout":
-            return t({
-              id: "object-storage.test-status-timeout",
-              message: "Timed out",
-              comment: "Result of the public endpoint check.",
-            });
-          case "unreachable":
-            return t({
-              id: "object-storage.test-status-unreachable",
-              message: "Can't connect",
-              comment: "Result of the public endpoint check.",
+                "Result of the public endpoint check: kurra made a signed test link but did not open it, because clients may reach storage over a network kurra can't.",
             });
           case "not_checked":
             return t({

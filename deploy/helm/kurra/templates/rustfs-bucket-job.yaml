@@ -1,0 +1,89 @@
+{{- if and .Values.rustfs.enabled .Values.rustfsBucket.enabled }}
+{{- /*
+Creates the bucket in the bundled rustfs (kurra does not; a tenant's bucket
+must exist before it is registered). A hook, so it runs after the rustfs
+Deployment exists on install and upgrade; it retries until rustfs answers and
+treats an existing bucket as success, so repeating it is harmless.
+*/ -}}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "kurra.fullname" . }}-rustfs-bucket
+  labels:
+    {{- include "kurra.labels" . | nindent 4 }}
+    app.kubernetes.io/component: rustfs-bucket
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: 3
+  activeDeadlineSeconds: 600
+  template:
+    metadata:
+      labels:
+        {{- include "kurra.selectorLabels" . | nindent 8 }}
+        app.kubernetes.io/component: rustfs-bucket
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: create-bucket
+          image: "{{ .Values.rustfsBucket.image.repository }}:{{ .Values.rustfsBucket.image.tag }}"
+          imagePullPolicy: {{ .Values.rustfsBucket.image.pullPolicy }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+          env:
+            - name: HOME
+              value: /tmp
+            - name: AWS_ACCESS_KEY_ID
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.rustfs.secret.existingSecret }}
+                  key: RUSTFS_ACCESS_KEY
+            - name: AWS_SECRET_ACCESS_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.rustfs.secret.existingSecret }}
+                  key: RUSTFS_SECRET_KEY
+            - name: ENDPOINT
+              value: {{ printf "http://%s:%v" (include "kurra.rustfsHost" .) .Values.rustfs.service.endpoint.port | quote }}
+            - name: BUCKET
+              value: {{ .Values.rustfsBucket.name | quote }}
+            - name: REGION
+              value: {{ .Values.rustfsBucket.region | quote }}
+          command:
+            - /bin/sh
+            - -c
+            - |
+              for i in $(seq 1 60); do
+                if aws --endpoint-url "$ENDPOINT" --region "$REGION" s3api head-bucket --bucket "$BUCKET" >/dev/null 2>&1; then
+                  echo "bucket $BUCKET exists"
+                  exit 0
+                fi
+                if aws --endpoint-url "$ENDPOINT" --region "$REGION" s3 mb "s3://$BUCKET"; then
+                  exit 0
+                fi
+                sleep 2
+              done
+              echo "could not create bucket $BUCKET at $ENDPOINT" >&2
+              exit 1
+          {{- with .Values.rustfsBucket.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+{{- end }}

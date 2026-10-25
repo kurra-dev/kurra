@@ -1,0 +1,14 @@
+# kurra sends Strict-Transport-Security whenever its base URL is HTTPS, and
+# there is no switch for it. This test cluster uses a self-signed certificate,
+# and a browser that has pinned the host refuses to connect to it. The ingress
+# replaces the header with max-age=0, which both stops new pins and tells a
+# browser that can receive it to drop an existing one. Test cluster only.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: hsts-off
+  namespace: kurra
+spec:
+  headers:
+    customResponseHeaders:
+      Strict-Transport-Security: "max-age=0"
