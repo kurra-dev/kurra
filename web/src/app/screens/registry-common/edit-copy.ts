@@ -19,9 +19,9 @@ export function useEditMessages() {
       description: t({
         id: "registry-common.edit.description",
         message:
-          "You can't change the slug, ecosystem or address, because clients and lockfiles record the address.",
+          "You can't change the slug or ecosystem, because clients and lockfiles record the address.",
         comment:
-          "Description of the edit dialog for a registry. A slug is the short name in a registry's address. A lockfile records the exact packages a project installed.",
+          "Description of the edit dialog for a registry. A slug is the short name in a registry's address. A lockfile records the exact packages a project installed. The hostnames of a Docker, Terraform or OCI Helm registry are changed with the Manage hostnames button, so they are not listed here.",
       }),
       submit: t({
         id: "registry-common.edit.submit",

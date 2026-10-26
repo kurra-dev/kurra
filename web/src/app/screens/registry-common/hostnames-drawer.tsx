@@ -44,6 +44,7 @@ import {
   needsDnsRecord,
   normalizeHostname,
   platformHostname,
+  serverSentence,
   validateHostname,
   type RegistryHostname,
 } from "./hostnames-model";
@@ -62,7 +63,7 @@ function failureReason(
     const named = error.details?.find((d) =>
       ["hostname", "confirm_hostname_change", "confirm"].includes(d.field),
     );
-    if (named) return named.message;
+    if (named) return serverSentence(named.message);
   }
   return reasonOf(error);
 }
@@ -246,6 +247,7 @@ export function HostnamesDrawer({
                     code={dnsLine(record)}
                     label={t.dnsRecordLabel}
                     lineNumbers="off"
+                    defaultWrap
                   />
                   <p className="m-0 text-small text-fg-muted">{t.dnsExplain}</p>
                 </div>

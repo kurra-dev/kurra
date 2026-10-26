@@ -13,6 +13,7 @@ import {
   needsDnsRecord,
   normalizeHostname,
   platformHostname,
+  serverSentence,
   slugFromHostname,
   validateHostname,
   type RegistryHostname,
@@ -33,6 +34,25 @@ describe("normalizeHostname", () => {
   it("lowercases and drops space and one trailing dot", () => {
     expect(normalizeHostname("  Docker.Acme.COM. ")).toBe("docker.acme.com");
     expect(normalizeHostname("a.b..")).toBe("a.b.");
+  });
+});
+
+describe("serverSentence", () => {
+  it("turns a field's mid-sentence refusal into a sentence", () => {
+    expect(
+      serverSentence(
+        "is not verified: the name has no CNAME record: add a DNS record a.acme.com CNAME hub.registry.example.com, then retry",
+      ),
+    ).toBe(
+      "Not verified: the name has no CNAME record: add a DNS record a.acme.com CNAME hub.registry.example.com, then retry",
+    );
+    expect(serverSentence("already in use")).toBe("Already in use");
+  });
+  it("leaves a whole sentence alone", () => {
+    expect(serverSentence("Is the registry base domain itself.")).toBe(
+      "Is the registry base domain itself.",
+    );
+    expect(serverSentence("")).toBe("");
   });
 });
 
