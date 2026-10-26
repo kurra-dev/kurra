@@ -122,6 +122,33 @@ sequenceDiagram
 When clients can't reach storage, switch the registry (or the tenant) to `proxy`: nothing else changes for them.
 Customers whose networks block direct storage access run kurra inside their own network with `proxy`.
 
+## Rotating pods during a download
+
+With `proxy`, a download is held by the one kurra pod that serves it, so it ends when that pod stops (a rolling
+update, a node drain, a kill). On `SIGTERM` the pod stops taking new requests and lets the ones in flight finish for
+`KURRA_SHUTDOWN_TIMEOUT` less 5 seconds (20 seconds of the default 25). A transfer still running then is cut with a
+connection reset, so the client fails at once and retries. A pod killed outright (`SIGKILL`, a lost node) cuts its
+transfers without one: a client reading slowly can then wait for minutes on a connection that is already dead, until
+its own keepalive gives up, so give long downloads a client-side read timeout.
+
+What the client does next depends on what it can resume:
+
+- **A cached OCI blob that streams** answers a `Range` request with `206`, so a client that retries from the byte it
+  reached, as the Docker daemon does, downloads only the rest. Files of the other ecosystems, and a blob that is not
+  cached yet, are sent whole again.
+- **A mirror miss in `cache_first` mode** is fetched upstream before the first byte reaches the client, so a pod that
+  stops during the fetch discards it and the retry starts the fetch again.
+- **`redirect`** takes the pod out of the transfer once it has answered the `307`: the client downloads from storage,
+  and rotating pods does not touch it, nor a resumed `Range` request, which storage answers too. Only cached files of
+  at least `KURRA_REDIRECT_MIN_BYTES` redirect (see above), so manifests and misses still stream.
+
+To let more transfers finish before a pod's connections are reset, raise the shutdown timeout (`shutdown.timeout` in
+the Helm values; the pod's termination grace period follows it).
+
+A cut transfer is in the request log: `aborted=true` at warn level, with the `bytes` sent and the `range` the client
+asked for, if any. The shutdown lines `shutdown signal received` (its `drain` is the window above) and `registry
+listener shutdown timed out, forcing remaining connections closed` mark the pod's side.
+
 ## Integrity
 
 With `proxy`, every byte passes through kurra. With `redirect`, the bytes come straight from the tenant's bucket, so

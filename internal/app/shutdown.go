@@ -109,6 +109,9 @@ func closeWithin(ctx context.Context, name string, fn func() error) {
 type listener struct {
 	srv  *http.Server
 	errc chan error
+	// conns, when set, lets the connections still open at the end of the drain
+	// window be reset rather than closed; see connTracker.
+	conns *connTracker
 	// forcedMsg is logged when the drain window ends before connections do.
 	forcedMsg string
 	// exited is set when errc has already been read.
@@ -139,6 +142,7 @@ func shutdownListeners(ctx context.Context, listeners ...*listener) bool {
 			defer wg.Done()
 			if err := l.srv.Shutdown(ctx); err != nil {
 				slog.Error(l.forcedMsg, "err", err)
+				l.conns.resetOnClose()
 				_ = l.srv.Close()
 				mu.Lock()
 				clean = false
