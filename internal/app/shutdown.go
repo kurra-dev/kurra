@@ -36,6 +36,12 @@ func softStopTimeout(budget time.Duration) time.Duration {
 	return budget - flushReserve
 }
 
+// listenerDrain is how long the listeners get to finish in-flight requests
+// before their connections are closed: the budget less the flush reserve.
+func listenerDrain(budget time.Duration) time.Duration {
+	return budget - flushReserve
+}
+
 // shutdownClock is the one source of the shutdown deadline. The first call to
 // Deadline fixes it at that moment plus the budget, whichever path begins the
 // shutdown; every later step derives its context from the same instant.

@@ -1317,7 +1317,7 @@ func run(version string, ed Edition) int {
 		ready.beginDrain()
 		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
 		clock.Deadline()
-		slog.Info("shutdown signal received, draining in-flight requests", "timeout", cfg.ShutdownTimeout)
+		slog.Info("shutdown signal received, draining in-flight requests", "timeout", cfg.ShutdownTimeout, "drain", listenerDrain(cfg.ShutdownTimeout))
 
 		listenCtx, cancel := clock.CtxBefore(flushReserve, flushFloor)
 		defer cancel()

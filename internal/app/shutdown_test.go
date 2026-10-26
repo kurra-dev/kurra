@@ -82,6 +82,20 @@ func TestShutdownClock_NothingStartsTheClockBeforeTheFirstCall(t *testing.T) {
 	}
 }
 
+// The drain the shutdown log announces is the window the listeners really get.
+func TestListenerDrain_IsTheListenerWindow(t *testing.T) {
+	for _, budget := range []time.Duration{10 * time.Second, 25 * time.Second, 60 * time.Second} {
+		f := newFakeNow()
+		c := clockOn(f, budget)
+		start := f.now()
+		ctx, cancel := c.CtxBefore(flushReserve, flushFloor)
+		if got := deadlineOf(t, ctx).Sub(start); got != listenerDrain(budget) {
+			t.Errorf("budget %v: listeners get %v, listenerDrain says %v", budget, got, listenerDrain(budget))
+		}
+		cancel()
+	}
+}
+
 // The windows for the default budget and for the smallest one config accepts,
 // at several moments after the clock started.
 func TestShutdownClock_DerivedContexts(t *testing.T) {
