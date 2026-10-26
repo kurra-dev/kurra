@@ -79,6 +79,25 @@ func TestRequestLogger_NoRangeNoBytes(t *testing.T) {
 	}
 }
 
+// A body that ends short of the Content-Length it declared is flagged, whoever cut it; a complete one is not.
+func TestRequestLogger_ShortBodyIsFlagged(t *testing.T) {
+	short := requestLine(t, func(c *gin.Context) {
+		c.Header("Content-Length", "100")
+		_, _ = c.Writer.WriteString("only ten b")
+	}, nil)
+	if short["truncated"] != true || short["content_length"] != float64(100) || short["bytes"] != float64(10) {
+		t.Fatalf("short body not flagged: %v", short)
+	}
+
+	whole := requestLine(t, func(c *gin.Context) {
+		c.Header("Content-Length", "10")
+		_, _ = c.Writer.WriteString("exactly 10")
+	}, nil)
+	if _, ok := whole["truncated"]; ok {
+		t.Fatalf("a complete body is flagged: %v", whole)
+	}
+}
+
 // An aborted connection is the request that must not go missing: it is logged at warn level with what was sent.
 func TestRequestLogger_AbortedConnectionIsLogged(t *testing.T) {
 	line := requestLine(t, func(c *gin.Context) {

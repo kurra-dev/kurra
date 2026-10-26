@@ -2,6 +2,8 @@ package api
 
 import (
 	"log/slog"
+	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -11,7 +13,8 @@ import (
 // and the response bytes written, plus cache_status when the handler set one
 // (see setCacheStatus), range when the client sent a Range header, aborted
 // when the handler cut the connection mid-response (see abortConnection),
-// and trace_id when tracing produced a real one — see TraceID — so a log
+// truncated (with the declared content_length) when the body ended short of
+// its Content-Length, and trace_id when tracing produced a real one — see TraceID — so a log
 // line and its trace can be cross-referenced. Deliberately not other
 // headers or the request/response body — those can carry credentials
 // (Authorization, HTTP Basic) or artifact bytes, neither of which belongs
@@ -39,6 +42,9 @@ func RequestLogger() gin.HandlerFunc {
 			if rng := c.Request.Header.Get("Range"); rng != "" {
 				attrs = append(attrs, "range", rng)
 			}
+			if declared, short := shortBody(c); short {
+				attrs = append(attrs, "truncated", true, "content_length", declared)
+			}
 			if id, ok := TraceID(c.Request.Context()); ok {
 				attrs = append(attrs, "trace_id", id)
 			}
@@ -51,4 +57,19 @@ func RequestLogger() gin.HandlerFunc {
 
 		c.Next()
 	}
+}
+
+// shortBody reports a response that ended before the Content-Length the
+// handler declared: the connection was closed under it (a drain deadline, a
+// client that went away) while a handler such as http.ServeContent, which
+// ignores a failed copy, still returned normally.
+func shortBody(c *gin.Context) (declared int64, short bool) {
+	if c.Request.Method == http.MethodHead {
+		return 0, false
+	}
+	declared, err := strconv.ParseInt(c.Writer.Header().Get("Content-Length"), 10, 64)
+	if err != nil || declared <= 0 {
+		return 0, false
+	}
+	return declared, int64(max(c.Writer.Size(), 0)) < declared
 }
