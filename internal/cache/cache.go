@@ -123,14 +123,14 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 			return Delivery{}, err
 		}
 		key = storageKey(principal, art)
-		rc, err := store.Get(ctx, key)
+		rc, offset, err := openFrom(ctx, store, key, opts.Offset)
 		switch {
 		case err == nil:
 			if err := g.clearHit(ctx, principal, art, key, adapter); err != nil {
 				_ = rc.Close()
 				return Delivery{}, err
 			}
-			return Delivery{Body: rc, Hit: true}, nil
+			return Delivery{Body: rc, Hit: true, Offset: offset}, nil
 		case !errors.Is(err, storage.ErrNotFound):
 			return Delivery{}, fmt.Errorf("cache: check storage: %w", err)
 		}

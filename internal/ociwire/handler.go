@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/kurra-dev/kurra/internal/byterange"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 )
 
@@ -164,7 +165,7 @@ func (h *handler) blob(w http.ResponseWriter, r *http.Request, eng *ociregistry.
 		hd.Set("Accept-Ranges", "bytes")
 		start, length, status := int64(0), b.Size, http.StatusOK
 		if spec := r.Header.Get("Range"); spec != "" {
-			s, n, ok, satisfiable := parseRange(spec, b.Size)
+			s, n, ok, satisfiable := byterange.Parse(spec, b.Size)
 			switch {
 			case ok && !satisfiable:
 				hd.Set("Content-Range", "bytes */"+strconv.FormatInt(b.Size, 10))
@@ -196,50 +197,6 @@ func (h *handler) blob(w http.ResponseWriter, r *http.Request, eng *ociregistry.
 		accepted202(w)
 	default:
 		methodNotAllowed(w)
-	}
-}
-
-// parseRange reads a single-range Range header against a blob of size bytes.
-// ok is false for a header it ignores (malformed, other units, several
-// ranges), which the client then gets the whole blob for; satisfiable is
-// false when the range lies past the end.
-func parseRange(spec string, size int64) (start, length int64, ok, satisfiable bool) {
-	spec, found := strings.CutPrefix(strings.TrimSpace(spec), "bytes=")
-	if !found || strings.Contains(spec, ",") {
-		return 0, 0, false, false
-	}
-	first, last, found := strings.Cut(spec, "-")
-	if !found {
-		return 0, 0, false, false
-	}
-	switch first {
-	case "":
-		n, err := strconv.ParseInt(last, 10, 64)
-		if err != nil || n <= 0 {
-			return 0, 0, false, false
-		}
-		if size == 0 {
-			return 0, 0, true, false
-		}
-		n = min(n, size)
-		return size - n, n, true, true
-	default:
-		s, err := strconv.ParseInt(first, 10, 64)
-		if err != nil || s < 0 {
-			return 0, 0, false, false
-		}
-		end := size - 1
-		if last != "" {
-			e, err := strconv.ParseInt(last, 10, 64)
-			if err != nil || e < s {
-				return 0, 0, false, false
-			}
-			end = min(e, size-1)
-		}
-		if s >= size {
-			return 0, 0, true, false
-		}
-		return s, end - s + 1, true, true
 	}
 }
 

@@ -25,6 +25,10 @@ type DeliverOptions struct {
 	MinBytes int64
 	// Presign is passed to the store's presigner.
 	Presign storage.PresignOptions
+	// Offset asks for a cached object's bytes from this one on, for a client
+	// resuming a download. Deliver honours it only when it streams a hit from a
+	// store that can read from an offset; Delivery.Offset says what it did.
+	Offset int64
 }
 
 // Delivery is how Deliver answers: either Body (close it) or Redirect.
@@ -32,6 +36,9 @@ type Delivery struct {
 	Body io.ReadCloser
 	// Hit reports whether art was already cached.
 	Hit bool
+	// Offset is where Body starts in the object: DeliverOptions.Offset when
+	// that was honoured, else 0 for the whole object.
+	Offset int64
 	// Redirect is set when the client should fetch from storage instead.
 	Redirect *PresignedHit
 }
