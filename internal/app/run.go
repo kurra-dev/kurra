@@ -479,7 +479,17 @@ func run(version string, ed Edition) int {
 		log.Fatalf("KURRA_REGISTRY_HOSTNAME_VERIFY: %q is not cname or off", v)
 	}
 
-	registryStore := registriespg.New(database, registryBaseDomain)
+	// With cname verification every custom hostname outside the base domain is
+	// proven before it is claimed, so the store stamps it and the recheck job
+	// keeps it honest. The admin API's verifier asks for a pause between one
+	// tenant's lookups; the job's does not.
+	var hostnameStoreOpts []registriespg.Option
+	var hostnameVerifier registries.HostnameVerifier
+	if cfg.RegistryHostnameVerify == "cname" {
+		hostnameStoreOpts = append(hostnameStoreOpts, registriespg.WithVerifiedHostnames())
+		hostnameVerifier = registries.NewDNSVerifier(nil, hostnameVerifyCooldown)
+	}
+	registryStore := registriespg.New(database, registryBaseDomain, hostnameStoreOpts...)
 	registryResolver := registries.NewResolver(registryStore)
 	reservationStore := reservationspg.New(database)
 	everHostedStore := reservationspg.NewEverHosted(database)
@@ -806,6 +816,10 @@ func run(version string, ed Edition) int {
 		terraformpackage.NewPurgeHook(stores.TerraformModules, stores.TerraformProviders),
 	}
 	newRegistryRetentionExtension(jobRegistry, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.MeterProvider)
+	if hostnameVerifier != nil {
+		newRegistryHostnameCheckExtension(jobRegistry, registryStore, registryResolver, auditLogger,
+			cfg.RegistryHostnameRecheckInterval, cfg.RegistryHostnameRecheckGrace, providers.MeterProvider)
+	}
 
 	// Finishes tenant purges: an admin's request only marks the tenant, this
 	// deletes its stored objects and the tenant. No entitlement check.
@@ -1130,6 +1144,7 @@ func run(version string, ed Edition) int {
 		// tenant with no override.
 		RegistryHostnames:               registryStore,
 		RegistryHostnameVerify:          cfg.RegistryHostnameVerify,
+		RegistryHostnameVerifier:        hostnameVerifier,
 		RateLimitTokens:                 rl.TenantTokens,
 		RateLimitConcurrency:            rl.TenantConcurrency,
 		RateLimitTokensDistributed:      rl.TenantTokensDistributed,

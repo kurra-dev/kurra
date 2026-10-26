@@ -53,6 +53,10 @@ type RegistryHostname struct {
 	// VerifiedAt is when the host's DNS was last confirmed to point at the
 	// registry; nil for a host that needs no verification.
 	VerifiedAt *time.Time `json:"verified_at,omitempty"`
+	// VerifyFailingSince is when a recheck first found the host's DNS no
+	// longer pointing at the registry; nil while it passes. A host that keeps
+	// failing is released after the grace period.
+	VerifyFailingSince *time.Time `json:"verify_failing_since,omitempty"`
 }
 
 // HostnameStore keeps the hosts of hostname-addressed registries. Store

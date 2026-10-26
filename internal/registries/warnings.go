@@ -2,6 +2,7 @@ package registries
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/url"
 	"strings"
@@ -59,6 +60,13 @@ const storageMissingWarning = "This tenant has no storage configured, so this re
 // derived from the registry's fields and its environment, and never stored.
 func (r Registry) computeWarnings() []string {
 	var warnings []string
+	for _, h := range r.Hostnames {
+		if h.VerifyFailingSince != nil {
+			warnings = append(warnings, fmt.Sprintf(
+				"The DNS of %s has not pointed at this registry since %s. Kurra releases the hostname if that goes on; "+
+					"restore its CNAME record to keep it.", h.Hostname, h.VerifyFailingSince.UTC().Format("2006-01-02")))
+		}
+	}
 	if r.Environment != nil && !r.Environment.StorageConfigured {
 		warnings = append(warnings, storageMissingWarning)
 	}

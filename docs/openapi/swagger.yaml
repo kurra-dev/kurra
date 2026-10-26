@@ -5522,6 +5522,12 @@ definitions:
           VerifiedAt is when the host's DNS was last confirmed to point at the
           registry; nil for a host that needs no verification.
         type: string
+      verify_failing_since:
+        description: |-
+          VerifyFailingSince is when a recheck first found the host's DNS no
+          longer pointing at the registry; nil while it passes. A host that keeps
+          failing is released after the grace period.
+        type: string
     required:
     - created_at
     - hostname
@@ -11115,7 +11121,10 @@ paths:
         A docker, terraform or OCI helm registry is reached on a hostname: `<slug>.<registry
         base domain>` always, and `hostname` as well when given, which becomes the primary one.
         A 409 on `hostname` means another registry holds it; a registry holds a limited number of
-        custom hostnames (403 `quota_exceeded`).
+        custom hostnames (403 `quota_exceeded`). A `hostname` outside the registry base domain is
+        verified first: it needs a CNAME record to the platform hostname, and a 422 says which
+        record to add. Kurra rechecks it periodically and releases it if it keeps failing. A
+        deployment can turn verification off.
       parameters:
       - description: Tenant ID
         in: path
@@ -11145,12 +11154,18 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: slug already used'
+          description: 'conflict: slug or hostname already used'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: bad slug, ecosystem, kind or upstream, or
-            an unknown credential'
+          description: 'validation_error: bad slug, hostname, ecosystem, kind or upstream,
+            a hostname whose DNS does not show it belongs to the registry, or an unknown
+            credential'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "429":
+          description: 'rate_limited: hostnames were verified a moment ago; carries
+            Retry-After'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -11294,8 +11309,14 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: immutable field sent, no fields given, or
-            an invalid value'
+          description: 'validation_error: immutable field sent, no fields given, an
+            invalid value, a hostname change without confirm_hostname_change, or a
+            hostname whose DNS does not show it belongs to the registry'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "429":
+          description: 'rate_limited: hostnames were verified a moment ago; carries
+            Retry-After'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":

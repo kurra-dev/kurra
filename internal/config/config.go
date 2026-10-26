@@ -378,6 +378,15 @@ type Config struct {
 	// the base domain never need proof.
 	RegistryHostnameVerify string
 
+	// RegistryHostnameRecheckInterval is how often the job that rechecks
+	// verified custom hostnames runs (KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL,
+	// default 6h). RegistryHostnameRecheckGrace is how long a hostname may
+	// keep failing before it is released
+	// (KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE, default 168h, 7 days). Neither
+	// applies when RegistryHostnameVerify is "off".
+	RegistryHostnameRecheckInterval time.Duration
+	RegistryHostnameRecheckGrace    time.Duration
+
 	// GitLabCIIssuer is the OIDC issuer enterprise/workloadidentity's
 	// GitLabProvider performs discovery against — defaults to GitLab.com
 	// itself, the common case; a self-hosted kurra deployment pointed at
@@ -750,7 +759,9 @@ func Load() Config {
 		RegistryTLSCertFile: getEnv("KURRA_REGISTRY_TLS_CERT_FILE", ""),
 		RegistryTLSKeyFile:  getEnv("KURRA_REGISTRY_TLS_KEY_FILE", ""),
 
-		RegistryHostnameVerify: getEnv("KURRA_REGISTRY_HOSTNAME_VERIFY", "cname"),
+		RegistryHostnameVerify:          getEnv("KURRA_REGISTRY_HOSTNAME_VERIFY", "cname"),
+		RegistryHostnameRecheckInterval: getEnvDuration("KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL", 6*time.Hour),
+		RegistryHostnameRecheckGrace:    getEnvDuration("KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE", 7*24*time.Hour),
 
 		GitLabCIIssuer: getEnv("KURRA_GITLAB_CI_ISSUER", "https://gitlab.com"),
 

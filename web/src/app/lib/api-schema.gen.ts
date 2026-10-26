@@ -1141,6 +1141,12 @@ export interface components {
              *     registry; nil for a host that needs no verification.
              */
             verified_at?: string;
+            /**
+             * @description VerifyFailingSince is when a recheck first found the host's DNS no
+             *     longer pointing at the registry; nil while it passes. A host that keeps
+             *     failing is released after the grace period.
+             */
+            verify_failing_since?: string;
         };
         /** @enum {string} */
         "github_com_kurra-dev_kurra_internal_registries.State": "active" | "removed" | "purged";

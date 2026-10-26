@@ -422,6 +422,9 @@ type Deps struct {
 	// RegistryHostnameVerify is how a hostname outside RegistryBaseDomain is
 	// proven (KURRA_REGISTRY_HOSTNAME_VERIFY): "cname" or "off".
 	RegistryHostnameVerify string `wire:"optional"`
+	// RegistryHostnameVerifier checks the proof when that is "cname". Nil
+	// when it is "off".
+	RegistryHostnameVerifier registries.HostnameVerifier `wire:"optional"`
 	// Reservations backs the per-registry name reservation routes
 	// (internal/reservations).
 	Reservations reservations.Store `wire:"required"`

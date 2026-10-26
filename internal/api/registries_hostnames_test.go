@@ -119,13 +119,13 @@ func TestRegistryHostnames_CreateRefusals(t *testing.T) {
 	}
 }
 
-// Without the proof the deployment asks for, only names under the base domain
-// can be claimed.
-func TestRegistryHostnames_CustomerOwnedNeedsVerification(t *testing.T) {
+// A deployment that asks for proof but has nothing to check it with claims
+// nothing outside the base domain; the names under it still work.
+func TestRegistryHostnames_CustomerOwnedNeedsAVerifier(t *testing.T) {
 	for _, mode := range []string{"", hostnameVerifyCNAME} {
 		e := hostnameEnv(t, func(d *Deps) { d.RegistryHostnameVerify = mode })
 		rec := e.do(http.MethodPost, registriesPath, "tok-admin", dockerBody("a", "docker.acme.com"))
-		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "DNS verification") {
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "cannot be verified") {
 			t.Errorf("mode %q: %d %s", mode, rec.Code, rec.Body.String())
 		}
 		if rec = e.do(http.MethodPost, registriesPath, "tok-admin", dockerBody("b", "acme.registry.example.com")); rec.Code != http.StatusCreated {
@@ -222,13 +222,6 @@ func TestRegistryHostnames_UpdateRefusals(t *testing.T) {
 	}
 	if rec := e.do(http.MethodPatch, "/api/v1/tenants/t2/registries/"+r.ID, "tok-admin-t2", map[string]any{"hostname": "a.acme.com", "confirm_hostname_change": "a.acme.com"}); rec.Code != http.StatusNotFound {
 		t.Errorf("another tenant's registry: %d", rec.Code)
-	}
-	// A customer-owned name is refused where the deployment cannot verify it.
-	e2 := hostnameEnv(t, func(d *Deps) { d.RegistryHostnameVerify = hostnameVerifyCNAME })
-	r2 := e2.mustCreate(t, dockerBody("hub", ""))
-	rec := e2.do(http.MethodPatch, registriesPath+"/"+r2.ID, "tok-admin", map[string]any{"hostname": "a.acme.com", "confirm_hostname_change": "a.acme.com"})
-	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "DNS verification") {
-		t.Errorf("unverifiable name: %d %s", rec.Code, rec.Body.String())
 	}
 }
 

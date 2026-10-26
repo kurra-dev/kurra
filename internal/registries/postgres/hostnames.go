@@ -30,11 +30,12 @@ type dbHostname struct {
 
 func (h dbHostname) toDomain() registries.RegistryHostname {
 	return registries.RegistryHostname{
-		Hostname:   h.Hostname,
-		Kind:       registries.HostnameKind(h.Kind),
-		Primary:    h.IsPrimary,
-		CreatedAt:  h.CreatedAt,
-		VerifiedAt: h.VerifiedAt,
+		Hostname:           h.Hostname,
+		Kind:               registries.HostnameKind(h.Kind),
+		Primary:            h.IsPrimary,
+		CreatedAt:          h.CreatedAt,
+		VerifiedAt:         h.VerifiedAt,
+		VerifyFailingSince: h.VerifyFailingSince,
 	}
 }
 
@@ -62,7 +63,7 @@ func insertHostnames(ctx context.Context, idb bun.IDB, row *dbRegistry, hosts ho
 	if hosts.custom == "" {
 		return nil
 	}
-	if err := claimCustom(ctx, idb, row, hosts.custom); err != nil {
+	if err := claimCustom(ctx, idb, row, hosts.custom, hosts.customVerified); err != nil {
 		return err
 	}
 	_, err := idb.NewUpdate().Model((*dbHostname)(nil)).
@@ -73,13 +74,19 @@ func insertHostnames(ctx context.Context, idb bun.IDB, row *dbRegistry, hosts ho
 // claimCustom makes the registry hold host as a custom host that is not yet
 // primary. The host is a free name, or a host the tenant released under the
 // base domain, which stays the tenant's. Anything else is ErrHostnameInUse.
-func claimCustom(ctx context.Context, idb bun.IDB, row *dbRegistry, host string) error {
+// verified stamps the host as proven to belong to the tenant, which is what
+// makes the recheck job look at it.
+func claimCustom(ctx context.Context, idb bun.IDB, row *dbRegistry, host string, verified bool) error {
 	add := &dbHostname{
 		Hostname: host, RegistryID: row.ID, TenantID: row.TenantID,
 		Kind: string(registries.HostnameCustom),
 	}
+	if verified {
+		now := time.Now()
+		add.VerifiedAt = &now
+	}
 	res, err := idb.NewInsert().Model(add).On("CONFLICT (hostname) DO UPDATE").
-		Set("registry_id = EXCLUDED.registry_id, released_at = NULL").
+		Set("registry_id = EXCLUDED.registry_id, released_at = NULL, verified_at = EXCLUDED.verified_at, verify_failing_since = NULL").
 		Where("h.released_at IS NOT NULL AND h.tenant_id = EXCLUDED.tenant_id").
 		Exec(ctx)
 	if err != nil {
@@ -177,7 +184,7 @@ func (s *Store) SetPrimaryHostname(ctx context.Context, tenantID, registryID, ho
 			}); err != nil {
 				return err
 			}
-			if err := claimCustom(ctx, tx, row, host); err != nil {
+			if err := claimCustom(ctx, tx, row, host, s.verifies(host)); err != nil {
 				return err
 			}
 		}
@@ -268,4 +275,122 @@ func (s *Store) ReleaseHostname(ctx context.Context, tenantID, hostname string) 
 	return out, nil
 }
 
-var _ registries.HostnameStore = (*Store)(nil)
+func (s *Store) ListVerifiedHostnames(ctx context.Context, limit int) ([]registries.VerifiedHostname, error) {
+	var rows []struct {
+		Hostname           string     `bun:"hostname"`
+		RegistryID         string     `bun:"registry_id"`
+		TenantID           string     `bun:"tenant_id"`
+		Platform           string     `bun:"platform"`
+		VerifyFailingSince *time.Time `bun:"verify_failing_since"`
+	}
+	err := s.db.NewSelect().TableExpr("registry_hostnames AS h").
+		ColumnExpr("h.hostname, h.registry_id, h.tenant_id, h.verify_failing_since").
+		ColumnExpr("(SELECT p.hostname FROM registry_hostnames p WHERE p.registry_id = h.registry_id AND p.kind = 'platform') AS platform").
+		Where("h.kind = 'custom' AND h.released_at IS NULL AND h.verified_at IS NOT NULL").
+		OrderExpr("h.verified_at ASC, h.hostname ASC").
+		Limit(limit).
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]registries.VerifiedHostname, len(rows))
+	for i, r := range rows {
+		out[i] = registries.VerifiedHostname{
+			Hostname: r.Hostname, RegistryID: r.RegistryID, TenantID: r.TenantID,
+			Platform: r.Platform, FailingSince: r.VerifyFailingSince,
+		}
+	}
+	return out, nil
+}
+
+func (s *Store) RecordHostnameCheck(ctx context.Context, hostname string, passed bool, now time.Time, grace time.Duration) (registries.HostnameCheckResult, error) {
+	host := registries.NormalizeHostname(hostname)
+	var out registries.HostnameCheckResult
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		// The registry row first, as SetPrimaryHostname does.
+		var registryID string
+		err := tx.NewSelect().Model((*dbHostname)(nil)).Column("registry_id").
+			Where("hostname = ? AND kind = 'custom' AND released_at IS NULL AND verified_at IS NOT NULL", host).
+			Scan(ctx, &registryID)
+		if errors.Is(err, sql.ErrNoRows) {
+			out.Outcome = registries.HostnameCheckGone
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		row := new(dbRegistry)
+		if err := tx.NewSelect().Model(row).Where("id = ?", registryID).For("UPDATE").Scan(ctx); err != nil {
+			return err
+		}
+		held := new(dbHostname)
+		err = tx.NewSelect().Model(held).
+			Where("hostname = ? AND registry_id = ? AND released_at IS NULL AND verified_at IS NOT NULL", host, registryID).
+			For("UPDATE").Scan(ctx)
+		if errors.Is(err, sql.ErrNoRows) {
+			out.Outcome = registries.HostnameCheckGone
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		out.Registry = row.toDomain()
+
+		if passed {
+			out.Outcome = registries.HostnameCheckPassed
+			_, err = tx.NewUpdate().Model((*dbHostname)(nil)).
+				Set("verified_at = ?", now).Set("verify_failing_since = NULL").
+				Where("hostname = ?", host).Exec(ctx)
+			return err
+		}
+
+		since := now
+		if held.VerifyFailingSince != nil {
+			since = *held.VerifyFailingSince
+		} else {
+			out.NewlyFailing = true
+		}
+		if now.Sub(since) < grace {
+			out.Outcome = registries.HostnameCheckFailing
+			_, err = tx.NewUpdate().Model((*dbHostname)(nil)).
+				Set("verify_failing_since = ?", since).Where("hostname = ?", host).Exec(ctx)
+			return err
+		}
+
+		// Out of grace: release the name. A primary falls back to the
+		// registry's platform hostname, which cannot be released.
+		out.Outcome, out.Primary = registries.HostnameCheckReleased, held.IsPrimary
+		if held.IsPrimary {
+			var platform string
+			if err := tx.NewSelect().Model((*dbHostname)(nil)).Column("hostname").
+				Where("registry_id = ? AND kind = 'platform'", registryID).Scan(ctx, &platform); err != nil {
+				return err
+			}
+			if _, err := tx.NewUpdate().Model((*dbHostname)(nil)).
+				Set("is_primary = false").Where("hostname = ?", host).Exec(ctx); err != nil {
+				return err
+			}
+			if _, err := tx.NewUpdate().Model((*dbHostname)(nil)).
+				Set("is_primary = true").Where("hostname = ?", platform).Exec(ctx); err != nil {
+				return err
+			}
+			row.Hostname, row.UpdatedAt = &platform, now
+			if _, err := tx.NewUpdate().Model(row).
+				Column("hostname", "updated_at").WherePK().Returning("*").Exec(ctx); err != nil {
+				return err
+			}
+			out.Registry = row.toDomain()
+		}
+		_, err = tx.NewDelete().Model((*dbHostname)(nil)).Where("hostname = ?", host).Exec(ctx)
+		return err
+	})
+	if err != nil {
+		return registries.HostnameCheckResult{}, err
+	}
+	return out, nil
+}
+
+var (
+	_ registries.HostnameStore      = (*Store)(nil)
+	_ registries.HostnameCheckStore = (*Store)(nil)
+)

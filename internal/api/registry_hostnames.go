@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -57,19 +58,41 @@ func checkHostnameSyntax(c *gin.Context, deps Deps, raw string) (string, bool) {
 	return host, true
 }
 
-// verifyHostname decides whether host may be claimed. A name under the base
-// domain needs no proof; any other name needs the proof the deployment asks
-// for.
-func verifyHostname(c *gin.Context, deps Deps, host string) bool {
-	base := registryBaseDomain(deps)
-	if base.Contains(host) {
+// platformHostname is the registry's <slug>.<base domain> name, which a
+// custom hostname has to point at.
+func platformHostname(deps Deps, slug string) string {
+	host, err := registryBaseDomain(deps).Hostname(slug)
+	if err != nil {
+		return ""
+	}
+	return host
+}
+
+// verifyHostname decides whether tenantID may claim host for a registry whose
+// platform hostname is platform. A name under the base domain needs no proof;
+// any other name needs the proof the deployment asks for: with "cname" a CNAME
+// to the platform hostname, which is checked now.
+func verifyHostname(c *gin.Context, deps Deps, tenantID, host, platform string) bool {
+	if registryBaseDomain(deps).Contains(host) || deps.RegistryHostnameVerify == hostnameVerifyOff {
 		return true
 	}
-	if deps.RegistryHostnameVerify == hostnameVerifyOff {
-		return true
+	if deps.RegistryHostnameVerifier == nil {
+		validationFailure(c, "hostname", "cannot be verified on this server; use a name under "+string(registryBaseDomain(deps)))
+		return false
 	}
-	validationFailure(c, "hostname", fmt.Sprintf(
-		"a name outside %s needs DNS verification, which this server does not support yet; use a name under %s", base, base))
+	err := deps.RegistryHostnameVerifier.Verify(c.Request.Context(), tenantID, host, platform)
+	var limited *registries.RateLimitedError
+	switch {
+	case err == nil:
+		return true
+	case errors.As(err, &limited):
+		c.Header("Retry-After", strconv.Itoa(int(limited.Wait.Seconds())+1))
+		WriteError(c, http.StatusTooManyRequests, CodeRateLimited, "hostnames were verified a moment ago; try again shortly")
+	case errors.Is(err, registries.ErrHostnameUnverified):
+		validationFailure(c, "hostname", "is not verified: "+err.Error())
+	default:
+		WriteInternalError(c, err, "verify registry hostname")
+	}
 	return false
 }
 
@@ -148,7 +171,7 @@ func updateRegistryHostname(c *gin.Context, deps Deps, tenantID, registryID stri
 		validationFailure(c, "confirm_hostname_change", hostnameChangeWarning(current.Hostname, host))
 		return
 	}
-	if !held && !verifyHostname(c, deps, host) {
+	if !held && !verifyHostname(c, deps, tenantID, host, platformHostname(deps, current.Slug)) {
 		return
 	}
 
