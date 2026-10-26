@@ -1193,8 +1193,9 @@ func run(version string, ed Edition) int {
 
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
 	server := &http.Server{Addr: cfg.Addr, Handler: api.NewRouter(deps), ReadHeaderTimeout: readHeaderTimeout}
+	mainConns := trackConns(server)
 	serveErr := startServer(server, "kurra", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
-	mainListener := &listener{srv: server, errc: serveErr, forcedMsg: "graceful shutdown timed out, forcing remaining connections closed"}
+	mainListener := &listener{srv: server, errc: serveErr, conns: mainConns, forcedMsg: "graceful shutdown timed out, forcing remaining connections closed"}
 	listeners := []*listener{mainListener}
 
 	// failServing logs why a serving process must stop, drains every listener
@@ -1238,9 +1239,11 @@ func run(version string, ed Edition) int {
 		if err != nil {
 			return failServing("registry listener", err, nil)
 		}
+		registryConns := trackConns(registryServer)
 		registryListener = &listener{
 			srv:       registryServer,
 			errc:      startServer(registryServer, "kurra-registry", cfg.Environment, registryCfg.TLS(), registryCfg.TLSCertFile, registryCfg.TLSKeyFile),
+			conns:     registryConns,
 			forcedMsg: "registry listener shutdown timed out, forcing remaining connections closed",
 		}
 		listeners = append(listeners, registryListener)
@@ -1255,9 +1258,11 @@ func run(version string, ed Edition) int {
 	if cfg.MetricsAddr != "" {
 		warnIfExposed("metrics", cfg.MetricsAddr)
 		metricsServer := &http.Server{Addr: cfg.MetricsAddr, Handler: observability.NewDebugMux(providers), ReadHeaderTimeout: readHeaderTimeout}
+		metricsConns := trackConns(metricsServer)
 		metricsListener = &listener{
 			srv:       metricsServer,
 			errc:      startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", ""),
+			conns:     metricsConns,
 			forcedMsg: "metrics listener shutdown timed out, forcing remaining connections closed",
 		}
 		listeners = append(listeners, metricsListener)
@@ -1285,9 +1290,11 @@ func run(version string, ed Edition) int {
 			return failServing("start riverui handler", err, nil)
 		}
 		riverUIServer := &http.Server{Addr: cfg.RiverUIAddr, Handler: riverUIHandler, ReadHeaderTimeout: readHeaderTimeout}
+		riverUIConns := trackConns(riverUIServer)
 		riverUIListener = &listener{
 			srv:       riverUIServer,
 			errc:      startServer(riverUIServer, "kurra-riverui", cfg.Environment, false, "", ""),
+			conns:     riverUIConns,
 			forcedMsg: "riverui listener shutdown timed out, forcing remaining connections closed",
 		}
 		listeners = append(listeners, riverUIListener)
