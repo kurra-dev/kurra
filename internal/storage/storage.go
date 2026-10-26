@@ -103,6 +103,29 @@ type ObjectInfo struct {
 	LastModified time.Time
 }
 
+// InfoReader is implemented by an object body whose store learned the object's metadata with the read (an S3 GetObject
+// carries it), so a caller that wants it needs no second request. Size is the object's, and 0 when the read did not say.
+type InfoReader interface {
+	ObjectInfo() ObjectInfo
+}
+
+// InfoOf is the metadata the store returned with body, if it did.
+func InfoOf(body io.ReadCloser) (ObjectInfo, bool) {
+	if r, ok := body.(InfoReader); ok {
+		return r.ObjectInfo(), true
+	}
+	return ObjectInfo{}, false
+}
+
+// InfoBody is a body that carries the metadata its store returned with it; use it to implement InfoReader.
+type InfoBody struct {
+	io.ReadCloser
+	Info ObjectInfo
+}
+
+// ObjectInfo implements InfoReader.
+func (b InfoBody) ObjectInfo() ObjectInfo { return b.Info }
+
 // Stater is an optional Store extension (feature-detected like Presigner) that reads key's metadata without its body; absent keys return ErrNotFound.
 type Stater interface {
 	Stat(ctx context.Context, key string) (ObjectInfo, error)

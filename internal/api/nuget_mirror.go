@@ -355,6 +355,7 @@ func (m *nugetMirror) servePackage(c *gin.Context, reg registries.Registry, id, 
 		writeHeadForStream(c, d.Body)
 		return
 	}
+	setContentLength(c, d)
 	streamFetched(c, m.deps, principal, art, d.Body, d.Hit)
 }
 

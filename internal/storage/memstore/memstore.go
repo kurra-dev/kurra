@@ -44,27 +44,29 @@ func (s *Store) Put(ctx context.Context, key string, r io.Reader) (int64, error)
 	return int64(len(b)), nil
 }
 
-// Get implements storage.Store.
+// Get implements storage.Store. The body carries the object's metadata (storage.InfoReader).
 func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	s.mu.Lock()
 	b, ok := s.data[key]
+	mod := s.mod[key]
 	s.mu.Unlock()
 	if !ok {
 		return nil, storage.ErrNotFound
 	}
-	return io.NopCloser(bytes.NewReader(b)), nil
+	return storage.InfoBody{ReadCloser: io.NopCloser(bytes.NewReader(b)), Info: storage.ObjectInfo{Size: int64(len(b)), LastModified: mod}}, nil
 }
 
 // GetRange implements storage.RangeGetter.
 func (s *Store) GetRange(ctx context.Context, key string, offset int64) (io.ReadCloser, error) {
 	s.mu.Lock()
 	b, ok := s.data[key]
+	mod := s.mod[key]
 	s.mu.Unlock()
 	if !ok {
 		return nil, storage.ErrNotFound
 	}
 	offset = min(max(offset, 0), int64(len(b)))
-	return io.NopCloser(bytes.NewReader(b[offset:])), nil
+	return storage.InfoBody{ReadCloser: io.NopCloser(bytes.NewReader(b[offset:])), Info: storage.ObjectInfo{Size: int64(len(b)), LastModified: mod}}, nil
 }
 
 // Exists implements storage.Store.

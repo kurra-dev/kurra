@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -333,7 +334,12 @@ func (s *Store) Get(ctx context.Context, key string) (io.ReadCloser, error) {
 	if err != nil {
 		return nil, fmt.Errorf("storage/s3: get %s: %w", key, err)
 	}
-	return out.Body, nil
+	// The body carries the metadata GetObject returned (storage.InfoReader).
+	return storage.InfoBody{ReadCloser: out.Body, Info: storage.ObjectInfo{
+		Size:         aws.ToInt64(out.ContentLength),
+		ETag:         aws.ToString(out.ETag),
+		LastModified: aws.ToTime(out.LastModified),
+	}}, nil
 }
 
 // GetRange implements storage.RangeGetter with an HTTP Range request.
@@ -352,7 +358,28 @@ func (s *Store) GetRange(ctx context.Context, key string, offset int64) (io.Read
 	if err != nil {
 		return nil, fmt.Errorf("storage/s3: get %s from %d: %w", key, offset, err)
 	}
-	return out.Body, nil
+	size := aws.ToInt64(out.ContentLength)
+	if offset > 0 {
+		size = contentRangeTotal(aws.ToString(out.ContentRange))
+	}
+	return storage.InfoBody{ReadCloser: out.Body, Info: storage.ObjectInfo{
+		Size:         size,
+		ETag:         aws.ToString(out.ETag),
+		LastModified: aws.ToTime(out.LastModified),
+	}}, nil
+}
+
+// contentRangeTotal is the object size in a Content-Range value ("bytes 5-9/10"), or 0 when it does not say.
+func contentRangeTotal(v string) int64 {
+	_, total, found := strings.Cut(v, "/")
+	if !found {
+		return 0
+	}
+	n, err := strconv.ParseInt(total, 10, 64)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // BucketExists implements storage.BucketChecker — see its doc on why this,

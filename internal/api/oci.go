@@ -512,7 +512,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 	}
 	// A redirect hands the Range header to storage with the client; only a
 	// stream is ranged here.
-	var br *blobRange
+	var br *cachedRange
 	if !head && !opts.Redirect && c.GetHeader("Range") != "" {
 		var done bool
 		if br, done = cachedBlobRange(c, deps, principal, art, adapter); done {
@@ -546,6 +546,8 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 	if br != nil && hit && d.Offset == br.start {
 		body = io.LimitReader(rc, br.length)
 		br.writeHeaders(c)
+	} else if !head {
+		setContentLength(c, d)
 	}
 
 	served := false

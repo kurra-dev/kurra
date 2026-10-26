@@ -39,8 +39,17 @@ type Delivery struct {
 	// Offset is where Body starts in the object: DeliverOptions.Offset when
 	// that was honoured, else 0 for the whole object.
 	Offset int64
+	// Info is the object's metadata when the store returned it with the read,
+	// without a request of its own (storage.InfoReader); the zero value if not.
+	Info storage.ObjectInfo
 	// Redirect is set when the client should fetch from storage instead.
 	Redirect *PresignedHit
+}
+
+// infoOf is the metadata the store returned with rc, if it did.
+func infoOf(rc io.ReadCloser) storage.ObjectInfo {
+	info, _ := storage.InfoOf(rc)
+	return info
 }
 
 // Deliver is the single entry point for serving a mirror artifact: it
