@@ -10,9 +10,21 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registries/hostlistener"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 )
+
+// terraformLoginHost is the registry host a login started on: the host the
+// request arrived on, which the listener found among the registry's hosts, so
+// `terraform login` round-trips on whichever name the CLI was given. Without
+// a usable Host it is the registry's primary hostname.
+func terraformLoginHost(c *gin.Context) string {
+	if host, ok := hostlistener.NormalizeHost(c.Request.Host); ok {
+		return host
+	}
+	return RegistryFrom(c).Hostname
+}
 
 // terraformDiscoveryPath is where Terraform looks for a host's service
 // discovery document.
@@ -296,7 +308,7 @@ func terraformDiscoveryHandler(deps Deps) gin.HandlerFunc {
 		}
 		if base := strings.TrimRight(deps.BaseURL, "/"); base != "" {
 			doc["login.v1"] = gin.H{
-				"client":      terraformClientIDFor(RegistryFrom(c).Hostname),
+				"client":      terraformClientIDFor(terraformLoginHost(c)),
 				"grant_types": []string{"authz_code"},
 				"authz":       base + "/oauth/terraform/authz",
 				"token":       base + "/oauth/terraform/token",

@@ -257,6 +257,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
       return json({
         advanced_rbac: true,
         max_hosted_registries: 0,
+        max_registry_hostnames: 0,
         ...world.entitlements,
       });
     if (p === "/api/v1/tenants/t1/counts")

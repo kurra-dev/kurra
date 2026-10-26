@@ -17,6 +17,14 @@ var ErrInvalidHostname = errors.New("registries: invalid hostname")
 // or reserved to another tenant.
 var ErrHostnameInUse = errors.New("registries: hostname already in use")
 
+// ErrHostnamePrimary is returned when releasing the registry's primary
+// hostname: another has to become the primary first.
+var ErrHostnamePrimary = errors.New("registries: the primary hostname cannot be released")
+
+// ErrHostnamePlatform is returned when releasing a platform hostname, which
+// stays for the life of the registry.
+var ErrHostnamePlatform = errors.New("registries: a platform hostname cannot be released")
+
 func invalidHostname(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalidHostname, fmt.Sprintf(format, args...))
 }
@@ -54,11 +62,39 @@ type HostnameStore interface {
 	// ErrNotFound if the tenant has no such registry.
 	ListHostnames(ctx context.Context, tenantID, registryID string) ([]RegistryHostname, error)
 
+	// ListHostnamesFor is ListHostnames for several registries of the tenant
+	// at once, keyed by registry id. Registries without hosts are absent.
+	ListHostnamesFor(ctx context.Context, tenantID string, registryIDs []string) (map[string][]RegistryHostname, error)
+
 	// SetPrimaryHostname makes hostname the registry's primary, adding it as
 	// a custom host first when the registry does not have it. The previous
-	// primary keeps serving. ErrHostnameInUse if another registry holds the
-	// name; ErrInvalid if the registry is not hostname-addressed.
-	SetPrimaryHostname(ctx context.Context, tenantID, registryID, hostname string) (Registry, error)
+	// primary keeps serving. Adding a host that would pass limit custom hosts
+	// on the registry (0 = unlimited) is refused with *planlimit.Error, and
+	// planlimit.ErrBusy when the registry's lock stays contended.
+	// ErrHostnameInUse if another registry holds the name, or released it
+	// under the base domain and belongs to another tenant; ErrInvalid if the
+	// registry is not hostname-addressed.
+	SetPrimaryHostname(ctx context.Context, tenantID, registryID, hostname string, limit int) (Registry, error)
+
+	// ReleaseHostname stops a custom host of one of the tenant's registries
+	// serving and frees its place against the limit. A host outside the base
+	// domain is deleted, so anyone may claim it afterwards; one under the base
+	// domain stays reserved to the tenant. It returns the registry. ErrNotFound
+	// if the tenant holds no such host; ErrHostnamePrimary and
+	// ErrHostnamePlatform for the two that cannot be released.
+	ReleaseHostname(ctx context.Context, tenantID, hostname string) (Registry, error)
+}
+
+// SlugFromHostname is the slug a registry gets when only a hostname is given:
+// the name with its dots turned to hyphens, cut to a slug's length. It is
+// deterministic so the platform hostname (the CNAME target) is known before
+// the registry exists. The result may still fail slug validation.
+func SlugFromHostname(hostname string) string {
+	slug := strings.ReplaceAll(NormalizeHostname(hostname), ".", "-")
+	if len(slug) > MaxSlugLength {
+		slug = slug[:MaxSlugLength]
+	}
+	return strings.Trim(slug, "-")
 }
 
 // unroutableSuffixes are names that never resolve on the public internet, or

@@ -863,6 +863,11 @@ type entitlementsResponse struct {
 	// hold: the license's limit when it sets one, else the deployment's
 	// ceiling. 0 means unlimited.
 	MaxHostedRegistries int `json:"max_hosted_registries"`
+	// MaxRegistryHostnames is the custom hostnames each hostname-addressed
+	// registry may hold, counting the primary and replaced ones that still
+	// serve: the license's limit when it sets one, else the deployment's
+	// ceiling. 0 means unlimited.
+	MaxRegistryHostnames int `json:"max_registry_hostnames"`
 	planFeatures
 } //@name Entitlements
 
@@ -971,6 +976,10 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "hosted registry limit")
 			return
 		}
+		if resp.MaxRegistryHostnames, err = effectiveMaxRegistryHostnames(ctx, deps, orgID); err != nil {
+			WriteInternalError(c, err, "registry hostname limit")
+			return
+		}
 		features, err := loadPlanFeatures(ctx, deps.Entitlement, orgID)
 		if err != nil {
 			WriteInternalError(c, err, "entitlement lookup")
@@ -991,6 +1000,10 @@ type tenantEntitlementsResponse struct {
 	// hold: the license's limit when it sets one, else the deployment's
 	// ceiling. 0 means unlimited.
 	MaxHostedRegistries int `json:"max_hosted_registries"`
+	// MaxRegistryHostnames is the custom hostnames each hostname-addressed
+	// registry may hold: the license's limit when it sets one, else the
+	// deployment's ceiling. 0 means unlimited.
+	MaxRegistryHostnames int `json:"max_registry_hostnames"`
 	planFeatures
 } //@name TenantEntitlements
 
@@ -1041,6 +1054,10 @@ func getTenantEntitlementsHandler(deps Deps) gin.HandlerFunc {
 		}
 		if resp.MaxHostedRegistries, err = effectiveMaxHosted(ctx, deps, orgID); err != nil {
 			WriteInternalError(c, err, "hosted registry limit")
+			return
+		}
+		if resp.MaxRegistryHostnames, err = effectiveMaxRegistryHostnames(ctx, deps, orgID); err != nil {
+			WriteInternalError(c, err, "registry hostname limit")
 			return
 		}
 		features, err := loadPlanFeatures(ctx, deps.Entitlement, orgID)

@@ -269,6 +269,17 @@ func TestLoad_RegistryListener(t *testing.T) {
 	}
 }
 
+func TestLoad_RegistryHostnameVerify(t *testing.T) {
+	t.Setenv("KURRA_REGISTRY_HOSTNAME_VERIFY", "")
+	if got := Load().RegistryHostnameVerify; got != "cname" {
+		t.Fatalf("default RegistryHostnameVerify = %q, want cname", got)
+	}
+	t.Setenv("KURRA_REGISTRY_HOSTNAME_VERIFY", "off")
+	if got := Load().RegistryHostnameVerify; got != "off" {
+		t.Fatalf("RegistryHostnameVerify = %q", got)
+	}
+}
+
 func TestLoad_PublishLimitsOverride(t *testing.T) {
 	t.Setenv("KURRA_NPM_MAX_PUBLISH_BYTES", "1234")
 	t.Setenv("KURRA_PYPI_MAX_UPLOAD_BYTES", "0")       // non-positive falls back

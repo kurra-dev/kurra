@@ -141,6 +141,10 @@ type Limits struct {
 	// MaxHostedRegistries is the number of active hosted registries each
 	// tenant may hold. Zero defers to the deployment's Ceilings.
 	MaxHostedRegistries int
+	// MaxRegistryHostnames is the number of custom hostnames each
+	// hostname-addressed registry may hold. Zero defers to the deployment's
+	// Ceilings.
+	MaxRegistryHostnames int
 }
 
 // Ceilings are the limits a deployment runs under until a license offers
@@ -153,10 +157,14 @@ type Ceilings struct {
 	// MaxHostedRegistries is the number of active hosted registries per
 	// tenant, across all ecosystems.
 	MaxHostedRegistries int
+	// MaxRegistryHostnames is the number of custom hostnames per
+	// hostname-addressed registry, counting the primary and replaced ones
+	// that still serve; the platform hostname is free.
+	MaxRegistryHostnames int
 }
 
 // DefaultCeilings are the ceilings of an unlicensed open-source deployment.
-var DefaultCeilings = Ceilings{MaxTenants: 2, MaxHostedRegistries: 3}
+var DefaultCeilings = Ceilings{MaxTenants: 2, MaxHostedRegistries: 3, MaxRegistryHostnames: 3}
 
 // Checker resolves what a deployment is currently entitled to for a
 // given organization. Every method must be safe to call on every

@@ -118,6 +118,7 @@ func tfHostDeps(hosted TerraformHosted) Deps {
 func tfHostGet(h http.Handler, reg *registries.Registry, method, path, token string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, nil)
 	if reg != nil {
+		req.Host = reg.Hostname
 		req = req.WithContext(registries.NewContext(req.Context(), *reg))
 	}
 	if token != "" {
@@ -154,6 +155,28 @@ func TestTerraformHost_DiscoveryPerRegistry(t *testing.T) {
 	}
 	if login["authz"] != "https://console.example.com/oauth/terraform/authz" || login["token"] != "https://console.example.com/oauth/terraform/token" {
 		t.Errorf("login URLs = %v / %v, want the console's, not the registry host's", login["authz"], login["token"])
+	}
+}
+
+// A registry reached on one of its other hosts advertises that host, so
+// `terraform login` round-trips on the name the CLI was given.
+func TestTerraformHost_DiscoveryNamesTheHostAskedFor(t *testing.T) {
+	h := NewTerraformHostHandler(tfHostDeps(&spyHosted{}))
+	reg := tfHostedRegistry()
+
+	req := httptest.NewRequest(http.MethodGet, "/.well-known/terraform.json", nil)
+	req.Host = "Modules.Acme.test:8443"
+	req = req.WithContext(registries.NewContext(req.Context(), reg))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+
+	var doc map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
+	login, _ := doc["login.v1"].(map[string]any)
+	if login["client"] != terraformOAuthClientID+":modules.acme.test" {
+		t.Errorf("login client = %v, want the host asked for", login["client"])
 	}
 }
 

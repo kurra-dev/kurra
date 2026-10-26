@@ -370,6 +370,14 @@ type Config struct {
 	RegistryTLSCertFile string
 	RegistryTLSKeyFile  string
 
+	// RegistryHostnameVerify says how a registry hostname outside
+	// RegistryBaseDomain is proven to belong to whoever claims it
+	// (KURRA_REGISTRY_HOSTNAME_VERIFY): "cname" (the default) wants a CNAME
+	// to the registry's own platform hostname; "off" accepts any valid name,
+	// for a deployment whose operator manages DNS themselves. Names under
+	// the base domain never need proof.
+	RegistryHostnameVerify string
+
 	// GitLabCIIssuer is the OIDC issuer enterprise/workloadidentity's
 	// GitLabProvider performs discovery against — defaults to GitLab.com
 	// itself, the common case; a self-hosted kurra deployment pointed at
@@ -741,6 +749,8 @@ func Load() Config {
 		RegistryListenAddr:  getEnv("KURRA_REGISTRY_LISTEN_ADDR", ""),
 		RegistryTLSCertFile: getEnv("KURRA_REGISTRY_TLS_CERT_FILE", ""),
 		RegistryTLSKeyFile:  getEnv("KURRA_REGISTRY_TLS_KEY_FILE", ""),
+
+		RegistryHostnameVerify: getEnv("KURRA_REGISTRY_HOSTNAME_VERIFY", "cname"),
 
 		GitLabCIIssuer: getEnv("KURRA_GITLAB_CI_ISSUER", "https://gitlab.com"),
 

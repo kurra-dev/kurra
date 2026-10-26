@@ -415,6 +415,13 @@ type Deps struct {
 	// changes, so the request-resolution cache (registries.Resolver) never
 	// serves a stale row. A test with no resolver cache may leave it nil.
 	RegistryInvalidator registries.Invalidator `wire:"required"`
+	// RegistryHostnames keeps the hosts of hostname-addressed registries:
+	// the hostname on create and update, and the release route. The same
+	// store as Registries.
+	RegistryHostnames registries.HostnameStore `wire:"required"`
+	// RegistryHostnameVerify is how a hostname outside RegistryBaseDomain is
+	// proven (KURRA_REGISTRY_HOSTNAME_VERIFY): "cname" or "off".
+	RegistryHostnameVerify string `wire:"optional"`
 	// Reservations backs the per-registry name reservation routes
 	// (internal/reservations).
 	Reservations reservations.Store `wire:"required"`
@@ -1209,6 +1216,9 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesRead), getRegistryHandler(deps))
 	tenants.PATCH("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), updateRegistryHandler(deps))
 	tenants.DELETE("/registries/:registry_id", RequireAdminPermission(rbac.PermissionRegistriesAdmin), deleteRegistryHandler(deps))
+	// A hostname is unique across all tenants, so it is addressed on its own
+	// rather than under one registry.
+	tenants.DELETE("/registry-hostnames/:hostname", RequireAdminPermission(rbac.PermissionRegistriesAdmin), releaseRegistryHostnameHandler(deps))
 	// Gin cannot route a ":restore" suffix after a path parameter, so the
 	// lifecycle actions are sub-resources.
 	tenants.POST("/registries/:registry_id/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreRegistryHandler(deps))

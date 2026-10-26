@@ -149,7 +149,7 @@ func TestSetPrimaryHostname(t *testing.T) {
 	platform := r.Hostname
 
 	custom := customHost("docker")
-	got, err := e.store.SetPrimaryHostname(ctx, tenantID, r.ID, strings.ToUpper(custom)+".")
+	got, err := e.store.SetPrimaryHostname(ctx, tenantID, r.ID, strings.ToUpper(custom)+".", 0)
 	if err != nil || got.Hostname != custom {
 		t.Fatalf("SetPrimaryHostname = %+v, %v; want primary %q", got, err, custom)
 	}
@@ -162,16 +162,16 @@ func TestSetPrimaryHostname(t *testing.T) {
 	}
 
 	// Setting the current primary again changes nothing.
-	if again, err := e.store.SetPrimaryHostname(ctx, tenantID, r.ID, custom); err != nil || !again.UpdatedAt.Equal(got.UpdatedAt) {
+	if again, err := e.store.SetPrimaryHostname(ctx, tenantID, r.ID, custom, 0); err != nil || !again.UpdatedAt.Equal(got.UpdatedAt) {
 		t.Errorf("repeat: %+v, %v", again, err)
 	}
 
 	// Back to the platform host, and on to a second custom one.
-	if got, err = e.store.SetPrimaryHostname(ctx, tenantID, r.ID, platform); err != nil || got.Hostname != platform {
+	if got, err = e.store.SetPrimaryHostname(ctx, tenantID, r.ID, platform, 0); err != nil || got.Hostname != platform {
 		t.Fatalf("back to the platform host: %+v, %v", got, err)
 	}
 	second := customHost("images")
-	if got, err = e.store.SetPrimaryHostname(ctx, tenantID, r.ID, second); err != nil || got.Hostname != second {
+	if got, err = e.store.SetPrimaryHostname(ctx, tenantID, r.ID, second, 0); err != nil || got.Hostname != second {
 		t.Fatalf("second custom host: %+v, %v", got, err)
 	}
 	hs = hostnames(t, e, tenantID, r.ID)
@@ -206,13 +206,13 @@ func TestSetPrimaryHostnameRefusals(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := e.store.SetPrimaryHostname(ctx, t1, r.ID, other.Hostname); !errors.Is(err, registries.ErrHostnameInUse) {
+	if _, err := e.store.SetPrimaryHostname(ctx, t1, r.ID, other.Hostname, 0); !errors.Is(err, registries.ErrHostnameInUse) {
 		t.Errorf("host of another registry: got %v, want ErrHostnameInUse", err)
 	}
-	if _, err := e.store.SetPrimaryHostname(ctx, t1, r.ID, "acme.com"); !errors.Is(err, registries.ErrInvalidHostname) {
+	if _, err := e.store.SetPrimaryHostname(ctx, t1, r.ID, "acme.com", 0); !errors.Is(err, registries.ErrInvalidHostname) {
 		t.Errorf("invalid host: got %v, want ErrInvalidHostname", err)
 	}
-	if _, err := e.store.SetPrimaryHostname(ctx, t2, r.ID, customHost("x")); !errors.Is(err, registries.ErrNotFound) {
+	if _, err := e.store.SetPrimaryHostname(ctx, t2, r.ID, customHost("x"), 0); !errors.Is(err, registries.ErrNotFound) {
 		t.Errorf("another tenant's registry: got %v, want ErrNotFound", err)
 	}
 	if _, err := e.store.ListHostnames(ctx, t2, r.ID); !errors.Is(err, registries.ErrNotFound) {
@@ -223,7 +223,7 @@ func TestSetPrimaryHostnameRefusals(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := e.store.SetPrimaryHostname(ctx, t1, p.ID, customHost("npm")); !errors.Is(err, registries.ErrInvalid) {
+	if _, err := e.store.SetPrimaryHostname(ctx, t1, p.ID, customHost("npm"), 0); !errors.Is(err, registries.ErrInvalid) {
 		t.Errorf("path-addressed registry: got %v, want ErrInvalid", err)
 	}
 
@@ -259,7 +259,7 @@ func TestSetPrimaryHostnameConcurrentClaim(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := e.store.SetPrimaryHostname(ctx, tenantID, r.ID, contested)
+			_, err := e.store.SetPrimaryHostname(ctx, tenantID, r.ID, contested, 0)
 			mu.Lock()
 			defer mu.Unlock()
 			if err == nil {

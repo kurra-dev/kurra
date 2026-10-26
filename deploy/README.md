@@ -259,6 +259,31 @@ Docker, Helm OCI and Terraform registries are served at
 
 The Helm chart exposes the same listener through `registryListener.*`.
 
+### Choosing a registry's hostname
+
+A registry is always reachable at `<slug>.<base domain>`, its platform
+hostname, which never goes away. A tenant can also give it a hostname of its
+own with `hostname` when it creates the registry, or by changing it later
+(`PATCH` with `hostname` and `confirm_hostname_change`). The chosen hostname
+becomes the registry's primary; the platform hostname and any replaced one
+keep serving, so lockfiles that recorded them still work. A hostname stops
+serving only when it is released
+(`DELETE /api/v1/tenants/{tenant_id}/registry-hostnames/{hostname}`).
+
+- A name under the base domain (`acme.<base domain>`) needs nothing more: the
+  wildcard DNS and certificate already cover it.
+- Any other name (`docker.example.com`) must already resolve to the registry
+  listener and have a certificate in place. Kurra neither creates the DNS
+  record nor obtains the certificate. `KURRA_REGISTRY_HOSTNAME_VERIFY` says
+  how such a name is proven to belong to the tenant claiming it: `cname`
+  (the default) will want a CNAME to the registry's platform hostname, and
+  `off` accepts any valid name, for a deployment whose operator manages DNS
+  themselves. Until `cname` verification ships, only `off` accepts a name
+  outside the base domain.
+- An unlicensed deployment allows 3 custom hostnames per registry (the
+  primary and replaced ones that still serve; the platform hostname is free).
+  A license can raise that.
+
 ## Image tags
 
 `docker-compose.yml` references the published, signed, SBOM-attested

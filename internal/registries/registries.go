@@ -114,8 +114,11 @@ type Registry struct {
 	// CustomHostname is read by Create only: a host to make the primary
 	// instead of the platform one, checked with ValidateCustomHostname. The
 	// platform host is created either way.
-	CustomHostname string         `json:"-"`
-	Settings       map[string]any `json:"settings"`
+	CustomHostname string `json:"-"`
+	// Hostnames is every host of a hostname-addressed registry, the primary
+	// first. The API fills it; the store's own reads leave it empty.
+	Hostnames []RegistryHostname `json:"hostnames,omitempty"`
+	Settings  map[string]any     `json:"settings"`
 	// UpstreamURL is set for mirrors only.
 	UpstreamURL string `json:"upstream_url,omitempty"`
 	// UpstreamCredentialID optionally names the credential a mirror

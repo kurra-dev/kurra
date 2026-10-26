@@ -52,6 +52,22 @@ func effectiveMaxHosted(ctx context.Context, deps Deps, organizationID string) (
 	return deps.Ceilings.MaxHostedRegistries, nil
 }
 
+// effectiveMaxRegistryHostnames is the number of custom hostnames a registry
+// may hold: the license's when it sets one, else the deployment's. 0 is
+// unlimited.
+func effectiveMaxRegistryHostnames(ctx context.Context, deps Deps, organizationID string) (int, error) {
+	if deps.Entitlement != nil {
+		limits, err := deps.Entitlement.LimitsFor(ctx, organizationID)
+		if err != nil {
+			return 0, fmt.Errorf("entitlement lookup: %w", err)
+		}
+		if limits.MaxRegistryHostnames > 0 {
+			return limits.MaxRegistryHostnames, nil
+		}
+	}
+	return deps.Ceilings.MaxRegistryHostnames, nil
+}
+
 // effectiveMaxMirrors is the tenant's active-mirror ceiling: the lower of
 // its own non-zero value and the license's. 0 is unlimited.
 func effectiveMaxMirrors(ctx context.Context, deps Deps, organizationID, tenantID string) (int, error) {
@@ -108,6 +124,8 @@ func limitText(le *planlimit.Error) string {
 		return fmt.Sprintf("tenant has reached its upstream limit (%d)", le.Limit)
 	case planlimit.HostedRegistries:
 		return fmt.Sprintf("tenant has reached its hosted registry limit (%d); more hosted registries need an enterprise license", le.Limit)
+	case planlimit.RegistryHostnames:
+		return fmt.Sprintf("registry has reached its custom hostname limit (%d); more hostnames need an enterprise license", le.Limit)
 	case planlimit.Members:
 		return fmt.Sprintf("organization has reached its member limit (%d of %d seats used)", le.Used, le.Limit)
 	}
