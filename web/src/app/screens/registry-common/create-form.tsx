@@ -348,24 +348,25 @@ export function CreateRegistryForm({
             onValueChange={setCustomHost}
           />
           <FieldDescription>{customDescription}</FieldDescription>
-          {showDns ? (
-            <div className="mt-2 flex flex-col gap-2">
-              <span className="text-body-strong">{hm.dnsTitle}</span>
-              {platform ? (
-                <CodeBlock
-                  code={dnsLine(cnameRecord(customTyped, platform))}
-                  label={hm.dnsRecordLabel}
-                  lineNumbers="off"
-                />
-              ) : (
-                <span className="text-small text-fg-muted">
-                  {hm.dnsNeedsSlug}
-                </span>
-              )}
-              <span className="text-small text-fg-muted">{hm.dnsExplain}</span>
-            </div>
-          ) : null}
         </CreateEditField>
+      ) : null}
+
+      {/* Beside the field, not inside it: a field shows its error after its last child, which would put it below this. */}
+      {showDns ? (
+        <div className="flex flex-col gap-2">
+          <span className="text-body-strong">{hm.dnsTitle}</span>
+          {platform ? (
+            <CodeBlock
+              code={dnsLine(cnameRecord(customTyped, platform))}
+              label={hm.dnsRecordLabel}
+              lineNumbers="off"
+              defaultWrap
+            />
+          ) : (
+            <span className="text-small text-fg-muted">{hm.dnsNeedsSlug}</span>
+          )}
+          <span className="text-small text-fg-muted">{hm.dnsExplain}</span>
+        </div>
       ) : null}
 
       {mirror ? (

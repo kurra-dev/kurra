@@ -16721,7 +16721,7 @@ msgstr ""
 msgid "registry-common.edit.credential-none"
 msgstr ""
 
-#. Description of the edit dialog for a registry. A slug is the short name in a registry's address. A lockfile records the exact packages a project installed.
+#. Description of the edit dialog for a registry. A slug is the short name in a registry's address. A lockfile records the exact packages a project installed. The hostnames of a Docker, Terraform or OCI Helm registry are changed with the Manage hostnames button, so they are not listed here.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
 msgid "registry-common.edit.description"

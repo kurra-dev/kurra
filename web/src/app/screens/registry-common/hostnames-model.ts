@@ -24,6 +24,15 @@ export type RegistryHostname = NonNullable<Registry["hostnames"]>[number];
 /** How a custom hostname outside the registry base domain is proven (GET /api/v1/discovery). */
 export type HostnameVerify = "cname" | "off";
 
+/**
+ * The server words a field's refusal to follow the field's name ("hostname is not verified: ..."), so it starts mid-sentence
+ * ("is not verified: ..."). Shown on its own, it needs its leading verb dropped and a capital: "Not verified: ...".
+ */
+export function serverSentence(message: string): string {
+  const text = message.replace(/^is /, "");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** The form the server compares and stores a hostname in: lowercase, no surrounding space, no trailing dot. */
 export const normalizeHostname = (raw: string): string =>
   raw.trim().replace(/\.$/, "").toLowerCase();

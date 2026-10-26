@@ -5,6 +5,7 @@ import { Link } from "@/components/link";
 
 import { APIError } from "../../lib/api";
 import type { CreateMessages } from "./create-copy";
+import { serverSentence } from "./hostnames-model";
 import { isPrivateNetworkRefusal } from "./registry-model";
 import { settingName } from "./form-fields";
 
@@ -37,7 +38,7 @@ export function serverError(
   if (hostnameDetail && (error.status === 409 || error.status === 422))
     return {
       message: failed(reasonOf(error)),
-      fields: { hostname: hostnameDetail.message },
+      fields: { hostname: serverSentence(hostnameDetail.message) },
     };
   if (error.status === 409)
     return { message: failed(reasonOf(error)), fields: { slug: m.slugTaken } };
