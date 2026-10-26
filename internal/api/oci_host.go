@@ -2,11 +2,11 @@ package api
 
 import (
 	"net/http"
-	"net/url"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/ocimirror"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -144,13 +144,9 @@ func dockerBlobFetchSetting(reg registries.Registry) string {
 // keys the mirror's cache entries and catalog rows, so two mirrors of one
 // upstream never share them.
 func ociMirrorOf(reg registries.Registry) (ociMirror, bool) {
-	u, err := url.Parse(reg.UpstreamURL)
-	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
+	base, ok := ocimirror.Of(reg)
+	if !ok {
 		return ociMirror{}, false
 	}
-	return ociMirror{
-		upstreamID: reg.ID, ecosystem: reg.Ecosystem, host: u.Host, scheme: u.Scheme,
-		registryID: reg.ID, tenantID: reg.TenantID, credentialID: reg.UpstreamCredentialID,
-		blobFetchMode: dockerBlobFetchSetting(reg),
-	}, true
+	return ociMirror{upstreamID: reg.ID, Mirror: base, blobFetchMode: dockerBlobFetchSetting(reg)}, true
 }

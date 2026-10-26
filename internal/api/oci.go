@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -20,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/ocimirror"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
@@ -116,17 +116,11 @@ type ociMirror struct {
 	// upstreamID keys the mirror's cache entries and catalog rows. For a
 	// mirror registry it is the registry's id.
 	upstreamID string
-	ecosystem  ecosystem.Ecosystem
-	// host is the upstream registry's host (and port).
-	host string
-	// scheme is the upstream's URL scheme; empty picks one from host.
-	scheme string
-	// registryID, tenantID and credentialID are set for a mirror registry: its
-	// cache scope, its tenant (whose registered keys judge a chart's
-	// provenance) and the shared upstream credential it references, if any.
-	registryID   string
-	tenantID     string
-	credentialID string
+	// Mirror is the upstream. Its RegistryID, TenantID and CredentialID are
+	// set for a mirror registry: its cache scope, its tenant (whose registered
+	// keys judge a chart's provenance) and the shared upstream credential it
+	// references, if any.
+	ocimirror.Mirror
 	// blobFetchMode is the mirror's own blob_fetch_mode, empty when it sets
 	// none and the tenant's fetch_mode applies. An explicit value wins over
 	// the tenant's in both directions: direct streams a layer that is not
@@ -152,13 +146,13 @@ const ociMirrorContextKey = "oci.mirror"
 // isDockerRegistry reports a Docker mirror registry, as opposed to a Helm
 // upstream served by the same handler.
 func (m ociMirror) isDockerRegistry() bool {
-	return m.registryID != "" && m.ecosystem == ecosystem.Docker
+	return m.RegistryID != "" && m.Ecosystem == ecosystem.Docker
 }
 
 // anonymousHub reports a Docker Hub mirror with no credential, whose pulls
 // draw on the limit shared by every anonymous caller of the egress address.
 func (m ociMirror) anonymousHub() bool {
-	return m.isDockerRegistry() && m.credentialID == "" && registries.IsDockerHubHost(m.host)
+	return m.isDockerRegistry() && m.CredentialID == "" && registries.IsDockerHubHost(m.Host)
 }
 
 // ociMirrorFrom is the mirror the request is being served for.
@@ -174,7 +168,7 @@ func ociMirrorFrom(c *gin.Context) (ociMirror, bool) {
 // ociHubRepo is the name Docker Hub stores a repository under: a name with a
 // single segment ("alpine") lives in the library namespace.
 func ociHubRepo(m ociMirror, repo string) string {
-	if m.isDockerRegistry() && registries.IsDockerHubHost(m.host) && repo != "" && !strings.Contains(repo, "/") {
+	if m.isDockerRegistry() && registries.IsDockerHubHost(m.Host) && repo != "" && !strings.Contains(repo, "/") {
 		return "library/" + repo
 	}
 	return repo
@@ -185,9 +179,7 @@ func ociHubRepo(m ociMirror, repo string) string {
 // mirror that is not a registry.
 func scopeOCIArtifact(c *gin.Context, art registry.Artifact) registry.Artifact {
 	if v, ok := c.Get(ociMirrorContextKey); ok {
-		m := v.(ociMirror)
-		art.RegistryID = m.registryID
-		art.UpstreamCredentialID = m.credentialID
+		art = v.(ociMirror).Scope(art)
 	}
 	return art
 }
@@ -195,40 +187,13 @@ func scopeOCIArtifact(c *gin.Context, art registry.Artifact) registry.Artifact {
 // ociAdapterFactory constructs the registry.Adapter used for the cached
 // (digest-addressed) path. A package-level var so tests can substitute a
 // fake without a network dependency — see oci_test.go.
-var ociAdapterFactory = func(ecosystem ecosystem.Ecosystem, upstreamHost string) registry.Adapter {
-	adapter := ociregistry.New(string(ecosystem), upstreamHost)
-	adapter.Scheme = ociUpstreamScheme(upstreamHost)
-	return adapter
-}
-
-// ociUpstreamScheme returns "http" for a loopback upstream host — or
-// Docker Desktop's own conventional host-alias, "host.docker.internal",
-// used the exact same way when kurra itself runs as a container (see
-// tests/docker/README.md) — "https" otherwise. A real tenant's upstream
-// is never one of these, so this never affects production traffic — it
-// exists purely so a local test registry doesn't need a TLS certificate
-// kurra's own process trusts: Go's certificate verification on Darwin
-// doesn't honor SSL_CERT_FILE the way Linux does, so a self-signed cert
-// isn't practical to trust from kurra itself without altering the
-// host's system trust store. Mirrors Docker's own CLI, which applies the
-// exact same loopback-is-insecure exemption for the exact same
-// local-registry testing reason.
-func ociUpstreamScheme(upstreamHost string) string {
-	host := upstreamHost
-	if h, _, err := net.SplitHostPort(upstreamHost); err == nil {
-		host = h
-	}
-	switch host {
-	case "localhost", "127.0.0.1", "::1", "host.docker.internal":
-		return "http"
-	default:
-		return "https"
-	}
+var ociAdapterFactory = func(eco ecosystem.Ecosystem, upstreamHost string) registry.Adapter {
+	return ocimirror.Mirror{Ecosystem: eco, Host: upstreamHost}.Adapter(nil)
 }
 
 func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
-	upstreamID, ecosystem := m.upstreamID, m.ecosystem
-	adapter := ociAdapterFactory(ecosystem, m.host)
+	upstreamID, ecosystem := m.upstreamID, m.Ecosystem
+	adapter := ociAdapterFactory(ecosystem, m.Host)
 	// Built per request (see ociAdapterFactory's own doc), so it doesn't
 	// go through cmd/kurra's central adapter-registration loop that sets
 	// Client on every ecosystem registered there — set it here instead.
@@ -238,13 +203,13 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 	if real, ok := adapter.(*ociregistry.Adapter); ok && deps.UpstreamHTTPClient != nil {
 		real.Client = deps.UpstreamHTTPClient
 	}
-	if real, ok := adapter.(*ociregistry.Adapter); ok && m.scheme != "" {
-		real.Scheme = m.scheme
+	if real, ok := adapter.(*ociregistry.Adapter); ok && m.Scheme != "" {
+		real.Scheme = m.Scheme
 	}
 	if real, ok := adapter.(*ociregistry.Adapter); ok {
 		real.Lineage = deps.OCILineage
-		if m.registryID != "" {
-			real.Keys = registryKeyProvider(deps, m.tenantID, m.registryID)
+		if m.RegistryID != "" {
+			real.Keys = registryKeyProvider(deps, m.TenantID, m.RegistryID)
 		}
 	}
 
