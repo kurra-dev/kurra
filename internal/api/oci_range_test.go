@@ -89,10 +89,9 @@ func TestOCI_BlobGet_RangeOnACachedBlob(t *testing.T) {
 			if rec.Body.String() != tc.body {
 				t.Fatalf("body = %q, want %q", rec.Body.String(), tc.body)
 			}
-			if tc.status == http.StatusPartialContent {
-				if got, want := rec.Header().Get("Content-Length"), fmt.Sprint(len(tc.body)); got != want {
-					t.Fatalf("Content-Length = %q, want %q", got, want)
-				}
+			// A whole blob states its length too, so a client can tell a cut from a finish.
+			if got, want := rec.Header().Get("Content-Length"), fmt.Sprint(len(tc.body)); got != want {
+				t.Fatalf("Content-Length = %q, want %q", got, want)
 			}
 			if got := rec.Header().Get("Accept-Ranges"); got != "bytes" {
 				t.Fatalf("Accept-Ranges = %q, want bytes", got)

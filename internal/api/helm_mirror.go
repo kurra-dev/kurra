@@ -445,6 +445,7 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 		writeHeadForStream(c, d.Body)
 		return
 	}
+	setContentLength(c, d)
 	streamFetched(c, deps, principal, art, d.Body, d.Hit)
 }
 

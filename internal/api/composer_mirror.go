@@ -398,6 +398,7 @@ func composerServeDist(c *gin.Context, deps Deps, reg registries.Registry, art r
 		return
 	}
 	defer func() { _ = d.Body.Close() }()
+	setContentLength(c, d)
 	streamFetched(c, deps, principal, art, d.Body, d.Hit)
 }
 

@@ -73,19 +73,45 @@ func TestDeliver_OffsetOnAMissServesTheWholeObject(t *testing.T) {
 	}
 }
 
-func TestCachedSize(t *testing.T) {
+func TestCachedInfo(t *testing.T) {
 	gw, _ := primedGateway(t, memstore.New())
 	ctx := context.Background()
 
-	size, found, err := gw.CachedSize(ctx, robustnessPrincipal, robustnessArtifact)
-	if err != nil || !found || size != 10 {
-		t.Fatalf("cached: size = %d, found = %v, err = %v; want 10, true", size, found, err)
+	info, found, err := gw.CachedInfo(ctx, robustnessPrincipal, robustnessArtifact)
+	if err != nil || !found || info.Size != 10 || info.LastModified.IsZero() {
+		t.Fatalf("cached: info = %+v, found = %v, err = %v; want size 10 and a modification time", info, found, err)
 	}
 
 	other := robustnessArtifact
 	other.Name = "never-fetched"
-	size, found, err = gw.CachedSize(ctx, robustnessPrincipal, other)
-	if err != nil || found || size != -1 {
-		t.Fatalf("missing: size = %d, found = %v, err = %v; want -1, false", size, found, err)
+	info, found, err = gw.CachedInfo(ctx, robustnessPrincipal, other)
+	if err != nil || found || info.Size != -1 {
+		t.Fatalf("missing: info = %+v, found = %v, err = %v; want size -1, not found", info, found, err)
+	}
+}
+
+// What Deliver returns with the body, with no request of its own, is the metadata Stat reports: the modification time
+// a resuming client is given as its validator.
+func TestDeliver_CarriesTheObjectMetadataOfAHitAndOfAFilledMiss(t *testing.T) {
+	adapter := &fakeAdapter{name: "npm", body: "0123456789"}
+	gw := robustnessGateway(t, memstore.New(), adapter)
+
+	miss, _ := deliverBody(t, gw, DeliverOptions{}, adapter)
+	if miss.Hit || miss.Info.LastModified.IsZero() || miss.Info.Size != 10 {
+		t.Fatalf("filled miss: hit = %v, info = %+v; want the stored object's metadata", miss.Hit, miss.Info)
+	}
+	stat, found, err := gw.CachedInfo(context.Background(), robustnessPrincipal, robustnessArtifact)
+	if err != nil || !found {
+		t.Fatalf("CachedInfo: found = %v, err = %v", found, err)
+	}
+	if !miss.Info.LastModified.Equal(stat.LastModified) {
+		t.Fatalf("miss modification time = %v, Stat says %v", miss.Info.LastModified, stat.LastModified)
+	}
+
+	for _, offset := range []int64{0, 4} {
+		hit, _ := deliverBody(t, gw, DeliverOptions{Offset: offset}, adapter)
+		if !hit.Hit || !hit.Info.LastModified.Equal(stat.LastModified) {
+			t.Fatalf("hit at offset %d: hit = %v, info = %+v; want modification time %v", offset, hit.Hit, hit.Info, stat.LastModified)
+		}
 	}
 }

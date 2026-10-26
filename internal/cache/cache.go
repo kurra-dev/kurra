@@ -111,7 +111,7 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 			// An object deleted between the Stat and the Get (evicted, or a
 			// failed write cleaned up) is served as the miss it now is.
 			if !errors.Is(err, storage.ErrNotFound) {
-				return Delivery{Body: rc, Hit: true}, err
+				return Delivery{Body: rc, Hit: true, Info: infoOf(rc)}, err
 			}
 		}
 	} else {
@@ -130,7 +130,7 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 				_ = rc.Close()
 				return Delivery{}, err
 			}
-			return Delivery{Body: rc, Hit: true, Offset: offset}, nil
+			return Delivery{Body: rc, Hit: true, Offset: offset, Info: infoOf(rc)}, nil
 		case !errors.Is(err, storage.ErrNotFound):
 			return Delivery{}, fmt.Errorf("cache: check storage: %w", err)
 		}
@@ -178,5 +178,5 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 		}
 	}
 	rc, err := store.Get(ctx, key)
-	return Delivery{Body: rc}, err
+	return Delivery{Body: rc, Info: infoOf(rc)}, err
 }

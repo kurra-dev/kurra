@@ -66,18 +66,25 @@ func (g *Gateway) clearHit(ctx context.Context, principal auth.Principal, art re
 // statKey reports whether key exists and its size, in one request: Stat where
 // the store has it, else Exists with an unknown size (-1).
 func statKey(ctx context.Context, store storage.Store, key string) (int64, bool, error) {
+	info, found, err := statInfo(ctx, store, key)
+	return info.Size, found, err
+}
+
+// statInfo is statKey with the rest of the object's metadata: its Size is -1
+// when the store can only say that the object exists.
+func statInfo(ctx context.Context, store storage.Store, key string) (storage.ObjectInfo, bool, error) {
 	if st, ok := store.(storage.Stater); ok {
 		info, err := st.Stat(ctx, key)
 		if errors.Is(err, storage.ErrNotFound) {
-			return -1, false, nil
+			return storage.ObjectInfo{Size: -1}, false, nil
 		}
 		if err != nil {
-			return -1, false, err
+			return storage.ObjectInfo{Size: -1}, false, err
 		}
-		return info.Size, true, nil
+		return info, true, nil
 	}
 	exists, err := store.Exists(ctx, key)
-	return -1, exists, err
+	return storage.ObjectInfo{Size: -1}, exists, err
 }
 
 // openFrom opens key from offset on where the store can read from one, and
@@ -92,16 +99,16 @@ func openFrom(ctx context.Context, store storage.Store, key string, offset int64
 	return rc, 0, err
 }
 
-// CachedSize is the size of art's cached object, read from storage alone:
-// found is false on a miss and size is -1 when the store cannot report one. It
+// CachedInfo is the metadata of art's cached object, read from storage alone:
+// found is false on a miss and Size is -1 when the store cannot report one. It
 // runs none of the controls and records no access, so it is for a caller that
 // goes on to Deliver (which does), to choose what to ask for.
-func (g *Gateway) CachedSize(ctx context.Context, principal auth.Principal, art registry.Artifact) (size int64, found bool, err error) {
+func (g *Gateway) CachedInfo(ctx context.Context, principal auth.Principal, art registry.Artifact) (info storage.ObjectInfo, found bool, err error) {
 	store, err := g.storageFor(ctx, principal.TenantID)
 	if err != nil {
-		return -1, false, err
+		return storage.ObjectInfo{Size: -1}, false, err
 	}
-	return statKey(ctx, store, storageKey(principal, art))
+	return statInfo(ctx, store, storageKey(principal, art))
 }
 
 // StatHit is resolveHit for a caller that only needs the size, such as a

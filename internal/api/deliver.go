@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"io"
 	"log/slog"
 	"net/http"
 
@@ -132,7 +133,20 @@ func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, ada
 		writeHeadForStream(c, d.Body)
 		return
 	}
-	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, deliverOptions(c, deps, principal, art, class, mode))
+	opts := deliverOptions(c, deps, principal, art, class, mode)
+	// A redirect hands the Range header to storage with the client; only a
+	// stream is ranged here, so a client resuming a cut download gets the rest.
+	var cr *cachedRange
+	if !opts.Redirect && c.GetHeader("Range") != "" {
+		var done bool
+		if cr, done = cachedArtifactRange(c, deps, principal, art, adapter, relay...); done {
+			return
+		}
+		if cr != nil {
+			opts.Offset = cr.start
+		}
+	}
+	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, opts)
 	if !handleFetchError(c, deps, art, err, relay...) {
 		return
 	}
@@ -141,5 +155,20 @@ func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, ada
 		return
 	}
 	defer func() { _ = d.Body.Close() }()
-	streamFetched(c, deps, principal, art, d.Body, d.Hit)
+	var body io.Reader = d.Body
+	// The validator a resuming client sends back as If-Range, on every answer
+	// served from storage, including the first one it will resume.
+	setLastModified(c, d.Info)
+	if d.Hit {
+		c.Header("Accept-Ranges", "bytes")
+	}
+	// The body starts where the client asked only when storage could read from
+	// there; otherwise the whole artifact goes out as a 200, with its length.
+	if d.Hit && cr != nil && d.Offset == cr.start {
+		body = io.LimitReader(d.Body, cr.length)
+		cr.writeHeaders(c)
+	} else {
+		setContentLength(c, d)
+	}
+	streamFetched(c, deps, principal, art, body, d.Hit)
 }

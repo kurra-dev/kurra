@@ -135,9 +135,28 @@ its own keepalive gives up, so give long downloads a client-side read timeout.
 
 What the client does next depends on what it can resume:
 
-- **A cached OCI blob that streams** answers a `Range` request with `206`, so a client that retries from the byte it
-  reached, as the Docker daemon does, downloads only the rest. Files of the other ecosystems, and a blob that is not
-  cached yet, are sent whole again.
+- **A cached file that streams**, of any ecosystem, states its `Content-Length` and answers a single `Range` request
+  with `206`, so a client that retries from the byte it reached downloads only the rest. The Docker daemon does, and so
+  do apt, which sends the `Last-Modified` kurra gave as `If-Range`, and pip, which resumes only when the response told
+  it the size. kurra honours an `If-Range` only when it matches exactly and sends the whole file for any other
+  validator. A file that is not cached yet, or is still being stored in `direct` fetch mode, is sent whole and, in
+  `direct` mode, without a length.
+
+What the clients do on their own, as measured by cutting a download midway (npm 11.19, pip 26.2, Maven 3.9 with
+Resolver 1.9, Go 1.27, Terraform 1.16, apk-tools 2.14; kurra cannot change any of it):
+
+| Client | A request that fails before the body (reset, 5xx) | A body that breaks midway |
+|---|---|---|
+| Docker, apt | not measured | resumed with `Range` |
+| pip | retried (5 times) | resumed with `Range` |
+| composer, NuGet, Cargo, RubyGems, dnf | not measured | the file is fetched again from byte 0 |
+| npm, Maven | retried (npm 2 times, Maven 3) | fails, no retry, never sends `Range` |
+| Go, apk | not retried | fails, never sends `Range` |
+| Terraform | metadata calls retried, the provider zip is not | fails, never sends `Range` |
+
+For the clients that fail, a transfer that is cut stays cut, so the remedies are the ones below: let it finish
+before the pod stops, or take the pod out of it with `redirect`. A retry of the whole command, such as a CI step
+retry, starts from byte 0 and lands on a healthy pod.
 - **A mirror miss in `cache_first` mode** is fetched upstream before the first byte reaches the client, so a pod that
   stops during the fetch discards it and the retry starts the fetch again.
 - **`redirect`** takes the pod out of the transfer once it has answered the `307`: the client downloads from storage,
