@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 
 import { AffixInput } from "@/components/affix-input";
 import { Chip } from "@/components/chip-scoped-label";
+import { CodeBlock } from "@/components/code-block";
 import {
   CreateEditField,
   type CreateEditResult,
@@ -33,6 +34,17 @@ import { CHOICES, choiceById, sortedChoices } from "./choices";
 import { copyFor, useCreateMessages } from "./create-copy";
 import { CREATE_FIELD_COUNT, settingName } from "./form-fields";
 import { RegistryFormShell } from "./form-shell";
+import {
+  cnameRecord,
+  dnsLine,
+  isUnderBaseDomain,
+  needsDnsRecord,
+  normalizeHostname,
+  platformHostname,
+  slugFromHostname,
+  validateHostname,
+} from "./hostnames-model";
+import { useHostnamesMessages } from "./hostnames.messages";
 import { useRegistryCommonMessages } from "./registry-common.messages";
 import {
   addressingFor,
@@ -95,6 +107,7 @@ export function CreateRegistryForm({
 }: CreateRegistryFormProps) {
   const create = useCreateRegistry(tenantId);
   const m = useCreateMessages();
+  const hm = useHostnamesMessages();
   const common = useRegistryCommonMessages();
   const describe = useApiErrorCopy();
   const copy = copyFor(m, kind);
@@ -103,6 +116,7 @@ export function CreateRegistryForm({
   const capability = useCreateCapability(selected.ecosystem, kind, addressing);
   const delivery = deliveryField(useDeliveryContext(tenantId, capability));
   const [slug, setSlug] = useState("");
+  const [customHost, setCustomHost] = useState("");
   const created = useRef<Registry | null>(null);
   const mirror = kind === "mirror";
   const hostnameAddressed = addressing === "hostname";
@@ -120,12 +134,45 @@ export function CreateRegistryForm({
       )
     : m.pathAddress(origin, selected.ecosystem, slug);
 
+  // A custom hostname makes the slug optional: the server derives it, and that platform hostname is the DNS target.
+  const verify = discovery.data?.registry_hostname_verify ?? "cname";
+  const customTyped = normalizeHostname(customHost);
+  const customProblem =
+    customTyped && hostnameAddressed
+      ? validateHostname(customTyped, baseDomain)
+      : null;
+  const customUsable = customTyped !== "" && customProblem === null;
+  const platform = platformHostname(
+    slug || (customUsable ? slugFromHostname(customTyped) : ""),
+    baseDomain,
+  );
+  const showDns =
+    hostnameAddressed &&
+    customUsable &&
+    needsDnsRecord(customTyped, baseDomain, verify);
+  const customAddress = `${discovery.data?.registry_scheme ?? "https"}://${customTyped}`;
+  const customDescription = !customUsable
+    ? hm.customDescriptionEmpty
+    : isUnderBaseDomain(customTyped, baseDomain)
+      ? hm.customDescriptionBase(customAddress)
+      : hm.customDescriptionOutside(customAddress);
+
   const validate = (values: FormData): FormErrors => {
     const errors: Record<string, ReactNode> = {};
     const name = text(values.get("display_name"));
     if (name && validateDisplayName(name) === "too-long")
       errors.display_name = m.nameTooLong;
-    const slugProblem = validateSlug(text(values.get("slug")), addressing);
+    const typedHost = hostnameAddressed ? text(values.get("hostname")) : "";
+    if (typedHost.trim()) {
+      const problem = validateHostname(typedHost, baseDomain);
+      if (problem) errors.hostname = hm.problem(problem, baseDomain);
+    }
+    // With a custom hostname the slug may be left empty; one that is typed is still checked.
+    const slugText = text(values.get("slug"));
+    const slugProblem =
+      slugText === "" && typedHost.trim()
+        ? null
+        : validateSlug(slugText, addressing);
     if (slugProblem)
       errors.slug = m.slugProblem(slugProblem, hostnameAddressed);
     if (mirror) {
@@ -155,10 +202,16 @@ export function CreateRegistryForm({
       ...selected.settings,
       ...(mode !== INHERIT ? { [DELIVERY_KEY]: mode } : {}),
     };
+    const slugValue = text(values.get("slug")).trim();
+    const hostnameValue = hostnameAddressed
+      ? normalizeHostname(text(values.get("hostname")))
+      : "";
     const input: CreateRegistryInput = {
       ecosystem: selected.ecosystem,
       kind,
-      slug: text(values.get("slug")).trim(),
+      // Left empty beside a custom hostname, the server derives it from the hostname.
+      ...(slugValue ? { slug: slugValue } : {}),
+      ...(hostnameValue ? { hostname: hostnameValue } : {}),
       ...(name ? { display_name: name } : {}),
       ...(Object.keys(settings).length > 0 ? { settings } : {}),
       ...(mirror
@@ -195,7 +248,10 @@ export function CreateRegistryForm({
     <RegistryFormShell
       open={open}
       onOpenChange={(next) => {
-        if (!next) setSlug("");
+        if (!next) {
+          setSlug("");
+          setCustomHost("");
+        }
         onOpenChange(next);
       }}
       title={copy.title}
@@ -249,7 +305,10 @@ export function CreateRegistryForm({
         <FieldDescription>{m.nameDescription}</FieldDescription>
       </CreateEditField>
 
-      <CreateEditField name="slug" required>
+      <CreateEditField
+        name="slug"
+        required={!(hostnameAddressed && customTyped)}
+      >
         <FieldLabel>
           {hostnameAddressed ? m.hostnameLabel : m.slugLabel}
         </FieldLabel>
@@ -273,8 +332,41 @@ export function CreateRegistryForm({
           {hostnameAddressed
             ? m.hostnameDescription(urlHint)
             : m.slugDescription(urlHint)}
+          {hostnameAddressed && customTyped ? ` ${hm.slugOptional}` : ""}
         </FieldDescription>
       </CreateEditField>
+
+      {hostnameAddressed ? (
+        <CreateEditField name="hostname">
+          <FieldLabel>{hm.customLabel}</FieldLabel>
+          <TextInput
+            name="hostname"
+            identifier
+            autoComplete="off"
+            inputMode="text"
+            placeholder={hm.customPlaceholder}
+            onValueChange={setCustomHost}
+          />
+          <FieldDescription>{customDescription}</FieldDescription>
+          {showDns ? (
+            <div className="mt-2 flex flex-col gap-2">
+              <span className="text-body-strong">{hm.dnsTitle}</span>
+              {platform ? (
+                <CodeBlock
+                  code={dnsLine(cnameRecord(customTyped, platform))}
+                  label={hm.dnsRecordLabel}
+                  lineNumbers="off"
+                />
+              ) : (
+                <span className="text-small text-fg-muted">
+                  {hm.dnsNeedsSlug}
+                </span>
+              )}
+              <span className="text-small text-fg-muted">{hm.dnsExplain}</span>
+            </div>
+          ) : null}
+        </CreateEditField>
+      ) : null}
 
       {mirror ? (
         <>

@@ -86,13 +86,6 @@ export function useEditMessages() {
         comment:
           "Label of the read-only field that shows the full hostname a registry is reached on, such as team-a.registry.example.com.",
       }),
-      hostnameHelp: t({
-        id: "registry-common.edit.hostname-help",
-        message:
-          "This is the address clients use. It can't change, because clients and lockfiles record it.",
-        comment:
-          "Helper text of the read-only hostname field in the edit form. A lockfile records the exact packages a project installed.",
-      }),
       nameLabel: t({
         id: "registry-common.edit.name-label",
         message: "Name",

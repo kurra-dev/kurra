@@ -48,6 +48,23 @@ func TestDiscoveryEndpoint(t *testing.T) {
 	}
 }
 
+func TestDiscoveryEndpoint_HostnameVerify(t *testing.T) {
+	for _, tc := range []struct{ configured, want string }{
+		{"", "cname"}, // the default when nothing says otherwise
+		{"cname", "cname"},
+		{"off", "off"},
+	} {
+		e := newRegistryEnv(t, func(d *Deps) { d.RegistryHostnameVerify = tc.configured })
+		rec := e.do(http.MethodGet, "/api/v1/discovery", "tok-reader", nil)
+		var got struct {
+			Verify string `json:"registry_hostname_verify"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.Verify != tc.want {
+			t.Errorf("configured %q: got %q (%v), want %q", tc.configured, got.Verify, err, tc.want)
+		}
+	}
+}
+
 func TestDiscoveryEndpoint_RequiresAuthentication(t *testing.T) {
 	e := newRegistryEnv(t)
 	rec := e.do(http.MethodGet, "/api/v1/discovery", "not-a-token", nil)

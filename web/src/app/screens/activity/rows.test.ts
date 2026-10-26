@@ -160,6 +160,15 @@ describe("formatAuditAction", () => {
     expect(formatAuditAction("tenant.role.create")).toBe("Role created");
     expect(formatAuditAction("registry.delete")).toBe("Registry removed");
     expect(formatAuditAction("registry.purge")).toBe("Registry purged");
+    expect(formatAuditAction("registry.hostname_change")).toBe(
+      "Registry hostname changed",
+    );
+    expect(formatAuditAction("registry.hostname_release")).toBe(
+      "Registry hostname released",
+    );
+    expect(formatAuditAction("registry.hostname_verify_failed")).toBe(
+      "Registry hostname DNS failing",
+    );
     expect(formatAuditAction("token.revoke")).toBe("Token revoked");
     expect(formatAuditAction("artifact.governance_clear")).toBe(
       "Manual decision cleared",

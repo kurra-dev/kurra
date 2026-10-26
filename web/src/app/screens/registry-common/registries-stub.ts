@@ -138,7 +138,14 @@ export function reg(over: Partial<Registry> & { id: string }): Registry {
     addressing: hostname ? "hostname" : "path",
     slug,
     display_name: slug,
-    ...(hostname ? { hostname } : {}),
+    ...(hostname
+      ? {
+          hostname,
+          hostnames: [
+            { hostname, kind: "platform", primary: true, created_at: AT },
+          ],
+        }
+      : {}),
     settings: {},
     retention_days: 30,
     state: "active",
@@ -172,6 +179,8 @@ export interface RegistryWorld {
   credDeleteError?: () => Response;
   postError?: () => Response;
   patchError?: () => Response;
+  /** Answer a change of the primary hostname with this instead of applying it. */
+  hostnameError?: () => Response;
   removeStatus?: number;
   restoreError?: () => Response;
   purgeError?: () => Response;
@@ -388,6 +397,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
         world.discovery ?? {
           base_url: "https://kurra.example.com",
           registry_base_domain: "registry.example.com",
+          registry_hostname_verify: "cname",
           registry_scheme: "https",
         },
       );
@@ -402,12 +412,14 @@ export function stubRegistriesApi(world: RegistryWorld) {
         const b = body();
         const refused = deliveryRefusal(b.ecosystem, b.settings);
         if (refused) return refused;
+        // The server derives the slug from a hostname given alone: its dots turned to hyphens.
+        const slug: string = b.slug || String(b.hostname).replaceAll(".", "-");
         const created = reg({
           id: "new-1",
           ecosystem: b.ecosystem,
           kind: b.kind,
-          slug: b.slug,
-          display_name: b.display_name || b.slug,
+          slug,
+          display_name: b.display_name || slug,
           settings: b.settings ?? {},
           retention_days: b.retention_days ?? 30,
           ...(b.upstream_url ? { upstream_url: b.upstream_url } : {}),
@@ -418,6 +430,19 @@ export function stubRegistriesApi(world: RegistryWorld) {
             ? { strict_mode: b.strict_mode ?? true }
             : {}),
         });
+        if (b.hostname && created.hostnames) {
+          // The custom hostname becomes the primary; the platform one keeps serving.
+          created.hostnames = [
+            {
+              hostname: b.hostname,
+              kind: "custom",
+              primary: true,
+              created_at: AT,
+            },
+            { ...created.hostnames[0]!, primary: false },
+          ];
+          created.hostname = b.hostname;
+        }
         world.registries.push(created);
         return json(created, 201);
       }
@@ -522,6 +547,29 @@ export function stubRegistriesApi(world: RegistryWorld) {
       return new Response(null, { status: 204 });
     }
 
+    const released = p.match(
+      /^\/api\/v1\/tenants\/t1\/registry-hostnames\/([^/]+)$/,
+    )?.[1];
+    if (released && method === "DELETE") {
+      const host = decodeURIComponent(released);
+      if (url.searchParams.get("confirm") !== host)
+        return failure(422, "validation_error", "confirm the release", [
+          { field: "confirm", message: "send confirm with the hostname" },
+        ]);
+      const owner = world.registries.find((r) =>
+        r.hostnames?.some((h) => h.hostname === host),
+      );
+      const entry = owner?.hostnames?.find((h) => h.hostname === host);
+      if (!owner || !entry)
+        return failure(404, "not_found", "hostname not found");
+      if (entry.primary || entry.kind === "platform")
+        return failure(409, "conflict", "this hostname cannot be released", [
+          { field: "hostname", message: "is the primary or platform hostname" },
+        ]);
+      owner.hostnames = owner.hostnames!.filter((h) => h.hostname !== host);
+      return new Response(null, { status: 204 });
+    }
+
     const rid = idOf(p);
     if (rid) {
       const r = find(rid);
@@ -529,6 +577,37 @@ export function stubRegistriesApi(world: RegistryWorld) {
       if (method === "PATCH") {
         if (world.patchError) return world.patchError();
         const patch = body();
+        if (patch.hostname !== undefined) {
+          // The server asks for the new hostname to be repeated, and answers with the registry's hosts.
+          if (world.hostnameError) return world.hostnameError();
+          if (patch.confirm_hostname_change !== patch.hostname)
+            return failure(422, "validation_error", "confirm the change", [
+              {
+                field: "confirm_hostname_change",
+                message: "changing the hostname needs confirmation",
+              },
+            ]);
+          const hosts = r.hostnames ?? [];
+          const known = hosts.some((h) => h.hostname === patch.hostname);
+          r.hostnames = [
+            ...(known
+              ? hosts.map((h) => ({
+                  ...h,
+                  primary: h.hostname === patch.hostname,
+                }))
+              : [
+                  ...hosts.map((h) => ({ ...h, primary: false })),
+                  {
+                    hostname: patch.hostname,
+                    kind: "custom" as const,
+                    primary: true,
+                    created_at: AT,
+                  },
+                ]),
+          ].sort((a, b) => Number(b.primary) - Number(a.primary));
+          r.hostname = patch.hostname;
+          return json(r);
+        }
         const refused = deliveryRefusal(
           r.ecosystem,
           patch.settings,

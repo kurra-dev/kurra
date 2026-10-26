@@ -1740,6 +1740,16 @@ definitions:
           under (<slug>.<registry_base_domain>). Empty when none is configured,
           in which case a hostname-addressed registry cannot be created.
         type: string
+      registry_hostname_verify:
+        description: |-
+          RegistryHostnameVerify says how a custom registry hostname outside the
+          registry base domain is proven to belong to whoever claims it: "cname"
+          wants a CNAME record to the registry's platform hostname, checked when
+          the hostname is claimed; "off" accepts any valid name.
+        enum:
+        - cname
+        - "off"
+        type: string
       registry_scheme:
         description: |-
           RegistryScheme is the scheme clients use to reach a hostname-addressed
@@ -1751,6 +1761,7 @@ definitions:
     required:
     - base_url
     - registry_base_domain
+    - registry_hostname_verify
     - registry_scheme
     type: object
   DockerImageAdminResult:
@@ -6102,7 +6113,8 @@ paths:
       description: |-
         Any authenticated principal. The same for every tenant and non-sensitive. The public base URL path-addressed
         registries are served on, the registry base domain hostname-addressed registries (Docker, Terraform, Helm OCI)
-        are created under (empty when the deployment has none), and the scheme clients use to reach those.
+        are created under (empty when the deployment has none), the scheme clients use to reach those, and how a
+        custom hostname outside that domain is verified (`cname` or `off`).
       produces:
       - application/json
       responses:

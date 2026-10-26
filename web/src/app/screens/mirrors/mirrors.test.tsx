@@ -528,7 +528,10 @@ describe("Mirrors: add", () => {
     name?: string,
   ) => {
     if (name) await user.type(within(dialog).getByLabelText(/^Name/), name);
-    await user.type(within(dialog).getByLabelText(/^(Slug|Hostname)/), slug);
+    await user.type(
+      within(dialog).getByLabelText(/^(Slug|Platform hostname)/),
+      slug,
+    );
     await user.type(within(dialog).getByLabelText(/^Upstream URL/), url);
   };
   const submit = (user: User, dialog: HTMLElement) =>
@@ -897,7 +900,10 @@ describe("Mirrors: delivery mode", () => {
     const fn = stubRegistriesApi(world());
     const { user } = renderPage(admin, { new: "helm-oci" });
     const page = await formPage("Add mirror");
-    await user.type(within(page).getByLabelText(/^Hostname/), "charts");
+    await user.type(
+      within(page).getByLabelText(/^Platform hostname/),
+      "charts",
+    );
     await user.type(
       within(page).getByLabelText(/^Upstream URL/),
       "https://ghcr.io",
@@ -1215,6 +1221,7 @@ describe("Mirrors: detail drawer", () => {
         discovery: {
           base_url: "http://localhost:8080",
           registry_base_domain: "registry.test",
+          registry_hostname_verify: "cname",
           registry_scheme: "http",
         },
       }),
@@ -1434,7 +1441,7 @@ describe("Mirrors: allowlist in the drawer", () => {
 
 describe("Mirrors: hostname-addressed registries", () => {
   const hostnameField = (page: HTMLElement) =>
-    within(page).findByLabelText(/^Hostname/);
+    within(page).findByLabelText(/^Platform hostname/);
 
   it("shows the real address, with the base domain beside the field, before anything is submitted", async () => {
     stubRegistriesApi(world());
@@ -1477,6 +1484,7 @@ describe("Mirrors: hostname-addressed registries", () => {
         discovery: {
           base_url: "http://localhost:8080",
           registry_base_domain: "local.kurra.dev",
+          registry_hostname_verify: "cname",
           registry_scheme: "http",
         },
       }),
@@ -1520,6 +1528,7 @@ describe("Mirrors: hostname-addressed registries", () => {
         discovery: {
           base_url: "https://kurra.example.com",
           registry_base_domain: "",
+          registry_hostname_verify: "cname",
           registry_scheme: "https",
         },
       }),
@@ -1580,7 +1589,7 @@ describe("Mirrors: hostname-addressed registries", () => {
     expect(within(page).queryByText(".registry.example.com")).toBeNull();
   });
 
-  it("shows the hostname read-only on the Edit form, with Copy and a line saying it can't change", async () => {
+  it("shows the hostname read-only on the Edit form, with Copy and a way to manage the registry's hostnames", async () => {
     stubRegistriesApi(world());
     renderPage(admin, { edit: "hub" });
     const page = await formPage("Edit Docker Hub");
@@ -1590,7 +1599,10 @@ describe("Mirrors: hostname-addressed registries", () => {
     expect(
       within(page).getByRole("button", { name: /^Copy/ }),
     ).toBeInTheDocument();
-    expect(within(page).getByText(/It can't change/)).toBeInTheDocument();
+    expect(
+      within(page).getByRole("button", { name: "Manage hostnames" }),
+    ).toBeInTheDocument();
+    expect(within(page).getByText(/other hostnames keep working/i)).toBeInTheDocument();
   });
 
   it("shows no hostname on the Edit form of a path-addressed registry", async () => {
@@ -1598,6 +1610,184 @@ describe("Mirrors: hostname-addressed registries", () => {
     renderPage(admin, { edit: "deb" });
     const page = await formPage("Edit Debian");
     expect(within(page).queryByLabelText(/^Hostname/)).toBeNull();
+  });
+});
+
+describe("Mirrors: custom hostnames", () => {
+  const customField = (page: HTMLElement) =>
+    within(page).findByLabelText(/^Custom hostname/);
+  const upstream = (page: HTMLElement) =>
+    within(page).getByLabelText(/^Upstream URL/);
+  const add = (page: HTMLElement) =>
+    within(page).getByRole("button", { name: "Add mirror" });
+
+  it("offers a custom hostname to a hostname-addressed registry, and not to a path-addressed one", async () => {
+    stubRegistriesApi(world());
+    const first = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    expect(await customField(page)).toBeInTheDocument();
+    expect(page).toHaveTextContent("Optional. A name such as docker.example.com");
+    first.unmount();
+
+    renderPage(admin, { new: "npm" });
+    const npm = await formPage("Add mirror");
+    await within(npm).findByLabelText(/^Slug/);
+    expect(within(npm).queryByLabelText(/^Custom hostname/)).toBeNull();
+  });
+
+  it("shows the DNS record to add for a name on the organisation's own domain, aimed at the platform hostname made from it", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    await user.type(await customField(page), "Docker.Acme.com");
+    expect(
+      await within(page).findByText("Add this DNS record first"),
+    ).toBeInTheDocument();
+    expect(page).toHaveTextContent(
+      "docker.acme.com CNAME docker-acme-com.registry.example.com",
+    );
+    expect(page).toHaveTextContent("It must already resolve to Kurra");
+
+    // A platform hostname typed by the person is the target instead.
+    await user.type(within(page).getByLabelText(/^Platform hostname/), "hub");
+    expect(page).toHaveTextContent(
+      "docker.acme.com CNAME hub.registry.example.com",
+    );
+  });
+
+  it("shows no record for a name under the base domain, or where the deployment does not verify", async () => {
+    stubRegistriesApi(world());
+    const first = renderPage(admin, { new: "docker" });
+    let page = await formPage("Add mirror");
+    await first.user.type(
+      await customField(page),
+      "acme.registry.example.com",
+    );
+    expect(page).toHaveTextContent("so nothing else needs setting up");
+    expect(
+      within(page).queryByText("Add this DNS record first"),
+    ).toBeNull();
+    first.unmount();
+
+    stubRegistriesApi(
+      world({
+        discovery: {
+          base_url: "https://kurra.example.com",
+          registry_base_domain: "registry.example.com",
+          registry_hostname_verify: "off",
+          registry_scheme: "https",
+        },
+      }),
+    );
+    const second = renderPage(admin, { new: "docker" });
+    page = await formPage("Add mirror");
+    await second.user.type(await customField(page), "docker.acme.com");
+    expect(
+      within(page).queryByText("Add this DNS record first"),
+    ).toBeNull();
+  });
+
+  it("makes the platform hostname optional beside a custom one, and sends the hostname without a slug", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    await user.type(await customField(page), "Docker.Acme.com");
+    await user.type(upstream(page), "https://registry-1.docker.io");
+    await user.click(add(page));
+    await waitFor(() =>
+      expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([
+        {
+          ecosystem: "docker",
+          kind: "mirror",
+          hostname: "docker.acme.com",
+          upstream_url: "https://registry-1.docker.io",
+        },
+      ]),
+    );
+  });
+
+  it("sends the platform hostname too when the person typed one", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    await user.type(await customField(page), "docker.acme.com");
+    await user.type(within(page).getByLabelText(/^Platform hostname/), "hub2");
+    await user.type(upstream(page), "https://registry-1.docker.io");
+    await user.click(add(page));
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+      ).toMatchObject({ slug: "hub2", hostname: "docker.acme.com" }),
+    );
+  });
+
+  it("still wants a platform hostname when there is no custom one", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    await user.type(upstream(page), "https://registry-1.docker.io");
+    await user.click(add(page));
+    expect(
+      await within(page).findByText("Enter a hostname."),
+    ).toBeInTheDocument();
+    expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
+  });
+
+  it("holds a custom hostname to the rules before anything is sent", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    const input = await customField(page);
+    await user.type(input, "docker");
+    await user.type(upstream(page), "https://registry-1.docker.io");
+    await user.click(add(page));
+    expect(
+      await within(page).findByText(
+        /Enter a full hostname, such as docker\.example\.com/,
+      ),
+    ).toBeInTheDocument();
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
+  });
+
+  it("shows the server's refusal on the custom hostname field, in its own words", async () => {
+    stubRegistriesApi(
+      world({
+        postError: () =>
+          failure(422, "validation_error", "hostname is not verified", [
+            {
+              field: "hostname",
+              message:
+                "is not verified: the name has no CNAME record: add a DNS record docker.acme.com CNAME hub.registry.example.com, then retry",
+            },
+          ]),
+      }),
+    );
+    const { user } = renderPage(admin, { new: "docker" });
+    const page = await formPage("Add mirror");
+    await user.type(await customField(page), "docker.acme.com");
+    await user.type(upstream(page), "https://registry-1.docker.io");
+    await user.click(add(page));
+    const field = await customField(page);
+    await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"));
+    expect(
+      within(page).getByText(/docker\.acme\.com CNAME hub\.registry\.example\.com/),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the registry's hostnames from its Edit form", async () => {
+    stubRegistriesApi(world());
+    const { user } = renderPage(admin, { edit: "hub" });
+    const page = await formPage("Edit Docker Hub");
+    await user.click(
+      within(page).getByRole("button", { name: "Manage hostnames" }),
+    );
+    const drawer = await screen.findByRole("dialog", {
+      name: "Hostnames of Docker Hub",
+    });
+    expect(drawer).toHaveTextContent("hub.registry.test");
+    expect(drawer).toHaveTextContent("Primary");
+    expect(drawer).toHaveTextContent("Platform");
   });
 });
 

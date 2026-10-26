@@ -32,6 +32,13 @@ export function serverError(
   { m, reasonOf }: ServerErrorCopy,
 ): { message: ReactNode; fields?: FormErrors } {
   if (!(error instanceof APIError)) return { message: failed(reasonOf(error)) };
+  // A hostname that is held, unverifiable or invalid is the hostname field, in the server's words: they say which DNS record to add.
+  const hostnameDetail = error.details?.find((d) => d.field === "hostname");
+  if (hostnameDetail && (error.status === 409 || error.status === 422))
+    return {
+      message: failed(reasonOf(error)),
+      fields: { hostname: hostnameDetail.message },
+    };
   if (error.status === 409)
     return { message: failed(reasonOf(error)), fields: { slug: m.slugTaken } };
   if (error.status === 403 && error.code === "quota_exceeded")
