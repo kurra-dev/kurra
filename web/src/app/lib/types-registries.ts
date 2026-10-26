@@ -84,10 +84,13 @@ export type UpdateUpstreamCredentialInput = Body<
   Schema<"UpdateUpstreamCredentialRequest">
 > & { scheme?: CredentialScheme };
 
-/** The body of POST .../registries. */
+/**
+ * The body of POST .../registries. `slug` is required unless `hostname` is given, which derives it; the server checks that,
+ * the type cannot say it.
+ */
 export type CreateRegistryInput = Body<
   Schema<"CreateRegistryRequest">,
-  "ecosystem" | "kind" | "slug"
+  "ecosystem" | "kind"
 > & { kind: RegistryKind };
 
 /** The body of PATCH .../registries/{id}: only the fields present change. */

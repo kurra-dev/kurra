@@ -599,7 +599,10 @@ describe("Hosted: create", () => {
     const { user } = renderPage(admin, { new: "helm-oci" });
     const dialog = await formPage("Create hosted registry");
     expect(within(dialog).getByText(/own hostname/)).toBeInTheDocument();
-    await user.type(within(dialog).getByLabelText(/^Hostname/), "charts");
+    await user.type(
+      within(dialog).getByLabelText(/^Platform hostname/),
+      "charts",
+    );
     expect(
       await within(dialog).findByText(
         /https:\/\/charts\.registry\.example\.com/,

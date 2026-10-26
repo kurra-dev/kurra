@@ -135,6 +135,18 @@ export const registriesApi = {
       "POST",
       tenantPath(tenantId, `registries/${encodeURIComponent(id)}/cache/purge`),
     ),
+  /**
+   * Stops a custom hostname serving. `confirm` must repeat the hostname. The primary and platform hostnames cannot be
+   * released (409). Needs registries:admin.
+   */
+  releaseHostname: (tenantId: string, hostname: string) =>
+    request<void>(
+      "DELETE",
+      tenantPath(
+        tenantId,
+        `registry-hostnames/${encodeURIComponent(hostname)}${queryString({ confirm: hostname })}`,
+      ),
+    ),
   credentials: (tenantId: string, signal?: AbortSignal) =>
     readAll<UpstreamCredential>(
       tenantPath(tenantId, "upstream-credentials"),
@@ -521,6 +533,16 @@ export function usePurgeRegistry(tenantId: string) {
   const refresh = useRefresh(tenantId);
   return useMutation({
     mutationFn: (id: string) => registriesApi.purge(tenantId, id),
+    onSuccess: refresh,
+  });
+}
+
+/** Releasing a hostname changes the registry's hosts, so the registry lists are refetched. */
+export function useReleaseRegistryHostname(tenantId: string) {
+  const refresh = useRefresh(tenantId);
+  return useMutation({
+    mutationFn: (hostname: string) =>
+      registriesApi.releaseHostname(tenantId, hostname),
     onSuccess: refresh,
   });
 }

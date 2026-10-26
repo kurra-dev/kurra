@@ -1000,6 +1000,14 @@ export interface components {
              */
             registry_base_domain: string;
             /**
+             * @description RegistryHostnameVerify says how a custom registry hostname outside the
+             *     registry base domain is proven to belong to whoever claims it: "cname"
+             *     wants a CNAME record to the registry's platform hostname, checked when
+             *     the hostname is claimed; "off" accepts any valid name.
+             * @enum {string}
+             */
+            registry_hostname_verify: "cname" | "off";
+            /**
              * @description RegistryScheme is the scheme clients use to reach a hostname-addressed
              *     registry: "https", or "http" in a dev setup.
              * @enum {string}

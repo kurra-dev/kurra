@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { AffixInput } from "@/components/affix-input";
+import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import {
@@ -31,6 +32,8 @@ import type {
 } from "../../lib/types-registries";
 import { useCreateMessages } from "./create-copy";
 import { settingName } from "./form-fields";
+import { HostnamesDrawer } from "./hostnames-drawer";
+import { useHostnamesMessages } from "./hostnames.messages";
 import { RegistryFormShell } from "./form-shell";
 import { serverError } from "./server-error";
 import { useEditMessages } from "./edit-copy";
@@ -96,7 +99,9 @@ export function EditRegistryForm({
   const update = useUpdateRegistry(tenantId);
   const m = useEditMessages();
   const cm = useCreateMessages();
+  const hm = useHostnamesMessages();
   const describe = useApiErrorCopy();
+  const [hostnamesOpen, setHostnamesOpen] = useState(false);
   const [saved, setSaved] = useState<Registry | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const ask = (run: Pending["run"]) =>
@@ -239,7 +244,12 @@ export function EditRegistryForm({
               autoComplete="off"
               inputMode="text"
             />
-            <FieldDescription>{m.hostnameHelp}</FieldDescription>
+            <FieldDescription>{hm.hostnameHelp}</FieldDescription>
+            <div>
+              <Button type="button" onClick={() => setHostnamesOpen(true)}>
+                {hm.manage}
+              </Button>
+            </div>
           </CreateEditField>
         ) : null}
 
@@ -328,6 +338,15 @@ export function EditRegistryForm({
           />
         ))}
       </RegistryFormShell>
+      {hostname ? (
+        <HostnamesDrawer
+          registry={registry}
+          tenantId={tenantId}
+          tenantName={tenantName}
+          open={hostnamesOpen}
+          onOpenChange={setHostnamesOpen}
+        />
+      ) : null}
       {pending ? (
         <ConfirmDialog
           open

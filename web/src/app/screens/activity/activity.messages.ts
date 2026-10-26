@@ -262,6 +262,24 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     comment:
       "Name of an event in the activity feed: the list of hosts a Helm registry may fetch charts from.",
   }),
+  "registry.hostname_change": msg({
+    id: "activity.action.registry-hostname-change",
+    message: "Registry hostname changed",
+    comment:
+      "Name of an event in the activity feed: the hostname Kurra tells clients to use for a Docker, Terraform or OCI Helm registry was changed. Kurra is the product name.",
+  }),
+  "registry.hostname_release": msg({
+    id: "activity.action.registry-hostname-release",
+    message: "Registry hostname released",
+    comment:
+      "Name of an event in the activity feed: a custom hostname of a registry was released and stopped serving it, by a person or because its DNS stopped pointing at the registry.",
+  }),
+  "registry.hostname_verify_failed": msg({
+    id: "activity.action.registry-hostname-verify-failed",
+    message: "Registry hostname DNS failing",
+    comment:
+      "Name of an event in the activity feed: a recheck found that the DNS of a custom registry hostname no longer points at the registry. The hostname is released if that goes on.",
+  }),
   "registry.reservation_add": msg({
     id: "activity.action.registry-reservation-add",
     message: "Name reserved",

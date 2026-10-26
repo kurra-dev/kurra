@@ -64,9 +64,9 @@ export function useCreateMessages() {
         }),
       hostnameLabel: t({
         id: "registry-common.create.hostname-label",
-        message: "Hostname",
+        message: "Platform hostname",
         comment:
-          "Label of the field for a registry's hostname, the first part of the address it is reached on. The rest of the address, the registry base domain, is shown beside the field.",
+          "Label of the field for a registry's platform hostname, the first part of the address Kurra makes for it and keeps for life. The rest of the address, the registry base domain, is shown beside the field.",
       }),
       hostnameDescription: (address: string) =>
         t({

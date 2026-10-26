@@ -1441,6 +1441,24 @@ msgstr "Registry removed"
 msgid "activity.action.registry-delivery-mode"
 msgstr "Delivery mode changed"
 
+#. Name of an event in the activity feed: the hostname Kurra tells clients to use for a Docker, Terraform or OCI Helm registry was changed. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-hostname-change"
+msgstr "Registry hostname changed"
+
+#. Name of an event in the activity feed: a custom hostname of a registry was released and stopped serving it, by a person or because its DNS stopped pointing at the registry.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-hostname-release"
+msgstr "Registry hostname released"
+
+#. Name of an event in the activity feed: a recheck found that the DNS of a custom registry hostname no longer points at the registry. The hostname is released if that goes on.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.action.registry-hostname-verify-failed"
+msgstr "Registry hostname DNS failing"
+
 #. Name of an event in the activity feed: a Helm registry setting about merging versions that were pruned.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
@@ -16375,7 +16393,7 @@ msgstr "A hostname can't have hyphens in its third and fourth positions."
 msgid "registry-common.create.hostname-invalid"
 msgstr "Use lowercase letters and digits, with hyphens between them. A hostname is one DNS label, so it can't contain a dot."
 
-#. Label of the field for a registry's hostname, the first part of the address it is reached on. The rest of the address, the registry base domain, is shown beside the field.
+#. Label of the field for a registry's platform hostname, the first part of the address Kurra makes for it and keeps for life. The rest of the address, the registry base domain, is shown beside the field.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
 msgid "registry-common.create.hostname-label"
@@ -16717,12 +16735,6 @@ msgstr "You can't change the slug, ecosystem or address, because clients and loc
 msgid "registry-common.edit.failed"
 msgstr "Couldn't save the changes. {reason}"
 
-#. Helper text of the read-only hostname field in the edit form. A lockfile records the exact packages a project installed.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/edit-copy.ts
-msgid "registry-common.edit.hostname-help"
-msgstr "This is the address clients use. It can't change, because clients and lockfiles record it."
-
 #. Label of the read-only field that shows the full hostname a registry is reached on, such as team-a.registry.example.com.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/edit-copy.ts
@@ -16860,6 +16872,342 @@ msgstr "Delivery"
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.form-document-title"
 msgstr "{page} | Kurra"
+
+#. Helper text of the new hostname field.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.add-help"
+msgstr "It becomes the primary hostname. The current one keeps working until you release it."
+
+#. Label of the field where a new hostname is entered.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.add-label"
+msgstr "New hostname"
+
+#. Button that starts making the entered hostname the registry's primary one.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.add-submit"
+msgstr "Use this hostname"
+
+#. Heading of the part of the hostnames dialog where a new hostname is entered.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.add-title"
+msgstr "Use another hostname"
+
+#. Client impact line in the change hostname dialog. The placeholder is the new hostname. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.change-client-impact"
+msgstr "Kurra tells clients to use {host} from now on."
+
+#. Confirm button of the dialog that changes the primary hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.change-confirm"
+msgstr "Change hostname"
+
+#. Consequence line in the change hostname dialog. docker login and terraform login are commands, shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.change-consequence-login"
+msgstr "Clients sign in per hostname, so docker login and terraform login have to be run again for the new name."
+
+#. Consequence line in the change hostname dialog. The placeholder is the hostname being replaced.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.change-consequence-old"
+msgstr "{from} keeps working until you release it, so existing clients are not cut off."
+
+#. Consequence line in the change hostname dialog. The names are files and address formats, shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.change-consequence-records"
+msgstr "Lockfiles and configuration that recorded the old name (image references, oci:// chart dependencies, .terraform.lock.hcl, module and provider sources) still point at it. Update them when you are ready to release it."
+
+#. Effect line in the dialog that makes a hostname the registry's primary one. The bold part is the hostname, which the person types to confirm.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames-drawer.tsx
+msgid "registry-common.hostnames.change-effect"
+msgstr "This makes <0>{changing}</0> the hostname Kurra tells clients to use."
+
+#. Error in the change hostname dialog. The first placeholder is the hostname, the second why it failed and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.change-failed"
+msgstr "Couldn't use {host}. {reason}"
+
+#. Heading of the dialog that confirms a new primary hostname. The placeholder is the hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.change-title"
+msgstr "Use {host} as the hostname?"
+
+#. Toast after the primary hostname was changed. The placeholder is the new hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.changed"
+msgstr "{host} is now the hostname."
+
+#. Button that closes the hostnames dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.close"
+msgstr "Close"
+
+#. Badge on a hostname the person chose for a registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.custom"
+msgstr "Custom"
+
+#. Helper text of the custom hostname field when the typed name is under the registry base domain. The placeholder is the address clients will use.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.custom-description-base"
+msgstr "Optional. Clients use {address} instead of the platform hostname. This name is under the registry base domain, so nothing else needs setting up."
+
+#. Helper text of the custom hostname field while it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.custom-description-empty"
+msgstr "Optional. A name such as docker.example.com that clients use instead of the platform hostname. You can add or change it later."
+
+#. Helper text of the custom hostname field when the typed name is on the organisation's own domain. The placeholder is the address clients will use. Kurra here is the product.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.custom-description-outside"
+msgstr "Optional. Clients use {address} instead of the platform hostname. It must already resolve to Kurra and have a certificate: Kurra creates neither."
+
+#. Label of the optional field where a registry's own hostname, such as docker.example.com, is entered when the registry is created.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.custom-label"
+msgstr "Custom hostname"
+
+#. Example shown inside the empty custom hostname field. Keep it a plausible hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.custom-placeholder"
+msgstr "docker.example.com"
+
+#. Explanation under a DNS record the person must create. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.dns-explain"
+msgstr "Kurra checks it when you save, and again regularly. If the record stops pointing at this registry for long enough, Kurra releases the hostname."
+
+#. Shown instead of a DNS record when the target of the record is not known yet.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.dns-needs-slug"
+msgstr "Enter the platform hostname above, or leave it empty to use the one made from this name."
+
+#. Accessible label of the code block that shows a DNS record to create.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.dns-record-label"
+msgstr "DNS record"
+
+#. Heading above the DNS record a person must create before Kurra accepts a hostname on their own domain.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.dns-title"
+msgstr "Add this DNS record first"
+
+#. Description in the side panel that lists a registry's hostnames. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.drawer-description"
+msgstr "Every hostname below reaches this registry. Kurra tells clients to use the primary one; the others keep working until you release them."
+
+#. Heading of the side panel that lists a registry's hostnames. The placeholder is the registry name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.drawer-title"
+msgstr "Hostnames of {name}"
+
+#. Status of a custom hostname whose DNS record stopped pointing at the registry. The placeholder is the date it started failing.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.failing"
+msgstr "DNS has not pointed at this registry since {since}"
+
+#. Advice under a hostname whose DNS record stopped pointing at the registry. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.failing-help"
+msgstr "Restore its CNAME record. Kurra releases a hostname that keeps failing, and the registry then falls back to its platform hostname."
+
+#. Helper text of the read-only hostname field in the edit form. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.hostname-help"
+msgstr "The address Kurra tells clients to use. The registry's other hostnames keep working, so lockfiles that recorded them are still valid."
+
+#. Shown instead of the add-a-hostname form when the registry holds as many custom hostnames as it may. The number is the limit.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.limit-reached"
+msgstr "{limit, plural, one {This registry holds its limit of # custom hostname. Release one to add another, or ask for a higher limit.} other {This registry holds its limit of # custom hostnames. Release one to add another, or ask for a higher limit.}}"
+
+#. Accessible label of the list of a registry's hostnames.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.list-label"
+msgstr "Hostnames"
+
+#. Button that makes one of a registry's hostnames the one Kurra tells clients to use.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.make-primary"
+msgstr "Make primary"
+
+#. Button on a registry's edit form that opens the list of hostnames the registry is reached on.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.manage"
+msgstr "Manage hostnames"
+
+#. Badge on a registry's platform hostname, made from its slug, which is kept for life.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.platform"
+msgstr "Platform"
+
+#. Badge on the hostname Kurra tells clients to use for a registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.primary"
+msgstr "Primary"
+
+#. Validation error. The placeholder is the registry base domain.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.problem-base-domain"
+msgstr "{baseDomain} is the registry base domain itself. Add a name in front of it."
+
+#. Validation error: a part of the hostname breaks the rules for DNS names. xn-- is the prefix of internationalised names.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.problem-invalid"
+msgstr "Use lowercase letters, digits and hyphens in each part, with no hyphen at either end, no xn-- start and no hyphens in the third and fourth places."
+
+#. Validation error: the hostname has more than one part in front of the registry base domain. The placeholder is that domain.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.problem-nested"
+msgstr "Under {baseDomain} a hostname is one name, with no dots in front of it."
+
+#. Validation error: the last part of the hostname is all digits, which makes it look like an IP address.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.problem-numeric-tld"
+msgstr "A hostname can't end in a number."
+
+#. Validation error: the hostname has only one part, like docker.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.problem-one-label"
+msgstr "Enter a full hostname, such as docker.example.com."
+
+#. Validation error when a hostname field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.problem-required"
+msgstr "Enter a hostname."
+
+#. Validation error: the first part of the hostname is one Kurra keeps for itself, like www or api.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.problem-reserved"
+msgstr "That name is kept for the platform. Choose another."
+
+#. Validation error: the hostname is longer than DNS allows.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.problem-too-long"
+msgstr "A hostname is at most 253 characters."
+
+#. Button that releases a custom hostname so it stops serving the registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.release"
+msgstr "Release"
+
+#. Confirm button of the release hostname dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.release-confirm"
+msgstr "Release hostname"
+
+#. Consequence line in the release hostname dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.release-consequence-clients"
+msgstr "Clients still using it fail to connect, pull, push or sign in until they use another hostname."
+
+#. Consequence line in the release hostname dialog for a name on the organisation's own domain.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.release-consequence-outside"
+msgstr "Anyone who can prove the name is theirs may then use it, including for another registry."
+
+#. Consequence line in the release hostname dialog for a name under the registry base domain. The placeholder is that domain.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.release-consequence-under"
+msgstr "Names under {base} stay reserved for this tenant: only it can take such a name again."
+
+#. Effect line in the release hostname dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.release-effect"
+msgstr "This hostname stops serving this registry at once."
+
+#. Error in the release hostname dialog. The first placeholder is the hostname, the second why it failed and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.release-failed"
+msgstr "Couldn't release {host}. {reason}"
+
+#. Heading of the dialog that releases a hostname. The placeholder is the hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.release-title"
+msgstr "Release {host}?"
+
+#. Toast after a hostname was released. The placeholder is the hostname.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.released"
+msgstr "{host} was released."
+
+#. Extra helper text of the platform hostname field when a custom hostname has been entered, so the platform hostname may be left empty.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.slug-optional"
+msgstr "Leave this empty to have it made from the custom hostname. It can't be changed later."
+
+#. Usage line in the hostnames dialog. First number: custom hostnames the registry holds. Second: the most it may hold.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.usage"
+msgstr "{used} of {limit} custom hostnames used"
+
+#. Explains what counts in the custom hostnames usage line.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.usage-help"
+msgstr "The primary and any replaced hostname that still serves count. The platform hostname doesn't."
+
+#. Status of a custom hostname whose DNS record was checked and points at the registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/hostnames.messages.ts
+msgid "registry-common.hostnames.verified"
+msgstr "DNS verified"
 
 #. Consequence line in the purge cache dialog. The placeholder is the address clients use.
 #. js-lingui-explicit-id
