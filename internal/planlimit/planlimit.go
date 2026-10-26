@@ -56,6 +56,7 @@ var (
 	Tenants           = New("tenants")            // scope: organization id
 	Upstreams         = New("upstreams")          // scope: tenant id
 	HostedRegistries  = New("hosted_registries")  // scope: tenant id
+	RegistryHostnames = New("registry_hostnames") // scope: registry id
 	Members           = New("members")            // scope: organization id
 )
 

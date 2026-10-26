@@ -30,13 +30,27 @@ const (
 )
 
 // immutableRegistryFields are rejected on update: lockfiles record a
-// registry's URL, so what forms it can never change.
-var immutableRegistryFields = []string{"slug", "ecosystem", "kind", "addressing", "hostname"}
+// registry's URL, so what forms it can never change. A hostname-addressed
+// registry keeps its platform hostname for life and gains others, so its
+// primary hostname is changed with the hostname field instead.
+var immutableRegistryFields = []string{"slug", "ecosystem", "kind", "addressing"}
 
 type createRegistryRequest struct {
-	Ecosystem   string `json:"ecosystem"`
-	Kind        string `json:"kind"` // "mirror" | "hosted"
-	Slug        string `json:"slug"`
+	Ecosystem string `json:"ecosystem"`
+	Kind      string `json:"kind"` // "mirror" | "hosted"
+	// Slug names the registry for good; for a hostname-addressed registry it
+	// also makes its platform hostname, <slug>.<registry base domain>. It is
+	// required unless hostname is given, which derives it: the hostname with
+	// its dots turned to hyphens.
+	Slug string `json:"slug"`
+	// Hostname is the host a docker, terraform or OCI helm registry is
+	// reached on, such as docker.example.com. It becomes the registry's
+	// primary hostname; the platform hostname is created too and keeps
+	// serving. A name under the registry base domain must be one label.
+	// Any other name must be one the deployment can verify (a CNAME to the
+	// platform hostname) and counts against the registry's custom hostname
+	// limit.
+	Hostname    string `json:"hostname,omitempty"`
 	DisplayName string `json:"display_name,omitempty"` // defaults to the slug
 	// Settings is kind- and ecosystem-specific. A hosted PyPI, npm or Maven
 	// registry accepts "attestations": "ignore", "accept" (the default) or
@@ -102,7 +116,14 @@ type createRegistryRequest struct {
 // updateRegistryRequest changes only the fields present. Slug, ecosystem,
 // kind and addressing are immutable; sending any of them is a 422.
 type updateRegistryRequest struct {
-	DisplayName *string `json:"display_name,omitempty"`
+	// Hostname makes another host the primary hostname of a docker, terraform
+	// or OCI helm registry, adding it first when the registry does not hold
+	// it. The previous primary keeps serving. It must be the only field of the
+	// request, and confirm_hostname_change must repeat it: clients and
+	// lockfiles record the address.
+	Hostname              *string `json:"hostname,omitempty"`
+	ConfirmHostnameChange string  `json:"confirm_hostname_change,omitempty"`
+	DisplayName           *string `json:"display_name,omitempty"`
 	// Settings replaces the settings object; see createRegistryRequest. A key its ecosystem does not accept for the registry's kind is a 422, even one the registry already holds.
 	Settings map[string]any `json:"settings,omitempty"`
 	// UpstreamURL changes a mirror's upstream.
@@ -155,6 +176,11 @@ func writeRegistryError(c *gin.Context, err error, what string) {
 		WriteError(c, http.StatusConflict, CodeConflict, "registry is not in a state that allows this change")
 	case errors.Is(err, registries.ErrInvalidSlug):
 		validationFailure(c, "slug", strings.TrimPrefix(err.Error(), registries.ErrInvalidSlug.Error()+": "))
+	case errors.Is(err, registries.ErrHostnameInUse):
+		WriteError(c, http.StatusConflict, CodeConflict, "this hostname is already in use",
+			FieldError{Field: "hostname", Message: "already in use"})
+	case errors.Is(err, registries.ErrInvalidHostname):
+		validationFailure(c, "hostname", strings.TrimPrefix(err.Error(), registries.ErrInvalidHostname.Error()+": "))
 	case errors.Is(err, registries.ErrBaseDomainNotConfigured):
 		validationFailure(c, "ecosystem", "needs hostname addressing, but this deployment has no registry base domain configured")
 	case errors.Is(err, registries.ErrAddressingChange):
@@ -279,6 +305,10 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Description	either. The slug is immutable and never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it
 // @Description	stays restorable after removal. `strict_mode` (hosted only, default true) is
 // @Description	whether only names a reservation of the registry covers can be published.
+// @Description	A docker, terraform or OCI helm registry is reached on a hostname: `<slug>.<registry
+// @Description	base domain>` always, and `hostname` as well when given, which becomes the primary one.
+// @Description	A 409 on `hostname` means another registry holds it; a registry holds a limited number of
+// @Description	custom hostnames (403 `quota_exceeded`).
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -304,10 +334,8 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		req.Slug = strings.TrimSpace(req.Slug)
+		req.Hostname = strings.TrimSpace(req.Hostname)
 		req.DisplayName = strings.TrimSpace(req.DisplayName)
-		if req.DisplayName == "" {
-			req.DisplayName = req.Slug
-		}
 		kind := registries.Kind(req.Kind)
 
 		// An unknown ecosystem parses to "", which AddressingFor reports as unknown.
@@ -321,8 +349,33 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "kind", "must be mirror or hosted")
 			return
 		}
+		var hostname string
+		slugDerived := false
+		if req.Hostname != "" {
+			if addressing != registries.AddressingHostname {
+				validationFailure(c, "hostname", hostnameOnlyMessage)
+				return
+			}
+			if hostname, ok = checkHostnameSyntax(c, deps, req.Hostname); !ok {
+				return
+			}
+			if req.Slug == "" {
+				req.Slug, slugDerived = registries.SlugFromHostname(hostname), true
+			}
+		}
+		if req.DisplayName == "" {
+			req.DisplayName = req.Slug
+		}
 		if err := registries.ValidateSlugFor(addressing, req.Slug); err != nil {
+			if slugDerived {
+				validationFailure(c, "slug", "cannot be derived from this hostname ("+
+					strings.TrimPrefix(err.Error(), registries.ErrInvalidSlug.Error()+": ")+"); send one")
+				return
+			}
 			writeRegistryError(c, err, "create registry")
+			return
+		}
+		if hostname != "" && !verifyHostname(c, deps, hostname) {
 			return
 		}
 		if !checkRegistrySettings(c, eco, kind, req.Settings) {
@@ -378,9 +431,15 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			TenantID: tenantID, Ecosystem: eco, Kind: kind, Slug: req.Slug,
 			DisplayName: req.DisplayName, Settings: req.Settings, RetentionDays: retentionDays,
 			UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID,
-			StrictMode: req.StrictMode,
+			StrictMode: req.StrictMode, CustomHostname: hostname,
 		}, limit)
 		if WriteLimitError(c, err) {
+			return
+		}
+		if slugDerived && errors.Is(err, registries.ErrConflict) {
+			WriteError(c, http.StatusConflict, CodeConflict,
+				"a registry with the slug derived from this hostname already exists or was removed; send a slug of your own",
+				FieldError{Field: "slug", Message: "already in use"})
 			return
 		}
 		if err != nil {
@@ -388,7 +447,11 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		invalidateRegistry(deps, created)
-		recordRegistryAudit(c, deps, audit.ActionRegistryCreate, created, "")
+		createdExtra := ""
+		if hostname != "" {
+			createdExtra = " hostname=" + hostname
+		}
+		recordRegistryAudit(c, deps, audit.ActionRegistryCreate, created, createdExtra)
 		if req.StrictMode != nil {
 			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, created, " strict_mode="+strconv.FormatBool(*req.StrictMode))
 		}
@@ -401,7 +464,12 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		auditAttestationPublishers(c, deps, registries.Registry{}, created)
 		created.Environment = registryEnvironment(c.Request.Context(), deps, created.TenantID)
-		c.JSON(http.StatusCreated, created)
+		one := []registries.Registry{created}
+		if err := fillHostnames(c.Request.Context(), deps, tenantID, one); err != nil {
+			WriteInternalError(c, err, "list registry hostnames")
+			return
+		}
+		c.JSON(http.StatusCreated, one[0])
 	}
 }
 
@@ -471,6 +539,10 @@ func listRegistriesHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "list registries")
 			return
 		}
+		if err := fillHostnames(c.Request.Context(), deps, tenantID, page.Records); err != nil {
+			WriteInternalError(c, err, "list registry hostnames")
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"data": withEnvironment(c.Request.Context(), deps, tenantID, page.Records),
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
@@ -503,8 +575,13 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "get registry")
 			return
 		}
-		r.Environment = registryEnvironment(c.Request.Context(), deps, tenantID)
-		c.JSON(http.StatusOK, r)
+		one := []registries.Registry{r}
+		if err := fillHostnames(c.Request.Context(), deps, tenantID, one); err != nil {
+			WriteInternalError(c, err, "list registry hostnames")
+			return
+		}
+		one[0].Environment = registryEnvironment(c.Request.Context(), deps, tenantID)
+		c.JSON(http.StatusOK, one[0])
 	}
 }
 
@@ -514,6 +591,13 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Description	Requires the `registries:admin` permission on `tenant_id`. Only the fields present
 // @Description	change. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.
 // @Description	A removed registry is a 404. `strict_mode` is for hosted registries only.
+// @Description	`hostname` makes another host the primary hostname of a docker, terraform or OCI helm
+// @Description	registry, adding it first when the registry does not hold it. Clients and lockfiles record
+// @Description	the address, so the request is a 422 until `confirm_hostname_change` repeats the new
+// @Description	hostname. The previous primary keeps serving; release it with
+// @Description	`DELETE /api/v1/tenants/{tenant_id}/registry-hostnames/{hostname}`. `hostname` must be the
+// @Description	only field of its request. A 409 means another registry holds the name; adding one past the
+// @Description	registry's custom hostname limit is a 403 `quota_exceeded`.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -555,6 +639,18 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		var req updateRegistryRequest
 		if err := json.Unmarshal(raw, &req); err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid request body")
+			return
+		}
+		if req.Hostname != nil || req.ConfirmHostnameChange != "" {
+			switch {
+			case req.Hostname == nil:
+				validationFailure(c, "confirm_hostname_change", "confirms a hostname change: send hostname too")
+			case req.DisplayName != nil || req.Settings != nil || req.UpstreamURL != nil ||
+				req.UpstreamCredentialID != nil || req.RetentionDays != nil || req.StrictMode != nil:
+				validationFailure(c, "hostname", "must be changed on its own: send the other fields in a separate request")
+			default:
+				updateRegistryHostname(c, deps, tenantID, c.Param("registry_id"), req)
+			}
 			return
 		}
 		if req.RetentionDays != nil && !checkRetentionDays(c, *req.RetentionDays) {

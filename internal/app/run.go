@@ -475,6 +475,9 @@ func run(version string, ed Edition) int {
 	if err != nil {
 		log.Fatalf("KURRA_REGISTRY_BASE_DOMAIN: %v", err)
 	}
+	if v := cfg.RegistryHostnameVerify; v != "cname" && v != "off" {
+		log.Fatalf("KURRA_REGISTRY_HOSTNAME_VERIFY: %q is not cname or off", v)
+	}
 
 	registryStore := registriespg.New(database, registryBaseDomain)
 	registryResolver := registries.NewResolver(registryStore)
@@ -1125,6 +1128,8 @@ func run(version string, ed Edition) int {
 		// and the architecture doc. Per-tenant policy comes from
 		// gateway.Settings (set above); these are only the fallback for a
 		// tenant with no override.
+		RegistryHostnames:               registryStore,
+		RegistryHostnameVerify:          cfg.RegistryHostnameVerify,
 		RateLimitTokens:                 rl.TenantTokens,
 		RateLimitConcurrency:            rl.TenantConcurrency,
 		RateLimitTokensDistributed:      rl.TenantTokensDistributed,

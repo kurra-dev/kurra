@@ -728,6 +728,16 @@ export interface components {
             /** @description defaults to the slug */
             display_name?: string;
             ecosystem: string;
+            /**
+             * @description Hostname is the host a docker, terraform or OCI helm registry is
+             *     reached on, such as docker.example.com. It becomes the registry's
+             *     primary hostname; the platform hostname is created too and keeps
+             *     serving. A name under the registry base domain must be one label.
+             *     Any other name must be one the deployment can verify (a CNAME to the
+             *     platform hostname) and counts against the registry's custom hostname
+             *     limit.
+             */
+            hostname?: string;
             /** @description "mirror" | "hosted" */
             kind: string;
             /**
@@ -788,6 +798,12 @@ export interface components {
             settings?: {
                 [key: string]: unknown;
             };
+            /**
+             * @description Slug names the registry for good; for a hostname-addressed registry it
+             *     also makes its platform hostname, <slug>.<registry base domain>. It is
+             *     required unless hostname is given, which derives it: the hostname with
+             *     its dots turned to hyphens.
+             */
             slug: string;
             /**
              * @description StrictMode is for hosted registries only. On (the default): only
@@ -1054,6 +1070,13 @@ export interface components {
              *     invites). Both are absent on a server without member limits.
              */
             max_members?: number;
+            /**
+             * @description MaxRegistryHostnames is the custom hostnames each hostname-addressed
+             *     registry may hold, counting the primary and replaced ones that still
+             *     serve: the license's limit when it sets one, else the deployment's
+             *     ceiling. 0 means unlimited.
+             */
+            max_registry_hostnames: number;
             max_tenants: number;
             max_upstreams: number;
             member_count?: number;
@@ -1105,7 +1128,20 @@ export interface components {
         /** @enum {string} */
         "github_com_kurra-dev_kurra_internal_registries.Addressing": "path" | "hostname";
         /** @enum {string} */
+        "github_com_kurra-dev_kurra_internal_registries.HostnameKind": "platform" | "custom";
+        /** @enum {string} */
         "github_com_kurra-dev_kurra_internal_registries.Kind": "mirror" | "hosted";
+        "github_com_kurra-dev_kurra_internal_registries.RegistryHostname": {
+            created_at: string;
+            hostname: string;
+            kind: components["schemas"]["github_com_kurra-dev_kurra_internal_registries.HostnameKind"];
+            primary: boolean;
+            /**
+             * @description VerifiedAt is when the host's DNS was last confirmed to point at the
+             *     registry; nil for a host that needs no verification.
+             */
+            verified_at?: string;
+        };
         /** @enum {string} */
         "github_com_kurra-dev_kurra_internal_registries.State": "active" | "removed" | "purged";
         /** @enum {string} */
@@ -1952,10 +1988,16 @@ export interface components {
             display_name: string;
             ecosystem: string;
             /**
-             * @description Hostname is the full public host for hostname-addressed registries,
-             *     empty otherwise. Create derives it from the slug and base domain.
+             * @description Hostname is the primary public host for hostname-addressed registries,
+             *     empty otherwise: <slug>.<base domain> unless a custom host was made the
+             *     primary (see HostnameStore).
              */
             hostname?: string;
+            /**
+             * @description Hostnames is every host of a hostname-addressed registry, the primary
+             *     first. The API fills it; the store's own reads leave it empty.
+             */
+            hostnames?: components["schemas"]["github_com_kurra-dev_kurra_internal_registries.RegistryHostname"][];
             id: string;
             kind: components["schemas"]["github_com_kurra-dev_kurra_internal_registries.Kind"];
             purged_at?: string;
@@ -2642,6 +2684,12 @@ export interface components {
              */
             max_hosted_registries: number;
             /**
+             * @description MaxRegistryHostnames is the custom hostnames each hostname-addressed
+             *     registry may hold: the license's limit when it sets one, else the
+             *     deployment's ceiling. 0 means unlimited.
+             */
+            max_registry_hostnames: number;
+            /**
              * @description MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
              *     override (the tenant's own limit applies).
              */
@@ -2802,7 +2850,16 @@ export interface components {
             name: string;
         };
         UpdateRegistryRequest: {
+            confirm_hostname_change?: string;
             display_name?: string;
+            /**
+             * @description Hostname makes another host the primary hostname of a docker, terraform
+             *     or OCI helm registry, adding it first when the registry does not hold
+             *     it. The previous primary keeps serving. It must be the only field of the
+             *     request, and confirm_hostname_change must repeat it: clients and
+             *     lockfiles record the address.
+             */
+            hostname?: string;
             /** @description RetentionDays changes the restore window (1 to 3650). */
             retention_days?: number;
             /** @description Settings replaces the settings object; see createRegistryRequest. A key its ecosystem does not accept for the registry's kind is a 422, even one the registry already holds. */

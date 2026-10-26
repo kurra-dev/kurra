@@ -1,0 +1,250 @@
+package api
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/url"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/audit"
+	"github.com/kurra-dev/kurra/internal/registries"
+)
+
+const (
+	hostnameVerifyCNAME = "cname"
+	hostnameVerifyOff   = "off"
+)
+
+func registryBaseDomain(deps Deps) registries.BaseDomain {
+	d, _ := registries.ParseBaseDomain(deps.RegistryBaseDomain)
+	return d
+}
+
+// ownHost is the host of this server's public base URL, which no registry
+// may take: the console and API live there.
+func ownHost(deps Deps) string {
+	u, err := url.Parse(deps.BaseURL)
+	if err != nil {
+		return ""
+	}
+	return strings.ToLower(u.Hostname())
+}
+
+const hostnameOnlyMessage = "applies to docker, terraform and OCI helm registries only"
+
+// checkHostnameSyntax normalises raw and writes a 422 naming the problem when
+// it cannot be a registry hostname.
+func checkHostnameSyntax(c *gin.Context, deps Deps, raw string) (string, bool) {
+	host, err := registries.ValidateCustomHostname(raw, registryBaseDomain(deps))
+	switch {
+	case err == nil:
+	case errors.Is(err, registries.ErrBaseDomainNotConfigured):
+		validationFailure(c, "hostname", "needs a registry base domain, but this deployment has none configured")
+		return "", false
+	default:
+		validationFailure(c, "hostname", strings.TrimPrefix(err.Error(), registries.ErrInvalidHostname.Error()+": "))
+		return "", false
+	}
+	if own := ownHost(deps); own != "" && host == own {
+		validationFailure(c, "hostname", "is this server's own address")
+		return "", false
+	}
+	return host, true
+}
+
+// verifyHostname decides whether host may be claimed. A name under the base
+// domain needs no proof; any other name needs the proof the deployment asks
+// for.
+func verifyHostname(c *gin.Context, deps Deps, host string) bool {
+	base := registryBaseDomain(deps)
+	if base.Contains(host) {
+		return true
+	}
+	if deps.RegistryHostnameVerify == hostnameVerifyOff {
+		return true
+	}
+	validationFailure(c, "hostname", fmt.Sprintf(
+		"a name outside %s needs DNS verification, which this server does not support yet; use a name under %s", base, base))
+	return false
+}
+
+// fillHostnames sets Hostnames on every hostname-addressed registry in regs,
+// all of one tenant.
+func fillHostnames(ctx context.Context, deps Deps, tenantID string, regs []registries.Registry) error {
+	var ids []string
+	for _, r := range regs {
+		if r.Addressing == registries.AddressingHostname {
+			ids = append(ids, r.ID)
+		}
+	}
+	if len(ids) == 0 || deps.RegistryHostnames == nil {
+		return nil
+	}
+	byID, err := deps.RegistryHostnames.ListHostnamesFor(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range regs {
+		regs[i].Hostnames = byID[regs[i].ID]
+	}
+	return nil
+}
+
+// hostnameChangeWarning is the 422 an edit of the primary hostname gets until
+// it is confirmed.
+func hostnameChangeWarning(from, to string) string {
+	return fmt.Sprintf("changing the hostname from %s to %s changes the address Kurra tells clients to use. "+
+		"Lockfiles and configuration that recorded %s (image references, oci:// chart dependencies, "+
+		".terraform.lock.hcl, module and provider sources, docker login and terraform login credentials) "+
+		"keep working while it is served, which it is until you release it. "+
+		"Send confirm_hostname_change set to %s to proceed", from, to, from, to)
+}
+
+// updateRegistryHostname changes the primary hostname of a registry. It is a
+// change of its own: the other fields of the registry are not touched in the
+// same request, so a refusal cannot leave half of it applied.
+func updateRegistryHostname(c *gin.Context, deps Deps, tenantID, registryID string, req updateRegistryRequest) {
+	ctx := c.Request.Context()
+	if deps.RegistryHostnames == nil {
+		WriteInternalError(c, errors.New("registry hostname store not configured"), "update registry hostname")
+		return
+	}
+	current, err := deps.Registries.Get(ctx, tenantID, registryID)
+	if err != nil {
+		writeRegistryError(c, err, "update registry")
+		return
+	}
+	if current.Addressing != registries.AddressingHostname {
+		validationFailure(c, "hostname", hostnameOnlyMessage)
+		return
+	}
+
+	host := registries.NormalizeHostname(*req.Hostname)
+	if host == current.Hostname {
+		respondRegistryWithHostnames(c, deps, current)
+		return
+	}
+	hosts, err := deps.RegistryHostnames.ListHostnames(ctx, tenantID, registryID)
+	if err != nil {
+		writeRegistryError(c, err, "list registry hostnames")
+		return
+	}
+	held := false
+	for _, h := range hosts {
+		held = held || h.Hostname == host
+	}
+	if !held {
+		var ok bool
+		if host, ok = checkHostnameSyntax(c, deps, host); !ok {
+			return
+		}
+	}
+	if registries.NormalizeHostname(req.ConfirmHostnameChange) != host {
+		validationFailure(c, "confirm_hostname_change", hostnameChangeWarning(current.Hostname, host))
+		return
+	}
+	if !held && !verifyHostname(c, deps, host) {
+		return
+	}
+
+	limit, err := effectiveMaxRegistryHostnames(ctx, deps, PrincipalFrom(c).OrganizationID)
+	if err != nil {
+		WriteInternalError(c, err, "registry hostname limit")
+		return
+	}
+	updated, err := deps.RegistryHostnames.SetPrimaryHostname(ctx, tenantID, registryID, host, limit)
+	if WriteLimitError(c, err) {
+		return
+	}
+	if err != nil {
+		writeRegistryError(c, err, "set registry hostname")
+		return
+	}
+	invalidateRegistry(deps, current)
+	invalidateRegistry(deps, updated)
+	recordRegistryAudit(c, deps, audit.ActionRegistryHostnameChange, updated,
+		" hostname="+host+" previous="+current.Hostname)
+	respondRegistryWithHostnames(c, deps, updated)
+}
+
+func respondRegistryWithHostnames(c *gin.Context, deps Deps, r registries.Registry) {
+	if r.Addressing == registries.AddressingHostname && deps.RegistryHostnames != nil {
+		hosts, err := deps.RegistryHostnames.ListHostnames(c.Request.Context(), r.TenantID, r.ID)
+		if err != nil {
+			WriteInternalError(c, err, "list registry hostnames")
+			return
+		}
+		r.Hostnames = hosts
+	}
+	r.Environment = registryEnvironment(c.Request.Context(), deps, r.TenantID)
+	c.JSON(http.StatusOK, r)
+}
+
+// releaseRegistryHostnameHandler releases a custom hostname of a registry.
+//
+// @Summary		Release a registry hostname
+// @Description	Requires the `registries:admin` permission on `tenant_id`. Stops a custom hostname of
+// @Description	one of the tenant's registries serving, and frees its place against the registry's
+// @Description	hostname limit. Clients still using it will fail to connect, pull, push or log in, so
+// @Description	`confirm` must repeat the hostname or the request is a 422. The registry's primary
+// @Description	hostname and its platform hostname (`<slug>.<registry base domain>`) cannot be released
+// @Description	(409): make another hostname the primary first. A released hostname outside the registry
+// @Description	base domain can be claimed by anyone who passes verification; one under it stays
+// @Description	reserved to the tenant.
+// @Tags			registries
+// @Security		BearerAuth
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Param			hostname	path	string	true	"The hostname to release"
+// @Param			confirm		query	string	true	"The hostname again, to confirm"
+// @Success		204
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: the tenant holds no such custom hostname"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: the primary or platform hostname"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: confirm missing or not the hostname"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/tenants/{tenant_id}/registry-hostnames/{hostname} [delete]
+func releaseRegistryHostnameHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		tenantID := c.Param("tenant_id")
+		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		host := registries.NormalizeHostname(c.Param("hostname"))
+		if registries.NormalizeHostname(c.Query("confirm")) != host || host == "" {
+			validationFailure(c, "confirm", fmt.Sprintf(
+				"releasing %s stops it serving: clients still using it will fail to connect, pull, push or log in. "+
+					"Send confirm=%s to proceed", host, host))
+			return
+		}
+		if deps.RegistryHostnames == nil {
+			WriteInternalError(c, errors.New("registry hostname store not configured"), "release registry hostname")
+			return
+		}
+		reg, err := deps.RegistryHostnames.ReleaseHostname(c.Request.Context(), tenantID, host)
+		switch {
+		case errors.Is(err, registries.ErrNotFound):
+			WriteError(c, http.StatusNotFound, CodeNotFound, "hostname not found")
+			return
+		case errors.Is(err, registries.ErrHostnamePrimary):
+			WriteError(c, http.StatusConflict, CodeConflict, "this is the registry's primary hostname: make another hostname the primary first",
+				FieldError{Field: "hostname", Message: "is the primary hostname"})
+			return
+		case errors.Is(err, registries.ErrHostnamePlatform):
+			WriteError(c, http.StatusConflict, CodeConflict, "a platform hostname stays for the life of the registry",
+				FieldError{Field: "hostname", Message: "is the platform hostname"})
+			return
+		case err != nil:
+			WriteInternalError(c, err, "release registry hostname")
+			return
+		}
+		invalidateRegistry(deps, reg)
+		recordRegistryAudit(c, deps, audit.ActionRegistryHostnameRelease, reg, " hostname="+host+" reason=requested")
+		slog.InfoContext(c.Request.Context(), "registry hostname released", "registry_id", reg.ID, "hostname", host)
+		c.Status(http.StatusNoContent)
+	}
+}

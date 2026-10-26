@@ -7052,7 +7052,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither. A tenant holds a limited number of\nactive mirrors and of active hosted registries (403 `quota_exceeded`); a license can raise\neither. The slug is immutable and never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal. `strict_mode` (hosted only, default true) is\nwhether only names a reservation of the registry covers can be published.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. A mirror needs an\n`upstream_url` (checked against the private-network rules) and may reference an\n`upstream_credential_id`; a hosted registry has neither. A tenant holds a limited number of\nactive mirrors and of active hosted registries (403 `quota_exceeded`); a license can raise\neither. The slug is immutable and never reused, even after the registry is removed. `retention_days` (1 to 3650, default 30) is how long it\nstays restorable after removal. `strict_mode` (hosted only, default true) is\nwhether only names a reservation of the registry covers can be published.\nA docker, terraform or OCI helm registry is reached on a hostname: `\u003cslug\u003e.\u003cregistry\nbase domain\u003e` always, and `hostname` as well when given, which becomes the primary one.\nA 409 on `hostname` means another registry holds it; a registry holds a limited number of\ncustom hostnames (403 `quota_exceeded`).",
                 "consumes": [
                     "application/json"
                 ],
@@ -7245,7 +7245,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `registries:admin` permission on `tenant_id`. Only the fields present\nchange. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.\nA removed registry is a 404. `strict_mode` is for hosted registries only.",
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Only the fields present\nchange. `slug`, `ecosystem`, `kind` and `addressing` are immutable and a 422 if sent.\nA removed registry is a 404. `strict_mode` is for hosted registries only.\n`hostname` makes another host the primary hostname of a docker, terraform or OCI helm\nregistry, adding it first when the registry does not hold it. Clients and lockfiles record\nthe address, so the request is a 422 until `confirm_hostname_change` repeats the new\nhostname. The previous primary keeps serving; release it with\n`DELETE /api/v1/tenants/{tenant_id}/registry-hostnames/{hostname}`. `hostname` must be the\nonly field of its request. A 409 means another registry holds the name; adding one past the\nregistry's custom hostname limit is a 403 `quota_exceeded`.",
                 "consumes": [
                     "application/json"
                 ],
@@ -15038,6 +15038,78 @@
                     },
                     "422": {
                         "description": "validation_error: invalid kind",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/registry-hostnames/{hostname}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Stops a custom hostname of\none of the tenant's registries serving, and frees its place against the registry's\nhostname limit. Clients still using it will fail to connect, pull, push or log in, so\n`confirm` must repeat the hostname or the request is a 422. The registry's primary\nhostname and its platform hostname (`\u003cslug\u003e.\u003cregistry base domain\u003e`) cannot be released\n(409): make another hostname the primary first. A released hostname outside the registry\nbase domain can be claimed by anyone who passes verification; one under it stays\nreserved to the tenant.",
+                "tags": [
+                    "registries"
+                ],
+                "summary": "Release a registry hostname",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The hostname to release",
+                        "name": "hostname",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "The hostname again, to confirm",
+                        "name": "confirm",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found: the tenant holds no such custom hostname",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: the primary or platform hostname",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: confirm missing or not the hostname",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -24765,6 +24837,10 @@
                 "ecosystem": {
                     "type": "string"
                 },
+                "hostname": {
+                    "description": "Hostname is the host a docker, terraform or OCI helm registry is\nreached on, such as docker.example.com. It becomes the registry's\nprimary hostname; the platform hostname is created too and keeps\nserving. A name under the registry base domain must be one label.\nAny other name must be one the deployment can verify (a CNAME to the\nplatform hostname) and counts against the registry's custom hostname\nlimit.",
+                    "type": "string"
+                },
                 "kind": {
                     "description": "\"mirror\" | \"hosted\"",
                     "type": "string"
@@ -24779,6 +24855,7 @@
                     "additionalProperties": {}
                 },
                 "slug": {
+                    "description": "Slug names the registry for good; for a hostname-addressed registry it\nalso makes its platform hostname, \u003cslug\u003e.\u003cregistry base domain\u003e. It is\nrequired unless hostname is given, which derives it: the hostname with\nits dots turned to hyphens.",
                     "type": "string"
                 },
                 "strict_mode": {
@@ -25366,6 +25443,7 @@
                 "distributed_runtime",
                 "edition",
                 "max_hosted_registries",
+                "max_registry_hostnames",
                 "max_tenants",
                 "max_upstreams",
                 "minimum_age",
@@ -25410,6 +25488,10 @@
                 },
                 "max_members": {
                     "description": "MaxMembers is the organization's effective seat limit: a license\nlimit when one is offered, else the organization's own setting. Unlike\nthe two limits above, 0 means unlimited. MemberCount is the seats in\nuse (distinct members across the organization's tenants plus live\ninvites). Both are absent on a server without member limits.",
+                    "type": "integer"
+                },
+                "max_registry_hostnames": {
+                    "description": "MaxRegistryHostnames is the custom hostnames each hostname-addressed\nregistry may hold, counting the primary and replaced ones that still\nserve: the license's limit when it sets one, else the deployment's\nceiling. 0 means unlimited.",
                     "type": "integer"
                 },
                 "max_tenants": {
@@ -27426,8 +27508,15 @@
                     "type": "string"
                 },
                 "hostname": {
-                    "description": "Hostname is the full public host for hostname-addressed registries,\nempty otherwise. Create derives it from the slug and base domain.",
+                    "description": "Hostname is the primary public host for hostname-addressed registries,\nempty otherwise: \u003cslug\u003e.\u003cbase domain\u003e unless a custom host was made the\nprimary (see HostnameStore).",
                     "type": "string"
+                },
+                "hostnames": {
+                    "description": "Hostnames is every host of a hostname-addressed registry, the primary\nfirst. The API fills it; the store's own reads leave it empty.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.RegistryHostname"
+                    }
                 },
                 "id": {
                     "type": "string"
@@ -28835,6 +28924,7 @@
                 "custom_roles",
                 "distributed_runtime",
                 "max_hosted_registries",
+                "max_registry_hostnames",
                 "max_upstreams",
                 "minimum_age",
                 "registry_signatures",
@@ -28865,6 +28955,10 @@
                 },
                 "max_hosted_registries": {
                     "description": "MaxHostedRegistries is the active hosted registries each tenant may\nhold: the license's limit when it sets one, else the deployment's\nceiling. 0 means unlimited.",
+                    "type": "integer"
+                },
+                "max_registry_hostnames": {
+                    "description": "MaxRegistryHostnames is the custom hostnames each hostname-addressed\nregistry may hold: the license's limit when it sets one, else the\ndeployment's ceiling. 0 means unlimited.",
                     "type": "integer"
                 },
                 "max_upstreams": {
@@ -29280,7 +29374,14 @@
         "UpdateRegistryRequest": {
             "type": "object",
             "properties": {
+                "confirm_hostname_change": {
+                    "type": "string"
+                },
                 "display_name": {
+                    "type": "string"
+                },
+                "hostname": {
+                    "description": "Hostname makes another host the primary hostname of a docker, terraform\nor OCI helm registry, adding it first when the registry does not hold\nit. The previous primary keeps serving. It must be the only field of the\nrequest, and confirm_hostname_change must repeat it: clients and\nlockfiles record the address.",
                     "type": "string"
                 },
                 "retention_days": {
@@ -29984,6 +30085,17 @@
                 "AddressingHostname"
             ]
         },
+        "github_com_kurra-dev_kurra_internal_registries.HostnameKind": {
+            "type": "string",
+            "enum": [
+                "platform",
+                "custom"
+            ],
+            "x-enum-varnames": [
+                "HostnamePlatform",
+                "HostnameCustom"
+            ]
+        },
         "github_com_kurra-dev_kurra_internal_registries.Kind": {
             "type": "string",
             "enum": [
@@ -29994,6 +30106,33 @@
                 "KindMirror",
                 "KindHosted"
             ]
+        },
+        "github_com_kurra-dev_kurra_internal_registries.RegistryHostname": {
+            "type": "object",
+            "required": [
+                "created_at",
+                "hostname",
+                "kind",
+                "primary"
+            ],
+            "properties": {
+                "created_at": {
+                    "type": "string"
+                },
+                "hostname": {
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.HostnameKind"
+                },
+                "primary": {
+                    "type": "boolean"
+                },
+                "verified_at": {
+                    "description": "VerifiedAt is when the host's DNS was last confirmed to point at the\nregistry; nil for a host that needs no verification.",
+                    "type": "string"
+                }
+            }
         },
         "github_com_kurra-dev_kurra_internal_registries.State": {
             "type": "string",

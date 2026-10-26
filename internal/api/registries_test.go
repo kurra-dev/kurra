@@ -40,6 +40,10 @@ type fakeRegistryStore struct {
 	nextID int
 	// failWith, if set, is returned by every method (to exercise 500s).
 	failWith error
+	// hostRows and hostOrder are the hostname ledger; see
+	// registries_hostnames_fake_test.go.
+	hostRows  map[string]*fakeHost
+	hostOrder []string
 }
 
 func newFakeRegistryStore() *fakeRegistryStore {
@@ -113,7 +117,9 @@ func (f *fakeRegistryStore) createLocked(r registries.Registry) (registries.Regi
 	r.ID = fmt.Sprintf("reg-%d", f.nextID)
 	r.Addressing = addressing
 	if addressing == registries.AddressingHostname {
-		r.Hostname = r.Slug + ".registry.example.com"
+		if err := f.writeHostsLocked(&r); err != nil {
+			return registries.Registry{}, err
+		}
 	}
 	if r.Settings == nil {
 		r.Settings = map[string]any{}
@@ -188,10 +194,8 @@ func (f *fakeRegistryStore) FindBySlug(_ context.Context, tenantID string, ecosy
 func (f *fakeRegistryStore) FindByHostname(_ context.Context, hostname string) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	for _, r := range f.rows {
-		if r.Addressing == registries.AddressingHostname && r.Hostname == hostname {
-			return r, nil
-		}
+	if r, ok := f.findByHostLocked(hostname); ok {
+		return r, nil
 	}
 	return registries.Registry{}, registries.ErrNotFound
 }
@@ -504,6 +508,7 @@ func newRegistryEnv(t *testing.T, mutate ...func(*Deps)) *registryEnv {
 		Tokens:               tokens,
 		PermissionResolver:   NewPermissionResolver(rbacStore, nil),
 		Registries:           e.store,
+		RegistryHostnames:    e.store,
 		Reservations:         e.rs,
 		SigningKeys:          e.sk,
 		EverHosted:           e.eh,

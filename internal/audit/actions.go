@@ -59,6 +59,8 @@ const (
 	ActionRegistryMergePruned           = "registry.merge_pruned_versions"
 	ActionRegistryChartHosts            = "registry.chart_hosts"
 	ActionRegistryAttestationPublishers = "registry.attestation_publishers" // detail carries the new list and the one it replaced
+	ActionRegistryHostnameChange        = "registry.hostname_change"        // detail carries the new primary and the one it replaced
+	ActionRegistryHostnameRelease       = "registry.hostname_release"       // detail carries the hostname and why
 	ActionReservationAdd                = "registry.reservation_add"
 	ActionReservationRemove             = "registry.reservation_remove"
 	ActionHostedPublish                 = "hosted.publish"
