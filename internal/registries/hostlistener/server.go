@@ -59,9 +59,9 @@ func New(cfg Config) (*http.Server, error) {
 }
 
 // NewHandler returns the handler that resolves a request's Host to a registry
-// and dispatches by the registry's ecosystem. A host that is not one label
-// under the base domain, an unknown registry and a removed one are all 404; an
-// ecosystem with no handler registered is 501.
+// and dispatches by the registry's ecosystem. A host that cannot be a registry
+// name, an unknown registry and a removed one are all 404; an ecosystem with
+// no handler registered is 501.
 func NewHandler(cfg Config) http.Handler {
 	factories := cfg.Factories
 	if factories == nil {
@@ -73,12 +73,11 @@ func NewHandler(cfg Config) http.Handler {
 	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		slug, ok := ParseHost(r.Host, cfg.BaseDomain)
+		hostname, ok := NormalizeHost(r.Host)
 		if !ok {
 			writeError(w, http.StatusNotFound, "not_found", "registry not found")
 			return
 		}
-		hostname := slug + "." + string(cfg.BaseDomain)
 		reg, err := cfg.Resolver.ResolveHost(r.Context(), hostname)
 		switch {
 		case errors.Is(err, registries.ErrNotFound), errors.Is(err, registries.ErrRemoved):
