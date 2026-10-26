@@ -104,12 +104,12 @@ func mirrorVerifierAdapter(deps Deps, reg registries.Registry) (registry.Adapter
 		if !ok {
 			return nil, false
 		}
-		a := ociAdapterFactory(m.ecosystem, m.host)
+		a := ociAdapterFactory(m.Ecosystem, m.Host)
 		if real, ok := a.(*ociregistry.Adapter); ok {
 			if deps.UpstreamHTTPClient != nil {
 				real.Client = deps.UpstreamHTTPClient
 			}
-			real.Scheme = m.scheme
+			real.Scheme = m.Scheme
 			real.Keys = mirrorKeyProvider(deps, reg)
 		}
 		return a, true

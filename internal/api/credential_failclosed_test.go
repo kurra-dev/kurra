@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/ocimirror"
 	"github.com/kurra-dev/kurra/internal/registries"
 	npmreg "github.com/kurra-dev/kurra/internal/registry/npm"
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
@@ -106,7 +107,7 @@ func TestCredentialLookupError_FailsClosed(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/latest", nil))
 		withTestPrincipal(c)
-		c.Set(ociMirrorContextKey, ociMirror{upstreamID: "up1", registryID: "up1", credentialID: "cred1", ecosystem: "docker"})
+		c.Set(ociMirrorContextKey, ociMirror{upstreamID: "up1", Mirror: ocimirror.Mirror{RegistryID: "up1", CredentialID: "cred1", Ecosystem: "docker"}})
 		ociProxyGetAuthenticated(c, deps, adapter, "docker", "up1", "library/alpine", "manifests/latest")
 		c.Writer.WriteHeaderNow()
 		assertCredentialFailure(t, rec, calls)

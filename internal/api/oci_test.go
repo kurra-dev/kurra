@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/netguard"
+	"github.com/kurra-dev/kurra/internal/ocimirror"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -134,29 +135,6 @@ func TestOCIManifestMediaType_PrefersTopLevelOverNestedConfig(t *testing.T) {
 				t.Fatalf("OCIManifestMediaType(%s) = %q, want %q", tc.body, got, tc.want)
 			}
 		})
-	}
-}
-
-func TestOCIUpstreamScheme(t *testing.T) {
-	cases := []struct {
-		host string
-		want string
-	}{
-		{"localhost", "http"},
-		{"localhost:5443", "http"},
-		{"127.0.0.1", "http"},
-		{"127.0.0.1:5443", "http"},
-		{"::1", "http"},
-		{"host.docker.internal", "http"},
-		{"host.docker.internal:5001", "http"},
-		{"registry-1.docker.io", "https"},
-		{"ghcr.io", "https"},
-		{"acme-docker.kurra.test:8080", "https"},
-	}
-	for _, c := range cases {
-		if got := ociUpstreamScheme(c.host); got != c.want {
-			t.Errorf("ociUpstreamScheme(%q) = %q, want %q", c.host, got, c.want)
-		}
 	}
 }
 
@@ -518,7 +496,7 @@ func ociTestHostRouter(deps Deps, mirrors *ociTestMirrors) http.Handler {
 		}
 		reg := registries.Registry{
 			ID: up.ID, TenantID: up.TenantID, Ecosystem: eco, Kind: registries.KindMirror,
-			Slug: "mirror", Hostname: host, UpstreamURL: ociUpstreamScheme(up.UpstreamHost) + "://" + up.UpstreamHost,
+			Slug: "mirror", Hostname: host, UpstreamURL: ocimirror.UpstreamScheme(up.UpstreamHost) + "://" + up.UpstreamHost,
 			Settings: up.Settings,
 		}
 		handler.ServeHTTP(w, r.WithContext(registries.NewContext(r.Context(), reg)))

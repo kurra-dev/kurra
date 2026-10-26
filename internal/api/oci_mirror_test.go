@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/ocimirror"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -499,7 +500,7 @@ func TestOCIRewriteLink(t *testing.T) {
 // A Helm upstream served by the same handler is not a Docker registry:
 // neither the library prefix nor the deny list applies to it.
 func TestOCIMirror_HelmUpstreamsAreNotDockerRegistries(t *testing.T) {
-	m := ociMirror{ecosystem: "helm", host: "registry-1.docker.io"}
+	m := ociMirror{Mirror: ocimirror.Mirror{Ecosystem: "helm", Host: "registry-1.docker.io"}}
 	if got := ociHubRepo(m, "chart"); got != "chart" {
 		t.Errorf("helm upstream repo = %q, want it unchanged", got)
 	}

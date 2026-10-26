@@ -45,12 +45,12 @@ func ociParseReferrers(path string) (repo, digest string, ok bool) {
 // too (502), rather than serve a name that may be reserved. The answer does
 // not say which registry or tenant reserved it.
 func ociMirrorDenied(c *gin.Context, deps Deps, m ociMirror, repo string) bool {
-	if deps.MirrorDenier == nil || m.registryID == "" {
+	if deps.MirrorDenier == nil || m.RegistryID == "" {
 		return false
 	}
 	eco := ecosystem.Docker
 	name, noun := repo, "repository"
-	switch m.ecosystem {
+	switch m.Ecosystem {
 	case ecosystem.Docker:
 	case ecosystem.Helm:
 		eco, name, noun = ecosystem.Helm, repo[strings.LastIndex(repo, "/")+1:], "chart"

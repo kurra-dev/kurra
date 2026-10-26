@@ -227,7 +227,7 @@ func TestOCIHost_MirrorWithoutAUsableUpstreamIsAnError(t *testing.T) {
 
 func TestOCIMirrorOfUsesTheUpstreamURL(t *testing.T) {
 	m, ok := ociMirrorOf(registries.Registry{ID: "r1", UpstreamURL: "http://host.docker.internal:5001", UpstreamCredentialID: "c1"})
-	if !ok || m.host != "host.docker.internal:5001" || m.scheme != "http" || m.registryID != "r1" || m.upstreamID != "r1" || m.credentialID != "c1" {
+	if !ok || m.Host != "host.docker.internal:5001" || m.Scheme != "http" || m.RegistryID != "r1" || m.upstreamID != "r1" || m.CredentialID != "c1" {
 		t.Fatalf("ociMirrorOf = %+v, %v", m, ok)
 	}
 	for _, bad := range []string{"", "registry-1.docker.io", "ftp://registry.example", "https://"} {
