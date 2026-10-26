@@ -80,6 +80,30 @@ func statKey(ctx context.Context, store storage.Store, key string) (int64, bool,
 	return -1, exists, err
 }
 
+// openFrom opens key from offset on where the store can read from one, and
+// reports the offset the body really starts at: 0 when it opened the whole
+// object, as it does for offset 0 and for a store that cannot.
+func openFrom(ctx context.Context, store storage.Store, key string, offset int64) (io.ReadCloser, int64, error) {
+	if rg, ok := store.(storage.RangeGetter); ok && offset > 0 {
+		rc, err := rg.GetRange(ctx, key, offset)
+		return rc, offset, err
+	}
+	rc, err := store.Get(ctx, key)
+	return rc, 0, err
+}
+
+// CachedSize is the size of art's cached object, read from storage alone:
+// found is false on a miss and size is -1 when the store cannot report one. It
+// runs none of the controls and records no access, so it is for a caller that
+// goes on to Deliver (which does), to choose what to ask for.
+func (g *Gateway) CachedSize(ctx context.Context, principal auth.Principal, art registry.Artifact) (size int64, found bool, err error) {
+	store, err := g.storageFor(ctx, principal.TenantID)
+	if err != nil {
+		return -1, false, err
+	}
+	return statKey(ctx, store, storageKey(principal, art))
+}
+
 // StatHit is resolveHit for a caller that only needs the size, such as a
 // HEAD: found is false on a miss, and a governance denial is its error. It is
 // held to the same controls as the GET, so a HEAD never says 200 for an

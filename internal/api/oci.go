@@ -510,6 +510,18 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 	if !head {
 		opts = deliverOptions(c, deps, principal, art, registries.RouteArtifact, mode)
 	}
+	// A redirect hands the Range header to storage with the client; only a
+	// stream is ranged here.
+	var br *blobRange
+	if !head && !opts.Redirect && c.GetHeader("Range") != "" {
+		var done bool
+		if br, done = cachedBlobRange(c, deps, principal, art, adapter); done {
+			return
+		}
+		if br != nil {
+			opts.Offset = br.start
+		}
+	}
 	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, opts)
 	if err != nil {
 		ociFetchError(c, deps, art, err)
@@ -523,6 +535,17 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 	defer func() { _ = rc.Close() }()
 	if !head {
 		setArtifactCacheStatus(c, hit)
+		if hit {
+			c.Header("Accept-Ranges", "bytes")
+		}
+	}
+	// The body starts where the client asked only when the blob was a hit that
+	// storage could read from there; otherwise the whole blob goes out as a 200,
+	// which a resuming client starts over from.
+	var body io.Reader = rc
+	if br != nil && hit && d.Offset == br.start {
+		body = io.LimitReader(rc, br.length)
+		br.writeHeaders(c)
 	}
 
 	served := false
@@ -554,7 +577,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 	}
 	if !served {
 		var copyErr error
-		n, copyErr = io.Copy(c.Writer, rc)
+		n, copyErr = io.Copy(c.Writer, body)
 		if copyErr != nil {
 			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", eco, "name", parsed.Repo, "err", copyErr)
 			// See streamFetched: any copy error that surfaces mid-copy (direct
@@ -580,6 +603,7 @@ func writeOCIBlobHead(c *gin.Context, digest string, size int64) {
 	c.Header("Content-Type", "application/octet-stream")
 	c.Header("Docker-Content-Digest", digest)
 	c.Header("Content-Length", strconv.FormatInt(size, 10))
+	c.Header("Accept-Ranges", "bytes")
 	c.Status(http.StatusOK)
 	c.Writer.WriteHeaderNow()
 }
