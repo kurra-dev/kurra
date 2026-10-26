@@ -28,25 +28,22 @@ import (
 
 const base = registries.BaseDomain("registry.example.com")
 
-func TestParseHost(t *testing.T) {
+func TestNormalizeHost(t *testing.T) {
 	cases := []struct {
-		host, slug string
+		host, want string
 		ok         bool
 	}{
-		{"images.registry.example.com", "images", true},
-		{"Images.Registry.Example.COM", "images", true},
-		{"images.registry.example.com:8443", "images", true},
-		{"images.registry.example.com.", "images", true},
-		{"images.registry.example.com.:443", "images", true},
-		{"a-1.registry.example.com", "a-1", true},
+		{"images.registry.example.com", "images.registry.example.com", true},
+		{"Images.Registry.Example.COM", "images.registry.example.com", true},
+		{"images.registry.example.com:8443", "images.registry.example.com", true},
+		{"images.registry.example.com.", "images.registry.example.com", true},
+		{"images.registry.example.com.:443", "images.registry.example.com", true},
+		{"a-1.registry.example.com", "a-1.registry.example.com", true},
+		{"docker.acme.test", "docker.acme.test", true},
+		{"localhost", "localhost", true},
 
 		{"", "", false},
-		{"registry.example.com", "", false},
 		{".registry.example.com", "", false},
-		{"a.b.registry.example.com", "", false},
-		{"images.registry.example.com.evil.test", "", false},
-		{"evilregistry.example.com", "", false},
-		{"images.example.com", "", false},
 		{"images.registry.example.com:", "", false},
 		{"images.registry.example.com:80a", "", false},
 		{"images.registry.example.com:123456", "", false},
@@ -58,32 +55,33 @@ func TestParseHost(t *testing.T) {
 		{"[::1]", "", false},
 		{"[::1]:8080", "", false},
 		{"::1", "", false},
-		{"localhost", "", false},
+		{strings.Repeat("a.", 130) + "com", "", false},
 	}
 	for _, tc := range cases {
-		slug, ok := ParseHost(tc.host, base)
-		if slug != tc.slug || ok != tc.ok {
-			t.Errorf("ParseHost(%q) = %q, %v; want %q, %v", tc.host, slug, ok, tc.slug, tc.ok)
+		got, ok := NormalizeHost(tc.host)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("NormalizeHost(%q) = %q, %v; want %q, %v", tc.host, got, ok, tc.want, tc.ok)
 		}
-	}
-	if _, ok := ParseHost("images.registry.example.com", ""); ok {
-		t.Error("an unconfigured base domain must match nothing")
 	}
 }
 
-// fakeStore serves a fixed set of hostname-addressed rows.
+// fakeStore serves a fixed set of hostname-addressed rows. A row is found by
+// its primary hostname or any of its aliases.
 type fakeStore struct {
 	registries.Store
-	rows []registries.Registry
-	err  error
+	rows    []registries.Registry
+	aliases map[string]string // alias hostname -> registry id
+	err     error
+	finds   int
 }
 
 func (f *fakeStore) FindByHostname(_ context.Context, hostname string) (registries.Registry, error) {
+	f.finds++
 	if f.err != nil {
 		return registries.Registry{}, f.err
 	}
 	for _, r := range f.rows {
-		if r.Hostname == hostname {
+		if r.Hostname == hostname || f.aliases[hostname] == r.ID {
 			return r, nil
 		}
 	}
@@ -169,6 +167,45 @@ func TestHandler_NotFound(t *testing.T) {
 	}
 	if called {
 		t.Error("a handler ran for a host that must not resolve")
+	}
+}
+
+// A registry is served on every host it has, not only under the base domain.
+func TestHandler_ServesCustomAndAliasHosts(t *testing.T) {
+	reg := hostReg("d1", ecosystem.Docker, "images", registries.StateActive)
+	reg.Hostname = "docker.acme.test"
+	store := &fakeStore{
+		rows:    []registries.Registry{reg},
+		aliases: map[string]string{"images.registry.example.com": "d1"},
+	}
+	h := newTestHandler(store, map[ecosystem.Ecosystem]HandlerFactory{
+		ecosystem.Docker: func(Env) http.Handler {
+			return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				got, _ := registries.FromContext(r.Context())
+				_, _ = io.WriteString(w, got.ID+"@"+got.Hostname)
+			})
+		},
+	})
+	for _, host := range []string{"docker.acme.test", "Docker.Acme.Test:8443", "images.registry.example.com"} {
+		rec := get(h, host, "/v2/")
+		if rec.Code != http.StatusOK || rec.Body.String() != "d1@docker.acme.test" {
+			t.Errorf("host %q: %d %q", host, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+// The listener answers any Host header, so an unknown one must not be a
+// database query every time.
+func TestHandler_UnknownHostIsRemembered(t *testing.T) {
+	store := &fakeStore{}
+	h := newTestHandler(store, map[ecosystem.Ecosystem]HandlerFactory{})
+	for range 5 {
+		if rec := get(h, "nobody.example.org", "/v2/"); rec.Code != http.StatusNotFound {
+			t.Fatalf("got %d, want 404", rec.Code)
+		}
+	}
+	if store.finds != 1 {
+		t.Errorf("store queried %d times for one unknown host, want 1", store.finds)
 	}
 }
 

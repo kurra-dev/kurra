@@ -602,7 +602,7 @@ func TestIdentityColumnsImmutableInDB(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	for _, set := range []string{"slug = 'renamed'", "ecosystem = 'terraform'", "kind = 'hosted', upstream_url = NULL", "hostname = 'other.registry.example.com'", "tenant_id = gen_random_uuid()"} {
+	for _, set := range []string{"slug = 'renamed'", "ecosystem = 'terraform'", "kind = 'hosted', upstream_url = NULL", "tenant_id = gen_random_uuid()"} {
 		_, err := e.db.ExecContext(ctx, "UPDATE registries SET "+set+" WHERE id = ?", r.ID)
 		if err == nil || !strings.Contains(err.Error(), "immutable") {
 			t.Errorf("UPDATE SET %s: got %v, want immutability error", set, err)

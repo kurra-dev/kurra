@@ -96,8 +96,9 @@ func AddressingFor(eco ecosystem.Ecosystem, settings map[string]any) (Addressing
 }
 
 // Registry is one registry of a tenant. The identity fields (tenant,
-// ecosystem, kind, addressing, slug, hostname) never change after creation;
-// lockfiles record the registry's URL.
+// ecosystem, kind, addressing, slug) never change after creation; lockfiles
+// record the registry's URL. A hostname-addressed registry can gain more
+// hosts (see HostnameStore), but its platform host never goes away.
 type Registry struct {
 	ID          string              `json:"id"`
 	TenantID    string              `json:"tenant_id"`
@@ -106,10 +107,15 @@ type Registry struct {
 	Addressing  Addressing          `json:"addressing"`
 	Slug        string              `json:"slug"`
 	DisplayName string              `json:"display_name"`
-	// Hostname is the full public host for hostname-addressed registries,
-	// empty otherwise. Create derives it from the slug and base domain.
-	Hostname string         `json:"hostname,omitempty"`
-	Settings map[string]any `json:"settings"`
+	// Hostname is the primary public host for hostname-addressed registries,
+	// empty otherwise: <slug>.<base domain> unless a custom host was made the
+	// primary (see HostnameStore).
+	Hostname string `json:"hostname,omitempty"`
+	// CustomHostname is read by Create only: a host to make the primary
+	// instead of the platform one, checked with ValidateCustomHostname. The
+	// platform host is created either way.
+	CustomHostname string         `json:"-"`
+	Settings       map[string]any `json:"settings"`
 	// UpstreamURL is set for mirrors only.
 	UpstreamURL string `json:"upstream_url,omitempty"`
 	// UpstreamCredentialID optionally names the credential a mirror

@@ -37,19 +37,19 @@ func New(database *bun.DB, base registries.BaseDomain) *Store {
 // Create applies no plan limit: it is for seeding and tests. Request
 // handlers use CreateWithinLimit.
 func (s *Store) Create(ctx context.Context, r registries.Registry) (registries.Registry, error) {
-	row, err := s.prepare(r)
+	row, hosts, err := s.prepare(r)
 	if err != nil {
 		return registries.Registry{}, err
 	}
-	if row.UpstreamCredentialID == nil {
-		return insert(ctx, s.db, row)
+	if row.UpstreamCredentialID == nil && hosts.none() {
+		return insert(ctx, s.db, row, hosts)
 	}
-	// The credential's share lock must outlive the check, so it needs a
-	// transaction of its own.
+	// The credential's share lock must outlive the check, and a registry and
+	// its hosts are written together, so this needs a transaction of its own.
 	var out registries.Registry
 	err = s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		var err error
-		out, err = insert(ctx, tx, row)
+		out, err = insert(ctx, tx, row, hosts)
 		return err
 	})
 	if err != nil {
@@ -67,7 +67,7 @@ func limitResource(kind registries.Kind) planlimit.Resource {
 }
 
 func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, limit int) (registries.Registry, error) {
-	row, err := s.prepare(r)
+	row, hosts, err := s.prepare(r)
 	if err != nil {
 		return registries.Registry{}, err
 	}
@@ -79,7 +79,7 @@ func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, li
 		},
 		func(ctx context.Context, tx bun.Tx) error {
 			var err error
-			out, err = insert(ctx, tx, row)
+			out, err = insert(ctx, tx, row, hosts)
 			return err
 		})
 	if err != nil {
@@ -88,42 +88,64 @@ func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, li
 	return out, nil
 }
 
+// hostPlan is the hosts a new registry is written with: the platform host
+// always, and the custom one that becomes the primary when asked for. Both
+// are empty for a path-addressed registry.
+type hostPlan struct {
+	platform, custom string
+}
+
+func (h hostPlan) none() bool { return h.platform == "" }
+
 // prepare validates r and builds its row. It does no database access, so it
 // is safe to call before a transaction opens.
-func (s *Store) prepare(r registries.Registry) (*dbRegistry, error) {
+func (s *Store) prepare(r registries.Registry) (*dbRegistry, hostPlan, error) {
 	addressing, ok := registries.AddressingFor(r.Ecosystem, r.Settings)
 	if !ok {
-		return nil, fmt.Errorf("%w: unknown ecosystem %q", registries.ErrInvalid, r.Ecosystem)
+		return nil, hostPlan{}, fmt.Errorf("%w: unknown ecosystem %q", registries.ErrInvalid, r.Ecosystem)
 	}
 	switch r.Kind {
 	case registries.KindMirror:
 		if r.UpstreamURL == "" {
-			return nil, fmt.Errorf("%w: a mirror needs an upstream url", registries.ErrInvalid)
+			return nil, hostPlan{}, fmt.Errorf("%w: a mirror needs an upstream url", registries.ErrInvalid)
 		}
 	case registries.KindHosted:
 		if r.UpstreamURL != "" || r.UpstreamCredentialID != "" {
-			return nil, fmt.Errorf("%w: a hosted registry has no upstream", registries.ErrInvalid)
+			return nil, hostPlan{}, fmt.Errorf("%w: a hosted registry has no upstream", registries.ErrInvalid)
 		}
 	default:
-		return nil, fmt.Errorf("%w: unknown kind %q", registries.ErrInvalid, r.Kind)
+		return nil, hostPlan{}, fmt.Errorf("%w: unknown kind %q", registries.ErrInvalid, r.Kind)
 	}
 	if err := registries.ValidateSlugFor(addressing, r.Slug); err != nil {
-		return nil, err
+		return nil, hostPlan{}, err
 	}
 	r.Hostname = ""
-	if addressing == registries.AddressingHostname {
+	var hosts hostPlan
+	switch {
+	case addressing == registries.AddressingHostname:
 		host, err := s.base.Hostname(r.Slug)
 		if err != nil {
-			return nil, err
+			return nil, hostPlan{}, err
 		}
-		r.Hostname = host
+		hosts.platform, r.Hostname = host, host
+		if r.CustomHostname != "" {
+			custom, err := registries.ValidateCustomHostname(r.CustomHostname, s.base)
+			if err != nil {
+				return nil, hostPlan{}, err
+			}
+			if custom != host {
+				hosts.custom, r.Hostname = custom, custom
+			}
+		}
+	case r.CustomHostname != "":
+		return nil, hostPlan{}, fmt.Errorf("%w: only a hostname-addressed registry has a hostname", registries.ErrInvalid)
 	}
 
 	if r.RetentionDays == 0 {
 		r.RetentionDays = registries.DefaultRetentionDays
 	}
 	if err := registries.ValidateRetentionDays(r.RetentionDays); err != nil {
-		return nil, err
+		return nil, hostPlan{}, err
 	}
 
 	// Strict mode starts on for a hosted registry and does not exist for a
@@ -151,7 +173,7 @@ func (s *Store) prepare(r registries.Registry) (*dbRegistry, error) {
 		Settings:             settingsOrEmpty(r.Settings),
 		UpstreamURL:          strPtr(r.UpstreamURL),
 		UpstreamCredentialID: strPtr(r.UpstreamCredentialID),
-	}, nil
+	}, hosts, nil
 }
 
 // requireBound takes a share lock on the credential row, which serialises
@@ -184,8 +206,9 @@ func deref(s *string) string {
 
 // insert writes row on any db handle, so a caller can run it inside a
 // transaction of its own. A row that names a credential must be written
-// inside a transaction: the credential binding is checked under a lock.
-func insert(ctx context.Context, idb bun.IDB, row *dbRegistry) (registries.Registry, error) {
+// inside a transaction: the credential binding is checked under a lock, and
+// so is a row with hosts, which are written after it.
+func insert(ctx context.Context, idb bun.IDB, row *dbRegistry, hosts hostPlan) (registries.Registry, error) {
 	if row.UpstreamCredentialID != nil {
 		if err := requireBound(ctx, idb, row.TenantID, *row.UpstreamCredentialID, deref(row.UpstreamURL)); err != nil {
 			return registries.Registry{}, err
@@ -202,6 +225,9 @@ func insert(ctx context.Context, idb bun.IDB, row *dbRegistry) (registries.Regis
 		}
 		return registries.Registry{}, err
 	}
+	if err := insertHostnames(ctx, idb, row, hosts); err != nil {
+		return registries.Registry{}, err
+	}
 	return row.toDomain(), nil
 }
 
@@ -214,7 +240,7 @@ func (s *Store) GetBySlug(ctx context.Context, tenantID string, ecosystem ecosys
 }
 
 func (s *Store) GetByHostname(ctx context.Context, hostname string) (registries.Registry, error) {
-	return s.one(ctx, "addressing = 'hostname' AND hostname = ?", hostname)
+	return s.one(ctx, hostnameWhere, hostname)
 }
 
 func (s *Store) FindBySlug(ctx context.Context, tenantID string, ecosystem ecosystem.Ecosystem, slug string) (registries.Registry, error) {
@@ -222,7 +248,7 @@ func (s *Store) FindBySlug(ctx context.Context, tenantID string, ecosystem ecosy
 }
 
 func (s *Store) FindByHostname(ctx context.Context, hostname string) (registries.Registry, error) {
-	return s.find(ctx, false, "addressing = 'hostname' AND hostname = ?", hostname)
+	return s.find(ctx, false, hostnameWhere, hostname)
 }
 
 func (s *Store) GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error) {
