@@ -112,6 +112,9 @@ type listener struct {
 	// conns, when set, lets the connections still open at the end of the drain
 	// window be reset rather than closed; see connTracker.
 	conns *connTracker
+	// flush, when set, holds a closed connection open until the client has the
+	// data queued on it; see flushListener.
+	flush *flushListener
 	// forcedMsg is logged when the drain window ends before connections do.
 	forcedMsg string
 	// exited is set when errc has already been read.
@@ -128,8 +131,10 @@ func (l *listener) done() <-chan error {
 }
 
 // shutdownListeners drains every listener at once until ctx ends, closes
-// connections still open then, and waits for each serve goroutine. It
-// reports whether every listener drained within ctx.
+// connections still open then, and waits for each serve goroutine. A response
+// whose handler has returned still counts as in flight until the client has the
+// data queued for it, so the drain also waits for that, within ctx. It reports
+// whether every listener drained within ctx.
 func shutdownListeners(ctx context.Context, listeners ...*listener) bool {
 	var (
 		wg    sync.WaitGroup
@@ -140,6 +145,7 @@ func shutdownListeners(ctx context.Context, listeners ...*listener) bool {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
+			l.flush.beginDrain()
 			if err := l.srv.Shutdown(ctx); err != nil {
 				slog.Error(l.forcedMsg, "err", err)
 				l.conns.resetOnClose()
@@ -148,6 +154,7 @@ func shutdownListeners(ctx context.Context, listeners ...*listener) bool {
 				clean = false
 				mu.Unlock()
 			}
+			l.flush.wait(ctx.Done())
 			if !l.exited {
 				<-l.errc
 			}
