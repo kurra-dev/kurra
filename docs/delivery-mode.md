@@ -126,8 +126,10 @@ Customers whose networks block direct storage access run kurra inside their own 
 
 With `proxy`, a download is held by the one kurra pod that serves it, so it ends when that pod stops (a rolling
 update, a node drain, a kill). On `SIGTERM` the pod stops taking new requests and lets the ones in flight finish for
-`KURRA_SHUTDOWN_TIMEOUT` less 5 seconds (20 seconds of the default 25). A transfer still running then is cut with a
-connection reset, so the client fails at once and retries. A pod killed outright (`SIGKILL`, a lost node) cuts its
+`KURRA_SHUTDOWN_TIMEOUT` less 5 seconds (20 seconds of the default 25). A response whose handler has finished still
+counts as in flight until the client has the last of its data: on Linux the pod keeps the connection open until the
+kernel has delivered what is queued on it, inside the same window. A transfer still running at the end of the window
+is cut with a connection reset, so the client fails at once and retries. A pod killed outright (`SIGKILL`, a lost node) cuts its
 transfers without one: a client reading slowly can then wait for minutes on a connection that is already dead, until
 its own keepalive gives up, so give long downloads a client-side read timeout.
 

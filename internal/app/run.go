@@ -133,6 +133,7 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -1194,8 +1195,8 @@ func run(version string, ed Edition) int {
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
 	server := &http.Server{Addr: cfg.Addr, Handler: api.NewRouter(deps), ReadHeaderTimeout: readHeaderTimeout}
 	mainConns := trackConns(server)
-	serveErr := startServer(server, "kurra", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
-	mainListener := &listener{srv: server, errc: serveErr, conns: mainConns, forcedMsg: "graceful shutdown timed out, forcing remaining connections closed"}
+	serveErr, mainFlush := startServer(server, "kurra", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
+	mainListener := &listener{srv: server, errc: serveErr, conns: mainConns, flush: mainFlush, forcedMsg: "graceful shutdown timed out, forcing remaining connections closed"}
 	listeners := []*listener{mainListener}
 
 	// failServing logs why a serving process must stop, drains every listener
@@ -1240,10 +1241,12 @@ func run(version string, ed Edition) int {
 			return failServing("registry listener", err, nil)
 		}
 		registryConns := trackConns(registryServer)
+		registryErr, registryFlush := startServer(registryServer, "kurra-registry", cfg.Environment, registryCfg.TLS(), registryCfg.TLSCertFile, registryCfg.TLSKeyFile)
 		registryListener = &listener{
 			srv:       registryServer,
-			errc:      startServer(registryServer, "kurra-registry", cfg.Environment, registryCfg.TLS(), registryCfg.TLSCertFile, registryCfg.TLSKeyFile),
+			errc:      registryErr,
 			conns:     registryConns,
+			flush:     registryFlush,
 			forcedMsg: "registry listener shutdown timed out, forcing remaining connections closed",
 		}
 		listeners = append(listeners, registryListener)
@@ -1259,10 +1262,12 @@ func run(version string, ed Edition) int {
 		warnIfExposed("metrics", cfg.MetricsAddr)
 		metricsServer := &http.Server{Addr: cfg.MetricsAddr, Handler: observability.NewDebugMux(providers), ReadHeaderTimeout: readHeaderTimeout}
 		metricsConns := trackConns(metricsServer)
+		metricsErr, metricsFlush := startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", "")
 		metricsListener = &listener{
 			srv:       metricsServer,
-			errc:      startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", ""),
+			errc:      metricsErr,
 			conns:     metricsConns,
+			flush:     metricsFlush,
 			forcedMsg: "metrics listener shutdown timed out, forcing remaining connections closed",
 		}
 		listeners = append(listeners, metricsListener)
@@ -1291,10 +1296,12 @@ func run(version string, ed Edition) int {
 		}
 		riverUIServer := &http.Server{Addr: cfg.RiverUIAddr, Handler: riverUIHandler, ReadHeaderTimeout: readHeaderTimeout}
 		riverUIConns := trackConns(riverUIServer)
+		riverUIErr, riverUIFlush := startServer(riverUIServer, "kurra-riverui", cfg.Environment, false, "", "")
 		riverUIListener = &listener{
 			srv:       riverUIServer,
-			errc:      startServer(riverUIServer, "kurra-riverui", cfg.Environment, false, "", ""),
+			errc:      riverUIErr,
 			conns:     riverUIConns,
+			flush:     riverUIFlush,
 			forcedMsg: "riverui listener shutdown timed out, forcing remaining connections closed",
 		}
 		listeners = append(listeners, riverUIListener)
@@ -1340,16 +1347,28 @@ func run(version string, ed Edition) int {
 // startServer runs server in a background goroutine — TLS if certFile/
 // keyFile are both non-empty — and returns a channel that receives exactly
 // once: nil after a clean Shutdown/Close, or the real listen error
-// otherwise. name is only for the startup log line.
-func startServer(server *http.Server, name, env string, tls bool, certFile, keyFile string) chan error {
+// otherwise. name is only for the startup log line. It serves on a
+// flushListener, which the second result lets the shutdown drive; that is nil
+// when the address could not be listened on.
+func startServer(server *http.Server, name, env string, tls bool, certFile, keyFile string) (chan error, *flushListener) {
 	errCh := make(chan error, 1)
+	slog.Info("starting "+name, "addr", server.Addr, "env", env, "tls", tls)
+	addr := server.Addr
+	if addr == "" {
+		addr = ":http"
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		errCh <- err
+		return errCh, nil
+	}
+	flush := newFlushListener(ln)
 	go func() {
-		slog.Info("starting "+name, "addr", server.Addr, "env", env, "tls", tls)
 		var err error
 		if tls {
-			err = server.ListenAndServeTLS(certFile, keyFile)
+			err = server.ServeTLS(flush, certFile, keyFile)
 		} else {
-			err = server.ListenAndServe()
+			err = server.Serve(flush)
 		}
 		// ErrServerClosed is Shutdown's/Close's normal signal that the
 		// listener is done, not a real failure.
@@ -1359,7 +1378,7 @@ func startServer(server *http.Server, name, env string, tls bool, certFile, keyF
 		}
 		errCh <- nil
 	}()
-	return errCh
+	return errCh, flush
 }
 
 // seededTenantSlug is the slug bootstrap gives the tenant it creates on

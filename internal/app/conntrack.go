@@ -60,6 +60,8 @@ func tcpConn(c net.Conn) *net.TCPConn {
 		switch x := c.(type) {
 		case *net.TCPConn:
 			return x
+		case *flushConn:
+			return x.TCPConn
 		case interface{ NetConn() net.Conn }:
 			c = x.NetConn()
 		default:
