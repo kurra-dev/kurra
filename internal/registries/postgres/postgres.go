@@ -25,14 +25,34 @@ import (
 type Store struct {
 	db   *bun.DB
 	base registries.BaseDomain
+	// verifyNames is set when the deployment proves every custom hostname
+	// outside the base domain before it reaches the store.
+	verifyNames bool
 }
+
+// Option tunes New.
+type Option func(*Store)
+
+// WithVerifiedHostnames says the deployment verifies every custom hostname
+// outside the base domain (KURRA_REGISTRY_HOSTNAME_VERIFY=cname) before
+// claiming it, so the store stamps those hostnames as verified and the
+// recheck job keeps them honest.
+func WithVerifiedHostnames() Option { return func(s *Store) { s.verifyNames = true } }
 
 // New wraps an already-connected, already-migrated database. base is the
 // domain hostname-addressed registries are created under; the zero value
 // disables creating them.
-func New(database *bun.DB, base registries.BaseDomain) *Store {
-	return &Store{db: database, base: base}
+func New(database *bun.DB, base registries.BaseDomain, opts ...Option) *Store {
+	s := &Store{db: database, base: base}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
+
+// verifies reports whether a custom hostname is stamped as verified when it
+// is claimed: names under the base domain need no proof.
+func (s *Store) verifies(host string) bool { return s.verifyNames && !s.base.Contains(host) }
 
 // Create applies no plan limit: it is for seeding and tests. Request
 // handlers use CreateWithinLimit.
@@ -93,6 +113,8 @@ func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, li
 // are empty for a path-addressed registry.
 type hostPlan struct {
 	platform, custom string
+	// customVerified stamps the custom host as verified.
+	customVerified bool
 }
 
 func (h hostPlan) none() bool { return h.platform == "" }
@@ -135,6 +157,7 @@ func (s *Store) prepare(r registries.Registry) (*dbRegistry, hostPlan, error) {
 			}
 			if custom != host {
 				hosts.custom, r.Hostname = custom, custom
+				hosts.customVerified = s.verifies(custom)
 			}
 		}
 	case r.CustomHostname != "":

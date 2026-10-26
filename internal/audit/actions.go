@@ -61,6 +61,7 @@ const (
 	ActionRegistryAttestationPublishers = "registry.attestation_publishers" // detail carries the new list and the one it replaced
 	ActionRegistryHostnameChange        = "registry.hostname_change"        // detail carries the new primary and the one it replaced
 	ActionRegistryHostnameRelease       = "registry.hostname_release"       // detail carries the hostname and why
+	ActionRegistryHostnameVerifyFailed  = "registry.hostname_verify_failed" // a recheck first found the hostname's DNS no longer pointing at the registry
 	ActionReservationAdd                = "registry.reservation_add"
 	ActionReservationRemove             = "registry.reservation_remove"
 	ActionHostedPublish                 = "hosted.publish"

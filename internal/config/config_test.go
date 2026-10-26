@@ -280,6 +280,21 @@ func TestLoad_RegistryHostnameVerify(t *testing.T) {
 	}
 }
 
+func TestLoad_RegistryHostnameRecheck(t *testing.T) {
+	t.Setenv("KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL", "")
+	t.Setenv("KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE", "")
+	c := Load()
+	if c.RegistryHostnameRecheckInterval != 6*time.Hour || c.RegistryHostnameRecheckGrace != 7*24*time.Hour {
+		t.Fatalf("defaults = %v / %v, want 6h / 168h", c.RegistryHostnameRecheckInterval, c.RegistryHostnameRecheckGrace)
+	}
+	t.Setenv("KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL", "30m")
+	t.Setenv("KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE", "48h")
+	c = Load()
+	if c.RegistryHostnameRecheckInterval != 30*time.Minute || c.RegistryHostnameRecheckGrace != 48*time.Hour {
+		t.Fatalf("set = %v / %v", c.RegistryHostnameRecheckInterval, c.RegistryHostnameRecheckGrace)
+	}
+}
+
 func TestLoad_PublishLimitsOverride(t *testing.T) {
 	t.Setenv("KURRA_NPM_MAX_PUBLISH_BYTES", "1234")
 	t.Setenv("KURRA_PYPI_MAX_UPLOAD_BYTES", "0")       // non-positive falls back

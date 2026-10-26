@@ -275,11 +275,25 @@ serving only when it is released
 - Any other name (`docker.example.com`) must already resolve to the registry
   listener and have a certificate in place. Kurra neither creates the DNS
   record nor obtains the certificate. `KURRA_REGISTRY_HOSTNAME_VERIFY` says
-  how such a name is proven to belong to the tenant claiming it: `cname`
-  (the default) will want a CNAME to the registry's platform hostname, and
-  `off` accepts any valid name, for a deployment whose operator manages DNS
-  themselves. Until `cname` verification ships, only `off` accepts a name
-  outside the base domain.
+  how such a name is proven to belong to the tenant claiming it:
+  - `cname` (the default): the name must have a CNAME record to the
+    registry's platform hostname (`docker.example.com CNAME
+    <slug>.<base domain>`), checked when the name is claimed. Apex names
+    cannot be CNAMEs and are refused. A refusal says which record to add. A
+    tenant can verify once every 2 seconds.
+  - `off`: any valid name is accepted without a lookup, for a deployment whose
+    operator manages DNS themselves. Do not use it where tenants are not
+    trusted: one tenant could claim a name another tenant's DNS already
+    points at the shared listener.
+
+  With `cname`, Kurra rechecks every verified name every
+  `KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL` (default 6h). A name whose CNAME
+  stops pointing at its registry is flagged on the registry (a warning, and
+  `verify_failing_since` on the hostname) and in the audit log. If it is still
+  failing after `KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE` (default 168h, 7 days)
+  it is released, as if the tenant had released it: it stops serving, the
+  registry falls back to its platform hostname if it was the primary, and
+  anyone who can prove it may claim it. A passing check clears the failure.
 - An unlicensed deployment allows 3 custom hostnames per registry (the
   primary and replaced ones that still serve; the platform hostname is free).
   A license can raise that.

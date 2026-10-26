@@ -308,7 +308,10 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Description	A docker, terraform or OCI helm registry is reached on a hostname: `<slug>.<registry
 // @Description	base domain>` always, and `hostname` as well when given, which becomes the primary one.
 // @Description	A 409 on `hostname` means another registry holds it; a registry holds a limited number of
-// @Description	custom hostnames (403 `quota_exceeded`).
+// @Description	custom hostnames (403 `quota_exceeded`). A `hostname` outside the registry base domain is
+// @Description	verified first: it needs a CNAME record to the platform hostname, and a 422 says which
+// @Description	record to add. Kurra rechecks it periodically and releases it if it keeps failing. A
+// @Description	deployment can turn verification off.
 // @Tags			registries
 // @Accept			json
 // @Produce		json
@@ -318,8 +321,9 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Success		201	{object}	registries.Registry
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror or hosted registry limit is reached"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already used"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad slug, ecosystem, kind or upstream, or an unknown credential"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: slug or hostname already used"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad slug, hostname, ecosystem, kind or upstream, a hostname whose DNS does not show it belongs to the registry, or an unknown credential"
+// @Failure		429	{object}	ErrorEnvelope	"rate_limited: hostnames were verified a moment ago; carries Retry-After"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Failure		503	{object}	ErrorEnvelope	"internal_error: other mirror changes in the tenant held it too long; retry after the Retry-After delay"
 // @Router			/api/v1/tenants/{tenant_id}/registries [post]
@@ -375,7 +379,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "create registry")
 			return
 		}
-		if hostname != "" && !verifyHostname(c, deps, hostname) {
+		if hostname != "" && !verifyHostname(c, deps, tenantID, hostname, platformHostname(deps, req.Slug)) {
 			return
 		}
 		if !checkRegistrySettings(c, eco, kind, req.Settings) {
@@ -609,7 +613,8 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: immutable field sent, no fields given, or an invalid value"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: immutable field sent, no fields given, an invalid value, a hostname change without confirm_hostname_change, or a hostname whose DNS does not show it belongs to the registry"
+// @Failure		429	{object}	ErrorEnvelope	"rate_limited: hostnames were verified a moment ago; carries Retry-After"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id} [patch]
 func updateRegistryHandler(deps Deps) gin.HandlerFunc {
