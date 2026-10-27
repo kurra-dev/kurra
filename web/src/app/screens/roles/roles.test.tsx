@@ -411,23 +411,17 @@ describe("Roles: list and detail", () => {
 });
 
 describe("Roles: states", () => {
-  it("locked without the custom_roles entitlement: no roles are requested", async () => {
+  it("without the custom_roles entitlement: the system roles show, then the custom-roles upsell", async () => {
     const fn = stubApi({ entitled: false });
     renderRoles();
     expect(
       await screen.findByText("Custom roles aren't in your plan"),
     ).toBeInTheDocument();
     expect(screen.getByText(/Requires Enterprise/)).toBeInTheDocument();
-    expect(calls(fn, "GET", "/api/v1/tenants/t1/roles")).toHaveLength(0);
+    expect(calls(fn, "GET", "/api/v1/tenants/t1/roles")).toHaveLength(1);
+    expect(screen.getAllByLabelText("System roles").length).toBeGreaterThan(0);
+    expect(screen.queryByText("No custom roles yet.")).toBeNull();
     expect(screen.queryByRole("button", { name: "Create role" })).toBeNull();
-  });
-
-  it("locked when the roles route is missing (a build without the routes)", async () => {
-    stubApi({ rolesStatus: 404 });
-    renderRoles();
-    expect(
-      await screen.findByText("Custom roles aren't in your plan"),
-    ).toBeInTheDocument();
   });
 
   it("forbidden without roles:read", async () => {

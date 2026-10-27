@@ -18209,12 +18209,6 @@ msgstr ""
 msgid "roles.edit-title"
 msgstr ""
 
-#. Heading of the error shown when Kurra can't tell whether the plan includes custom roles.
-#. js-lingui-explicit-id
-#: src/app/screens/roles/roles.messages.ts
-msgid "roles.entitlement-error"
-msgstr ""
-
 #. Body of the permission-escalation error. A list of the refused permission keys follows it after a colon. The number is how many keys are listed.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
@@ -18341,7 +18335,7 @@ msgstr ""
 msgid "roles.locked.action"
 msgstr ""
 
-#. Body of the plan-locked state. Enterprise is a plan name and stays unchanged.
+#. Body of the plan-locked state, shown under the list of system roles. Enterprise is a plan name and stays unchanged.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.locked.description"

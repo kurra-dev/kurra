@@ -17,6 +17,8 @@ export interface RoleListProps {
   onSelect: (id: string) => void;
   /** Offered in the empty custom group; absent when the person cannot write. */
   onCreate?: () => void;
+  /** The plan has no custom roles: the page says so, so the empty-custom line is left out. */
+  customLocked?: boolean;
 }
 
 /** The selected id when it is one of `rows`, else nothing: each group is its own list, so it only marks its own row. */
@@ -31,6 +33,7 @@ export function RoleList({
   selectedId,
   onSelect,
   onCreate,
+  customLocked = false,
 }: RoleListProps) {
   const t = useRolesMessages();
   const [draft, setDraft] = useDraft(query);
@@ -118,7 +121,7 @@ export function RoleList({
           ) : null}
         </>
       )}
-      {!searching && custom.length === 0 ? (
+      {!searching && custom.length === 0 && !customLocked ? (
         <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
           {t.noCustomRoles}
           {onCreate ? (

@@ -45,10 +45,10 @@ Validation and rules
 
 Gates and states
 
-- Entitlement `custom_roles` gates the **whole** page, reads included: on a build without the enterprise routes the endpoints answer 404
-  (`cmd/kurra/customroles_*.go`, build tags), so the old UI fetched roles only after the entitlement check. Locked: an enterprise panel with an upsell.
-  The plan is read with `entitlements:read`, an organization key, or else from the tenant's view (`GET /tenants/{t}/entitlements`,
-  `tenants:read`). A caller with neither has an unknown plan (nothing requested), so the roles are fetched and a `404` reads as locked.
+- Reading roles is open at every tier: `GET /tenants/{t}/roles` is an OSS route, so the page always lists the system roles. Entitlement
+  `custom_roles` gates only creating, editing and deleting custom roles; without it an enterprise upsell panel sits under the system roles
+  and Create is absent. The plan is read with `entitlements:read`, an organization key, or else from the tenant's view
+  (`GET /tenants/{t}/entitlements`, `tenants:read`).
 - `roles:read` for the GETs, `roles:write` plus the Enterprise plan for POST, PUT and DELETE (the plan is checked again server side, `403`).
   Without `roles:write` the old UI hid Create, Edit and Delete; a direct visit to the form showed a "no permission" alert.
 - Loading skeleton; empty custom list ("No custom roles yet"); form errors from the API shown in an alert; a role from another tenant or a
@@ -86,8 +86,8 @@ A master list beside a detail pane (master-detail), and a separate full page for
   form push a history entry; typing in the search and closing the form replace it. A stale `role` shows "That role doesn't exist".
 - **Delete**: a confirm dialog naming the role, the scope chip and the consequence. The menu item is unavailable (with the reason and the
   count) while the member count says someone holds the role; the server's `409` (a token holds it) is shown in the dialog.
-- **States**: loading spinner; entitlement still unknown draws nothing yet; locked (no entitlement, or the routes answer 404) empty state with
-  Contact sales; forbidden (no `roles:read`) no-permission empty state; error alert with retry (one retry for 5xx, none for 4xx); roles with no
+- **States**: loading spinner; no entitlement shows the system roles with a locked empty state with
+  Contact sales under them; forbidden (no `roles:read`) no-permission empty state; error alert with retry (one retry for 5xx, none for 4xx); roles with no
   permissions say so; no search matches has a clear action. Read-only people see everything and get Create, Duplicate, Edit and Delete as
   unavailable controls with the reason.
 - **Announcements**: toasts for created, saved and deleted (the pattern raises them once); the search field announces its result count; the

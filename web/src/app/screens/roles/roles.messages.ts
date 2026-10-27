@@ -145,9 +145,10 @@ export function useRolesMessages() {
       }),
       lockedDescription: t({
         id: "roles.locked.description",
-        message: "Viewing and creating roles here needs the Enterprise plan.",
+        message:
+          "System roles are fixed. Creating your own roles needs the Enterprise plan.",
         comment:
-          "Body of the plan-locked state. Enterprise is a plan name and stays unchanged.",
+          "Body of the plan-locked state, shown under the list of system roles. Enterprise is a plan name and stays unchanged.",
       }),
       lockedAction: t({
         id: "roles.locked.action",
@@ -165,12 +166,6 @@ export function useRolesMessages() {
         id: "roles.load-error",
         message: "Couldn't load roles",
         comment: "Heading of the error shown when the role list fails to load.",
-      }),
-      entitlementError: t({
-        id: "roles.entitlement-error",
-        message: "Couldn't check your plan",
-        comment:
-          "Heading of the error shown when Kurra can't tell whether the plan includes custom roles.",
       }),
       retry: t({
         id: "roles.retry",
@@ -607,16 +602,16 @@ export function useRolesMessages() {
       diffNone: (against: string | null) =>
         against === null
           ? t({
-            id: "roles.diff-none-saved",
-            message: "No differences from the saved role.",
-            comment: "Shown in the edit form when nothing has changed.",
-          })
+              id: "roles.diff-none-saved",
+              message: "No differences from the saved role.",
+              comment: "Shown in the edit form when nothing has changed.",
+            })
           : t({
-            id: "roles.diff-none-template",
-            message: `No differences from ${{ against }}.`,
-            comment:
-              "Shown in the create form. The placeholder is the name of the role the permissions started from.",
-          }),
+              id: "roles.diff-none-template",
+              message: `No differences from ${{ against }}.`,
+              comment:
+                "Shown in the create form. The placeholder is the name of the role the permissions started from.",
+            }),
       diffChanged: (against: string | null, added: number, removed: number) => {
         const a = format.number(added);
         const r = format.number(removed);
