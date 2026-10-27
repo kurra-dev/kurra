@@ -75,6 +75,18 @@ func (g *Gateway) ForgetHostedFile(ctx context.Context, tenantID, registryID str
 	}
 }
 
+// ForgetHostedKey drops the catalog row of the object stored at key, which was
+// deleted or taken out of the registry. Best-effort.
+func (g *Gateway) ForgetHostedKey(ctx context.Context, tenantID, key string) {
+	forgetter, ok := g.Catalog.(catalog.FileForgetter)
+	if !ok {
+		return
+	}
+	if err := forgetter.ForgetKey(ctx, tenantID, key); err != nil {
+		recordBestEffortError(ctx, err)
+	}
+}
+
 // ForgetHostedFilesExcept drops the catalog rows of the package ecosystem/name
 // of the hosted registry registryID whose version is not in keepVersions.
 // Best-effort.

@@ -297,6 +297,7 @@ func (e *Handler) removeModuleHandler(regs RegistryLookup) gin.HandlerFunc {
 			writeAdminError(c, err, "remove terraform module")
 			return
 		}
+		e.uncatalogModules(ctx, reg, req.Namespace, req.Name, req.System, removed)
 		name := terraformpackage.ModuleName(req.Namespace, req.Name, req.System)
 		versions := moduleVersionNames(removed)
 		e.reportRemoved(c, reg, name, req.Version, versions)
@@ -331,11 +332,13 @@ func (e *Handler) restoreModuleHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		cutoff := registries.RestoreCutoff(reg.RetentionDays, time.Now())
-		_, v, err := e.Store.RestoreVersion(c.Request.Context(), reg.TenantID, reg.ID, req.Namespace, req.Name, req.System, req.Version, cutoff)
+		ctx := c.Request.Context()
+		_, v, err := e.Store.RestoreVersion(ctx, reg.TenantID, reg.ID, req.Namespace, req.Name, req.System, req.Version, cutoff)
 		if err != nil {
 			writeAdminError(c, err, "restore terraform module version")
 			return
 		}
+		e.catalog(ctx, reg, moduleFiles(reg, req.Namespace, req.Name, req.System, v))
 		name := terraformpackage.ModuleName(req.Namespace, req.Name, req.System)
 		e.reportRestored(c, reg, name, v.Version)
 		c.JSON(http.StatusOK, AdminResult{Name: name, State: terraformpackage.StateReady, Versions: []string{v.Version}})
@@ -374,7 +377,7 @@ func (e *Handler) purgeModuleHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		ctx := c.Request.Context()
 		by := principalActor(api.PrincipalFrom(c))
-		del := e.deleteBlobs(reg, moduleEcosystem)
+		del := e.deleteBlobs(reg, catalogEcosystem)
 		var purged []terraformpackage.Version
 		var err error
 		if req.Version == "" {
@@ -388,6 +391,7 @@ func (e *Handler) purgeModuleHandler(regs RegistryLookup) gin.HandlerFunc {
 			writeAdminError(c, err, "purge terraform module")
 			return
 		}
+		e.uncatalogModules(ctx, reg, req.Namespace, req.Name, req.System, purged)
 		name := terraformpackage.ModuleName(req.Namespace, req.Name, req.System)
 		versions := moduleVersionNames(purged)
 		e.reportPurged(c, reg, name, req.Version, versions)
@@ -449,6 +453,7 @@ func (e *Handler) removeProviderHandler(regs RegistryLookup) gin.HandlerFunc {
 			writeAdminError(c, err, "remove terraform provider")
 			return
 		}
+		e.uncatalogProviders(ctx, reg, req.Namespace, req.Type, removed)
 		name := terraformpackage.ProviderName(req.Namespace, req.Type)
 		versions := providerVersionNames(removed)
 		e.reportRemoved(c, reg, name, req.Version, versions)
@@ -487,11 +492,13 @@ func (e *Handler) restoreProviderHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		cutoff := registries.RestoreCutoff(reg.RetentionDays, time.Now())
-		_, v, err := e.Providers.RestoreProviderVersion(c.Request.Context(), reg.TenantID, reg.ID, req.Namespace, req.Type, req.Version, cutoff)
+		ctx := c.Request.Context()
+		_, v, err := e.Providers.RestoreProviderVersion(ctx, reg.TenantID, reg.ID, req.Namespace, req.Type, req.Version, cutoff)
 		if err != nil {
 			writeAdminError(c, err, "restore terraform provider version")
 			return
 		}
+		e.catalog(ctx, reg, providerFiles(reg, req.Namespace, req.Type, v))
 		name := terraformpackage.ProviderName(req.Namespace, req.Type)
 		e.reportRestored(c, reg, name, v.Version)
 		c.JSON(http.StatusOK, AdminResult{Name: name, State: terraformpackage.StateReady, Versions: []string{v.Version}})
@@ -534,7 +541,7 @@ func (e *Handler) purgeProviderHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		ctx := c.Request.Context()
 		by := principalActor(api.PrincipalFrom(c))
-		del := e.deleteBlobs(reg, providerEcosystem)
+		del := e.deleteBlobs(reg, catalogEcosystem)
 		var purged []terraformpackage.ProviderVersion
 		var err error
 		if req.Version == "" {
@@ -548,6 +555,7 @@ func (e *Handler) purgeProviderHandler(regs RegistryLookup) gin.HandlerFunc {
 			writeAdminError(c, err, "purge terraform provider")
 			return
 		}
+		e.uncatalogProviders(ctx, reg, req.Namespace, req.Type, purged)
 		name := terraformpackage.ProviderName(req.Namespace, req.Type)
 		versions := providerVersionNames(purged)
 		e.reportPurged(c, reg, name, req.Version, versions)

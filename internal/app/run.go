@@ -821,6 +821,9 @@ func run(version string, ed Edition) int {
 		apkpackage.NewPurgeHook(stores.Apk),
 		terraformpackage.NewPurgeHook(stores.TerraformModules, stores.TerraformProviders),
 	}
+	for _, eco := range ecosystem.HostedCapable() {
+		registryPurgeHooks = append(registryPurgeHooks, registries.NewCatalogPurgeHook(eco, catalogStore))
+	}
 	newRegistryRetentionExtension(jobRegistry, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.MeterProvider)
 	if hostnameVerifier != nil {
 		newRegistryHostnameCheckExtension(jobRegistry, registryStore, registryResolver, auditLogger,

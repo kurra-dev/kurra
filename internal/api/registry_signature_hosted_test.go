@@ -22,9 +22,9 @@ func TestHostedSignedFile(t *testing.T) {
 		{"rpm", catalog.Record{Ecosystem: "rpm-published", Path: "rpm"}, true},
 		{"apk", catalog.Record{Ecosystem: "apk-published", Path: "apk"}, true},
 		{"helm chart", catalog.Record{Ecosystem: "helm-published", Path: "mychart-1.0.0.tgz"}, true},
-		{"terraform archive", catalog.Record{Ecosystem: "terraform-providers-published", Path: "x.zip", Platform: "linux_amd64"}, true},
-		{"terraform shasums", catalog.Record{Ecosystem: "terraform-providers-published", Path: "SHA256SUMS"}, false},
-		{"terraform module", catalog.Record{Ecosystem: "terraform-modules-published", Path: "m.tgz"}, false},
+		{"terraform archive", catalog.Record{Ecosystem: "terraform-published", Name: "providers/ns/t", Path: "x.zip", Platform: "linux_amd64"}, true},
+		{"terraform shasums", catalog.Record{Ecosystem: "terraform-published", Name: "providers/ns/t", Path: "SHA256SUMS"}, false},
+		{"terraform module", catalog.Record{Ecosystem: "terraform-published", Name: "modules/ns/n/aws", Path: "m.tgz"}, false},
 		{"npm published", catalog.Record{Ecosystem: "npm-published", Path: "x.tgz"}, false},
 		{"mirror", catalog.Record{Ecosystem: "maven", Path: "x.jar"}, false},
 	}
@@ -39,11 +39,11 @@ func TestHostedSignedFile(t *testing.T) {
 // the coverage table says checks signatures at publish.
 func TestHostedSignedFileIsInTheCoverageTable(t *testing.T) {
 	for label, eco := range map[ecosystem.Ecosystem]ecosystem.Ecosystem{
-		"maven-published":               ecosystem.Maven,
-		"rpm-published":                 ecosystem.RPM,
-		"apk-published":                 ecosystem.Apk,
-		"helm-published":                ecosystem.Helm,
-		"terraform-providers-published": ecosystem.Terraform,
+		"maven-published":     ecosystem.Maven,
+		"rpm-published":       ecosystem.RPM,
+		"apk-published":       ecosystem.Apk,
+		"helm-published":      ecosystem.Helm,
+		"terraform-published": ecosystem.Terraform,
 	} {
 		if !hostedSignedFile(catalog.Record{Ecosystem: string(label), Path: "f", Platform: "linux_amd64"}) {
 			t.Errorf("%s: no signature is reported for it", label)
@@ -94,7 +94,7 @@ func TestRegistrySignatureForDetail_HostedFileNotRecorded(t *testing.T) {
 
 func TestRegistrySignatureForDetail_HostedFileNeedsNoMirror(t *testing.T) {
 	env := newSignatureEnv(t)
-	env.rec.Ecosystem, env.rec.Path = "terraform-providers-published", "x.zip"
+	env.rec.Ecosystem, env.rec.Path = "terraform-published", "x.zip"
 	env.rec.Platform = "linux_amd64"
 	env.record(t, signature.Record{State: signature.StateVerified, Scheme: "signature", KeyID: "K"})
 	if got := env.signature(false); got == nil || got.State != "verified" {

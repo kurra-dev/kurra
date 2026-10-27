@@ -504,6 +504,18 @@ func (s *Store) ForgetFile(ctx context.Context, tenantID, keyPrefix string, art 
 	return nil
 }
 
+// ForgetKey implements catalog.FileForgetter.
+func (s *Store) ForgetKey(ctx context.Context, tenantID, storageKey string) error {
+	_, err := s.db.NewDelete().Model((*dbCachedArtifact)(nil)).
+		Where("tenant_id = ?", tenantID).
+		Where("storage_key = ?", storageKey).
+		Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("catalog: forget %s: %w", storageKey, err)
+	}
+	return nil
+}
+
 // ForgetFilesExcept implements catalog.FileForgetter.
 func (s *Store) ForgetFilesExcept(ctx context.Context, tenantID, keyPrefix, ecosystem, name string, keepVersions []string) error {
 	q := s.db.NewDelete().Model((*dbCachedArtifact)(nil)).

@@ -202,13 +202,18 @@ func (g *Gateway) ExistsDirect(ctx context.Context, principal auth.Principal, ar
 	return store.Exists(ctx, storageKey(principal, art))
 }
 
-// DeleteDirect removes art from principal's tenant's storage —
-// best-effort cleanup after a failed direct upload (mirrors populate's
-// own pattern).
+// DeleteDirect removes art from principal's tenant's storage and drops its
+// catalog row, so the catalog does not list an object that is gone. It serves
+// a hosted purge and the cleanup of a refused upload.
 func (g *Gateway) DeleteDirect(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
 	store, err := g.storageFor(ctx, principal.TenantID)
 	if err != nil {
 		return err
 	}
-	return store.Delete(ctx, storageKey(principal, art))
+	key := storageKey(principal, art)
+	if err := store.Delete(ctx, key); err != nil {
+		return err
+	}
+	g.ForgetHostedKey(ctx, principal.TenantID, key)
+	return nil
 }

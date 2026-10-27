@@ -28,7 +28,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/config"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -40,13 +42,11 @@ import (
 	"github.com/kurra-dev/kurra/internal/usage"
 )
 
-// The ecosystem names uploaded modules and providers carry in the catalog,
-// distinct from the mirror's "terraform". Reads are metered under the
-// registry's own ecosystem.
-const (
-	moduleEcosystem   = "terraform-modules-published"
-	providerEcosystem = "terraform-providers-published"
-)
+// catalogEcosystem is the ecosystem uploaded modules and providers carry in the
+// catalog, named as a mirror's packages are (tfregistry.ModuleName,
+// tfregistry.ProviderName) so a package has one name whichever registry holds
+// it. Reads are metered under the registry's own ecosystem.
+var catalogEcosystem = catalog.HostedEcosystem(string(ecosystem.Terraform))
 
 // Handler serves hosted Terraform registries from a Store, a ProviderStore,
 // the registry's registered signing keys, a Gateway (for blob storage) and
@@ -209,8 +209,8 @@ func (e *Handler) ModuleDownload(c *gin.Context, reg registries.Registry, namesp
 // key is derived from the content digest, under the registry's storage prefix.
 func moduleArtifact(reg registries.Registry, namespace, name, system, version, digest string) registry.Artifact {
 	return registry.Artifact{
-		Ecosystem:  moduleEcosystem,
-		Name:       terraformpackage.ModuleName(namespace, name, system),
+		Ecosystem:  catalogEcosystem,
+		Name:       tfregistry.ModuleName(namespace, name, system),
 		Version:    version,
 		Path:       "archive.tar.gz",
 		StorageKey: terraformpackage.BlobKey(reg.ID, digest),

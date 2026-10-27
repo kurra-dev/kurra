@@ -98,8 +98,8 @@ assert_status 400 -X POST "${auth[@]}" \
   -F "package=@${work}/terraform-provider-demo_1.0.0_linux_amd64.zip" \
   "${providers_url}"
 
-echo "10. Asserting usage recorded under the terraform-modules-published ecosystem"
-assert_cache_hit terraform-modules-published
+echo "10. Asserting usage recorded under the terraform ecosystem"
+assert_cache_hit terraform
 
 echo "Terraform module publish-flow functional test complete!"
 echo "#################################################"
