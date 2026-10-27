@@ -1109,6 +1109,10 @@ func NewRouter(deps Deps) http.Handler {
 	// licensed, to render the "these are the permissions you could
 	// compose — upgrade to build your own roles" upsell panel.
 	admin.GET("/permissions", listPermissionsHandler(deps))
+	// Reading roles is open at every tier so the console shows the built-in
+	// roles; creating custom roles is the enterprise extension's.
+	admin.GET("/tenants/:tenant_id/roles", RequireAdminPermission(rbac.PermissionRolesRead), listRolesHandler(deps))
+	admin.GET("/tenants/:tenant_id/roles/:role_id", RequireAdminPermission(rbac.PermissionRolesRead), getRoleHandler(deps))
 	// The organizations the caller belongs to — see
 	// listMyOrganizationsHandler's doc. Same "no RequireAdminPermission"
 	// posture as /me/permissions above: it's a member-scoped view of the

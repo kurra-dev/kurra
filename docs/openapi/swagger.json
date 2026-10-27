@@ -15142,13 +15142,12 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Every system role plus `tenant_id`'s own custom roles. Requires the `roles:read` permission.\nEach role carries `member_count` and `token_count` (this tenant's users and tokens holding it).",
+                "description": "Every system role plus `tenant_id`'s own custom roles. Requires the `roles:read` permission. Available at every license tier; creating custom roles is an enterprise feature.\nEach role carries `member_count` and `token_count` (this tenant's users and tokens holding it).",
                 "produces": [
                     "application/json"
                 ],
                 "tags": [
-                    "custom-roles",
-                    "enterprise"
+                    "roles"
                 ],
                 "summary": "List a tenant's roles",
                 "parameters": [
@@ -15268,8 +15267,7 @@
                     "application/json"
                 ],
                 "tags": [
-                    "custom-roles",
-                    "enterprise"
+                    "roles"
                 ],
                 "summary": "Get a tenant's role",
                 "parameters": [

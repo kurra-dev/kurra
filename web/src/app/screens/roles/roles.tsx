@@ -79,9 +79,9 @@ export function Roles({
   const tenantName = me.tenant.name;
   const entitlements = useEntitlements(me.organization.id);
   const licensed = planAllows(entitlements.data, "custom_roles");
-  const active = canRead && licensed;
-  const roles = useTenantRoles(tenantID, active);
-  const catalog = usePermissionCatalog(active);
+  // The system roles and the catalog are readable on every plan; only creating custom roles is licensed.
+  const roles = useTenantRoles(tenantID, canRead);
+  const catalog = usePermissionCatalog(canRead);
   const create = useCreateRole(tenantID);
   const update = useUpdateRole(tenantID);
   const remove = useDeleteRole(tenantID);
@@ -92,10 +92,8 @@ export function Roles({
 
   const listStatus = statusOf(roles.error);
   const forbidden = !canRead || listStatus === 403;
-  // The routes exist only on an enterprise build: a 404 reads the same as an unlicensed organization.
-  const locked =
-    !forbidden &&
-    (planLacks(entitlements.data, "custom_roles") || listStatus === 404);
+  const customLocked =
+    !forbidden && planLacks(entitlements.data, "custom_roles");
 
   const all = roles.data ?? [];
   const { system, custom } = sortRoles(all);
@@ -113,18 +111,18 @@ export function Roles({
   const openNew = (from?: string) => onSearchChange({ form: "new", from });
 
   // The form replaces the workspace (a form this long is a page, CEF-01). Without roles:write the URL's form is ignored.
+  const canCreate = canWrite && licensed;
   const formRole =
-    search.form === "edit" && canWrite && selected && !selected.is_system
+    search.form === "edit" && canCreate && selected && !selected.is_system
       ? selected
       : undefined;
   const formOpen =
-    (search.form === "new" && canWrite) || formRole !== undefined;
+    (search.form === "new" && canCreate) || formRole !== undefined;
   const template =
     search.form === "new" && search.from
       ? (all.find((r) => r.id === search.from) ?? null)
       : null;
-  const showForm =
-    formOpen && !forbidden && !locked && !!roles.data && !!catalog.data;
+  const showForm = formOpen && !forbidden && !!roles.data && !!catalog.data;
 
   const heading = showForm
     ? formRole
@@ -145,26 +143,6 @@ export function Roles({
         description={t.noPermissionDescription}
       />
     );
-  } else if (locked) {
-    body = (
-      <EmptyState
-        variant="locked"
-        level={2}
-        feature={t.lockedFeature}
-        licenseNeed={t.lockedLicense}
-        title={t.lockedTitle}
-        description={t.lockedDescription}
-        action={{ label: t.lockedAction, href: t.lockedHref }}
-      />
-    );
-  } else if (entitlements.isError) {
-    body = (
-      <InlineAlert tone="error" insertion="dynamic">
-        <strong>{t.entitlementError}.</strong>{" "}
-        <span>{apiCopy(entitlements.error).reason}</span>{" "}
-        <Button onClick={() => void entitlements.refetch()}>{t.retry}</Button>
-      </InlineAlert>
-    );
   } else if (roles.isError || catalog.isError) {
     const failed = roles.isError ? roles : catalog;
     body = (
@@ -174,7 +152,7 @@ export function Roles({
         <Button onClick={() => void failed.refetch()}>{t.retry}</Button>
       </InlineAlert>
     );
-  } else if (entitlements.isPending || roles.isPending || catalog.isPending) {
+  } else if (roles.isPending || catalog.isPending) {
     body = (
       <div className="flex min-h-40 items-center justify-center">
         <Spinner label={t.loading} />
@@ -207,50 +185,64 @@ export function Roles({
     );
   } else {
     body = (
-      <div
-        data-slot="roles-workspace"
-        className="grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]"
-      >
-        <RoleList
-          roles={all}
-          query={search.q ?? ""}
-          onQueryChange={(q) =>
-            onSearchChange(
-              { q: q.trim() === "" ? undefined : q },
-              { replace: true },
-            )
-          }
-          selectedId={selected?.id}
-          onSelect={select}
-          {...(canWrite ? { onCreate: () => openNew() } : {})}
-        />
-        {selected ? (
-          <RoleDetail
-            key={selected.id}
-            role={selected}
-            catalog={catalog.data}
-            canWrite={canWrite}
-            zone={resolveZone(zone)}
+      <>
+        <div
+          data-slot="roles-workspace"
+          className="grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]"
+        >
+          <RoleList
+            roles={all}
             query={search.q ?? ""}
-            onClearQuery={() => onSearchChange({ q: undefined })}
-            onEdit={() => onSearchChange({ form: "edit" })}
-            onDuplicate={() => openNew(selected.id)}
-            onDelete={() => {
-              setDeleteError(null);
-              setDeleting(selected);
-            }}
-          />
-        ) : (
-          <EmptyState
-            variant="no-results"
-            level={2}
-            title={search.role ? t.notFoundTitle : t.detailEmptyTitle}
-            description={
-              search.role ? t.notFoundDescription : t.detailEmptyDescription
+            onQueryChange={(q) =>
+              onSearchChange(
+                { q: q.trim() === "" ? undefined : q },
+                { replace: true },
+              )
             }
+            selectedId={selected?.id}
+            onSelect={select}
+            {...(canCreate ? { onCreate: () => openNew() } : {})}
+            customLocked={customLocked}
           />
-        )}
-      </div>
+          {selected ? (
+            <RoleDetail
+              key={selected.id}
+              role={selected}
+              catalog={catalog.data}
+              canWrite={canCreate}
+              zone={resolveZone(zone)}
+              query={search.q ?? ""}
+              onClearQuery={() => onSearchChange({ q: undefined })}
+              onEdit={() => onSearchChange({ form: "edit" })}
+              onDuplicate={() => openNew(selected.id)}
+              onDelete={() => {
+                setDeleteError(null);
+                setDeleting(selected);
+              }}
+            />
+          ) : (
+            <EmptyState
+              variant="no-results"
+              level={2}
+              title={search.role ? t.notFoundTitle : t.detailEmptyTitle}
+              description={
+                search.role ? t.notFoundDescription : t.detailEmptyDescription
+              }
+            />
+          )}
+        </div>
+        {customLocked ? (
+          <EmptyState
+            variant="locked"
+            level={2}
+            feature={t.lockedFeature}
+            licenseNeed={t.lockedLicense}
+            title={t.lockedTitle}
+            description={t.lockedDescription}
+            action={{ label: t.lockedAction, href: t.lockedHref }}
+          />
+        ) : null}
+      </>
     );
   }
 
@@ -279,14 +271,16 @@ export function Roles({
             </Trans>
           )}
         </PageHeaderDescription>
-        {!forbidden && !locked && !showForm ? (
+        {!forbidden && !customLocked && !showForm ? (
           <PageHeaderActions
             primary={{
               id: "create-role",
               label: t.createRole,
               leading: undefined,
               onSelect: () => openNew(),
-              ...(canWrite ? {} : { unavailable: { reason: t.createNoWrite } }),
+              ...(canCreate
+                ? {}
+                : { unavailable: { reason: t.createNoWrite } }),
             }}
           />
         ) : null}

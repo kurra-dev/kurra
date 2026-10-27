@@ -17210,7 +17210,7 @@ paths:
   /api/v1/tenants/{tenant_id}/roles:
     get:
       description: |-
-        Every system role plus `tenant_id`'s own custom roles. Requires the `roles:read` permission.
+        Every system role plus `tenant_id`'s own custom roles. Requires the `roles:read` permission. Available at every license tier; creating custom roles is an enterprise feature.
         Each role carries `member_count` and `token_count` (this tenant's users and tokens holding it).
       parameters:
       - description: Tenant ID
@@ -17238,8 +17238,7 @@ paths:
       - BearerAuth: []
       summary: List a tenant's roles
       tags:
-      - custom-roles
-      - enterprise
+      - roles
     post:
       description: |-
         Requires the `roles:write` permission and a license that includes custom roles
@@ -17374,8 +17373,7 @@ paths:
       - BearerAuth: []
       summary: Get a tenant's role
       tags:
-      - custom-roles
-      - enterprise
+      - roles
     put:
       description: |-
         Full replace, not a merge: permissions omitted from the body are removed.
