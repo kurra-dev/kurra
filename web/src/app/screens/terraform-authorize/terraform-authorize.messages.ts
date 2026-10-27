@@ -8,16 +8,16 @@ export function useTerraformAuthorizeMessages() {
     () => ({
       documentTitle: t({
         id: "terraform-authorize.document-title",
-        message: "Authorize Terraform CLI | kurra",
+        message: "Authorize Terraform CLI | Kurra",
         comment:
-          "Browser tab title of the page where a person approves the Terraform or OpenTofu command line tool. kurra is the product name and stays lowercase.",
+          "Browser tab title of the page where a person approves the Terraform or OpenTofu command line tool. Kurra is the product name.",
       }),
       signedInAs: (name: string) =>
         t({
           id: "terraform-authorize.signed-in-as",
           message: `Signed in as ${{ name }}`,
           comment:
-            "Names the person who is signed in to kurra and is about to approve the request. The placeholder is their name.",
+            "Names the person who is signed in to Kurra and is about to approve the request. The placeholder is their name.",
         }),
       title: t({
         id: "terraform-authorize.title",
@@ -28,7 +28,7 @@ export function useTerraformAuthorizeMessages() {
       intro: t({
         id: "terraform-authorize.intro",
         message:
-          "A terminal is asking for access to kurra because someone ran terraform login or tofu login. Only continue if that was you.",
+          "A terminal is asking for access to Kurra because someone ran terraform login or tofu login. Only continue if that was you.",
         comment:
           "Explains the request. terraform login and tofu login are commands typed in a terminal and are not translated.",
       }),
@@ -145,9 +145,9 @@ export function useTerraformAuthorizeMessages() {
       }),
       openConsole: t({
         id: "terraform-authorize.open-console",
-        message: "Open kurra",
+        message: "Open Kurra",
         comment:
-          "Button on the error page that leaves for the console's home page. kurra is the product name.",
+          "Button on the error page that leaves for the console's home page. Kurra is the product name.",
       }),
       returning: t({
         id: "terraform-authorize.returning",
@@ -189,7 +189,7 @@ export function useTerraformAuthorizeMessages() {
       handOffFailedBody: t({
         id: "terraform-authorize.hand-off-failed-body",
         message:
-          "The address to return to wasn't one kurra can trust, so the browser stayed here. Run the command again.",
+          "The address to return to wasn't one Kurra can trust, so the browser stayed here. Run the command again.",
         comment:
           "Shown when the answer from the server pointed anywhere other than the terminal's own address.",
       }),
@@ -211,28 +211,28 @@ export function useTerraformAuthorizeMessages() {
       invalidClient: t({
         id: "terraform-authorize.invalid-client",
         message:
-          "The link names an application that kurra doesn't recognize. Go back to your terminal and run terraform login or tofu login again.",
+          "The link names an application that Kurra doesn't recognize. Go back to your terminal and run terraform login or tofu login again.",
         comment:
           "Explains a link from an unknown application. terraform login and tofu login are commands and are not translated.",
       }),
       invalidPkce: t({
         id: "terraform-authorize.invalid-pkce",
         message:
-          "The link doesn't include the security check kurra requires. Update Terraform or OpenTofu, then run the command again.",
+          "The link doesn't include the security check Kurra requires. Update Terraform or OpenTofu, then run the command again.",
         comment:
           "Explains a link that lacks the PKCE code challenge, a security check that stops a stolen code from being used.",
       }),
       invalidCallback: t({
         id: "terraform-authorize.invalid-callback",
         message:
-          "The link asks kurra to send access to an address that isn't on this computer. Nothing was approved. If you didn't run a login command, close this tab.",
+          "The link asks Kurra to send access to an address that isn't on this computer. Nothing was approved. If you didn't run a login command, close this tab.",
         comment:
           "Explains a link whose return address is not a program on the same computer. This can be an attack, so it says nothing was approved.",
       }),
       invalidRefused: t({
         id: "terraform-authorize.invalid-refused",
         message:
-          "kurra refused the request. Go back to your terminal and run terraform login or tofu login again.",
+          "Kurra refused the request. Go back to your terminal and run terraform login or tofu login again.",
         comment:
           "Shown when the server rejects the request as invalid. terraform login and tofu login are commands and are not translated.",
       }),

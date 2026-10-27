@@ -154,11 +154,11 @@ export function useBlockedMessages() {
         id: "blocked-packages.page-title",
         message: "Blocked packages",
         comment:
-          "Heading of the page that lists package versions kurra refused.",
+          "Heading of the page that lists package versions Kurra refused.",
       }),
       documentTitle: t({
         id: "blocked-packages.document-title",
-        message: "Blocked packages | kurra",
+        message: "Blocked packages | Kurra",
         comment: "Browser tab title of the blocked packages page.",
       }),
       routeKey: "compliance/blocked",
@@ -332,7 +332,7 @@ export function useBlockedMessages() {
       // Drawer
       drawerDescription: t({
         id: "blocked-packages.drawer-description",
-        message: "Why kurra refused this package version and how often.",
+        message: "Why Kurra refused this package version and how often.",
         comment: "Description under the title of the blocked package drawer.",
       }),
       scope: (tenant: string) =>

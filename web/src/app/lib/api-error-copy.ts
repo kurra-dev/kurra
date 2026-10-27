@@ -28,7 +28,7 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
           reason: t({
             id: "api-error.network",
             message:
-              "The request failed before kurra answered. Check your connection, then try again.",
+              "The request failed before Kurra answered. Check your connection, then try again.",
             comment:
               "Shown when a request fails before the server answers, for example when the device is offline.",
           }),
@@ -88,7 +88,7 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
             return t({
               id: "api-error.bad-request",
               message:
-                "kurra couldn't read the request. Reload the page, then try again.",
+                "Kurra couldn't read the request. Reload the page, then try again.",
             });
           case "rate_limited":
             return t({
@@ -107,7 +107,7 @@ export function useApiErrorCopy(): (error: unknown) => ApiErrorCopy {
           case "not_implemented":
             return t({
               id: "api-error.not-implemented",
-              message: "This kurra deployment can't do that.",
+              message: "This Kurra deployment can't do that.",
             });
           case "bad_gateway":
             return t({

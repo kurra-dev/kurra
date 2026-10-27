@@ -767,7 +767,7 @@ describe("Account: create token page", () => {
     await openForm();
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getAllByText(t.createScope("platform-team")).length).toBe(1);
-    expect(document.title).toBe("Create personal token | kurra");
+    expect(document.title).toBe("Create personal token | Kurra");
   });
 
   it("starts from install and pull, and offers only what you hold yourself", async () => {
@@ -969,7 +969,7 @@ describe("Account: create token page", () => {
       noPost(fetchMock);
     });
 
-    it("puts a server 422 on the field, in kurra's own words", async () => {
+    it("puts a server 422 on the field, in Kurra's own words", async () => {
       const { user } = await openForm(capped, {
         createRejects: {
           field: "expires_in_days",

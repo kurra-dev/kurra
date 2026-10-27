@@ -65,7 +65,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Credentials" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Credentials | kurra");
+    await expect(page).toHaveTitle("Credentials | Kurra");
     await expect(ledger(page).getByRole("row")).toHaveCount(4);
     const hub = rowFor(page, "hub-login");
     await expect(hub).toContainText("Basic");

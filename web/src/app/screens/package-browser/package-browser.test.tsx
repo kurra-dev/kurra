@@ -390,7 +390,7 @@ describe("results", () => {
     const { user } = renderBrowser({ query: "nothing", onQueryChange });
     expect(await screen.findByText("No matching packages")).toBeInTheDocument();
     expect(
-      screen.getByText(/kurra lists packages it has cached/),
+      screen.getByText(/Kurra lists packages it has cached/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/nothing/)).toBeNull();
     await user.click(

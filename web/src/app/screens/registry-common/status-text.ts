@@ -19,7 +19,7 @@ export function statusText(registry: Registry, now: Date): string {
       return t({
         id: "registry-common.status-removed-ended",
         message:
-          "Removed. Retention has ended, so it can't be restored and kurra will purge its content.",
+          "Removed. Retention has ended, so it can't be restored and Kurra will purge its content.",
         comment: "Status of a removed registry whose retention period is over.",
       });
     const days = daysToRestore(registry, now);

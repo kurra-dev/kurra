@@ -528,7 +528,7 @@ describe("Roles: create, duplicate, edit", () => {
       within(dialog).getByRole("checkbox", { name: /users:write/ }),
     );
     const warning = within(dialog).getByText(
-      /kurra refuses to save a role that grants it/,
+      /Kurra refuses to save a role that grants it/,
     );
     expect(
       within(warning.parentElement as HTMLElement).getByText("users:write")
@@ -699,7 +699,7 @@ describe("Roles: delete", () => {
     const dialog = await screen.findByRole("alertdialog");
     expect(
       within(dialog).getByText(
-        /kurra refuses to delete a role while a member or token has it/,
+        /Kurra refuses to delete a role while a member or token has it/,
       ),
     ).toBeInTheDocument();
     expect(

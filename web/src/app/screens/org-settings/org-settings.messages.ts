@@ -19,9 +19,9 @@ export function useOrgSettingsMessages() {
       }),
       documentTitle: t({
         id: "org-settings.document-title",
-        message: "Organization settings | kurra",
+        message: "Organization settings | Kurra",
         comment:
-          "Browser tab title of the Organization settings page. kurra is the product name and stays lowercase.",
+          "Browser tab title of the Organization settings page. Kurra is the product name.",
       }),
       description: t({
         id: "org-settings.description",
@@ -99,19 +99,19 @@ export function useOrgSettingsMessages() {
             id: "org-settings.edition-oss",
             message: "the open-source edition",
             comment:
-              "Names the open-source edition of kurra, in a sentence such as 'X isn't available on the open-source edition'.",
+              "Names the open-source edition of Kurra, in a sentence such as 'X isn't available on the open-source edition'.",
           }),
           enterprise: t({
             id: "org-settings.edition-enterprise",
             message: "the self-hosted enterprise edition",
             comment:
-              "Names the self-hosted enterprise edition of kurra, in a sentence such as 'X isn't available on the self-hosted enterprise edition'.",
+              "Names the self-hosted enterprise edition of Kurra, in a sentence such as 'X isn't available on the self-hosted enterprise edition'.",
           }),
           saas: t({
             id: "org-settings.edition-saas",
-            message: "kurra's hosted service",
+            message: "Kurra's hosted service",
             comment:
-              "Names kurra's hosted service, in a sentence such as 'X isn't available on kurra's hosted service'. kurra is the product name and stays lowercase.",
+              "Names Kurra's hosted service, in a sentence such as 'X isn't available on Kurra's hosted service'. Kurra is the product name.",
           }),
         })[edition],
       editionNote: (feature: string, edition: string) =>
@@ -119,7 +119,7 @@ export function useOrgSettingsMessages() {
           id: "org-settings.edition-note",
           message: `${{ feature }} isn't available on ${{ edition }}.`,
           comment:
-            "Note on the Organization settings page saying a feature can't be used on this edition of kurra. The first placeholder is a feature name, the second names the edition, for example kurra's hosted service.",
+            "Note on the Organization settings page saying a feature can't be used on this edition of Kurra. The first placeholder is a feature name, the second names the edition, for example Kurra's hosted service.",
         }),
       loadFailedTitle: t({
         id: "org-settings.load-failed-title",

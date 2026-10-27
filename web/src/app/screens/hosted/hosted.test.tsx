@@ -231,7 +231,7 @@ describe("Hosted: list", () => {
     ).toBeInTheDocument();
     expect(within(t).queryByText("Public npm")).toBeNull();
     expect(within(t).queryByText("Old wheels")).toBeNull();
-    expect(document.title).toBe("Hosted | kurra");
+    expect(document.title).toBe("Hosted | Kurra");
   });
 
   it("asks the unified endpoint for hosted registries only", async () => {
@@ -422,7 +422,7 @@ describe("Hosted: states", () => {
       await screen.findByText("No hosted registries yet"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/a registry kurra owns, not a cache of an upstream/),
+      screen.getByText(/a registry Kurra owns, not a cache of an upstream/),
     ).toBeInTheDocument();
     expect(
       screen.getAllByRole("button", { name: "Create hosted registry" }).length,
@@ -687,7 +687,7 @@ describe("Hosted: detail drawer", () => {
     );
   });
 
-  it("says an ecosystem without a client publish protocol uploads through the kurra API", async () => {
+  it("says an ecosystem without a client publish protocol uploads through the Kurra API", async () => {
     stubRegistriesApi(world());
     const { user } = renderPage(admin, { registry: "h-apt" });
     const drawer = await screen.findByRole("dialog", { name: "Corp apt" });
@@ -701,7 +701,7 @@ describe("Hosted: detail drawer", () => {
     stubRegistriesApi(world());
     const first = renderPage(admin, { registry: "h-old", state: "removed" });
     const drawer = await screen.findByRole("dialog", { name: "Old wheels" });
-    expect(drawer).toHaveTextContent("kurra no longer serves this registry");
+    expect(drawer).toHaveTextContent("Kurra no longer serves this registry");
     expect(
       within(drawer).getAllByRole("button", { name: "Restore registry" })
         .length,
@@ -1172,7 +1172,7 @@ describe("Hosted: delivery mode", () => {
     const dialog = await formPage("Create hosted registry");
     await waitFor(() => expect(control(dialog)).toBeDisabled());
     expect(dialog).toHaveTextContent(
-      "This registry always streams through kurra. clients of this registry can't follow a redirect to storage.",
+      "This registry always streams through Kurra. clients of this registry can't follow a redirect to storage.",
     );
   });
 
@@ -1247,7 +1247,7 @@ describe("Hosted: delivery mode", () => {
       "Redirect to storage (set on this registry)",
     );
     expect(drawer).toHaveTextContent(
-      "Downloads stream through kurra now. This tenant has no storage configured.",
+      "Downloads stream through Kurra now. This tenant has no storage configured.",
     );
   });
 });

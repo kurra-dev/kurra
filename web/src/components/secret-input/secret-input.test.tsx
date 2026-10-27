@@ -271,7 +271,7 @@ describe("secret-input", () => {
       '[data-slot="secret-input-notice"]',
     )!;
     expect(notice).toHaveTextContent(
-      "Copy this token now. kurra won't show it again.",
+      "Copy this token now. Kurra won't show it again.",
     );
     expect(box.getAttribute("aria-describedby")).toContain(notice.id);
     expect(screen.getByRole("button", { name: "Copy token" })).toBeVisible();

@@ -239,7 +239,7 @@ describe("Mirrors: list", () => {
     expect(rowOf(t, "Public npm")).toHaveTextContent("Default");
     expect(within(t).queryByText("Own npm")).toBeNull();
     expect(within(t).queryByText("Old index")).toBeNull();
-    expect(document.title).toBe("Mirrors | kurra");
+    expect(document.title).toBe("Mirrors | Kurra");
   });
 
   it("asks the unified endpoint for mirrors only, not four stores", async () => {
@@ -669,7 +669,7 @@ describe("Mirrors: add", () => {
     await fill(user, dialog, "registry", "https://quay.io");
     await submit(user, dialog);
     expect(
-      await within(dialog).findByText(/kurra reserves that hostname/),
+      await within(dialog).findByText(/Kurra reserves that hostname/),
     ).toBeInTheDocument();
     expect(calls(fn, "POST", "/api/v1/tenants/t1/registries")).toEqual([]);
   });
@@ -766,7 +766,7 @@ describe("Mirrors: add", () => {
     await fill(first.user, dialog, "debian", "https://deb.example.com");
     await submit(first.user, dialog);
     expect(
-      await within(dialog).findByText(/kurra never reuses one/),
+      await within(dialog).findByText(/Kurra never reuses one/),
     ).toBeInTheDocument();
     first.unmount();
 
@@ -888,8 +888,7 @@ describe("Mirrors: delivery mode", () => {
         "Inherit from tenant (currently: Redirect to storage) (default)",
       ),
     );
-    expect(page).toHaveTextContent(/over https/);
-    expect(page).toHaveTextContent(/recorded in the audit log/);
+    expect(page).toHaveTextContent(/via the public endpoint/);
     await fillAdd(user, page);
     await user.click(within(page).getByRole("button", { name: "Add mirror" }));
     await waitFor(() => expect(post(fn)).toHaveLength(1));
@@ -927,7 +926,7 @@ describe("Mirrors: delivery mode", () => {
     const page = await formPage("Add mirror");
     await waitFor(() => expect(control(page)).toBeDisabled());
     expect(page).toHaveTextContent(
-      "This registry always streams through kurra. clients of this registry can't follow a redirect to storage.",
+      "This registry always streams through Kurra. clients of this registry can't follow a redirect to storage.",
     );
     await fillAdd(user, page);
     await user.click(within(page).getByRole("button", { name: "Add mirror" }));
@@ -1066,7 +1065,7 @@ describe("Mirrors: delivery mode", () => {
       const { user } = renderPage(admin, { edit: "alp" });
       const dialog = await formPage("Edit Alpine");
       expect(control(dialog)).toBeDisabled();
-      expect(dialog).toHaveTextContent(/always streams through kurra/);
+      expect(dialog).toHaveTextContent(/always streams through Kurra/);
       const name = within(dialog).getByLabelText(/^Name/);
       await user.clear(name);
       await user.type(name, "Alpine edge");
@@ -1145,7 +1144,7 @@ describe("Mirrors: delivery mode", () => {
         "Redirect to storage (inherited from the tenant)",
       );
       expect(drawer).toHaveTextContent(
-        "Downloads stream through kurra now. This tenant's storage can't create presigned URLs.",
+        "Downloads stream through Kurra now. This tenant's storage can't create presigned URLs.",
       );
       expect(drawer).toHaveTextContent(
         "Delivery mode is redirect but downloads are proxied",
@@ -1250,7 +1249,7 @@ describe("Mirrors: detail drawer", () => {
     );
     expect(drawer).toHaveTextContent("Restorable for 30 days after removal");
     expect(drawer).toHaveTextContent(
-      "You can't change it, and kurra never reuses it.",
+      "You can't change it, and Kurra never reuses it.",
     );
     expect(drawer.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     expect(
@@ -1265,7 +1264,7 @@ describe("Mirrors: detail drawer", () => {
     expect(urls(fn).some((u) => u.endsWith("/registries/hub"))).toBe(false);
   });
 
-  it("says a mirror has no credential and that kurra then asks anonymously", async () => {
+  it("says a mirror has no credential and that Kurra then asks anonymously", async () => {
     stubRegistriesApi(world());
     renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
@@ -1410,7 +1409,7 @@ describe("Mirrors: allowlist in the drawer", () => {
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     expect(
       await within(drawer).findByText(
-        /aren't available on this kurra deployment/,
+        /aren't available on this Kurra deployment/,
       ),
     ).toBeInTheDocument();
     first.unmount();
@@ -1434,7 +1433,7 @@ describe("Mirrors: allowlist in the drawer", () => {
     renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     expect(
-      await within(drawer).findByText(/saved, but kurra doesn't enforce them/),
+      await within(drawer).findByText(/saved, but Kurra doesn't enforce them/),
     ).toBeInTheDocument();
   });
 });
@@ -1504,7 +1503,7 @@ describe("Mirrors: hostname-addressed registries", () => {
     ["a trailing hyphen", "team-", /can't start or end with a hyphen/],
     ["an xn-- prefix", "xn--team", /can't start with xn--/],
     ["hyphens in positions 3 and 4", "ab--cd", /third and fourth positions/],
-    ["a reserved label", "registry", /kurra reserves that hostname/],
+    ["a reserved label", "registry", /Kurra reserves that hostname/],
     ["more than 63 characters", "a".repeat(64), /63 characters or fewer/],
   ])(
     "refuses a hostname with %s on the form, naming the rule",
@@ -2213,7 +2212,8 @@ describe("Mirrors: pseudo-locale", () => {
   it("has no untranslated text in the list", async () => {
     stubRegistriesApi(world());
     const { container } = render(admin, {});
-    await screen.findByRole("table");
+    // The first render in this locale loads its catalog, which can outlast the default one second.
+    await screen.findByRole("table", {}, { timeout: 8000 });
     await waitFor(() =>
       expect(within(container).getAllByRole("row")).toHaveLength(4),
     );

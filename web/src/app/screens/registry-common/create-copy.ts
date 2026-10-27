@@ -71,7 +71,7 @@ export function useCreateMessages() {
       hostnameDescription: (address: string) =>
         t({
           id: "registry-common.create.hostname-description",
-          message: `Clients use ${address}. You can't change the hostname, and kurra never reuses it, even after you remove the registry.`,
+          message: `Clients use ${address}. You can't change the hostname, and Kurra never reuses it, even after you remove the registry.`,
           comment:
             "Helper text of the hostname field. The placeholder is the full address clients will use, with the hostname filled in.",
         }),
@@ -105,7 +105,7 @@ export function useCreateMessages() {
       slugTaken: t({
         id: "registry-common.create.slug-taken",
         message:
-          "That slug is taken. A slug stays taken after its registry is removed, because kurra never reuses one.",
+          "That slug is taken. A slug stays taken after its registry is removed, because Kurra never reuses one.",
         comment: "Validation error when the slug is already in use.",
       }),
       slugProblem: (p: Exclude<FieldProblem, null>, hostname: boolean) => {
@@ -158,9 +158,9 @@ export function useCreateMessages() {
           case "reserved":
             return t({
               id: "registry-common.create.hostname-reserved",
-              message: "kurra reserves that hostname. Choose a different one.",
+              message: "Kurra reserves that hostname. Choose a different one.",
               comment:
-                "Validation error when the hostname is kept for kurra itself.",
+                "Validation error when the hostname is kept for Kurra itself.",
             });
           default:
             return hostname
@@ -242,7 +242,7 @@ export function useCreateMessages() {
         description: t({
           id: "registry-common.create.hosted-description",
           message:
-            "kurra stores and serves the packages your teams publish to it, in this tenant's storage bucket. Choose the ecosystem and a slug.",
+            "Kurra stores and serves the packages your teams publish to it, in this tenant's storage bucket. Choose the ecosystem and a slug.",
           comment:
             "Description of the Create hosted registry dialog. A tenant is a team or business unit with its own registries.",
         }),
@@ -298,7 +298,7 @@ export function useCreateMessages() {
       privateNetwork: t({
         id: "registry-common.create.private-network",
         message:
-          "kurra can only reach public addresses. Loopback, link-local and private networks are blocked unless they're on the network allowlist, and the host must resolve.",
+          "Kurra can only reach public addresses. Loopback, link-local and private networks are blocked unless they're on the network allowlist, and the host must resolve.",
         comment:
           "Validation error for the upstream URL. The network allowlist is the organization's list of approved private network ranges that mirrors may reach.",
       }),

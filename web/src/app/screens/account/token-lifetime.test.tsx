@@ -95,7 +95,7 @@ describe("token lifetime validation", () => {
     expect(validateDays(7, capped, m)).toBeNull();
   });
 
-  it("maps a server rejection to the field in kurra's own words", () => {
+  it("maps a server rejection to the field in Kurra's own words", () => {
     for (const field of ["expires_in_days", "never_expires"]) {
       const rejected = new APIError(422, "validation_error", "no", [
         { field, message: "not allowed" },

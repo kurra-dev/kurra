@@ -281,7 +281,7 @@ test.describe("edit and delete", () => {
     await mockWorkloadIdentity(page, world);
     await page.goto(`${BASE}?wiDelete=${P1}`);
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog.getByText(/stop getting kurra tokens/)).toBeVisible();
+    await expect(dialog.getByText(/stop getting Kurra tokens/)).toBeVisible();
     await expect(
       dialog.getByRole("button", { name: "Delete policy" }),
     ).toHaveAttribute("aria-disabled", "true");

@@ -610,7 +610,7 @@ export function Hosted({
           >
             Hosted registries are registries Kurra owns. Teams in the{" "}
             <TenantName>{tenant}</TenantName> tenant publish packages to them,
-            and kurra stores and serves the packages.
+            and Kurra stores and serves the packages.
           </Trans>
         </PageHeaderDescription>
         {!forbidden ? (

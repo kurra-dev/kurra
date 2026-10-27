@@ -23,15 +23,15 @@ export function useLayoutMessages(): LayoutMessages {
     () => ({
       logoLabel: t({
         id: "navigation.logo-label",
-        message: "kurra home",
+        message: "Kurra home",
         comment:
-          "Accessible name of the kurra logo in the top bar. It links to the Search page, the start page. kurra is a product name and stays lowercase.",
+          "Accessible name of the Kurra logo in the top bar. It links to the Search page, the start page. Kurra is a product name.",
       }),
       docsLabel: t({
         id: "navigation.docs-label",
         message: "API reference",
         comment:
-          "Link at the bottom of the menu that opens the reference documentation of the kurra API.",
+          "Link at the bottom of the menu that opens the reference documentation of the Kurra API.",
       }),
       helpLabel: t({
         id: "navigation.help-label",

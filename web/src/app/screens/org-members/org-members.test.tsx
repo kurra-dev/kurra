@@ -211,7 +211,7 @@ describe("Organization members: list", () => {
     expect(within(bob).getByText("Auditor")).toBeInTheDocument();
     // People without an organization role are not rows.
     expect(screen.queryByText("cy@acme.test")).toBeNull();
-    expect(document.title).toBe("Organization members | kurra");
+    expect(document.title).toBe("Organization members | Kurra");
   });
 
   it("shows user ids when the list of people can't be read, and says so", async () => {

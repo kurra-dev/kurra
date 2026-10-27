@@ -48,7 +48,7 @@ the only thing between the page and a navigation. Nothing is ever navigated to u
 
 An invalid request shows no consent, no Authorize or Deny, makes no API call and navigates nowhere: the heading "This login
 request can't be used", one sentence for the reason (written per case, and the callback one says nothing was approved), and one
-way out, "Open kurra" (the console home). A valid request shows, in this order:
+way out, "Open Kurra" (the console home). A valid request shows, in this order:
 
 - Who is signed in (name, organization), so a person on the wrong account notices.
 - The heading "Authorize Terraform CLI" (it takes focus on load), and one sentence: a terminal asks for access because someone ran
@@ -78,7 +78,7 @@ way out, "Open kurra" (the console home). A valid request shows, in this order:
 | 422 on a lifetime or registry                         | The error on that field, in kurra's wording; the page stays and the person can change it and try again                                                                                              | nothing                          |
 | 403 `permission_escalation` (lacks `terraform:pull`)  | Alert "Can't authorize Terraform CLI" saying the person can only give permissions they hold; can retry                                                                                              | nothing                          |
 | 403 `forbidden` without `tokens:self`                 | Alert "Can't authorize Terraform CLI" saying the role lacks `tokens:self` and a tenant admin can grant it; can retry                                                                                | nothing                          |
-| 400, or 422 on anything else                          | The "can't be used" page with "kurra refused the request"; no retry                                                                                                                                 | nothing                          |
+| 400, or 422 on anything else                          | The "can't be used" page with "Kurra refused the request"; no retry                                                                                                                                 | nothing                          |
 | 403 (signed in to another tenant than the registry's) | Alert showing the server's own sentence (it is written for a person); can retry, and the tenant chooser is there                                                                                    | nothing                          |
 | 404, 5xx, network                                     | Alert with the shared `useApiErrorCopy` wording; can retry                                                                                                                                          | nothing                          |
 

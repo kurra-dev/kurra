@@ -57,7 +57,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Mirrors" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Mirrors | kurra");
+    await expect(page).toHaveTitle("Mirrors | Kurra");
     // Header row plus the three active mirrors: not the hosted ones, not the removed one.
     await expect(ledger(page).getByRole("row")).toHaveCount(4);
     const hub = rowFor(page, "Docker Hub");
@@ -475,7 +475,7 @@ test.describe("delivery mode", () => {
     const form = formOf(page, "Add mirror");
     await expect(control(form)).toBeDisabled();
     await expect(form).toContainText(
-      "This registry always streams through kurra.",
+      "This registry always streams through Kurra.",
     );
     await expect(form).toContainText("apk registries always stream");
   });
@@ -609,7 +609,7 @@ test.describe("delivery mode", () => {
     await mockRegistries(page, world);
     await page.goto(`${BASE}?mirror=npmjs`);
     const drawer = page.getByRole("complementary", { name: "npm" });
-    await expect(drawer).toContainText("Downloads stream through kurra now.");
+    await expect(drawer).toContainText("Downloads stream through Kurra now.");
     await expect(drawer).toContainText("can't create presigned URLs");
   });
 });

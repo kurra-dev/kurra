@@ -1831,13 +1831,13 @@ msgstr "Ask an admin to grant the permission."
 msgid "first-run-empty.done-label"
 msgstr "Done"
 
-#. Label before the address that package managers use to reach kurra. kurra is a product name and stays lowercase.
+#. Label before the address that package managers use to reach Kurra. Kurra is a product name.
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.endpoint-label"
-msgstr "kurra address"
+msgstr "Kurra address"
 
-#. Banner shown once the first package has been stored by kurra. Cached means stored in the tenant's bucket.
+#. Banner shown once the first package has been stored by Kurra. Cached means stored in the tenant's bucket.
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.first-package-cached"
@@ -1889,7 +1889,7 @@ msgstr "Create a mirror that caches packages from an upstream such as npmjs or P
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.step-description.create-token"
-msgstr "Create a token that lets your client and CI install through kurra."
+msgstr "Create a token that lets your client and CI install through Kurra."
 
 #. Description of the third setup step, shown with commands for each package manager.
 #. js-lingui-explicit-id
@@ -1909,7 +1909,7 @@ msgstr "Create mirror"
 msgid "first-run-empty.step-title.create-token"
 msgstr "Create token"
 
-#. Title of the third setup step. The step shows commands that point a package manager at kurra.
+#. Title of the third setup step. The step shows commands that point a package manager at Kurra.
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.step-title.point-client"
@@ -1919,7 +1919,7 @@ msgstr "Connect your client"
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts
 msgid "first-run-empty.verify-hint"
-msgstr "Run one install through kurra. The request shows in Usage."
+msgstr "Run one install through Kurra. The request shows in Usage."
 
 #. Link shown on the completed second step. It opens the service principals list.
 #. js-lingui-explicit-id
@@ -2017,7 +2017,7 @@ msgstr "Blocked {name} {version}."
 msgid "governance-review.column-age"
 msgstr "In quarantine"
 
-#. Table column heading for the decision kurra made about the version.
+#. Table column heading for the decision Kurra made about the version.
 #. js-lingui-explicit-id
 #: src/components/governance-review/governance-review.messages.ts
 msgid "governance-review.column-decision"
@@ -2089,7 +2089,7 @@ msgstr "Evidence"
 msgid "governance-review.no-earlier-version"
 msgstr "No earlier version to compare with"
 
-#. Heading above the list of quarantined package versions, next to a count. Quarantined is a decision kurra makes about a version.
+#. Heading above the list of quarantined package versions, next to a count. Quarantined is a decision Kurra makes about a version.
 #. js-lingui-explicit-id
 #: src/components/governance-review/governance-review.messages.ts
 msgid "governance-review.queue-heading"
@@ -2335,7 +2335,7 @@ msgstr "Shift"
 msgid "kbd.sequence-separator"
 msgstr "then"
 
-#. Label of the remediation CISA asks for. It is CISA's text and kurra does not enforce it.
+#. Label of the remediation CISA asks for. It is CISA's text and Kurra does not enforce it.
 #. js-lingui-explicit-id
 #: src/lib/kev.messages.ts
 msgid "kev.action.label"
@@ -2401,7 +2401,7 @@ msgstr "Vulnerability"
 msgid "kev.links.label"
 msgstr "Links from the catalogue"
 
-#. Note under the catalogue links: most of them lead away from kurra and CISA.
+#. Note under the catalogue links: most of them lead away from Kurra and CISA.
 #. js-lingui-explicit-id
 #: src/lib/kev.messages.ts
 msgid "kev.links.third-party"
@@ -3371,7 +3371,7 @@ msgstr "just now"
 #. js-lingui-explicit-id
 #: src/components/secret-input/secret-input.messages.ts
 msgid "secret-input.once-only-notice"
-msgstr "Copy this token now. kurra won't show it again."
+msgstr "Copy this token now. Kurra won't show it again."
 
 #. Accessible name of the button that starts entering a new secret in place of the stored one. Must contain the visible text Replace.
 #. js-lingui-explicit-id
@@ -3391,7 +3391,7 @@ msgstr "Replace"
 msgid "secret-input.show-label"
 msgstr "Show value"
 
-#. Status beside a masked secret that kurra has already stored. The value is never shown again.
+#. Status beside a masked secret that Kurra has already stored. The value is never shown again.
 #. js-lingui-explicit-id
 #: src/components/secret-input/secret-input.messages.ts
 msgid "secret-input.stored-label"
@@ -3671,7 +3671,7 @@ msgstr "Client configuration"
 #. js-lingui-explicit-id
 #: src/components/secret-reveal/secret-reveal.messages.ts
 msgid "secret-reveal.stored-confirmation"
-msgstr "kurra stored the upstream credential. It can't be shown again. To change it, replace it."
+msgstr "Kurra stored the upstream credential. It can't be shown again. To change it, replace it."
 
 #. Accessible name of a section's toggle when the section has no title text. The section is expanded.
 #. js-lingui-explicit-id
@@ -3931,7 +3931,7 @@ msgstr "Low"
 msgid "severity-pill.moderate"
 msgstr "Moderate"
 
-#. Shown when an advisory has no severity or one kurra does not recognize.
+#. Shown when an advisory has no severity or one Kurra does not recognize.
 #. js-lingui-explicit-id
 #: src/components/severity-pill/severity-pill.messages.ts
 msgid "severity-pill.unknown"
@@ -4591,7 +4591,7 @@ msgstr "Try again"
 msgid "verdict-pill.allowed"
 msgstr "Allowed"
 
-#. A decision about a package version: kurra refuses to serve it.
+#. A decision about a package version: Kurra refuses to serve it.
 #. js-lingui-explicit-id
 #: src/components/verdict-pill/verdict-pill.messages.ts
 msgid "verdict-pill.blocked"
@@ -4609,7 +4609,7 @@ msgstr "No decision"
 msgid "verdict-pill.loading-label"
 msgstr "Loading decision"
 
-#. A decision about a package version: kurra holds it back.
+#. A decision about a package version: Kurra holds it back.
 #. js-lingui-explicit-id
 #: src/components/verdict-pill/verdict-pill.messages.ts
 msgid "verdict-pill.quarantined"

@@ -1021,14 +1021,14 @@ describe("Policies (control coverage)", () => {
     // An image's contents could be matched against advisories, and kurra does not do it
     // yet: a gap. NuGet's protocol carries no build attestation: nothing to use.
     expect(cellsOf(rowOf("Docker")).join(" ")).toContain(
-      "Gap: the ecosystem has this and kurra does not use it",
+      "Gap: the ecosystem has this and Kurra does not use it",
     );
     expect(cellsOf(rowOf("NuGet")).join(" ")).toContain(
       "Not offered: the ecosystem has no such mechanism",
     );
     // A gap is explained under the table with the server's own words.
     expect(
-      screen.getByText(/kurra generates an SBOM of each image/),
+      screen.getByText(/Kurra generates an SBOM of each image/),
     ).toBeTruthy();
   });
 

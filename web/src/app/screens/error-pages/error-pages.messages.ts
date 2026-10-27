@@ -55,9 +55,9 @@ export function useErrorPagesMessages() {
       // 404.
       notFoundDocumentTitle: t({
         id: "error-pages.not-found-document-title",
-        message: "Page not found | kurra",
+        message: "Page not found | Kurra",
         comment:
-          "Browser tab title of the page shown when the address matches no page. kurra is the product name and stays lowercase.",
+          "Browser tab title of the page shown when the address matches no page. Kurra is the product name.",
       }),
       notFoundTitle: t({
         id: "error-pages.not-found-title",
@@ -74,9 +74,9 @@ export function useErrorPagesMessages() {
       // 401.
       unauthorizedDocumentTitle: t({
         id: "error-pages.unauthorized-document-title",
-        message: "Signed out | kurra",
+        message: "Signed out | Kurra",
         comment:
-          "Browser tab title of the page shown when the session has ended. kurra is the product name and stays lowercase.",
+          "Browser tab title of the page shown when the session has ended. Kurra is the product name.",
       }),
       unauthorizedTitle: t({
         id: "error-pages.unauthorized-title",
@@ -94,9 +94,9 @@ export function useErrorPagesMessages() {
       // 403.
       forbiddenDocumentTitle: t({
         id: "error-pages.forbidden-document-title",
-        message: "No access | kurra",
+        message: "No access | Kurra",
         comment:
-          "Browser tab title of the page shown when a signed in person may not use a page. kurra is the product name and stays lowercase.",
+          "Browser tab title of the page shown when a signed in person may not use a page. Kurra is the product name.",
       }),
       forbiddenTitle: t({
         id: "error-pages.forbidden-title",
@@ -129,9 +129,9 @@ export function useErrorPagesMessages() {
       // 500.
       serverErrorDocumentTitle: t({
         id: "error-pages.server-error-document-title",
-        message: "Something went wrong | kurra",
+        message: "Something went wrong | Kurra",
         comment:
-          "Browser tab title of the page shown after an unexpected error. kurra is the product name and stays lowercase.",
+          "Browser tab title of the page shown after an unexpected error. Kurra is the product name.",
       }),
       serverErrorTitle: t({
         id: "error-pages.server-error-title",
@@ -141,7 +141,7 @@ export function useErrorPagesMessages() {
       serverErrorBody: t({
         id: "error-pages.server-error-body",
         message:
-          "kurra ran into a problem it didn't expect. Reload the page to try again. If it keeps happening, send the reference below to your administrator.",
+          "Kurra ran into a problem it didn't expect. Reload the page to try again. If it keeps happening, send the reference below to your administrator.",
         comment:
           "Explains the unexpected error heading. The reference is a short code shown below this text.",
       }),
@@ -161,15 +161,15 @@ export function useErrorPagesMessages() {
       // 503.
       unavailableDocumentTitle: t({
         id: "error-pages.unavailable-document-title",
-        message: "Can't reach the server | kurra",
+        message: "Can't reach the server | Kurra",
         comment:
-          "Browser tab title of the page shown when the server cannot be reached. kurra is the product name and stays lowercase.",
+          "Browser tab title of the page shown when the server cannot be reached. Kurra is the product name.",
       }),
       unavailableTitle: t({
         id: "error-pages.unavailable-title",
-        message: "kurra can't reach the server",
+        message: "Kurra can't reach the server",
         comment:
-          "Heading of the page shown when the server is down, restarting or not answering. kurra is the product name and stays lowercase.",
+          "Heading of the page shown when the server is down, restarting or not answering. Kurra is the product name.",
       }),
       unavailableBody: t({
         id: "error-pages.unavailable-body",

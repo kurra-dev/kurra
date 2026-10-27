@@ -58,7 +58,7 @@ export function useSecretInputMessages(): SecretInputMessages {
       }),
       onceOnlyNotice: t({
         id: "secret-input.once-only-notice",
-        message: "Copy this token now. kurra won't show it again.",
+        message: "Copy this token now. Kurra won't show it again.",
         comment:
           "Notice beside a newly created token. The token is shown once and can't be retrieved later.",
       }),
@@ -78,7 +78,7 @@ export function useSecretInputMessages(): SecretInputMessages {
         id: "secret-input.stored-label",
         message: "Stored",
         comment:
-          "Status beside a masked secret that kurra has already stored. The value is never shown again.",
+          "Status beside a masked secret that Kurra has already stored. The value is never shown again.",
       }),
       replaceLabel: t({
         id: "secret-input.replace-label",

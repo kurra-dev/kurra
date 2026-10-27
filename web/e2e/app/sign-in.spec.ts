@@ -25,7 +25,7 @@ async function signedOutPage(page: Page, search = "") {
 }
 
 const heading = (page: Page) =>
-  page.getByRole("heading", { level: 1, name: "Sign in to kurra" });
+  page.getByRole("heading", { level: 1, name: "Sign in to Kurra" });
 const githubLink = (page: Page) =>
   page.getByRole("link", { name: "Continue with GitHub" });
 
@@ -36,7 +36,7 @@ test.describe("the page", () => {
     await signedOutPage(page);
     await expect(heading(page)).toBeVisible();
     await expect(heading(page)).toBeFocused();
-    await expect(page).toHaveTitle("Sign in | kurra");
+    await expect(page).toHaveTitle("Sign in | Kurra");
     await expect(
       page.getByText("Open your organization's package gateway."),
     ).toBeVisible();
@@ -203,7 +203,7 @@ test.describe("failures from the callback", () => {
     ["exchange_failed", "Couldn't confirm your GitHub sign-in"],
     ["identity_failed", "Couldn't read your GitHub account"],
     ["signup_disabled", "There's no account for this GitHub user"],
-    ["email_required", "kurra needs a verified email"],
+    ["email_required", "Kurra needs a verified email"],
     ["seat_limit", "This organization is full"],
     ["internal", "Something went wrong"],
   ];

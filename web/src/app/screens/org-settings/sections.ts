@@ -87,7 +87,7 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
       id: "org-settings.section-network-allowlist",
       message: "Network allowlist",
       comment:
-        "Heading of the section of the Organization settings page that lists the private address ranges and hostnames the organization allows kurra to reach. It is also the label of its link in the section list.",
+        "Heading of the section of the Organization settings page that lists the private address ranges and hostnames the organization allows Kurra to reach. It is also the label of its link in the section list.",
     }),
     description: msg({
       id: "org-settings.section-network-allowlist-description",

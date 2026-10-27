@@ -101,7 +101,7 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.organization-self-signup",
     message: "Organization created by sign-up",
     comment:
-      "Name of an event in the activity feed: a person signed up and kurra created their organization.",
+      "Name of an event in the activity feed: a person signed up and Kurra created their organization.",
   }),
   "organization.settings.update": msg({
     id: "activity.action.organization-settings-update",
@@ -136,22 +136,22 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
   }),
   "license.verify": msg({
     id: "activity.action.license-verify",
-    message: "kurra license verified",
+    message: "Kurra license verified",
     comment: "Name of an event in the activity feed.",
   }),
   "license.reject": msg({
     id: "activity.action.license-reject",
-    message: "kurra license rejected",
+    message: "Kurra license rejected",
     comment: "Name of an event in the activity feed.",
   }),
   "license.state.verify": msg({
     id: "activity.action.license-state-verify",
-    message: "kurra license state verified",
+    message: "Kurra license state verified",
     comment: "Name of an event in the activity feed.",
   }),
   "license.state.reject": msg({
     id: "activity.action.license-state-reject",
-    message: "kurra license state rejected",
+    message: "Kurra license state rejected",
     comment: "Name of an event in the activity feed.",
   }),
   "credential.set": msg({
@@ -226,7 +226,7 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.registry-retention-purge",
     message: "Registry purged after retention",
     comment:
-      "Name of an event in the activity feed: kurra purged a removed registry when its retention ended.",
+      "Name of an event in the activity feed: Kurra purged a removed registry when its retention ended.",
   }),
   "registry.cache_purge": msg({
     id: "activity.action.registry-cache-purge",
@@ -248,7 +248,7 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.registry-delivery-mode",
     message: "Delivery mode changed",
     comment:
-      "Name of an event in the activity feed: a registry's setting for streaming downloads through kurra or redirecting clients to storage.",
+      "Name of an event in the activity feed: a registry's setting for streaming downloads through Kurra or redirecting clients to storage.",
   }),
   "registry.merge_pruned_versions": msg({
     id: "activity.action.registry-merge-pruned-versions",
@@ -372,13 +372,13 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.hosted-pending-reaped",
     message: "Unfinished publish cleaned up",
     comment:
-      "Name of an event in the activity feed: kurra cleaned up a publish that never finished.",
+      "Name of an event in the activity feed: Kurra cleaned up a publish that never finished.",
   }),
   "hosted.cleanup": msg({
     id: "activity.action.hosted-cleanup",
     message: "Unused content cleaned up",
     comment:
-      "Name of an event in the activity feed: kurra cleaned up content in a hosted registry that nothing refers to.",
+      "Name of an event in the activity feed: Kurra cleaned up content in a hosted registry that nothing refers to.",
   }),
   "hosted.reserved_capability": msg({
     id: "activity.action.hosted-reserved-capability",
@@ -464,7 +464,7 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.bucket-refused",
     message: "Storage bucket change refused",
     comment:
-      "Name of an event in the activity feed: a change to the tenant's storage bucket that kurra refused, for example a different bucket after content was stored.",
+      "Name of an event in the activity feed: a change to the tenant's storage bucket that Kurra refused, for example a different bucket after content was stored.",
   }),
   "audit.export": msg({
     id: "activity.action.audit-export",
@@ -541,13 +541,13 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.advisory-allow",
     message: "Advisory check allowed",
     comment:
-      "Name of an event in the activity feed: kurra's automatic advisory check changed a package version's decision to Allow.",
+      "Name of an event in the activity feed: Kurra's automatic advisory check changed a package version's decision to Allow.",
   }),
   "advisory.block": msg({
     id: "activity.action.advisory-block",
     message: "Advisory check blocked",
     comment:
-      "Name of an event in the activity feed: kurra's automatic advisory check blocked a package version because of known advisories.",
+      "Name of an event in the activity feed: Kurra's automatic advisory check blocked a package version because of known advisories.",
   }),
   "artifact.governance_clear": msg({
     id: "activity.action.artifact-governance-clear",
@@ -589,7 +589,7 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     id: "activity.action.workload-identity-exchange-success",
     message: "Workload identity token exchanged",
     comment:
-      "Name of an event in the activity feed: a CI job exchanged its own identity token for a kurra token.",
+      "Name of an event in the activity feed: a CI job exchanged its own identity token for a Kurra token.",
   }),
   "workload_identity.trust_policy.create_refused": msg({
     id: "activity.action.workload-identity-trust-policy-create-refused",
@@ -724,7 +724,7 @@ export function useActivityMessages() {
       }),
       documentTitle: t({
         id: "activity.document-title",
-        message: "Activity | kurra",
+        message: "Activity | Kurra",
         comment: "Browser tab title of the organization activity page.",
       }),
       routeKey: "organization/activity",
@@ -788,13 +788,13 @@ export function useActivityMessages() {
         id: "activity.system-actor",
         message: "System",
         comment:
-          "Shown as the actor of an event that kurra caused itself, with no person.",
+          "Shown as the actor of an event that Kurra caused itself, with no person.",
       }),
       operatorActor: t({
         id: "activity.operator-actor",
         message: "Deployment configuration",
         comment:
-          "Shown as the actor of an event caused by the deployment's own configuration, set by whoever runs kurra, not by a person in the console.",
+          "Shown as the actor of an event caused by the deployment's own configuration, set by whoever runs Kurra, not by a person in the console.",
       }),
       principalActor: (name: string) =>
         t({

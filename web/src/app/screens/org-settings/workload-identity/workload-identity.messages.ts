@@ -22,7 +22,7 @@ export function useWorkloadIdentityMessages() {
       intro: t({
         id: "org-settings.workload-identity.intro",
         message:
-          "A CI job proves who it is with the token its own platform issues, and kurra trades it for a short-lived kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do.",
+          "A CI job proves who it is with the token its own platform issues, and Kurra trades it for a short-lived Kurra token. Nothing secret is stored in CI. A trust policy says which jobs are trusted and what the token they get may do.",
         comment:
           "Explains workload identity at the top of its section of the Organization settings page. CI is continuous integration, the build system that runs jobs for a repository.",
       }),
@@ -185,14 +185,14 @@ export function useWorkloadIdentityMessages() {
       emptyDescription: t({
         id: "org-settings.workload-identity.empty-description",
         message:
-          "Until you add one, no CI job can get a kurra token this way. A policy names a repository, a service principal and what its token may do.",
+          "Until you add one, no CI job can get a Kurra token this way. A policy names a repository, a service principal and what its token may do.",
         comment:
           "Explains the empty list of trust policies for a person who can add one. A service principal is a machine identity that belongs to a tenant.",
       }),
       emptyReadOnly: t({
         id: "org-settings.workload-identity.empty-read-only",
         message:
-          "No CI job can get a kurra token this way until an organization owner adds a trust policy.",
+          "No CI job can get a Kurra token this way until an organization owner adds a trust policy.",
         comment:
           "Explains the empty list of trust policies for a person who cannot add one.",
       }),
@@ -211,7 +211,7 @@ export function useWorkloadIdentityMessages() {
       noProvidersDescription: t({
         id: "org-settings.workload-identity.no-providers-description",
         message:
-          "This kurra server could not reach any CI platform's token issuer when it started, so no policy can be added. Ask the operator to check the server's network access and logs.",
+          "This Kurra server could not reach any CI platform's token issuer when it started, so no policy can be added. Ask the operator to check the server's network access and logs.",
         comment:
           "Explains why Add policy is not available when the server registered no CI provider.",
       }),
@@ -404,7 +404,7 @@ export function useWorkloadIdentityMessages() {
       drawerDescription: t({
         id: "org-settings.workload-identity.drawer-description",
         message:
-          "A CI trust policy: which jobs may get a kurra token, and what the token can do.",
+          "A CI trust policy: which jobs may get a Kurra token, and what the token can do.",
         comment: "Description under the title of the trust policy inspector.",
       }),
       deadBanner: t({
@@ -530,7 +530,7 @@ export function useWorkloadIdentityMessages() {
       useIntro: t({
         id: "org-settings.workload-identity.use-intro",
         message:
-          "The job asks its CI platform for an identity token with this audience, then sends it to this address with the provider's id. kurra answers with a short-lived token.",
+          "The job asks its CI platform for an identity token with this audience, then sends it to this address with the provider's id. Kurra answers with a short-lived token.",
         comment:
           "Explains how a CI job uses a trust policy, in the trust policy inspector.",
       }),
@@ -1018,7 +1018,7 @@ export function useWorkloadIdentityMessages() {
       roleUnknown: t({
         id: "org-settings.workload-identity.role-unknown",
         message:
-          "kurra can't read the principal's role, so every registry permission you hold is offered. The server refuses any the role does not grant.",
+          "Kurra can't read the principal's role, so every registry permission you hold is offered. The server refuses any the role does not grant.",
         comment:
           "Note in the trust policy form when the role of the service principal cannot be read.",
       }),
@@ -1123,7 +1123,7 @@ export function useWorkloadIdentityMessages() {
       conflict: t({
         id: "org-settings.workload-identity.conflict",
         message:
-          "Another policy already trusts the same jobs at the same level of detail, so kurra couldn't tell which to use. Make this one more specific, for example name a ref or an environment, or change the other policy.",
+          "Another policy already trusts the same jobs at the same level of detail, so Kurra couldn't tell which to use. Make this one more specific, for example name a ref or an environment, or change the other policy.",
         comment:
           "Error when a new trust policy overlaps an existing one with the same specificity.",
       }),
@@ -1245,7 +1245,7 @@ export function useWorkloadIdentityMessages() {
       deleteConsequenceJobs: t({
         id: "org-settings.workload-identity.delete-consequence-jobs",
         message:
-          "CI jobs that match this policy stop getting kurra tokens. Their builds fail when they ask for one.",
+          "CI jobs that match this policy stop getting Kurra tokens. Their builds fail when they ask for one.",
         comment:
           "Consequence listed in the delete confirmation of a trust policy.",
       }),

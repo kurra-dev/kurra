@@ -32,12 +32,12 @@ export function usePackageDetailMessages() {
         id: "package-detail.state.not-cached-title",
         message: "No cached versions",
         comment:
-          "Title of the empty state shown when kurra has no cached version of the selected package.",
+          "Title of the empty state shown when Kurra has no cached version of the selected package.",
       }),
       notCachedBody: t({
         id: "package-detail.state.not-cached-body",
         message:
-          "kurra caches a package the first time a client requests it through a registry. Request it from a client to see it here.",
+          "Kurra caches a package the first time a client requests it through a registry. Request it from a client to see it here.",
         comment:
           "Body of the empty state shown when a package has no cached versions.",
       }),
@@ -50,7 +50,7 @@ export function usePackageDetailMessages() {
       selectionNotCachedBody: t({
         id: "package-detail.state.selection-not-cached-body",
         message:
-          "kurra has no cached copy of the selected version. Choose another version, or request this one from a client.",
+          "Kurra has no cached copy of the selected version. Choose another version, or request this one from a client.",
         comment:
           "Body of the empty state shown when the selected version has no cached copy.",
       }),
@@ -86,7 +86,7 @@ export function usePackageDetailMessages() {
       }),
       downloadTagOnly: t({
         id: "package-detail.header.download-tag-only",
-        message: "kurra has no file to download for this tag.",
+        message: "Kurra has no file to download for this tag.",
         comment:
           "Reason the Download file menu item isn't available for an image or chart tag that has no stored file, such as a tag pulled from a mirror and relayed without being stored.",
       }),
@@ -116,7 +116,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.header.download-unavailable",
         message: "Download isn't available for this file",
         comment:
-          "Notification when kurra can't offer a download link, for example because the file is no longer in storage or a decision stops it.",
+          "Notification when Kurra can't offer a download link, for example because the file is no longer in storage or a decision stops it.",
       }),
       needGovernanceWrite: t({
         id: "package-detail.header.need-governance-write",
@@ -186,7 +186,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.controls.unknown-registry",
         message: "Unknown registry",
         comment:
-          "Option in the registry list for a cached copy whose registry kurra no longer knows.",
+          "Option in the registry list for a cached copy whose registry Kurra no longer knows.",
       }),
       fileFromRegistry: (file: string, registry: string) =>
         t({
@@ -245,7 +245,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.controls.unknown-version",
         message: "Unknown version",
         comment:
-          "Option in the PyPI version list for files whose version kurra can't read from the file name.",
+          "Option in the PyPI version list for files whose version Kurra can't read from the file name.",
       }),
       unspecifiedPlatform: t({
         id: "package-detail.controls.unspecified-platform",
@@ -262,7 +262,7 @@ export function usePackageDetailMessages() {
       pypiGrouping: t({
         id: "package-detail.banner.pypi-body",
         message:
-          "kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn't follow the standard format.",
+          "Kurra caches PyPI files without a version, so it reads each version from the file name. A version can be missing if a file name doesn't follow the standard format.",
         comment: "Body of a warning on PyPI packages.",
       }),
       copiesDifferTitle: t({
@@ -281,7 +281,7 @@ export function usePackageDetailMessages() {
       helmMechanics: t({
         id: "package-detail.banner.helm-body",
         message:
-          "A Helm chart is an OCI artifact: a manifest plus blobs, with one content layer. kurra reads Chart.yaml from the config layer.",
+          "A Helm chart is an OCI artifact: a manifest plus blobs, with one content layer. Kurra reads Chart.yaml from the config layer.",
         comment:
           "Information banner on Helm charts. Chart.yaml is a file name and stays as written.",
       }),
@@ -314,13 +314,13 @@ export function usePackageDetailMessages() {
         id: "package-detail.sidebar.upstream",
         message: "Upstream",
         comment:
-          "Label of the external registry the package was fetched from. Not a kurra registry.",
+          "Label of the external registry the package was fetched from. Not a Kurra registry.",
       }),
       upstreamUnknown: t({
         id: "package-detail.sidebar.upstream-unknown",
         message: "Not recorded",
         comment:
-          "Value of the Upstream row when kurra didn't record where the package came from.",
+          "Value of the Upstream row when Kurra didn't record where the package came from.",
       }),
       viewOn: (source: string) =>
         t({
@@ -341,13 +341,13 @@ export function usePackageDetailMessages() {
           id: "package-detail.sidebar.mirror-name",
           message: `${{ label }}, open mirror`,
           comment:
-            "Accessible name of a link to the kurra mirror the package came through. Starts with the visible link text, which is the mirror name and host.",
+            "Accessible name of a link to the Kurra mirror the package came through. Starts with the visible link text, which is the mirror name and host.",
         }),
       mirrorShort: t({
         id: "package-detail.sidebar.mirror-short",
         message: "Mirror",
         comment:
-          "Short link beside the upstream name that opens the kurra mirror.",
+          "Short link beside the upstream name that opens the Kurra mirror.",
       }),
       mirrorShortName: (name: string) =>
         t({
@@ -378,7 +378,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.sidebar.times-served",
         message: "Times served",
         comment:
-          "Label of how many times kurra has served this file to clients.",
+          "Label of how many times Kurra has served this file to clients.",
       }),
       resolved: t({
         id: "package-detail.sidebar.resolved",
@@ -497,11 +497,11 @@ export function usePackageDetailMessages() {
         id: "package-detail.sidebar.total-served",
         message: "Total times served",
         comment:
-          "Label of how many times kurra served any file of the version.",
+          "Label of how many times Kurra served any file of the version.",
       }),
       tagPulledNote: t({
         id: "package-detail.sidebar.tag-pulled-note",
-        message: "kurra has no checksum or serve history for this manifest.",
+        message: "Kurra has no checksum or serve history for this manifest.",
         comment:
           "Note shown for an image or chart whose manifest has no stored file record, such as a tag pulled from a mirror and relayed without being stored.",
       }),
@@ -618,7 +618,7 @@ export function usePackageDetailMessages() {
       colServed: t({
         id: "package-detail.files.col-served",
         message: "Times served",
-        comment: "Column header: how many times kurra served the file.",
+        comment: "Column header: how many times Kurra served the file.",
       }),
       colSignature: t({
         id: "package-detail.files.col-signature",
@@ -660,7 +660,7 @@ export function usePackageDetailMessages() {
       notVerified: t({
         id: "package-detail.files.not-verified",
         message: "Not verified",
-        comment: "Status: kurra has no verified signature for this file.",
+        comment: "Status: Kurra has no verified signature for this file.",
       }),
       classifier: (kind: MavenClassifier) => {
         switch (kind) {
@@ -791,17 +791,17 @@ export function usePackageDetailMessages() {
         id: "package-detail.oci.advisories-not-checked",
         message: "Not checked",
         comment:
-          "Cell value: kurra doesn't check Docker or Helm layers against advisories.",
+          "Cell value: Kurra doesn't check Docker or Helm layers against advisories.",
       }),
       manifestNotRecorded: t({
         id: "package-detail.oci.manifest-not-recorded",
-        message: "kurra hasn't recorded the structure of this manifest yet.",
+        message: "Kurra hasn't recorded the structure of this manifest yet.",
         comment: "Shown when an image manifest's layers aren't recorded.",
       }),
       childNotRecorded: t({
         id: "package-detail.oci.child-not-recorded",
         message:
-          "kurra hasn't recorded the layers of this platform yet. Pull it through kurra to see them.",
+          "Kurra hasn't recorded the layers of this platform yet. Pull it through Kurra to see them.",
         comment:
           "Shown in place of the Dockerfile steps when the selected platform of a multi-arch image was never pulled.",
       }),
@@ -815,7 +815,7 @@ export function usePackageDetailMessages() {
           id: "package-detail.controls.platform-not-pulled",
           message: `${{ platform }} (not pulled)`,
           comment:
-            "Option in the platform list for a platform nobody has pulled through kurra. The placeholder is the platform, for example linux/amd64.",
+            "Option in the platform list for a platform nobody has pulled through Kurra. The placeholder is the platform, for example linux/amd64.",
         }),
       chartRole: (role: OciRole) => {
         switch (role) {
@@ -873,7 +873,7 @@ export function usePackageDetailMessages() {
       }),
       chartNotParsed: t({
         id: "package-detail.oci.chart-not-parsed",
-        message: "kurra hasn't read Chart.yaml for this chart yet.",
+        message: "Kurra hasn't read Chart.yaml for this chart yet.",
         comment:
           "Shown when a Helm chart's metadata isn't recorded. Chart.yaml is a file name.",
       }),
@@ -888,7 +888,7 @@ export function usePackageDetailMessages() {
       sbomDescription: t({
         id: "package-detail.sbom.description",
         message:
-          "A software bill of materials (SBOM) lists the components in this image or chart. kurra generates it in CycloneDX format.",
+          "A software bill of materials (SBOM) lists the components in this image or chart. Kurra generates it in CycloneDX format.",
         comment: "Description of the SBOM panel. CycloneDX is a format name.",
       }),
       sbomLocked: t({
@@ -967,7 +967,7 @@ export function usePackageDetailMessages() {
       advisoriesNotChecked: t({
         id: "package-detail.advisories.not-checked",
         message:
-          "kurra hasn't checked this version against advisory data yet, so nothing is known about its advisories.",
+          "Kurra hasn't checked this version against advisory data yet, so nothing is known about its advisories.",
         comment:
           "Shown when an advisory check is possible but hasn't produced a result for this version.",
       }),
@@ -1014,7 +1014,7 @@ export function usePackageDetailMessages() {
       }),
       sigNone: t({
         id: "package-detail.signature.none",
-        message: "kurra didn't verify a signature for this package.",
+        message: "Kurra didn't verify a signature for this package.",
         comment: "Shown in the Trust section when no signature was verified.",
       }),
       sigKeyName: t({
@@ -1092,7 +1092,7 @@ export function usePackageDetailMessages() {
       kindAutomatic: t({
         id: "package-detail.trust.kind-automatic",
         message: "Automatic decision",
-        comment: "Chip: kurra's rules reached this decision.",
+        comment: "Chip: Kurra's rules reached this decision.",
       }),
       reasonRecorded: t({
         id: "package-detail.trust.reason-recorded",
@@ -1172,7 +1172,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.rs-name",
         message: "Registry signature",
         comment:
-          "Name of the Trust row about the signature the upstream registry publishes for a version, which kurra checks against the registry's published keys. Not a signature by the package's author.",
+          "Name of the Trust row about the signature the upstream registry publishes for a version, which Kurra checks against the registry's published keys. Not a signature by the package's author.",
       }),
       rsVerified: t({
         id: "package-detail.trust.rs-verified",
@@ -1196,7 +1196,7 @@ export function usePackageDetailMessages() {
       }),
       rsUnverifiable: t({
         id: "package-detail.trust.rs-unverifiable",
-        message: "kurra couldn't verify this version's signature.",
+        message: "Kurra couldn't verify this version's signature.",
         comment:
           "Shown when the signature could not be judged. The reason, such as the registry's keys being unreachable or no key being registered on the mirror, follows on its own line.",
       }),
@@ -1212,12 +1212,12 @@ export function usePackageDetailMessages() {
         message:
           "This version was cached before registry signatures were verified.",
         comment:
-          "Shown when no signature check was recorded for a cached version, because it was cached before kurra checked them.",
+          "Shown when no signature check was recorded for a cached version, because it was cached before Kurra checked them.",
       }),
       rsNotRecordedPending: t({
         id: "package-detail.trust.rs-not-recorded-pending",
         message:
-          "This version was cached before registry signatures were verified. kurra checks it the next time it is pulled.",
+          "This version was cached before registry signatures were verified. Kurra checks it the next time it is pulled.",
         comment:
           "Shown when no signature check was recorded for a cached version and the policy will make one on its next pull.",
       }),
@@ -1259,7 +1259,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.hs-name",
         message: "Signature at publish",
         comment:
-          "Name of the Trust row about the signature of a file published to a hosted registry, which kurra checked against the keys registered on that registry when the file was published.",
+          "Name of the Trust row about the signature of a file published to a hosted registry, which Kurra checked against the keys registered on that registry when the file was published.",
       }),
       hsVerified: t({
         id: "package-detail.trust.hs-verified",
@@ -1285,12 +1285,12 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.hs-unverifiable",
         message: "This file's signature could not be verified.",
         comment:
-          "Shown for a file published to a hosted registry that carries a signature kurra could not judge. The reason, such as no key being registered on the registry, follows on its own line.",
+          "Shown for a file published to a hosted registry that carries a signature Kurra could not judge. The reason, such as no key being registered on the registry, follows on its own line.",
       }),
       hsNotRecorded: t({
         id: "package-detail.trust.hs-not-recorded",
         message:
-          "No signature check was recorded for this file. It was published before kurra kept the result.",
+          "No signature check was recorded for this file. It was published before Kurra kept the result.",
         comment:
           "Shown for a file published to a hosted registry that has no kept result of the signature check made when it was published.",
       }),
@@ -1388,7 +1388,7 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.cd-not-recorded",
         message: "Cached before it was checked against the checksum database.",
         comment:
-          "Shown when no checksum check was recorded for a cached file, because it was cached before kurra made them.",
+          "Shown when no checksum check was recorded for a cached file, because it was cached before Kurra made them.",
       }),
       cdNotRecordedPending: t({
         id: "package-detail.trust.cd-not-recorded-pending",
@@ -1426,18 +1426,18 @@ export function usePackageDetailMessages() {
         message:
           "The attestation published for this file does not verify. The file is not what the publisher attested.",
         comment:
-          "Shown when a file's attestation did not check out for the bytes kurra holds. A serious warning.",
+          "Shown when a file's attestation did not check out for the bytes Kurra holds. A serious warning.",
       }),
       atUnverifiable: t({
         id: "package-detail.trust.at-unverifiable",
-        message: "kurra couldn't check this file's attestation.",
+        message: "Kurra couldn't check this file's attestation.",
         comment:
           "Shown when the attestation could not be judged. The reason, such as the registry being unreachable, follows on its own line.",
       }),
       atNotApplicable: t({
         id: "package-detail.trust.at-not-applicable",
         message:
-          "This registry is not one that publishes attestations kurra can check.",
+          "This registry is not one that publishes attestations Kurra can check.",
         comment:
           "Shown for a private registry, which is not asked for attestations.",
       }),
@@ -1445,12 +1445,12 @@ export function usePackageDetailMessages() {
         id: "package-detail.trust.at-not-recorded",
         message: "This file was cached before its attestation was checked.",
         comment:
-          "Shown when no attestation check was recorded for a cached file, because it was cached before kurra made them.",
+          "Shown when no attestation check was recorded for a cached file, because it was cached before Kurra made them.",
       }),
       atNotRecordedPending: t({
         id: "package-detail.trust.at-not-recorded-pending",
         message:
-          "This file was cached before its attestation was checked. kurra checks it the next time it is pulled.",
+          "This file was cached before its attestation was checked. Kurra checks it the next time it is pulled.",
         comment:
           "Shown when no attestation check was recorded for a cached file and the policy will make one on its next pull.",
       }),
@@ -1488,13 +1488,13 @@ export function usePackageDetailMessages() {
       repError: t({
         id: "package-detail.trust.rep-error",
         message:
-          "The reputation check couldn't run, so kurra doesn't know whether this name resembles a well-known package.",
+          "The reputation check couldn't run, so Kurra doesn't know whether this name resembles a well-known package.",
         comment: "Shown when the reputation check failed to run.",
       }),
       repNoData: t({
         id: "package-detail.trust.rep-no-data",
         message:
-          "Not checked. kurra has no list of popular packages for this ecosystem to compare the name with.",
+          "Not checked. Kurra has no list of popular packages for this ecosystem to compare the name with.",
         comment:
           "Shown when the reputation check has no list of popular package names for the package's ecosystem, so the name was not compared with anything.",
       }),
@@ -1611,7 +1611,7 @@ export function usePackageDetailMessages() {
         }),
       aqNotEvaluated: t({
         id: "package-detail.trust.aq-not-evaluated",
-        message: "kurra hasn't evaluated this exact version yet.",
+        message: "Kurra hasn't evaluated this exact version yet.",
         comment:
           "Shown when the advisory check has no result for this version.",
       }),
@@ -1639,9 +1639,9 @@ export function usePackageDetailMessages() {
       }),
       provClaimedIntro: t({
         id: "package-detail.trust.prov-claimed-intro",
-        message: "The bundle states this identity, which kurra didn't verify.",
+        message: "The bundle states this identity, which Kurra didn't verify.",
         comment:
-          "Shown above the identity that a provenance bundle stated about itself when it didn't verify. kurra didn't confirm it, so it must not read as a verified fact.",
+          "Shown above the identity that a provenance bundle stated about itself when it didn't verify. Kurra didn't confirm it, so it must not read as a verified fact.",
       }),
       provVerifiedBuild: (repo: string) =>
         t({
@@ -1969,7 +1969,7 @@ export function usePackageDetailMessages() {
       blockEffect: (subject: string) =>
         t({
           id: "package-detail.decision.block-effect",
-          message: `kurra will stop serving ${{ subject }} to clients. You can clear this decision later.`,
+          message: `Kurra will stop serving ${{ subject }} to clients. You can clear this decision later.`,
           comment:
             "Consequence shown in the block dialog. The placeholder is the package name, with the version when one is selected.",
         }),
@@ -1993,7 +1993,7 @@ export function usePackageDetailMessages() {
       clearEffect: (subject: string) =>
         t({
           id: "package-detail.decision.clear-effect",
-          message: `${{ subject }} goes back to kurra's automatic rules, which can still block it.`,
+          message: `${{ subject }} goes back to Kurra's automatic rules, which can still block it.`,
           comment:
             "Consequence shown in the clear dialog. The placeholder is the package name, with the version when one is selected.",
         }),

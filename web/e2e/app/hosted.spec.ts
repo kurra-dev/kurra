@@ -55,7 +55,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Hosted" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Hosted | kurra");
+    await expect(page).toHaveTitle("Hosted | Kurra");
     await expect(
       page.getByText(/in the storage bucket acme-kurra/),
     ).toBeVisible();
@@ -566,7 +566,7 @@ test.describe("states", () => {
     await page.goto(BASE);
     await expect(page.getByText("No hosted registries yet")).toBeVisible();
     await expect(
-      page.getByText(/a registry kurra owns, not a cache of an upstream/),
+      page.getByText(/a registry Kurra owns, not a cache of an upstream/),
     ).toBeVisible();
     await page
       .getByRole("button", { name: "Create hosted registry" })

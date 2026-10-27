@@ -241,9 +241,9 @@ export function useRegistryCommonMessages() {
       formDocumentTitle: (page: string) =>
         t({
           id: "registry-common.form-document-title",
-          message: `${{ page }} | kurra`,
+          message: `${{ page }} | Kurra`,
           comment:
-            "Browser tab title of a page with a registry form. The first placeholder is the page heading. kurra is the product name and stays untranslated.",
+            "Browser tab title of a page with a registry form. The first placeholder is the page heading. Kurra is the product name and stays untranslated.",
         }),
 
       // The tenant has no object storage.
@@ -251,7 +251,7 @@ export function useRegistryCommonMessages() {
         id: "registry-common.storage-banner-title",
         message: "No object storage is configured",
         comment:
-          "Title of a warning on the Mirrors and Hosted pages. Object storage is the tenant's S3-compatible bucket where kurra keeps packages.",
+          "Title of a warning on the Mirrors and Hosted pages. Object storage is the tenant's S3-compatible bucket where Kurra keeps packages.",
       }),
       storageBannerBody: t({
         id: "registry-common.storage-banner-body",
@@ -279,7 +279,7 @@ export function useRegistryCommonMessages() {
         id: "registry-common.fact-delivery",
         message: "Delivery",
         comment:
-          "Label in the details panel for how the registry delivers downloads: through kurra or by redirect to storage.",
+          "Label in the details panel for how the registry delivers downloads: through Kurra or by redirect to storage.",
       }),
       deliveryValue: (mode: string, source: string) =>
         mode === "redirect"
@@ -326,7 +326,7 @@ export function useRegistryCommonMessages() {
           })
           : t({
             id: "registry-common.delivery-effective-proxy",
-            message: "Downloads stream through kurra now.",
+            message: "Downloads stream through Kurra now.",
             comment:
               "Detail under the delivery fact: what actually happens to downloads.",
           }),

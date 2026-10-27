@@ -95,13 +95,13 @@ export function useHostedMessages() {
         id: "hosted.page-title",
         message: "Hosted",
         comment:
-          "Heading of the page that lists hosted registries, which are registries kurra owns and teams publish to.",
+          "Heading of the page that lists hosted registries, which are registries Kurra owns and teams publish to.",
       }),
       documentTitle: t({
         id: "hosted.document-title",
-        message: "Hosted | kurra",
+        message: "Hosted | Kurra",
         comment:
-          "Browser tab title of the hosted registries page. kurra is the product name.",
+          "Browser tab title of the hosted registries page. Kurra is the product name.",
       }),
       routeKey: "registry/hosted",
       // Permission gates.
@@ -274,7 +274,7 @@ export function useHostedMessages() {
         id: "hosted.col-address",
         message: "Address",
         comment:
-          "Column header: where clients publish to and install from. It is a path under kurra's address or the registry's own hostname.",
+          "Column header: where clients publish to and install from. It is a path under Kurra's address or the registry's own hostname.",
       }),
       colStrict: t({
         id: "hosted.col-strict",
@@ -388,7 +388,7 @@ export function useHostedMessages() {
       emptyDescription: t({
         id: "hosted.empty-description",
         message:
-          "A hosted registry is a registry kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem's own client, and kurra stores and serves them. Choose an ecosystem and a slug to create one.",
+          "A hosted registry is a registry Kurra owns, not a cache of an upstream. Your teams publish packages to it with the ecosystem's own client, and Kurra stores and serves them. Choose an ecosystem and a slug to create one.",
         comment:
           "Explains hosted registries on first use. An upstream is the external registry a mirror fetches from. A slug is the short name in a registry's address.",
       }),
@@ -610,9 +610,9 @@ export function useHostedMessages() {
         t({
           id: "hosted.removed-banner",
           message: plural(days, {
-            one: "kurra no longer serves this registry. You can restore it for # more day.",
+            one: "Kurra no longer serves this registry. You can restore it for # more day.",
             other:
-              "kurra no longer serves this registry. You can restore it for # more days.",
+              "Kurra no longer serves this registry. You can restore it for # more days.",
           }),
           comment:
             "Warning in the details panel of a removed registry. The number is the days left before retention ends.",
@@ -667,7 +667,7 @@ export function useHostedMessages() {
         message:
           "This ecosystem has no client publish protocol, so you upload packages through the Kurra API. The token needs the publish permission for the ecosystem, for example go:publish.",
         comment:
-          "go:publish is a permission key and stays in English. API is the kurra REST API.",
+          "go:publish is a permission key and stays in English. API is the Kurra REST API.",
       }),
       connectStrictNote: t({
         id: "hosted.connect-strict-note",
@@ -958,7 +958,7 @@ export function useHostedMessages() {
       releaseConsequenceAudit: t({
         id: "hosted.release-consequence-audit",
         message:
-          "kurra records the release in the audit log, with the person who confirmed it.",
+          "Kurra records the release in the audit log, with the person who confirmed it.",
         comment: "Consequence listed in the release dialog.",
       }),
       releaseConfirmNeededTitle: t({
@@ -969,7 +969,7 @@ export function useHostedMessages() {
       releaseConfirmNeeded: t({
         id: "hosted.release-confirm-needed",
         message:
-          "kurra can't confirm that every version of this name was purged from every hosted registry in this tenant. Purge them first, or release the name anyway.",
+          "Kurra can't confirm that every version of this name was purged from every hosted registry in this tenant. Purge them first, or release the name anyway.",
         comment: "Warning in the release dialog.",
       }),
       releaseConfirm: t({

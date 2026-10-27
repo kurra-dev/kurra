@@ -24,7 +24,7 @@ export const specimenEvents: TimelineEvent[] = [
   {
     id: "2",
     time: "2026-09-29T10:14:11Z",
-    actor: { kind: "system", name: "kurra" },
+    actor: { kind: "system", name: "Kurra" },
     verb: "quarantined",
     object: "lodash-es 4.17.22",
     verdict: "quarantined",

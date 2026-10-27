@@ -58,7 +58,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Organization members" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Organization members | kurra");
+    await expect(page).toHaveTitle("Organization members | Kurra");
     // Header row plus Ada (owner) and Bob (auditor).
     await expect(ledger(page).getByRole("row")).toHaveCount(3);
     await expect(rowFor(page, "ada@acme.test")).toContainText("Owner");

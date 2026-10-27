@@ -117,7 +117,7 @@ export function useAllowlistMessages() {
       emptyReadOnly: t({
         id: "org-settings.allowlist.empty-read-only",
         message:
-          "kurra refuses to fetch from private, loopback and link-local addresses, so a mirror can't be pointed at a machine inside your network. An organization owner can allow the range or hostname of an internal registry here.",
+          "Kurra refuses to fetch from private, loopback and link-local addresses, so a mirror can't be pointed at a machine inside your network. An organization owner can allow the range or hostname of an internal registry here.",
         comment:
           "Explains what the network allowlist is for to someone who can't change it, when it has no entries.",
       }),
@@ -256,7 +256,7 @@ export function useAllowlistMessages() {
           id: "org-settings.allowlist.stored-as",
           message: `Saved as ${{ prefix }}`,
           comment:
-            "Shown under the range field when kurra writes the range differently from what was typed. The placeholder is the saved form.",
+            "Shown under the range field when Kurra writes the range differently from what was typed. The placeholder is the saved form.",
         }),
 
       // The remove confirmation.

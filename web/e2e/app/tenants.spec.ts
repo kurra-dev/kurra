@@ -62,7 +62,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Tenants" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Tenants | kurra");
+    await expect(page).toHaveTitle("Tenants | Kurra");
     // Header row plus three tenants, by name.
     await expect(ledger(page).getByRole("row")).toHaveCount(4);
     await expect(rowFor(page, "platform-team")).toContainText("Current");

@@ -24,23 +24,23 @@ export function useServicePrincipalsMessages() {
       }),
       documentTitle: t({
         id: "service-principals.document-title",
-        message: "Service principals | kurra",
+        message: "Service principals | Kurra",
         comment:
-          "Browser tab title. kurra is the product name and stays untranslated.",
+          "Browser tab title. Kurra is the product name and stays untranslated.",
       }),
       detailDocumentTitle: (name: string) =>
         t({
           id: "service-principals.detail-document-title",
-          message: `${name} | Service principals | kurra`,
+          message: `${name} | Service principals | Kurra`,
           comment:
-            "Browser tab title of one service principal's page. The placeholder is its name. kurra stays untranslated.",
+            "Browser tab title of one service principal's page. The placeholder is its name. Kurra stays untranslated.",
         }),
       formDocumentTitle: (name: string) =>
         t({
           id: "service-principals.form-document-title",
-          message: `Create token for ${name} | kurra`,
+          message: `Create token for ${name} | Kurra`,
           comment:
-            "Browser tab title of the page that creates a token for a service principal. The placeholder is its name. kurra stays untranslated.",
+            "Browser tab title of the page that creates a token for a service principal. The placeholder is its name. Kurra stays untranslated.",
         }),
       scope: (tenant: string) =>
         t({
@@ -74,7 +74,7 @@ export function useServicePrincipalsMessages() {
         id: "service-principals.not-available-title",
         message: "Service principals aren’t available",
         comment:
-          "Heading when this deployment of kurra has no store for service principals.",
+          "Heading when this deployment of Kurra has no store for service principals.",
       }),
       notAvailableDescription: t({
         id: "service-principals.not-available-description",

@@ -15,20 +15,20 @@ export function useTokenMessages() {
         id: "tokens.form-title",
         message: "Create personal token",
         comment:
-          "Heading of the page for creating a personal token. A token is a secret that authenticates you to kurra.",
+          "Heading of the page for creating a personal token. A token is a secret that authenticates you to Kurra.",
       }),
       formDocumentTitle: t({
         id: "tokens.form-document-title",
-        message: "Create personal token | kurra",
+        message: "Create personal token | Kurra",
         comment:
-          "Browser tab title of the create personal token page. kurra is the product name and stays lowercase.",
+          "Browser tab title of the create personal token page. Kurra is the product name.",
       }),
       formDescription: t({
         id: "tokens.form-description",
         message:
           "Choose what this token can do and which registries it can reach.",
         comment:
-          "Subtitle of the create personal token page. A registry is where kurra serves packages from.",
+          "Subtitle of the create personal token page. A registry is where Kurra serves packages from.",
       }),
       permissionsHelp: t({
         id: "tokens.permissions-help",

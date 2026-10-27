@@ -534,9 +534,9 @@ export function Credentials({
         <PageHeaderDescription>
           <Trans
             id="credentials.description"
-            comment="Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant, shown emphasized. kurra is the product name."
+            comment="Description under the page title. A mirror is a registry that fetches packages from an upstream. The placeholder is the name of the tenant, shown emphasized. Kurra is the product name."
           >
-            An upstream credential is a stored secret that kurra uses to
+            An upstream credential is a stored secret that Kurra uses to
             authenticate to an upstream. Many mirrors in the{" "}
             <TenantName>{tenant}</TenantName> tenant can use the same one. The
             secret is write-only: once saved, Kurra never shows it again.

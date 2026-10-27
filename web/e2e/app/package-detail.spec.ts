@@ -145,7 +145,7 @@ test.describe("ecosystem branches", () => {
       "the bundle's certificate chain is not trusted",
     );
     await expect(row).toContainText(
-      "The bundle states this identity, which kurra didn't verify.",
+      "The bundle states this identity, which Kurra didn't verify.",
     );
     await expect(row).toContainText("https://github.com/acme/widget");
     await expect(row).not.toContainText("Trust root");

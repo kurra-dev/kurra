@@ -30,9 +30,9 @@ export function useMembersMessages() {
       }),
       documentTitle: t({
         id: "members.document-title",
-        message: "Members | kurra",
+        message: "Members | Kurra",
         comment:
-          "Browser tab title. kurra is the product name and stays untranslated.",
+          "Browser tab title. Kurra is the product name and stays untranslated.",
       }),
       scope: (tenant: string) =>
         t({
@@ -430,9 +430,9 @@ export function useMembersMessages() {
       invitesDescription: t({
         id: "members.invites.description",
         message:
-          "An invite lets a GitHub username sign in to this tenant with a role. It's used when that person first signs in to kurra with GitHub, and it expires after 14 days.",
+          "An invite lets a GitHub username sign in to this tenant with a role. It's used when that person first signs in to Kurra with GitHub, and it expires after 14 days.",
         comment:
-          "Description under the Pending invites heading. kurra is the product name and stays untranslated.",
+          "Description under the Pending invites heading. Kurra is the product name and stays untranslated.",
       }),
       invitesLabel: t({
         id: "members.invites.label",
@@ -616,9 +616,9 @@ export function useMembersMessages() {
       sessionsUnavailable: t({
         id: "members.drawer.sessions-unavailable",
         message:
-          "This kurra deployment doesn't keep browser sessions, so none are listed.",
+          "This Kurra deployment doesn't keep browser sessions, so none are listed.",
         comment:
-          "Shown when the server has no session list. kurra is the product name and stays untranslated.",
+          "Shown when the server has no session list. Kurra is the product name and stays untranslated.",
       }),
       sessionItem: (summary: string) =>
         summary ||
@@ -806,7 +806,7 @@ export function useMembersMessages() {
         id: "members.add.submit-github",
         message: "Create invite",
         comment:
-          "Button that creates an invite for a GitHub username. kurra sends no message.",
+          "Button that creates an invite for a GitHub username. Kurra sends no message.",
       }),
       addSubmitEmail: t({
         id: "members.add.submit-email",
@@ -994,9 +994,9 @@ export function useMembersMessages() {
       revokeSessionsUnavailable: t({
         id: "members.revoke-sessions.unavailable",
         message:
-          "Revoking sessions isn't available here, because this kurra deployment keeps no browser sessions.",
+          "Revoking sessions isn't available here, because this Kurra deployment keeps no browser sessions.",
         comment:
-          "Reason the revoke failed on a server with no session list. kurra is the product name and stays untranslated.",
+          "Reason the revoke failed on a server with no session list. Kurra is the product name and stays untranslated.",
       }),
       revokeSessionsSelf: t({
         id: "members.revoke-sessions.self",
@@ -1016,16 +1016,16 @@ export function useMembersMessages() {
       removeDeleteAccount: t({
         id: "members.remove.delete-account",
         message:
-          "If this is their only tenant, kurra deletes their account. If they belong to other tenants in the organization, that access stays.",
+          "If this is their only tenant, Kurra deletes their account. If they belong to other tenants in the organization, that access stays.",
         comment:
-          "Consequence in the remove member confirmation. kurra is the product name and stays untranslated. A tenant is a team or business unit.",
+          "Consequence in the remove member confirmation. Kurra is the product name and stays untranslated. A tenant is a team or business unit.",
       }),
       removeRevokes: t({
         id: "members.remove.revokes",
         message:
-          "kurra revokes their browser sessions and the tokens attributed to them in this tenant. Nothing in another tenant changes.",
+          "Kurra revokes their browser sessions and the tokens attributed to them in this tenant. Nothing in another tenant changes.",
         comment:
-          "Consequence in the remove member confirmation. kurra is the product name and stays untranslated.",
+          "Consequence in the remove member confirmation. Kurra is the product name and stays untranslated.",
       }),
       removeUndo: t({
         id: "members.remove.undo",

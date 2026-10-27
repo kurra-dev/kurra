@@ -124,7 +124,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       id: "navigation.item-hosted",
       message: "Hosted",
       comment:
-        "Menu link to the list of hosted registries, which store packages that a team publishes to kurra.",
+        "Menu link to the list of hosted registries, which store packages that a team publishes to Kurra.",
     }),
     path: "/registry/hosted",
     implemented: true,
@@ -144,7 +144,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       id: "navigation.item-credentials",
       message: "Upstream credentials",
       comment:
-        "Menu link to the stored secrets that kurra uses to sign in to an upstream.",
+        "Menu link to the stored secrets that Kurra uses to sign in to an upstream.",
     }),
     path: "/registry/credentials",
     implemented: true,
@@ -158,7 +158,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       id: "navigation.item-storage",
       message: "Object storage",
       comment:
-        "Menu link to the page where the tenant's S3-compatible bucket is set up. kurra keeps cached and published packages there.",
+        "Menu link to the page where the tenant's S3-compatible bucket is set up. Kurra keeps cached and published packages there.",
     }),
     path: "/registry/storage",
     implemented: true,
@@ -255,7 +255,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       id: "navigation.item-blocked",
       message: "Blocked packages",
       comment:
-        "Menu link to the page with the package versions kurra refused to serve, the exceptions that let some through and the blocks people set by hand.",
+        "Menu link to the page with the package versions Kurra refused to serve, the exceptions that let some through and the blocks people set by hand.",
     }),
     path: "/compliance/blocked",
     implemented: true,
@@ -370,7 +370,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       id: "navigation.item-jobs",
       message: "Background jobs",
       comment:
-        "Menu link to the page that shows the work kurra does in the background, such as syncing advisories.",
+        "Menu link to the page that shows the work Kurra does in the background, such as syncing advisories.",
     }),
     path: "/organization/jobs",
     implemented: true,

@@ -108,7 +108,7 @@ export function useOverrideMessages() {
           id: "blocked-packages.entitlement-error",
           message: `Couldn't check your plan. ${{ reason }}`,
           comment:
-            "Error shown when kurra can't tell whether the plan includes exceptions and manual blocks. The reason placeholder is a full sentence that explains why and what to do.",
+            "Error shown when Kurra can't tell whether the plan includes exceptions and manual blocks. The reason placeholder is a full sentence that explains why and what to do.",
         }),
 
       // Tables

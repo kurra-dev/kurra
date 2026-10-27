@@ -60,7 +60,7 @@ test.describe("page", () => {
     await expect(
       profile.locator("dt:has-text('Organization role') + dd"),
     ).toHaveText("None");
-    await expect(page).toHaveTitle("Account | kurra");
+    await expect(page).toHaveTitle("Account | Kurra");
   });
 
   test("names the organization role from GET /me beside the organization", async ({
@@ -210,7 +210,7 @@ test.describe("personal tokens", () => {
       page.getByRole("heading", { level: 1, name: "Create personal token" }),
     ).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
-    await expect(page).toHaveTitle("Create personal token | kurra");
+    await expect(page).toHaveTitle("Create personal token | Kurra");
     // The starting set is install and pull only, and only what the person holds is offered.
     await expect(
       page.getByRole("checkbox", { name: "npm:pull" }),
@@ -390,7 +390,7 @@ test.describe("personal tokens", () => {
         expect(rec.created).toHaveLength(0);
       });
 
-      test("a server rejection lands on the field, in kurra's own words", async ({
+      test("a server rejection lands on the field, in Kurra's own words", async ({
         page,
       }) => {
         await mockAccount(page, {

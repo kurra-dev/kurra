@@ -96,9 +96,9 @@ export function useRolesMessages() {
       documentTitle: (page: string) =>
         t({
           id: "roles.document-title",
-          message: `${{ page }} | kurra`,
+          message: `${{ page }} | Kurra`,
           comment:
-            "Browser tab title. The first placeholder is the page heading. kurra is the product name and stays untranslated.",
+            "Browser tab title. The first placeholder is the page heading. Kurra is the product name and stays untranslated.",
         }),
       // Header actions.
       createRole: t({
@@ -170,7 +170,7 @@ export function useRolesMessages() {
         id: "roles.entitlement-error",
         message: "Couldn't check your plan",
         comment:
-          "Heading of the error shown when kurra can't tell whether the plan includes custom roles.",
+          "Heading of the error shown when Kurra can't tell whether the plan includes custom roles.",
       }),
       retry: t({
         id: "roles.retry",
@@ -678,9 +678,9 @@ export function useRolesMessages() {
         t({
           id: "roles.beyond-yours",
           message: plural(n, {
-            one: "You don't have this permission, and kurra refuses to save a role that grants it:",
+            one: "You don't have this permission, and Kurra refuses to save a role that grants it:",
             other:
-              "You don't have these permissions, and kurra refuses to save a role that grants them:",
+              "You don't have these permissions, and Kurra refuses to save a role that grants them:",
           }),
           comment:
             "Warning in the role form. A list of permission keys follows it after a colon. The number is how many keys are listed.",
@@ -739,7 +739,7 @@ export function useRolesMessages() {
       deleteConsequence: t({
         id: "roles.delete-consequence",
         message:
-          "kurra refuses to delete a role while a member or token has it.",
+          "Kurra refuses to delete a role while a member or token has it.",
         comment: "Consequence listed in the delete confirmation.",
       }),
       deleteConfirm: t({

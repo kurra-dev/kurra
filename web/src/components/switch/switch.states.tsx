@@ -161,7 +161,7 @@ export const states = defineStates([
       <div data-probe="described" className="w-full">
         <Switch
           defaultChecked
-          description="New versions are checked before they are allowed, which can delay the first pull of a package while kurra checks advisories."
+          description="New versions are checked before they are allowed, which can delay the first pull of a package while Kurra checks advisories."
         >
           Check new versions
         </Switch>

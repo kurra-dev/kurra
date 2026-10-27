@@ -16,9 +16,9 @@ export function useAccountMessages() {
       }),
       documentTitle: t({
         id: "account.document-title",
-        message: "Account | kurra",
+        message: "Account | Kurra",
         comment:
-          "Browser tab title of the Account page. kurra is the product name and stays lowercase.",
+          "Browser tab title of the Account page. Kurra is the product name.",
       }),
       description: t({
         id: "account.description",
@@ -48,7 +48,7 @@ export function useAccountMessages() {
         id: "account.section-tokens",
         message: "Personal tokens",
         comment:
-          "Heading of the section that lists tokens you created from Account. A token is a secret that authenticates you to kurra.",
+          "Heading of the section that lists tokens you created from Account. A token is a secret that authenticates you to Kurra.",
       }),
       sectionSessions: t({
         id: "account.section-sessions",
@@ -108,7 +108,7 @@ export function useAccountMessages() {
         id: "account.term-user-id",
         message: "User ID",
         comment:
-          "Label of your kurra user identifier in the profile details. ID means identifier.",
+          "Label of your Kurra user identifier in the profile details. ID means identifier.",
       }),
       termOrganization: t({
         id: "account.term-organization",
@@ -385,9 +385,9 @@ export function useAccountMessages() {
       revealNotice: t({
         id: "account.reveal-notice",
         message:
-          "This token is shown once. Copy it now and store it somewhere secure, because kurra can't show it again.",
+          "This token is shown once. Copy it now and store it somewhere secure, because Kurra can't show it again.",
         comment:
-          "Warning above the new token. kurra keeps only a hash of the token.",
+          "Warning above the new token. Kurra keeps only a hash of the token.",
       }),
       revealDoneReason: t({
         id: "account.reveal-done-reason",
@@ -571,13 +571,13 @@ export function useAccountMessages() {
       sessionsUnavailableTitle: t({
         id: "account.sessions-unavailable-title",
         message: "Sessions aren't available",
-        comment: "Title shown when the kurra server keeps no list of sessions.",
+        comment: "Title shown when the Kurra server keeps no list of sessions.",
       }),
       sessionsUnavailableDescription: t({
         id: "account.sessions-unavailable-description",
         message:
-          "This kurra server doesn't keep a list of sessions, so there's nothing to review or revoke here.",
-        comment: "Body shown when the kurra server keeps no list of sessions.",
+          "This Kurra server doesn't keep a list of sessions, so there's nothing to review or revoke here.",
+        comment: "Body shown when the Kurra server keeps no list of sessions.",
       }),
       sessionsErrorTitle: t({
         id: "account.sessions-error-title",
@@ -602,7 +602,7 @@ export function useAccountMessages() {
       activityDescription: t({
         id: "account.activity-description",
         message:
-          "What you did in kurra, across every tenant of your organization where you're a member, newest first.",
+          "What you did in Kurra, across every tenant of your organization where you're a member, newest first.",
         comment:
           "Description under the Recent activity heading. A tenant is a team or business unit inside the organization.",
       }),

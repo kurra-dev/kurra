@@ -50,7 +50,7 @@ function Live() {
         kind="top-bar"
         className={`${bar} ${rest} h-12 shadow-sticky text-body-strong text-fg-default`}
       >
-        kurra <span className={chip}>platform-team</span>
+        Kurra <span className={chip}>platform-team</span>
       </StickyRegion>
       <StickyRegion kind="toolbar" className={`${bar} ${rest} h-12`}>
         <input

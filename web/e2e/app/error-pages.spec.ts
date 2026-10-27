@@ -55,7 +55,7 @@ test.describe("404", () => {
     await expect(menu(page)).toBeVisible();
     await expect(page.getByText("Error 404")).toBeVisible();
     await expect(h1(page)).toBeFocused();
-    await expect(page).toHaveTitle("Page not found | kurra");
+    await expect(page).toHaveTitle("Page not found | Kurra");
     await expect(
       page.getByRole("link", { name: "Go to Search" }),
     ).toHaveAttribute("href", "/dashboard/packages");
@@ -108,7 +108,7 @@ test.describe("403", () => {
       menu(page).getByRole("button", { name: "Compliance" }),
     ).toHaveCount(0);
     await expect(h1(page)).toBeFocused();
-    await expect(page).toHaveTitle("No access | kurra");
+    await expect(page).toHaveTitle("No access | Kurra");
   });
 });
 
@@ -129,7 +129,7 @@ test.describe("503", () => {
           : route.fallback(),
     );
     await page.goto("/dashboard/packages");
-    await expect(h1(page)).toHaveText("kurra can't reach the server");
+    await expect(h1(page)).toHaveText("Kurra can't reach the server");
     await expect(page.getByText("Error 503")).toBeVisible();
     await expect(
       page.getByText("Changes you already saved are not affected."),
@@ -149,7 +149,7 @@ test.describe("503", () => {
   }) => {
     await failEverything(page, 502);
     await page.goto("/dashboard/packages");
-    await expect(h1(page)).toHaveText("kurra can't reach the server");
+    await expect(h1(page)).toHaveText("Kurra can't reach the server");
 
     const other = await page.context().newPage();
     await other.route(
@@ -157,7 +157,7 @@ test.describe("503", () => {
       (route) => route.abort("connectionrefused"),
     );
     await other.goto("/dashboard/packages");
-    await expect(h1(other)).toHaveText("kurra can't reach the server");
+    await expect(h1(other)).toHaveText("Kurra can't reach the server");
   });
 });
 
@@ -210,7 +210,7 @@ test.describe("accessibility and layout", () => {
       await page.unroute((url) => url.pathname.startsWith("/api/"));
       await failEverything(page, 503);
       await page.goto("/dashboard/packages");
-      await expect(h1(page)).toHaveText("kurra can't reach the server");
+      await expect(h1(page)).toHaveText("Kurra can't reach the server");
       await axeClean(page);
 
       await page.unroute((url) => url.pathname.startsWith("/api/"));
@@ -241,7 +241,7 @@ test.describe("accessibility and layout", () => {
     await page.unroute((url) => url.pathname.startsWith("/api/"));
     await failEverything(page, 503);
     await page.goto("/dashboard/packages");
-    await expect(h1(page)).toHaveText("kurra can't reach the server");
+    await expect(h1(page)).toHaveText("Kurra can't reach the server");
     await noHorizontalScroll(page);
   });
 });

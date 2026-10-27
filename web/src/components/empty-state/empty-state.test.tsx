@@ -28,7 +28,7 @@ const root = (c: HTMLElement) =>
   c.querySelector('[data-slot="empty-state"]') as HTMLElement;
 const base = {
   title: "No upstreams yet",
-  description: "Add an upstream so kurra has somewhere to pull from.",
+  description: "Add an upstream so Kurra has somewhere to pull from.",
 };
 const first = { ...base, action: { label: "Add upstream", onSelect: noop } };
 

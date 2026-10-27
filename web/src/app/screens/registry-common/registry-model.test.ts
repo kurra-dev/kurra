@@ -749,11 +749,10 @@ describe("delivery mode", () => {
     );
   });
 
-  it("says what redirect needs and that changes are audited", () => {
+  it("says what redirect needs", () => {
     const { help } = delivery();
-    expect(help).toMatch(/over https/);
+    expect(help).toMatch(/via the public endpoint/);
     expect(help).toMatch(/egress rules/);
-    expect(help).toMatch(/recorded in the audit log/);
   });
 
   it("is disabled, with the server's reason, on a registry that can only proxy", () => {
@@ -765,7 +764,7 @@ describe("delivery mode", () => {
     });
     expect(field.disabled).toBe(true);
     expect(field.help).toBe(
-      "This registry always streams through kurra. apk clients can't follow a redirect.",
+      "This registry always streams through Kurra. apk clients can't follow a redirect.",
     );
     expect(optionOf(field, "redirect").disabled).toBe(true);
   });

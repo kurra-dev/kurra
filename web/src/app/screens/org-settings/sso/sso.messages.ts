@@ -259,7 +259,7 @@ export function useSsoMessages() {
       issuerHelp: t({
         id: "org-settings.sso.issuer-help",
         message:
-          "Where kurra reads the provider's sign-in endpoints from. Private addresses are refused.",
+          "Where Kurra reads the provider's sign-in endpoints from. Private addresses are refused.",
         comment: "Help under the OpenID Connect issuer URL field.",
       }),
       clientIdLabel: t({
@@ -324,7 +324,7 @@ export function useSsoMessages() {
       samlSpEntityLabel: t({
         id: "org-settings.sso.saml-sp-entity-label",
         message: "Service provider entity ID (optional)",
-        comment: "Label of the field for kurra's own SAML entity ID.",
+        comment: "Label of the field for Kurra's own SAML entity ID.",
       }),
       samlSpEntityHelp: t({
         id: "org-settings.sso.saml-sp-entity-help",
@@ -342,7 +342,7 @@ export function useSsoMessages() {
       editDescription: t({
         id: "org-settings.sso.edit-description",
         message:
-          "Change the name or how kurra reaches the identity provider. The protocol cannot change.",
+          "Change the name or how Kurra reaches the identity provider. The protocol cannot change.",
         comment: "Description under the title of the edit connection dialog.",
       }),
       editSubmit: t({
@@ -630,7 +630,7 @@ export function useSsoMessages() {
       providerHelp: t({
         id: "org-settings.sso.provider-help",
         message:
-          "Copy each value into the matching field of the application you created for kurra.",
+          "Copy each value into the matching field of the application you created for Kurra.",
         comment: "Help under the identity provider values heading.",
       }),
       urlLogin: t({
@@ -652,12 +652,12 @@ export function useSsoMessages() {
       urlSpEntity: t({
         id: "org-settings.sso.url-sp-entity",
         message: "Service provider entity ID",
-        comment: "Label of kurra's own SAML entity ID.",
+        comment: "Label of Kurra's own SAML entity ID.",
       }),
       urlMetadata: t({
         id: "org-settings.sso.url-metadata",
         message: "Service provider metadata URL",
-        comment: "Label of the address of kurra's SAML metadata document.",
+        comment: "Label of the address of Kurra's SAML metadata document.",
       }),
       copyValue: (label: string) =>
         t({

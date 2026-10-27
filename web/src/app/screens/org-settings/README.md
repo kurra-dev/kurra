@@ -81,7 +81,7 @@ What the page does with `requires` (`sectionStatus`, in this order):
 
 - `permission` missing from the person's keys: the section is **left out** (no heading, no list entry, nothing requested).
 - `edition` set and the build's edition (`edition` on the entitlements response: `oss`, `enterprise`, `saas`) not in it: the
-  section is **replaced by one info note** ("X isn't available on kurra's hosted service."), no section. An older server sends no
+  section is **replaced by one info note** ("X isn't available on Kurra's hosted service."), no section. An older server sends no
   `edition`: nothing is hidden for it.
 - `entitlement` set and the plan lacks that flag: the section stays as the **locked state** (`EmptyState variant="locked"`,
   naming `lockedFeature` or the label, Contact sales). The component is not rendered, so it never requests anything. While the

@@ -129,7 +129,7 @@ describe("Select organization list", () => {
     expect(
       screen.getByRole("button", { name: t.createNew }),
     ).toBeInTheDocument();
-    expect(document.title).toBe("Choose an organization | kurra");
+    expect(document.title).toBe("Choose an organization | Kurra");
   });
 
   it("moves focus to the heading on arrival", async () => {

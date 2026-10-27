@@ -382,7 +382,7 @@ describe("Members: list", () => {
     expect(
       rowOf(t, "bob@acme.test").querySelector('[data-slot="timestamp"]'),
     ).not.toBeNull();
-    expect(document.title).toBe("Members | kurra");
+    expect(document.title).toBe("Members | Kurra");
   });
 
   it("reads members 100 a page and has one bounded, self-scrolling ledger", async () => {

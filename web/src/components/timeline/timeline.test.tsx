@@ -159,7 +159,7 @@ describe("V2 CC-22, CC-36, CC-45 state, messages, console", () => {
     ).toBeInTheDocument();
     expect(screen.getByText("hace 12m")).toBeInTheDocument();
     expect(
-      screen.getByRole("group", { name: "Evento de kurra" }),
+      screen.getByRole("group", { name: "Evento de Kurra" }),
     ).toBeInTheDocument();
   });
   it("V2 CC-45 [console] the full specimen renders without console.error or warnings other than the pill reason", () => {
@@ -215,7 +215,7 @@ describe("V4 TML-02 ordered list, time element, tooltip", () => {
     expect(items).toHaveLength(6);
     const text = events(container).map((e) => e.textContent ?? "");
     expect(text[0]).toContain("Ana Ruiz allowed");
-    expect(text[1]).toContain("kurra quarantined");
+    expect(text[1]).toContain("Kurra quarantined");
     expect(text[2]).toContain("Workload identity");
     expect(text[3]).toContain("event-stream");
   });
@@ -276,7 +276,7 @@ describe("V5 TML-03 actor, verb, object, relative time", () => {
     expect(events(container)[2]).toHaveTextContent(
       "Workload identity ci-deploy pulled lodash-es 4.17.21",
     );
-    expect(events(container)[1]).toHaveTextContent("kurra quarantined");
+    expect(events(container)[1]).toHaveTextContent("Kurra quarantined");
   });
   it("V5 TML-03 [unit] relative time follows the clock: just now, minutes, hours, days", () => {
     const view = renderWithProviders(
@@ -379,11 +379,11 @@ describe("V5 CC-36 catalog", () => {
         allow: [
           NAME,
           "Ana Ruiz",
-          "kurra",
+          "Kurra",
           "lodash-es 4.17.22",
           "lodash-es 4.17.21",
           "event-stream",
-          /^(Ana Ruiz|kurra|ci-deploy)/,
+          /^(Ana Ruiz|Kurra|ci-deploy)/,
           // Relative times come from Intl, which has no pseudo-locale.
           /\bago$/,
           // Fixture details.
@@ -457,7 +457,7 @@ describe("V8 TML-06 disclosure", () => {
     const panel = document.getElementById(btn!.getAttribute("aria-controls")!)!;
     expect(panel).toHaveAttribute("hidden");
     expect(btn).toHaveAccessibleDescription(
-      /kurra quarantined lodash-es 4\.17\.22/,
+      /Kurra quarantined lodash-es 4\.17\.22/,
     );
     btn!.focus();
     await user.keyboard("{Enter}");

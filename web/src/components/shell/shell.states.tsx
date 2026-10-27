@@ -196,7 +196,7 @@ function Logo() {
   return (
     <a
       href="#home"
-      aria-label="kurra home"
+      aria-label="Kurra home"
       className="grid size-7 flex-none place-items-center rounded-control bg-brand text-on-brand no-underline [font:600_14px/1_var(--font-mono)]"
     >
       k

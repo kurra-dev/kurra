@@ -51,7 +51,7 @@ function Effect({ name, version }: { name: string; version?: string }) {
     return (
       <Trans
         id="blocked-packages.clear-effect-version"
-        comment="Consequence in the dialog that clears a manual block on one version. The name is the package name and the version follows it. Automatic rules are the checks kurra runs on its own."
+        comment="Consequence in the dialog that clears a manual block on one version. The name is the package name and the version follows it. Automatic rules are the checks Kurra runs on its own."
       >
         <ConfirmName className={bold}>{name}</ConfirmName> {version} goes back
         to the automatic rules. Clients can install it unless those rules stop
@@ -61,7 +61,7 @@ function Effect({ name, version }: { name: string; version?: string }) {
   return (
     <Trans
       id="blocked-packages.clear-effect-all"
-      comment="Consequence in the dialog that clears a manual block that covers every version. The name is the package name. Automatic rules are the checks kurra runs on its own."
+      comment="Consequence in the dialog that clears a manual block that covers every version. The name is the package name. Automatic rules are the checks Kurra runs on its own."
     >
       Every version of <ConfirmName className={bold}>{name}</ConfirmName> goes
       back to the automatic rules. Clients can install a version unless those

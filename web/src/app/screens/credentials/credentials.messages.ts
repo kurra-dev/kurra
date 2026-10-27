@@ -16,13 +16,13 @@ export function useCredentialsMessages() {
         id: "credentials.page-title",
         message: "Upstream credentials",
         comment:
-          "Heading of the page that lists a tenant's upstream credentials. An upstream credential is a stored secret kurra uses to authenticate to an upstream registry.",
+          "Heading of the page that lists a tenant's upstream credentials. An upstream credential is a stored secret Kurra uses to authenticate to an upstream registry.",
       }),
       documentTitle: t({
         id: "credentials.document-title",
-        message: "Upstream credentials | kurra",
+        message: "Upstream credentials | Kurra",
         comment:
-          "Browser tab title of the upstream credentials page. kurra is the product name.",
+          "Browser tab title of the upstream credentials page. Kurra is the product name.",
       }),
       routeKey: "registry/credentials",
       scope: (tenant: string) =>
@@ -150,7 +150,7 @@ export function useCredentialsMessages() {
         id: "credentials.col-last-used",
         message: "Last used",
         comment:
-          "Column header: when kurra last applied the upstream credential to a real fetch from an upstream.",
+          "Column header: when Kurra last applied the upstream credential to a real fetch from an upstream.",
       }),
       neverUsed: t({
         id: "credentials.never-used",
@@ -373,9 +373,9 @@ export function useCredentialsMessages() {
       drawerDescription: t({
         id: "credentials.drawer-description",
         message:
-          "How kurra authenticates to an upstream, and which mirrors use it.",
+          "How Kurra authenticates to an upstream, and which mirrors use it.",
         comment:
-          "Description under the name in the details panel. kurra is the product name. It refers to the upstream credential.",
+          "Description under the name in the details panel. Kurra is the product name. It refers to the upstream credential.",
       }),
       factScheme: t({
         id: "credentials.fact-scheme",
@@ -403,7 +403,7 @@ export function useCredentialsMessages() {
         message:
           "The secret is write-only, so Kurra never shows it again. To replace it, rotate the secret.",
         comment:
-          "Shown in place of the secret value. kurra is the product name.",
+          "Shown in place of the secret value. Kurra is the product name.",
       }),
       factUsedBy: t({
         id: "credentials.fact-used-by",
@@ -432,14 +432,14 @@ export function useCredentialsMessages() {
         id: "credentials.fact-last-used",
         message: "Last used",
         comment:
-          "Details label: when kurra last applied the upstream credential to a real fetch.",
+          "Details label: when Kurra last applied the upstream credential to a real fetch.",
       }),
       lastUsedNote: t({
         id: "credentials.last-used-note",
         message:
-          "Recorded when kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn't count.",
+          "Recorded when Kurra applies the upstream credential to a real fetch from an upstream, at most once a minute. Verifying doesn't count.",
         comment:
-          "Explains how the last used time is recorded. kurra is the product name.",
+          "Explains how the last used time is recorded. Kurra is the product name.",
       }),
       factVerify: t({
         id: "credentials.fact-verify",
@@ -655,13 +655,13 @@ export function useCredentialsMessages() {
         id: "credentials.secret-label-basic",
         message: "Password or access token",
         comment:
-          "Form label for the secret of a Basic upstream credential. Issued by the upstream, not a kurra token.",
+          "Form label for the secret of a Basic upstream credential. Issued by the upstream, not a Kurra token.",
       }),
       secretLabelBearer: t({
         id: "credentials.secret-label-bearer",
         message: "Access token",
         comment:
-          "Form label for the secret of a Bearer upstream credential. Issued by the upstream, not a kurra token.",
+          "Form label for the secret of a Bearer upstream credential. Issued by the upstream, not a Kurra token.",
       }),
       secretLabelRaw: t({
         id: "credentials.secret-label-raw",
@@ -673,7 +673,7 @@ export function useCredentialsMessages() {
         id: "credentials.secret-help",
         message:
           "Paste the value exactly as the upstream issued it. It's stored encrypted, and Kurra never shows it again.",
-        comment: "Helper text under a secret field. kurra is the product name.",
+        comment: "Helper text under a secret field. Kurra is the product name.",
       }),
       nameRequired: t({
         id: "credentials.name-required",
@@ -801,7 +801,7 @@ export function useCredentialsMessages() {
         message:
           "Store a secret that Kurra uses to authenticate to an upstream. After you add it, choose it on any mirror.",
         comment:
-          "Description in the add dialog. kurra is the product name. It refers to the upstream credential.",
+          "Description in the add dialog. Kurra is the product name. It refers to the upstream credential.",
       }),
       addSubmit: t({
         id: "credentials.add-submit",
@@ -946,9 +946,9 @@ export function useCredentialsMessages() {
       }),
       deleteClientImpact: t({
         id: "credentials.delete-client-impact",
-        message: "Clients that install through kurra aren't affected.",
+        message: "Clients that install through Kurra aren't affected.",
         comment:
-          "Impact on package clients, shown in the delete confirmation. kurra is the product name.",
+          "Impact on package clients, shown in the delete confirmation. Kurra is the product name.",
       }),
       deleteConfirm: t({
         id: "credentials.delete-confirm",

@@ -108,7 +108,7 @@ const base: ShellProps = {
   sections: fixtureSections,
   searchHref: "#search",
   docsHref: "#docs",
-  logo: <a href="#home" aria-label="kurra home" />,
+  logo: <a href="#home" aria-label="Kurra home" />,
   scope: fixtureScope,
   account: fixtureAccount,
   current: "access.tokens",
@@ -946,7 +946,7 @@ describe("shell", () => {
     const allow = [
       /^(Registry|Access|Compliance|Organization|Upstreams|Credentials|Members|Tokens|Permissions|Roles)$/,
       /^(Governance|Security advisories|Policies|Settings|Tenants|Activity|Usage & entitlements)$/,
-      /^(Acme Corp|Acme Labs|Ada Voss|kurra home|Search|Filter)$/,
+      /^(Acme Corp|Acme Labs|Ada Voss|Kurra home|Search|Filter)$/,
     ];
     expect(untranslatedText(document.body, { allow })).toEqual([]);
     await user.keyboard("{Escape}");

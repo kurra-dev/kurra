@@ -78,7 +78,7 @@ export function useKevMessages() {
         id: "kev.action.label",
         message: "Required action (CISA)",
         comment:
-          "Label of the remediation CISA asks for. It is CISA's text and kurra does not enforce it.",
+          "Label of the remediation CISA asks for. It is CISA's text and Kurra does not enforce it.",
       }),
       // CISA's own vendor and product names, side by side: names, not copy, so there is nothing to translate.
       vendorProduct: (vendor: string, product: string): string =>
@@ -106,7 +106,7 @@ export function useKevMessages() {
         id: "kev.links.third-party",
         message: "These links go to other sites.",
         comment:
-          "Note under the catalogue links: most of them lead away from kurra and CISA.",
+          "Note under the catalogue links: most of them lead away from Kurra and CISA.",
       }),
       /** The extra line under "Patch first" when the advisory is on the catalogue. */
       priorityReason: t({

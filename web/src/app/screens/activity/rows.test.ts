@@ -153,7 +153,7 @@ describe("formatAuditAction", () => {
     ).toBe("Workload identity trust policy refused");
   });
 
-  it("names the actions kurra records in plain words", () => {
+  it("names the actions Kurra records in plain words", () => {
     expect(formatAuditAction("tenant.member.grant")).toBe(
       "Member added with a role",
     );

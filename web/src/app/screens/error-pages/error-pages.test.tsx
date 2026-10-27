@@ -47,7 +47,7 @@ describe("status pages", () => {
       "href",
       "/dashboard/packages",
     );
-    expect(document.title).toBe("Page not found | kurra");
+    expect(document.title).toBe("Page not found | Kurra");
   });
 
   it("401: Sign in is a link that returns to the current address", () => {
@@ -59,7 +59,7 @@ describe("status pages", () => {
       "href",
       "/dashboard/sign-in?next=%2Fdashboard%2Fpackages%3Fq%3Dlodash",
     );
-    expect(document.title).toBe("Signed out | kurra");
+    expect(document.title).toBe("Signed out | Kurra");
     window.history.replaceState({}, "", "/");
   });
 
@@ -78,7 +78,7 @@ describe("status pages", () => {
     ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Go to Search" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Go back" })).toBeVisible();
-    expect(document.title).toBe("No access | kurra");
+    expect(document.title).toBe("No access | Kurra");
   });
 
   it("403: says nothing about permissions when none is given", () => {
@@ -118,7 +118,7 @@ describe("status pages", () => {
       /secret stack|app\.js|token|abc123/,
     );
     expect(log).toHaveBeenCalledWith(expect.stringContaining(reference), error);
-    expect(document.title).toBe("Something went wrong | kurra");
+    expect(document.title).toBe("Something went wrong | Kurra");
     window.history.replaceState({}, "", "/");
   });
 
@@ -138,14 +138,14 @@ describe("status pages", () => {
   it("503: plain words, Try again calls the retry, a note that saved work is safe", async () => {
     const retry = vi.fn();
     const { user } = renderWithProviders(<UnavailablePage onRetry={retry} />);
-    expect(heading()).toHaveTextContent("kurra can't reach the server");
+    expect(heading()).toHaveTextContent("Kurra can't reach the server");
     expect(screen.getByText("Error 503")).toBeInTheDocument();
     expect(
       screen.getByText("Changes you already saved are not affected."),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Try again" }));
     expect(retry).toHaveBeenCalledTimes(1);
-    expect(document.title).toBe("Can't reach the server | kurra");
+    expect(document.title).toBe("Can't reach the server | Kurra");
   });
 
   it("Go back uses history, else goes to Search", async () => {
@@ -201,7 +201,7 @@ describe("focus, semantics and chrome", () => {
       </ShellChromeProvider>,
     );
     expect(screen.queryByRole("main")).toBeNull();
-    expect(screen.queryByText("kurra")).toBeNull();
+    expect(screen.queryByText("Kurra")).toBeNull();
     expect(document.querySelector('[data-slot="error-page"]')).toHaveAttribute(
       "data-chrome",
       "shell",
