@@ -193,7 +193,7 @@ func hostedSignedFile(rec catalog.Record) bool {
 		return !strings.HasSuffix(rec.Path, ".asc") && !strings.HasSuffix(rec.Path, ".sigstore.json")
 	case "rpm-published", "apk-published", "helm-published":
 		return true
-	case "terraform-providers-published":
+	case "terraform-published":
 		return rec.Platform != ""
 	}
 	return false

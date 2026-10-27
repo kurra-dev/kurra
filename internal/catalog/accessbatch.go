@@ -6,6 +6,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/shardmap"
 )
 
@@ -122,6 +123,29 @@ func (b *AccessBatcher) StoredDigest(ctx context.Context, storageKey string) (st
 		return r.StoredDigest(ctx, storageKey)
 	}
 	return "", false, nil
+}
+
+// ForgetFile and ForgetFilesExcept implement FileForgetter by asking the
+// wrapped recorder, which embedding hides from a type assertion.
+func (b *AccessBatcher) ForgetFile(ctx context.Context, tenantID, keyPrefix string, art registry.Artifact) error {
+	if f, ok := b.BatchRecorder.(FileForgetter); ok {
+		return f.ForgetFile(ctx, tenantID, keyPrefix, art)
+	}
+	return nil
+}
+
+func (b *AccessBatcher) ForgetFilesExcept(ctx context.Context, tenantID, keyPrefix, ecosystem, name string, keepVersions []string) error {
+	if f, ok := b.BatchRecorder.(FileForgetter); ok {
+		return f.ForgetFilesExcept(ctx, tenantID, keyPrefix, ecosystem, name, keepVersions)
+	}
+	return nil
+}
+
+func (b *AccessBatcher) ForgetKey(ctx context.Context, tenantID, storageKey string) error {
+	if f, ok := b.BatchRecorder.(FileForgetter); ok {
+		return f.ForgetKey(ctx, tenantID, storageKey)
+	}
+	return nil
 }
 
 // Start begins flushing every interval in the background.

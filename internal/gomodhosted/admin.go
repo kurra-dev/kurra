@@ -187,6 +187,7 @@ func (e *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 			writeAdminError(c, err, "remove go module")
 			return
 		}
+		e.uncatalog(ctx, reg, removed)
 		versions := versionNames(removed)
 		e.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: req.Module, Outcome: hosted.OutcomeSuccess,
@@ -224,11 +225,12 @@ func (e *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		principal := api.PrincipalFrom(c)
 		cutoff := registries.RestoreCutoff(reg.RetentionDays, time.Now())
-		_, v, err := e.Store.RestoreVersion(c.Request.Context(), reg.TenantID, reg.ID, escaped, req.Version, cutoff)
+		pkg, v, err := e.Store.RestoreVersion(c.Request.Context(), reg.TenantID, reg.ID, escaped, req.Version, cutoff)
 		if err != nil {
 			writeAdminError(c, err, "restore go module version")
 			return
 		}
+		e.catalog(c.Request.Context(), reg, pkg, req.Module, v)
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: req.Module, Version: v.Version, Outcome: hosted.OutcomeSuccess,
 			Detail: "via=admin",

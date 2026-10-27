@@ -190,10 +190,6 @@ func (a Adapter) fixtures(f engine.Fixture, tag string) (engine.Ref, bool) {
 	switch f {
 	case engine.FixturePublished:
 		r := prov("conf-pub-" + tag + "/lib")
-		// A mirror's catalog names a provider providers/namespace/type under
-		// terraform; a hosted registry's names it namespace/type under an
-		// ecosystem of its own.
-		r.HostedName, r.HostedEcosystem = "conf-pub-"+tag+"/lib", "terraform-providers-published"
 		// A hosted registry takes the provider on the admin API and serves it
 		// as a mirror does.
 		res := &r.Resources[0]

@@ -130,8 +130,8 @@ func (e *Handler) ProviderDownload(c *gin.Context, reg registries.Registry, name
 // storage prefix.
 func providerArtifact(reg registries.Registry, namespace, typ, version, name, platform, digest string) registry.Artifact {
 	return registry.Artifact{
-		Ecosystem:  providerEcosystem,
-		Name:       terraformpackage.ProviderName(namespace, typ),
+		Ecosystem:  catalogEcosystem,
+		Name:       tfregistry.ProviderName(namespace, typ),
 		Version:    version,
 		Path:       name,
 		Platform:   platform,

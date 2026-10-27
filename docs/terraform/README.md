@@ -191,6 +191,15 @@ tooling:
   not audited. The discovery document answers `405` without a token.
 - **Unknown paths** are `404` in the same error shape.
 
+### Catalog
+
+A published module or provider is listed in the catalog as a mirrored one is:
+ecosystem `terraform` with `hosted=true`, named `modules/{namespace}/{name}/{system}`
+or `providers/{namespace}/{type}`. A query for `ecosystem=terraform` lists
+hosted and mirrored packages alike; `hosted` or `mirror` narrows it. Reservations
+and removed-version tombstones are keyed on the bare `{namespace}/{type}` and
+`{namespace}/{name}/{system}` form.
+
 ### Audit
 
 Every upload attempt is audited through the hosted-registry audit seam, refused

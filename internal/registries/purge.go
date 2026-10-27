@@ -45,6 +45,21 @@ func NewPurgeHook(ecosystem ecosystem.Ecosystem, fn func(ctx context.Context, r 
 	return purgeHookFunc{ecosystem: ecosystem, fn: fn}
 }
 
+// CatalogForgetter drops the catalog rows of every object under a storage key
+// prefix.
+type CatalogForgetter interface {
+	ForgetPrefix(ctx context.Context, tenantID, prefix string) (int, error)
+}
+
+// NewCatalogPurgeHook is the hook that drops the catalog rows of a purged
+// registry of the ecosystem, whose objects the purge deleted.
+func NewCatalogPurgeHook(ecosystem ecosystem.Ecosystem, catalog CatalogForgetter) PurgeHook {
+	return NewPurgeHook(ecosystem, func(ctx context.Context, r Registry) error {
+		_, err := catalog.ForgetPrefix(ctx, r.TenantID, StoragePrefix(r.ID))
+		return err
+	})
+}
+
 // Purger purges a removed registry: the admin purge endpoint and the
 // retention job both go through it, so there is one implementation.
 type Purger struct {

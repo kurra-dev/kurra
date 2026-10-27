@@ -365,6 +365,9 @@ type FileForgetter interface {
 	// ForgetFilesExcept drops the rows of the package ecosystem/name under
 	// keyPrefix whose version is not in keepVersions.
 	ForgetFilesExcept(ctx context.Context, tenantID, keyPrefix, ecosystem, name string, keepVersions []string) error
+	// ForgetKey drops the row of the object stored at storageKey, for an
+	// object that was deleted.
+	ForgetKey(ctx context.Context, tenantID, storageKey string) error
 }
 
 // ContentChecker answers whether the tenant has anything in storage: a
