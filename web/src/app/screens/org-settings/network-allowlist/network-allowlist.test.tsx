@@ -33,7 +33,7 @@ const owner: Me = {
   user_id: "u1",
   role: "admin",
   permissions: [...READ, "network_allowlist:write"],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
 };
@@ -84,7 +84,7 @@ function stub(world: World) {
     const method = init?.method ?? "GET";
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({
-        max_upstreams: 0,
+        max_mirrors: 0,
         edition: "enterprise",
         ...world.plan,
       });
@@ -123,8 +123,6 @@ function stub(world: World) {
       return json({
         id: "o1",
         name: "Acme",
-        max_tenants: 0,
-        max_members: 0,
         created_at: "2026-03-14T10:00:00Z",
       });
     return failure(404, "not_found", "no");

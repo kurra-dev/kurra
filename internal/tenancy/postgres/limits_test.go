@@ -11,36 +11,20 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// New organizations and tenants must carry the column defaults (1 and 1),
-// not the Go zero value, which the quota checks read as unlimited.
-func TestCreate_DefaultLimits(t *testing.T) {
-	orgStore, tenancyStore := connectAndMigrate(t)
-	ctx := context.Background()
+// Plan limits live in code and a license, so no row may carry one.
+func TestSchema_HoldsNoLimitColumns(t *testing.T) {
+	_, _, database := connectAndMigrateDB(t)
 
-	o, err := orgStore.CreateOrganization(ctx, "Limits")
+	var found []string
+	err := database.NewRaw(`SELECT table_name || '.' || column_name FROM information_schema.columns
+		WHERE table_schema = current_schema()
+		  AND ((table_name = 'organizations' AND column_name IN ('max_tenants', 'max_members'))
+		    OR (table_name = 'tenants' AND column_name = 'max_upstreams'))`).Scan(context.Background(), &found)
 	if err != nil {
-		t.Fatalf("CreateOrganization: %v", err)
+		t.Fatal(err)
 	}
-	if o.MaxTenants != 1 {
-		t.Errorf("CreateOrganization: MaxTenants = %d, want 1", o.MaxTenants)
-	}
-	tn, err := tenancyStore.CreateTenant(ctx, o.ID, "Team", uniqueSlug("limits"))
-	if err != nil {
-		t.Fatalf("CreateTenant: %v", err)
-	}
-	if tn.MaxUpstreams != 1 {
-		t.Errorf("CreateTenant: MaxUpstreams = %d, want 1", tn.MaxUpstreams)
-	}
-
-	got, err := tenancyStore.ProvisionOrganization(ctx, tenancy.NewOrganization{
-		Name: "Provisioned", TenantName: "Team", TenantSlug: uniqueSlug("limits"),
-	})
-	if err != nil {
-		t.Fatalf("ProvisionOrganization: %v", err)
-	}
-	if got.Organization.MaxTenants != 1 || got.Tenant.MaxUpstreams != 1 {
-		t.Errorf("ProvisionOrganization: MaxTenants = %d, MaxUpstreams = %d, want 1 and 1",
-			got.Organization.MaxTenants, got.Tenant.MaxUpstreams)
+	if len(found) != 0 {
+		t.Fatalf("limit columns still in the schema: %v", found)
 	}
 }
 

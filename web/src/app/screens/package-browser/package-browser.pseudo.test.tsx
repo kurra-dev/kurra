@@ -24,7 +24,7 @@ const me: Me = {
     "service_principals:write",
     "org_tenants:read",
   ],
-  tenant: { id: "t1", name: "Acme", slug: "acme", max_upstreams: 5 },
+  tenant: { id: "t1", name: "Acme", slug: "acme" },
   organization: { id: "o1", name: "Org" },
   org_role: null,
 };

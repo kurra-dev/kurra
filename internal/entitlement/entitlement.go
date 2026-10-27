@@ -1,9 +1,9 @@
-// Package entitlement is the seam between what a deployment is configured
-// to allow (Organization.MaxTenants, Tenant.MaxUpstreams, and which
-// enterprise-only features are wired in) and what it's actually licensed
-// to use. OSS never has anything to check against — Static is the only
-// implementation here. A real, license-key-checked Checker is an
-// enterprise-only capability.
+// Package entitlement is the seam between the limits an open-source
+// deployment runs under (Ceilings, fixed in code) and what a license
+// offers instead. A limit is the license's value when it sets one, else
+// the ceiling; no limit is read from the database. OSS never has anything
+// to check against — Static is the only implementation here. A real,
+// license-key-checked Checker is an enterprise-only capability.
 package entitlement
 
 import "context"
@@ -126,24 +126,22 @@ const (
 	FeatureRegistrySignatures Feature = "registry_signatures"
 )
 
-// Limits are ceilings a license offers, overriding the Organization/
-// Tenant row's own configured value. Zero means "no override — defer to
-// whatever's already configured on the row" — a Checker only overrides
-// when it has a licensed value to offer, so an unlicensed deployment
-// behaves exactly as if entitlement didn't exist.
+// Limits are what a license offers in place of the deployment's Ceilings.
+// Zero means the license sets no value, so the ceiling applies; a Checker
+// only overrides when it has a licensed value to offer.
 type Limits struct {
-	MaxTenants   int
-	MaxUpstreams int
-	// MaxMembers is the seat limit across an organization's tenants (see
-	// Organization.MaxMembers). Zero defers to the organization row,
-	// whose own zero means unlimited.
+	// MaxTenants is the live tenants one organization may hold.
+	MaxTenants int
+	// MaxMirrors is the number of active mirrors each tenant may hold.
+	MaxMirrors int
+	// MaxMembers is the seat limit across an organization's tenants. Zero
+	// means unlimited.
 	MaxMembers int
 	// MaxHostedRegistries is the number of active hosted registries each
-	// tenant may hold. Zero defers to the deployment's Ceilings.
+	// tenant may hold.
 	MaxHostedRegistries int
 	// MaxRegistryHostnames is the number of custom hostnames each
-	// hostname-addressed registry may hold. Zero defers to the deployment's
-	// Ceilings.
+	// hostname-addressed registry may hold.
 	MaxRegistryHostnames int
 }
 
@@ -154,6 +152,9 @@ type Ceilings struct {
 	// MaxTenants is the number of live tenants across the whole deployment,
 	// whatever organization they belong to.
 	MaxTenants int
+	// MaxMirrors is the number of active mirrors per tenant, the default
+	// ones included.
+	MaxMirrors int
 	// MaxHostedRegistries is the number of active hosted registries per
 	// tenant, across all ecosystems.
 	MaxHostedRegistries int
@@ -164,7 +165,9 @@ type Ceilings struct {
 }
 
 // DefaultCeilings are the ceilings of an unlicensed open-source deployment.
-var DefaultCeilings = Ceilings{MaxTenants: 2, MaxHostedRegistries: 3, MaxRegistryHostnames: 3}
+// The ten mirrors a tenant starts with are examples and may be deleted to
+// make room.
+var DefaultCeilings = Ceilings{MaxTenants: 2, MaxMirrors: 10, MaxHostedRegistries: 3, MaxRegistryHostnames: 3}
 
 // Checker resolves what a deployment is currently entitled to for a
 // given organization. Every method must be safe to call on every

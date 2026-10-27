@@ -81,6 +81,7 @@ build_image() {
   echo "building ${IMAGE} for ${rev}"
   docker build -q -f deploy/Dockerfile -t "$IMAGE" \
     --label "kurra-matrix.rev=${rev}" \
+    --build-arg "MAIN_PKG=./enterprise/cmd/kurra" \
     --build-arg "GO_BUILD_TAGS=enterprise devlicense" \
     --build-arg "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/internal/license.devPublicKeyBase64=$(cat deploy/dev-license/public.key)" \
     "$ctx" >/dev/null
@@ -144,8 +145,8 @@ up() {
   # The stack's own license under the dev keypair.
   go run -tags enterprise ./enterprise/cmd/licensemint \
     -private-key "$(cat deploy/dev-license/private.key)" -key-id dev -org "*" \
-    -features sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection,distributed_runtime,advisory_block,audit_export,workload_identity \
-    -max-tenants 1000 -max-upstreams 1000 -max-hosted-registries 1000 -expires-in 24h -out "${MX_STATE}/license" >/dev/null
+    -features sso,advanced_rbac,artifact_governance,sbom,custom_roles,typosquat_detection,distributed_runtime,advisory_block,audit_export,workload_identity,registry_signatures \
+    -max-tenants 1000 -max-mirrors 1000 -max-hosted-registries 1000 -expires-in 24h -out "${MX_STATE}/license" >/dev/null
 
   docker network create "$NET" >/dev/null
   docker run -d --name "$PG" --network "$NET" --label kurra-matrix=stack \

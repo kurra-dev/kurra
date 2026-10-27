@@ -415,8 +415,8 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			var err error
-			if limit, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID, tenantID); err != nil {
-				WriteInternalError(c, err, "upstream limit")
+			if limit, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID); err != nil {
+				WriteInternalError(c, err, "mirror limit")
 				return
 			}
 		case registries.KindHosted:
@@ -1018,8 +1018,8 @@ func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 		}
 		var limit int
 		if current.Kind == registries.KindMirror {
-			if limit, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID, tenantID); err != nil {
-				WriteInternalError(c, err, "upstream limit")
+			if limit, err = effectiveMaxMirrors(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID); err != nil {
+				WriteInternalError(c, err, "mirror limit")
 				return
 			}
 		} else if limit, err = effectiveMaxHosted(c.Request.Context(), deps, PrincipalFrom(c).OrganizationID); err != nil {

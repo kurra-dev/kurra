@@ -8,33 +8,19 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/org"
 )
 
-// EffectiveMaxMembers is the organization's seat limit: a license limit
-// when one is offered, else the organization row's own value. 0 means
-// unlimited. Either source may be nil.
-func EffectiveMaxMembers(ctx context.Context, orgs org.Store, ent entitlement.Checker, organizationID string) (int, error) {
-	limit := 0
-	if orgs != nil {
-		o, err := orgs.GetOrganization(ctx, organizationID)
-		switch {
-		case err == nil:
-			limit = o.MaxMembers
-		case !errors.Is(err, org.ErrNotFound):
-			return 0, err
-		}
+// EffectiveMaxMembers is the organization's seat limit: the license's when
+// it sets one, else unlimited (0). ent may be nil.
+func EffectiveMaxMembers(ctx context.Context, ent entitlement.Checker, organizationID string) (int, error) {
+	if ent == nil {
+		return 0, nil
 	}
-	if ent != nil {
-		limits, err := ent.LimitsFor(ctx, organizationID)
-		if err != nil {
-			return 0, err
-		}
-		if limits.MaxMembers > 0 {
-			limit = limits.MaxMembers
-		}
+	limits, err := ent.LimitsFor(ctx, organizationID)
+	if err != nil {
+		return 0, err
 	}
-	return limit, nil
+	return limits.MaxMembers, nil
 }
 
 // AddMemberWithinLimit finds or creates the organization's user for
@@ -42,7 +28,7 @@ func EffectiveMaxMembers(ctx context.Context, orgs org.Store, ent entitlement.Ch
 // past the organization's seat limit (p.MaxMembers is filled in from
 // EffectiveMaxMembers). A store without MemberStore (a test double) gets
 // the plain create-and-grant with no limit.
-func AddMemberWithinLimit(ctx context.Context, store Store, orgs org.Store, ent entitlement.Checker, p AddMemberParams) (User, error) {
+func AddMemberWithinLimit(ctx context.Context, store Store, ent entitlement.Checker, p AddMemberParams) (User, error) {
 	if strings.TrimSpace(p.Email) == "" {
 		return User{}, ErrEmailRequired
 	}
@@ -60,7 +46,7 @@ func AddMemberWithinLimit(ctx context.Context, store Store, orgs org.Store, ent 
 		}
 		return user, nil
 	}
-	limit, err := EffectiveMaxMembers(ctx, orgs, ent, p.OrganizationID)
+	limit, err := EffectiveMaxMembers(ctx, ent, p.OrganizationID)
 	if err != nil {
 		return User{}, err
 	}

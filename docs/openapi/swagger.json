@@ -1409,7 +1409,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.\n`max_members` is the effective member (seat) limit, 0 meaning unlimited, and `member_count` the seats in use\n(members plus live invites).",
+                "description": "Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.\n`max_tenants`, `max_mirrors`, `max_hosted_registries`, `max_registry_hostnames` and `max_members` are the effective\nlimits: the license's value when it sets one, else the open-source ceiling, 0 meaning unlimited. `member_count` is\nthe seats in use (members plus live invites).",
                 "produces": [
                     "application/json"
                 ],
@@ -6113,7 +6113,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant\nmember without an organization role can still see what the plan locks. Returns the plan's\nfeature flags (the same as GET /organizations/{org_id}/entitlements), `max_upstreams` and `max_hosted_registries` only.\nSeats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned\nonly by the organization route to holders of an organization role.",
+                "description": "Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant\nmember without an organization role can still see what the plan locks. Returns the plan's\nfeature flags (the same as GET /organizations/{org_id}/entitlements), `max_mirrors` and `max_hosted_registries` only.\nSeats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned\nonly by the organization route to holders of an organization role.",
                 "produces": [
                     "application/json"
                 ],
@@ -6366,7 +6366,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `users:write` permission on `tenant_id`. Pre-authorizes github_login\n(case-insensitive) to sign in to this tenant under role, the first time that\nlogin signs in with GitHub, bypassing the ordinary sign-up flow, which is\notherwise closed. Expires automatically after 14 days if never accepted.\nBehaviour changes: the role may not include permissions the caller does not hold\n(403 `permission_escalation`, system admin exempt). A live invite holds a seat:\n403 `quota_exceeded` once members plus live invites reach the organization's member\nlimit (`max_members`, unlimited when unset); consuming the invite then needs no\nfurther check. The response carries `invited_by_email` and `expired`. A pending\ninvite is withdrawn when its inviter is removed from the tenant or moved to a role\nthat no longer covers the invite's role.",
+                "description": "Requires the `users:write` permission on `tenant_id`. Pre-authorizes github_login\n(case-insensitive) to sign in to this tenant under role, the first time that\nlogin signs in with GitHub, bypassing the ordinary sign-up flow, which is\notherwise closed. Expires automatically after 14 days if never accepted.\nBehaviour changes: the role may not include permissions the caller does not hold\n(403 `permission_escalation`, system admin exempt). A live invite holds a seat:\n403 `quota_exceeded` once members plus live invites reach the organization's member\nlimit (`max_members`, unlimited without a license limit); consuming the invite then needs no\nfurther check. The response carries `invited_by_email` and `expired`. A pending\ninvite is withdrawn when its inviter is removed from the tenant or moved to a role\nthat no longer covers the invite's role.",
                 "produces": [
                     "application/json"
                 ],
@@ -17705,7 +17705,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `users:write` permission on `tenant_id`. Grants `role` (default\n`reader`) under `tenant_id` immediately; PUT .../role changes it later. Does\nnot itself create a token or send an invitation.\nBehaviour change: an email that is already a member of the tenant is now a 409\nconflict (it used to answer 201 and keep the existing role). The role may not\ninclude permissions the caller does not hold (403 `permission_escalation`; holders\nof the system admin role may grant any role). A person who is not yet a member of\nany tenant of the organization takes a seat: 403 `quota_exceeded` once the\norganization's member limit (`max_members`, unlimited when unset) is reached.",
+                "description": "Requires the `users:write` permission on `tenant_id`. Grants `role` (default\n`reader`) under `tenant_id` immediately; PUT .../role changes it later. Does\nnot itself create a token or send an invitation.\nBehaviour change: an email that is already a member of the tenant is now a 409\nconflict (it used to answer 201 and keep the existing role). The role may not\ninclude permissions the caller does not hold (403 `permission_escalation`; holders\nof the system admin role may grant any role). A person who is not yet a member of\nany tenant of the organization takes a seat: 403 `quota_exceeded` once the\norganization's member limit (`max_members`, unlimited without a license limit) is reached.",
                 "produces": [
                     "application/json"
                 ],
@@ -24271,8 +24271,8 @@
             "type": "object",
             "required": [
                 "features",
+                "max_mirrors",
                 "max_tenants",
-                "max_upstreams",
                 "plan_id",
                 "price_id"
             ],
@@ -24286,10 +24286,10 @@
                         "type": "string"
                     }
                 },
-                "max_tenants": {
+                "max_mirrors": {
                     "type": "integer"
                 },
-                "max_upstreams": {
+                "max_tenants": {
                     "type": "integer"
                 },
                 "plan_id": {
@@ -24304,8 +24304,8 @@
             "type": "object",
             "required": [
                 "features",
+                "max_mirrors",
                 "max_tenants",
-                "max_upstreams",
                 "plan_id"
             ],
             "properties": {
@@ -24315,10 +24315,10 @@
                         "type": "string"
                     }
                 },
-                "max_tenants": {
+                "max_mirrors": {
                     "type": "integer"
                 },
-                "max_upstreams": {
+                "max_tenants": {
                     "type": "integer"
                 },
                 "plan_id": {
@@ -25162,7 +25162,6 @@
             "required": [
                 "created_at",
                 "id",
-                "max_upstreams",
                 "name",
                 "organization_id",
                 "slug"
@@ -25176,9 +25175,6 @@
                 },
                 "id": {
                     "type": "string"
-                },
-                "max_upstreams": {
-                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -25464,9 +25460,9 @@
                 "distributed_runtime",
                 "edition",
                 "max_hosted_registries",
+                "max_mirrors",
                 "max_registry_hostnames",
                 "max_tenants",
-                "max_upstreams",
                 "minimum_age",
                 "registry_signatures",
                 "sbom",
@@ -25508,7 +25504,11 @@
                     "type": "integer"
                 },
                 "max_members": {
-                    "description": "MaxMembers is the organization's effective seat limit: a license\nlimit when one is offered, else the organization's own setting. Unlike\nthe two limits above, 0 means unlimited. MemberCount is the seats in\nuse (distinct members across the organization's tenants plus live\ninvites). Both are absent on a server without member limits.",
+                    "description": "MaxMembers is the organization's seat limit. MemberCount is the seats in\nuse (distinct members across the organization's tenants plus live\ninvites). Both are absent on a server without member limits.",
+                    "type": "integer"
+                },
+                "max_mirrors": {
+                    "description": "MaxMirrors is the active mirrors each tenant may hold, the default ones\nincluded.",
                     "type": "integer"
                 },
                 "max_registry_hostnames": {
@@ -25516,9 +25516,7 @@
                     "type": "integer"
                 },
                 "max_tenants": {
-                    "type": "integer"
-                },
-                "max_upstreams": {
+                    "description": "MaxTenants is the live tenants the organization may hold: the license's\nlimit when it sets one, else the deployment's ceiling across all\norganizations.",
                     "type": "integer"
                 },
                 "member_count": {
@@ -26166,16 +26164,12 @@
             "type": "object",
             "required": [
                 "id",
-                "max_upstreams",
                 "name",
                 "slug"
             ],
             "properties": {
                 "id": {
                     "type": "string"
-                },
-                "max_upstreams": {
-                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -26928,7 +26922,6 @@
             "required": [
                 "created_at",
                 "id",
-                "max_upstreams",
                 "member_count",
                 "name",
                 "organization_id",
@@ -26945,9 +26938,6 @@
                 },
                 "id": {
                     "type": "string"
-                },
-                "max_upstreams": {
-                    "type": "integer"
                 },
                 "member_count": {
                     "description": "MemberCount is the number of distinct people with an account in the tenant.",
@@ -27003,8 +26993,6 @@
             "required": [
                 "created_at",
                 "id",
-                "max_members",
-                "max_tenants",
                 "name"
             ],
             "properties": {
@@ -27013,13 +27001,6 @@
                 },
                 "id": {
                     "type": "string"
-                },
-                "max_members": {
-                    "description": "MaxMembers is the organization's seat limit: the most distinct\npeople it may have as members (plus live invites). 0 means\nunlimited; a license limit overrides it.",
-                    "type": "integer"
-                },
-                "max_tenants": {
-                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -28879,7 +28860,6 @@
             "required": [
                 "created_at",
                 "id",
-                "max_upstreams",
                 "name",
                 "organization_id",
                 "slug"
@@ -28890,9 +28870,6 @@
                 },
                 "id": {
                     "type": "string"
-                },
-                "max_upstreams": {
-                    "type": "integer"
                 },
                 "name": {
                     "type": "string"
@@ -28945,8 +28922,8 @@
                 "custom_roles",
                 "distributed_runtime",
                 "max_hosted_registries",
+                "max_mirrors",
                 "max_registry_hostnames",
-                "max_upstreams",
                 "minimum_age",
                 "registry_signatures",
                 "sbom",
@@ -28978,12 +28955,12 @@
                     "description": "MaxHostedRegistries is the active hosted registries each tenant may\nhold: the license's limit when it sets one, else the deployment's\nceiling. 0 means unlimited.",
                     "type": "integer"
                 },
-                "max_registry_hostnames": {
-                    "description": "MaxRegistryHostnames is the custom hostnames each hostname-addressed\nregistry may hold: the license's limit when it sets one, else the\ndeployment's ceiling. 0 means unlimited.",
+                "max_mirrors": {
+                    "description": "MaxMirrors is the active mirrors each tenant may hold, the default ones\nincluded: the license's limit when it sets one, else the deployment's\nceiling. 0 means unlimited.",
                     "type": "integer"
                 },
-                "max_upstreams": {
-                    "description": "MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no\noverride (the tenant's own limit applies).",
+                "max_registry_hostnames": {
+                    "description": "MaxRegistryHostnames is the custom hostnames each hostname-addressed\nregistry may hold: the license's limit when it sets one, else the\ndeployment's ceiling. 0 means unlimited.",
                     "type": "integer"
                 },
                 "minimum_age": {

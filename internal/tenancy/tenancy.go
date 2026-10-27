@@ -129,7 +129,6 @@ type Tenant struct {
 	OrganizationID string `json:"organization_id"`
 	Name           string `json:"name"`
 	Slug           string `json:"slug"`
-	MaxUpstreams   int    `json:"max_upstreams"`
 	// Settings is present in a response only when the caller may read settings.
 	Settings  map[string]any `json:"settings,omitempty"`
 	CreatedAt time.Time      `json:"created_at"`

@@ -183,7 +183,7 @@ describe("reading the plan", () => {
   const refusal = (code: string) => ({ error: { code, message: code } });
   const orgPlan = {
     max_tenants: 5,
-    max_upstreams: 10,
+    max_mirrors: 10,
     max_members: 25,
     member_count: 7,
     artifact_governance: true,
@@ -217,7 +217,7 @@ describe("reading the plan", () => {
     // Under the organization's prefix, so a member change's ["entitlements"] invalidation reaches it too.
     expect(q.queryKey).toEqual(["entitlements", "o1", "tenant", "t1"]);
     expect(await q.queryFn()).toEqual({
-      max_upstreams: 10,
+      max_mirrors: 10,
       artifact_governance: true,
     });
     expect(String(fn.mock.calls[0]![0])).toBe(

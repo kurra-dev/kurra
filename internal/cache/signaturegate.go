@@ -255,7 +255,7 @@ func (g *Gateway) SignatureStatus(ctx context.Context, principal auth.Principal,
 	if !verifiable(adapter, art) {
 		return SignatureStatus{}, false, nil
 	}
-	rec, found, err := g.Signatures.Stored(ctx, principal.TenantID, key)
+	rec, found, err := g.Signatures.StoredFor(ctx, signatureScope(principal, art), key)
 	if err != nil {
 		return SignatureStatus{}, true, err
 	}
@@ -321,7 +321,7 @@ func (l *signatureLookup) Stored(ctx context.Context) (signature.Record, bool, e
 	if l.key == "" {
 		return signature.Record{}, false, nil
 	}
-	rec, found, err := l.g.Signatures.Stored(ctx, l.principal.TenantID, l.key)
+	rec, found, err := l.g.Signatures.StoredFor(ctx, signatureScope(l.principal, l.art), l.key)
 	if found && staleAttestationRecord(rec, schemeFor(l.adapter, l.art)) {
 		return signature.Record{}, false, err
 	}

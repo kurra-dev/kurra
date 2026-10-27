@@ -19,7 +19,6 @@ type dbTenant struct {
 	OrganizationID string         `bun:"organization_id,notnull"`
 	Name           string         `bun:"name,notnull"`
 	Slug           string         `bun:"slug,notnull"`
-	MaxUpstreams   int            `bun:"max_upstreams,notnull,nullzero,default:1"`
 	Settings       map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt      time.Time      `bun:"created_at,notnull,default:now()"`
 	DeletedAt      *time.Time     `bun:"deleted_at"`
@@ -32,7 +31,6 @@ func (t dbTenant) toDomain() tenancy.Tenant {
 		OrganizationID: t.OrganizationID,
 		Name:           t.Name,
 		Slug:           t.Slug,
-		MaxUpstreams:   t.MaxUpstreams,
 		Settings:       t.Settings,
 		CreatedAt:      t.CreatedAt,
 	}
@@ -47,23 +45,19 @@ func (t dbTenant) toDomain() tenancy.Tenant {
 type dbOrganizationRef struct {
 	bun.BaseModel `bun:"table:organizations,alias:o"`
 
-	ID         string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
-	Name       string         `bun:"name,notnull"`
-	MaxTenants int            `bun:"max_tenants,notnull,nullzero,default:1"`
-	MaxMembers int            `bun:"max_members,notnull"`
-	Settings   map[string]any `bun:"settings,type:jsonb"`
-	CreatedAt  time.Time      `bun:"created_at,notnull,default:now()"`
-	DeletedAt  *time.Time     `bun:"deleted_at"`
+	ID        string         `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
+	Name      string         `bun:"name,notnull"`
+	Settings  map[string]any `bun:"settings,type:jsonb"`
+	CreatedAt time.Time      `bun:"created_at,notnull,default:now()"`
+	DeletedAt *time.Time     `bun:"deleted_at"`
 }
 
 func (o dbOrganizationRef) toDomain() org.Organization {
 	return org.Organization{
-		ID:         o.ID,
-		Name:       o.Name,
-		MaxTenants: o.MaxTenants,
-		MaxMembers: o.MaxMembers,
-		Settings:   o.Settings,
-		CreatedAt:  o.CreatedAt,
+		ID:        o.ID,
+		Name:      o.Name,
+		Settings:  o.Settings,
+		CreatedAt: o.CreatedAt,
 	}
 }
 

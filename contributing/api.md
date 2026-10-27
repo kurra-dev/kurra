@@ -122,7 +122,7 @@ the distinction a validation-error `details` array (§4) exists to carry.
 A JSON body is read with `api.BindJSON` (or `api.BindJSONErr` when the handler writes its own error or records an outcome), never `c.ShouldBindJSON`; the lint step enforces it. Reading a body also starts a 30-second read deadline. A body that stalls past it surfaces as an unreadable body and is a `400`, not a `408`.
 
 `403` for a licensing/quota limit (`createOrgTenantHandler`'s
-`MaxTenants`, `HostnameQuotaOK`'s `MaxUpstreams`) should carry the specific
+`MaxTenants`, `effectiveMaxMirrors`'s `MaxMirrors`) should carry the specific
 `quota_exceeded` code, not the generic `forbidden` one — same status,
 different machine-readable code, so a client (or Kurra's own future
 billing UI) can distinguish "you can't do this" from "you can't do this

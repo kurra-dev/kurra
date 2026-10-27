@@ -53,7 +53,6 @@ const me: Me = {
     id: "t1",
     name: "platform-team",
     slug: "platform-team",
-    max_upstreams: 10,
   },
   organization: { id: "o1", name: "Acme Corp" },
   org_role: null,
@@ -67,7 +66,6 @@ const tenant = (id: string, name: string) => ({
   organization_id: "o1",
   name,
   slug: name,
-  max_upstreams: 10,
   created_at: "2026-01-01T00:00:00Z",
 });
 

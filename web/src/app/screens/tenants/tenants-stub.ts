@@ -21,7 +21,6 @@ export const tenant = (
   organization_id: "o1",
   name,
   slug: `${name}-0a1b2c3d`,
-  max_upstreams: 5,
   created_at: AT,
   ...over,
 });
@@ -64,9 +63,7 @@ export interface TenantsWorld {
   people: OrgMember[];
   /** The tenant ids the caller has an account in (the switcher's list). */
   mine: string[];
-  /** The organization's own limit (0: none). */
-  organizationMax: number;
-  /** The licensed limit (0: no override). */
+  /** The effective tenant limit the entitlements endpoint reports (0: none). */
   licensedMax: number;
   /** Rows per server page, to exercise the cursor. */
   pageSize: number;
@@ -124,7 +121,6 @@ export function newWorld(over: Partial<TenantsWorld> = {}): TenantsWorld {
       person("cy@acme.test", [["t3", "security"]]),
     ],
     mine: ["t1", "t2"],
-    organizationMax: 0,
     licensedMax: 0,
     pageSize: 200,
     removed: [],
@@ -188,15 +184,13 @@ export function stubTenantsApi(world: TenantsWorld) {
         data: [
           {
             id: "o1",
-            // eslint-disable-next-line lingui/no-unlocalized-strings -- fake server response in a test double
             name: "Acme",
-            max_tenants: world.organizationMax,
             created_at: AT,
           },
         ],
       });
     if (p === "/api/v1/organizations/o1/entitlements")
-      return json({ max_tenants: world.licensedMax, max_upstreams: 10 });
+      return json({ max_tenants: world.licensedMax, max_mirrors: 10 });
     if (p === "/api/v1/organizations/o1/members")
       return json({ data: world.people });
     if (p === "/api/v1/organizations/o1/tenants/mine")
@@ -205,8 +199,7 @@ export function stubTenantsApi(world: TenantsWorld) {
       });
     if (p === "/api/v1/organizations/o1/tenants") {
       if (method === "POST") {
-        const max =
-          world.licensedMax > 0 ? world.licensedMax : world.organizationMax;
+        const max = world.licensedMax;
         if (max > 0 && world.tenants.length >= max)
           return failure(
             403,

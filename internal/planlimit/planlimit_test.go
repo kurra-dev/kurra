@@ -222,7 +222,7 @@ func TestLock_TimesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Rollback()
-	if err := Lock(ctx, a, Upstreams, "busy"); err != nil {
+	if err := Lock(ctx, a, Mirrors, "busy"); err != nil {
 		t.Fatal(err)
 	}
 	b, err := database.BeginTx(ctx, nil)
@@ -230,7 +230,7 @@ func TestLock_TimesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Rollback()
-	if err := Lock(ctx, b, Upstreams, "busy"); !errors.Is(err, ErrBusy) {
+	if err := Lock(ctx, b, Mirrors, "busy"); !errors.Is(err, ErrBusy) {
 		t.Fatalf("Lock = %v, want ErrBusy", err)
 	}
 }

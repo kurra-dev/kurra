@@ -24,7 +24,7 @@ const owner: Me = {
   user_id: "u1",
   role: "admin",
   permissions: ["org_tenants:read", "org_tenants:write", "entitlements:read"],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
   login: "ada",
@@ -288,7 +288,7 @@ describe("Tenants: search", () => {
 
 describe("Tenants: limit", () => {
   it("shows N of M tenants and keeps Add available below it", async () => {
-    stubTenantsApi(newWorld({ organizationMax: 5 }));
+    stubTenantsApi(newWorld({ licensedMax: 5 }));
     renderPage();
     expect(await screen.findByText("3 of 5 tenants")).toBeInTheDocument();
     expect(
@@ -297,7 +297,7 @@ describe("Tenants: limit", () => {
   });
 
   it("makes Add unavailable with the reason at the limit", async () => {
-    stubTenantsApi(newWorld({ organizationMax: 3 }));
+    stubTenantsApi(newWorld({ licensedMax: 3 }));
     renderPage();
     expect(await screen.findByText("3 of 3 tenants")).toBeInTheDocument();
     const add = screen.getByRole("button", { name: "Add tenant" });
@@ -305,12 +305,6 @@ describe("Tenants: limit", () => {
     expect(add).toHaveAccessibleDescription(
       /Your organization can have 3 tenants, and that limit is reached/,
     );
-  });
-
-  it("takes the licensed limit over the organization's own", async () => {
-    stubTenantsApi(newWorld({ organizationMax: 3, licensedMax: 10 }));
-    renderPage();
-    expect(await screen.findByText("3 of 10 tenants")).toBeInTheDocument();
   });
 
   it("shows no limit when there is none", async () => {
@@ -824,7 +818,7 @@ describe("Tenants: give access", () => {
 
 describe("Tenants: inspector", () => {
   it("shows the facts, with the slug and id copyable", async () => {
-    stubTenantsApi(newWorld({ organizationMax: 5 }));
+    stubTenantsApi(newWorld({ licensedMax: 5 }));
     renderPage(owner, { tenant: "t2" });
     const drawer = await screen.findByRole("dialog", { name: /data-eng/ });
     await waitFor(() => expect(drawer).toHaveTextContent("3 of 5 tenants"));

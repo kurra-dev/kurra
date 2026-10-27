@@ -53,11 +53,10 @@ func validUUID(s string) bool {
 	return err == nil
 }
 
-// effectiveMaxMembers is the organization's seat limit: a license limit
-// when one is offered, else the organization row's own value. 0 means
-// unlimited.
+// effectiveMaxMembers is the organization's seat limit: the license's when it
+// sets one, else unlimited (0).
 func effectiveMaxMembers(ctx context.Context, deps Deps, organizationID string) (int, error) {
-	return tenancy.EffectiveMaxMembers(ctx, deps.Org, deps.Entitlement, organizationID)
+	return tenancy.EffectiveMaxMembers(ctx, deps.Entitlement, organizationID)
 }
 
 func writeSeatLimit(c *gin.Context, lim *tenancy.SeatLimitError) {

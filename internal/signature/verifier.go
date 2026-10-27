@@ -27,6 +27,9 @@ type Verifier struct {
 	Store Store
 	// Now defaults to time.Now.
 	Now func() time.Time
+	// Revocations, when set, lets StoredFor distrust a verification made
+	// before a key was revoked.
+	Revocations Revocations
 
 	fetch singleflight.Group
 	mu    sync.Mutex
@@ -211,6 +214,46 @@ func (v *Verifier) Stored(ctx context.Context, tenantID, storageKey string) (Rec
 	}
 	v.remember(key, rec)
 	return rec, true, nil
+}
+
+// Revocations says when a registry last had a signing key revoked.
+type Revocations interface {
+	// LastRevoked is the zero time when no key of the registry was revoked.
+	LastRevoked(ctx context.Context, tenantID, registryID string) (time.Time, error)
+}
+
+// revokeSlack covers the clock difference between the database that stamps a
+// revoke and the replica that stamped a verification: a verification started
+// before a revoke can finish just after it.
+const revokeSlack = 5 * time.Second
+
+// StoredFor is Stored for a file of a registry, except that it returns no
+// record for a file whose signature was verified before the registry last
+// revoked a key. The key that vouched for it may be the one revoked, and a
+// record keeps no more than the key's name, so the file is judged again; a
+// verification by a key that is still active passes again at once. This reads
+// the revocation time, not the record, so a record kept in memory or by
+// another replica is judged the same way.
+func (v *Verifier) StoredFor(ctx context.Context, scope Scope, storageKey string) (Record, bool, error) {
+	rec, ok, err := v.Stored(ctx, scope.TenantID, storageKey)
+	if err != nil || !ok || v.Revocations == nil || scope.RegistryID == "" || !vouchedByRegisteredKey(rec) {
+		return rec, ok, err
+	}
+	last, err := v.Revocations.LastRevoked(ctx, scope.TenantID, scope.RegistryID)
+	if err != nil {
+		slog.WarnContext(ctx, "registry signature: read key revocations failed, judging the file again", "err", err)
+		return Record{}, false, nil
+	}
+	if !last.IsZero() && rec.VerifiedAt.Before(last.Add(revokeSlack)) {
+		return Record{}, false, nil
+	}
+	return rec, true, nil
+}
+
+// vouchedByRegisteredKey reports whether rec is a verified signature, the kind
+// a key a tenant registered on the registry can have made.
+func vouchedByRegisteredKey(rec Record) bool {
+	return rec.State == StateVerified && (rec.Scheme == registry.SchemeSignature || rec.Scheme == "")
 }
 
 // Save records rec against the cached file.

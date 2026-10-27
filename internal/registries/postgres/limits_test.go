@@ -24,8 +24,8 @@ func TestCreateWithinLimit_CountsEachKindSeparately(t *testing.T) {
 		t.Fatalf("second: %v", err)
 	}
 	var le *planlimit.Error
-	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.Maven, "three"), 2); !errors.As(err, &le) || le.Limit != 2 || le.Used != 2 || le.Resource != planlimit.Upstreams {
-		t.Fatalf("third: %v, want *planlimit.Error{upstreams, 2 of 2}", err)
+	if _, err := e.store.CreateWithinLimit(ctx, mirror(a, ecosystem.Maven, "three"), 2); !errors.As(err, &le) || le.Limit != 2 || le.Used != 2 || le.Resource != planlimit.Mirrors {
+		t.Fatalf("third: %v, want *planlimit.Error{mirrors, 2 of 2}", err)
 	}
 
 	// Hosted registries are counted on their own: full mirrors do not refuse

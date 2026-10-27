@@ -15,7 +15,7 @@ export const me = {
     "registries:admin",
     "bucket:read",
   ],
-  tenant: { id: "t1", name: "Acme Tenant", slug: "acme", max_upstreams: 5 },
+  tenant: { id: "t1", name: "Acme Tenant", slug: "acme" },
   organization: { id: "o1", name: "Acme Org" },
   login: "ada",
 };

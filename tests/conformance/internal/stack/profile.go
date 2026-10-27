@@ -48,18 +48,20 @@ func (p Profile) PublicHostName() string {
 	return PublicNPMHost
 }
 
-// Profiles are the named profiles scenarios may use.
+// Profiles are the named profiles scenarios may use. Every one runs the
+// enterprise build under the development licence: an open-source deployment
+// holds at most ten mirrors and each scenario creates its own.
 var Profiles = []Profile{
-	{Name: "default"},
-	{Name: "enterprise", Enterprise: true},
+	{Name: "default", Enterprise: true},
 	{Name: "enterprise-public", Enterprise: true, PublicUpstream: true},
 	// Short presigned-URL lifetime, to watch an expired redirect fail.
-	{Name: "short-presign", Env: map[string]string{"KURRA_PRESIGN_TTL": "4s"}},
+	{Name: "short-presign", Enterprise: true, Env: map[string]string{"KURRA_PRESIGN_TTL": "4s"}},
 }
 
-// ProfileByName returns the named profile; "" is the default.
+// ProfileByName returns the named profile; "" is the default. "enterprise"
+// is the default's former name.
 func ProfileByName(name string) (Profile, bool) {
-	if name == "" {
+	if name == "" || name == "enterprise" {
 		name = "default"
 	}
 	for _, p := range Profiles {
@@ -83,7 +85,7 @@ const (
 )
 
 // Available reports whether p can be built here, and why not if it cannot.
-// The enterprise profile needs the enterprise submodule and the development
+// The enterprise build needs the enterprise submodule and the development
 // licence keys (`make license-generate`).
 func Available(ctx context.Context, p Profile) (bool, string) {
 	if !p.Enterprise {
@@ -134,7 +136,7 @@ func mintLicense(ctx context.Context, root string) ([]byte, error) {
 		defer func() { _ = os.Remove(name) }()
 		cmd := exec.CommandContext(ctx, "go", "run", "-tags", "enterprise", "./enterprise/cmd/licensemint",
 			"-private-key", priv, "-key-id", "dev", "-org", "*", "-features", licenseFeatures,
-			"-max-tenants", "1000", "-max-upstreams", "1000", "-max-hosted-registries", "1000", "-expires-in", "24h", "-out", name)
+			"-max-tenants", "1000", "-max-mirrors", "1000", "-max-hosted-registries", "1000", "-expires-in", "24h", "-out", name)
 		cmd.Dir = root
 		if b, err := cmd.CombinedOutput(); err != nil {
 			licenseErr = fmt.Errorf("mint licence: %w: %s", err, strings.TrimSpace(string(b)))

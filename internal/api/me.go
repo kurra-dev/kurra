@@ -14,10 +14,9 @@ import (
 // meTenant is a condensed view of the caller's tenant — just enough to
 // render it in the console, not the tenant's full configuration.
 type meTenant struct {
-	ID           string `json:"id"`
-	Name         string `json:"name"`
-	Slug         string `json:"slug"`
-	MaxUpstreams int    `json:"max_upstreams"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Slug string `json:"slug"`
 } //@name MeTenant
 
 type meOrganization struct {
@@ -141,7 +140,7 @@ func meHandler(deps Deps) gin.HandlerFunc {
 			Role:               string(principal.Role),
 			OrgRole:            meOrgRole(c, deps, principal),
 			Permissions:        permissions,
-			Tenant:             meTenant{ID: tenant.ID, Name: tenant.Name, Slug: tenant.Slug, MaxUpstreams: tenant.MaxUpstreams},
+			Tenant:             meTenant{ID: tenant.ID, Name: tenant.Name, Slug: tenant.Slug},
 			Organization: meOrganization{
 				ID:   organization.ID,
 				Name: organization.Name,

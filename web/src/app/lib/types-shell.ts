@@ -21,7 +21,7 @@ export type Edition = Schema<"Entitlements">["edition"];
 
 /**
  * The plan, from GET /api/v1/organizations/{org}/entitlements or the tenant's view GET /api/v1/tenants/{tenant}/entitlements:
- * the same flags and max_upstreams, without the organization's tenant and seat fields.
+ * the same flags and max_mirrors, without the organization's tenant and seat fields.
  *
  * `edition`, `max_tenants`, `max_members` and `member_count` come from the organization route only. `edition` tells a
  * feature that is not licensed from one this edition cannot offer; `max_members` is the seat limit (0 means unlimited)

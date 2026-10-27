@@ -453,15 +453,15 @@ export interface components {
         BillingPlan: {
             display_price?: string;
             features: string[];
+            max_mirrors: number;
             max_tenants: number;
-            max_upstreams: number;
             plan_id: string;
             price_id: string;
         };
         BillingSubscription: {
             features: string[];
+            max_mirrors: number;
             max_tenants: number;
-            max_upstreams: number;
             plan_id: string;
             status?: string;
         };
@@ -679,7 +679,6 @@ export interface components {
             created_at: string;
             creator_role?: string;
             id: string;
-            max_upstreams: number;
             name: string;
             organization_id: string;
             /** @description Settings is present in a response only when the caller may read settings. */
@@ -1071,13 +1070,16 @@ export interface components {
              */
             max_hosted_registries: number;
             /**
-             * @description MaxMembers is the organization's effective seat limit: a license
-             *     limit when one is offered, else the organization's own setting. Unlike
-             *     the two limits above, 0 means unlimited. MemberCount is the seats in
+             * @description MaxMembers is the organization's seat limit. MemberCount is the seats in
              *     use (distinct members across the organization's tenants plus live
              *     invites). Both are absent on a server without member limits.
              */
             max_members?: number;
+            /**
+             * @description MaxMirrors is the active mirrors each tenant may hold, the default ones
+             *     included.
+             */
+            max_mirrors: number;
             /**
              * @description MaxRegistryHostnames is the custom hostnames each hostname-addressed
              *     registry may hold, counting the primary and replaced ones that still
@@ -1085,8 +1087,12 @@ export interface components {
              *     ceiling. 0 means unlimited.
              */
             max_registry_hostnames: number;
+            /**
+             * @description MaxTenants is the live tenants the organization may hold: the license's
+             *     limit when it sets one, else the deployment's ceiling across all
+             *     organizations.
+             */
             max_tenants: number;
-            max_upstreams: number;
             member_count?: number;
             minimum_age: boolean;
             registry_signatures: boolean;
@@ -1539,7 +1545,6 @@ export interface components {
         };
         MeTenant: {
             id: string;
-            max_upstreams: number;
             name: string;
             slug: string;
         };
@@ -1768,13 +1773,6 @@ export interface components {
         Organization: {
             created_at: string;
             id: string;
-            /**
-             * @description MaxMembers is the organization's seat limit: the most distinct
-             *     people it may have as members (plus live invites). 0 means
-             *     unlimited; a license limit overrides it.
-             */
-            max_members: number;
-            max_tenants: number;
             name: string;
             /**
              * @description Settings is present in a response only when the caller may read
@@ -1812,7 +1810,6 @@ export interface components {
             created_at: string;
             deleted_at?: string;
             id: string;
-            max_upstreams: number;
             /** @description MemberCount is the number of distinct people with an account in the tenant. */
             member_count: number;
             name: string;
@@ -2663,7 +2660,6 @@ export interface components {
         Tenant: {
             created_at: string;
             id: string;
-            max_upstreams: number;
             name: string;
             organization_id: string;
             /** @description Settings is present in a response only when the caller may read settings. */
@@ -2698,16 +2694,17 @@ export interface components {
              */
             max_hosted_registries: number;
             /**
+             * @description MaxMirrors is the active mirrors each tenant may hold, the default ones
+             *     included: the license's limit when it sets one, else the deployment's
+             *     ceiling. 0 means unlimited.
+             */
+            max_mirrors: number;
+            /**
              * @description MaxRegistryHostnames is the custom hostnames each hostname-addressed
              *     registry may hold: the license's limit when it sets one, else the
              *     deployment's ceiling. 0 means unlimited.
              */
             max_registry_hostnames: number;
-            /**
-             * @description MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
-             *     override (the tenant's own limit applies).
-             */
-            max_upstreams: number;
             minimum_age: boolean;
             registry_signatures: boolean;
             sbom: boolean;

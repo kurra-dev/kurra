@@ -62,7 +62,7 @@ export const shellApi = {
       undefined,
       { signal },
     ),
-  /** The tenant's view of the plan: the flags and max_upstreams, never seats (they belong to the organization route). */
+  /** The tenant's view of the plan: the flags and max_mirrors, never seats (they belong to the organization route). */
   tenantEntitlements: (tenantId: string, signal?: AbortSignal) =>
     request<Entitlements>(
       "GET",
@@ -198,7 +198,7 @@ export function entitlementsQuery(
 
 /**
  * The plan: the organization route with `entitlements:read` (it also carries seats and max_tenants), else the tenant's
- * view with `tenants:read` (flags and max_upstreams only). `null` when neither is readable (settled at once, nothing is
+ * view with `tenants:read` (flags and max_mirrors only). `null` when neither is readable (settled at once, nothing is
  * requested) or the tenant view is refused or missing. Null means unknown, not unlicensed, so pages treat it as unlocked
  * and let the server decide.
  */

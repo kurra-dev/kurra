@@ -83,7 +83,7 @@ func limitResource(kind registries.Kind) planlimit.Resource {
 	if kind == registries.KindHosted {
 		return planlimit.HostedRegistries
 	}
-	return planlimit.Upstreams
+	return planlimit.Mirrors
 }
 
 func (s *Store) CreateWithinLimit(ctx context.Context, r registries.Registry, limit int) (registries.Registry, error) {

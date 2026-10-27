@@ -26,7 +26,7 @@ const owner: Me = {
     "org_settings:write",
     "entitlements:read",
   ],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
 };
@@ -54,8 +54,6 @@ function stub(plan: Record<string, unknown> = {}) {
         return json({
           id: "o1",
           name: "Acme",
-          max_tenants: 0,
-          max_members: 0,
           created_at: "2026-03-14T10:00:00Z",
         });
       return json({ error: { code: "not_found", message: "no" } }, 404);

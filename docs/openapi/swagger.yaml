@@ -812,9 +812,9 @@ definitions:
         items:
           type: string
         type: array
-      max_tenants:
+      max_mirrors:
         type: integer
-      max_upstreams:
+      max_tenants:
         type: integer
       plan_id:
         type: string
@@ -822,8 +822,8 @@ definitions:
         type: string
     required:
     - features
+    - max_mirrors
     - max_tenants
-    - max_upstreams
     - plan_id
     - price_id
     type: object
@@ -833,9 +833,9 @@ definitions:
         items:
           type: string
         type: array
-      max_tenants:
+      max_mirrors:
         type: integer
-      max_upstreams:
+      max_tenants:
         type: integer
       plan_id:
         type: string
@@ -843,8 +843,8 @@ definitions:
         type: string
     required:
     - features
+    - max_mirrors
     - max_tenants
-    - max_upstreams
     - plan_id
     type: object
   Bucket:
@@ -1600,8 +1600,6 @@ definitions:
         type: string
       id:
         type: string
-      max_upstreams:
-        type: integer
       name:
         type: string
       organization_id:
@@ -1616,7 +1614,6 @@ definitions:
     required:
     - created_at
     - id
-    - max_upstreams
     - name
     - organization_id
     - slug
@@ -1858,11 +1855,14 @@ definitions:
         type: integer
       max_members:
         description: |-
-          MaxMembers is the organization's effective seat limit: a license
-          limit when one is offered, else the organization's own setting. Unlike
-          the two limits above, 0 means unlimited. MemberCount is the seats in
+          MaxMembers is the organization's seat limit. MemberCount is the seats in
           use (distinct members across the organization's tenants plus live
           invites). Both are absent on a server without member limits.
+        type: integer
+      max_mirrors:
+        description: |-
+          MaxMirrors is the active mirrors each tenant may hold, the default ones
+          included.
         type: integer
       max_registry_hostnames:
         description: |-
@@ -1872,8 +1872,10 @@ definitions:
           ceiling. 0 means unlimited.
         type: integer
       max_tenants:
-        type: integer
-      max_upstreams:
+        description: |-
+          MaxTenants is the live tenants the organization may hold: the license's
+          limit when it sets one, else the deployment's ceiling across all
+          organizations.
         type: integer
       member_count:
         type: integer
@@ -1900,9 +1902,9 @@ definitions:
     - distributed_runtime
     - edition
     - max_hosted_registries
+    - max_mirrors
     - max_registry_hostnames
     - max_tenants
-    - max_upstreams
     - minimum_age
     - registry_signatures
     - sbom
@@ -2413,15 +2415,12 @@ definitions:
     properties:
       id:
         type: string
-      max_upstreams:
-        type: integer
       name:
         type: string
       slug:
         type: string
     required:
     - id
-    - max_upstreams
     - name
     - slug
     type: object
@@ -2975,8 +2974,6 @@ definitions:
         type: string
       id:
         type: string
-      max_upstreams:
-        type: integer
       member_count:
         description: MemberCount is the number of distinct people with an account
           in the tenant.
@@ -3007,7 +3004,6 @@ definitions:
     required:
     - created_at
     - id
-    - max_upstreams
     - member_count
     - name
     - organization_id
@@ -3032,14 +3028,6 @@ definitions:
         type: string
       id:
         type: string
-      max_members:
-        description: |-
-          MaxMembers is the organization's seat limit: the most distinct
-          people it may have as members (plus live invites). 0 means
-          unlimited; a license limit overrides it.
-        type: integer
-      max_tenants:
-        type: integer
       name:
         type: string
       settings:
@@ -3051,8 +3039,6 @@ definitions:
     required:
     - created_at
     - id
-    - max_members
-    - max_tenants
     - name
     type: object
   OrganizationChoice:
@@ -4543,8 +4529,6 @@ definitions:
         type: string
       id:
         type: string
-      max_upstreams:
-        type: integer
       name:
         type: string
       organization_id:
@@ -4559,7 +4543,6 @@ definitions:
     required:
     - created_at
     - id
-    - max_upstreams
     - name
     - organization_id
     - slug
@@ -4602,16 +4585,17 @@ definitions:
           hold: the license's limit when it sets one, else the deployment's
           ceiling. 0 means unlimited.
         type: integer
+      max_mirrors:
+        description: |-
+          MaxMirrors is the active mirrors each tenant may hold, the default ones
+          included: the license's limit when it sets one, else the deployment's
+          ceiling. 0 means unlimited.
+        type: integer
       max_registry_hostnames:
         description: |-
           MaxRegistryHostnames is the custom hostnames each hostname-addressed
           registry may hold: the license's limit when it sets one, else the
           deployment's ceiling. 0 means unlimited.
-        type: integer
-      max_upstreams:
-        description: |-
-          MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
-          override (the tenant's own limit applies).
         type: integer
       minimum_age:
         type: boolean
@@ -4635,8 +4619,8 @@ definitions:
     - custom_roles
     - distributed_runtime
     - max_hosted_registries
+    - max_mirrors
     - max_registry_hostnames
-    - max_upstreams
     - minimum_age
     - registry_signatures
     - sbom
@@ -7081,8 +7065,9 @@ paths:
     get:
       description: |-
         Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
-        `max_members` is the effective member (seat) limit, 0 meaning unlimited, and `member_count` the seats in use
-        (members plus live invites).
+        `max_tenants`, `max_mirrors`, `max_hosted_registries`, `max_registry_hostnames` and `max_members` are the effective
+        limits: the license's value when it sets one, else the open-source ceiling, 0 meaning unlimited. `member_count` is
+        the seats in use (members plus live invites).
       parameters:
       - description: Organization ID
         in: path
@@ -10445,7 +10430,7 @@ paths:
       description: |-
         Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant
         member without an organization role can still see what the plan locks. Returns the plan's
-        feature flags (the same as GET /organizations/{org_id}/entitlements), `max_upstreams` and `max_hosted_registries` only.
+        feature flags (the same as GET /organizations/{org_id}/entitlements), `max_mirrors` and `max_hosted_registries` only.
         Seats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned
         only by the organization route to holders of an organization role.
       parameters:
@@ -10633,7 +10618,7 @@ paths:
         Behaviour changes: the role may not include permissions the caller does not hold
         (403 `permission_escalation`, system admin exempt). A live invite holds a seat:
         403 `quota_exceeded` once members plus live invites reach the organization's member
-        limit (`max_members`, unlimited when unset); consuming the invite then needs no
+        limit (`max_members`, unlimited without a license limit); consuming the invite then needs no
         further check. The response carries `invited_by_email` and `expired`. A pending
         invite is withdrawn when its inviter is removed from the tenant or moved to a role
         that no longer covers the invite's role.
@@ -19060,7 +19045,7 @@ paths:
         include permissions the caller does not hold (403 `permission_escalation`; holders
         of the system admin role may grant any role). A person who is not yet a member of
         any tenant of the organization takes a seat: 403 `quota_exceeded` once the
-        organization's member limit (`max_members`, unlimited when unset) is reached.
+        organization's member limit (`max_members`, unlimited without a license limit) is reached.
       parameters:
       - description: Tenant ID
         in: path

@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -55,10 +56,7 @@ func TestPlanLimit_TenantCreateRace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if o.MaxTenants != 1 {
-			t.Fatalf("MaxTenants=%d", o.MaxTenants)
-		}
-		deps := Deps{Org: orgs, Tenancy: tens, RBAC: store}
+		deps := Deps{Org: orgs, Tenancy: tens, RBAC: store, Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 1}}}
 		p := orgOwner(t, store, "")
 		p.OrganizationID = o.ID
 
@@ -114,10 +112,7 @@ func TestPlanLimit_MirrorCreateRace(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if tn.MaxUpstreams != 1 {
-			t.Fatalf("MaxUpstreams=%d", tn.MaxUpstreams)
-		}
-		deps := Deps{Org: orgs, Tenancy: tens, Registries: regs, RBAC: store}
+		deps := Deps{Org: orgs, Tenancy: tens, Registries: regs, RBAC: store, Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMirrors: 1}}}
 		p := orgOwner(t, store, tn.ID)
 		p.OrganizationID = o.ID
 

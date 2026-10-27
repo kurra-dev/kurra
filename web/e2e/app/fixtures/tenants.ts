@@ -34,7 +34,6 @@ export interface TenantRecord {
   organization_id: string;
   name: string;
   slug: string;
-  max_upstreams: number;
   created_at: string;
   member_count?: number;
   registry_count?: number;
@@ -51,7 +50,6 @@ export const record = (
   organization_id: "o1",
   name,
   slug: `${name}-0a1b2c3d`,
-  max_upstreams: 10,
   created_at: created,
 });
 
@@ -159,7 +157,7 @@ export async function mockTenants(
 ) {
   await mockShell(page, {
     me: options.me ?? ownerMe,
-    entitlements: { max_tenants: world.limit, max_upstreams: 10 },
+    entitlements: { max_tenants: world.limit, max_mirrors: 10 },
     onSwitch: (id) => world.switches.push(id),
   });
   // Later routes win: the list, its writes and the switcher's list replace the shell's read-only answers.

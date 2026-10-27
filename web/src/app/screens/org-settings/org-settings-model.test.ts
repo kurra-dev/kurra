@@ -26,7 +26,7 @@ const section = (
   component: () => null,
 });
 const plan = (extra: Partial<Entitlements>): Entitlements =>
-  ({ max_upstreams: 0, ...extra }) as Entitlements;
+  ({ max_mirrors: 0, ...extra }) as Entitlements;
 
 describe("section status", () => {
   it("omits a section the person lacks the permission for, before anything else", () => {

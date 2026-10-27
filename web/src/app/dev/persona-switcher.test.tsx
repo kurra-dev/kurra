@@ -18,7 +18,6 @@ const me: Me = {
     id: "t-default",
     name: "Default",
     slug: "default",
-    max_upstreams: 5,
   },
   organization: { id: "o1", name: "Default" },
   org_role: null,

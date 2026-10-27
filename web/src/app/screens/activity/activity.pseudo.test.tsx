@@ -13,7 +13,7 @@ const me: Me = {
   user_id: "u1",
   role: "owner",
   permissions: ["org_audit:read", "entitlements:read"],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
 };
@@ -91,7 +91,6 @@ function stub(opts: { events?: boolean; fail?: boolean } = {}) {
               organization_id: "o1",
               name: "platform-team",
               slug: "p",
-              max_upstreams: 1,
               created_at: "",
             },
           ],
