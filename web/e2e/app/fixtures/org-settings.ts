@@ -70,7 +70,7 @@ export async function mockOrgSettings(
     me: options.me ?? ownerMe,
     entitlements: {
       max_tenants: 5,
-      max_upstreams: 10,
+      max_mirrors: 10,
       workload_identity: world.workloadIdentity,
       ...(world.edition ? { edition: world.edition } : {}),
     },
@@ -99,8 +99,6 @@ export async function mockOrgSettings(
         json: {
           id: "o1",
           name: world.name,
-          max_tenants: 5,
-          max_members: 0,
           created_at: at,
         },
       });

@@ -6,29 +6,69 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 func TestEffectiveTenantLimits(t *testing.T) {
-	orgs := &fakeAdminOrgStore{organizations: map[string]org.Organization{"o1": {ID: "o1", MaxTenants: 7}}}
-	licensed := &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 50}}
-
 	cases := []struct {
 		name string
 		deps Deps
 		want tenancy.TenantLimits
 	}{
-		{"a license replaces the ceiling", Deps{Org: orgs, Entitlement: licensed, Ceilings: entitlement.DefaultCeilings}, tenancy.TenantLimits{Organization: 50}},
-		{"no license: the deployment ceiling, not the row", Deps{Org: orgs, Entitlement: entitlement.Static{}, Ceilings: entitlement.DefaultCeilings}, tenancy.TenantLimits{Deployment: 2}},
-		{"no ceiling: the row", Deps{Org: orgs, Entitlement: entitlement.Static{}}, tenancy.TenantLimits{Organization: 7}},
-		{"no checker: the ceiling", Deps{Org: orgs, Ceilings: entitlement.DefaultCeilings}, tenancy.TenantLimits{Deployment: 2}},
+		{"a license replaces the ceiling", Deps{Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 50}}, Ceilings: entitlement.DefaultCeilings}, tenancy.TenantLimits{Organization: 50}},
+		{"a license lower than the ceiling still wins", Deps{Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 1}}, Ceilings: entitlement.DefaultCeilings}, tenancy.TenantLimits{Organization: 1}},
+		{"a license that sets none keeps the ceiling", Deps{Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMirrors: 50}}, Ceilings: entitlement.DefaultCeilings}, tenancy.TenantLimits{Deployment: 2}},
+		{"no license: the deployment ceiling", Deps{Entitlement: entitlement.Static{}, Ceilings: entitlement.DefaultCeilings}, tenancy.TenantLimits{Deployment: 2}},
+		{"no checker: the ceiling", Deps{Ceilings: entitlement.DefaultCeilings}, tenancy.TenantLimits{Deployment: 2}},
+		{"no ceiling is unlimited", Deps{Entitlement: entitlement.Static{}}, tenancy.TenantLimits{}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := effectiveTenantLimits(t.Context(), tc.deps, "o1")
 			if err != nil || got != tc.want {
 				t.Fatalf("limits = %+v, %v; want %+v", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestEffectiveMaxMirrors(t *testing.T) {
+	cases := []struct {
+		name string
+		deps Deps
+		want int
+	}{
+		{"the license's limit", Deps{Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMirrors: 40}}, Ceilings: entitlement.DefaultCeilings}, 40},
+		{"a license lower than the ceiling still wins", Deps{Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMirrors: 4}}, Ceilings: entitlement.DefaultCeilings}, 4},
+		{"a license that sets none keeps the ceiling", Deps{Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 50}}, Ceilings: entitlement.DefaultCeilings}, 10},
+		{"no license", Deps{Entitlement: entitlement.Static{}, Ceilings: entitlement.DefaultCeilings}, 10},
+		{"no ceiling is unlimited", Deps{Entitlement: entitlement.Static{}}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := effectiveMaxMirrors(t.Context(), tc.deps, "o1")
+			if err != nil || got != tc.want {
+				t.Fatalf("limit = %d, %v; want %d", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestEffectiveMaxTenants(t *testing.T) {
+	cases := []struct {
+		name string
+		deps Deps
+		want int
+	}{
+		{"the license's limit", Deps{Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 50}}, Ceilings: entitlement.DefaultCeilings}, 50},
+		{"no license: the deployment ceiling", Deps{Entitlement: entitlement.Static{}, Ceilings: entitlement.DefaultCeilings}, 2},
+		{"no ceiling is unlimited", Deps{Entitlement: entitlement.Static{}}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := effectiveMaxTenants(t.Context(), tc.deps, "o1")
+			if err != nil || got != tc.want {
+				t.Fatalf("limit = %d, %v; want %d", got, err, tc.want)
 			}
 		})
 	}

@@ -42,19 +42,14 @@ describe("validateSlug", () => {
 });
 
 describe("quotaState", () => {
-  it("uses the licensed limit when above zero, else the organization's", () => {
-    expect(quotaState(2, 5, 3)).toEqual({ used: 2, max: 5, full: false });
-    expect(quotaState(3, 0, 3)).toEqual({ used: 3, max: 3, full: true });
-    expect(quotaState(3, undefined, 3)).toEqual({
-      used: 3,
-      max: 3,
-      full: true,
-    });
+  it("measures use against the reported limit", () => {
+    expect(quotaState(2, 5)).toEqual({ used: 2, max: 5, full: false });
+    expect(quotaState(3, 3)).toEqual({ used: 3, max: 3, full: true });
   });
 
-  it("is null when neither is set (no limit)", () => {
-    expect(quotaState(9, 0, 0)).toBeNull();
-    expect(quotaState(9, undefined, undefined)).toBeNull();
+  it("is null when the limit is zero or unknown (no limit)", () => {
+    expect(quotaState(9, 0)).toBeNull();
+    expect(quotaState(9, undefined)).toBeNull();
   });
 });
 

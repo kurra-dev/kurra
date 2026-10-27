@@ -35,7 +35,7 @@ func adminJSONBody(v any) *bytes.Reader {
 }
 
 // fakeEntitlementChecker is a minimal entitlement.Checker for exercising
-// the MaxTenants/MaxUpstreams override call sites without a real license.
+// the license-limit call sites without a real license.
 // features is nil-safe (a nil map reports every feature false), matching
 // entitlement.Static{}'s own always-false posture when a test doesn't
 // care about feature gating specifically.
@@ -437,8 +437,8 @@ func newCreateOrgTenantRequest(orgID string) (*gin.Context, *httptest.ResponseRe
 	return c, rec
 }
 
-func TestCreateOrgTenantHandler_EntitlementOverridesMaxTenants(t *testing.T) {
-	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxTenants: 1}}}
+func TestCreateOrgTenantHandler_LicenseSetsTheTenantLimit(t *testing.T) {
+	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
 
 	cases := []struct {
 		name          string
@@ -446,10 +446,10 @@ func TestCreateOrgTenantHandler_EntitlementOverridesMaxTenants(t *testing.T) {
 		tenantsPerOrg int
 		wantStatus    int
 	}{
-		{"under org's own MaxTenants, no entitlement", nil, 0, http.StatusCreated},
-		{"at org's own MaxTenants, no entitlement", nil, 1, http.StatusForbidden},
-		{"entitlement raises the limit above org's own", &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 5}}, 1, http.StatusCreated},
-		{"entitlement offers nothing (zero), org's own applies", &fakeEntitlementChecker{limits: entitlement.Limits{}}, 1, http.StatusForbidden},
+		{"under the license's limit", &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 5}}, 4, http.StatusCreated},
+		{"at the license's limit", &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 5}}, 5, http.StatusForbidden},
+		{"a license lower than the ceiling still applies", &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: 1}}, 1, http.StatusForbidden},
+		{"a license that sets none leaves the deployment ceiling", &fakeEntitlementChecker{limits: entitlement.Limits{}}, 3, http.StatusCreated},
 	}
 
 	for _, tc := range cases {
@@ -1254,7 +1254,7 @@ func TestTenantUserHandlers_RecordAudit(t *testing.T) {
 }
 
 func TestGetEntitlementsHandler(t *testing.T) {
-	t.Run("OSS default: zero limits, no features", func(t *testing.T) {
+	t.Run("no ceilings and no license: unlimited, no features", func(t *testing.T) {
 		deps := Deps{Entitlement: &fakeEntitlementChecker{}}
 
 		rec := httptest.NewRecorder()
@@ -1273,8 +1273,8 @@ func TestGetEntitlementsHandler(t *testing.T) {
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 			t.Fatalf("unmarshal response: %v", err)
 		}
-		if got.SSO || got.AdvancedRBAC || got.MaxTenants != 0 || got.MaxUpstreams != 0 {
-			t.Fatalf("got %+v, want every field zero/false under a Static-shaped checker", got)
+		if got.SSO || got.AdvancedRBAC || got.MaxTenants != 0 || got.MaxMirrors != 0 {
+			t.Fatalf("got %+v, want every field zero/false with no ceilings and a Static-shaped checker", got)
 		}
 	})
 

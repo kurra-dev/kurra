@@ -53,7 +53,7 @@ Owner works on every plan; auditor and viewer need the advanced RBAC entitlement
 The same rule applies across the app: every organization route is called only when `/me` lists its key.
 
 - Shell: `useEntitlements` reads the organization's plan with `entitlements:read` (with seats and `max_tenants`), else the
-  tenant's view `GET /tenants/{t}/entitlements` with `tenants:read` (flags and `max_upstreams`, no seats), so plan-locked states
+  tenant's view `GET /tenants/{t}/entitlements` with `tenants:read` (flags and `max_mirrors`, no seats), so plan-locked states
   show for a tenant admin without an organization role. It returns `null` with neither key (nothing requested) or when the
   tenant view answers `403` or `404`; `null` is an unknown plan, never a locked one (`planAllows`, `planLacks` in
   `lib/queries/shell.ts`), so tenant pages load and the server decides. The tenants count

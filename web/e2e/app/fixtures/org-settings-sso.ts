@@ -181,7 +181,7 @@ export async function mockSso(
       route.fulfill({
         json: {
           max_tenants: 5,
-          max_upstreams: 10,
+          max_mirrors: 10,
           workload_identity: true,
           sso: world.sso,
           ...(world.edition ? { edition: world.edition } : {}),
@@ -202,7 +202,6 @@ export async function mockSso(
             name,
             organization_id: "o1",
             slug: id,
-            max_upstreams: 0,
             created_at: at,
           })),
           meta: { has_more: false },

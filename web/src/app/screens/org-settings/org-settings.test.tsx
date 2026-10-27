@@ -47,7 +47,7 @@ const owner: Me = {
   user_id: "u1",
   role: "admin",
   permissions: ["users:read", ...OWNER_KEYS],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
 };
@@ -70,7 +70,7 @@ function stub(world: World = {}) {
     const method = init?.method ?? "GET";
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({
-        max_upstreams: 0,
+        max_mirrors: 0,
         workload_identity: true,
         edition: "enterprise",
         ...world.entitlements,
@@ -82,8 +82,6 @@ function stub(world: World = {}) {
         return json({
           id: "o1",
           name: state.name,
-          max_tenants: 0,
-          max_members: 0,
           created_at: AT,
         });
       }
@@ -92,8 +90,6 @@ function stub(world: World = {}) {
       return json({
         id: "o1",
         name: state.name,
-        max_tenants: 0,
-        max_members: 0,
         created_at: AT,
       });
     }

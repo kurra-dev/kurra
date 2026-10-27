@@ -78,6 +78,8 @@ RMQ="${NS}-prg" # removed, purged
 SHADOW="mxshadow${RUNID}-pub"
 UPN="mxup${RUNID}-n"
 UPC="mxup${RUNID}-c"
+UPR="mxup${RUNID}-r" # signed by the upstream key, for the revoke checks
+SR="mx-apk-r-${RUNID}" # mirror holding the upstream key
 BASE="${MX_BASE}"
 BRANCH="v3.20"
 TENANT_KEY="tenant-${RUNID}.rsa.pub"
@@ -117,6 +119,7 @@ for a in x86_64 aarch64; do
   U=/work/up/${BRANCH}/main/\$a
   APK_ARCH=\$a apk_build \$U ${UPN} 1.0-r0
   APK_ARCH=\$a apk_build \$U ${UPC} 1.0-r0
+  APK_SIGN=/work/keys/upstream-${RUNID} APK_ARCH=\$a apk_build \$U ${UPR} 1.0-r0
   APK_ARCH=\$a APK_TAG=-upstream apk_build \$U ${SHADOW} 9.0-r0
   apk_index \$U /work/keys upstream-${RUNID}
 done
@@ -518,6 +521,43 @@ shadow_denied() {
 mx_check "every mirror answers 403 for a name a hosted registry uploaded" shadow_denied
 mirror_other_ok() { installs "$(conf "$SM" "$UPSTREAM_KEY" "$UPSTREAM_KEY")" "$UPN" "$UPN" "${UPN}@1.0-r0"; }
 both "another package of the mirror is still served" mirror_other_ok
+
+# ------------------------------------------------------- revoked signing key
+# A package the mirror has cached and verified stops passing a policy that
+# requires a signature once the key that signed it is revoked.
+REG_R="$(create_registry "{\"ecosystem\":\"apk\",\"kind\":\"mirror\",\"slug\":\"${SR}\",\"upstream_url\":\"${UPSTREAM_URL}\"}")"
+R_PKG="${BASE}/apk/${SR}/${BRANCH}/main/x86_64/${UPR}-1.0-r0.apk"
+POLICY_OWN="$(mx_api "${T}/settings?include=own" | jq -c '.own')"
+policy_restore() { mx_api -o /dev/null -X PUT -d "{\"settings\":${POLICY_OWN}}" "${T}/settings"; }
+mx_on_exit policy_restore
+policy_set() { # MODE
+  local body
+  body="$(printf '%s' "$POLICY_OWN" | jq -c --arg m "$1" '{settings: (. + {signature_policy: $m})}')"
+  [ "$(mx_api -o /dev/null -w '%{http_code}' -X PUT -d "$body" "${T}/settings")" = 204 ]
+}
+register_upstream_key() {
+  jq -Rs --arg l "$UPSTREAM_KEY" '{key_type: "rsa", public_key: ., label: $l}' <"$WORK/pub/${UPSTREAM_KEY}" |
+    mx_api -X POST -d @- "${T}/registries/${REG_R}/signing-keys" |
+    jq -r '(.data // .) | if type == "array" then .[0].id else .id end // empty' >"$WORK/revoke-key-id"
+  [ -s "$WORK/revoke-key-id" ]
+}
+revoke_upstream_key() { [ "$(admin POST "${T}/registries/${REG_R}/signing-keys/$(cat "$WORK/revoke-key-id")/revoke")" = 200 ]; }
+upstream_pulls() { fake_requests | grep -c "^GET /${BRANCH}/main/x86_64/${UPR}-1.0-r0.apk " || true; }
+served_from_cache() {
+  local before
+  before="$(upstream_pulls)"
+  http 200 "$R_PKG" || return 1
+  [ "$(upstream_pulls)" = "$before" ] || { echo "the upstream saw the package again"; fake_requests | grep "${UPR}"; return 1; }
+}
+mx_check "revoke: the tenant requires a signature for apk" policy_set require
+mx_check "revoke: a mirror with no registered key refuses the package (451)" http 451 "$R_PKG"
+mx_check "revoke: the upstream's signing key is registered on the mirror" register_upstream_key
+mx_check "revoke: the mirror serves a package its registered key signed" http 200 "$R_PKG"
+mx_check "revoke: the cached package is served again, without the upstream" served_from_cache
+mx_check "revoke: the key is revoked" revoke_upstream_key
+mx_check "revoke: the cached package is refused on the next pull (451)" http 451 "$R_PKG"
+mx_check "revoke: it stays refused (451)" http 451 "$R_PKG"
+mx_check "revoke: the tenant's policy is put back" policy_restore
 
 # ================================================================ delivery mode
 # apk-tools sends its credentials again to a redirect target, which object

@@ -114,7 +114,7 @@ type createTenantUserRequest struct {
 // @Description	include permissions the caller does not hold (403 `permission_escalation`; holders
 // @Description	of the system admin role may grant any role). A person who is not yet a member of
 // @Description	any tenant of the organization takes a seat: 403 `quota_exceeded` once the
-// @Description	organization's member limit (`max_members`, unlimited when unset) is reached.
+// @Description	organization's member limit (`max_members`, unlimited without a license limit) is reached.
 // @Tags			users
 // @Produce		json
 // @Security		BearerAuth
@@ -841,20 +841,22 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 }
 
 // entitlementsResponse describes what an organization is currently
-// licensed for. On a deployment with no licensing configured, the
-// numeric limits are always zero (meaning no override — the
-// organization's or tenant's own configured limit applies instead) and
-// every feature flag is false.
+// entitled to. Each limit is the license's when it sets one, else the
+// deployment's ceiling, and 0 means unlimited. Every feature flag is false
+// on a deployment with no licensing configured.
 type entitlementsResponse struct {
 	// Edition is the build serving the API: "oss", "enterprise" (self-hosted
 	// with the enterprise code) or "saas" (kurra's hosted service). It tells
 	// a feature that is not licensed from one this edition cannot offer.
-	Edition      string `json:"edition" enums:"oss,enterprise,saas"`
-	MaxTenants   int    `json:"max_tenants"`
-	MaxUpstreams int    `json:"max_upstreams"`
-	// MaxMembers is the organization's effective seat limit: a license
-	// limit when one is offered, else the organization's own setting. Unlike
-	// the two limits above, 0 means unlimited. MemberCount is the seats in
+	Edition string `json:"edition" enums:"oss,enterprise,saas"`
+	// MaxTenants is the live tenants the organization may hold: the license's
+	// limit when it sets one, else the deployment's ceiling across all
+	// organizations.
+	MaxTenants int `json:"max_tenants"`
+	// MaxMirrors is the active mirrors each tenant may hold, the default ones
+	// included.
+	MaxMirrors int `json:"max_mirrors"`
+	// MaxMembers is the organization's seat limit. MemberCount is the seats in
 	// use (distinct members across the organization's tenants plus live
 	// invites). Both are absent on a server without member limits.
 	MaxMembers  *int `json:"max_members,omitempty"`
@@ -929,8 +931,9 @@ func loadPlanFeatures(ctx context.Context, checker entitlement.Checker, organiza
 //
 // @Summary		Get an organization's entitlements
 // @Description	Requires the `entitlements:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
-// @Description	`max_members` is the effective member (seat) limit, 0 meaning unlimited, and `member_count` the seats in use
-// @Description	(members plus live invites).
+// @Description	`max_tenants`, `max_mirrors`, `max_hosted_registries`, `max_registry_hostnames` and `max_members` are the effective
+// @Description	limits: the license's value when it sets one, else the open-source ceiling, 0 meaning unlimited. `member_count` is
+// @Description	the seats in use (members plus live invites).
 // @Tags			organizations
 // @Produce		json
 // @Security		BearerAuth
@@ -962,16 +965,15 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 			used := members + invites
 			resp.MaxMembers, resp.MemberCount = &maxMembers, &used
 		}
-		if deps.Entitlement != nil {
-			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.MaxTenants = limits.MaxTenants
-			resp.MaxUpstreams = limits.MaxUpstreams
-		}
 		var err error
+		if resp.MaxTenants, err = effectiveMaxTenants(ctx, deps, orgID); err != nil {
+			WriteInternalError(c, err, "tenant limit")
+			return
+		}
+		if resp.MaxMirrors, err = effectiveMaxMirrors(ctx, deps, orgID); err != nil {
+			WriteInternalError(c, err, "mirror limit")
+			return
+		}
 		if resp.MaxHostedRegistries, err = effectiveMaxHosted(ctx, deps, orgID); err != nil {
 			WriteInternalError(c, err, "hosted registry limit")
 			return
@@ -993,9 +995,10 @@ func getEntitlementsHandler(deps Deps) gin.HandlerFunc {
 // tenantEntitlementsResponse is the part of the organization's plan a
 // tenant screen needs, without organization-wide limits or usage.
 type tenantEntitlementsResponse struct {
-	// MaxUpstreams is the plan's mirror limit per tenant, 0 meaning no
-	// override (the tenant's own limit applies).
-	MaxUpstreams int `json:"max_upstreams"`
+	// MaxMirrors is the active mirrors each tenant may hold, the default ones
+	// included: the license's limit when it sets one, else the deployment's
+	// ceiling. 0 means unlimited.
+	MaxMirrors int `json:"max_mirrors"`
 	// MaxHostedRegistries is the active hosted registries each tenant may
 	// hold: the license's limit when it sets one, else the deployment's
 	// ceiling. 0 means unlimited.
@@ -1013,7 +1016,7 @@ type tenantEntitlementsResponse struct {
 // @Summary		Get a tenant's view of its organization's plan
 // @Description	Requires the `tenants:read` permission on `tenant_id`, held by every system role, so a tenant
 // @Description	member without an organization role can still see what the plan locks. Returns the plan's
-// @Description	feature flags (the same as GET /organizations/{org_id}/entitlements), `max_upstreams` and `max_hosted_registries` only.
+// @Description	feature flags (the same as GET /organizations/{org_id}/entitlements), `max_mirrors` and `max_hosted_registries` only.
 // @Description	Seats (`max_members`, `member_count`) and `max_tenants` are organization concerns, returned
 // @Description	only by the organization route to holders of an organization role.
 // @Tags			tenants
@@ -1044,13 +1047,9 @@ func getTenantEntitlementsHandler(deps Deps) gin.HandlerFunc {
 		orgID := tenant.OrganizationID
 
 		var resp tenantEntitlementsResponse
-		if deps.Entitlement != nil {
-			limits, err := deps.Entitlement.LimitsFor(ctx, orgID)
-			if err != nil {
-				WriteInternalError(c, err, "entitlement lookup")
-				return
-			}
-			resp.MaxUpstreams = limits.MaxUpstreams
+		if resp.MaxMirrors, err = effectiveMaxMirrors(ctx, deps, orgID); err != nil {
+			WriteInternalError(c, err, "mirror limit")
+			return
 		}
 		if resp.MaxHostedRegistries, err = effectiveMaxHosted(ctx, deps, orgID); err != nil {
 			WriteInternalError(c, err, "hosted registry limit")

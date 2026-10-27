@@ -1177,7 +1177,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/service-principals/:service_principal_id/tokens", RequireAdminPermission(rbac.PermissionServicePrincipalsRead), listServicePrincipalTokensHandler(deps))
 	tenants.DELETE("/service-principals/:service_principal_id/tokens/:token_id", RequireAdminPermission(rbac.PermissionServicePrincipalsWrite), revokeServicePrincipalTokenHandler(deps))
 
-	// The tenant's own record (name/slug/max_upstreams/organization_id)
+	// The tenant's own record (name/slug/organization_id)
 	// — distinct from the settings sub-resource below. Deletion is
 	// org-scoped, not here — see orgs.DELETE("/tenants/:tenant_id") and
 	// deleteOrgTenantHandler's doc.

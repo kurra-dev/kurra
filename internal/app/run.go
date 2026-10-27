@@ -210,6 +210,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/signature"
 	signaturepg "github.com/kurra-dev/kurra/internal/signature/postgres"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 	signingkeyspg "github.com/kurra-dev/kurra/internal/signingkeys/postgres"
 	"github.com/kurra-dev/kurra/internal/telemetry"
 	telemetrypg "github.com/kurra-dev/kurra/internal/telemetry/postgres"
@@ -707,6 +708,10 @@ func run(version string, ed Edition) int {
 	// Every edition verifies a cached file's registry signature and keeps
 	// the result; only an edition with a signature policy acts on it.
 	gateway.Signatures = signature.New(signaturepg.New(database))
+	// A verification made before a key was revoked is judged again. The
+	// memory is short so a revoke made on another replica is seen within it.
+	signingKeys := signingkeys.NewRevocations(signingkeyspg.New(database), 5*time.Second)
+	gateway.Signatures.Revocations = signingKeys
 
 	// baseURL is needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party — GitHub's
@@ -1058,7 +1063,7 @@ func run(version string, ed Edition) int {
 		DenyInvalidator:       mirrorDenier,
 		MirrorDenier:          mirrorDenier,
 		OAuthCodes:            oauthcodepg.New(database),
-		SigningKeys:           signingkeyspg.New(database),
+		SigningKeys:           signingKeys,
 		OCILineage:            signaturepg.NewLineage(database),
 		Tombstones:            tombstonespg.New(database),
 		RegistryContent:       gateway.TenantStorage,

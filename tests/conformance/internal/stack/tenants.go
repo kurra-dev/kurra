@@ -187,9 +187,6 @@ func (s *Stack) CreateTenant(ctx context.Context, name string) (*OtherTenant, er
 		}
 		return err
 	})
-	if err := s.sql(ctx, "UPDATE tenants SET max_upstreams = 0 WHERE id = "+sqlString(out.ID)); err != nil {
-		return nil, fmt.Errorf("lift the new tenant's mirror limit: %w", err)
-	}
 	admin, err := s.userAPI(ctx, out.ID, s.ownerUser)
 	if err != nil {
 		return nil, err

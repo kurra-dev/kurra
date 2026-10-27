@@ -20,8 +20,7 @@ A **tenant** is one workspace inside an organization: its own registries, upstre
 get a role per tenant; organization roles (owner, auditor, viewer) sit above the tenants and are the only way to see or manage this list. A
 person works in exactly one tenant at a time, the **current tenant** (`/me` `tenant`), and switches between the ones they have an account in.
 
-The record (`tenancy.Tenant`, the whole list entry): `id`, `organization_id`, `name`, `slug`, `max_upstreams` (the tenant's mirror limit,
-not shown), `created_at`, and `settings` (the tenant's own raw settings map, only when set; not shown here, it is the tenant's own Settings).
+The record (`tenancy.Tenant`, the whole list entry): `id`, `organization_id`, `name`, `slug`, `created_at`, and `settings` (the tenant's own raw settings map, only when set; not shown here, it is the tenant's own Settings).
 **Not in the API**: last activity, created by.
 
 Every list entry carries `member_count`, `registry_count` and `token_count`, and the list answers `meta.total`, takes `include_deleted`, derives
@@ -74,10 +73,9 @@ the slug on create, takes `grant_creator`, restores removed tenants (the restore
 - `GET /organizations/{o}/tenants/mine` (no key): the tenants the caller has an account in, i.e. the ones they can switch to (the shell's
   switcher uses it). `POST /tenants/{t}/sessions` (browser session only): re-scopes the session to that tenant, `403` when there is no account
   there. Every cached query is tenant scoped, so the page reloads after a switch (as the scope switcher and Terraform authorize do).
-- Quota: `GET /organizations/{o}/entitlements` (`entitlements:read`, held by every organization role) answers `max_tenants`, the licensed
-  limit (`0` means no override), and `GET /organizations` (no key) answers the organization's own `max_tenants`. **The effective limit is
-  the licensed one when above zero, else the organization's own, and zero means unlimited** (`createOrgTenantHandler`). The page shows
-  "N of M tenants" from the count it read and that limit.
+- Quota: `GET /organizations/{o}/entitlements` (`entitlements:read`, held by every organization role) answers `max_tenants`, the
+  effective tenant limit; the organization record itself carries no limit. **Zero means unlimited** (`createOrgTenantHandler`). The page
+  shows "N of M tenants" from the count it read and that limit.
 
 ### Rules the server enforces
 

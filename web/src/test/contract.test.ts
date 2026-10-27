@@ -70,7 +70,7 @@ describe("specErrors", () => {
         user_id: "u1",
         role: "admin",
         permissions: [],
-        tenant: { id: "t1", name: "n", slug: "s", max_upstreams: 1 },
+        tenant: { id: "t1", name: "n", slug: "s" },
         organization: { id: "o1", name: "Acme" },
         org_role: null,
         name: "Ada",

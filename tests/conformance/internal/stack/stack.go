@@ -516,11 +516,6 @@ func (s *Stack) provision(ctx context.Context) error {
 	if s.TenantID, err = s.api.tenantID(ctx); err != nil {
 		return err
 	}
-	// A new tenant may hold one mirror and each cell creates its own; 0 lifts
-	// the tenant's own limit.
-	if err := s.sql(ctx, "UPDATE tenants SET max_upstreams = 0"); err != nil {
-		return fmt.Errorf("lift the tenant's mirror limit: %w", err)
-	}
 	return s.api.configureBucket(ctx, s.TenantID, conformanceBucket)
 }
 

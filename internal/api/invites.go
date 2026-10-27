@@ -33,7 +33,7 @@ type createInviteRequest struct {
 // @Description	Behaviour changes: the role may not include permissions the caller does not hold
 // @Description	(403 `permission_escalation`, system admin exempt). A live invite holds a seat:
 // @Description	403 `quota_exceeded` once members plus live invites reach the organization's member
-// @Description	limit (`max_members`, unlimited when unset); consuming the invite then needs no
+// @Description	limit (`max_members`, unlimited without a license limit); consuming the invite then needs no
 // @Description	further check. The response carries `invited_by_email` and `expired`. A pending
 // @Description	invite is withdrawn when its inviter is removed from the tenant or moved to a role
 // @Description	that no longer covers the invite's role.

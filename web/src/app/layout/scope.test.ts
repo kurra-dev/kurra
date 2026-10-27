@@ -18,7 +18,6 @@ const me: Me = {
     id: "t1",
     name: "platform-team",
     slug: "platform-team",
-    max_upstreams: 5,
   },
   organization: { id: "o1", name: "Acme Corp" },
   org_role: null,
@@ -26,8 +25,6 @@ const me: Me = {
 const org = (id: string, name: string): Organization => ({
   id,
   name,
-  max_tenants: 3,
-  max_members: 0,
   created_at: "",
 });
 const tenant = (id: string, slug: string, orgId = "o1"): Tenant => ({
@@ -35,7 +32,6 @@ const tenant = (id: string, slug: string, orgId = "o1"): Tenant => ({
   organization_id: orgId,
   name: slug,
   slug,
-  max_upstreams: 5,
   created_at: "",
 });
 

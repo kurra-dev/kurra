@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kurra-dev/kurra/internal/org"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -121,15 +121,20 @@ func (s *seatTenancy) CreateInviteWithinLimit(ctx context.Context, organizationI
 
 var _ tenancy.MemberStore = (*seatTenancy)(nil)
 
-type limitedOrg struct{ fakeOrg }
+// seatLimit is a license that sets the member limit.
+type seatLimit int
 
-func (limitedOrg) GetOrganization(ctx context.Context, id string) (org.Organization, error) {
-	return org.Organization{ID: id, MaxMembers: 3}, nil
+func (s seatLimit) LimitsFor(context.Context, string) (entitlement.Limits, error) {
+	return entitlement.Limits{MaxMembers: int(s)}, nil
+}
+
+func (seatLimit) HasFeature(context.Context, string, entitlement.Feature) (bool, error) {
+	return false, nil
 }
 
 func TestProvisionIntoDefaultTenant_EnforcesSeatLimit(t *testing.T) {
 	ts := &seatTenancy{}
-	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: limitedOrg{}, Config: Config{DefaultTenantID: "default-tenant", DefaultRole: tenancy.RolePublisher}}
+	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: fakeOrg{}, Entitlement: seatLimit(3), Config: Config{DefaultTenantID: "default-tenant", DefaultRole: tenancy.RolePublisher}}
 
 	_, _, err := h.provisionIntoDefaultTenant(context.Background(), "42", "person@example.com", Profile{Login: "octocat"})
 	var seatErr *tenancy.SeatLimitError
@@ -141,15 +146,9 @@ func TestProvisionIntoDefaultTenant_EnforcesSeatLimit(t *testing.T) {
 	}
 }
 
-type unlimitedOrg struct{ fakeOrg }
-
-func (unlimitedOrg) GetOrganization(ctx context.Context, id string) (org.Organization, error) {
-	return org.Organization{ID: id}, nil
-}
-
 func TestProvisionIntoDefaultTenant_UnlimitedOrg(t *testing.T) {
 	ts := &seatTenancy{}
-	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: unlimitedOrg{}, Config: Config{DefaultTenantID: "default-tenant", DefaultRole: tenancy.RolePublisher}}
+	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: fakeOrg{}, Entitlement: seatLimit(0), Config: Config{DefaultTenantID: "default-tenant", DefaultRole: tenancy.RolePublisher}}
 	if _, _, err := h.provisionIntoDefaultTenant(context.Background(), "42", "person@example.com", Profile{}); err != nil {
 		t.Fatalf("err = %v, want success when the organization has no limit", err)
 	}
@@ -157,7 +156,7 @@ func TestProvisionIntoDefaultTenant_UnlimitedOrg(t *testing.T) {
 
 func TestProvisionFromInvite_DoesNotRecheckSeat(t *testing.T) {
 	ts := &seatTenancy{}
-	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: limitedOrg{}}
+	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: fakeOrg{}, Entitlement: seatLimit(3)}
 	invite := tenancy.Invite{ID: "i1", TenantID: "t", Role: tenancy.RolePublisher}
 
 	if _, _, err := h.provisionFromInvite(context.Background(), "42", "person@example.com", Profile{}, invite); err != nil {

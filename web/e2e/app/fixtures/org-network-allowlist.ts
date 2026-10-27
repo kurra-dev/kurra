@@ -98,7 +98,7 @@ export async function mockAllowlist(
     me,
     entitlements: {
       max_tenants: 5,
-      max_upstreams: 10,
+      max_mirrors: 10,
       workload_identity: true,
       edition: world.edition,
     },

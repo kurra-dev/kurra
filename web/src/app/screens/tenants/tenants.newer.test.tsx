@@ -26,7 +26,7 @@ const owner: Me = {
   user_id: "u1",
   role: "admin",
   permissions: ["org_tenants:read", "org_tenants:write", "entitlements:read"],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
   login: "ada",
@@ -580,7 +580,7 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
 
   it("does not count removed tenants toward the limit", async () => {
     const world = newWorld({
-      organizationMax: 3,
+      licensedMax: 3,
       removed: [removedTenant()],
     });
     stubTenantsApi(world);

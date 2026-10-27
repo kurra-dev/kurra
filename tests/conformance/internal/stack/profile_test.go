@@ -3,10 +3,13 @@ package stack
 import "testing"
 
 func TestProfileByName(t *testing.T) {
-	if p, ok := ProfileByName(""); !ok || p.Name != "default" || p.Enterprise {
-		t.Fatalf("empty name = %+v, %v; want the OSS default", p, ok)
+	if p, ok := ProfileByName(""); !ok || p.Name != "default" || !p.Enterprise {
+		t.Fatalf("empty name = %+v, %v; want the default, on the enterprise build", p, ok)
 	}
-	for _, name := range []string{"default", "enterprise", "enterprise-public", "short-presign"} {
+	if p, ok := ProfileByName("enterprise"); !ok || p.Name != "default" {
+		t.Fatalf("enterprise = %+v, %v; want the default under its former name", p, ok)
+	}
+	for _, name := range []string{"default", "enterprise-public", "short-presign"} {
 		if _, ok := ProfileByName(name); !ok {
 			t.Errorf("profile %q missing", name)
 		}
@@ -23,8 +26,8 @@ func TestProfilesAreDistinctAndConsistent(t *testing.T) {
 			t.Errorf("duplicate profile %q", p.Name)
 		}
 		seen[p.Name] = true
-		if p.PublicUpstream && !p.Enterprise {
-			t.Errorf("%s: the public-upstream profile exists for enterprise advisory checks", p.Name)
+		if !p.Enterprise {
+			t.Errorf("%s: every profile runs the enterprise build, which the mirror count of a scenario needs", p.Name)
 		}
 	}
 	if p, _ := ProfileByName("short-presign"); p.Env["KURRA_PRESIGN_TTL"] == "" {

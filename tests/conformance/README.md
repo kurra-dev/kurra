@@ -86,14 +86,15 @@ Scenarios needing different process-level configuration name a **profile**
 
 | profile | what it is |
 |---|---|
-| `default` | OSS build |
-| `enterprise` | enterprise build under a development licence (minimum age, governance, typosquat detection, hosted registries) |
+| `default` | enterprise build under a development licence (minimum age, governance, typosquat detection, hosted registries). Also named `enterprise` |
 | `enterprise-public` | as above, with the mirror pointed at `registry.npmjs.org`, which the fixture answers for kurra, so kurra runs the checks it reserves for the real public registry (advisory lookups) |
-| `short-presign` | `KURRA_PRESIGN_TTL=4s`, to watch an expired redirect fail |
+| `short-presign` | as `default`, with `KURRA_PRESIGN_TTL=4s`, to watch an expired redirect fail |
 
-Enterprise profiles need the `enterprise/` submodule and development licence
-keys in `deploy/dev-license` (`make license-generate`); without them those
-cells are **skipped** with the reason, not failed.
+Every profile runs the enterprise build: an open-source deployment holds at
+most ten mirrors and each scenario creates its own. The build needs the
+`enterprise/` submodule and development licence keys in `deploy/dev-license`
+(`make license-generate`); without them the cells are **skipped** with the
+reason, not failed.
 
 ### Evidence
 

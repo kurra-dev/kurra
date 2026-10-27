@@ -43,7 +43,7 @@ const owner: Me = {
   user_id: "u1",
   role: "admin",
   permissions: ["users:read", ...WRITE],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
 };
@@ -157,7 +157,6 @@ function stub(world: World = {}) {
           ...x,
           organization_id: "o1",
           slug: x.id,
-          max_upstreams: 0,
           created_at: AT,
         })),
         meta: { has_more: false },
@@ -1044,7 +1043,7 @@ describe("Single sign-on: in the settings page", () => {
         new URL(input, "http://x").pathname ===
         "/api/v1/organizations/o1/entitlements"
           ? json({
-              max_upstreams: 0,
+              max_mirrors: 0,
               sso: true,
               edition: "enterprise",
               ...flags,

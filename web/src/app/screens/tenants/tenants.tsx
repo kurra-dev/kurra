@@ -35,7 +35,6 @@ import { useTenantRoles } from "../../lib/queries/roles";
 import {
   shellApi,
   useEntitlements,
-  useMyOrganizations,
   useMyTenantsInOrg,
 } from "../../lib/queries/shell";
 import { OrganizationName } from "../../lib/tenant-name";
@@ -114,7 +113,6 @@ export function Tenants({
   const listing = showRemoved && withRemoved.isSuccess ? withRemoved : tenants;
   const people = useOrgMembers(orgId, canRead);
   const mine = useMyTenantsInOrg(orgId);
-  const organizations = useMyOrganizations();
   const entitlements = useEntitlements(orgId);
 
   useDocumentTitle(t.documentTitle);
@@ -160,11 +158,7 @@ export function Tenants({
   // Removed tenants do not count toward the limit: use the live list's own count.
   const liveCount = tenants.data ? tenants.data.total : 0;
   const quota = tenants.isSuccess
-    ? quotaState(
-        liveCount,
-        entitlements.data?.max_tenants,
-        organizations.data?.find((o) => o.id === orgId)?.max_tenants,
-      )
+    ? quotaState(liveCount, entitlements.data?.max_tenants)
     : null;
 
   const sort = effectiveSort(search);

@@ -36,7 +36,6 @@ export const me = {
     id: "t1",
     name: "platform-team",
     slug: "platform-team",
-    max_upstreams: 10,
   },
   organization: { id: "o1", name: "Acme Corp" },
   org_role: "owner" as "owner" | "auditor" | "viewer" | null,
@@ -54,8 +53,8 @@ export const viewerMe = {
 
 export const organizations = {
   data: [
-    { id: "o1", name: "Acme Corp", max_tenants: 5, created_at: now },
-    { id: "o2", name: "Globex", max_tenants: 3, created_at: now },
+    { id: "o1", name: "Acme Corp", created_at: now },
+    { id: "o2", name: "Globex", created_at: now },
   ],
 };
 
@@ -64,7 +63,6 @@ const tenant = (id: string, name: string, org: string) => ({
   organization_id: org,
   name,
   slug: name,
-  max_upstreams: 10,
   created_at: now,
 });
 
@@ -81,7 +79,7 @@ export const tenantsByOrg: Record<string, { data: unknown[] }> = {
 
 export const entitlementsAll = {
   max_tenants: 5,
-  max_upstreams: 10,
+  max_mirrors: 10,
   max_hosted_registries: 0,
   max_registry_hostnames: 0,
   sso: true,
@@ -106,7 +104,7 @@ export const entitlementsCore = {
   custom_roles: false,
 };
 
-/** The tenant's view of an organization plan, as the server builds it: the flags and max_upstreams, no seats. */
+/** The tenant's view of an organization plan, as the server builds it: the flags and max_mirrors, no seats. */
 export function tenantView(plan: unknown): unknown {
   const rest = { ...(plan as Record<string, unknown>) };
   delete rest.max_tenants;

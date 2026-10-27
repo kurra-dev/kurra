@@ -16,7 +16,7 @@ const owner: Me = {
   user_id: "u1",
   role: "admin",
   permissions: ["org_tenants:read", "org_tenants:write", "entitlements:read"],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
 };
@@ -75,7 +75,7 @@ const SUITE = "Tenants under the pseudo-locale";
 
 describe(SUITE, { timeout: 20_000 }, () => {
   it("has no untranslated text in the list, with the limit", async () => {
-    stubTenantsApi(newWorld({ organizationMax: 5 }));
+    stubTenantsApi(newWorld({ licensedMax: 5 }));
     const { container } = renderPage();
     await screen.findByText("data-eng", undefined, slow);
     await screen.findAllByText(/5/, undefined, slow);
@@ -83,7 +83,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
   });
 
   it("has no untranslated text in the inspector", async () => {
-    stubTenantsApi(newWorld({ organizationMax: 5 }));
+    stubTenantsApi(newWorld({ licensedMax: 5 }));
     renderPage({ tenant: "t3" });
     await screen.findByRole("dialog", undefined, slow);
     await screen.findAllByText(/security-0a1b2c3d/, undefined, slow);

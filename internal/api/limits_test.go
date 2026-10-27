@@ -11,6 +11,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/planlimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
@@ -36,7 +37,7 @@ func TestWriteLimitError(t *testing.T) {
 		want string
 	}{
 		{"tenants", &planlimit.Error{Resource: planlimit.Tenants, Limit: 3, Used: 3}, nil, http.StatusForbidden, "organization has reached its tenant limit (3)"},
-		{"upstreams", &planlimit.Error{Resource: planlimit.Upstreams, Limit: 2, Used: 2}, nil, http.StatusForbidden, "tenant has reached its upstream limit (2)"},
+		{"mirrors", &planlimit.Error{Resource: planlimit.Mirrors, Limit: 2, Used: 2}, nil, http.StatusForbidden, "tenant has reached its mirror limit (2); more mirrors need an enterprise license"},
 		{"deployment tenants", &planlimit.Error{Resource: planlimit.DeploymentTenants, Limit: 2, Used: 2}, nil, http.StatusForbidden, "this deployment has reached its tenant limit (2); more tenants need an enterprise license"},
 		{"hosted registries", &planlimit.Error{Resource: planlimit.HostedRegistries, Limit: 3, Used: 3}, nil, http.StatusForbidden, "tenant has reached its hosted registry limit (3); more hosted registries need an enterprise license"},
 		{"unmapped resource still fails closed", &planlimit.Error{Resource: unmappedResource, Limit: 7, Used: 7}, nil, http.StatusForbidden, "plan limit reached (7)"},
@@ -72,7 +73,7 @@ func (busyTenancy) CreateTenantWithinLimit(context.Context, string, string, stri
 }
 
 func TestCreateOrgTenantHandler_BusyLockIs503(t *testing.T) {
-	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxTenants: 5}}}
+	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
 	deps := Deps{Org: orgStore, Tenancy: busyTenancy{newFakeOrgTenantTenancy()}}
 	c, rec := newCreateOrgTenantRequest("org1")
 	c.Set(principalContextKey, withOrgRolePermissions(auth.Principal{OrganizationID: "org1", UserID: testOrgOwner, Role: tenancy.RoleAdmin}, tenancy.OrgRoleOwner))
@@ -92,7 +93,8 @@ func TestRestoreOrgTenant_OverLimit403(t *testing.T) {
 		ft.tenantsPerOrg = live
 		ft.removed["gone"] = tenancy.Tenant{ID: "gone", OrganizationID: "org1", Name: "Gone", Slug: "gone"}
 		deps := orgDeps(ft, store)
-		deps.Org = &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxTenants: max}}}
+		deps.Org = &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
+		deps.Entitlement = &fakeEntitlementChecker{limits: entitlement.Limits{MaxTenants: max}}
 		c, w := orgTenantRequest(t, http.MethodPost, "/x", nil, owner, params)
 		restoreOrgTenantHandler(deps)(c)
 		return w, ft
@@ -115,9 +117,7 @@ func TestRestoreOrgTenant_OverLimit403(t *testing.T) {
 
 // The mirror ceiling does not apply to a hosted registry.
 func TestRegistries_HostedCreateIgnoresMirrorQuota(t *testing.T) {
-	e := newRegistryEnv(t, func(d *Deps) {
-		d.Tenancy = &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: 1}}}
-	})
+	e := newRegistryEnv(t, withCeilings(entitlement.Ceilings{MaxMirrors: 1}))
 	e.mustCreate(t, mirrorBody("a"))
 	if rec := e.do(http.MethodPost, registriesPath, "tok-admin", mirrorBody("b")); rec.Code != http.StatusForbidden {
 		t.Fatalf("second mirror: %d %s", rec.Code, rec.Body.String())
@@ -128,9 +128,7 @@ func TestRegistries_HostedCreateIgnoresMirrorQuota(t *testing.T) {
 // A restore past retention is a 409 even when the tenant is full; inside
 // retention a full tenant is a 403.
 func TestRestoreRegistryHandler_RetentionVsQuotaOrder(t *testing.T) {
-	e := newRegistryEnv(t, func(d *Deps) {
-		d.Tenancy = &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: 1}}}
-	})
+	e := newRegistryEnv(t, withCeilings(entitlement.Ceilings{MaxMirrors: 1}))
 	a := e.mustCreate(t, mirrorBody("a"))
 	if rec := e.do(http.MethodDelete, registriesPath+"/"+a.ID, "tok-admin", nil); rec.Code != http.StatusNoContent {
 		t.Fatalf("delete: %d %s", rec.Code, rec.Body.String())

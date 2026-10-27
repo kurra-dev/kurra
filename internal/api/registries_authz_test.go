@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/entitlement"
-	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // credsRoleToken is a role that may manage registries but not credentials.
@@ -64,20 +63,19 @@ func TestRegistries_UpdateCredentialNeedsCredentialsWrite(t *testing.T) {
 
 func TestRegistries_MirrorQuota(t *testing.T) {
 	cases := []struct {
-		name      string
-		tenantMax int
-		licMax    int
+		name    string
+		ceiling int
+		licMax  int
 	}{
-		{"tenant limit", 2, 0},
+		{"deployment ceiling", 2, 0},
 		{"license limit", 0, 2},
-		{"license below tenant limit", 5, 2},
-		{"tenant below license limit", 2, 5},
+		{"license below the ceiling", 5, 2},
+		{"license above the ceiling", 1, 2},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			e := newRegistryEnv(t, func(d *Deps) {
-				d.Tenancy = &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", MaxUpstreams: tc.tenantMax}}}
-				d.Entitlement = &fakeEntitlementChecker{limits: entitlement.Limits{MaxUpstreams: tc.licMax}}
+			e := newRegistryEnv(t, withCeilings(entitlement.Ceilings{MaxMirrors: tc.ceiling}), func(d *Deps) {
+				d.Entitlement = &fakeEntitlementChecker{limits: entitlement.Limits{MaxMirrors: tc.licMax}}
 			})
 			a := e.mustCreate(t, mirrorBody("a"))
 			e.mustCreate(t, mirrorBody("b"))
@@ -101,9 +99,7 @@ func TestRegistries_MirrorQuota(t *testing.T) {
 }
 
 func TestRegistries_MirrorQuotaZeroIsUnlimited(t *testing.T) {
-	e := newRegistryEnv(t, func(d *Deps) {
-		d.Tenancy = &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}}
-	})
+	e := newRegistryEnv(t)
 	for _, slug := range []string{"a", "b", "c"} {
 		e.mustCreate(t, mirrorBody(slug))
 	}

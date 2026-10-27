@@ -90,7 +90,7 @@ export async function mockOrgMembers(
     me: options.me ?? ownerMe,
     entitlements: {
       max_tenants: 5,
-      max_upstreams: 10,
+      max_mirrors: 10,
       advanced_rbac: world.advancedRbac,
       audit_export: true,
     },

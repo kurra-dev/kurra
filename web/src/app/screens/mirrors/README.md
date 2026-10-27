@@ -38,8 +38,8 @@ Create (`POST`, `registries:admin`, audited as `registry.create`)
 - Errors: `409 conflict` with field `slug` ("already in use"), `422 validation_error` with `details[{field, message}]` for `ecosystem`, `kind`,
   `slug`, `display_name`, `upstream_url`, `upstream_credential_id`, `retention_days`, `settings.<key>`, `body`. The private-network refusal is
   a `422` on `upstream_url` ("must be a public, resolvable host: not loopback, link-local, or a private address"); a malformed URL is a `422`
-  on the same field with a different message. There is **no quota on mirrors** any more (`max_upstreams` no longer applies to this endpoint);
-  `403 quota_exceeded` is the tenant's mirror limit being reached.
+  on the same field with a different message. The tenant's mirror limit is the effective `max_mirrors` the entitlements endpoints
+  report (the tenant record carries no limit); `403 quota_exceeded` is that limit being reached.
 - `settings` that apply to mirrors: Docker `blob_fetch_mode` (`cache_first` default, or `direct`: the first pull of a layer is streamed and its digest, signature and
   attestation are checked at the end of the stream; the change is audited), Terraform `module_passthrough` (`allow` default or `block`), Helm `oci` (fixed at creation:
   OCI chart registry on its own hostname, or a classic chart repository at `/helm/<slug>/`), and for a classic Helm mirror

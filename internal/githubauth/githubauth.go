@@ -258,8 +258,8 @@ type Handler struct {
 	// default mirror registries. Best-effort: it logs its own failures.
 	SeedRegistries func(ctx context.Context, tenantID string)
 
-	// Entitlement, if set, supplies a license member limit that overrides
-	// the organization's own max_members for seat checks.
+	// Entitlement, if set, supplies the license's member limit for seat
+	// checks. Without one, seats are unlimited.
 	Entitlement entitlement.Checker
 
 	// MaxDeploymentTenants, if set, returns the live tenants the deployment
@@ -981,7 +981,7 @@ func (h *Handler) joinTenant(ctx context.Context, tenant tenancy.Tenant, email s
 	}
 	p := tenancy.AddMemberParams{OrganizationID: tenant.OrganizationID, TenantID: tenant.ID, Email: email, Role: role}
 	if enforceSeats {
-		user, err := tenancy.AddMemberWithinLimit(ctx, h.Tenancy, h.Org, h.Entitlement, p)
+		user, err := tenancy.AddMemberWithinLimit(ctx, h.Tenancy, h.Entitlement, p)
 		if errors.Is(err, tenancy.ErrMemberExists) {
 			return h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
 		}

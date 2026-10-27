@@ -293,8 +293,8 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		deps := Deps{
 			Tenancy: ft, RBAC: store,
-			Org:         &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 7}}},
-			Entitlement: &fakeEntitlementChecker{},
+			Org:         &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}},
+			Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMembers: 7}},
 		}
 		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "new@example.com"}, admin, nil)
 		createTenantUserHandler(deps)(c)
@@ -310,11 +310,11 @@ func TestCreateTenantUser_RoleConflictAndSeatLimit(t *testing.T) {
 		}
 	})
 
-	t.Run("a role in the body is used, a license limit overrides the organization's", func(t *testing.T) {
+	t.Run("a role in the body is used, with the license's limit", func(t *testing.T) {
 		ft := newFakeMemberTenancy()
 		deps := Deps{
 			Tenancy: ft, RBAC: store,
-			Org:         &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 7}}},
+			Org:         &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}},
 			Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMembers: 20}},
 		}
 		c, rec := memberRequest(t, http.MethodPost, "/users", map[string]string{"email": "new@example.com", "role": "publisher"}, admin, nil)
@@ -840,7 +840,7 @@ func TestInvites_SeatLimitAndInviterEmail(t *testing.T) {
 
 	t.Run("a created invite carries the inviter's email and expired=false", func(t *testing.T) {
 		ft := newFakeMemberTenancy(tenancy.User{ID: uidAlice, OrganizationID: "org1", Email: "alice@example.com"})
-		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}, Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 4}}}}
+		deps := Deps{Tenancy: ft, RBAC: store, GitHubUsers: fakeGitHubUsers{}, Org: &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}, Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMembers: 4}}}
 		c, rec := memberRequest(t, http.MethodPost, "/invites", map[string]string{"github_login": "octo", "role": "publisher"}, admin, nil)
 		createInviteHandler(deps)(c)
 		if rec.Code != http.StatusCreated {
@@ -884,8 +884,8 @@ func TestEntitlements_MemberLimitAndUsage(t *testing.T) {
 	ft.seatsMembers, ft.seatsInvites = 7, 2
 	deps := Deps{
 		Tenancy:     ft,
-		Org:         &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 10}}},
-		Entitlement: &fakeEntitlementChecker{},
+		Org:         &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}},
+		Entitlement: &fakeEntitlementChecker{limits: entitlement.Limits{MaxMembers: 10}},
 	}
 	rec := httptest.NewRecorder()
 	c, _ := gin.CreateTestContext(rec)
@@ -899,7 +899,7 @@ func TestEntitlements_MemberLimitAndUsage(t *testing.T) {
 		t.Fatalf("entitlements = %v, want max_members 10 and member_count 9 (members plus live invites)", got)
 	}
 
-	// A license limit overrides the organization's; no limit anywhere is 0.
+	// A different license limit is reported as it is.
 	deps.Entitlement = &fakeEntitlementChecker{limits: entitlement.Limits{MaxMembers: 25}}
 	rec = httptest.NewRecorder()
 	c, _ = gin.CreateTestContext(rec)
@@ -958,9 +958,9 @@ func TestTenantEntitlements(t *testing.T) {
 		RBAC:               rbacStore,
 		PermissionResolver: NewPermissionResolver(rbacStore, nil, WithOrgMemberships(newFakeOrgMemberships())),
 		Tenancy:            ft,
-		Org:                &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1", MaxMembers: 10}}},
+		Org:                &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}},
 		Entitlement: &fakeEntitlementChecker{
-			limits:   entitlement.Limits{MaxTenants: 5, MaxUpstreams: 8, MaxHostedRegistries: 6},
+			limits:   entitlement.Limits{MaxTenants: 5, MaxMirrors: 8, MaxMembers: 10, MaxHostedRegistries: 6},
 			features: map[entitlement.Feature]bool{entitlement.FeatureCustomRoles: true, entitlement.FeatureWorkloadIdentity: true},
 		},
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
@@ -989,8 +989,8 @@ func TestTenantEntitlements(t *testing.T) {
 			if got["custom_roles"] != true || got["workload_identity"] != true || got["sso"] != false {
 				t.Fatalf("features = %v, want custom_roles and workload_identity only", got)
 			}
-			if got["max_upstreams"] != float64(8) {
-				t.Fatalf("max_upstreams = %v, want 8", got["max_upstreams"])
+			if got["max_mirrors"] != float64(8) {
+				t.Fatalf("max_mirrors = %v, want 8", got["max_mirrors"])
 			}
 			if got["max_hosted_registries"] != float64(6) {
 				t.Fatalf("max_hosted_registries = %v, want 6", got["max_hosted_registries"])

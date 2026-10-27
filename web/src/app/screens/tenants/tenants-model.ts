@@ -45,20 +45,12 @@ export interface QuotaState {
   full: boolean;
 }
 
-/**
- * The effective limit is the licensed one when above zero, else the organization's own; zero or unknown means no limit
- * (what the server does on create).
- */
+/** The limit is the effective one the server reports; zero or unknown means no limit (what the server does on create). */
 export function quotaState(
   used: number,
-  licensedMax: number | undefined,
-  organizationMax: number | undefined,
+  max: number | undefined,
 ): QuotaState | null {
-  const max =
-    licensedMax !== undefined && licensedMax > 0
-      ? licensedMax
-      : (organizationMax ?? 0);
-  if (max <= 0) return null;
+  if (max === undefined || max <= 0) return null;
   return { used, max, full: used >= max };
 }
 

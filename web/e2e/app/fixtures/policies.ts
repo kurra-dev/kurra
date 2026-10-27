@@ -75,7 +75,6 @@ export async function mockPolicies(
           organization_id: "o1",
           name,
           slug: name,
-          max_upstreams: 10,
           created_at: "2026-09-30T00:00:00Z",
           settings,
         });

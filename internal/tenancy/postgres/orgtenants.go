@@ -20,7 +20,6 @@ type dbOrgTenantRow struct {
 	OrganizationID string         `bun:"organization_id"`
 	Name           string         `bun:"name"`
 	Slug           string         `bun:"slug"`
-	MaxUpstreams   int            `bun:"max_upstreams"`
 	Settings       map[string]any `bun:"settings,type:jsonb"`
 	CreatedAt      time.Time      `bun:"created_at"`
 	DeletedAt      *time.Time     `bun:"deleted_at"`
@@ -54,13 +53,13 @@ func (s *Store) ListOrgTenants(ctx context.Context, organizationID string, filte
 
 	query := `
 WITH page AS (
-  SELECT t.id, t.organization_id, t.name, t.slug, t.max_upstreams, t.settings, t.created_at, t.deleted_at, t.purge_started_at
+  SELECT t.id, t.organization_id, t.name, t.slug, t.settings, t.created_at, t.deleted_at, t.purge_started_at
   FROM tenants t
   WHERE ` + where + `
   ORDER BY t.name ASC, t.id ASC
   LIMIT ?
 )
-SELECT p.id, p.organization_id, p.name, p.slug, p.max_upstreams, p.settings, p.created_at, p.deleted_at, p.purge_started_at,
+SELECT p.id, p.organization_id, p.name, p.slug, p.settings, p.created_at, p.deleted_at, p.purge_started_at,
        COALESCE(m.n, 0) AS member_count,
        COALESCE(r.n, 0) AS registry_count,
        COALESCE(k.n, 0) AS token_count
@@ -98,7 +97,7 @@ ORDER BY p.name ASC, p.id ASC`
 		page.Records[i] = tenancy.OrgTenant{
 			Tenant: tenancy.Tenant{
 				ID: r.ID, OrganizationID: r.OrganizationID, Name: r.Name, Slug: r.Slug,
-				MaxUpstreams: r.MaxUpstreams, Settings: r.Settings, CreatedAt: r.CreatedAt,
+				Settings: r.Settings, CreatedAt: r.CreatedAt,
 			},
 			MemberCount:    r.MemberCount,
 			RegistryCount:  r.RegistryCount,

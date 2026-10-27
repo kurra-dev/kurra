@@ -25,7 +25,7 @@ const me: Me = {
   user_id: "u1",
   role: "admin",
   permissions: ["artifacts:read", "tokens:self"],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 1 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme Corp" },
   org_role: null,
   name: "Ada Lovelace",

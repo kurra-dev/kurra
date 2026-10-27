@@ -27,7 +27,7 @@ const owner: Me = {
     "sso_connections:read",
     "sso_connections:write",
   ],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
 };

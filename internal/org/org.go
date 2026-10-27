@@ -17,13 +17,8 @@ var ErrNotFound = errors.New("org: not found")
 // Organization is the payable entity and settings-override authority
 // above tenancy.Tenant.
 type Organization struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	MaxTenants int    `json:"max_tenants"`
-	// MaxMembers is the organization's seat limit: the most distinct
-	// people it may have as members (plus live invites). 0 means
-	// unlimited; a license limit overrides it.
-	MaxMembers int `json:"max_members"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
 	// Settings is present in a response only when the caller may read
 	// organization settings.
 	Settings  map[string]any `json:"settings,omitempty"`

@@ -569,7 +569,7 @@ func TestAddMember_RefusesAnEmptyEmail(t *testing.T) {
 		if _, err := e.tenancy.CreateUser(ctx, orgID, email); !errors.Is(err, tenancy.ErrEmailRequired) {
 			t.Fatalf("CreateUser(%q): %v, want ErrEmailRequired", email, err)
 		}
-		if _, err := tenancy.AddMemberWithinLimit(ctx, e.tenancy, nil, nil, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t1, Email: email, Role: tenancy.RoleReader}); !errors.Is(err, tenancy.ErrEmailRequired) {
+		if _, err := tenancy.AddMemberWithinLimit(ctx, e.tenancy, nil, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t1, Email: email, Role: tenancy.RoleReader}); !errors.Is(err, tenancy.ErrEmailRequired) {
 			t.Fatalf("AddMemberWithinLimit(%q): %v, want ErrEmailRequired", email, err)
 		}
 	}

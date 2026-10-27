@@ -48,7 +48,6 @@ const me: Me = {
     id: "t1",
     name: "platform-team",
     slug: "platform-team",
-    max_upstreams: 5,
   },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
@@ -88,7 +87,6 @@ const tenants = [
     organization_id: "o1",
     name: "platform-team",
     slug: "p",
-    max_upstreams: 1,
     created_at: "",
   },
   {
@@ -96,7 +94,6 @@ const tenants = [
     organization_id: "o1",
     name: "data-eng",
     slug: "d",
-    max_upstreams: 1,
     created_at: "",
   },
 ];

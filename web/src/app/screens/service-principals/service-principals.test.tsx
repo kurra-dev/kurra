@@ -91,7 +91,7 @@ const admin: Me = {
     "oci:pull",
     "users:read",
   ],
-  tenant: { id: "t1", name: "platform-team", slug: "p", max_upstreams: 5 },
+  tenant: { id: "t1", name: "platform-team", slug: "p" },
   organization: { id: "o1", name: "Acme" },
   org_role: null,
   login: "ada",

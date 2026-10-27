@@ -78,7 +78,7 @@ func (f *fakeRegistryStore) checkLimitLocked(tenantID string, kind registries.Ki
 	if used < limit {
 		return nil
 	}
-	res := planlimit.Upstreams
+	res := planlimit.Mirrors
 	if kind == registries.KindHosted {
 		res = planlimit.HostedRegistries
 	}
