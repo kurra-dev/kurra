@@ -648,7 +648,7 @@ export function usePackageQualifiers(): readonly PackageQualifier[] {
           id: "search-query.label-downloads",
           message: "Requests",
           comment:
-            "Name of the filter in the package search box that matches how many requests kurra has served for a cached file. A count, not a verb.",
+            "Name of the filter in the package search box that matches how many requests Kurra has served for a cached file. A count, not a verb.",
         }),
         isValid: validCount,
       },
@@ -846,7 +846,7 @@ const QUALIFIER_HELP_TABLE = [
       id: "search-query.help-downloads",
       message: "Number of requests for the cached files",
       comment:
-        "Hint for the downloads filter in the package search box. A fragment shown next to the example downloads:>100. It counts requests kurra has served from its cache.",
+        "Hint for the downloads filter in the package search box. A fragment shown next to the example downloads:>100. It counts requests Kurra has served from its cache.",
     }),
   },
   {

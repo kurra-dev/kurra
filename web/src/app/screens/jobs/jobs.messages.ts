@@ -72,7 +72,7 @@ export function useJobsMessages() {
       }),
       documentTitle: t({
         id: "jobs.document-title",
-        message: "Background jobs | kurra",
+        message: "Background jobs | Kurra",
         comment: "Browser tab title of the organization background jobs page.",
       }),
       routeKey: "organization/jobs",
@@ -210,12 +210,12 @@ export function useJobsMessages() {
         id: "jobs.periodic-heading",
         message: "Periodic jobs",
         comment:
-          "Heading of the table of jobs that kurra runs on a schedule, such as the advisory sync.",
+          "Heading of the table of jobs that Kurra runs on a schedule, such as the advisory sync.",
       }),
       periodicDescription: t({
         id: "jobs.periodic-description",
         message:
-          "Jobs kurra runs on a schedule. The next run time is an estimate.",
+          "Jobs Kurra runs on a schedule. The next run time is an estimate.",
         comment: "Description under the periodic jobs heading.",
       }),
       periodicLabel: t({

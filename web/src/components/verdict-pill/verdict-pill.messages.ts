@@ -25,12 +25,12 @@ const labels = {
   quarantined: msg({
     id: "verdict-pill.quarantined",
     message: "Quarantined",
-    comment: "A decision about a package version: kurra holds it back.",
+    comment: "A decision about a package version: Kurra holds it back.",
   }),
   blocked: msg({
     id: "verdict-pill.blocked",
     message: "Blocked",
-    comment: "A decision about a package version: kurra refuses to serve it.",
+    comment: "A decision about a package version: Kurra refuses to serve it.",
   }),
 };
 

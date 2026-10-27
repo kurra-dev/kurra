@@ -41,7 +41,7 @@ export function useLimitsMessages() {
         id: "org-settings.limits.ttl-label",
         message: "Workload identity token lifetime",
         comment:
-          "Label of the setting for how long a token issued to a CI job through workload identity lives. Workload identity lets a CI job exchange its own identity for a short-lived kurra token.",
+          "Label of the setting for how long a token issued to a CI job through workload identity lives. Workload identity lets a CI job exchange its own identity for a short-lived Kurra token.",
       }),
       ttlHelp: t({
         id: "org-settings.limits.ttl-help",

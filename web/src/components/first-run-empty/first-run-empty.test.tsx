@@ -136,7 +136,7 @@ describe("FirstRunEmpty", () => {
     ).toBeVisible();
     expect(
       screen.getByText(
-        "Run one install through kurra. The request shows in Usage.",
+        "Run one install through Kurra. The request shows in Usage.",
       ),
     ).toBeInTheDocument();
   });
@@ -375,7 +375,7 @@ describe("FirstRunEmpty", () => {
     expect(scope).toHaveClass("text-mono-small");
     const endpoint = screen.getByText("https://kurra.example.com");
     expect(endpoint).toHaveClass("text-mono-small");
-    expect(screen.getByText("kurra address")).toBeVisible();
+    expect(screen.getByText("Kurra address")).toBeVisible();
   });
 
   it("V13 FRE-08 [visual]: no image, no role or animation on a glyph; only aria-hidden glyphs", () => {

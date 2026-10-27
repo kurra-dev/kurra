@@ -16,10 +16,10 @@ per-status pages (`pages.tsx`) compose it.
 | 401    | You're signed out                  | Sign in      |           | A real link to `/dashboard/sign-in?next=<current path>` (`signInUrl`). Never redirects by itself. |
 | 403    | You don't have access to this page | Go to Search | Go back   | Names the area (a `NAV_ITEMS` id) and the permission when the caller has them.                    |
 | 500    | Something went wrong               | Reload page  | Go back   | A copyable reference: `<id> <UTC time> <path>`. The real error goes to `console.error` only.      |
-| 503    | kurra can't reach the server       | Try again    |           | Also 502, 504 and a request that got no answer. "Changes you already saved are not affected."     |
+| 503    | Kurra can't reach the server       | Try again    |           | Also 502, 504 and a request that got no answer. "Changes you already saved are not affected."     |
 
 Every page: the status code as a mono caption ("Error 404", not a heading), one h1 that takes focus on mount
-(`tabIndex={-1}`), a document title per status ("Page not found | kurra"), restored on unmount. No `role="alert"`: these are
+(`tabIndex={-1}`), a document title per status ("Page not found | Kurra"), restored on unmount. No `role="alert"`: these are
 whole pages, not messages that appear in an existing one. Actions are real buttons and links, 44px on coarse pointers (button
 tokens), and the layout is a single column that reflows to 320px.
 

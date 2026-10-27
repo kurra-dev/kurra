@@ -284,7 +284,7 @@ export const states = defineStates([
         empty={{
           variant: "no-data",
           title: "No upstreams yet",
-          description: "Add an upstream so kurra has somewhere to pull from.",
+          description: "Add an upstream so Kurra has somewhere to pull from.",
           action: { label: "Add upstream", onSelect: noop },
         }}
       />

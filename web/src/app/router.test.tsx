@@ -141,7 +141,7 @@ describe("router wiring", () => {
     vi.spyOn(console, "error").mockImplementation(() => { });
     failure.error = new APIError(503, "unknown", "down");
     renderAt("/dashboard/registry/credentials");
-    await h1("kurra can't reach the server");
+    await h1("Kurra can't reach the server");
     expect(nav()).not.toBeNull();
   });
 
@@ -172,7 +172,7 @@ describe("router wiring", () => {
     const loc = { href: "", pathname: "/", search: "", origin: "http://x" };
     vi.stubGlobal("location", loc);
     renderAt("/dashboard/packages");
-    await h1("kurra can't reach the server");
+    await h1("Kurra can't reach the server");
     expect(nav()).toBeNull();
     expect(loc.href).toBe("");
   });
@@ -180,7 +180,7 @@ describe("router wiring", () => {
   it("the tenant list failing with 503: the frame gives way to the unavailable page", async () => {
     stubBackend({ me: baseMe, tenants: 503 });
     renderAt("/dashboard/registry/credentials");
-    await h1("kurra can't reach the server");
+    await h1("Kurra can't reach the server");
     expect(nav()).toBeNull();
   });
 
@@ -227,7 +227,7 @@ describe("router wiring", () => {
   it("the sign-in page, signed out: the bare page with the GitHub link", async () => {
     stubBackend({ me: 401 });
     renderAt("/dashboard/sign-in?next=%2Fdashboard%2Fpackages");
-    await h1("Sign in to kurra");
+    await h1("Sign in to Kurra");
     expect(nav()).toBeNull();
     expect(
       await screen.findByRole("link", { name: "Continue with GitHub" }),
@@ -240,7 +240,7 @@ describe("router wiring", () => {
   it("the sign-in page drops a next outside the consoles", async () => {
     stubBackend({ me: 401 });
     renderAt("/dashboard/sign-in?next=%2F%2Fevil.example");
-    await h1("Sign in to kurra");
+    await h1("Sign in to Kurra");
     expect(
       await screen.findByRole("link", { name: "Continue with GitHub" }),
     ).toHaveAttribute("href", "/oauth/github/login?next=%2Fdashboard%2F");
@@ -267,7 +267,7 @@ describe("router wiring", () => {
     renderAt("/dashboard/sign-in");
     await waitFor(() => expect(nav()).not.toBeNull(), { timeout: 4000 });
     expect(
-      screen.queryByRole("heading", { name: "Sign in to kurra" }),
+      screen.queryByRole("heading", { name: "Sign in to Kurra" }),
     ).toBeNull();
   });
 });

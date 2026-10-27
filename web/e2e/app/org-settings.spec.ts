@@ -55,7 +55,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Organization settings" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Organization settings | kurra");
+    await expect(page).toHaveTitle("Organization settings | Kurra");
     await expect(nameField(page)).toHaveValue("Acme Corp");
     await expect(
       page.getByRole("heading", { level: 2, name: "General" }),

@@ -150,8 +150,10 @@ may be installed, a joke in the wrong moment costs trust.
 - **Sentence case** for titles, headings, labels, buttons, menu items, tabs, column headers, navigation and chips: "Create
   work item", not "Create Work Item". [all five]
 - Capitalize **proper nouns and product names**. Common terms are lowercase: a feature is not a proper noun. [PR, MS]
-- **Kurra is a proper noun: a capital K, never all capitals.** Code names stay lowercase: the `kurra` command, `kurra_`
-  resources and tokens, URLs and environment variables. See the [glossary](../contributing/glossary.md).
+- **Kurra is a brand and a product name, so it is a proper noun: a capital K, never all capitals.** That holds in every
+  sentence, title and tab title, and in the translator comments that sit beside them. Code names stay lowercase: the
+  `kurra` command, `kurra_` resources and tokens, URLs and environment variables. See the
+  [glossary](../contributing/glossary.md).
 - **Don't use ALL CAPS** for emphasis or as a style. [MD, AT, MS]
 - Don't capitalize a spelled-out acronym unless it's a proper noun. [MS]
 - Capitalize the first word after a colon in a heading. [MS]

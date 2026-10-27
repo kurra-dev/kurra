@@ -64,7 +64,7 @@ export const states = defineStates([
       <Target id="first-use">
         <EmptyState
           title="No upstreams yet"
-          description="Add an upstream so kurra has somewhere to pull from."
+          description="Add an upstream so Kurra has somewhere to pull from."
           action={{ label: "Add upstream", onSelect: noop }}
           docsLink={{ href: "/docs/upstreams", label: "Read the docs" }}
         />
@@ -80,7 +80,7 @@ export const states = defineStates([
       <Target id="primary-hover" target>
         <EmptyState
           title="No tokens yet"
-          description="Create a token so CI can pull through kurra."
+          description="Create a token so CI can pull through Kurra."
           action={{ label: "Create token", onSelect: noop }}
         />
       </Target>
@@ -111,7 +111,7 @@ export const states = defineStates([
         <EmptyState
           variant="all-clear"
           title="No quarantined packages"
-          description="Packages that kurra quarantines will appear here."
+          description="Packages that Kurra quarantines will appear here."
         />
       </Target>
     ),

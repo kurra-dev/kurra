@@ -174,7 +174,7 @@ export const states = defineStates([
         variant="compact"
         accept={[".lic"]}
         maxSize={1_000_000}
-        messages={{ zoneLabel: "Upload kurra license file" }}
+        messages={{ zoneLabel: "Upload Kurra license file" }}
       />
     ),
   },

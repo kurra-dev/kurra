@@ -48,7 +48,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 2, name: "Ecosystem access" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Policies | kurra");
+    await expect(page).toHaveTitle("Policies | Kurra");
     await expect(
       page.getByText("The organization sets a minimum of High"),
     ).toBeVisible();

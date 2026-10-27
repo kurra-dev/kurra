@@ -16,13 +16,13 @@ export function useStorageMessages() {
         id: "object-storage.page-title",
         message: "Object storage",
         comment:
-          "Heading of the Object storage page. Object storage is the tenant's S3-compatible bucket where kurra keeps packages.",
+          "Heading of the Object storage page. Object storage is the tenant's S3-compatible bucket where Kurra keeps packages.",
       }),
       documentTitle: t({
         id: "object-storage.document-title",
-        message: "Object storage | kurra",
+        message: "Object storage | Kurra",
         comment:
-          "Browser tab title of the Object storage page. Keep the vertical bar. kurra is the product name and stays untranslated.",
+          "Browser tab title of the Object storage page. Keep the vertical bar. Kurra is the product name and stays untranslated.",
       }),
       // Gates and states.
       noPermissionTitle: t({
@@ -95,7 +95,7 @@ export function useStorageMessages() {
       cannotPresign: t({
         id: "object-storage.cannot-presign",
         message:
-          "This storage can't create presigned URLs, so registries can only stream downloads through kurra.",
+          "This storage can't create presigned URLs, so registries can only stream downloads through Kurra.",
         comment:
           "Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs.",
       }),
@@ -141,19 +141,19 @@ export function useStorageMessages() {
         id: "object-storage.auth-mode-label",
         message: "Authentication",
         comment:
-          "Label of the field that picks how kurra signs in to the bucket.",
+          "Label of the field that picks how Kurra signs in to the bucket.",
       }),
       authModeAssumeRole: t({
         id: "object-storage.auth-mode-assume-role",
         message: "Assume an AWS role",
         comment:
-          "Option of the authentication field: kurra assumes an IAM role in the tenant's own AWS account.",
+          "Option of the authentication field: Kurra assumes an IAM role in the tenant's own AWS account.",
       }),
       authModeStatic: t({
         id: "object-storage.auth-mode-static",
         message: "Access key",
         comment:
-          "Option of the authentication field: kurra signs in with a long-lived access key and secret.",
+          "Option of the authentication field: Kurra signs in with a long-lived access key and secret.",
       }),
       authModeHelp: t({
         id: "object-storage.auth-mode-help",
@@ -170,7 +170,7 @@ export function useStorageMessages() {
       bucketHelp: t({
         id: "object-storage.bucket-help",
         message:
-          "One bucket belongs to one tenant. kurra refuses a bucket that another tenant uses.",
+          "One bucket belongs to one tenant. Kurra refuses a bucket that another tenant uses.",
         comment: "Helper text of the bucket field.",
       }),
       bucketRequired: t({
@@ -199,12 +199,12 @@ export function useStorageMessages() {
         id: "object-storage.role-arn-label",
         message: "Role ARN",
         comment:
-          "Label of the field for the AWS IAM role that kurra assumes. ARN stands for Amazon Resource Name and stays as written.",
+          "Label of the field for the AWS IAM role that Kurra assumes. ARN stands for Amazon Resource Name and stays as written.",
       }),
       roleArnHelp: t({
         id: "object-storage.role-arn-help",
         message:
-          "The IAM role in your AWS account that kurra assumes, such as arn:aws:iam::123456789012:role/kurra. Create the role first, then paste the policies shown after you save.",
+          "The IAM role in your AWS account that Kurra assumes, such as arn:aws:iam::123456789012:role/kurra. Create the role first, then paste the policies shown after you save.",
         comment:
           "Helper text of the role field. IAM is the AWS permission service. The ARN is an example and stays as written.",
       }),
@@ -218,7 +218,7 @@ export function useStorageMessages() {
         id: "object-storage.endpoint-label",
         message: "Endpoint",
         comment:
-          "Label of the field for the address kurra uses to reach the storage.",
+          "Label of the field for the address Kurra uses to reach the storage.",
       }),
       endpointHelp: t({
         id: "object-storage.endpoint-help",
@@ -338,7 +338,7 @@ export function useStorageMessages() {
       secretRequiredAgain: t({
         id: "object-storage.secret-required-again",
         message:
-          "Enter the secret access key again. kurra doesn't show the saved one, and a save replaces it.",
+          "Enter the secret access key again. Kurra doesn't show the saved one, and a save replaces it.",
         comment:
           "Validation error when the secret access key is empty while changing saved object storage.",
       }),
@@ -361,7 +361,7 @@ export function useStorageMessages() {
         id: "object-storage.trust-policy-title",
         message: "Trust policy",
         comment:
-          "Heading of the AWS policy that lets kurra assume the tenant's role.",
+          "Heading of the AWS policy that lets Kurra assume the tenant's role.",
       }),
       trustPolicyLabel: t({
         id: "object-storage.trust-policy-label",
@@ -390,7 +390,7 @@ export function useStorageMessages() {
       conditionsNote: t({
         id: "object-storage.conditions-note",
         message:
-          "These rules apply only to signed links, not to kurra's own requests. They change the policy shown here and nothing else: copy it to your AWS account to use it.",
+          "These rules apply only to signed links, not to Kurra's own requests. They change the policy shown here and nothing else: copy it to your AWS account to use it.",
         comment:
           "Note above the optional rules. Nothing is sent to AWS from this page.",
       }),
@@ -484,19 +484,19 @@ export function useStorageMessages() {
         id: "object-storage.test-endpoint-title",
         message: "Storage endpoint",
         comment:
-          "Heading of the first test result: whether kurra can reach its bucket.",
+          "Heading of the first test result: whether Kurra can reach its bucket.",
       }),
       testEndpointOk: t({
         id: "object-storage.test-endpoint-ok",
         message: "Kurra can connect to the configured storage bucket.",
         comment:
-          "Test result when kurra reached the bucket. kurra is the product name and stays untranslated.",
+          "Test result when Kurra reached the bucket. Kurra is the product name and stays untranslated.",
       }),
       testEndpointFailed: t({
         id: "object-storage.test-endpoint-failed",
-        message: "kurra couldn't reach the bucket.",
+        message: "Kurra couldn't reach the bucket.",
         comment:
-          "Test result when kurra could not reach the bucket. A reason from the server follows it.",
+          "Test result when Kurra could not reach the bucket. A reason from the server follows it.",
       }),
       testPublicTitle: t({
         id: "object-storage.test-public-title",
@@ -518,7 +518,7 @@ export function useStorageMessages() {
               id: "object-storage.test-status-signed",
               message: "Test link signed",
               comment:
-                "Result of the public endpoint check: kurra made a signed test link but did not open it, because clients may reach storage over a network kurra can't.",
+                "Result of the public endpoint check: Kurra made a signed test link but did not open it, because clients may reach storage over a network Kurra can't.",
             });
           case "not_checked":
             return t({
@@ -582,7 +582,7 @@ export function useStorageMessages() {
       removeDescription: t({
         id: "object-storage.remove-description",
         message:
-          "Removing the configuration stops this tenant's registries from fetching and publishing. kurra doesn't delete anything in the bucket.",
+          "Removing the configuration stops this tenant's registries from fetching and publishing. Kurra doesn't delete anything in the bucket.",
         comment: "Description of the remove object storage panel.",
       }),
       removeBlocked: t({
@@ -610,9 +610,9 @@ export function useStorageMessages() {
       }),
       removeConsequenceKeep: t({
         id: "object-storage.remove-consequence-keep",
-        message: "kurra doesn't delete anything in the bucket.",
+        message: "Kurra doesn't delete anything in the bucket.",
         comment:
-          "Consequence line in the remove object storage dialog. kurra is the product name and stays untranslated.",
+          "Consequence line in the remove object storage dialog. Kurra is the product name and stays untranslated.",
       }),
       removeConfirm: t({
         id: "object-storage.remove-confirm",

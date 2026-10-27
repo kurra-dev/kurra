@@ -536,11 +536,11 @@ describe("Workload identity: the ledger", () => {
       await screen.findByText("No trust policies yet"),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/no CI job can get a kurra token this way/i),
+      screen.getByText(/no CI job can get a Kurra token this way/i),
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        /trades it for a short-lived kurra token\. Nothing secret is stored in CI/i,
+        /trades it for a short-lived Kurra token\. Nothing secret is stored in CI/i,
       ),
     ).toBeInTheDocument();
     expect(
@@ -1239,7 +1239,7 @@ describe("Workload identity: delete", () => {
     const { user: u, fn, dlg } = await openDelete();
     expect(
       within(dlg).getByText(
-        /CI jobs that match this policy stop getting kurra tokens/,
+        /CI jobs that match this policy stop getting Kurra tokens/,
       ),
     ).toBeInTheDocument();
     expect(

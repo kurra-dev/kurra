@@ -409,12 +409,12 @@ describe("a request that cannot be used", () => {
     [
       "plain PKCE",
       { code_challenge_method: "plain" },
-      /security check kurra requires/,
+      /security check Kurra requires/,
     ],
     [
       "a short challenge",
       { code_challenge: "abc" },
-      /security check kurra requires/,
+      /security check Kurra requires/,
     ],
     [
       "a callback on another host",
@@ -462,7 +462,7 @@ describe("a request that cannot be used", () => {
   it("offers one way out, to the console", async () => {
     stubApi();
     const { user } = renderPage({ state: "" });
-    await user.click(screen.getByRole("button", { name: "Open kurra" }));
+    await user.click(screen.getByRole("button", { name: "Open Kurra" }));
     expect(assign).toHaveBeenCalledWith("/dashboard/");
   });
 

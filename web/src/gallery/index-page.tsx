@@ -13,7 +13,7 @@ export function IndexPage() {
   const slugs = all ? Object.keys(all) : [];
   return (
     <main className="gx-page">
-      <h1>kurra component gallery</h1>
+      <h1>Kurra component gallery</h1>
       <p>
         {all
           ? `${slugs.length} components, ${Object.values(all).flat().length} states.`

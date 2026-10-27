@@ -45,7 +45,7 @@ export function useSeverityMessages(): SeverityPillMessages {
           id: "severity-pill.unknown",
           message: "Unknown",
           comment:
-            "Shown when an advisory has no severity or one kurra does not recognize.",
+            "Shown when an advisory has no severity or one Kurra does not recognize.",
         }),
       },
     }),

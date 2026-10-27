@@ -424,7 +424,7 @@ test.describe("account", () => {
     await page.getByRole("menuitem", { name: "Sign out" }).click();
     await page.waitForURL("**/dashboard/sign-in");
     await expect(
-      page.getByRole("heading", { level: 1, name: "Sign in to kurra" }),
+      page.getByRole("heading", { level: 1, name: "Sign in to Kurra" }),
     ).toBeVisible();
     expect(logout).not.toBeNull();
     expect(logout!["x-kurra-session"]).toBe("1");

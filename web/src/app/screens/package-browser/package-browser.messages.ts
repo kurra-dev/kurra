@@ -116,8 +116,8 @@ export function usePackageBrowserMessages(): PackageBrowserMessages {
       emptyDescription: t({
         id: "package-browser.empty-description",
         message:
-          "kurra lists packages it has cached. A package appears here after a client first requests it through a registry.",
-        comment: "Body when a search finds nothing. kurra is the product name.",
+          "Kurra lists packages it has cached. A package appears here after a client first requests it through a registry.",
+        comment: "Body when a search finds nothing. Kurra is the product name.",
       }),
       clearSearch: t({
         id: "package-browser.clear-search",

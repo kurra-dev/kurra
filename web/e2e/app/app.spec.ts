@@ -32,7 +32,7 @@ test("signed out: a full navigation to the sign-in page with next", async ({
   const next = new URL(page.url()).searchParams.get("next");
   expect(next).toBe("/dashboard/packages?q=lodash");
   await expect(
-    page.getByRole("heading", { name: "Sign in to kurra", level: 1 }),
+    page.getByRole("heading", { name: "Sign in to Kurra", level: 1 }),
   ).toBeVisible();
 });
 

@@ -156,7 +156,7 @@ describe("Tenants: list", () => {
     expect(membersOf("security")).toBe("1");
     expect(rowOf(t, "data-eng")).not.toHaveTextContent("Current");
     expect(platform.querySelector('[data-slot="timestamp"]')).not.toBeNull();
-    expect(document.title).toBe("Tenants | kurra");
+    expect(document.title).toBe("Tenants | Kurra");
   });
 
   it("reads every page of a long list, 200 at a time", async () => {

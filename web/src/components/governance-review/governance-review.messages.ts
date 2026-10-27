@@ -69,7 +69,7 @@ export function useGovernanceReviewMessages(): GovernanceReviewMessages {
         id: "governance-review.queue-heading",
         message: "Quarantined",
         comment:
-          "Heading above the list of quarantined package versions, next to a count. Quarantined is a decision kurra makes about a version.",
+          "Heading above the list of quarantined package versions, next to a count. Quarantined is a decision Kurra makes about a version.",
       }),
       emptyTitle: t({
         id: "governance-review.empty-title",
@@ -243,7 +243,7 @@ export function useGovernanceReviewMessages(): GovernanceReviewMessages {
         id: "governance-review.column-decision",
         message: "Decision",
         comment:
-          "Table column heading for the decision kurra made about the version.",
+          "Table column heading for the decision Kurra made about the version.",
       }),
       columnAge: t({
         id: "governance-review.column-age",

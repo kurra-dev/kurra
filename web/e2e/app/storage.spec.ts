@@ -55,7 +55,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Object storage" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Object storage | kurra");
+    await expect(page).toHaveTitle("Object storage | Kurra");
   });
 
   test("says so without bucket:read", async ({ page }) => {
@@ -444,7 +444,7 @@ test.describe("test connection", () => {
     await page.goto(BASE);
     await page.getByRole("button", { name: "Test connection" }).click();
     const panel = page.getByRole("region", { name: "Test connection" });
-    await expect(panel).toContainText("kurra couldn't reach the bucket.");
+    await expect(panel).toContainText("Kurra couldn't reach the bucket.");
     await expect(panel).toContainText(
       "access denied: the role can't list the bucket",
     );
@@ -460,7 +460,7 @@ test.describe("remove", () => {
     await page.getByRole("button", { name: "Remove object storage" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog).toContainText(
-      "kurra doesn't delete anything in the bucket.",
+      "Kurra doesn't delete anything in the bucket.",
     );
     await dialog.getByRole("button", { name: "Remove object storage" }).click();
     await expect(

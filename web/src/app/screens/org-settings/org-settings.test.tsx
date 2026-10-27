@@ -256,7 +256,7 @@ describe("Organization settings sections", () => {
   });
 
   it.each<[Edition, string]>([
-    ["saas", "kurra's hosted service"],
+    ["saas", "Kurra's hosted service"],
     ["oss", "the open-source edition"],
   ])(
     "replaces a section the %s edition cannot offer with a note, and no section",

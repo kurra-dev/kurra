@@ -42,7 +42,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Roles" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Roles | kurra");
+    await expect(page).toHaveTitle("Roles | Kurra");
     // System and custom roles are two lists of their own, one container each.
     const list = page.locator('[data-slot="role-list"]');
     await expect(

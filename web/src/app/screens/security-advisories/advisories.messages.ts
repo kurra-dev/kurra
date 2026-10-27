@@ -179,9 +179,9 @@ export function useAdvisoriesMessages() {
       }),
       documentTitle: t({
         id: "security-advisories.document-title",
-        message: "Security advisories | kurra",
+        message: "Security advisories | Kurra",
         comment:
-          "Browser tab title. kurra is the product name and stays untranslated.",
+          "Browser tab title. Kurra is the product name and stays untranslated.",
       }),
       routeKey: "compliance/security",
       description: t({
@@ -245,7 +245,7 @@ export function useAdvisoriesMessages() {
         id: "security-advisories.block-version-action",
         message: "Block this version",
         comment:
-          "Row menu item that stops kurra serving this package version. Opens a dialog that asks for a reason.",
+          "Row menu item that stops Kurra serving this package version. Opens a dialog that asks for a reason.",
       }),
       blockNeedsWrite: t({
         id: "security-advisories.block-needs-write",
@@ -264,13 +264,13 @@ export function useAdvisoriesMessages() {
         id: "security-advisories.col-checked",
         message: "Last checked",
         comment:
-          "Table column header: when kurra last looked up advisories for the version.",
+          "Table column header: when Kurra last looked up advisories for the version.",
       }),
       notEvaluated: t({
         id: "security-advisories.not-evaluated",
         message: "Not evaluated",
         comment:
-          "Shown in the Decision column when kurra has no decision to show for the version. It does not mean allowed.",
+          "Shown in the Decision column when Kurra has no decision to show for the version. It does not mean allowed.",
       }),
       noSeverity,
       severity,
@@ -437,7 +437,7 @@ export function useAdvisoriesMessages() {
           id: "security-advisories.cvss-rating-moderate",
           message: "Moderate",
           comment:
-            "Rating of a CVSS score from 4.0 to 6.9. The CVSS standard calls it medium; kurra says moderate.",
+            "Rating of a CVSS score from 4.0 to 6.9. The CVSS standard calls it medium; Kurra says moderate.",
         }),
         high: t({
           id: "security-advisories.cvss-rating-high",
@@ -558,7 +558,7 @@ export function useAdvisoriesMessages() {
       detailReasons: t({
         id: "security-advisories.detail-reasons",
         message: "Reasons",
-        comment: "Label for why kurra reached the decision.",
+        comment: "Label for why Kurra reached the decision.",
       }),
       /** Reasons or ids as one phrase, in the locale's own list style. */
       reasonList: (items: readonly string[]) =>
@@ -567,7 +567,7 @@ export function useAdvisoriesMessages() {
         id: "security-advisories.detail-no-decision",
         message: "No automatic decision is recorded for this version.",
         comment:
-          "Shown in the row detail when kurra has no automatic decision for the version.",
+          "Shown in the row detail when Kurra has no automatic decision for the version.",
       }),
       detailVerdictLoading: t({
         id: "security-advisories.detail-reasons-loading",
@@ -625,12 +625,12 @@ export function useAdvisoriesMessages() {
         allow: t({
           id: "security-advisories.decision-allowed",
           message: "Allowed",
-          comment: "Filter value: versions kurra allows.",
+          comment: "Filter value: versions Kurra allows.",
         }),
         block: t({
           id: "security-advisories.decision-blocked",
           message: "Blocked",
-          comment: "Filter value: versions kurra blocks.",
+          comment: "Filter value: versions Kurra blocks.",
         }),
         not_evaluated: t({
           id: "security-advisories.decision-not-evaluated",

@@ -107,7 +107,7 @@ const modeName = (mode: DeliveryMode) =>
       id: "registry-common.settings.delivery-mode-proxy",
       message: "Proxy through Kurra",
       comment:
-        "Option of the delivery mode setting: kurra streams every download itself.",
+        "Option of the delivery mode setting: Kurra streams every download itself.",
     });
 
 /** A server sentence with its closing period, so it reads as a sentence next to ours. */
@@ -134,13 +134,13 @@ export function deliveryField(ctx: DeliveryContext): SettingField {
     help = reason
       ? t({
         id: "registry-common.settings.delivery-mode-proxy-only",
-        message: `This registry always streams through kurra. ${{ reason: sentence(reason) }}`,
+        message: `This registry always streams through Kurra. ${{ reason: sentence(reason) }}`,
         comment:
           "Helper text of the delivery mode setting on a registry that can't redirect. The placeholder is the reason, a sentence from the server.",
       })
       : t({
         id: "registry-common.settings.delivery-mode-proxy-only-plain",
-        message: "This registry always streams through kurra.",
+        message: "This registry always streams through Kurra.",
         comment:
           "Helper text of the delivery mode setting on a registry that can't redirect, when the server gave no reason.",
       });
@@ -177,7 +177,7 @@ export function deliveryField(ctx: DeliveryContext): SettingField {
       id: "registry-common.settings.delivery-mode-label",
       message: "Delivery mode",
       comment:
-        "Label of the setting that decides whether kurra streams downloads itself or redirects clients to the tenant's object storage.",
+        "Label of the setting that decides whether Kurra streams downloads itself or redirects clients to the tenant's object storage.",
     }),
     help,
     options: [
@@ -554,7 +554,7 @@ const attestationsField = (label: string, help: string): SettingField => ({
         id: "registry-common.settings.attestations-ignore",
         message: "Ignore",
         comment:
-          "Option of the attestations setting of a hosted PyPI, npm or Maven registry: kurra drops them and verifies nothing.",
+          "Option of the attestations setting of a hosted PyPI, npm or Maven registry: Kurra drops them and verifies nothing.",
       }),
     ],
     [
@@ -626,16 +626,16 @@ function ecosystemFields(
           type: "select",
           label: t({
             id: "registry-common.settings.module-sources-label",
-            message: "Module sources kurra can't cache",
+            message: "Module sources Kurra can't cache",
             comment:
               "Label of the setting for Terraform modules whose source is not a plain archive, such as a git repository.",
           }),
           help: t({
             id: "registry-common.settings.module-sources-help",
             message:
-              "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so kurra can't cache it. You can let the client fetch it, or have kurra refuse it so that every module comes through kurra.",
+              "Terraform fetches a module whose source is git, hg, s3, gcs or a subdirectory from its own host, so Kurra can't cache it. You can let the client fetch it, or have Kurra refuse it so that every module comes through Kurra.",
             comment:
-              "Helper text of the setting for Terraform modules kurra can't cache. git, hg, s3 and gcs are source types and stay as written.",
+              "Helper text of the setting for Terraform modules Kurra can't cache. git, hg, s3 and gcs are source types and stay as written.",
           }),
           options: opts(
             [
@@ -653,7 +653,7 @@ function ecosystemFields(
                 id: "registry-common.settings.module-sources-refuse",
                 message: "Refuse it",
                 comment:
-                  "Option: kurra answers with an error for a module source it can't cache.",
+                  "Option: Kurra answers with an error for a module source it can't cache.",
               }),
             ],
           ),
@@ -702,7 +702,7 @@ function ecosystemFields(
           t({
             id: "registry-common.settings.attestations-help",
             message:
-              "Sets what kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle.",
+              "Sets what Kurra does with the attestations that an upload carries. Require valid refuses an upload whose attestation is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle.",
             comment: "Helper text of the PyPI attestations setting.",
           }),
         ),
@@ -720,7 +720,7 @@ function ecosystemFields(
           t({
             id: "registry-common.settings.npm-provenance-help",
             message:
-              "Sets what kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle.",
+              "Sets what Kurra does with the provenance bundle that npm publish --provenance sends. Require valid refuses a publish whose bundle is missing or doesn't verify. Without allowed publishers, it doesn't check who signed the bundle.",
             comment:
               "Helper text of the npm provenance setting. npm publish --provenance is a command and stays as written.",
           }),
@@ -785,7 +785,7 @@ function ecosystemFields(
           help: t({
             id: "registry-common.settings.signature-policy-help",
             message:
-              "Verify checks deployed .asc signatures against the registered signing keys. Require also withholds a version until every file has a valid signature. kurra never signs.",
+              "Verify checks deployed .asc signatures against the registered signing keys. Require also withholds a version until every file has a valid signature. Kurra never signs.",
             comment:
               "Helper text of the Maven signature policy setting. .asc is a file extension and stays as written.",
           }),
@@ -820,7 +820,7 @@ function ecosystemFields(
           t({
             id: "registry-common.settings.maven-provenance-help",
             message:
-              "Sets what kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. Without allowed publishers, it doesn't check who signed the bundle.",
+              "Sets what Kurra does with the .sigstore.json bundles deployed beside files. Require valid also withholds a version until every file has a bundle that verifies. Without allowed publishers, it doesn't check who signed the bundle.",
             comment:
               "Helper text of the Maven provenance setting. .sigstore.json is a file extension and stays as written.",
           }),
@@ -935,7 +935,7 @@ const gcFields = (): SettingField[] => [
     help: t({
       id: "registry-common.settings.gc-grace-help",
       message:
-        "Hours that kurra keeps a blob that nothing refers to, so that a push still under way can refer to it. From 1 to 720 hours. The default is 24.",
+        "Hours that Kurra keeps a blob that nothing refers to, so that a push still under way can refer to it. From 1 to 720 hours. The default is 24.",
       comment:
         "Helper text of the garbage collection grace period setting. A blob is one stored part of an image or chart.",
     }),
@@ -983,7 +983,7 @@ const signing = (file: string): SettingField => ({
   }),
   help: t({
     id: "registry-common.settings.signing-help",
-    message: `With tenant signing, kurra holds back a new ${file} until you upload a signature of it that verifies against a registered signing key. kurra never signs. With none, it serves the file unsigned at once.`,
+    message: `With tenant signing, Kurra holds back a new ${file} until you upload a signature of it that verifies against a registered signing key. Kurra never signs. With none, it serves the file unsigned at once.`,
     comment:
       "Helper text of the repository signing setting. The placeholder is the name of the index file, such as repomd.xml or APKINDEX, or the words Release file.",
   }),

@@ -11,7 +11,7 @@ const WIDTHS = [360, 840, 1280];
 const noop = () => undefined;
 
 const LICENSE =
-  "Your kurra license expires in 6 days. Renew it to keep Policies and Roles for organization acme.";
+  "Your Kurra license expires in 6 days. Renew it to keep Policies and Roles for organization acme.";
 
 // Scaffolding: marks the action for the forced focus-visible (the specimen's .is-focus).
 function FocusAction({ children }: { children: ReactNode }) {
@@ -57,9 +57,9 @@ export const states = defineStates([
       <Banner
         tone="warning"
         scope="Organization acme"
-        action={{ label: "View kurra license", onClick: noop }}
+        action={{ label: "View Kurra license", onClick: noop }}
         onDismiss={noop}
-        dismissName="kurra license expiry"
+        dismissName="Kurra license expiry"
       >
         {LICENSE}
       </Banner>
@@ -92,11 +92,11 @@ export const states = defineStates([
         <Banner
           tone="warning"
           scope="Organization acme"
-          action={{ label: "View kurra license", onClick: noop }}
+          action={{ label: "View Kurra license", onClick: noop }}
           onDismiss={noop}
-          dismissName="kurra license expiry"
+          dismissName="Kurra license expiry"
         >
-          Your kurra license expires in 6 days.
+          Your Kurra license expires in 6 days.
         </Banner>
       </FocusAction>
     ),
@@ -112,11 +112,11 @@ export const states = defineStates([
         <Banner
           tone="warning"
           scope="Organization acme"
-          action={{ label: "View kurra license", onClick: noop }}
+          action={{ label: "View Kurra license", onClick: noop }}
           onDismiss={noop}
-          dismissName="kurra license expiry"
+          dismissName="Kurra license expiry"
         >
-          Your kurra license expires in 6 days. Renew to keep Policies and
+          Your Kurra license expires in 6 days. Renew to keep Policies and
           Roles.
         </Banner>
       </div>
@@ -131,9 +131,9 @@ export const states = defineStates([
       <Banner
         tone="warning"
         scope="Organization acme"
-        action={{ label: "View kurra license", onClick: noop }}
+        action={{ label: "View Kurra license", onClick: noop }}
         onDismiss={noop}
-        dismissName="kurra license expiry"
+        dismissName="Kurra license expiry"
       >
         {LICENSE}
       </Banner>
@@ -149,11 +149,11 @@ export const states = defineStates([
         tone="warning"
         scope="Organization acme"
         more={{ count: 1, href: "#c-banner" }}
-        action={{ label: "View kurra license", onClick: noop }}
+        action={{ label: "View Kurra license", onClick: noop }}
         onDismiss={noop}
-        dismissName="kurra license expiry"
+        dismissName="Kurra license expiry"
       >
-        Your kurra license expires in 6 days.
+        Your Kurra license expires in 6 days.
       </Banner>
     ),
   },
@@ -200,7 +200,7 @@ export const states = defineStates([
         scope="Organization acme"
         more={{ count: 1, href: "#c-banner" }}
       >
-        Your kurra license expires in 6 days.
+        Your Kurra license expires in 6 days.
       </Banner>
     ),
   },

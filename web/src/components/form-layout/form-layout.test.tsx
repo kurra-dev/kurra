@@ -401,7 +401,7 @@ describe("FormLayout", () => {
       <Form>
         <FormLayoutSection>
           <FormLayoutLegend>Connection</FormLayoutLegend>
-          <FormLayoutDescription>Where kurra pulls from.</FormLayoutDescription>
+          <FormLayoutDescription>Where Kurra pulls from.</FormLayoutDescription>
           <Field>
             <FieldLabel>Host</FieldLabel>
             <TextInput />

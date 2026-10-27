@@ -374,7 +374,7 @@ describe("Service principals: list", () => {
     expect(within(await rowOf("nightly")).getByText("0")).toBeInTheDocument();
     // The count is the server's: no principal's tokens are read for the list.
     expect(paths(fn).filter((p) => p.endsWith("/tokens"))).toEqual([]);
-    expect(document.title).toBe("Service principals | kurra");
+    expect(document.title).toBe("Service principals | Kurra");
   });
 
   it("lets every column sort from its header", async () => {
@@ -731,7 +731,7 @@ describe("Service principals: detail and tokens", () => {
       within(tokens).getByText("1 permission on all registries"),
     ).toBeInTheDocument();
     expect(screen.getByText("1 token")).toBeInTheDocument();
-    expect(document.title).toBe("release | Service principals | kurra");
+    expect(document.title).toBe("release | Service principals | Kurra");
   });
 
   it("lets every column of the tokens sort from its header", async () => {
@@ -1002,7 +1002,7 @@ describe("Service principals: create token", () => {
     expect(perm("users:read")).toBeNull();
     // A registry permission outside the role.
     expect(perm("npm:delete")).toBeNull();
-    expect(document.title).toBe("Create token for release | kurra");
+    expect(document.title).toBe("Create token for release | Kurra");
   });
 
   it("adds the role's publish permissions when Start from changes to publish", async () => {

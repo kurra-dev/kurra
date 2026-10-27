@@ -88,7 +88,7 @@ test.describe("consent", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Authorize Terraform CLI" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Authorize Terraform CLI | kurra");
+    await expect(page).toHaveTitle("Authorize Terraform CLI | Kurra");
     await expect(page.locator('[data-slot="shell"]')).toHaveCount(0);
     const details = page.getByLabel("What you're approving");
     await expect(details).toContainText("Terraform or OpenTofu command line");
@@ -308,7 +308,7 @@ test.describe("a request that cannot be used", () => {
     await setup(page);
     await page.goto(link({ state: "" }));
     await expect(
-      page.getByRole("button", { name: "Open kurra" }),
+      page.getByRole("button", { name: "Open Kurra" }),
     ).toBeVisible();
     const results = await new AxeBuilder({ page }).analyze();
     expect(results.violations.map((v) => v.id)).toEqual([]);
@@ -330,7 +330,7 @@ test.describe("not signed in", () => {
     await mockProviders(page);
     await page.goto(link());
     await expect(
-      page.getByRole("heading", { level: 1, name: "Sign in to kurra" }),
+      page.getByRole("heading", { level: 1, name: "Sign in to Kurra" }),
     ).toBeVisible();
     const url = new URL(page.url());
     expect(url.pathname).toBe("/dashboard/sign-in");

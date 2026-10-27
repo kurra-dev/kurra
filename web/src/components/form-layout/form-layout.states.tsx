@@ -213,7 +213,7 @@ function Rows() {
     <FormLayout onSubmit={(e) => e.preventDefault()} scoped={false}>
       <FormLayoutSection>
         <FormLayoutLegend>Connection</FormLayoutLegend>
-        <FormLayoutDescription>Where kurra pulls from.</FormLayoutDescription>
+        <FormLayoutDescription>Where Kurra pulls from.</FormLayoutDescription>
         <FormLayoutRow>
           <Field>
             <FieldLabel>Host</FieldLabel>

@@ -51,8 +51,8 @@ export function usePoliciesMessages() {
       }),
       documentTitle: t({
         id: "policies.document-title",
-        message: "Policies | kurra",
-        comment: "Browser tab title. kurra is the product name.",
+        message: "Policies | Kurra",
+        comment: "Browser tab title. Kurra is the product name.",
       }),
       routeKey: "compliance/policies",
       description: t({
@@ -141,7 +141,7 @@ export function usePoliciesMessages() {
       }),
       minAgeCoverage: t({
         id: "policies.min-age-coverage",
-        message: `Not covered: ${{ names: namesNotCovered("minimum_age") }}. Their registries don't give a publish time kurra can trust.`,
+        message: `Not covered: ${{ names: namesNotCovered("minimum_age") }}. Their registries don't give a publish time Kurra can trust.`,
         comment:
           "Added to the help text of the minimum age. The placeholder is a list of ecosystem names, such as Docker, Helm and Terraform, or a single name; the names are product names and stay as written.",
       }),
@@ -238,7 +238,7 @@ export function usePoliciesMessages() {
       minAgeUnknownHelp: t({
         id: "policies.min-age-unknown-help",
         message:
-          "What kurra does with a version whose upstream gives no publish time. Go and Composer report a time that the publisher sets, which can be backdated.",
+          "What Kurra does with a version whose upstream gives no publish time. Go and Composer report a time that the publisher sets, which can be backdated.",
         comment:
           "Help text under the unknown age setting. Go and Composer are product names.",
       }),
@@ -275,7 +275,7 @@ export function usePoliciesMessages() {
       minAgeBypassHelp: t({
         id: "policies.min-age-bypass-help",
         message:
-          "When automatic, a version that an advisory names as its fix skips the age check. This covers Cargo, Go, Maven, NuGet and PyPI, where kurra holds advisory data from OSV, and nothing else.",
+          "When automatic, a version that an advisory names as its fix skips the age check. This covers Cargo, Go, Maven, NuGet and PyPI, where Kurra holds advisory data from OSV, and nothing else.",
         comment:
           "Help text under the security fix bypass setting. OSV is a public vulnerability database; the ecosystem names are product names.",
       }),
@@ -410,7 +410,7 @@ export function usePoliciesMessages() {
       verificationModeHelp: t({
         id: "policies.verification-mode-help",
         message:
-          "What kurra does with a version whose signature or checksum from its upstream is missing, doesn't match, or can't be checked. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it.",
+          "What Kurra does with a version whose signature or checksum from its upstream is missing, doesn't match, or can't be checked. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it.",
         comment: "Help text under the upstream verification policy.",
       }),
       verificationOverridesLabel: t({
@@ -434,7 +434,7 @@ export function usePoliciesMessages() {
       attestationModeHelp: t({
         id: "policies.attestation-mode-help",
         message:
-          "What kurra does with a version whose build attestation isn't accepted. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it. Require only asks for an attestation from the packages listed below, but always refuses one that doesn't verify or comes from a publisher that isn't allowed.",
+          "What Kurra does with a version whose build attestation isn't accepted. Off records the result and shows it. Warn lets the version through with a warning in the log. Require blocks it. Require only asks for an attestation from the packages listed below, but always refuses one that doesn't verify or comes from a publisher that isn't allowed.",
         comment: "Help text under the build attestation policy.",
       }),
       attestationOverridesLabel: t({
@@ -617,7 +617,7 @@ export function usePoliciesMessages() {
       enabledHelp: t({
         id: "policies.enabled-help",
         message:
-          "Blocks versions that have an advisory at or above the threshold. Applies to every advisory source: npm advisories and OSV data. When off, kurra doesn't block on advisories.",
+          "Blocks versions that have an advisory at or above the threshold. Applies to every advisory source: npm advisories and OSV data. When off, Kurra doesn't block on advisories.",
         comment:
           "Help text under the advisory blocking switch. npm and OSV are product names.",
       }),
@@ -659,7 +659,7 @@ export function usePoliciesMessages() {
       floorHelp: t({
         id: "policies.floor-help",
         message:
-          "A tenant threshold that applies to less severe advisories than this minimum isn't allowed. kurra uses the minimum instead.",
+          "A tenant threshold that applies to less severe advisories than this minimum isn't allowed. Kurra uses the minimum instead.",
         comment: "Help text under an organization minimum.",
       }),
       firstPullLabel: t({
@@ -683,7 +683,7 @@ export function usePoliciesMessages() {
       failClosedHelp: t({
         id: "policies.fail-closed-help",
         message:
-          "If the first-pull check errors or times out, kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on.",
+          "If the first-pull check errors or times out, Kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on.",
         comment: "Help text under the fail closed switch.",
       }),
       ecosystemName,
@@ -963,7 +963,7 @@ export function usePoliciesMessages() {
         message:
           "Each cell shows whether the ecosystem offers a mechanism and whether Kurra uses it. A dash means the ecosystem has none. A gap means it has one and Kurra does not use it. A setting for a control does nothing in either.",
         comment:
-          "Text under the heading of the control coverage table. It is the legend: a dash means the ecosystem offers no such mechanism, and a gap means it offers one that kurra does not use.",
+          "Text under the heading of the control coverage table. It is the legend: a dash means the ecosystem offers no such mechanism, and a gap means it offers one that Kurra does not use.",
       }),
       coverageEcosystem: t({
         id: "policies.coverage-ecosystem",
@@ -1053,9 +1053,9 @@ export function usePoliciesMessages() {
           case "kurra":
             return t({
               id: "policies.coverage-not-covered-gap",
-              message: "Gap: the ecosystem has this and kurra does not use it",
+              message: "Gap: the ecosystem has this and Kurra does not use it",
               comment:
-                "Words for assistive technology in a cell of the control coverage table: the control does not run, and the ecosystem offers a mechanism that kurra does not use.",
+                "Words for assistive technology in a cell of the control coverage table: the control does not run, and the ecosystem offers a mechanism that Kurra does not use.",
             });
           case "ecosystem":
             return t({
@@ -1077,7 +1077,7 @@ export function usePoliciesMessages() {
         id: "policies.coverage-gap",
         message: "Gap",
         comment:
-          "Short label beside the warning mark in a cell of the control coverage table: the ecosystem offers this and kurra does not use it.",
+          "Short label beside the warning mark in a cell of the control coverage table: the ecosystem offers this and Kurra does not use it.",
       }),
       coverageNeedExplained: (need: CoverageNeed) => {
         switch (need) {
@@ -1122,7 +1122,7 @@ export function usePoliciesMessages() {
           id: "policies.coverage-partial-note",
           message: `${{ eco }}, ${{ control }}: ${{ detail }}`,
           comment:
-            "Line under the control coverage table that says what part of an ecosystem a control covers, or what a gap is: what the ecosystem offers that kurra does not use. The placeholders are an ecosystem name, a control name and the server's own explanation.",
+            "Line under the control coverage table that says what part of an ecosystem a control covers, or what a gap is: what the ecosystem offers that Kurra does not use. The placeholders are an ecosystem name, a control name and the server's own explanation.",
         }),
     };
   }, [t]);

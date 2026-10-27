@@ -805,7 +805,7 @@ describe("Object storage: test connection", () => {
     await user.click(screen.getByRole("button", { name: "Test connection" }));
     const panel = await screen.findByRole("region", { name: "Test connection" });
     await waitFor(() =>
-      expect(panel).toHaveTextContent("kurra couldn't reach the bucket."),
+      expect(panel).toHaveTextContent("Kurra couldn't reach the bucket."),
     );
     expect(panel).toHaveTextContent(
       "Access denied. The role needs s3:ListBucket on the bucket.",
@@ -854,7 +854,7 @@ describe("Object storage: remove", () => {
       screen.getByRole("button", { name: "Remove object storage" }),
     );
     const dialog = await screen.findByRole("alertdialog");
-    expect(dialog).toHaveTextContent("kurra doesn't delete anything in the bucket.");
+    expect(dialog).toHaveTextContent("Kurra doesn't delete anything in the bucket.");
     await user.click(
       within(dialog).getByRole("button", { name: "Remove object storage" }),
     );

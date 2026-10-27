@@ -174,7 +174,7 @@ export function useSecretRevealMessages(): SecretRevealMessages {
       storedConfirmation: t({
         id: "secret-reveal.stored-confirmation",
         message:
-          "kurra stored the upstream credential. It can't be shown again. To change it, replace it.",
+          "Kurra stored the upstream credential. It can't be shown again. To change it, replace it.",
         comment:
           "Confirmation that replaces the one-time notice when the upstream credential was saved but is not shown.",
       }),

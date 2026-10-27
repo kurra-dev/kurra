@@ -44,7 +44,7 @@ export function useFirstRunEmptyMessages(): FirstRunEmptyMessages {
         id: "first-run-empty.step-title.point-client",
         message: "Connect your client",
         comment:
-          "Title of the third setup step. The step shows commands that point a package manager at kurra.",
+          "Title of the third setup step. The step shows commands that point a package manager at Kurra.",
       }),
     };
     const descriptions: Record<FirstRunStepId, string> = {
@@ -134,13 +134,13 @@ export function useFirstRunEmptyMessages(): FirstRunEmptyMessages {
       }),
       endpointLabel: t({
         id: "first-run-empty.endpoint-label",
-        message: "kurra address",
+        message: "Kurra address",
         comment:
-          "Label before the address that package managers use to reach kurra. kurra is a product name and stays lowercase.",
+          "Label before the address that package managers use to reach Kurra. Kurra is a product name.",
       }),
       verifyHint: t({
         id: "first-run-empty.verify-hint",
-        message: "Run one install through kurra. The request shows in Usage.",
+        message: "Run one install through Kurra. The request shows in Usage.",
         comment:
           "Tip on the last setup step. Usage is the name of a page that counts requests per ecosystem.",
       }),
@@ -154,7 +154,7 @@ export function useFirstRunEmptyMessages(): FirstRunEmptyMessages {
         id: "first-run-empty.first-package-cached",
         message: "Your first package was cached.",
         comment:
-          "Banner shown once the first package has been stored by kurra. Cached means stored in the tenant's bucket.",
+          "Banner shown once the first package has been stored by Kurra. Cached means stored in the tenant's bucket.",
       }),
     };
   }, [t, format]);

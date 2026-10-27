@@ -59,7 +59,7 @@ refused), `identity_failed` (GitHub account details unavailable), `signup_disabl
 - The login link is built from the provider id, never from a path the server sent.
 - A signed-in visit does not show the page: a full navigation to `next`, else the app's home (Search).
 - One primary action. The heading takes focus on load; the next Tab stop is the GitHub link. Errors use the shared inline alert,
-  plain words, sentence case, no em dashes. The document title is "Sign in | kurra".
+  plain words, sentence case, no em dashes. The document title is "Sign in | Kurra".
 - Dev sign-in lives in `src/app/dev/sign-in-dev-login.tsx`, imported only behind `import.meta.env.DEV`, so a production bundle has
   neither the code nor any credential. It shows only when the persona endpoints answer.
 

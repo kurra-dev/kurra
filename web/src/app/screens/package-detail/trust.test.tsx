@@ -390,7 +390,7 @@ describe("reputation check row", () => {
       }),
     );
     expect(
-      await screen.findByText(/^Not checked\. kurra has no list of popular/),
+      await screen.findByText(/^Not checked\. Kurra has no list of popular/),
     ).toBeInTheDocument();
     expect(screen.queryByText(/doesn't show strong signs/)).toBeNull();
     expect(
@@ -542,7 +542,7 @@ describe("build provenance row", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "The bundle states this identity, which kurra didn't verify.",
+        "The bundle states this identity, which Kurra didn't verify.",
       ),
     ).toBeInTheDocument();
     expect(

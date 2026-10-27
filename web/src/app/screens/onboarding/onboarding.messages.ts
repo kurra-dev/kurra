@@ -8,15 +8,15 @@ export function useOnboardingMessages() {
     () => ({
       documentTitle: t({
         id: "onboarding.document-title",
-        message: "Finish signing in | kurra",
+        message: "Finish signing in | Kurra",
         comment:
-          "Browser tab title of the page shown after signing in with GitHub for the first time. kurra is the product name and stays lowercase.",
+          "Browser tab title of the page shown after signing in with GitHub for the first time. Kurra is the product name.",
       }),
       loading: t({
         id: "onboarding.loading",
         message: "Checking your sign-in",
         comment:
-          "Accessible name of the loading indicator while kurra checks the link from the GitHub sign-in.",
+          "Accessible name of the loading indicator while Kurra checks the link from the GitHub sign-in.",
       }),
       signInAgain: t({
         id: "onboarding.sign-in-again",
@@ -71,7 +71,7 @@ export function useOnboardingMessages() {
         id: "onboarding.via-github-no-organization",
         message: "via GitHub, not yet a member of any organization",
         comment:
-          "Under the signed in name, says the sign-in used GitHub and that the account belongs to no kurra organization yet.",
+          "Under the signed in name, says the sign-in used GitHub and that the account belongs to no Kurra organization yet.",
       }),
 
       // The invitation.
@@ -144,7 +144,7 @@ export function useOnboardingMessages() {
         id: "onboarding.no-invite-title",
         message: "No invitation found for this GitHub account",
         comment:
-          "Heading shown when the signed in GitHub account has no invitation and this kurra deployment does not let people create their own organization.",
+          "Heading shown when the signed in GitHub account has no invitation and this Kurra deployment does not let people create their own organization.",
       }),
       noInviteBody: t({
         id: "onboarding.no-invite-body",
@@ -170,7 +170,7 @@ export function useOnboardingMessages() {
       createDescriptionFirst: t({
         id: "onboarding.create-description-first",
         message:
-          "This GitHub account isn't a member of any kurra organization yet. Creating one makes you its first owner, with one tenant to get started.",
+          "This GitHub account isn't a member of any Kurra organization yet. Creating one makes you its first owner, with one tenant to get started.",
         comment:
           "Explains the create organization form. A tenant is a team or business unit inside an organization.",
       }),

@@ -224,7 +224,7 @@ export const states = defineStates([
         </span>
         <b className="text-sub text-fg-default">No upstreams yet</b>
         <span className="text-small text-fg-muted">
-          Add an upstream so kurra has somewhere to pull from.
+          Add an upstream so Kurra has somewhere to pull from.
         </span>
       </div>
     ),

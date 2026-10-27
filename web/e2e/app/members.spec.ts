@@ -61,7 +61,7 @@ test.describe("page", () => {
     await expect(
       page.getByRole("heading", { level: 1, name: "Members" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Members | kurra");
+    await expect(page).toHaveTitle("Members | Kurra");
     await expect(ledger(page).getByRole("row")).toHaveCount(6);
     const ada = rowFor(page, "ada@acme.test");
     await expect(ada).toContainText("You");

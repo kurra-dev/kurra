@@ -9,7 +9,7 @@ import { SIGN_IN_ERROR_CODES } from "./sign-in.messages";
 
 // The English copy the tests look for, written out so a wording change shows up here.
 const t = {
-  title: "Sign in to kurra",
+  title: "Sign in to Kurra",
   intro: "Open your organization's package gateway.",
   tagline:
     "Kurra sits in front of the package registries your builds already use. It caches each package, scans it, and checks it against your policies before it reaches a build.",
@@ -21,7 +21,7 @@ const t = {
   notConfiguredTitle: "Sign-in isn't set up",
   loadFailedTitle: "Couldn't check sign-in options",
   tryAgain: "Try again",
-  documentTitle: "Sign in | kurra",
+  documentTitle: "Sign in | Kurra",
 };
 
 const errorTitles: Record<string, string> = {
@@ -31,7 +31,7 @@ const errorTitles: Record<string, string> = {
   exchange_failed: "Couldn't confirm your GitHub sign-in",
   identity_failed: "Couldn't read your GitHub account",
   signup_disabled: "There's no account for this GitHub user",
-  email_required: "kurra needs a verified email",
+  email_required: "Kurra needs a verified email",
   seat_limit: "This organization is full",
   internal: "Something went wrong",
 };
@@ -116,7 +116,7 @@ describe("SignIn", () => {
     expect(brand.contains(link)).toBe(false);
     expect(main.contains(link)).toBe(true);
     // Brand region order: logo, tagline, ecosystems, footer.
-    expect(screen.getByRole("complementary", { name: "About kurra" })).toBe(
+    expect(screen.getByRole("complementary", { name: "About Kurra" })).toBe(
       brand,
     );
     const parts = [

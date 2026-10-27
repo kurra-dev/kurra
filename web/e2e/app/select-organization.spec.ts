@@ -86,7 +86,7 @@ test.describe("the page", () => {
     await open(page);
     await expect(h1(page)).toHaveText("Choose an organization");
     await expect(h1(page)).toBeFocused();
-    await expect(page).toHaveTitle("Choose an organization | kurra");
+    await expect(page).toHaveTitle("Choose an organization | Kurra");
     await expect(page.getByRole("navigation")).toHaveCount(0);
     await expect(page.getByText("Signed in as octo")).toBeVisible();
     const rows = page.getByRole("button", { name: /tenant/ });

@@ -107,7 +107,7 @@ function Steps({ children }: { children?: ReactNode }) {
     <>
       <WizardStepPanel value="upstream">
         <WizardStepHeading>Add upstream</WizardStepHeading>
-        <p className={intent}>Connect a registry that kurra pulls from.</p>
+        <p className={intent}>Connect a registry that Kurra pulls from.</p>
       </WizardStepPanel>
       <WizardStepPanel value="token">
         <WizardStepHeading>Create token</WizardStepHeading>

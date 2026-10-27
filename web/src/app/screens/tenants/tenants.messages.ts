@@ -27,9 +27,9 @@ export function useTenantsMessages() {
       }),
       documentTitle: t({
         id: "tenants.document-title",
-        message: "Tenants | kurra",
+        message: "Tenants | Kurra",
         comment:
-          "Browser tab title of the tenants page. kurra is the product name.",
+          "Browser tab title of the tenants page. Kurra is the product name.",
       }),
       scope: (organization: string) =>
         t({
@@ -446,9 +446,9 @@ export function useTenantsMessages() {
       slugHelp: t({
         id: "tenants.slug-help",
         message:
-          "Lowercase letters, digits and hyphens. It can't change later. Leave it empty and kurra builds one from the name, with a short random ending.",
+          "Lowercase letters, digits and hyphens. It can't change later. Leave it empty and Kurra builds one from the name, with a short random ending.",
         comment:
-          "Helper text under the slug field. kurra is the product name. The slug is the tenant's short unique identifier.",
+          "Helper text under the slug field. Kurra is the product name. The slug is the tenant's short unique identifier.",
       }),
       slugInvalid: t({
         id: "tenants.slug-invalid",

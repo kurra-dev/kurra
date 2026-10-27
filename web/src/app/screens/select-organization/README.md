@@ -1,6 +1,6 @@
 # Select organization page (`/select-organization#token=...`)
 
-Where the GitHub sign-in sends a person whose GitHub account belongs to several kurra organizations. Route:
+Where the GitHub sign-in sends a person whose GitHub account belongs to several Kurra organizations. Route:
 `routes/select-organization.tsx` (address fragment `token`, read by `lib/fragment-token.ts`), a child of the root route and deliberately not of `_authenticated`: there is no
 session to guard and no app frame to show. Old console equivalent: `web/src/screens/select-organization.tsx`.
 

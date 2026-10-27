@@ -10,15 +10,15 @@ export function useSelectOrganizationMessages() {
     () => ({
       documentTitle: t({
         id: "select-organization.document-title",
-        message: "Choose an organization | kurra",
+        message: "Choose an organization | Kurra",
         comment:
-          "Browser tab title of the page where a person picks which organization to open after signing in. kurra is the product name and stays lowercase.",
+          "Browser tab title of the page where a person picks which organization to open after signing in. Kurra is the product name.",
       }),
       loading: t({
         id: "select-organization.loading",
         message: "Loading your organizations",
         comment:
-          "Accessible name of the loading indicator while kurra looks up the organizations the person belongs to.",
+          "Accessible name of the loading indicator while Kurra looks up the organizations the person belongs to.",
       }),
       signInAgain: t({
         id: "select-organization.sign-in-again",
@@ -111,7 +111,7 @@ export function useSelectOrganizationMessages() {
         message:
           "This GitHub account belongs to more than one organization. Pick the one to open. You can switch later from the top bar.",
         comment:
-          "Explains the page. An organization is the top-level group that owns teams and settings in kurra. GitHub is a product name.",
+          "Explains the page. An organization is the top-level group that owns teams and settings in Kurra. GitHub is a product name.",
       }),
       listLabel: t({
         id: "select-organization.list-label",

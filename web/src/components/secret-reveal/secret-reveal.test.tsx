@@ -651,7 +651,7 @@ describe("secret-reveal", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     expect(
       screen.getByText(
-        "kurra stored the upstream credential. It can't be shown again. To change it, replace it.",
+        "Kurra stored the upstream credential. It can't be shown again. To change it, replace it.",
       ),
     ).toBeInTheDocument();
     expect(done()).not.toHaveAttribute("aria-disabled");

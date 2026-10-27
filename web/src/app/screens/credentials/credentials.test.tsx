@@ -257,7 +257,7 @@ describe("Credentials: list", () => {
     expect(rowOf(t, "cargo-key")).toHaveTextContent("Not used");
     expect(rowOf(t, "cargo-key")).toHaveTextContent("Raw");
     expect(hub.querySelector('[data-slot="timestamp"]')).not.toBeNull();
-    expect(document.title).toBe("Upstream credentials | kurra");
+    expect(document.title).toBe("Upstream credentials | Kurra");
   });
 
   it("has one bounded, self-scrolling ledger", async () => {

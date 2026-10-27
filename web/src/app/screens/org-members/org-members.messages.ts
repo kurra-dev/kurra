@@ -65,9 +65,9 @@ export function useOrgMembersMessages() {
       }),
       documentTitle: t({
         id: "org-members.document-title",
-        message: "Organization members | kurra",
+        message: "Organization members | Kurra",
         comment:
-          "Browser tab title. kurra is the product name and stays untranslated.",
+          "Browser tab title. Kurra is the product name and stays untranslated.",
       }),
       scope: (organization: string) =>
         t({

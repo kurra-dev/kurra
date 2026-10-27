@@ -24,7 +24,7 @@ export function useMirrorsMessages() {
       }),
       documentTitle: t({
         id: "mirrors.document-title",
-        message: "Mirrors | kurra",
+        message: "Mirrors | Kurra",
         comment:
           "Browser tab title of the Mirrors page. Keep the vertical bar.",
       }),
@@ -177,7 +177,7 @@ export function useMirrorsMessages() {
         id: "mirrors.default-tag",
         message: "Default",
         comment:
-          "Badge on a mirror that kurra created for the tenant as one of its defaults.",
+          "Badge on a mirror that Kurra created for the tenant as one of its defaults.",
       }),
       credentialNone: t({
         id: "mirrors.credential-none",
@@ -439,13 +439,13 @@ export function useMirrorsMessages() {
       }),
       slugNote: t({
         id: "mirrors.slug-note",
-        message: "You can't change it, and kurra never reuses it.",
+        message: "You can't change it, and Kurra never reuses it.",
         comment: "Note next to the slug in the details panel.",
       }),
       credentialNoneDetail: t({
         id: "mirrors.credential-none-detail",
         message:
-          "No upstream credential is set, so kurra fetches from the upstream anonymously. An upstream that requires authentication refuses the request.",
+          "No upstream credential is set, so Kurra fetches from the upstream anonymously. An upstream that requires authentication refuses the request.",
         comment: "Explains a mirror that has no upstream credential.",
       }),
       credentialRecommendedDetail: t({
@@ -474,7 +474,7 @@ export function useMirrorsMessages() {
       defaultNote: t({
         id: "mirrors.default-note",
         message:
-          "kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and kurra doesn't create a removed default again.",
+          "Kurra created this default mirror for the tenant. You can edit or remove it like any other mirror, and Kurra doesn't create a removed default again.",
         comment: "Note shown in the details panel of a default mirror.",
       }),
       connectTitle: t({
@@ -524,7 +524,7 @@ export function useMirrorsMessages() {
       removedExpiredBanner: t({
         id: "mirrors.removed-expired-banner",
         message:
-          "This mirror is removed and its retention has ended. You can't restore it, and kurra will purge its content.",
+          "This mirror is removed and its retention has ended. You can't restore it, and Kurra will purge its content.",
         comment:
           "Banner in the details panel of a removed mirror whose retention period is over.",
       }),
@@ -552,19 +552,19 @@ export function useMirrorsMessages() {
       allowIntro: t({
         id: "mirrors.allow-intro",
         message:
-          "Limit which client IP addresses can use this mirror. With no ranges, any address can. After you add a range, kurra refuses requests from addresses outside the listed ranges.",
+          "Limit which client IP addresses can use this mirror. With no ranges, any address can. After you add a range, Kurra refuses requests from addresses outside the listed ranges.",
         comment: "Introduction to the client IP ranges section.",
       }),
       allowLockedNote: t({
         id: "mirrors.allow-locked-note",
         message:
-          "Enforcing client IP ranges requires the Enterprise plan. Ranges you add are saved, but kurra doesn't enforce them.",
+          "Enforcing client IP ranges requires the Enterprise plan. Ranges you add are saved, but Kurra doesn't enforce them.",
         comment:
           "Warning shown when the organization's plan doesn't enforce client IP ranges.",
       }),
       allowUnavailable: t({
         id: "mirrors.allow-unavailable",
-        message: "Client IP ranges aren't available on this kurra deployment.",
+        message: "Client IP ranges aren't available on this Kurra deployment.",
         comment:
           "Shown when the server has no routes for client IP ranges, because the deployment doesn't include the feature.",
       }),
