@@ -24,6 +24,7 @@ import {
   summariseMatched,
   type MatchedAdvisories,
 } from "./advisory-summary";
+import { isEcosystem } from "./format";
 import { governanceKind } from "./governance-entries";
 import {
   PRICING_HREF,
@@ -523,10 +524,18 @@ function RegistrySignatureRow({
   const checksum = rs.scheme === "checksum_database";
   // A hosted registry judged the file when it was published; no tenant policy rules on it.
   const hosted = rs.enforced_at === "publish";
+  // What carried the signature differs by ecosystem, and the sentence says so.
+  const hostedVerified = isEcosystem(m.ecosystem, "terraform")
+    ? t.hsVerifiedTerraform
+    : isEcosystem(m.ecosystem, "maven")
+      ? t.hsVerifiedMaven
+      : isEcosystem(m.ecosystem, "helm")
+        ? t.hsVerifiedHelm
+        : t.hsVerified;
   const words = hosted
     ? {
         name: t.hsName,
-        verified: t.hsVerified,
+        verified: hostedVerified,
         unsigned: t.hsUnsigned,
         invalid: t.hsInvalid,
         unverifiable: t.hsUnverifiable,
@@ -712,7 +721,7 @@ export function TrustSection({
   // own signature has a row of its own.
   const noSignature =
     att.kind === "not_available" &&
-    m.ecosystem !== "terraform" &&
+    !isEcosystem(m.ecosystem, "terraform") &&
     !a.registry_signature;
   return (
     <Section title={t.trustPanel} id="trust-panel">

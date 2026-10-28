@@ -14881,11 +14881,29 @@ msgstr "This file was published without a signature."
 msgid "package-detail.trust.hs-unverifiable"
 msgstr "This file's signature could not be verified."
 
-#. Shown for a file published to a hosted registry whose signature checked out against a key registered on that registry.
+#. Shown for a file published to a hosted registry (a package that is signed itself, such as an RPM or an Alpine package) whose signature checked out against a key registered on that registry. The key's id follows in its own box.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.trust.hs-verified"
 msgstr "This file's signature was verified against a key registered on this registry when it was published."
+
+#. Shown for a Helm chart published to a hosted registry whose .prov provenance file checked out against a key registered on that registry. The key's id follows in its own box.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-verified-helm"
+msgstr "The provenance (.prov) file published with this chart was verified against a signing key registered on this registry when it was published. The key is listed below."
+
+#. Shown for a Maven file published to a hosted registry whose .asc signature checked out against a key registered on that registry. The key's id follows in its own box.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-verified-maven"
+msgstr "The .asc signature published with this file was verified against a signing key registered on this registry when it was published. The key is listed below."
+
+#. Shown for a Terraform provider archive published to a hosted registry. The signature is over the SHA256SUMS file that lists the archive's checksum, not over the archive. The key's id follows in its own box.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-verified-terraform"
+msgstr "This file is listed in the version's SHA256SUMS, whose signature was verified against a signing key registered on this registry when it was published. The file has no signature of its own. The key is listed below."
 
 #. Chip: Kurra's rules reached this decision.
 #. js-lingui-explicit-id

@@ -16,7 +16,7 @@ import type {
 import { EpssFooter } from "../../lib/epss-footer";
 import { AdvisoriesTable } from "./advisories-table";
 import type { FileDetailsQuery } from "./files-tables";
-import { lastPathSegment } from "./format";
+import { isEcosystem, lastPathSegment } from "./format";
 import { KevEntries } from "./kev-entries";
 import { usePackageDetailMessages } from "./package-detail.messages";
 import {
@@ -149,7 +149,8 @@ export function SignatureSection({
   const t = usePackageDetailMessages();
   const att = a.attestations;
   const real =
-    ecosystem === "terraform" && att.kind === "terraform_gpg_signature";
+    isEcosystem(ecosystem, "terraform") &&
+    att.kind === "terraform_gpg_signature";
   // Nothing to verify: the Trust card carries a single muted row instead of a card of its own.
   if (!real && !(verificationRows && verificationRows.length > 0)) return null;
   return (

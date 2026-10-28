@@ -28,7 +28,8 @@ import {
   lastPathSegment,
   manifestDigestOf,
   manifestPathPrefix,
-  MULTI_FILE_ECOSYSTEMS,
+  isEcosystem,
+  isMultiFileEcosystem,
   isOCIEcosystem,
   parsePyPIFilename,
   rowsForVersion,
@@ -152,9 +153,9 @@ export function usePackageDetail(input: PackageDetailInput) {
   const currentTag = tagList.find((t) => t.manifest_digest === manifestDigest);
 
   const isOCI = isOCIEcosystem(ecosystem);
-  const isMultiFile = MULTI_FILE_ECOSYSTEMS.has(ecosystem);
-  const isPyPI = ecosystem === "pypi";
-  const isNpm = ecosystem === "npm";
+  const isMultiFile = isMultiFileEcosystem(ecosystem);
+  const isPyPI = isEcosystem(ecosystem, "pypi");
+  const isNpm = isEcosystem(ecosystem, "npm");
   const hasPublishedProvenance = isPublishedWithProvenance(ecosystem);
 
   const platformRows = selected
@@ -197,11 +198,12 @@ export function usePackageDetail(input: PackageDetailInput) {
       : undefined,
   });
 
-  const multiFileRows = isMultiFile
-    ? platformRows
-    : isPyPI
-      ? pypiGroupRows
-      : [];
+  // An image's manifest is shown as its layers, not as files.
+  const multiFileRows = isPyPI
+    ? pypiGroupRows
+    : isOCI && manifestDigest
+      ? []
+      : platformRows;
   const multiFileDetails = useArtifactDetails(
     tenantID,
     ecosystem,

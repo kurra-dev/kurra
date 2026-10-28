@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 
 import type { ArtifactDetail } from "../../lib/types-package-detail";
 import { FilesTable, type FileDetailsQuery } from "./files-tables";
-import { rowVersion } from "./format";
+import { isEcosystem, rowVersion } from "./format";
 import type { PackageDetailMessages } from "./package-detail.messages";
 import { Section } from "./parts";
 import { ArtifactFacts, ManifestFacts, VersionSummary } from "./sidebar";
@@ -50,20 +50,7 @@ export function genericBody(
     sidebar: <ArtifactFacts artifact={a} source={sourceOf(m)} />,
     main: (
       <>
-        {m.isPyPI ? (
-          <Section title={t.filesPanel} count={m.pypiGroupRows.length} flush>
-            <FilesTable
-              kind="pypi"
-              caption={t.filesTableCaption}
-              rows={m.pypiGroupRows}
-              pypiRows={m.pypiGroupRows}
-              details={m.multiFileDetails}
-              selected={m.selected}
-              onSelect={m.applySelection}
-              download={dl}
-            />
-          </Section>
-        ) : null}
+        {filesSection(m, dl, t)}
         {a ? (
           <>
             <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />
@@ -75,13 +62,38 @@ export function genericBody(
   };
 }
 
+// Every file the selected version has stored, a lone package file included: a checksum or signature file can sit
+// beside it. PyPI types and tags its files; every other ecosystem lists them plainly.
+function filesSection(
+  m: PackageDetailModel,
+  dl: RowDownload,
+  t: PackageDetailMessages,
+): ReactNode {
+  const rows = m.isPyPI ? m.pypiGroupRows : m.platformRows;
+  if (rows.length === 0) return null;
+  return (
+    <Section title={t.filesPanel} count={rows.length} flush>
+      <FilesTable
+        kind={m.isPyPI ? "pypi" : "file"}
+        caption={t.filesTableCaption}
+        rows={rows}
+        pypiRows={m.isPyPI ? m.pypiGroupRows : undefined}
+        details={m.multiFileDetails}
+        selected={m.selected}
+        onSelect={m.applySelection}
+        download={dl}
+      />
+    </Section>
+  );
+}
+
 export function multiFileBody(
   m: PackageDetailModel,
   a: ArtifactDetail | undefined,
   dl: RowDownload,
   t: PackageDetailMessages,
 ): Body {
-  const isTerraform = m.ecosystem === "terraform";
+  const isTerraform = isEcosystem(m.ecosystem, "terraform");
   const indexed = m.platformRows.map((row, i) => ({
     row,
     detail: m.multiFileDetails[i] ?? pending,
@@ -112,7 +124,11 @@ export function multiFileBody(
         >
           <FilesTable
             kind={
-              isTerraform ? "terraform" : m.ecosystem === "go" ? "go" : "maven"
+              isTerraform
+                ? "terraform"
+                : isEcosystem(m.ecosystem, "go")
+                  ? "go"
+                  : "maven"
             }
             caption={
               isTerraform ? t.platformsTableCaption : t.filesTableCaption
@@ -145,18 +161,24 @@ export function multiFileBody(
 export function ociBody(
   m: PackageDetailModel,
   a: ArtifactDetail | undefined,
+  dl: RowDownload,
   t: PackageDetailMessages,
 ): Body {
   if (!m.manifestDigest) {
-    // A blob row selected directly, with no manifest or tag above it: the generic metadata shape.
+    // A blob row selected directly, with no manifest or tag above it (a hosted chart's archive): the generic shape.
     return {
       sidebar: <ArtifactFacts artifact={a} source={sourceOf(m)} />,
-      main: a ? (
+      main: (
         <>
-          <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />
-          <SignatureSection artifact={a} ecosystem={m.ecosystem} />
+          {filesSection(m, dl, t)}
+          {a ? (
+            <>
+              <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />
+              <SignatureSection artifact={a} ecosystem={m.ecosystem} />
+            </>
+          ) : null}
         </>
-      ) : null,
+      ),
     };
   }
   return {

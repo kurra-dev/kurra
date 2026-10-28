@@ -21,6 +21,7 @@ import {
   distinctVersions,
   groupKey,
   installCommand,
+  isEcosystem,
   lastPathSegment,
   manifestPathPrefix,
   npmVersionFromFilename,
@@ -230,10 +231,10 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
       // Counted by file: two registries' copies of one file are still one file.
       const files = (rows: typeof inGroup) =>
         new Set(rows.map((r) => selectionKey(r.version, r.path))).size;
-      const count =
-        ecosystem === "terraform"
-          ? files(inGroup.filter((r) => r.platform))
-          : files(inGroup);
+      const isTerraform = isEcosystem(ecosystem, "terraform");
+      const count = isTerraform
+        ? files(inGroup.filter((r) => r.platform))
+        : files(inGroup);
       const label =
         rowVersion(ecosystem, name, v) ||
         versionLabel(v, t.unspecifiedPlatform);
@@ -241,7 +242,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
         key,
         label:
           count > 1
-            ? ecosystem === "terraform"
+            ? isTerraform
               ? t.versionWithPlatforms(label, count)
               : t.versionWithFiles(label, count)
             : label,
@@ -418,7 +419,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
   const body: Body = m.isMultiFile
     ? multiFileBody(m, a, rowDownload, t)
     : m.isOCI
-      ? ociBody(m, a, t)
+      ? ociBody(m, a, rowDownload, t)
       : genericBody(m, a, rowDownload, t);
 
   return (
