@@ -30,7 +30,8 @@ import { HashCell, RowDownloadButton } from "./parts";
 import type { PyPIRow, Selection } from "./use-package-detail";
 
 export type FileDetailsQuery = { data?: ArtifactDetail; isLoading: boolean };
-type Kind = "terraform" | "maven" | "go" | "pypi";
+// "file" is any other ecosystem's files: the plain list of what a version has stored.
+type Kind = "terraform" | "maven" | "go" | "pypi" | "file";
 
 interface FileRow {
   id: string;
@@ -227,6 +228,48 @@ function baseColumns(
           width: 152,
           ...sortBySha,
           cell: sha,
+        },
+      ];
+    case "file":
+      return [
+        {
+          id: "file",
+          header: t.colFile,
+          identity: true,
+          priority: 1,
+          minWidth: 120,
+          mono: true,
+          truncate: "middle",
+          sortable: true,
+          sortValue: (r) => lastPathSegment(r.row.path),
+          cell: (r) => lastPathSegment(r.row.path),
+        },
+        {
+          id: "size",
+          header: t.colSize,
+          priority: 1,
+          width: 80,
+          kind: "numeric",
+          ...sortBySize,
+          cell: size,
+        },
+        {
+          id: "sha",
+          header: t.colSha256,
+          priority: 2,
+          width: 152,
+          ...sortBySha,
+          cell: sha,
+        },
+        {
+          id: "downloads",
+          header: t.colServed,
+          priority: 3,
+          width: 88,
+          kind: "numeric",
+          sortable: true,
+          sortValue: (r) => r.row.download_count,
+          cell: (r) => formatNumber(r.row.download_count),
         },
       ];
     default:

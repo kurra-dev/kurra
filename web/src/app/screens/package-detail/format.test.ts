@@ -16,7 +16,9 @@ import {
   formatInstruction,
   imageSteps,
   installCommand,
+  isEcosystem,
   isHelmChartManifest,
+  isMultiFileEcosystem,
   isOCIEcosystem,
   isSafeHttpUrl,
   manifestDigestOf,
@@ -162,6 +164,32 @@ describe("filename parsing", () => {
     expect(mavenClassifier("a/gson-2.10.1-javadoc.jar")).toBe("javadoc");
     expect(mavenClassifier("a/gson-2.10.1.pom")).toBe("pom");
     expect(mavenClassifier("a/gson-2.10.1.jar")).toBe("none");
+  });
+});
+
+describe("ecosystem helpers", () => {
+  it("name an ecosystem for a mirror and a hosted registry alike", () => {
+    expect(isEcosystem("terraform", "terraform")).toBe(true);
+    expect(isEcosystem("terraform-published", "terraform")).toBe(true);
+    expect(isEcosystem("go-published", "terraform")).toBe(false);
+    expect(isEcosystem("terraform-published", "terraform-published")).toBe(
+      false,
+    );
+  });
+  it("take terraform, maven and go as several files per version, hosted or not", () => {
+    for (const id of [
+      "terraform",
+      "maven",
+      "go",
+      "terraform-published",
+      "maven-published",
+      "go-published",
+    ]) {
+      expect(isMultiFileEcosystem(id)).toBe(true);
+    }
+    for (const id of ["npm", "pypi-published", "docker", ""]) {
+      expect(isMultiFileEcosystem(id)).toBe(false);
+    }
   });
 });
 

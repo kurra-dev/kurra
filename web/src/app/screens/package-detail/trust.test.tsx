@@ -633,13 +633,56 @@ describe("registry signature row", () => {
     expect(await screen.findByText("Signature at publish")).toBeInTheDocument();
     expect(
       screen.getByText(
-        /verified against a key registered on this registry when it was published/,
+        /\.asc signature published with this file was verified against a signing key registered on this registry when it was published/,
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("4A5B6C7D")).toBeInTheDocument();
     expect(screen.queryByText(/requires the Enterprise plan/)).toBeNull();
     expect(screen.queryByText("Registry signature")).toBeNull();
   });
+
+  // The sentence says what carried the signature: a sidecar file, the package itself, or the SHA256SUMS that lists it.
+  it.each([
+    [
+      "terraform",
+      /listed in the version's SHA256SUMS, whose signature was verified.*no signature of its own/,
+    ],
+    [
+      "helm",
+      /provenance \(\.prov\) file published with this chart was verified/,
+    ],
+    [
+      "rpm",
+      /signature this file carries was verified against a signing key registered on this registry/,
+    ],
+    [
+      "apk",
+      /signature this file carries was verified against a signing key registered on this registry/,
+    ],
+  ])(
+    "hosted %s file: says what carried the verified signature",
+    async (ecosystem, words) => {
+      trustWithPlan(
+        detail({
+          ecosystem,
+          hosted: true,
+          registry_signature: {
+            state: "verified",
+            key_id: "4A5B6C7D",
+            verified_at: NOW_ISO,
+            blocked: false,
+            enforced_at: "publish",
+          },
+        }),
+        false,
+      );
+      expect(
+        await screen.findByText("Signature at publish"),
+      ).toBeInTheDocument();
+      expect(screen.getByText(words)).toBeInTheDocument();
+      expect(screen.getByText("4A5B6C7D")).toBeInTheDocument();
+    },
+  );
 
   it.each([
     ["unsigned", /published without a signature/, "Unsigned"],

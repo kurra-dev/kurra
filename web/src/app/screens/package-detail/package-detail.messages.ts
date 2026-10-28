@@ -1264,9 +1264,30 @@ export function usePackageDetailMessages() {
       hsVerified: t({
         id: "package-detail.trust.hs-verified",
         message:
-          "This file's signature was verified against a key registered on this registry when it was published.",
+          "The signature this file carries was verified against a signing key registered on this registry when it was published. The key is listed below.",
         comment:
-          "Shown for a file published to a hosted registry whose signature checked out against a key registered on that registry.",
+          "Shown for a file published to a hosted registry (a package that is signed itself, such as an RPM or an Alpine package) whose signature checked out against a key registered on that registry. The key's id follows in its own box.",
+      }),
+      hsVerifiedMaven: t({
+        id: "package-detail.trust.hs-verified-maven",
+        message:
+          "The .asc signature published with this file was verified against a signing key registered on this registry when it was published. The key is listed below.",
+        comment:
+          "Shown for a Maven file published to a hosted registry whose .asc signature checked out against a key registered on that registry. The key's id follows in its own box.",
+      }),
+      hsVerifiedHelm: t({
+        id: "package-detail.trust.hs-verified-helm",
+        message:
+          "The provenance (.prov) file published with this chart was verified against a signing key registered on this registry when it was published. The key is listed below.",
+        comment:
+          "Shown for a Helm chart published to a hosted registry whose .prov provenance file checked out against a key registered on that registry. The key's id follows in its own box.",
+      }),
+      hsVerifiedTerraform: t({
+        id: "package-detail.trust.hs-verified-terraform",
+        message:
+          "This file is listed in the version's SHA256SUMS, whose signature was verified against a signing key registered on this registry when it was published. The file has no signature of its own. The key is listed below.",
+        comment:
+          "Shown for a Terraform provider archive published to a hosted registry. The signature is over the SHA256SUMS file that lists the archive's checksum, not over the archive. The key's id follows in its own box.",
       }),
       hsUnsigned: t({
         id: "package-detail.trust.hs-unsigned",

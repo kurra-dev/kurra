@@ -12,7 +12,7 @@ import type {
   ArtifactSummary,
   OCIImageTag,
 } from "../../lib/types-package-detail";
-import { displayPath, formatBytes } from "./format";
+import { displayPath, formatBytes, isEcosystem } from "./format";
 import { usePackageDetailMessages } from "./package-detail.messages";
 import { FactItem, HashItem, Section, Time } from "./parts";
 import type { ArtifactUpstream } from "../../lib/types-package-detail";
@@ -196,17 +196,14 @@ export function VersionSummary({
     [rows],
   );
   const total = rows.reduce((sum, r) => sum + r.download_count, 0);
-  const termFor =
-    ecosystem === "terraform"
-      ? t.namespace
-      : ecosystem === "go"
-        ? t.module
-        : t.groupArtifact;
+  const isTerraform = isEcosystem(ecosystem, "terraform");
+  const isGo = isEcosystem(ecosystem, "go");
+  const termFor = isTerraform ? t.namespace : isGo ? t.module : t.groupArtifact;
   return (
     <DetailLayoutSidebar aria-label={t.sidebarName}>
       <Section facts title={t.summaryPanel}>
         <DescriptionList>
-          {ecosystem === "terraform" ? (
+          {isTerraform ? (
             <DescriptionListItem term={termFor}>
               {name.split("/")[0]}
             </DescriptionListItem>
@@ -214,7 +211,7 @@ export function VersionSummary({
             <FactItem term={termFor} value={name} tail={16} />
           )}
           <DescriptionListItem term={t.filesCached}>
-            {ecosystem === "go"
+            {isGo
               ? t.filesCachedOf(rows.length, 3)
               : t.filesCachedN(rows.length)}
           </DescriptionListItem>

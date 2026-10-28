@@ -20,6 +20,16 @@ export function isOCIEcosystem(ecosystem: string): boolean {
 // javadoc/pom, the go info/mod/zip triple. PyPI belongs here in spirit but needs client-side grouping first.
 export const MULTI_FILE_ECOSYSTEMS = new Set(["terraform", "maven", "go"]);
 
+/** Whether a package is of the ecosystem `base`: a mirror's, or one published to a hosted registry (terraform-published). */
+export function isEcosystem(ecosystem: string, base: string): boolean {
+  return splitCatalogEcosystem(ecosystem).ecosystem === base;
+}
+
+/** Whether a package's rows are several files of one version, for a mirror and a hosted registry alike. */
+export function isMultiFileEcosystem(ecosystem: string): boolean {
+  return MULTI_FILE_ECOSYSTEMS.has(splitCatalogEcosystem(ecosystem).ecosystem);
+}
+
 export const HELM_CONFIG_MEDIA_TYPE =
   "application/vnd.cncf.helm.config.v1+json";
 
@@ -220,8 +230,10 @@ export function rowVersion(
 ): string {
   if (row.version) return row.version;
   const file = lastPathSegment(row.path);
-  if (ecosystem === "npm") return npmVersionFromFilename(pkgName, file);
-  if (ecosystem === "pypi") return parsePyPIFilename(pkgName, file).version;
+  if (isEcosystem(ecosystem, "npm"))
+    return npmVersionFromFilename(pkgName, file);
+  if (isEcosystem(ecosystem, "pypi"))
+    return parsePyPIFilename(pkgName, file).version;
   return "";
 }
 
