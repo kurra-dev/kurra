@@ -154,16 +154,26 @@ func TestProvisionIntoDefaultTenant_UnlimitedOrg(t *testing.T) {
 	}
 }
 
-func TestProvisionFromInvite_DoesNotRecheckSeat(t *testing.T) {
+// The invite is consumed before the join, so it no longer holds a seat and
+// the join claims one against the limit.
+func TestProvisionFromInvite_ChecksSeatAfterConsuming(t *testing.T) {
 	ts := &seatTenancy{}
 	h := &Handler{Store: fakeStore{}, Tenancy: ts, Org: fakeOrg{}, Entitlement: seatLimit(3)}
 	invite := tenancy.Invite{ID: "i1", TenantID: "t", Role: tenancy.RolePublisher}
 
-	if _, _, err := h.provisionFromInvite(context.Background(), "42", "person@example.com", Profile{}, invite); err != nil {
-		t.Fatalf("err = %v, want success: the invite already holds its seat", err)
+	_, _, err := h.provisionFromInvite(context.Background(), "42", "person@example.com", Profile{}, invite)
+	var seatErr *tenancy.SeatLimitError
+	if !errors.As(err, &seatErr) {
+		t.Fatalf("err = %v, want *tenancy.SeatLimitError", err)
 	}
-	if !ts.called || ts.got.MaxMembers != 0 {
-		t.Fatalf("AddMember called=%v params=%+v, want a call with no seat limit", ts.called, ts.got)
+	if !ts.called || ts.got.MaxMembers != 3 {
+		t.Fatalf("AddMember called=%v params=%+v, want a call with the seat limit", ts.called, ts.got)
+	}
+
+	ts = &seatTenancy{}
+	h = &Handler{Store: fakeStore{}, Tenancy: ts, Org: fakeOrg{}, Entitlement: seatLimit(0)}
+	if _, _, err := h.provisionFromInvite(context.Background(), "42", "person@example.com", Profile{}, invite); err != nil {
+		t.Fatalf("err = %v, want success when the organization has no limit", err)
 	}
 }
 

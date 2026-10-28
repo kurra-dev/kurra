@@ -912,6 +912,9 @@ func TestOCITokenHandler_EchoesVerifiedTokenAsBearer(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200, body: %s", rec.Code, rec.Body.String())
 	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store on a response carrying a token", cc)
+	}
 	if !strings.Contains(rec.Body.String(), `"token":"kurra_test"`) || !strings.Contains(rec.Body.String(), `"access_token":"kurra_test"`) {
 		t.Fatalf("body = %s, want token/access_token echoing the verified credential", rec.Body.String())
 	}

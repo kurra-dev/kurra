@@ -421,7 +421,8 @@ type Store interface {
 	// one means "this never happened," distinct from CreateInvite's
 	// audit-trail-preserving consume-on-accept (which sets consumed_at
 	// rather than deleting). Returns ErrNotFound if inviteID doesn't
-	// exist under tenantID.
+	// exist under tenantID or was already accepted: a consumed invite is
+	// the audit trail of a join, not something to take back.
 	RevokeInvite(ctx context.Context, tenantID, inviteID string) error
 	// FindPendingInviteByLogin looks up a live (unconsumed, unexpired)
 	// invite by GitHub login (case-insensitive) — internal/githubauth
@@ -435,10 +436,10 @@ type Store interface {
 	// ConsumeInvite marks inviteID accepted (consumed_at = now()) rather
 	// than deleting it — preserves an audit trail of who accepted what,
 	// matching the org/tenant soft-delete convention used elsewhere.
-	// Called by internal/githubauth's provisionFromInvite once the
-	// invited GitHub login's User/Membership/Identity are created.
-	// Returns ErrNotFound if inviteID doesn't exist or is already
-	// consumed.
+	// Called by internal/githubauth before it creates the invited GitHub
+	// login's User/Membership/Identity, so the invite is the gate: only the
+	// caller whose consume matched joins. Returns ErrNotFound if inviteID
+	// doesn't exist, is already consumed or has expired.
 	ConsumeInvite(ctx context.Context, inviteID string) error
 }
 

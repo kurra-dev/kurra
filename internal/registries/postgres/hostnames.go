@@ -148,6 +148,16 @@ func countCustom(ctx context.Context, q bun.IDB, registryID string) (int, error)
 }
 
 func (s *Store) SetPrimaryHostname(ctx context.Context, tenantID, registryID, hostname string, limit int) (registries.Registry, error) {
+	return s.setPrimary(ctx, tenantID, registryID, hostname, limit, true)
+}
+
+func (s *Store) SwitchPrimaryHostname(ctx context.Context, tenantID, registryID, hostname string) (registries.Registry, error) {
+	return s.setPrimary(ctx, tenantID, registryID, hostname, 0, false)
+}
+
+// setPrimary makes hostname the primary. A host the registry does not hold is
+// claimed when claim is set and is ErrHostnameNotHeld otherwise.
+func (s *Store) setPrimary(ctx context.Context, tenantID, registryID, hostname string, limit int, claim bool) (registries.Registry, error) {
 	var out registries.Registry
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		row := new(dbRegistry)
@@ -172,6 +182,9 @@ func (s *Store) SetPrimaryHostname(ctx context.Context, tenantID, registryID, ho
 		}
 		ours := err == nil && held.RegistryID == row.ID && held.ReleasedAt == nil
 		if !ours {
+			if !claim {
+				return registries.ErrHostnameNotHeld
+			}
 			if host, err = registries.ValidateCustomHostname(host, s.base); err != nil {
 				return err
 			}

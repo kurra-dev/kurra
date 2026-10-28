@@ -261,6 +261,51 @@ func TestRepositoryMembership(t *testing.T) {
 	requireStatus(t, e.admin(http.MethodPost, path+"remove", tokenAdmin, []byte(body)), http.StatusNotFound)
 }
 
+// A promotion runs the checks an upload runs: the name's reservation and the
+// package's signature against the registry's current keys.
+func TestPromotionRunsTheUploadChecks(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	reg := e.create(t, "promote", map[string]any{"repositories": []string{"main", "community"}})
+	trusted, other := newSigner(t), newSigner(t)
+	other.name = "other@example.test.rsa.pub"
+	e.register(t, reg, trusted)
+	e.register(t, reg, other)
+	p := pkg{name: "hello", version: "1.0-r0", arch: "x86_64", key: trusted.key, keyName: trusted.name}
+	e.publish(t, reg, p)
+
+	body := []byte(`{"name":"hello","version":"1.0-r0","arch":"x86_64","branch":"` + branch + `","repositories":["community"]}`)
+	path := e.adminPath(reg, "/apk-packages/repositories/add")
+
+	// Strict mode with no reservation covering the name refuses the promotion.
+	on := true
+	if _, err := e.regs.Update(ctx, e.tenant, reg.ID, registries.Update{StrictMode: &on}); err != nil {
+		t.Fatal(err)
+	}
+	requireStatus(t, e.admin(http.MethodPost, path, tokenMember, body), http.StatusForbidden)
+	off := false
+	if _, err := e.regs.Update(ctx, e.tenant, reg.ID, registries.Update{StrictMode: &off}); err != nil {
+		t.Fatal(err)
+	}
+
+	// A package signed by a key that has since been revoked is refused.
+	keys, err := e.keys.List(ctx, e.tenant, reg.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys {
+		if k.Label == trusted.name {
+			if _, err := e.keys.Revoke(ctx, e.tenant, reg.ID, k.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	requireStatus(t, e.admin(http.MethodPost, path, tokenMember, body), http.StatusUnprocessableEntity)
+	if rec := e.get(reg, branch+"/community/x86_64/APKINDEX.tar.gz", tokenMember); rec.Code != http.StatusNotFound {
+		t.Fatalf("community index after refused promotions: %d", rec.Code)
+	}
+}
+
 func TestIndexIsByteStableAcrossRegeneration(t *testing.T) {
 	e := newEnv(t)
 	e.publish(t, e.hosted, pkg{name: "alpha", version: "1.0-r0", arch: "x86_64"})

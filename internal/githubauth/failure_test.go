@@ -75,6 +75,17 @@ func baseHandler() *Handler {
 	}
 }
 
+// The state in the query must equal the cookie's exactly: a different value,
+// a prefix of it, an empty one and a missing one are all refused.
+func TestCallback_StateMustMatchCookie(t *testing.T) {
+	for _, query := range []string{"code=a&state=other-state", "code=a&state=the-stat", "code=a&state=the-state-x", "code=a&state=", "code=a"} {
+		rec := callback(t, baseHandler(), query, "", true)
+		if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid or missing oauth state") {
+			t.Errorf("%q: status = %d, body %q, want 400 invalid state", query, rec.Code, rec.Body.String())
+		}
+	}
+}
+
 // A failure for a person who started in the new console goes back to its
 // sign-in page with a fixed code and the return address; for anyone else the
 // response is unchanged.

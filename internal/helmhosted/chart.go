@@ -59,11 +59,18 @@ func ParseArchive(r io.Reader) (Metadata, error) {
 	}
 	defer func() { _ = gz.Close() }()
 
+	// Helm merges every Chart.yaml it meets, so a second one at the chart
+	// root is refused rather than ignored: the archive is read to its end.
 	tr := tar.NewReader(io.LimitReader(gz, maxInspectBytes))
+	var chartYAML []byte
+	found := false
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
-			return Metadata{}, ErrNoChartYAML
+			if !found {
+				return Metadata{}, ErrNoChartYAML
+			}
+			return parseChartYAML(chartYAML)
 		}
 		if err != nil {
 			return Metadata{}, fmt.Errorf("helmhosted: read archive: %w", err)
@@ -75,14 +82,17 @@ func ParseArchive(r io.Reader) (Metadata, error) {
 		if len(parts) != 2 || parts[1] != "Chart.yaml" {
 			continue
 		}
+		if found {
+			return Metadata{}, errors.New("helmhosted: archive has more than one Chart.yaml at the chart root")
+		}
 		if hdr.Size > maxChartYAMLBytes {
 			return Metadata{}, fmt.Errorf("helmhosted: Chart.yaml is larger than %d bytes", maxChartYAMLBytes)
 		}
-		body, err := io.ReadAll(io.LimitReader(tr, maxChartYAMLBytes))
+		chartYAML, err = io.ReadAll(io.LimitReader(tr, maxChartYAMLBytes))
 		if err != nil {
 			return Metadata{}, fmt.Errorf("helmhosted: read Chart.yaml: %w", err)
 		}
-		return parseChartYAML(body)
+		found = true
 	}
 }
 

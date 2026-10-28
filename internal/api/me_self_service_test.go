@@ -88,6 +88,9 @@ func TestCreateMyTokenHandler(t *testing.T) {
 		if rec.Code != http.StatusCreated {
 			t.Fatalf("status = %d, want 201 (body: %s)", rec.Code, rec.Body.String())
 		}
+		if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+			t.Fatalf("Cache-Control = %q, want no-store on a response carrying a token", cc)
+		}
 		if len(tokens.tokens) != 1 {
 			t.Fatalf("expected exactly one token minted, got %d", len(tokens.tokens))
 		}

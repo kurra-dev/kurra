@@ -91,6 +91,17 @@ type settingsRequest struct {
 	Settings map[string]any `json:"settings"`
 } //@name SettingsRequest
 
+// requireSettingsObject writes a 422 and returns false for a body with no
+// settings object, which a PUT would otherwise take as a request to clear them
+// all. An empty object is the explicit way to clear.
+func requireSettingsObject(c *gin.Context, settings map[string]any) bool {
+	if settings != nil {
+		return true
+	}
+	validationFailure(c, "settings", "is required and must be an object")
+	return false
+}
+
 type createTenantUserRequest struct {
 	Email string `json:"email"`
 	// Role is the role to grant in the tenant: a system role or one of the
@@ -791,7 +802,7 @@ func getOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Success		204	"no body"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: an invalid setting value"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: `settings` is missing, or a setting value is invalid"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/settings [put]
 func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
@@ -803,6 +814,9 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 
 		var req settingsRequest
 		if !BindJSON(c, &req) {
+			return
+		}
+		if !requireSettingsObject(c, req.Settings) {
 			return
 		}
 		if !validateTokenLifetimeSetting(c, deps, "", req.Settings) || !validateDeliveryModeSetting(c, req.Settings) ||
@@ -1146,7 +1160,7 @@ func getTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 // @Param			body		body	settingsRequest	true	"Settings map"
 // @Success		204	"no body"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: an invalid setting value"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: `settings` is missing, or a setting value is invalid"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/settings [put]
 func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
@@ -1158,6 +1172,9 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 
 		var req settingsRequest
 		if !BindJSON(c, &req) {
+			return
+		}
+		if !requireSettingsObject(c, req.Settings) {
 			return
 		}
 		if !validateAdvisorySeveritySetting(c, req.Settings) || !validateSeverityFloors(c, deps, tenantID, req.Settings) {

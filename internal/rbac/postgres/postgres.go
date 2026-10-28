@@ -10,6 +10,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/driver/pgdriver"
 
@@ -171,6 +172,10 @@ FROM (
 }
 
 func (s *Store) GetRole(ctx context.Context, id string) (rbac.Role, error) {
+	// An id that is not a UUID names no role, the same as one nothing has.
+	if _, err := uuid.Parse(id); err != nil {
+		return rbac.Role{}, rbac.ErrNotFound
+	}
 	row := new(dbRole)
 	err := s.db.NewSelect().Model(row).Where("id = ?", id).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -244,6 +249,9 @@ func (s *Store) UpdateRole(ctx context.Context, id, name, description string, pe
 	if slices.ContainsFunc(permissionKeys, rbac.IsOrgScoped) {
 		return rbac.Role{}, rbac.ErrOrgScopedPermission
 	}
+	if _, err := uuid.Parse(id); err != nil {
+		return rbac.Role{}, rbac.ErrNotFound
+	}
 
 	var out rbac.Role
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
@@ -316,6 +324,9 @@ func (s *Store) UpdateRole(ctx context.Context, id, name, description string, pe
 // blocks the delete instead (ON DELETE RESTRICT) — that
 // foreign_key_violation is translated to rbac.ErrRoleInUse.
 func (s *Store) DeleteRole(ctx context.Context, id string) error {
+	if _, err := uuid.Parse(id); err != nil {
+		return rbac.ErrNotFound
+	}
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		existing := new(dbRole)
 		err := tx.NewSelect().Model(existing).Where("id = ?", id).Scan(ctx)

@@ -44,17 +44,22 @@ Or write those into a values file and `helm install kurra deploy/helm/kurra -f m
 value is explained inline there.
 
 **Do not skip `secrets.credentialEncryptionKey`/`secrets.urlSigningKey`.**
-Both default to a random-per-process key inside kurra itself when left
-unset, and every pod restart — a crash, a rolling upgrade, a node
-eviction — starts a new process that silently mints a new one,
-permanently breaking every secret the previous process had encrypted (a
-tenant's stored upstream credential, an in-flight Terraform archive
-URL), with no error until something later tries to use it. Generate each
-with `openssl rand -hex 32` (two *different* values) before this
-deployment ever holds real data. The same warning is repeated in
-`values.yaml`'s comments and in this chart's post-install `NOTES.txt` —
-it doesn't go away just because the deployment mechanism changed from
-docker-compose to Helm.
+Both are required: the chart refuses to render when either is empty
+(unless `secrets.existingSecret` is set). Generate each with
+`openssl rand -hex 32` (two *different* values) and keep them the same
+across upgrades — a changed key permanently breaks every secret encrypted
+under the old one (a tenant's stored upstream credential, an in-flight
+Terraform archive URL), with no error until something later tries to use
+it. The same note is repeated in `values.yaml`'s comments and in this
+chart's post-install `NOTES.txt`.
+
+**Service account token.** kurra makes no Kubernetes API calls, so the
+pod does not mount the service account token by default
+(`serviceAccount.automountToken: false`, applied to both the
+ServiceAccount and the pod; the bundled rustfs follows via
+`rustfs.serviceAccount.automount: false`, and the bucket hook Job never
+mounts it). Set `serviceAccount.automountToken=true` only if a sidecar or
+injected integration needs the API token.
 
 Then:
 

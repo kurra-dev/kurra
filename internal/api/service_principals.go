@@ -606,6 +606,7 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 		recordAudit(c, deps, event)
 
 		// token.Plaintext is only ever returned here, once.
+		setNoStore(c)
 		c.JSON(http.StatusCreated, token)
 	}
 }

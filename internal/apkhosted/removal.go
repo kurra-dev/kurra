@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
 // AdminPackage is one package an administrator's call changed.
@@ -362,12 +363,61 @@ func membershipTarget(c *gin.Context, regs RegistryLookup) (reg registries.Regis
 	return reg, apkpackage.PackageRef{Name: req.Name, Version: req.Version, Arch: req.Arch}, repos, true
 }
 
+// checkPromotion runs on a promotion the checks an upload of the package runs:
+// its name against the reservations, the public-name guardrail and
+// governance, and its stored signature against the registry's current keys.
+// A refusal is written and audited; it reports whether the promotion may
+// continue.
+func (h *Handler) checkPromotion(c *gin.Context, reg registries.Registry, ref apkpackage.PackageRef) bool {
+	ctx := c.Request.Context()
+	pkg, err := h.Store.GetPackage(ctx, reg.TenantID, reg.ID, ref)
+	if err != nil {
+		writeAdminError(c, err, "get apk package")
+		return false
+	}
+	if !h.checkReserved(c, reg, pkg.Name) || !h.checkGuardrail(c, reg, pkg.Name) ||
+		!h.checkGovernance(c, reg, pkg.Name, versionLabel(pkg), pkg.SizeBytes, pkg.SHA256) {
+		return false
+	}
+	keys, err := h.Keys.List(ctx, reg.TenantID, reg.ID)
+	if err != nil {
+		api.WriteInternalError(c, err, "list signing keys")
+		return false
+	}
+	if len(signingkeys.RSAKeys(keys)) == 0 {
+		return true
+	}
+	rc, err := h.Gateway.GetDirect(ctx, api.PrincipalFrom(c), packageArtifact(reg, pkg))
+	if err != nil {
+		if api.IsBucketNotConfigured(err) {
+			api.WriteError(c, api.BucketNotConfiguredStatus, api.CodeBucketNotConfigured, api.BucketNotConfiguredMessage)
+			return false
+		}
+		api.WriteInternalError(c, err, "read apk package")
+		return false
+	}
+	defer func() { _ = rc.Close() }()
+	parsed, err := apkfile.Parse(rc)
+	if err != nil {
+		api.WriteInternalError(c, err, "parse stored apk package")
+		return false
+	}
+	if _, msg := verifyPackageSignature(keys, parsed); msg != "" {
+		h.refuseUpload(c, reg, pkg.Name, http.StatusUnprocessableEntity, api.CodeValidationError, msg+". Nothing was listed.")
+		return false
+	}
+	return true
+}
+
 // @Summary		List a published apk package in more repositories
 // @Description	Requires the `apk:publish` permission on `tenant_id`. Lists the already published package (name, version and `arch`, which
 // @Description	is `noarch` or the architecture it is built for) in each named repository of
 // @Description	`branch`: a promotion. A noarch package goes into the repository of every accepted
 // @Description	architecture unless `architectures` narrows it. A package already listed in one of
-// @Description	them is a 409. kurra regenerates the index of each repository.
+// @Description	them is a 409. The package passes the checks of an upload first: a name no
+// @Description	reservation covers in strict mode is a 403, governance can refuse it, and its
+// @Description	signature must still verify against the registry's current keys (a 422). kurra
+// @Description	regenerates the index of each repository.
 // @Tags			publish
 // @Accept			json
 // @Produce		json
@@ -377,9 +427,10 @@ func membershipTarget(c *gin.Context, regs RegistryLookup) (reg registries.Regis
 // @Param			body		body	membershipRequest	true	"Package and repositories"
 // @Success		200	{object}	object	"{ok, repositories: [{branch, repo, arch, snapshot_revision, snapshot_state}]}"
 // @Failure		400	{object}	api.ErrorEnvelope	"bad_request: invalid body"
+// @Failure		403	{object}	api.ErrorEnvelope	"forbidden: strict mode is on and no reservation covers the name, or governance refused it"
 // @Failure		404	{object}	api.ErrorEnvelope	"not_found: registry or published package"
-// @Failure		409	{object}	api.ErrorEnvelope	"conflict: already listed, or the registry is a mirror"
-// @Failure		422	{object}	api.ErrorEnvelope	"validation_error: invalid package or repository"
+// @Failure		409	{object}	api.ErrorEnvelope	"conflict: already listed, the name is listed by a mirror of the tenant, or the registry is a mirror"
+// @Failure		422	{object}	api.ErrorEnvelope	"validation_error: invalid package or repository, or the signature does not verify"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id}/apk-packages/repositories/add [post]
 func (h *Handler) addToReposHandler(regs RegistryLookup) gin.HandlerFunc {
 	return func(c *gin.Context) {
@@ -388,6 +439,9 @@ func (h *Handler) addToReposHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
+		if !h.checkPromotion(c, reg, pkg) {
+			return
+		}
 		for _, r := range repos {
 			if err := h.Store.AddToRepo(ctx, reg.TenantID, reg.ID, pkg, r); err != nil {
 				writeAdminError(c, err, "list apk package in repository")

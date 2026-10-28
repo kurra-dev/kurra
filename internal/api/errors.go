@@ -73,6 +73,12 @@ func WriteError(c *gin.Context, status int, code, message string, details ...Fie
 	c.Abort()
 }
 
+// setNoStore marks the response uncacheable. Call it before writing any
+// body that carries a credential.
+func setNoStore(c *gin.Context) {
+	c.Header("Cache-Control", "no-store")
+}
+
 // WriteInternalError writes a generic 500 — the message is always the
 // fixed string below; the real cause goes to the server-side log via
 // slog, never to the client. context is a short, static description of

@@ -684,7 +684,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns every organization the caller belongs to, via any of their tenant\nmemberships. Available to any authenticated caller, no specific permission\nrequired. An API token that isn't tied to a specific user account (for\nexample, the initial bootstrap admin token) has no memberships to\nenumerate, so this returns just its own organization instead of an empty list.\nOrganization `settings` are never included: read them with `org_settings:read`.",
+                "description": "Returns every organization the caller belongs to, via any of their tenant\nmemberships. For the signed-in person only: a browser session, no specific\npermission required, and a bearer token is refused.\nOrganization `settings` are never included: read them with `org_settings:read`.",
                 "produces": [
                     "application/json"
                 ],
@@ -726,6 +726,12 @@
                     },
                     "400": {
                         "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: a bearer token",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -2722,7 +2728,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: an invalid setting value",
+                        "description": "validation_error: `settings` is missing, or a setting value is invalid",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -3618,7 +3624,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Returns every tenant of `org_id` (any organization, not only the caller's\ncurrent one) where the caller's own email has an account: the set they\ncan switch their session into via POST /api/v1/tenants/{tenant_id}/sessions.\nTenant `settings` are never included: read them with `settings:read`.",
+                "description": "Returns every tenant of `org_id` (any organization, not only the caller's\ncurrent one) where the caller's own email has an account: the set they\ncan switch their session into via POST /api/v1/tenants/{tenant_id}/sessions.\nFor the signed-in person only: a bearer token is refused.\nTenant `settings` are never included: read them with `settings:read`.",
                 "produces": [
                     "application/json"
                 ],
@@ -3667,6 +3673,12 @@
                     },
                     "400": {
                         "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: a bearer token",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -7820,7 +7832,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `apk:publish` permission on `tenant_id`. Lists the already published package (name, version and `arch`, which\nis `noarch` or the architecture it is built for) in each named repository of\n`branch`: a promotion. A noarch package goes into the repository of every accepted\narchitecture unless `architectures` narrows it. A package already listed in one of\nthem is a 409. kurra regenerates the index of each repository.",
+                "description": "Requires the `apk:publish` permission on `tenant_id`. Lists the already published package (name, version and `arch`, which\nis `noarch` or the architecture it is built for) in each named repository of\n`branch`: a promotion. A noarch package goes into the repository of every accepted\narchitecture unless `architectures` narrows it. A package already listed in one of\nthem is a 409. The package passes the checks of an upload first: a name no\nreservation covers in strict mode is a 403, governance can refuse it, and its\nsignature must still verify against the registry's current keys (a 422). kurra\nregenerates the index of each repository.",
                 "consumes": [
                     "application/json"
                 ],
@@ -7869,6 +7881,12 @@
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
+                    "403": {
+                        "description": "forbidden: strict mode is on and no reservation covers the name, or governance refused it",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
                     "404": {
                         "description": "not_found: registry or published package",
                         "schema": {
@@ -7876,13 +7894,13 @@
                         }
                     },
                     "409": {
-                        "description": "conflict: already listed, or the registry is a mirror",
+                        "description": "conflict: already listed, the name is listed by a mirror of the tenant, or the registry is a mirror",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
                     },
                     "422": {
-                        "description": "validation_error: invalid package or repository",
+                        "description": "validation_error: invalid package or repository, or the signature does not verify",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -16859,7 +16877,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: an invalid setting value",
+                        "description": "validation_error: `settings` is missing, or a setting value is invalid",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

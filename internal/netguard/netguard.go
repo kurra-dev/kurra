@@ -450,6 +450,34 @@ func IsHardBlockedIP(ip net.IP) bool {
 	return classifyIP(ip) >= ipHard
 }
 
+// IsLocalHostIP reports whether ip, in any spelling (plain, IPv4-mapped,
+// translated, NAT64, 6to4), is a loopback or unspecified address, which
+// connects to the local host.
+func IsLocalHostIP(ip net.IP) bool {
+	if ip.IsLoopback() || ip.IsUnspecified() {
+		return true
+	}
+	if ip.To4() != nil {
+		return false
+	}
+	v6 := ip.To16()
+	if v6 == nil {
+		return false
+	}
+	var embedded net.IP
+	switch {
+	case v4CompatNet.Contains(v6), nat64WellKnown.Contains(v6), ipv4TranslatedNet.Contains(v6):
+		embedded = v6[12:16]
+	case nat64LocalUse.Contains(v6):
+		embedded = net.IP{v6[6], v6[7], v6[9], v6[10]}
+	case sixToFourNet.Contains(v6):
+		embedded = v6[2:6]
+	default:
+		return false
+	}
+	return embedded.IsLoopback() || embedded.IsUnspecified()
+}
+
 // IsCloudMetadataIP reports whether ip, in any spelling (plain,
 // IPv4-mapped, translated, NAT64, 6to4), is a cloud control-plane address
 // that no setting may ever reach.

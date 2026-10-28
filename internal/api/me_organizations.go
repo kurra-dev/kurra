@@ -111,6 +111,7 @@ func createMyOrganizationOnboardingTokenHandler(deps Deps) gin.HandlerFunc {
 			AuthTime:   principal.SessionAuthTime,
 			RootUserID: sessionRoot(principal),
 		})
+		setNoStore(c)
 		c.JSON(http.StatusOK, gin.H{"onboarding_token": token})
 	}
 }

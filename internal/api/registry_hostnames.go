@@ -171,21 +171,35 @@ func updateRegistryHostname(c *gin.Context, deps Deps, tenantID, registryID stri
 		validationFailure(c, "confirm_hostname_change", hostnameChangeWarning(current.Hostname, host))
 		return
 	}
-	if !held && !verifyHostname(c, deps, tenantID, host, platformHostname(deps, current.Slug)) {
-		return
-	}
 
-	limit, err := effectiveMaxRegistryHostnames(ctx, deps, PrincipalFrom(c).OrganizationID)
-	if err != nil {
-		WriteInternalError(c, err, "registry hostname limit")
-		return
+	// A held host is switched to without a DNS check, but the list above may
+	// be stale: if the store no longer holds it, it is claimed like a new name.
+	var updated registries.Registry
+	switched := false
+	if held {
+		updated, err = deps.RegistryHostnames.SwitchPrimaryHostname(ctx, tenantID, registryID, host)
+		switched = !errors.Is(err, registries.ErrHostnameNotHeld)
 	}
-	updated, err := deps.RegistryHostnames.SetPrimaryHostname(ctx, tenantID, registryID, host, limit)
-	if WriteLimitError(c, err) {
-		return
-	}
-	if err != nil {
-		writeRegistryError(c, err, "set registry hostname")
+	if !switched {
+		if held {
+			var ok bool
+			if host, ok = checkHostnameSyntax(c, deps, host); !ok {
+				return
+			}
+		}
+		if !verifyHostname(c, deps, tenantID, host, platformHostname(deps, current.Slug)) {
+			return
+		}
+		limit, err := effectiveMaxRegistryHostnames(ctx, deps, PrincipalFrom(c).OrganizationID)
+		if err != nil {
+			WriteInternalError(c, err, "registry hostname limit")
+			return
+		}
+		updated, err = deps.RegistryHostnames.SetPrimaryHostname(ctx, tenantID, registryID, host, limit)
+		if finishHostnameSet(c, err) {
+			return
+		}
+	} else if finishHostnameSet(c, err) {
 		return
 	}
 	invalidateRegistry(deps, current)
@@ -193,6 +207,19 @@ func updateRegistryHostname(c *gin.Context, deps Deps, tenantID, registryID stri
 	recordRegistryAudit(c, deps, audit.ActionRegistryHostnameChange, updated,
 		" hostname="+host+" previous="+current.Hostname)
 	respondRegistryWithHostnames(c, deps, updated)
+}
+
+// finishHostnameSet writes the response for a failed primary-hostname change
+// and reports whether it did.
+func finishHostnameSet(c *gin.Context, err error) bool {
+	if WriteLimitError(c, err) {
+		return true
+	}
+	if err != nil {
+		writeRegistryError(c, err, "set registry hostname")
+		return true
+	}
+	return false
 }
 
 func respondRegistryWithHostnames(c *gin.Context, deps Deps, r registries.Registry) {

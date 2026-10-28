@@ -355,6 +355,9 @@ func TestTerraformOAuthExchange_EndToEnd(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("unmarshal: %v", err)
 	}
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control = %q, want no-store", got)
+	}
 	if resp["token_type"] != "bearer" {
 		t.Errorf("token_type = %q, want bearer", resp["token_type"])
 	}

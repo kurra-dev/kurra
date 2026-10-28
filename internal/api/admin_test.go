@@ -607,6 +607,62 @@ func TestOrgAndTenantSettingsHandlers_RecordAudit(t *testing.T) {
 	})
 }
 
+// A PUT body without a settings object must not clear every setting: it is a
+// 422 naming the field, while an explicit empty object still clears.
+func TestPutSettings_RequiresSettingsObject(t *testing.T) {
+	deps := Deps{
+		Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1"}}},
+		Org:     &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}},
+	}
+	tenantPut := func(c *gin.Context) {
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
+		putTenantSettingsHandler(deps)(c)
+	}
+	orgPut := func(c *gin.Context) {
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}}
+		c.Set(principalContextKey, withOrgRolePermissions(auth.Principal{OrganizationID: "org1"}, tenancy.OrgRoleOwner))
+		putOrgSettingsHandler(deps)(c)
+	}
+	for _, target := range []struct {
+		name string
+		put  func(*gin.Context)
+	}{{"tenant", tenantPut}, {"organization", orgPut}} {
+		for _, tc := range []struct {
+			name, body string
+			want       int
+		}{
+			{"no settings key", `{"other":{"delivery_mode":"proxy"}}`, http.StatusUnprocessableEntity},
+			{"empty body object", `{}`, http.StatusUnprocessableEntity},
+			{"null settings", `{"settings":null}`, http.StatusUnprocessableEntity},
+			{"empty settings clears", `{"settings":{}}`, http.StatusNoContent},
+			{"unknown key inside settings", `{"settings":{"x_custom":true}}`, http.StatusNoContent},
+		} {
+			t.Run(target.name+"/"+tc.name, func(t *testing.T) {
+				rec := httptest.NewRecorder()
+				c, _ := gin.CreateTestContext(rec)
+				c.Request = httptest.NewRequest(http.MethodPut, "/settings", strings.NewReader(tc.body))
+				c.Request.Header.Set("Content-Type", "application/json")
+				target.put(c)
+
+				if rec.Code != tc.want {
+					t.Fatalf("status = %d, want %d (body: %s)", rec.Code, tc.want, rec.Body.String())
+				}
+				if tc.want != http.StatusUnprocessableEntity {
+					return
+				}
+				var env ErrorEnvelope
+				if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+					t.Fatalf("decode: %v", err)
+				}
+				if env.Error.Code != CodeValidationError || len(env.Error.Details) != 1 || env.Error.Details[0].Field != "settings" {
+					t.Fatalf("error = %+v, want validation_error on field settings", env.Error)
+				}
+			})
+		}
+	}
+}
+
 func TestCreateOrgTenantHandler_RecordAudit(t *testing.T) {
 	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{"org1": {ID: "org1"}}}
 	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{}}

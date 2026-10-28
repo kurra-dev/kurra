@@ -255,6 +255,70 @@ func removalAndReferrers(t *testing.T, e Env) {
 	}
 }
 
+func removalTakesReferrers(t *testing.T, e Env) {
+	ctx := context.Background()
+	cfg, layer := blob(1, 5), blob(2, 10)
+	refs := image(t, e, "app", cfg, layer)
+	subject := manifest(10, refs...)
+	// sig names the subject's layer, so a live sig would keep it readable.
+	sig := manifest(11, ociregistry.Ref{Kind: ociregistry.RefLayer, Digest: layer.Digest})
+	sig.SubjectDigest = subject.Digest
+	nested := manifest(12)
+	nested.SubjectDigest = sig.Digest
+	gone := manifest(13)
+	gone.SubjectDigest = subject.Digest
+	must(t, put(ctx, e.Store, e.A, "app", subject, "v1"))
+	for _, m := range []ociregistry.Manifest{sig, nested, gone} {
+		must(t, put(ctx, e.Store, e.A, "app", m, ""))
+	}
+	// A referrer removed on its own stays removed when the subject comes back.
+	must(t, e.Store.RemoveManifest(ctx, e.A, "app", gone.Digest, removal("admin", false)))
+
+	must(t, e.Store.RemoveManifest(ctx, e.A, "app", subject.Digest, removal("admin", false)))
+	for _, m := range []ociregistry.Manifest{subject, sig, nested} {
+		if _, err := e.Store.FindManifest(ctx, e.A, "app", m.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+			t.Fatalf("manifest %s after the subject's removal = %v", m.Digest, err)
+		}
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "app", layer.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("layer kept readable by a referrer of a removed subject = %v", err)
+	}
+	if got, _ := e.Store.ListManifests(ctx, e.A, "app", true); len(got) != 4 {
+		t.Fatalf("removed manifests = %+v, want the subject and its three referrers", got)
+	}
+
+	// Nothing can be attached to a removed subject, or bring a referrer back.
+	var removed *ociregistry.ManifestRemovedError
+	late := manifest(14)
+	late.SubjectDigest = subject.Digest
+	if err := put(ctx, e.Store, e.A, "app", late, ""); !errors.As(err, &removed) {
+		t.Fatalf("referrer pushed after the subject's removal = %v", err)
+	}
+	if err := put(ctx, e.Store, e.A, "app", sig, ""); !errors.As(err, &removed) {
+		t.Fatalf("push of a removed referrer = %v", err)
+	}
+	if err := e.Store.RestoreManifest(ctx, e.A, "app", sig.Digest, longAgo); !errors.Is(err, ociregistry.ErrIncomplete) {
+		t.Fatalf("restore of a referrer under a removed subject = %v", err)
+	}
+
+	must(t, e.Store.RestoreManifest(ctx, e.A, "app", subject.Digest, longAgo))
+	for _, m := range []ociregistry.Manifest{subject, sig, nested} {
+		if _, err := e.Store.FindManifest(ctx, e.A, "app", m.Digest); err != nil {
+			t.Fatalf("manifest %s after the restore: %v", m.Digest, err)
+		}
+	}
+	if _, err := e.Store.FindBlob(ctx, e.A, "app", layer.Digest); err != nil {
+		t.Fatalf("layer after the restore: %v", err)
+	}
+	if _, err := e.Store.FindManifest(ctx, e.A, "app", gone.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
+		t.Fatalf("a referrer removed on its own came back with the subject: %v", err)
+	}
+	if got, _ := e.Store.Referrers(ctx, e.A, "app", subject.Digest, ""); len(got) != 1 || got[0].Digest != sig.Digest {
+		t.Fatalf("referrers after the restore = %+v", got)
+	}
+	must(t, put(ctx, e.Store, e.A, "app", late, ""))
+}
+
 func restoreNeedsItsContent(t *testing.T, e Env) {
 	ctx := context.Background()
 	cfg, layer := blob(1, 5), blob(2, 10)
@@ -298,12 +362,21 @@ func expiredRemovalsAndUntagged(t *testing.T, e Env) {
 		t.Fatalf("untagged manifests pushed before the epoch = %+v", got)
 	}
 
-	// Once the subject is removed its referrer is an untagged orphan.
+	// The removal of the subject takes its referrer along.
 	must(t, e.Store.RemoveManifest(ctx, e.A, "app", tagged.Digest, removal("admin", false)))
 	got, err = e.Store.UntaggedManifests(ctx, e.A, future, 10)
 	must(t, err)
+	if len(got) != 1 || got[0].Digest != loose.Digest {
+		t.Fatalf("untagged manifests after the subject was removed = %+v, want only %s", got, loose.Digest)
+	}
+	// A referrer of a subject the repository never held is an untagged orphan.
+	orphan := manifest(15)
+	orphan.SubjectDigest = digest(77)
+	must(t, put(ctx, e.Store, e.A, "app", orphan, ""))
+	got, err = e.Store.UntaggedManifests(ctx, e.A, future, 10)
+	must(t, err)
 	if len(got) != 2 {
-		t.Fatalf("untagged manifests after the subject was removed = %+v", got)
+		t.Fatalf("untagged manifests with an orphaned referrer = %+v", got)
 	}
 
 	if got, _ := e.Store.ExpiredRemovals(ctx, e.A, longAgo, 10); len(got) != 0 {
@@ -311,8 +384,8 @@ func expiredRemovalsAndUntagged(t *testing.T, e Env) {
 	}
 	got, err = e.Store.ExpiredRemovals(ctx, e.A, future, 10)
 	must(t, err)
-	if len(got) != 1 || got[0].Digest != tagged.Digest || got[0].RemovedAt.IsZero() {
-		t.Fatalf("expired removals = %+v", got)
+	if len(got) != 2 || got[0].Digest != tagged.Digest || got[1].Digest != referrer.Digest || got[0].RemovedAt.IsZero() {
+		t.Fatalf("expired removals = %+v, want the subject and its referrer", got)
 	}
 }
 

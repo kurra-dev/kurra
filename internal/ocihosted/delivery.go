@@ -23,7 +23,7 @@ type redirectNote struct{ size int64 }
 type redirectNoteKey struct{}
 
 // readAllowed applies the tenant's disabled ecosystems and the manual
-// governance overrides to a manifest or blob read, answering a refusal in the
+// governance overrides to a manifest, blob, tag list or referrers read, answering a refusal in the
 // distribution spec's error shape.
 func (h *Handler) readAllowed(c *gin.Context, reg registries.Registry, principal auth.Principal, target ociwire.Target) bool {
 	gw := h.Gateway

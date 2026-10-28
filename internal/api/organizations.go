@@ -25,10 +25,8 @@ import (
 //
 // @Summary		List my organizations
 // @Description	Returns every organization the caller belongs to, via any of their tenant
-// @Description	memberships. Available to any authenticated caller, no specific permission
-// @Description	required. An API token that isn't tied to a specific user account (for
-// @Description	example, the initial bootstrap admin token) has no memberships to
-// @Description	enumerate, so this returns just its own organization instead of an empty list.
+// @Description	memberships. For the signed-in person only: a browser session, no specific
+// @Description	permission required, and a bearer token is refused.
 // @Description	Organization `settings` are never included: read them with `org_settings:read`.
 // @Tags			organizations
 // @Produce		json
@@ -37,6 +35,7 @@ import (
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]org.Organization,meta=paginationMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations [get]
 func listMyOrganizationsHandler(deps Deps) gin.HandlerFunc {

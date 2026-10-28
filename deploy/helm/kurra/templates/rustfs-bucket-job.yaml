@@ -25,6 +25,8 @@ spec:
         app.kubernetes.io/component: rustfs-bucket
     spec:
       restartPolicy: Never
+      # Only talks S3 to rustfs; no Kubernetes API access.
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

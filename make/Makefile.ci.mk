@@ -45,7 +45,7 @@ CI_EXTRA_oss := check-no-devlogin check-no-enterprise check-kev-not-in-proxy-pat
 # += because the enterprise makefile, included first, may already set these.
 CI_EXTRA_enterprise += check-no-devlogin check-kev-not-in-proxy-path
 CI_EXTRA_saas       += check-no-devlogin check-kev-not-in-proxy-path
-CI_CHECKS     = fmt-check vet lint $(CI_EXTRA_$(EDITION))
+CI_CHECKS     = fmt-check vet lint check-workflows $(CI_EXTRA_$(EDITION))
 
 .PHONY: check-workflows
 check-workflows: ## Fail if a workflow uses an action without a full commit SHA; lint workflows with actionlint when installed

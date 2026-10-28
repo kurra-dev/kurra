@@ -52,6 +52,7 @@ func TestServeBuffered(t *testing.T) {
 		{"HEAD", http.MethodHead, nil, http.StatusOK, ""},
 		{"Range", http.MethodGet, map[string]string{"Range": "bytes=2-5"}, http.StatusPartialContent, `name`},
 		{"Range unsatisfiable", http.MethodGet, map[string]string{"Range": "bytes=500-"}, http.StatusRequestedRangeNotSatisfiable, ""},
+		{"zero suffix Range unsatisfiable", http.MethodGet, map[string]string{"Range": "bytes=-0"}, http.StatusRequestedRangeNotSatisfiable, ""},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

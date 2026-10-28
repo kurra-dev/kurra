@@ -2,6 +2,7 @@ package rubygemshosted
 
 import (
 	"archive/tar"
+	"bufio"
 	"compress/gzip"
 	"crypto/sha256"
 	"crypto/sha512"
@@ -60,6 +61,11 @@ func readGem(r io.Reader) (gemFile, error) {
 		}
 		if err != nil {
 			return gemFile{}, fmt.Errorf("the file is not a tar archive: %w", err)
+		}
+		// RubyGems reads only plain ustar headers: a PAX or GNU extension
+		// would let archive/tar name an entry differently from the installer.
+		if hdr.Typeflag != tar.TypeReg || hdr.Format != tar.FormatUSTAR || len(hdr.PAXRecords) > 0 {
+			return gemFile{}, fmt.Errorf("entry %q in gem is not a plain file", hdr.Name)
 		}
 		switch hdr.Name {
 		case metadataEntry, dataEntry, checksumsEntry:
@@ -122,19 +128,29 @@ func readGem(r io.Reader) (gemFile, error) {
 	return parseSpec(metadata)
 }
 
-// readGzipped gunzips r, which must hold at most limit decompressed bytes.
+// readGzipped gunzips r, which must hold one gzip member of at most limit
+// decompressed bytes and nothing after it: Ruby's reader stops at the end of
+// the first member, compress/gzip would carry on into the next.
 func readGzipped(r io.Reader, limit int64) ([]byte, error) {
-	zr, err := gzip.NewReader(r)
+	br := bufio.NewReader(r)
+	zr, err := gzip.NewReader(br)
 	if err != nil {
 		return nil, fmt.Errorf("not gzip: %w", err)
 	}
 	defer func() { _ = zr.Close() }()
+	zr.Multistream(false)
 	data, err := io.ReadAll(io.LimitReader(zr, limit+1))
 	if err != nil {
 		return nil, err
 	}
 	if int64(len(data)) > limit {
 		return nil, fmt.Errorf("larger than %d bytes once decompressed", limit)
+	}
+	if _, err := br.Peek(1); !errors.Is(err, io.EOF) {
+		if err != nil {
+			return nil, err
+		}
+		return nil, errors.New("more than one gzip member or trailing bytes")
 	}
 	return data, nil
 }

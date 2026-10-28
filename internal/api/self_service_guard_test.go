@@ -112,6 +112,8 @@ func TestMeRoutes_RefuseNarrowScopedToken(t *testing.T) {
 			{http.MethodGet, "/api/v1/me/invites"},
 			{http.MethodPost, "/api/v1/me/invites/inv1/accept"},
 			{http.MethodPost, "/api/v1/me/invites/inv1/decline"},
+			{http.MethodGet, "/api/v1/organizations"},
+			{http.MethodGet, "/api/v1/organizations/org1/tenants/mine"},
 		} {
 			if rec := env.do(tc.method, tc.path, "narrow", withCookie); rec.Code != http.StatusForbidden {
 				t.Errorf("cookie=%v %s %s with a pull-only token = %d, want 403", withCookie, tc.method, tc.path, rec.Code)
@@ -133,6 +135,8 @@ func TestMeRoutes_SessionReachesSelfService(t *testing.T) {
 		{http.MethodGet, "/api/v1/me/sessions", http.StatusOK},
 		{http.MethodGet, "/api/v1/me/activity", http.StatusOK},
 		{http.MethodGet, "/api/v1/me/invites", http.StatusOK},
+		{http.MethodGet, "/api/v1/organizations", http.StatusOK},
+		{http.MethodGet, "/api/v1/organizations/org1/tenants/mine", http.StatusOK},
 		{http.MethodDelete, "/api/v1/me/sessions", http.StatusNoContent},
 		{http.MethodDelete, "/api/v1/me/tokens/tokOwnerOther", http.StatusNoContent},
 	} {

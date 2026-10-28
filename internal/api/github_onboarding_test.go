@@ -563,6 +563,9 @@ func TestGithubSelectOrganizationNewOrgHandler(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
 	}
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("Cache-Control = %q, want no-store on a response carrying a token", cc)
+	}
 	var got struct {
 		OnboardingToken string `json:"onboarding_token"`
 	}

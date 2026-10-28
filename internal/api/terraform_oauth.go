@@ -527,6 +527,7 @@ func terraformTokenHandler(deps Deps) gin.HandlerFunc {
 		}
 		recordTerraformLoginMint(c, deps, code, scope, issued)
 
+		setNoStore(c)
 		c.JSON(http.StatusOK, gin.H{
 			"access_token": issued.Plaintext,
 			"token_type":   "bearer",

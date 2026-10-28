@@ -1,26 +1,14 @@
 kurra has been installed.
 
-*** REQUIRED — read this before you put real data in this deployment. ***
+*** Keep the encryption and signing keys. ***
 
-If you did not set fixed values for secrets.credentialEncryptionKey and
-secrets.urlSigningKey (or the equivalent keys in your own
-secrets.existingSecret), kurra is running with random-per-process keys
-right now. Every pod restart — a crash, a rolling upgrade, a node
-eviction — starts a new process that silently mints new random keys.
-Every secret the OLD process encrypted with the OLD key (a tenant's
-stored upstream credential, an in-flight Terraform archive URL) becomes
-permanently undecryptable, with no error at restart time — only later,
-when something tries to use the now-broken secret. Set BOTH to a fixed
-value (generate with `openssl rand -hex 32`, use two DIFFERENT values)
-before this deployment holds anything you care about:
-
-  helm upgrade {{ .Release.Name }} {{ .Chart.Name }} \
-    --set secrets.credentialEncryptionKey=<generated> \
-    --set secrets.urlSigningKey=<generated> \
-    --reuse-values
-
-(Or set secrets.existingSecret to a Secret you manage yourself with keys
-KURRA_CREDENTIAL_ENCRYPTION_KEY / KURRA_URL_SIGNING_KEY already fixed.)
+This install uses fixed values for secrets.credentialEncryptionKey and
+secrets.urlSigningKey (the chart refuses to install without them), or the
+equivalent keys in your own secrets.existingSecret. Keep them the same
+across upgrades and reinstalls: every secret encrypted under an old key (a
+tenant's stored upstream credential, an in-flight Terraform archive URL)
+becomes permanently undecryptable if a key changes, with no error until
+something tries to use it. Back them up with the rest of your secrets.
 
 --------------------------------------------------------------------------
 

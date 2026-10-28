@@ -37,6 +37,10 @@ func TestUpstreamAccess_UsesClientIP(t *testing.T) {
 			map[string]string{"X-Forwarded-For": "6.6.6.6, 198.51.100.7"}, "198.51.100.7"},
 		{"an untrusted peer cannot set X-Real-IP", []string{"10.0.0.0/8"}, "203.0.113.9:4000",
 			map[string]string{"X-Real-IP": "198.51.100.7"}, "203.0.113.9"},
+		{"a trusted proxy's X-Real-IP is ignored", []string{"203.0.113.0/24"}, "203.0.113.9:4000",
+			map[string]string{"X-Real-IP": "198.51.100.7"}, "203.0.113.9"},
+		{"X-Real-IP does not override a trusted proxy's X-Forwarded-For", []string{"203.0.113.0/24"}, "203.0.113.9:4000",
+			map[string]string{"X-Forwarded-For": "198.51.100.7", "X-Real-IP": "6.6.6.6"}, "198.51.100.7"},
 		{"an unparsable peer address yields no address", nil, "not-an-address", nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

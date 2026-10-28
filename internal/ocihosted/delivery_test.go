@@ -137,6 +137,37 @@ func TestHostedBlob_RangeIsMeteredAndServed(t *testing.T) {
 	}
 }
 
+// A repository's tag list and a digest's referrers are governed like its
+// manifests and blobs.
+func TestHostedListings_HonourGovernance(t *testing.T) {
+	s := newStack(t)
+	img := newImage("v1")
+	if rec := s.push(s.hostA, "member", "team/app", "v1", img); rec.Code != http.StatusCreated {
+		t.Fatalf("push = %d %s", rec.Code, rec.Body)
+	}
+	paths := []string{"/v2/team/app/tags/list", "/v2/team/app/referrers/" + sum(img.manifest)}
+	for _, path := range paths {
+		if rec := s.do(s.hostA, http.MethodGet, path, "member", nil); rec.Code != http.StatusOK {
+			t.Fatalf("control %s = %d, want 200", path, rec.Code)
+		}
+	}
+
+	s.gateway.Blocklist = blockAll{}
+	for _, path := range paths {
+		if rec := s.do(s.hostA, http.MethodGet, path, "member", nil); rec.Code != http.StatusUnavailableForLegalReasons {
+			t.Fatalf("blocked %s = %d, want 451", path, rec.Code)
+		}
+	}
+
+	s.gateway.Blocklist = nil
+	s.tenantSettings = map[string]any{"disabled_ecosystems": []any{string(ecosystem.Docker)}}
+	for _, path := range paths {
+		if rec := s.do(s.hostA, http.MethodGet, path, "member", nil); rec.Code != http.StatusForbidden {
+			t.Fatalf("disabled %s = %d, want 403", path, rec.Code)
+		}
+	}
+}
+
 func TestHostedReads_HonourGovernanceInBothModes(t *testing.T) {
 	s := newStack(t)
 	img := newImage("v1")

@@ -66,6 +66,7 @@ func TestServeArtifact_RangeOnACachedArtifact(t *testing.T) {
 		{"suffix", map[string]string{"Range": "bytes=-3"}, http.StatusPartialContent, "bytes 7-9/10", "789"},
 		{"from the start", map[string]string{"Range": "bytes=0-"}, http.StatusPartialContent, "bytes 0-9/10", rangeBlobBody},
 		{"past the end", map[string]string{"Range": "bytes=10-"}, http.StatusRequestedRangeNotSatisfiable, "bytes */10", ""},
+		{"zero suffix", map[string]string{"Range": "bytes=-0"}, http.StatusRequestedRangeNotSatisfiable, "bytes */10", ""},
 		{"several ranges are ignored", map[string]string{"Range": "bytes=0-1,4-5"}, http.StatusOK, "", rangeBlobBody},
 		{"malformed is ignored", map[string]string{"Range": "bytes=abc"}, http.StatusOK, "", rangeBlobBody},
 		{"an entity-tag If-Range is answered whole", map[string]string{"Range": "bytes=4-", "If-Range": `"abc"`}, http.StatusOK, "", rangeBlobBody},

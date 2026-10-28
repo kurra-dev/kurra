@@ -243,8 +243,14 @@ func infoBody(v gomodpackage.Version) []byte {
 }
 
 // serveDoc writes a small document with a strong ETag of its bytes, so a
-// conditional, HEAD or Range request is answered by net/http.
+// conditional, HEAD or Range request is answered by net/http. It applies the
+// same read gates as the zip.
 func (e *Handler) serveDoc(c *gin.Context, reg registries.Registry, name, version, contentType string, body []byte, lastModified time.Time) {
+	if !api.HostedDocReadAllowed(c, e.Gateway, api.HostedFile{
+		Registry: reg, Artifact: registry.Artifact{Ecosystem: goModulePublishedEcosystem, Name: name, Version: version}, Name: name, Version: version,
+	}) {
+		return
+	}
 	sum := sha256.Sum256(body)
 	c.Header("Cache-Control", cacheControl)
 	api.ServeBuffered(c, contentType, `"`+hex.EncodeToString(sum[:])+`"`, lastModified, body)

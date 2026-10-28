@@ -110,5 +110,8 @@ func ServeCompactIndex(c *gin.Context, contentType string, body []byte) {
 		// cut body could not be told from a whole one.
 		h.Set("Content-Length", strconv.Itoa(len(body)))
 	}
+	if refuseUnsatisfiableRange(c, int64(len(body)), time.Time{}) {
+		return
+	}
 	http.ServeContent(c.Writer, c.Request, "", time.Time{}, bytes.NewReader(body))
 }

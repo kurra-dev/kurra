@@ -22,10 +22,10 @@ func Parse(spec string, size int64) (start, length int64, ok, satisfiable bool) 
 	switch first {
 	case "":
 		n, err := strconv.ParseInt(last, 10, 64)
-		if err != nil || n <= 0 {
+		if err != nil || n < 0 {
 			return 0, 0, false, false
 		}
-		if size == 0 {
+		if n == 0 || size == 0 { // a zero-length suffix selects nothing
 			return 0, 0, true, false
 		}
 		n = min(n, size)

@@ -212,7 +212,7 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 		return
 	}
 
-	if !write && (target.Manifest || target.Blob) && !h.readAllowed(c, reg, principal, target) {
+	if !write && (target.Manifest || target.Blob || target.Tags || target.Referrers) && !h.readAllowed(c, reg, principal, target) {
 		return
 	}
 

@@ -23,6 +23,24 @@ const namedInRepo = `EXISTS (SELECT 1 FROM oci_repo_manifests rm
 	JOIN oci_manifest_refs f ON f.registry_id = rm.registry_id AND f.manifest_digest = rm.digest
 	WHERE rm.repo_id = ? AND f.ref_digest = ? AND f.ref_kind <> 'child')`
 
+// referrerChain selects the digests of the live manifests of a repository that
+// have the manifest, or a referrer of it, as their subject. Its parameters are
+// the repo id, the subject digest and the repo id again.
+const referrerChain = `WITH RECURSIVE chain(digest) AS (
+		SELECT m.digest FROM oci_repo_manifests rm
+			JOIN oci_manifests m ON m.registry_id = rm.registry_id AND m.digest = rm.digest
+			WHERE rm.repo_id = ? AND rm.removed_at IS NULL AND m.subject_digest = ?
+		UNION
+		SELECT m.digest FROM chain c
+			JOIN oci_manifests m ON m.subject_digest = c.digest
+			JOIN oci_repo_manifests rm ON rm.registry_id = m.registry_id AND rm.digest = m.digest
+			WHERE rm.repo_id = ? AND rm.removed_at IS NULL
+	) SELECT digest FROM chain ORDER BY digest`
+
+// RemoveManifest removes the manifest and, with it, every referrer of it, so
+// an artifact attached to a removed image cannot keep its content readable.
+// Referrers are removed without a tombstone: restoring the subject brings them
+// back.
 func (st *Store) RemoveManifest(ctx context.Context, s ociregistry.Scope, repo, digest string, r ociregistry.Removal) error {
 	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		id, err := repoID(ctx, tx, s, repo, false)
@@ -32,35 +50,51 @@ func (st *Store) RemoveManifest(ctx context.Context, s ociregistry.Scope, repo, 
 		if id == "" {
 			return ociregistry.ErrNotFound
 		}
-		res, err := tx.NewRaw(`UPDATE oci_repo_manifests SET removed_at = ?, removed_by = ?, tombstoned = ?
-			WHERE repo_id = ? AND digest = ? AND removed_at IS NULL`, r.Now, r.By, !r.Cleanup, id, digest).Exec(ctx)
-		if err != nil {
+		if err := removeLink(ctx, tx, s, id, digest, r, !r.Cleanup); err != nil {
 			return err
 		}
-		if n, _ := res.RowsAffected(); n == 0 {
-			return ociregistry.ErrNotFound
+		if !r.Cleanup {
+			if _, _, err := tombstonespg.Add(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest, tombstones.KindRemoved, r.Reason, r.By); err != nil {
+				return err
+			}
 		}
-		if _, err := tx.NewRaw(`UPDATE oci_tags SET removed_at = ? WHERE repo_id = ? AND manifest_digest = ? AND removed_at IS NULL`,
-			r.Now, id, digest).Exec(ctx); err != nil {
+		var referrers []string
+		if err := tx.NewRaw(referrerChain, id, digest, id).Scan(ctx, &referrers); err != nil {
 			return err
 		}
-		// Hide the blobs only this manifest names, so a removed image cannot
-		// be read through its layers.
-		if _, err := tx.NewRaw(`UPDATE oci_repo_blobs l SET hidden_at = ?
-			WHERE l.repo_id = ? AND l.hidden_at IS NULL
-			AND l.digest IN (SELECT ref_digest FROM oci_manifest_refs WHERE registry_id = ? AND manifest_digest = ? AND ref_kind <> 'child')
-			AND NOT EXISTS (SELECT 1 FROM oci_repo_manifests rm
-				JOIN oci_manifest_refs f ON f.registry_id = rm.registry_id AND f.manifest_digest = rm.digest
-				WHERE rm.repo_id = l.repo_id AND rm.removed_at IS NULL AND f.ref_digest = l.digest AND f.ref_kind <> 'child')`,
-			r.Now, id, s.RegistryID, digest).Exec(ctx); err != nil {
-			return err
+		for _, d := range referrers {
+			if err := removeLink(ctx, tx, s, id, d, r, false); err != nil {
+				return err
+			}
 		}
-		if r.Cleanup {
-			return nil
-		}
-		_, _, err = tombstonespg.Add(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest, tombstones.KindRemoved, r.Reason, r.By)
-		return err
+		return nil
 	})
+}
+
+// removeLink marks the repository's link to the manifest removed, with its
+// tags, and hides the blobs no live manifest of the repository names any more,
+// so a removed image cannot be read through its layers.
+func removeLink(ctx context.Context, tx bun.Tx, s ociregistry.Scope, repoID, digest string, r ociregistry.Removal, tombstoned bool) error {
+	res, err := tx.NewRaw(`UPDATE oci_repo_manifests SET removed_at = ?, removed_by = ?, tombstoned = ?
+		WHERE repo_id = ? AND digest = ? AND removed_at IS NULL`, r.Now, r.By, tombstoned, repoID, digest).Exec(ctx)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ociregistry.ErrNotFound
+	}
+	if _, err := tx.NewRaw(`UPDATE oci_tags SET removed_at = ? WHERE repo_id = ? AND manifest_digest = ? AND removed_at IS NULL`,
+		r.Now, repoID, digest).Exec(ctx); err != nil {
+		return err
+	}
+	_, err = tx.NewRaw(`UPDATE oci_repo_blobs l SET hidden_at = ?
+		WHERE l.repo_id = ? AND l.hidden_at IS NULL
+		AND l.digest IN (SELECT ref_digest FROM oci_manifest_refs WHERE registry_id = ? AND manifest_digest = ? AND ref_kind <> 'child')
+		AND NOT EXISTS (SELECT 1 FROM oci_repo_manifests rm
+			JOIN oci_manifest_refs f ON f.registry_id = rm.registry_id AND f.manifest_digest = rm.digest
+			WHERE rm.repo_id = l.repo_id AND rm.removed_at IS NULL AND f.ref_digest = l.digest AND f.ref_kind <> 'child')`,
+		r.Now, repoID, s.RegistryID, digest).Exec(ctx)
+	return err
 }
 
 func (st *Store) RestoreManifest(ctx context.Context, s ociregistry.Scope, repo, digest string, cutoff time.Time) error {
@@ -94,37 +128,82 @@ func (st *Store) RestoreManifest(ctx context.Context, s ociregistry.Scope, repo,
 		case !removedAt.Time.After(cutoff):
 			return ociregistry.ErrRetentionEnded
 		}
-		var gone bool
-		if err := tx.NewRaw(`SELECT EXISTS (SELECT 1 FROM oci_manifest_refs f WHERE f.registry_id = ? AND f.manifest_digest = ?
-			AND ((f.ref_kind <> 'child' AND NOT EXISTS (SELECT 1 FROM oci_repo_blobs l WHERE l.repo_id = ? AND l.digest = f.ref_digest))
-				OR (f.ref_kind = 'child' AND NOT EXISTS (SELECT 1 FROM oci_repo_manifests c
-					WHERE c.repo_id = ? AND c.digest = f.ref_digest AND c.removed_at IS NULL))))`,
-			s.RegistryID, digest, id, id).Scan(ctx, &gone); err != nil {
+		if complete, err := restorable(ctx, tx, s, id, digest, true); err != nil {
 			return err
-		}
-		if gone {
+		} else if !complete {
 			return ociregistry.ErrIncomplete
 		}
-		if _, err := tx.NewRaw(`UPDATE oci_tags SET removed_at = NULL WHERE repo_id = ? AND manifest_digest = ? AND removed_at = ?`,
-			id, digest, removedAt.Time).Exec(ctx); err != nil {
+		if err := restoreLink(ctx, tx, s, id, digest, removedAt.Time); err != nil {
 			return err
 		}
-		if _, err := tx.NewRaw(`UPDATE oci_repo_blobs SET hidden_at = NULL, touched_at = now()
-			WHERE repo_id = ? AND hidden_at IS NOT NULL
-			AND digest IN (SELECT ref_digest FROM oci_manifest_refs WHERE registry_id = ? AND manifest_digest = ? AND ref_kind <> 'child')`,
-			id, s.RegistryID, digest).Exec(ctx); err != nil {
+		if tombstoned {
+			if _, err := tombstonespg.ClearRemoved(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest); err != nil {
+				return err
+			}
+		}
+		// Bring back the referrers the removal took with it; one whose content
+		// is gone stays removed.
+		var referrers []string
+		if err := tx.NewRaw(`WITH RECURSIVE chain(digest) AS (
+				SELECT m.digest FROM oci_repo_manifests rm
+					JOIN oci_manifests m ON m.registry_id = rm.registry_id AND m.digest = rm.digest
+					WHERE rm.repo_id = ? AND rm.removed_at = ? AND NOT rm.tombstoned AND m.subject_digest = ?
+				UNION
+				SELECT m.digest FROM chain c
+					JOIN oci_manifests m ON m.subject_digest = c.digest
+					JOIN oci_repo_manifests rm ON rm.registry_id = m.registry_id AND rm.digest = m.digest
+					WHERE rm.repo_id = ? AND rm.removed_at = ? AND NOT rm.tombstoned
+			) SELECT digest FROM chain ORDER BY digest`,
+			id, removedAt.Time, digest, id, removedAt.Time).Scan(ctx, &referrers); err != nil {
 			return err
 		}
-		if _, err := tx.NewRaw(`UPDATE oci_repo_manifests SET removed_at = NULL, removed_by = '', tombstoned = false WHERE repo_id = ? AND digest = ?`,
-			id, digest).Exec(ctx); err != nil {
-			return err
+		for _, d := range referrers {
+			if complete, err := restorable(ctx, tx, s, id, d, false); err != nil {
+				return err
+			} else if complete {
+				if err := restoreLink(ctx, tx, s, id, d, removedAt.Time); err != nil {
+					return err
+				}
+			}
 		}
-		if !tombstoned {
-			return nil
-		}
-		_, err = tombstonespg.ClearRemoved(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, digest)
-		return err
+		return nil
 	})
+}
+
+// restorable reports whether everything the removed manifest names is still in
+// the repository, and, when checkSubject is set, its subject is live if it has
+// one: a referrer is not brought back under a removed subject.
+func restorable(ctx context.Context, tx bun.Tx, s ociregistry.Scope, repoID, digest string, checkSubject bool) (bool, error) {
+	var gone bool
+	if err := tx.NewRaw(`SELECT EXISTS (SELECT 1 FROM oci_manifest_refs f WHERE f.registry_id = ? AND f.manifest_digest = ?
+			AND ((f.ref_kind <> 'child' AND NOT EXISTS (SELECT 1 FROM oci_repo_blobs l WHERE l.repo_id = ? AND l.digest = f.ref_digest))
+				OR (f.ref_kind = 'child' AND NOT EXISTS (SELECT 1 FROM oci_repo_manifests c
+					WHERE c.repo_id = ? AND c.digest = f.ref_digest AND c.removed_at IS NULL))))
+		OR (? AND EXISTS (SELECT 1 FROM oci_manifests m
+			JOIN oci_repo_manifests p ON p.registry_id = m.registry_id AND p.digest = m.subject_digest
+			WHERE m.registry_id = ? AND m.digest = ? AND p.repo_id = ? AND p.removed_at IS NOT NULL))`,
+		s.RegistryID, digest, repoID, repoID, checkSubject, s.RegistryID, digest, repoID).Scan(ctx, &gone); err != nil {
+		return false, err
+	}
+	return !gone, nil
+}
+
+// restoreLink brings the repository's link to the manifest back, with the tags
+// and blob links the removal at removedAt took.
+func restoreLink(ctx context.Context, tx bun.Tx, s ociregistry.Scope, repoID, digest string, removedAt time.Time) error {
+	if _, err := tx.NewRaw(`UPDATE oci_tags SET removed_at = NULL WHERE repo_id = ? AND manifest_digest = ? AND removed_at = ?`,
+		repoID, digest, removedAt).Exec(ctx); err != nil {
+		return err
+	}
+	if _, err := tx.NewRaw(`UPDATE oci_repo_blobs SET hidden_at = NULL, touched_at = now()
+		WHERE repo_id = ? AND hidden_at IS NOT NULL
+		AND digest IN (SELECT ref_digest FROM oci_manifest_refs WHERE registry_id = ? AND manifest_digest = ? AND ref_kind <> 'child')`,
+		repoID, s.RegistryID, digest).Exec(ctx); err != nil {
+		return err
+	}
+	_, err := tx.NewRaw(`UPDATE oci_repo_manifests SET removed_at = NULL, removed_by = '', tombstoned = false WHERE repo_id = ? AND digest = ?`,
+		repoID, digest).Exec(ctx)
+	return err
 }
 
 func (st *Store) PurgeManifest(ctx context.Context, s ociregistry.Scope, repo, digest string) error {

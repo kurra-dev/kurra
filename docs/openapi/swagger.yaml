@@ -6540,10 +6540,8 @@ paths:
     get:
       description: |-
         Returns every organization the caller belongs to, via any of their tenant
-        memberships. Available to any authenticated caller, no specific permission
-        required. An API token that isn't tied to a specific user account (for
-        example, the initial bootstrap admin token) has no memberships to
-        enumerate, so this returns just its own organization instead of an empty list.
+        memberships. For the signed-in person only: a browser session, no specific
+        permission required, and a bearer token is refused.
         Organization `settings` are never included: read them with `org_settings:read`.
       parameters:
       - description: Opaque pagination cursor from a prior response's meta.next_cursor
@@ -6570,6 +6568,10 @@ paths:
             type: object
         "400":
           description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: a bearer token'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -8018,7 +8020,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: an invalid setting value'
+          description: 'validation_error: `settings` is missing, or a setting value
+            is invalid'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -8857,6 +8860,7 @@ paths:
         Returns every tenant of `org_id` (any organization, not only the caller's
         current one) where the caller's own email has an account: the set they
         can switch their session into via POST /api/v1/tenants/{tenant_id}/sessions.
+        For the signed-in person only: a bearer token is refused.
         Tenant `settings` are never included: read them with `settings:read`.
       parameters:
       - description: Organization ID
@@ -8888,6 +8892,10 @@ paths:
             type: object
         "400":
           description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: a bearer token'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -11691,7 +11699,10 @@ paths:
         is `noarch` or the architecture it is built for) in each named repository of
         `branch`: a promotion. A noarch package goes into the repository of every accepted
         architecture unless `architectures` narrows it. A package already listed in one of
-        them is a 409. kurra regenerates the index of each repository.
+        them is a 409. The package passes the checks of an upload first: a name no
+        reservation covers in strict mode is a 403, governance can refuse it, and its
+        signature must still verify against the registry's current keys (a 422). kurra
+        regenerates the index of each repository.
       parameters:
       - description: Tenant ID
         in: path
@@ -11721,16 +11732,23 @@ paths:
           description: 'bad_request: invalid body'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: strict mode is on and no reservation covers the
+            name, or governance refused it'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "404":
           description: 'not_found: registry or published package'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: already listed, or the registry is a mirror'
+          description: 'conflict: already listed, the name is listed by a mirror of
+            the tenant, or the registry is a mirror'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: invalid package or repository'
+          description: 'validation_error: invalid package or repository, or the signature
+            does not verify'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       security:
@@ -18426,7 +18444,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: an invalid setting value'
+          description: 'validation_error: `settings` is missing, or a setting value
+            is invalid'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":

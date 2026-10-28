@@ -35,6 +35,32 @@ func ifRangeMatches(header string, lastModified time.Time) bool {
 	return lastModified.UTC().Truncate(time.Second).Equal(t.UTC())
 }
 
+// refuseUnsatisfiableRange writes the 416 for a Range that selects no byte of a
+// size-byte body and returns true. http.ServeContent answers a zero-length
+// suffix ("bytes=-0") with an empty 206, so a body it serves is checked first.
+// A request with a precondition is left to ServeContent, which weighs it
+// against the Range; an If-Range date that matches lastModified lets the Range
+// apply, and one that does not (or an entity-tag) leaves the whole body to it.
+func refuseUnsatisfiableRange(c *gin.Context, size int64, lastModified time.Time) bool {
+	for _, h := range []string{"If-Match", "If-None-Match", "If-Modified-Since", "If-Unmodified-Since"} {
+		if c.GetHeader(h) != "" {
+			return false
+		}
+	}
+	if ir := c.GetHeader("If-Range"); ir != "" {
+		if _, err := http.ParseTime(ir); err != nil || !ifRangeMatches(ir, lastModified) {
+			return false
+		}
+	}
+	if _, _, ok, satisfiable := byterange.Parse(c.GetHeader("Range"), size); !ok || satisfiable {
+		return false
+	}
+	c.Header("Content-Range", "bytes */"+strconv.FormatInt(size, 10))
+	c.Status(http.StatusRequestedRangeNotSatisfiable)
+	c.Writer.WriteHeaderNow()
+	return true
+}
+
 // setContentLength states the size of a file served whole from storage. Without
 // it the response is chunked, and a client cannot tell a download that was cut
 // from one that finished: pip, which resumes a cut download on its own, gives up

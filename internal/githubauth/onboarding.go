@@ -414,7 +414,7 @@ func (h *Handler) isMember(ctx context.Context, user tenancy.User, tenant tenanc
 // own user for the member's email, linked to the same GitHub identity,
 // like a sign-in-time invite. The session is left alone; switching into
 // the tenant is the existing switch-tenant call.
-func (h *Handler) AcceptInviteForUser(ctx context.Context, userID, inviteID string) (UserInvite, error) {
+func (h *Handler) AcceptInviteForUser(ctx context.Context, userID, inviteID string) (accepted UserInvite, err error) {
 	user, identity, offers, err := h.userInvites(ctx, userID)
 	if err != nil {
 		return UserInvite{}, err
@@ -438,8 +438,18 @@ func (h *Handler) AcceptInviteForUser(ctx context.Context, userID, inviteID stri
 			return UserInvite{}, err
 		}
 	}
-	// The invite already holds its seat, so joining is not seat-checked.
-	target, err := h.joinTenant(ctx, offer.Tenant, user.Email, offer.Invite.Role, false)
+	// Consume first: a revoked, withdrawn or expired invite, or a second
+	// accept, stops here and joins no one.
+	if err := h.claimInvite(ctx, offer.Invite.ID); err != nil {
+		return UserInvite{}, err
+	}
+	defer func() {
+		if err != nil {
+			h.releaseInvite(ctx, offer.Invite.ID)
+		}
+	}()
+	// A consumed invite no longer counts as a seat, so the join is.
+	target, err := h.joinTenant(ctx, offer.Tenant, user.Email, offer.Invite.Role, true)
 	if err != nil {
 		return UserInvite{}, err
 	}
@@ -464,12 +474,6 @@ func (h *Handler) AcceptInviteForUser(ctx context.Context, userID, inviteID stri
 				return UserInvite{}, err
 			}
 		}
-	}
-	if err := h.Tenancy.ConsumeInvite(ctx, offer.Invite.ID); err != nil {
-		if errors.Is(err, tenancy.ErrNotFound) {
-			return UserInvite{}, ErrInviteNotFound
-		}
-		return UserInvite{}, err
 	}
 	return offer, nil
 }

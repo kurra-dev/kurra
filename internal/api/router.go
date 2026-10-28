@@ -1116,8 +1116,9 @@ func NewRouter(deps Deps) http.Handler {
 	// The organizations the caller belongs to — see
 	// listMyOrganizationsHandler's doc. Same "no RequireAdminPermission"
 	// posture as /me/permissions above: it's a member-scoped view of the
-	// caller's own memberships, not a privileged listing.
-	admin.GET("/organizations", listMyOrganizationsHandler(deps))
+	// caller's own memberships, not a privileged listing. For the signed-in
+	// person only: a bearer token, whatever it holds, is refused.
+	admin.GET("/organizations", requireSession, listMyOrganizationsHandler(deps))
 	// Self-service personal tokens/sessions — the web console's Account
 	// screen. Minting a personal token needs tokens:self. Listing and
 	// revoking one's own tokens is open to a browser session of any role and
@@ -1348,8 +1349,9 @@ func NewRouter(deps Deps) http.Handler {
 	orgs.POST("/tenants/:tenant_id/members", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), grantOrgTenantMemberHandler(deps))
 	// The tenants of org_id the caller can switch into — see
 	// listMyTenantsInOrgHandler's doc. No RequireAdminPermission: same
-	// self-scoped-read posture as /organizations above.
-	orgs.GET("/tenants/mine", listMyTenantsInOrgHandler(deps))
+	// self-scoped-read posture as /organizations above, and a browser
+	// session only.
+	orgs.GET("/tenants/mine", requireSession, listMyTenantsInOrgHandler(deps))
 	orgs.GET("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsRead), getOrgSettingsHandler(deps))
 	orgs.PUT("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsWrite), putOrgSettingsHandler(deps))
 	orgs.PATCH("/settings", RequireAdminPermission(rbac.PermissionOrgSettingsWrite), patchOrgSettingsHandler(deps))

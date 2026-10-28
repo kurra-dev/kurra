@@ -22,13 +22,13 @@ func TestParse(t *testing.T) {
 		{"start at the end", "bytes=10-", 10, 0, 0, true, false},
 		{"start past the end", "bytes=50-60", 10, 0, 0, true, false},
 		{"suffix of an empty object", "bytes=-3", 0, 0, 0, true, false},
+		{"zero suffix selects nothing", "bytes=-0", 10, 0, 0, true, false},
 
 		{"other unit", "items=1-2", 10, 0, 0, false, false},
 		{"several ranges", "bytes=0-1,4-5", 10, 0, 0, false, false},
 		{"no dash", "bytes=5", 10, 0, 0, false, false},
 		{"end before start", "bytes=5-2", 10, 0, 0, false, false},
 		{"negative start", "bytes=-", 10, 0, 0, false, false},
-		{"zero suffix", "bytes=-0", 10, 0, 0, false, false},
 		{"not a number", "bytes=a-b", 10, 0, 0, false, false},
 		{"empty", "", 10, 0, 0, false, false},
 	}

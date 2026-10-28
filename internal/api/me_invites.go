@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // myInvite is a pending invite addressed to the caller's GitHub login.
@@ -106,7 +107,11 @@ func myInviteAction(deps Deps, auditAction string, act func(c *gin.Context, user
 		}
 		inviteID := c.Param("invite_id")
 		o, err := act(c, principal.UserID, inviteID)
+		var seatErr *tenancy.SeatLimitError
 		switch {
+		case errors.As(err, &seatErr):
+			writeSeatLimit(c, seatErr)
+			return
 		case errors.Is(err, githubauth.ErrInviteNotFound):
 			WriteError(c, http.StatusNotFound, CodeNotFound, "invite not found")
 			return
