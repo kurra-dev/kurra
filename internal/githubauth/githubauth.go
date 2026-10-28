@@ -37,6 +37,7 @@ package githubauth
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -452,7 +453,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		}
 
 		cookieState, err := c.Cookie(oauthStateCookie)
-		if err != nil || cookieState == "" || cookieState != c.Query("state") {
+		if err != nil || cookieState == "" || subtle.ConstantTimeCompare([]byte(cookieState), []byte(c.Query("state"))) != 1 {
 			span.SetStatus(codes.Error, "invalid or missing oauth state")
 			h.recordAuthFailure(ctx, c, "invalid or missing oauth state")
 			if redirectFailure(c, next, failInvalidState) {
@@ -1019,9 +1020,21 @@ func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string
 	if err := h.refuseSSOLinkedEmail(ctx, tenant.OrganizationID, email); err != nil {
 		return "", "", err
 	}
-	// The invite already holds its seat (counted when it was created), so
-	// joining it is not seat-checked again.
-	user, err := h.joinTenant(ctx, tenant, email, invite.Role, false)
+	if email == "" {
+		return "", "", ErrEmailRequired
+	}
+	// Consume first: a revoked, withdrawn or expired invite, or a second
+	// accept, stops here and joins no one.
+	if err := h.claimInvite(ctx, invite.ID); err != nil {
+		return "", "", err
+	}
+	defer func() {
+		if err != nil {
+			h.releaseInvite(ctx, invite.ID)
+		}
+	}()
+	// A consumed invite no longer counts as a seat, so the join is.
+	user, err := h.joinTenant(ctx, tenant, email, invite.Role, true)
 	if err != nil {
 		return "", "", err
 	}
@@ -1031,10 +1044,32 @@ func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string
 	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, tenant.OrganizationID, profile); err != nil {
 		return "", "", err
 	}
-	if err := h.Tenancy.ConsumeInvite(ctx, invite.ID); err != nil {
-		return "", "", err
-	}
 	return user.ID, invite.TenantID, nil
+}
+
+// claimInvite consumes inviteID, the gate of an accept: ErrInviteNotFound
+// when it was revoked, withdrawn, expired or taken by another accept.
+func (h *Handler) claimInvite(ctx context.Context, inviteID string) error {
+	if err := h.Tenancy.ConsumeInvite(ctx, inviteID); err != nil {
+		if errors.Is(err, tenancy.ErrNotFound) {
+			return ErrInviteNotFound
+		}
+		return err
+	}
+	return nil
+}
+
+// releaseInvite hands a claimed invite back after a failed accept, so a
+// transient failure doesn't burn it. Best effort: the accept's own error
+// is the one reported.
+func (h *Handler) releaseInvite(ctx context.Context, inviteID string) {
+	restorer, ok := h.Tenancy.(tenancy.InviteRestorer)
+	if !ok {
+		return
+	}
+	if err := restorer.RestoreInvite(context.WithoutCancel(ctx), inviteID); err != nil {
+		slog.WarnContext(ctx, "github oauth: restoring a claimed invite failed", "invite_id", inviteID, "err", err)
+	}
 }
 
 // postLoginRedirectPath is where a successful login sends the browser:

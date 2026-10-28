@@ -117,6 +117,20 @@ func TestClassifyIP(t *testing.T) {
 	}
 }
 
+func TestIsLocalHostIP(t *testing.T) {
+	for host, want := range map[string]bool{
+		"127.0.0.1": true, "0.0.0.0": true, "::1": true, "::": true,
+		"::ffff:127.0.0.1": true, "64:ff9b::7f00:1": true, "2002:7f00:1::1": true,
+		"64:ff9b:1:7f00:0:100::": true, "64:ff9b:1::": true, "::7f00:1": true,
+		"10.0.0.1": false, "8.8.8.8": false, "64:ff9b:1:a00:0:100::": false,
+		"64:ff9b::a00:1": false, "fe80::1": false, "fd00::1": false,
+	} {
+		if got := IsLocalHostIP(net.ParseIP(host)); got != want {
+			t.Errorf("IsLocalHostIP(%s) = %v, want %v", host, got, want)
+		}
+	}
+}
+
 func TestIsSafeHost_NewRangesLiteral(t *testing.T) {
 	for host, want := range map[string]bool{
 		"100.64.0.1": false, "100.100.100.200": false, "64:ff9b::7f00:1": false,

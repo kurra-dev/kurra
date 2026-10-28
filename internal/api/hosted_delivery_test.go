@@ -241,6 +241,33 @@ func TestServeHostedFile_RangeAndConditional(t *testing.T) {
 			t.Fatalf("status = %d, want 416", rec.Code)
 		}
 	})
+	t.Run("a zero-length suffix range is 416", func(t *testing.T) {
+		r := newHostedRig(t)
+		rec := r.do(http.MethodGet, http.Header{"Range": {"bytes=-0"}})
+		if rec.Code != http.StatusRequestedRangeNotSatisfiable || rec.Header().Get("Content-Range") != "bytes */16" {
+			t.Fatalf("status = %d, Content-Range %q, want 416 with bytes */16", rec.Code, rec.Header().Get("Content-Range"))
+		}
+	})
+	t.Run("a zero-length suffix range with a matching If-Range date is 416", func(t *testing.T) {
+		r := newHostedRig(t)
+		rec := r.do(http.MethodGet, http.Header{
+			"Range":    {"bytes=-0"},
+			"If-Range": {time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC).Format(http.TimeFormat)},
+		})
+		if rec.Code != http.StatusRequestedRangeNotSatisfiable || rec.Header().Get("Content-Range") != "bytes */16" {
+			t.Fatalf("status = %d, Content-Range %q, want 416 with bytes */16", rec.Code, rec.Header().Get("Content-Range"))
+		}
+	})
+	t.Run("a zero-length suffix range with a stale If-Range date is answered whole", func(t *testing.T) {
+		r := newHostedRig(t)
+		rec := r.do(http.MethodGet, http.Header{
+			"Range":    {"bytes=-0"},
+			"If-Range": {time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC).Format(http.TimeFormat)},
+		})
+		if rec.Code != http.StatusOK || rec.Body.Len() != 16 {
+			t.Fatalf("status = %d, %d byte body, want a whole 200", rec.Code, rec.Body.Len())
+		}
+	})
 	t.Run("a matching ETag is 304 and meters nothing", func(t *testing.T) {
 		r := newHostedRig(t)
 		r.tenantSettings(redirectSettings)

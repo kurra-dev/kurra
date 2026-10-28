@@ -190,6 +190,48 @@ func TestSetPrimaryHostname(t *testing.T) {
 	}
 }
 
+func TestSwitchPrimaryHostnameNeverClaims(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	tenantID := e.tenant(t)
+
+	r, err := e.store.Create(ctx, hostMirror(tenantID, ecosystem.Docker, uniq("img")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	platform := r.Hostname
+	custom := customHost("docker")
+	if _, err := e.store.SetPrimaryHostname(ctx, tenantID, r.ID, custom, 0); err != nil {
+		t.Fatal(err)
+	}
+
+	// A held host becomes the primary.
+	if got, err := e.store.SwitchPrimaryHostname(ctx, tenantID, r.ID, platform); err != nil || got.Hostname != platform {
+		t.Fatalf("switch to the held platform host: %+v, %v", got, err)
+	}
+	if got, err := e.store.SwitchPrimaryHostname(ctx, tenantID, r.ID, custom); err != nil || got.Hostname != custom {
+		t.Fatalf("switch to the held custom host: %+v, %v", got, err)
+	}
+
+	// A name the registry does not hold is not claimed, and neither is one it
+	// released.
+	if _, err := e.store.SwitchPrimaryHostname(ctx, tenantID, r.ID, customHost("other")); !errors.Is(err, registries.ErrHostnameNotHeld) {
+		t.Errorf("unheld name: got %v, want ErrHostnameNotHeld", err)
+	}
+	if _, err := e.store.SwitchPrimaryHostname(ctx, tenantID, r.ID, platform); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.ReleaseHostname(ctx, tenantID, custom); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.store.SwitchPrimaryHostname(ctx, tenantID, r.ID, custom); !errors.Is(err, registries.ErrHostnameNotHeld) {
+		t.Errorf("released name: got %v, want ErrHostnameNotHeld", err)
+	}
+	if hs := hostnames(t, e, tenantID, r.ID); len(hs) != 1 || hs[0].Hostname != platform {
+		t.Errorf("hostnames = %+v, want only the platform host", hs)
+	}
+}
+
 func TestSetPrimaryHostnameRefusals(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()

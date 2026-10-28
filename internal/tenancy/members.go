@@ -284,3 +284,13 @@ type PendingInviteLister interface {
 	// InvitedByEmail filled in when known. Empty, nil when there are none.
 	ListPendingInvitesByLogin(ctx context.Context, githubLogin string) ([]Invite, error)
 }
+
+// InviteRestorer undoes ConsumeInvite. An accept consumes its invite before
+// joining, so a join that then fails hands the invite back rather than
+// burning it. A separate interface, like MemberStore: a Store without it
+// leaves such an invite consumed.
+type InviteRestorer interface {
+	// RestoreInvite makes a consumed invite pending again. Returns
+	// ErrNotFound if inviteID doesn't exist or isn't consumed.
+	RestoreInvite(ctx context.Context, inviteID string) error
+}

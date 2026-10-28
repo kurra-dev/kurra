@@ -32,6 +32,7 @@ func OCITokenHandler(c *gin.Context) {
 	if !ok || token == "" {
 		token, _ = basicPasswordToken(c.Request)
 	}
+	setNoStore(c)
 	c.JSON(http.StatusOK, gin.H{
 		"token":        token,
 		"access_token": token,

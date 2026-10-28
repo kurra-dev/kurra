@@ -75,6 +75,7 @@ func canMatchAcrossOrgs(ctx context.Context, deps Deps, me tenancy.User, session
 // @Description	Returns every tenant of `org_id` (any organization, not only the caller's
 // @Description	current one) where the caller's own email has an account: the set they
 // @Description	can switch their session into via POST /api/v1/tenants/{tenant_id}/sessions.
+// @Description	For the signed-in person only: a bearer token is refused.
 // @Description	Tenant `settings` are never included: read them with `settings:read`.
 // @Tags			tenants
 // @Produce		json
@@ -84,6 +85,7 @@ func canMatchAcrossOrgs(ctx context.Context, deps Deps, me tenancy.User, session
 // @Param			limit	query	int		false	"Page size (default 50, max 200)"
 // @Success		200	{object}	object{data=[]tenancy.Tenant,meta=paginationMeta}
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: invalid cursor"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden: a bearer token"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/mine [get]
 func listMyTenantsInOrgHandler(deps Deps) gin.HandlerFunc {

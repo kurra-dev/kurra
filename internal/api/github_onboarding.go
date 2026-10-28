@@ -453,6 +453,7 @@ func githubSelectOrganizationNewOrgHandler(deps Deps) gin.HandlerFunc {
 			AvatarURL:                t.AvatarURL,
 			IsAdditionalOrganization: true,
 		})
+		setNoStore(c)
 		c.JSON(http.StatusOK, gin.H{"onboarding_token": onboardingToken})
 	}
 }

@@ -7,11 +7,10 @@ import (
 	"testing"
 )
 
-// TestSecauditDuplicateWheelMetadataDifferential builds a wheel with two
-// entries at the METADATA path. readWheelMetadata returns the first; Python's
-// zipfile (and so pip) resolves a name to the last entry, and the installer
-// extracts entries in order so the last overwrites the first.
-func TestSecauditDuplicateWheelMetadataDifferential(t *testing.T) {
+// A wheel with two entries at the METADATA path is refused: Python's zipfile
+// (and so pip) resolves a name to the last entry, and the installer extracts
+// entries in order so the last overwrites the first.
+func TestReadWheelMetadataRefusesDuplicateEntry(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "a.whl")
 	f, err := os.Create(path)
 	if err != nil {
@@ -42,9 +41,6 @@ func TestSecauditDuplicateWheelMetadataDifferential(t *testing.T) {
 
 	data, uerr := readWheelMetadata(r, st.Size(), "acme_foo-1.0.dist-info/METADATA")
 	if uerr == nil {
-		// Red until readWheelMetadata refuses a wheel with a repeated
-		// METADATA entry (and ideally compares its Name and Version with the
-		// upload).
 		t.Errorf("readWheelMetadata accepted a wheel with two METADATA entries and served %q", string(data))
 	}
 }

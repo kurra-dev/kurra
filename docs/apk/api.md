@@ -12,7 +12,7 @@ is created like any other registry (`POST /registries`, `ecosystem: "apk"`,
 | `POST` | `/registries/{registryID}/apk-packages/remove` | `apk:delete` | Soft-remove a package; see below. |
 | `POST` | `/registries/{registryID}/apk-packages/restore` | `registries:admin` | Bring a removed package back within the retention. |
 | `POST` | `/registries/{registryID}/apk-packages/purge` | `registries:hard_delete` | Delete a removed package's file for good. |
-| `POST` | `/registries/{registryID}/apk-packages/repositories/add` | `apk:publish` | List a published package in more repositories (a promotion). |
+| `POST` | `/registries/{registryID}/apk-packages/repositories/add` | `apk:publish` | List a published package in more repositories (a promotion). It passes an upload's checks first: reservation (403 in strict mode), governance, and the package signature against the registry's current keys (422). |
 | `POST` | `/registries/{registryID}/apk-packages/repositories/remove` | `apk:delete` | Stop listing a package in some repositories; the package and its file stay. |
 | `GET` | `/registries/{registryID}/apk/repositories` | `apk:publish` | The registry's repositories (branch, repository, architecture) with the change counter and the snapshot each serves (`active`) and the one waiting for a signature (`pending`). Looking also regenerates an index that is behind. |
 | `GET` | `/registries/{registryID}/apk/repositories/{branch}/{repo}/{arch}/packages` | `apk:publish` | The packages the repository lists, removed ones left out. |

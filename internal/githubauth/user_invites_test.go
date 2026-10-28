@@ -14,9 +14,10 @@ import (
 // organization "org1".
 type inviteStore struct {
 	fakeStore
-	identity *Identity
-	created  []Identity
-	extra    []Identity
+	identity  *Identity
+	created   []Identity
+	extra     []Identity
+	createErr error
 }
 
 func (s *inviteStore) GetIdentityByUserID(_ context.Context, userID string) (Identity, error) {
@@ -32,6 +33,9 @@ func (s *inviteStore) ListIdentitiesBySubject(context.Context, string) ([]Identi
 }
 
 func (s *inviteStore) CreateIdentity(_ context.Context, subject, userID, orgID string, p Profile) (Identity, error) {
+	if s.createErr != nil {
+		return Identity{}, s.createErr
+	}
 	id := Identity{ExternalSubject: subject, TenancyUserID: userID, OrganizationID: orgID, ExternalLogin: p.Login}
 	s.created = append(s.created, id)
 	return id, nil
@@ -45,6 +49,21 @@ type inviteTenancy struct {
 	member   map[string]bool // userID+"/"+tenantID
 	consumed []string
 	revoked  []string
+	joined   []string // tenantID of each AddMembership
+	restored []string
+	// consumeErr, when set, is what ConsumeInvite returns: the invite was
+	// revoked, withdrawn or expired by the time the accept reached it.
+	consumeErr error
+}
+
+func (t *inviteTenancy) AddMembership(_ context.Context, userID, tenantID string, role tenancy.Role) (tenancy.Membership, error) {
+	t.joined = append(t.joined, tenantID)
+	return tenancy.Membership{UserID: userID, TenantID: tenantID, Role: role}, nil
+}
+
+func (t *inviteTenancy) RestoreInvite(_ context.Context, id string) error {
+	t.restored = append(t.restored, id)
+	return nil
 }
 
 func (t *inviteTenancy) ListPendingInvitesByLogin(context.Context, string) ([]tenancy.Invite, error) {
@@ -80,6 +99,9 @@ func (t *inviteTenancy) GetMembership(_ context.Context, userID, tenantID string
 }
 
 func (t *inviteTenancy) ConsumeInvite(_ context.Context, id string) error {
+	if t.consumeErr != nil {
+		return t.consumeErr
+	}
 	t.consumed = append(t.consumed, id)
 	return nil
 }
@@ -217,6 +239,31 @@ func TestAcceptInviteForUser(t *testing.T) {
 		}
 		if len(store.created) != 0 {
 			t.Fatalf("identities created = %+v, want none", store.created)
+		}
+	})
+
+	t.Run("an invite revoked before the consume joins no one", func(t *testing.T) {
+		h, store, tn := newInviteHandler()
+		tn.consumeErr = tenancy.ErrNotFound
+		if _, err := h.AcceptInviteForUser(ctx, "me", "inv-other"); !errors.Is(err, ErrInviteNotFound) {
+			t.Fatalf("err = %v, want ErrInviteNotFound", err)
+		}
+		if len(tn.joined) != 0 || len(store.created) != 0 {
+			t.Fatalf("joined = %v, identities = %+v, want neither", tn.joined, store.created)
+		}
+		if len(tn.restored) != 0 {
+			t.Fatalf("restored = %v, want none: the invite was never ours", tn.restored)
+		}
+	})
+
+	t.Run("a failure after the consume hands the invite back", func(t *testing.T) {
+		h, store, tn := newInviteHandler()
+		store.createErr = errors.New("db down")
+		if _, err := h.AcceptInviteForUser(ctx, "me", "inv-other"); !errors.Is(err, store.createErr) {
+			t.Fatalf("err = %v, want the identity failure", err)
+		}
+		if len(tn.restored) != 1 || tn.restored[0] != "inv-other" {
+			t.Fatalf("restored = %v, want [inv-other]", tn.restored)
 		}
 	})
 

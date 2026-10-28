@@ -341,6 +341,30 @@ func TestTenantIsolation(t *testing.T) {
 	}
 }
 
+// An id that is not a UUID names no registry: not-found, not a database error.
+func TestNonUUIDIDIsNotFound(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	tn := e.tenant(t)
+	const id = "not-a-uuid"
+	name := "x"
+
+	checks := map[string]func() error{
+		"Get":                func() error { _, err := e.store.Get(ctx, tn, id); return err },
+		"GetAny":             func() error { _, err := e.store.GetAny(ctx, tn, id); return err },
+		"Update":             func() error { _, err := e.store.Update(ctx, tn, id, registries.Update{DisplayName: &name}); return err },
+		"Remove":             func() error { _, err := e.store.Remove(ctx, tn, id); return err },
+		"RestoreWithinLimit": func() error { _, err := e.store.RestoreWithinLimit(ctx, tn, id, time.Now(), 5); return err },
+		"MarkPurged":         func() error { _, err := e.store.MarkPurged(ctx, tn, id); return err },
+		"MarkContentDeleted": func() error { _, err := e.store.MarkContentDeleted(ctx, tn, id); return err },
+	}
+	for op, call := range checks {
+		if err := call(); !errors.Is(err, registries.ErrNotFound) {
+			t.Errorf("%s = %v, want ErrNotFound", op, err)
+		}
+	}
+}
+
 // CountActive counts active registries of one kind for one tenant: removed ones and other tenants' are not counted.
 func TestCountActive(t *testing.T) {
 	e := setup(t)

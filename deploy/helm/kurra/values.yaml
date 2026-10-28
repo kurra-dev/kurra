@@ -184,18 +184,13 @@ registryListener:
 #
 # *** REQUIRED — read this before installing for real. ***
 #
-# credentialEncryptionKey and urlSigningKey both default to a
-# random-per-process value inside kurra itself when left empty (kurra
-# only logs a slog.Warn at startup, it does not refuse to start — see
-# cmd/kurra/main.go). That is NOT fine for a real deployment: a pod
-# restart — a crash, a rolling upgrade, a node eviction — starts a new
-# process, which silently mints a new random key if you didn't set a
-# fixed one. Every secret the OLD process encrypted with the OLD key (a
-# tenant's stored upstream credential, an in-flight Terraform archive
-# URL) becomes permanently undecryptable, with no error at restart time
-# — only later, when something tries to use the now-broken secret. Set
-# both to a fixed value, generated with `openssl rand -hex 32` (use two
-# DIFFERENT values), before you ever put real data in this deployment.
+# credentialEncryptionKey and urlSigningKey have no default: the chart
+# refuses to render when either is empty (unless secrets.existingSecret is
+# set). Set both to a fixed value, generated with `openssl rand -hex 32`
+# (use two DIFFERENT values), and keep them stable across upgrades. A
+# changed key leaves every secret encrypted under the old one (a tenant's
+# stored upstream credential, an in-flight Terraform archive URL)
+# permanently undecryptable, with no error until something tries to use it.
 # -----------------------------------------------------------------------
 secrets:
   # If set, this chart creates NO Secret of its own — templates/secret.yaml
@@ -207,10 +202,10 @@ secrets:
   # Every field below this line is ignored when existingSecret is set.
   existingSecret: ""
 
-  # openssl rand -hex 32 — fixed, not random-per-process. See the
+  # Required (unless existingSecret is set). openssl rand -hex 32. See the
   # *** REQUIRED *** block above.
   credentialEncryptionKey: ""
-  # openssl rand -hex 32 — fixed, not random-per-process, and a
+  # Required (unless existingSecret is set). openssl rand -hex 32, a
   # DIFFERENT value than credentialEncryptionKey above. See the
   # *** REQUIRED *** block above.
   urlSigningKey: ""
@@ -253,6 +248,9 @@ rustfs:
       enabled: false
   secret:
     existingSecret: kurra-rustfs-credentials
+  serviceAccount:
+    # rustfs makes no Kubernetes API calls; the upstream default mounts the token.
+    automount: false
   storageclass:
     # Empty renders no class, so the cluster's default is used (the upstream
     # default, local-path, exists only on k3s and kind). Not null: a null in
@@ -417,6 +415,11 @@ serviceAccount:
   create: true
   # Auto-generated from the chart's fullname if empty.
   name: ""
+  # Mount the Kubernetes API token into the pod. kurra makes no Kubernetes
+  # API calls, so it is off; set true only if a sidecar or an injected
+  # integration needs it. Workload-identity tokens (IRSA and similar) are
+  # projected separately and do not depend on this.
+  automountToken: false
   annotations: {}
   # e.g. for IRSA on EKS:
   # annotations:

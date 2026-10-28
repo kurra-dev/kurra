@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 	"github.com/uptrace/bun/driver/pgdriver"
@@ -254,7 +255,17 @@ func insert(ctx context.Context, idb bun.IDB, row *dbRegistry, hosts hostPlan) (
 	return row.toDomain(), nil
 }
 
+// notUUID reports an id that is not a UUID, which names no registry, the same
+// as one nothing has.
+func notUUID(id string) bool {
+	_, err := uuid.Parse(id)
+	return err != nil
+}
+
 func (s *Store) Get(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	if notUUID(id) {
+		return registries.Registry{}, registries.ErrNotFound
+	}
 	return s.one(ctx, "id = ? AND tenant_id = ?", id, tenantID)
 }
 
@@ -275,6 +286,9 @@ func (s *Store) FindByHostname(ctx context.Context, hostname string) (registries
 }
 
 func (s *Store) GetAny(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	if notUUID(id) {
+		return registries.Registry{}, registries.ErrNotFound
+	}
 	return s.find(ctx, false, "id = ? AND tenant_id = ?", id, tenantID)
 }
 
@@ -398,6 +412,9 @@ func (s *Store) List(ctx context.Context, tenantID string, filter registries.Lis
 }
 
 func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Update) (registries.Registry, error) {
+	if notUUID(id) {
+		return registries.Registry{}, registries.ErrNotFound
+	}
 	var out registries.Registry
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		row := new(dbRegistry)
@@ -470,6 +487,9 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 }
 
 func (s *Store) Remove(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	if notUUID(id) {
+		return registries.Registry{}, registries.ErrNotFound
+	}
 	row := new(dbRegistry)
 	res, err := s.db.NewUpdate().Model(row).
 		Set("state = ?", string(registries.StateRemoved)).
@@ -499,6 +519,9 @@ func (s *Store) Restore(ctx context.Context, tenantID, id string, now time.Time)
 // a limit applies. A restore past retention is refused as such before the
 // limit is considered.
 func (s *Store) RestoreWithinLimit(ctx context.Context, tenantID, id string, now time.Time, limit int) (registries.Registry, error) {
+	if notUUID(id) {
+		return registries.Registry{}, registries.ErrNotFound
+	}
 	var out registries.Registry
 	err := s.db.RunInTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted}, func(ctx context.Context, tx bun.Tx) error {
 		if limit > 0 {
@@ -555,6 +578,9 @@ func (s *Store) RestoreWithinLimit(ctx context.Context, tenantID, id string, now
 }
 
 func (s *Store) MarkPurged(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	if notUUID(id) {
+		return registries.Registry{}, registries.ErrNotFound
+	}
 	var out registries.Registry
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		row := new(dbRegistry)
@@ -587,6 +613,9 @@ func (s *Store) MarkPurged(ctx context.Context, tenantID, id string) (registries
 }
 
 func (s *Store) MarkContentDeleted(ctx context.Context, tenantID, id string) (registries.Registry, error) {
+	if notUUID(id) {
+		return registries.Registry{}, registries.ErrNotFound
+	}
 	var out registries.Registry
 	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		row := new(dbRegistry)

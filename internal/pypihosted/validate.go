@@ -151,28 +151,37 @@ func readWheelMetadata(f *os.File, size int64, path string) ([]byte, *uploadErro
 	if err != nil {
 		return nil, badRequest("Invalid wheel: not a zip archive (%v)", err)
 	}
+	var found *zip.File
 	for _, entry := range zr.File {
 		if entry.Name != path {
 			continue
 		}
-		if entry.UncompressedSize64 > maxMetadataBytes {
-			return nil, badRequest("The METADATA file of the wheel is larger than %d bytes.", maxMetadataBytes)
+		// Installers resolve a repeated name to the last entry, kurra would
+		// otherwise read the first.
+		if found != nil {
+			return nil, badRequest("Invalid wheel: it contains %s more than once", path)
 		}
-		rc, err := entry.Open()
-		if err != nil {
-			return nil, badRequest("Invalid wheel: cannot read %s (%v)", path, err)
-		}
-		defer func() { _ = rc.Close() }()
-		data, err := io.ReadAll(io.LimitReader(rc, maxMetadataBytes+1))
-		if err != nil {
-			return nil, badRequest("Invalid wheel: cannot read %s (%v)", path, err)
-		}
-		if len(data) > maxMetadataBytes {
-			return nil, badRequest("The METADATA file of the wheel is larger than %d bytes.", maxMetadataBytes)
-		}
-		return data, nil
+		found = entry
 	}
-	return nil, badRequest("Invalid wheel: it does not contain %s", path)
+	if found == nil {
+		return nil, badRequest("Invalid wheel: it does not contain %s", path)
+	}
+	if found.UncompressedSize64 > maxMetadataBytes {
+		return nil, badRequest("The METADATA file of the wheel is larger than %d bytes.", maxMetadataBytes)
+	}
+	rc, err := found.Open()
+	if err != nil {
+		return nil, badRequest("Invalid wheel: cannot read %s (%v)", path, err)
+	}
+	defer func() { _ = rc.Close() }()
+	data, err := io.ReadAll(io.LimitReader(rc, maxMetadataBytes+1))
+	if err != nil {
+		return nil, badRequest("Invalid wheel: cannot read %s (%v)", path, err)
+	}
+	if len(data) > maxMetadataBytes {
+		return nil, badRequest("The METADATA file of the wheel is larger than %d bytes.", maxMetadataBytes)
+	}
+	return data, nil
 }
 
 // requiresPython reads the Requires-Python header of core metadata (an

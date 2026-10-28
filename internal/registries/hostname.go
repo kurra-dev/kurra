@@ -25,6 +25,10 @@ var ErrHostnamePrimary = errors.New("registries: the primary hostname cannot be 
 // stays for the life of the registry.
 var ErrHostnamePlatform = errors.New("registries: a platform hostname cannot be released")
 
+// ErrHostnameNotHeld is returned by SwitchPrimaryHostname when the registry
+// does not hold the host, so switching to it would have to claim it.
+var ErrHostnameNotHeld = errors.New("registries: hostname is not held by the registry")
+
 func invalidHostname(format string, args ...any) error {
 	return fmt.Errorf("%w: %s", ErrInvalidHostname, fmt.Sprintf(format, args...))
 }
@@ -79,6 +83,12 @@ type HostnameStore interface {
 	// under the base domain and belongs to another tenant; ErrInvalid if the
 	// registry is not hostname-addressed.
 	SetPrimaryHostname(ctx context.Context, tenantID, registryID, hostname string, limit int) (Registry, error)
+
+	// SwitchPrimaryHostname makes a host the registry already holds the
+	// primary. It never claims: ErrHostnameNotHeld if the registry does not
+	// hold the host (it was released meanwhile, say), so a name is only ever
+	// claimed through SetPrimaryHostname, after the caller has proved it.
+	SwitchPrimaryHostname(ctx context.Context, tenantID, registryID, hostname string) (Registry, error)
 
 	// ReleaseHostname stops a custom host of one of the tenant's registries
 	// serving and frees its place against the limit. A host outside the base

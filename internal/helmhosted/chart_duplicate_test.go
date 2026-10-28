@@ -7,11 +7,10 @@ import (
 	"testing"
 )
 
-// TestSecauditDuplicateChartYAMLDifferential builds a chart archive with two
-// Chart.yaml entries. ParseArchive returns the first; Helm's archive loader
-// strips the first path element of every entry and unmarshals each Chart.yaml
-// it meets into the same metadata, so the later one wins.
-func TestSecauditDuplicateChartYAMLDifferential(t *testing.T) {
+// An archive with two chart-root Chart.yaml entries is refused: Helm's archive
+// loader strips the first path element of every entry and unmarshals each
+// Chart.yaml it meets into the same metadata, so the later one wins.
+func TestParseArchiveRefusesDuplicateChartYAML(t *testing.T) {
 	var buf bytes.Buffer
 	gw := gzip.NewWriter(&buf)
 	tw := tar.NewWriter(gw)
@@ -35,8 +34,6 @@ func TestSecauditDuplicateChartYAMLDifferential(t *testing.T) {
 
 	md, err := ParseArchive(&buf)
 	if err == nil {
-		// Red until ParseArchive refuses an archive with more than one
-		// Chart.yaml at depth one.
 		t.Errorf("ParseArchive accepted two Chart.yaml entries and read %s %s", md.Name, md.Version)
 	}
 }

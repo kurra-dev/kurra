@@ -33,6 +33,10 @@ type Target struct {
 	// Manifest and Blob are set for the paths of a manifest and a blob.
 	Manifest bool
 	Blob     bool
+	// Tags and Referrers are set for a repository's tag list and the
+	// referrers of a digest.
+	Tags      bool
+	Referrers bool
 	// Name is the repository, and Ref the tag or digest of a manifest or the
 	// digest of a blob.
 	Name string
@@ -42,7 +46,11 @@ type Target struct {
 // ParseTarget says what path addresses.
 func ParseTarget(path string) Target {
 	rt := parsePath(path)
-	return Target{Manifest: rt.kind == routeManifest, Blob: rt.kind == routeBlob, Name: rt.name, Ref: rt.ref}
+	return Target{
+		Manifest: rt.kind == routeManifest, Blob: rt.kind == routeBlob,
+		Tags: rt.kind == routeTags, Referrers: rt.kind == routeReferrers,
+		Name: rt.name, Ref: rt.ref,
+	}
 }
 
 // parsePath splits a request path into repository name and endpoint. The name

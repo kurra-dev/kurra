@@ -156,6 +156,22 @@ func TestRoleNames_CaseInsensitiveUniqueness(t *testing.T) {
 	}
 }
 
+// An id that is not a UUID names no role: the same not-found as an unknown one,
+// not a database error.
+func TestRoleByID_NonUUIDIsNotFound(t *testing.T) {
+	ctx, rbacStore, _, _, _, _ := connect(t)
+
+	if _, err := rbacStore.GetRole(ctx, "not-a-uuid"); !errors.Is(err, rbac.ErrNotFound) {
+		t.Errorf("GetRole = %v, want ErrNotFound", err)
+	}
+	if _, err := rbacStore.UpdateRole(ctx, "not-a-uuid", "x", "", nil); !errors.Is(err, rbac.ErrNotFound) {
+		t.Errorf("UpdateRole = %v, want ErrNotFound", err)
+	}
+	if err := rbacStore.DeleteRole(ctx, "not-a-uuid"); !errors.Is(err, rbac.ErrNotFound) {
+		t.Errorf("DeleteRole = %v, want ErrNotFound", err)
+	}
+}
+
 func toUpper(s string) string {
 	out := []byte(s)
 	for i, c := range out {

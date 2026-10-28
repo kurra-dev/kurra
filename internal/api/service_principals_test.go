@@ -535,6 +535,9 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 		"registry_scope": "selected", "registry_ids": []string{e.npmB},
 	})
 	wantStatus(t, "mint", rec, http.StatusCreated)
+	if cc := rec.Header().Get("Cache-Control"); cc != "no-store" {
+		t.Fatalf("mint Cache-Control = %q, want no-store on a response carrying a token", cc)
+	}
 	if tok.ServicePrincipalID != sp.ID || tok.CreatedBy != "" || tok.Plaintext == "" || tok.ExpiresAt == nil {
 		t.Fatalf("token = %+v, want owned by the principal, unattributed to a user, with the default expiry", tok)
 	}
@@ -682,6 +685,7 @@ func TestServicePrincipalToken_MintRefusals(t *testing.T) {
 		{"unknown registry", e.admin, with("registry_scope", "selected"), http.StatusUnprocessableEntity, CodeValidationError, "invalid_scope"},
 		{"reserved name", e.admin, with("name", auth.BootstrapTokenName), http.StatusUnprocessableEntity, CodeValidationError, "invalid_request"},
 		{"bad lifetime", e.admin, with("expires_in_days", 0.5), http.StatusUnprocessableEntity, CodeValidationError, "invalid_lifetime"},
+		{"lifetime too large for a duration", e.admin, with("expires_in_days", 1e9), http.StatusUnprocessableEntity, CodeValidationError, "invalid_lifetime"},
 		{"reserved name in another case", e.admin, with("name", " Bootstrap-Admin "), http.StatusUnprocessableEntity, CodeValidationError, "invalid_request"},
 	}
 	cases[9].body["registry_ids"] = []string{uuid.NewString()}

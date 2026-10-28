@@ -56,6 +56,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) Env) {
 		"cleanup writes no tombstone":             cleanupWritesNoTombstone,
 		"removal keeps layers a live image names": removalKeepsSharedLayers,
 		"removal and referrers":                   removalAndReferrers,
+		"removal takes referrers with it":         removalTakesReferrers,
 		"restore needs the image's content":       restoreNeedsItsContent,
 		"expired removals and untagged manifests": expiredRemovalsAndUntagged,
 		"sweeping blob links and blobs":           sweepBlobs,

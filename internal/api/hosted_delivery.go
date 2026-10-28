@@ -110,6 +110,9 @@ func ServeHostedFile(c *gin.Context, gw *cache.Gateway, f HostedFile, h HostedHo
 		}
 	}
 
+	if refuseUnsatisfiableRange(c, f.Size, f.ModTime) {
+		return
+	}
 	body := &hostedObject{ctx: ctx, gw: gw, principal: principal, art: f.Artifact, size: f.Size}
 	defer body.close()
 	// Open the object before any header is written, so a missing object or
@@ -125,6 +128,16 @@ func ServeHostedFile(c *gin.Context, gw *cache.Gateway, f HostedFile, h HostedHo
 	if h.Meter != nil {
 		h.Meter(int64(max(c.Writer.Size(), 0)), false)
 	}
+}
+
+// HostedDocReadAllowed applies ServeHostedFile's read gates to a document an
+// ecosystem serves itself rather than as a stored file (an index, a manifest,
+// a go.mod), writing the refusal and returning false.
+func HostedDocReadAllowed(c *gin.Context, gw *cache.Gateway, f HostedFile) bool {
+	if gw == nil {
+		return true
+	}
+	return hostedReadAllowed(c, gw, PrincipalFrom(c), f, HostedHooks{})
 }
 
 // hostedReadAllowed applies the tenant's disabled ecosystems and, unless the

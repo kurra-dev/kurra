@@ -32,6 +32,9 @@ func serveBuffered(c *gin.Context, contentType string, v responseValidators, bod
 	if contentType != "" {
 		h.Set("Content-Type", contentType)
 	}
+	if refuseUnsatisfiableRange(c, int64(len(body)), v.LastModified) {
+		return
+	}
 	http.ServeContent(c.Writer, c.Request, "", v.LastModified, bytes.NewReader(body))
 }
 

@@ -359,6 +359,12 @@ func (s *Store) PutManifest(_ context.Context, sc ociregistry.Scope, repo string
 	if held && !existing.live() && existing.tombstoned || !held && s.tombstones[lk] != "" {
 		return "", &ociregistry.ManifestRemovedError{Digest: m.Digest}
 	}
+	if m.SubjectDigest != "" {
+		sk := linkKey{sc, repo, m.SubjectDigest}
+		if p, ok := s.repoMans[sk]; ok && !p.live() || !ok && s.tombstones[sk] != "" {
+			return "", &ociregistry.ManifestRemovedError{Digest: m.Digest}
+		}
+	}
 	for _, r := range m.Refs {
 		var ok bool
 		if r.Kind == ociregistry.RefChild {
@@ -461,10 +467,52 @@ func (s *Store) RemoveManifest(_ context.Context, sc ociregistry.Scope, repo, di
 	if !ok {
 		return ociregistry.ErrNotFound
 	}
-	ml.removed, ml.tombstoned = r.Now, !r.Cleanup
+	// Referrers go with the subject, without a tombstone: restoring the
+	// subject brings them back.
+	referrers := s.referrerChain(sc, repo, digest, func(ml *manifestLink) bool { return ml.live() })
+	s.removeLink(sc, repo, digest, ml, r.Now, !r.Cleanup)
+	if !r.Cleanup && s.tombstones[linkKey{sc, repo, digest}] == "" {
+		s.tombstones[linkKey{sc, repo, digest}] = "removed"
+	}
+	for _, d := range referrers {
+		s.removeLink(sc, repo, d, s.repoMans[linkKey{sc, repo, d}], r.Now, false)
+	}
+	return nil
+}
+
+// referrerChain returns the digests of the manifests of repo that have the
+// digest, or a referrer of it, as their subject and whose link keep accepts.
+func (s *Store) referrerChain(sc ociregistry.Scope, repo, digest string, keep func(*manifestLink) bool) []string {
+	var out []string
+	seen := map[string]bool{digest: true}
+	queue := []string{digest}
+	for len(queue) > 0 {
+		subject := queue[0]
+		queue = queue[1:]
+		var next []string
+		for k, ml := range s.repoMans {
+			if k.scope == sc && k.repo == repo && !seen[k.digest] && keep(ml) &&
+				s.manifests[digestKey{sc, k.digest}].SubjectDigest == subject {
+				next = append(next, k.digest)
+			}
+		}
+		sort.Strings(next)
+		for _, d := range next {
+			seen[d] = true
+			out = append(out, d)
+			queue = append(queue, d)
+		}
+	}
+	return out
+}
+
+// removeLink marks the link removed, with its tags, and hides the blobs no
+// live manifest of repo names any more.
+func (s *Store) removeLink(sc ociregistry.Scope, repo, digest string, ml *manifestLink, now time.Time, tombstoned bool) {
+	ml.removed, ml.tombstoned = now, tombstoned
 	for k, t := range s.tags {
 		if k.scope == sc && k.repo == repo && t.digest == digest && t.removed.IsZero() {
-			t.removed = r.Now
+			t.removed = now
 		}
 	}
 	for _, ref := range s.blobRefs(sc, digest) {
@@ -475,10 +523,6 @@ func (s *Store) RemoveManifest(_ context.Context, sc ociregistry.Scope, repo, di
 			l.hidden = true
 		}
 	}
-	if !r.Cleanup && s.tombstones[linkKey{sc, repo, digest}] == "" {
-		s.tombstones[linkKey{sc, repo, digest}] = "removed"
-	}
-	return nil
 }
 
 func (s *Store) RestoreManifest(_ context.Context, sc ociregistry.Scope, repo, digest string, cutoff time.Time) error {
@@ -496,15 +540,48 @@ func (s *Store) RestoreManifest(_ context.Context, sc ociregistry.Scope, repo, d
 	case !ml.removed.After(cutoff):
 		return ociregistry.ErrRetentionEnded
 	}
-	for _, ref := range s.manifests[digestKey{sc, digest}].Refs {
-		if ref.Kind == ociregistry.RefChild {
-			if _, ok := s.liveManifest(sc, repo, ref.Digest); !ok {
-				return ociregistry.ErrIncomplete
-			}
-		} else if _, ok := s.blobLinks[linkKey{sc, repo, ref.Digest}]; !ok {
-			return ociregistry.ErrIncomplete
+	if !s.restorable(sc, repo, digest, true) {
+		return ociregistry.ErrIncomplete
+	}
+	removedAt := ml.removed
+	if ml.tombstoned && s.tombstones[lk] == "removed" {
+		delete(s.tombstones, lk)
+	}
+	s.restoreLink(sc, repo, digest, ml)
+	// Bring back the referrers the removal took with it; one whose content is
+	// gone stays removed.
+	for _, d := range s.referrerChain(sc, repo, digest, func(l *manifestLink) bool { return l.removed.Equal(removedAt) && !l.tombstoned }) {
+		if s.restorable(sc, repo, d, false) {
+			s.restoreLink(sc, repo, d, s.repoMans[linkKey{sc, repo, d}])
 		}
 	}
+	return nil
+}
+
+// restorable reports whether everything the removed manifest names is still in
+// repo and, when checkSubject is set, its subject is live if it has one.
+func (s *Store) restorable(sc ociregistry.Scope, repo, digest string, checkSubject bool) bool {
+	m := s.manifests[digestKey{sc, digest}]
+	for _, ref := range m.Refs {
+		if ref.Kind == ociregistry.RefChild {
+			if _, ok := s.liveManifest(sc, repo, ref.Digest); !ok {
+				return false
+			}
+		} else if _, ok := s.blobLinks[linkKey{sc, repo, ref.Digest}]; !ok {
+			return false
+		}
+	}
+	if checkSubject && m.SubjectDigest != "" {
+		if p, ok := s.repoMans[linkKey{sc, repo, m.SubjectDigest}]; ok && !p.live() {
+			return false
+		}
+	}
+	return true
+}
+
+// restoreLink brings the link back with the tags and blob links the removal
+// took.
+func (s *Store) restoreLink(sc ociregistry.Scope, repo, digest string, ml *manifestLink) {
 	for k, t := range s.tags {
 		if k.scope == sc && k.repo == repo && t.digest == digest && t.removed.Equal(ml.removed) {
 			t.removed = time.Time{}
@@ -515,11 +592,7 @@ func (s *Store) RestoreManifest(_ context.Context, sc ociregistry.Scope, repo, d
 			l.hidden = false
 		}
 	}
-	if ml.tombstoned && s.tombstones[lk] == "removed" {
-		delete(s.tombstones, lk)
-	}
 	ml.removed, ml.tombstoned = time.Time{}, false
-	return nil
 }
 
 func (s *Store) PurgeManifest(_ context.Context, sc ociregistry.Scope, repo, digest string) error {

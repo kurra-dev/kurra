@@ -626,10 +626,11 @@ func (s *Store) ListInvites(ctx context.Context, tenantID string) ([]tenancy.Inv
 }
 
 // RevokeInvite deletes the row outright — see tenancy.Store.RevokeInvite's
-// doc for why this doesn't reuse consumed_at.
+// doc for why this doesn't reuse consumed_at. A consumed row is left alone:
+// the accept it records already happened.
 func (s *Store) RevokeInvite(ctx context.Context, tenantID, inviteID string) error {
 	res, err := s.db.NewDelete().Model((*dbPendingInvite)(nil)).
-		Where("id = ? AND tenant_id = ?", inviteID, tenantID).
+		Where("id = ? AND tenant_id = ? AND consumed_at IS NULL", inviteID, tenantID).
 		Exec(ctx)
 	if err != nil {
 		return err
@@ -705,13 +706,32 @@ func (s *Store) ListPendingInvitesByLogin(ctx context.Context, githubLogin strin
 	return invites, nil
 }
 
-// ConsumeInvite only updates a row still unconsumed — RowsAffected == 0
-// covers both "doesn't exist" and "already consumed" as ErrNotFound,
-// same posture as RevokeInvite.
+// ConsumeInvite only updates a row still live — RowsAffected == 0 covers
+// "doesn't exist", "already consumed" and "expired" as ErrNotFound, same
+// posture as RevokeInvite. It is the single-winner gate of an accept.
 func (s *Store) ConsumeInvite(ctx context.Context, inviteID string) error {
 	res, err := s.db.NewUpdate().Model((*dbPendingInvite)(nil)).
 		Set("consumed_at = now()").
-		Where("id = ? AND consumed_at IS NULL", inviteID).
+		Where("id = ? AND consumed_at IS NULL AND expires_at > now()", inviteID).
+		Exec(ctx)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return tenancy.ErrNotFound
+	}
+	return nil
+}
+
+// RestoreInvite clears consumed_at on a consumed row.
+func (s *Store) RestoreInvite(ctx context.Context, inviteID string) error {
+	res, err := s.db.NewUpdate().Model((*dbPendingInvite)(nil)).
+		Set("consumed_at = NULL").
+		Where("id = ? AND consumed_at IS NOT NULL", inviteID).
 		Exec(ctx)
 	if err != nil {
 		return err
@@ -735,4 +755,5 @@ func isUniqueViolation(err error) bool {
 
 var _ tenancy.Store = (*Store)(nil)
 var _ tenancy.PendingInviteLister = (*Store)(nil)
+var _ tenancy.InviteRestorer = (*Store)(nil)
 var _ tenancy.OrgTenantStore = (*Store)(nil)

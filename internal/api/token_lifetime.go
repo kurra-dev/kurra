@@ -38,6 +38,10 @@ func (e errTokenNeverAboveCeiling) Error() string {
 // no lifetime, unless a tenant or organization ceiling is lower.
 const defaultTokenLifetimeDays = 90
 
+// maxTokenLifetimeDays is the most days a request may name: the most a
+// time.Duration holds, so the days-to-duration multiplication cannot wrap.
+const maxTokenLifetimeDays = math.MaxInt64 / (24 * 60 * 60 * 1_000_000_000)
+
 // tokenLifetime is what a creator asks of a token's life. The zero value asks
 // for the default.
 type tokenLifetime struct {
@@ -136,9 +140,10 @@ func lifetimeFromRequest(c *gin.Context, expiresInDays *float64, never bool) (to
 		return tokenLifetime{}, true
 	}
 	d := *expiresInDays
-	if d < 1 || d != math.Trunc(d) || d > math.MaxInt32 {
-		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "expires_in_days must be a whole number of days, at least 1",
-			FieldError{Field: "expires_in_days", Message: "must be a whole number of days, at least 1"})
+	if d < 1 || d != math.Trunc(d) || d > maxTokenLifetimeDays {
+		msg := "must be a whole number of days, from 1 to " + strconv.Itoa(maxTokenLifetimeDays)
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "expires_in_days "+msg,
+			FieldError{Field: "expires_in_days", Message: msg})
 		return tokenLifetime{}, false
 	}
 	return tokenLifetime{Days: int(d)}, true

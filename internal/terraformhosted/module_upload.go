@@ -202,23 +202,24 @@ func validateModuleArchive(p string) error {
 		if path.IsAbs(hdr.Name) || name == ".." || strings.HasPrefix(name, "../") {
 			return fmt.Errorf("entry %q is outside the archive root", hdr.Name)
 		}
+		key := foldName(name)
 		if name != "." {
-			if _, dup := seen[name]; dup && (hdr.Typeflag == tar.TypeSymlink || hdr.Typeflag == tar.TypeLink || links[name] != "" || hardlinks[name] != "") {
+			if _, dup := seen[key]; dup && (hdr.Typeflag == tar.TypeSymlink || hdr.Typeflag == tar.TypeLink || links[key] != "" || hardlinks[key] != "") {
 				return fmt.Errorf("link %q is repeated in the archive", hdr.Name)
 			}
-			seen[name] = struct{}{}
+			seen[key] = struct{}{}
 		}
 		switch hdr.Typeflag {
 		case tar.TypeSymlink:
 			if hdr.Linkname == "" || path.IsAbs(hdr.Linkname) {
 				return fmt.Errorf("symbolic link %q points outside the archive", hdr.Name)
 			}
-			links[name] = hdr.Linkname
+			links[key] = hdr.Linkname
 		case tar.TypeLink:
 			if hdr.Linkname == "" || path.IsAbs(hdr.Linkname) {
 				return fmt.Errorf("hard link %q points outside the archive", hdr.Name)
 			}
-			hardlinks[name] = hdr.Linkname
+			hardlinks[key] = hdr.Linkname
 		case tar.TypeReg:
 			if !strings.Contains(name, "/") && (strings.HasSuffix(name, ".tf") || strings.HasSuffix(name, ".tf.json")) {
 				hasConfig = true
@@ -243,6 +244,12 @@ func validateModuleArchive(p string) error {
 
 // maxLinkHops caps how many symbolic links resolving one path may follow.
 const maxLinkHops = 40
+
+// foldName case-folds an entry name, so links are matched the way a
+// case-insensitive file system would.
+func foldName(s string) string {
+	return strings.ToLower(strings.ToUpper(s))
+}
 
 // validateLinks checks the links of an archive against a virtual tree of its
 // entries: no entry may sit under a symbolic link, and every link must
@@ -292,7 +299,7 @@ func resolveLink(links map[string]string, dir, target string) error {
 			cur = cur[:len(cur)-1]
 		default:
 			cur = append(cur, c)
-			next, ok := links[strings.Join(cur, "/")]
+			next, ok := links[foldName(strings.Join(cur, "/"))]
 			if !ok {
 				continue
 			}

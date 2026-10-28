@@ -453,6 +453,36 @@ func checkNotRemoved(ctx context.Context, tx bun.Tx, s ociregistry.Scope, repoID
 	return removedAt.Valid, nil
 }
 
+// checkSubjectLive refuses a referrer whose subject was removed from the
+// repository, or purged: the removal took the subject's referrers with it, and
+// one pushed afterwards would outlive it. A subject the repository never held
+// is allowed. The share lock on the subject's link makes a concurrent removal
+// of it wait, and then take this referrer along.
+func checkSubjectLive(ctx context.Context, tx bun.Tx, s ociregistry.Scope, repoID, repo string, m ociregistry.Manifest) error {
+	if m.SubjectDigest == "" {
+		return nil
+	}
+	var removedAt sql.NullTime
+	err := tx.NewRaw(`SELECT removed_at FROM oci_repo_manifests WHERE repo_id = ? AND digest = ? FOR SHARE`,
+		repoID, m.SubjectDigest).Scan(ctx, &removedAt)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		purged, err := tombstonespg.IsTombstoned(ctx, tx, s.TenantID, s.RegistryID, ecosystem.Docker, repo, m.SubjectDigest)
+		if err != nil {
+			return err
+		}
+		if purged {
+			return &ociregistry.ManifestRemovedError{Digest: m.Digest}
+		}
+		return nil
+	case err != nil:
+		return err
+	case removedAt.Valid:
+		return &ociregistry.ManifestRemovedError{Digest: m.Digest}
+	}
+	return nil
+}
+
 func (st *Store) PutManifest(ctx context.Context, s ociregistry.Scope, repo string, m ociregistry.Manifest, tag string) (string, error) {
 	annotations, err := json.Marshal(m.Annotations)
 	if err != nil {
@@ -469,6 +499,9 @@ func (st *Store) PutManifest(ctx context.Context, s ociregistry.Scope, repo stri
 	err = st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		id, err := repoID(ctx, tx, s, repo, true)
 		if err != nil {
+			return err
+		}
+		if err := checkSubjectLive(ctx, tx, s, id, repo, m); err != nil {
 			return err
 		}
 		revive, err := checkNotRemoved(ctx, tx, s, id, repo, m.Digest)

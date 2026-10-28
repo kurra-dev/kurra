@@ -333,7 +333,7 @@ func matchesAny(entries []Entry, host string) bool {
 // neverAllowlistable reports whether ip is a cloud-metadata address or the
 // local host, which no entry can approve.
 func neverAllowlistable(ip net.IP) bool {
-	return netguard.IsCloudMetadataIP(ip) || ip.IsLoopback() || ip.IsUnspecified()
+	return netguard.IsCloudMetadataIP(ip) || netguard.IsLocalHostIP(ip)
 }
 
 func isHostnamePattern(prefix string) bool {

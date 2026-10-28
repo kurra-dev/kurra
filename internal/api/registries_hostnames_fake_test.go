@@ -135,6 +135,17 @@ func (f *fakeRegistryStore) ListHostnamesFor(_ context.Context, tenantID string,
 	return out, nil
 }
 
+func (f *fakeRegistryStore) SwitchPrimaryHostname(ctx context.Context, tenantID, registryID, hostname string) (registries.Registry, error) {
+	f.mu.Lock()
+	held, ok := f.hostRows[registries.NormalizeHostname(hostname)]
+	notHeld := !ok || held.released || held.registryID != registryID
+	f.mu.Unlock()
+	if notHeld {
+		return registries.Registry{}, registries.ErrHostnameNotHeld
+	}
+	return f.SetPrimaryHostname(ctx, tenantID, registryID, hostname, 0)
+}
+
 func (f *fakeRegistryStore) SetPrimaryHostname(_ context.Context, tenantID, registryID, hostname string, limit int) (registries.Registry, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

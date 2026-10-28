@@ -132,6 +132,7 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
 		}
+		setNoStore(c)
 		c.JSON(http.StatusCreated, token)
 	}
 }

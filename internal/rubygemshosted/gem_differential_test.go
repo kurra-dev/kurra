@@ -57,9 +57,9 @@ func spec(name, version string) string {
 	return "--- !ruby/object:Gem::Specification\nname: " + name + "\nversion: !ruby/object:Gem::Version\n  version: " + version + "\nplatform: ruby\ndependencies: []\n"
 }
 
-// TestSecauditPaxPathIdentityDifferential builds a .gem whose tar carries a
-// PAX "path" record. archive/tar applies it; RubyGems' own reader does not.
-func TestSecauditPaxPathIdentityDifferential(t *testing.T) {
+// A PAX "path" record renames an entry for archive/tar but not for RubyGems'
+// own reader, so a gem using one is read as two different gems.
+func TestReadGemRefusesPaxPathRecord(t *testing.T) {
 	var gem []byte
 	// Entry the Go reader sees as metadata.gz (decoy name for Ruby).
 	gem = append(gem, tarEntry("PaxHeader/a", 'x', paxRecord("path", "metadata.gz"))...)
@@ -72,9 +72,37 @@ func TestSecauditPaxPathIdentityDifferential(t *testing.T) {
 
 	parsed, err := readGem(bytes.NewReader(gem))
 	if err == nil {
-		// Red until readGem refuses any entry that is not a plain ustar file
-		// (PAX path records, GNU long names): RubyGems reads this gem as
-		// rails 99.0.0.
 		t.Errorf("readGem accepted a PAX-renamed gem and read identity %q %q", parsed.name, parsed.version.Version)
+	}
+}
+
+// A GNU long-name entry renames the next entry the same way.
+func TestReadGemRefusesGNULongName(t *testing.T) {
+	var gem []byte
+	gem = append(gem, tarEntry("././@LongLink", 'L', []byte("metadata.gz\x00"))...)
+	gem = append(gem, tarEntry("decoy", '0', gz(spec("acme-foo", "1.0.0")))...)
+	gem = append(gem, tarEntry("data.tar.gz", '0', gz("x"))...)
+	gem = append(gem, make([]byte, 1024)...)
+
+	parsed, err := readGem(bytes.NewReader(gem))
+	if err == nil {
+		t.Errorf("readGem accepted a GNU long-name gem and read identity %q %q", parsed.name, parsed.version.Version)
+	}
+}
+
+// metadata.gz of two gzip members is read as one stream by compress/gzip but
+// only up to the first member by Ruby's Zlib::GzipReader.
+func TestReadGemRefusesMultiMemberMetadata(t *testing.T) {
+	first := "--- !ruby/object:Gem::Specification\nname: acme-foo\nversion: !ruby/object:Gem::Version\n  version: 1.0.0\n"
+	second := "platform: java\ndependencies: []\n"
+
+	var gem []byte
+	gem = append(gem, tarEntry("metadata.gz", '0', append(gz(first), gz(second)...))...)
+	gem = append(gem, tarEntry("data.tar.gz", '0', gz("x"))...)
+	gem = append(gem, make([]byte, 1024)...)
+
+	parsed, err := readGem(bytes.NewReader(gem))
+	if err == nil {
+		t.Errorf("readGem accepted a two-member metadata.gz and read platform %q", parsed.version.Platform)
 	}
 }

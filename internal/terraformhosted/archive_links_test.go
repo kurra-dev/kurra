@@ -8,13 +8,11 @@ import (
 	"testing"
 )
 
-// TestSecauditModuleArchiveLinksCaseAliased builds a module archive whose link
-// checks pass because they compare names exactly. On a case-insensitive file
-// system (the default on macOS and Windows) "s" is the symbolic link "S", so
-// the link "s/d1/d2/lnk" is created at "d1/d2/lnk" and its target
-// "../../../x" leaves the module directory, and "s/d1/d2/LNK/payload" is then
-// written through it.
-func TestSecauditModuleArchiveLinksCaseAliased(t *testing.T) {
+// The link checks compare names case-folded. On a case-insensitive file system
+// (the default on macOS and Windows) "s" is the symbolic link "S", so the link
+// "s/d1/d2/lnk" is created at "d1/d2/lnk" and its target "../../../x" leaves
+// the module directory, and "s/d1/d2/LNK/payload" is then written through it.
+func TestValidateModuleArchiveRefusesCaseAliasedLinks(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "m.tar.gz")
 	f, err := os.Create(path)
 	if err != nil {
@@ -43,9 +41,6 @@ func TestSecauditModuleArchiveLinksCaseAliased(t *testing.T) {
 	}
 
 	if err := validateModuleArchive(path); err == nil {
-		// Red until the link checks compare names case-folded (and
-		// Unicode-normalised), or refuse any archive in which two entry names
-		// differ only by case.
 		t.Errorf("validateModuleArchive accepted an archive whose links escape the module directory on a case-insensitive file system")
 	}
 }

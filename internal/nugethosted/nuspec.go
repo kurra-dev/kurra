@@ -2,6 +2,7 @@ package nugethosted
 
 import (
 	"archive/zip"
+	"bytes"
 	"encoding/xml"
 	"errors"
 	"fmt"
@@ -117,11 +118,45 @@ func readNuspec(r io.ReaderAt, size int64) (nuspec, error) {
 	return parseNuspec(raw)
 }
 
+// checkSingleValued refuses a .nuspec that repeats <metadata>, <id> or
+// <version>. encoding/xml keeps the last of a repeated element and NuGet's
+// reader the first, so the two would disagree on the package's identity.
+func checkSingleValued(raw []byte) error {
+	dec := xml.NewDecoder(bytes.NewReader(raw))
+	var path []string
+	counts := map[string]int{}
+	for {
+		tok, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			// parseNuspec reports malformed XML.
+			return nil
+		}
+		switch t := tok.(type) {
+		case xml.StartElement:
+			path = append(path, t.Name.Local)
+			switch {
+			case len(path) == 2 && path[1] == "metadata", len(path) == 3 && path[1] == "metadata" && (path[2] == "id" || path[2] == "version"):
+				if counts[path[len(path)-1]]++; counts[path[len(path)-1]] > 1 {
+					return fmt.Errorf(".nuspec has more than one <%s>", path[len(path)-1])
+				}
+			}
+		case xml.EndElement:
+			path = path[:len(path)-1]
+		}
+	}
+}
+
 // parseNuspec parses the XML of a .nuspec. The element names are matched
 // whatever namespace the file declares, as the several nuspec schema
 // versions differ only by it. Id, version, authors and description are
 // required, as on nuget.org.
 func parseNuspec(raw []byte) (nuspec, error) {
+	if err := checkSingleValued(raw); err != nil {
+		return nuspec{}, err
+	}
 	var doc nuspecDoc
 	if err := xml.Unmarshal(raw, &doc); err != nil {
 		return nuspec{}, fmt.Errorf("parse .nuspec: %w", err)

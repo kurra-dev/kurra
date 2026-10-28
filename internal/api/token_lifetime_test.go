@@ -239,6 +239,34 @@ func postMyToken(t *testing.T, deps Deps, body map[string]any) *httptest.Respons
 
 func days(d time.Duration) time.Duration { return d / (24 * time.Hour) }
 
+// A day count too large for a time.Duration is a 422, not an expiry that
+// wrapped into the past or another century.
+func TestCreateMyToken_ExpiresInDaysTooLarge(t *testing.T) {
+	for _, d := range []float64{maxTokenLifetimeDays + 1, 1e8, 1e9} {
+		store := &expiringTokenStore{}
+		rec := postMyToken(t, lifetimeDeps(store, nil, nil), map[string]any{"name": "n", "expires_in_days": d})
+		if rec.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("expires_in_days %v: status=%d body=%s", d, rec.Code, rec.Body.String())
+		}
+		var env ErrorEnvelope
+		if err := json.Unmarshal(rec.Body.Bytes(), &env); err != nil {
+			t.Fatal(err)
+		}
+		if env.Error.Code != CodeValidationError || len(env.Error.Details) != 1 || env.Error.Details[0].Field != "expires_in_days" {
+			t.Fatalf("expires_in_days %v: envelope = %+v", d, env)
+		}
+		if len(store.tokens) != 0 {
+			t.Fatal("token minted despite rejection")
+		}
+	}
+
+	store := &expiringTokenStore{}
+	rec := postMyToken(t, lifetimeDeps(store, nil, nil), map[string]any{"name": "n", "expires_in_days": maxTokenLifetimeDays})
+	if rec.Code != http.StatusCreated || store.expiresAt == nil || !store.expiresAt.After(time.Now()) {
+		t.Fatalf("the largest allowed value: status=%d expiresAt=%v body=%s", rec.Code, store.expiresAt, rec.Body.String())
+	}
+}
+
 func TestCreateMyToken_ExpiresInDays(t *testing.T) {
 	policy := map[string]any{tenancy.TokenMaxLifetimeDaysKey: float64(30)}
 

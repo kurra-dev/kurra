@@ -268,7 +268,7 @@ func TestOrgRoutes_RequireAnOrgMembership(t *testing.T) {
 	}{
 		{"rename organization", updateOrganizationHandler(deps), http.MethodPut, `{"name":"Renamed"}`},
 		{"create tenant", createOrgTenantHandler(deps), http.MethodPost, `{"name":"n","slug":"s"}`},
-		{"org settings", putOrgSettingsHandler(deps), http.MethodPut, `{}`},
+		{"org settings", putOrgSettingsHandler(deps), http.MethodPut, `{"settings":{}}`},
 		{"org audit events", listOrgAuditEventsHandler(deps), http.MethodGet, ""},
 		{"org activity", listOrgActivityHandler(deps), http.MethodGet, ""},
 		{"entitlements", getEntitlementsHandler(deps), http.MethodGet, ""},
