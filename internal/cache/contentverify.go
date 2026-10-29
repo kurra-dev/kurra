@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"sync"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -285,12 +286,25 @@ func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Princi
 	}
 	ctx, cancel := context.WithTimeout(g.withOrgTrustRoot(ctx, principal), contentVerifyTimeout)
 	defer cancel()
+	// The verifier's requests hold their in-flight slots until it returns.
+	var slotsMu sync.Mutex
+	var slots []func()
+	defer func() {
+		slotsMu.Lock()
+		defer slotsMu.Unlock()
+		for _, release := range slots {
+			release()
+		}
+	}()
 	v := cv.VerifyContent(ctx, art, registry.ContentFile{
 		Path: path,
 		Credential: func(ctx context.Context) (*registry.Credential, error) {
 			// The verifier makes its own request next, so it is asked to
 			// stay within the same protections as any other upstream read.
-			_, cred, err := g.beforeUpstream(ctx, UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true})
+			_, cred, release, err := g.beforeUpstream(ctx, UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true})
+			slotsMu.Lock()
+			slots = append(slots, release)
+			slotsMu.Unlock()
 			return cred, err
 		},
 	})

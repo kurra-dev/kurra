@@ -16,8 +16,9 @@ import (
 const defaultUpstreamMaxWait = 30 * time.Second
 
 // ErrUpstreamBusy is returned when the rate limit toward an upstream would keep
-// a request waiting longer than the bound or its own deadline. kurra is the
-// one holding back, not the upstream.
+// a request waiting longer than the bound or its own deadline, or no in-flight
+// slot freed within the queue wait. kurra is the one holding back, not the
+// upstream.
 type ErrUpstreamBusy struct {
 	Artifact registry.Artifact
 	// RetryAfter is how long the client should leave before asking again.

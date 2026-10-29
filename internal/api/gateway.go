@@ -385,7 +385,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	}
 	var busyErr *cache.ErrUpstreamBusy
 	if errors.As(err, &busyErr) {
-		slog.WarnContext(c.Request.Context(), "upstream rate limit saturated, request not queued",
+		slog.WarnContext(c.Request.Context(), "upstream limits saturated, request not queued",
 			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "retry_after", busyErr.RetryAfter)
 		writeUpstreamThrottled(c, http.StatusServiceUnavailable, busyErr.RetryAfter)
 		return false

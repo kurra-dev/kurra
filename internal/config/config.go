@@ -68,16 +68,24 @@ type Config struct {
 
 	// UpstreamRateLimit and UpstreamRateBurst configure the token bucket
 	// internal/cache.Gateway applies to each tenant's artifact fetches per
-	// upstream registry, so kurra cannot hammer npm/crates.io/Maven
-	// Central/etc.; UpstreamMetadataRateLimit and UpstreamMetadataRateBurst
-	// are the separate budget for metadata reads (documents, indexes,
-	// existence probes). Rates are in requests/second; 0 disables that
-	// budget. See cache.WithUpstreamRateLimit and
-	// cache.WithUpstreamMetadataRateLimit.
+	// upstream registry, a politeness ceiling on top of the in-flight caps;
+	// UpstreamMetadataRateLimit and UpstreamMetadataRateBurst are the
+	// separate budget for metadata reads (documents, indexes, existence
+	// probes). Rates are in requests/second; 0 disables that budget. See
+	// cache.WithUpstreamRateLimit and cache.WithUpstreamMetadataRateLimit.
 	UpstreamRateLimit         float64
 	UpstreamRateBurst         int
 	UpstreamMetadataRateLimit float64
 	UpstreamMetadataRateBurst int
+
+	// UpstreamMaxInflightPerHost and UpstreamMaxInflightPerTenant cap the
+	// calls open at once toward one upstream host, in all and from one
+	// tenant, per replica and separately for artifacts and metadata; 0 turns
+	// a cap off. UpstreamQueueWait is how long a call waits for a slot before
+	// it is refused; 0 refuses at once. See cache.WithUpstreamInflight.
+	UpstreamMaxInflightPerHost   int
+	UpstreamMaxInflightPerTenant int
+	UpstreamQueueWait            time.Duration
 
 	// CredentialEncryptionKey encrypts tenant-configured upstream
 	// credentials at rest (internal/credential.SetEncryptionKey) — see
@@ -616,6 +624,15 @@ func (c Config) Validate() error {
 	}
 	errs = append(errs, validateRate("KURRA_UPSTREAM_RATE", c.UpstreamRateLimit, c.UpstreamRateBurst))
 	errs = append(errs, validateRate("KURRA_UPSTREAM_METADATA_RATE", c.UpstreamMetadataRateLimit, c.UpstreamMetadataRateBurst))
+	if c.UpstreamMaxInflightPerHost < 0 {
+		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST must be 0 (no cap) or a whole number of calls, such as 64"))
+	}
+	if c.UpstreamMaxInflightPerTenant < 0 {
+		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT must be 0 (no cap) or a whole number of calls, such as 16"))
+	}
+	if c.UpstreamQueueWait < 0 {
+		errs = append(errs, errors.New("KURRA_UPSTREAM_QUEUE_WAIT must be a duration of zero or more, such as 5s; 0 refuses at once when no slot is free"))
+	}
 	if c.ShutdownAcceptGrace < 0 {
 		errs = append(errs, errors.New("KURRA_SHUTDOWN_ACCEPT_GRACE must be a duration of zero or more, such as 5s"))
 	}
@@ -796,13 +813,17 @@ func Load() Config {
 		DBConnMaxIdleTime: getEnvDurationChecked("KURRA_DB_CONN_MAX_IDLE_TIME", 5*time.Minute),
 
 		// Defaults mirror internal/cache's own
-		// defaultUpstreamRate/defaultUpstreamBurst — kept as separate
-		// literals here rather than imported, since config is otherwise a
-		// leaf package with no internal dependencies.
-		UpstreamRateLimit:         getEnvFloat("KURRA_UPSTREAM_RATE_LIMIT", 50.0),
-		UpstreamRateBurst:         getEnvInt("KURRA_UPSTREAM_RATE_BURST", 100),
-		UpstreamMetadataRateLimit: getEnvFloat("KURRA_UPSTREAM_METADATA_RATE_LIMIT", 50.0),
-		UpstreamMetadataRateBurst: getEnvInt("KURRA_UPSTREAM_METADATA_RATE_BURST", 100),
+		// defaultUpstreamRate/defaultUpstreamBurst and in-flight defaults —
+		// kept as separate literals here rather than imported, since config
+		// is otherwise a leaf package with no internal dependencies.
+		UpstreamRateLimit:         getEnvFloat("KURRA_UPSTREAM_RATE_LIMIT", 200.0),
+		UpstreamRateBurst:         getEnvInt("KURRA_UPSTREAM_RATE_BURST", 400),
+		UpstreamMetadataRateLimit: getEnvFloat("KURRA_UPSTREAM_METADATA_RATE_LIMIT", 200.0),
+		UpstreamMetadataRateBurst: getEnvInt("KURRA_UPSTREAM_METADATA_RATE_BURST", 400),
+
+		UpstreamMaxInflightPerHost:   getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", 64),
+		UpstreamMaxInflightPerTenant: getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", 16),
+		UpstreamQueueWait:            getEnvDurationChecked("KURRA_UPSTREAM_QUEUE_WAIT", 5*time.Second),
 
 		BootstrapTokenFile: getEnv("KURRA_BOOTSTRAP_TOKEN_FILE", "./bootstrap-admin-token"),
 		BootstrapTokenTTL:  getEnvDuration("KURRA_BOOTSTRAP_TOKEN_TTL", 24*time.Hour),

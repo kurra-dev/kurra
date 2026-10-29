@@ -51,10 +51,13 @@ func (g *Gateway) SelectHealthTracker(ctx context.Context, organizationID string
 // context (fetchDirect's foreground call); becomes populate's own
 // independently-rooted trace's child when ctx is populate's
 // context.Background()-derived one — see populate's doc comment.
+//
+// The returned body holds the call's in-flight slot until it is read to its
+// end or closed.
 func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
 	credAdapter, credentialed := adapter.(registry.CredentialedAdapter)
 	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true, Anonymous: !credentialed}
-	return CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (rc io.ReadCloser, err error) {
+	body, release, err := callUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (rc io.ReadCloser, err error) {
 		ctx, span := g.tracer.Start(ctx, "cache.fetch_upstream", trace.WithAttributes(
 			attribute.String("ecosystem", art.Ecosystem),
 			attribute.String("adapter", adapter.Name()),
@@ -74,6 +77,11 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 		}
 		return credAdapter.FetchWithCredential(ctx, art, *cred)
 	})
+	if err != nil || body == nil {
+		release()
+		return body, err
+	}
+	return &slotBody{ReadCloser: body, release: release}, nil
 }
 
 // checkQuota refuses (ErrUpstreamQuotaExhausted) a call to an upstream whose

@@ -34,6 +34,8 @@ type Gateway struct {
 	// limiter caps how often each upstream is hit, regardless of how many
 	// distinct cold artifacts are being requested from it at once.
 	limiter *upstreamLimiter
+	// inflightCaps bound how many calls to each upstream are open at once.
+	inflightCaps upstreamInflight
 	// backoff holds per tenant+upstream windows opened by 429/503 answers.
 	backoff *upstreamBackoff
 
@@ -226,6 +228,7 @@ type Gateway struct {
 	metadataRequests      metric.Int64Counter
 	upstreamFetchDuration metric.Float64Histogram
 	rateLimitWait         metric.Float64Histogram
+	inflightWait          metric.Float64Histogram
 	promoteDuration       metric.Float64Histogram
 	backoffEvents         metric.Int64Counter
 
@@ -319,7 +322,8 @@ func WithGoroutines(g *safego.Group) Option {
 // New returns a Gateway that resolves each tenant's store through buckets,
 // and applies any options. With no WithUpstreamRateLimit option, upstream
 // requests are still rate-limited, using package defaults — see
-// defaultUpstreamRate.
+// defaultUpstreamRate — and the in-flight caps apply their defaults unless
+// WithUpstreamInflight sets them.
 func New(buckets BucketResolver, opts ...Option) *Gateway {
 	g := &Gateway{
 		Buckets:   buckets,
@@ -329,6 +333,8 @@ func New(buckets BucketResolver, opts ...Option) *Gateway {
 		metaGroup: newSingleflightGroup(),
 		metaCache: newMetadataCache(defaultMetadataCacheSize),
 		stopCtx:   context.Background(),
+
+		inflightCaps: newUpstreamInflight(),
 
 		spoolBudget: newSpoolBudget(defaultSpoolBudgetBytes),
 		goroutines:  safego.NewGroup(slog.Default(), nil),

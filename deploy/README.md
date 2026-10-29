@@ -162,6 +162,28 @@ handle it (a 307 to a short-lived presigned URL). See
 | `KURRA_HTTP_BODY_IDLE_TIMEOUT` | `60s` | How long a request body (an upload, a publish, an OCI blob chunk) may go without sending a byte before kurra fails the read, answers 408 Request Timeout and closes the connection; greater than zero. It bounds a stall, not the whole upload: an upload of any size takes as long as it needs while bytes keep arriving. Small JSON and form bodies also keep their own 30s limit for the whole body. kurra sets no overall read timeout, so leave the ingress's own read timeout for uploads unset or long (Traefik's `respondingTimeouts.readTimeout` cuts any upload that takes longer as a whole). |
 | `KURRA_HTTP_BODY_MIN_RATE` | `0` | Slowest a request body may arrive, in bytes per second, measured over windows of `KURRA_HTTP_BODY_IDLE_TIMEOUT` spent waiting for it, so time kurra itself spends between reads never counts against the client; `0` sets no floor. It ends a body that sends just enough to beat the idle timeout. |
 
+### Upstream load
+
+What protects an upstream registry is how many calls kurra has open to it at
+once. A call holds its slot from the request until its response body has been
+read to the end or closed, so a multi-minute layer download holds one for
+minutes. Artifact fetches and metadata reads (package documents, indexes,
+probes) have separate slots, so long downloads never hold up a revalidation;
+an upstream sees at most twice the host cap from one replica. The caps are
+counted per replica, also when Valkey is configured. A call that waits longer
+than the queue wait for a slot is answered `503` with `Retry-After`, or a
+cached package document is served stale. The rate limit is a politeness
+ceiling on top, for calls too short for the caps to bound; a mirror with its
+own upstream credential has its own rate budget.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST` | `64` | Most calls open at once toward one upstream host, all tenants together, per kind; `0` turns the cap off. |
+| `KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT` | `16` | Most calls open at once from one tenant toward one upstream host, per kind; `0` turns the cap off. A tenant queues on its own cap first, so it cannot hold the host's slots while it waits. |
+| `KURRA_UPSTREAM_QUEUE_WAIT` | `5s` | How long a call waits for a free slot before it is refused; `0` refuses at once when none is free. |
+| `KURRA_UPSTREAM_RATE_LIMIT` / `KURRA_UPSTREAM_RATE_BURST` | `200` / `400` | Artifact fetches a tenant may start per second toward one upstream, and the burst; all tenants together get four times that. `0` turns it off. |
+| `KURRA_UPSTREAM_METADATA_RATE_LIMIT` / `KURRA_UPSTREAM_METADATA_RATE_BURST` | `200` / `400` | The same for metadata reads. |
+
 ## OSV advisory data
 
 kurra keeps a local copy of the [OSV](https://osv.dev) advisory database,

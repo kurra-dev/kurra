@@ -84,6 +84,61 @@ func (c *Counter) ReportPerOp(b *testing.B, unit string) {
 	b.ReportMetric(float64(c.n.Load())/float64(b.N), unit)
 }
 
+// Gauge tracks a level that rises and falls, such as requests in flight, and
+// remembers the highest it reached. It is safe for concurrent use.
+type Gauge struct{ cur, peak atomic.Int64 }
+
+// Inc raises the level by one.
+func (g *Gauge) Inc() {
+	n := g.cur.Add(1)
+	for {
+		p := g.peak.Load()
+		if n <= p || g.peak.CompareAndSwap(p, n) {
+			return
+		}
+	}
+}
+
+// Dec lowers the level by one.
+func (g *Gauge) Dec() { g.cur.Add(-1) }
+
+// Peak returns the highest level reached since the last Reset.
+func (g *Gauge) Peak() int64 { return g.peak.Load() }
+
+// Reset sets the peak back to the current level.
+func (g *Gauge) Reset() { g.peak.Store(g.cur.Load()) }
+
+// ReportPeak reports the peak under unit, such as "max-inflight".
+func (g *Gauge) ReportPeak(b *testing.B, unit string) {
+	b.Helper()
+	b.ReportMetric(float64(g.Peak()), unit)
+}
+
+// Latencies collects the latencies of one class of calls in a mixed workload,
+// which Run's own percentiles lump together. It is safe for concurrent use.
+type Latencies struct {
+	mu sync.Mutex
+	d  []time.Duration
+}
+
+// Record adds one call's latency.
+func (l *Latencies) Record(d time.Duration) {
+	l.mu.Lock()
+	l.d = append(l.d, d)
+	l.mu.Unlock()
+}
+
+// Report reports the p50 and p99 as prefix-p50-ms and prefix-p99-ms.
+func (l *Latencies) Report(b *testing.B, prefix string) {
+	b.Helper()
+	l.mu.Lock()
+	all := slices.Clone(l.d)
+	l.mu.Unlock()
+	slices.Sort(all)
+	b.ReportMetric(ms(percentile(all, 0.50)), prefix+"-p50-ms")
+	b.ReportMetric(ms(percentile(all, 0.99)), prefix+"-p99-ms")
+}
+
 func percentile(sorted []time.Duration, p float64) time.Duration {
 	if len(sorted) == 0 {
 		return 0

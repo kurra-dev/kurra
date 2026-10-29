@@ -9,15 +9,15 @@ import (
 // defaultUpstreamRate and defaultUpstreamBurst are the token-bucket
 // parameters of each of a tenant's two budgets per upstream (artifacts and
 // metadata, see UpstreamKind) when a Gateway isn't given explicit limits —
-// see WithUpstreamRateLimit and WithUpstreamMetadataRateLimit. They keep a
-// single tenant's misbehaving client from getting kurra IP-blocked by an
-// upstream registry while staying out of the way of a build resolving a
-// large dependency tree (request coalescing already collapses many callers
-// racing for the same cold artifact to one upstream call; this limiter is
-// for many *different* ones fetched in a burst).
+// see WithUpstreamRateLimit and WithUpstreamMetadataRateLimit. The in-flight
+// caps (see upstreamInflight) are what bound the load on an upstream; this
+// rate is a politeness ceiling on top, for calls too short for the caps to
+// bound: a tenant's 16 slots reach 200 starts a second only with calls under
+// 80 ms, such as 304 revalidations, so the rate holds back a client spraying
+// tiny requests and stays out of the way of real downloads.
 const (
-	defaultUpstreamRate  = 50.0
-	defaultUpstreamBurst = 100.0
+	defaultUpstreamRate  = 200.0
+	defaultUpstreamBurst = 400.0
 )
 
 // UpstreamKind says which of a tenant's budgets toward an upstream a call
