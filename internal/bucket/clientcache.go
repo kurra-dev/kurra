@@ -9,6 +9,8 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials/stscreds"
 	"github.com/aws/aws-sdk-go-v2/service/sts"
+	"go.opentelemetry.io/otel/metric"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/kurra-dev/kurra/internal/storage"
 	s3store "github.com/kurra-dev/kurra/internal/storage/s3"
@@ -109,19 +111,39 @@ type ClientCache struct {
 	sts        STSSource
 	presignTTL time.Duration
 
+	// wrap, when set, decorates every store the cache hands out.
+	wrap func(storage.Store) storage.Store
+
 	mu      sync.Mutex
 	entries map[string]cachedClient // tenantID -> ...
 }
 
 type cachedClient struct {
-	store       storage.Store
+	store storage.Store
+	// raw is store before wrap, whose connections a replacement closes.
+	raw         storage.Store
 	fingerprint string
+}
+
+// ClientCacheOption configures a ClientCache.
+type ClientCacheOption func(*ClientCache)
+
+// WithInstrumentation wraps every store in storage.NewInstrumentedStore, so
+// each storage call has a span and a duration metric.
+func WithInstrumentation(tp trace.TracerProvider, mp metric.MeterProvider) ClientCacheOption {
+	return func(c *ClientCache) {
+		c.wrap = func(s storage.Store) storage.Store { return storage.NewInstrumentedStore(s, tp, mp) }
+	}
 }
 
 // NewClientCache returns a ClientCache using stsSource (kurra's own shared
 // AWS identity) to assume each AuthModeAssumeRole tenant's configured role.
-func NewClientCache(stsSource STSSource, presignTTL time.Duration) *ClientCache {
-	return &ClientCache{sts: stsSource, presignTTL: presignTTL, entries: make(map[string]cachedClient)}
+func NewClientCache(stsSource STSSource, presignTTL time.Duration, opts ...ClientCacheOption) *ClientCache {
+	c := &ClientCache{sts: stsSource, presignTTL: presignTTL, entries: make(map[string]cachedClient)}
+	for _, opt := range opts {
+		opt(c)
+	}
+	return c
 }
 
 // Get returns tenantID's cached Store if b hasn't changed since it was
@@ -136,15 +158,32 @@ func (c *ClientCache) Get(ctx context.Context, tenantID string, b ResolvedBucket
 		return entry.store, nil
 	}
 
-	store, err := newStore(ctx, c.sts, c.presignTTL, b)
+	raw, err := newStore(ctx, c.sts, c.presignTTL, b)
 	if err != nil {
 		return nil, fmt.Errorf("bucket: build client for tenant %s: %w", tenantID, err)
 	}
+	store := raw
+	if c.wrap != nil {
+		store = c.wrap(raw)
+	}
 
 	c.mu.Lock()
-	c.entries[tenantID] = cachedClient{store: store, fingerprint: fp}
+	prev, replaced := c.entries[tenantID]
+	c.entries[tenantID] = cachedClient{store: store, raw: raw, fingerprint: fp}
 	c.mu.Unlock()
+	if replaced {
+		// Requests still reading through it keep their connections; those
+		// go when they next sit idle for the pool's idle timeout.
+		closeIdle(prev.raw)
+	}
 	return store, nil
+}
+
+// closeIdle closes the idle connections of a store being discarded.
+func closeIdle(s storage.Store) {
+	if ic, ok := s.(interface{ CloseIdleConnections() }); ok {
+		ic.CloseIdleConnections()
+	}
 }
 
 func fingerprint(b ResolvedBucket) string {

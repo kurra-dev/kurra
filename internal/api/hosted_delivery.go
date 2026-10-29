@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -56,8 +57,9 @@ type HostedHooks struct {
 // then conditional requests, HEAD from the row's metadata, and either a 307
 // to a presigned storage URL (a GET of an artifact route on a registry whose
 // effective delivery mode is redirect, for a file of at least the minimum
-// redirect size, on storage that can presign) or the bytes, honouring Range
-// with ranged storage reads.
+// redirect size, on storage that can presign) or the bytes, honouring a
+// single Range with one ranged storage read (several ranges get the whole
+// file).
 func ServeHostedFile(c *gin.Context, gw *cache.Gateway, f HostedFile, h HostedHooks) {
 	ctx := c.Request.Context()
 	principal := PrincipalFrom(c)
@@ -115,13 +117,14 @@ func ServeHostedFile(c *gin.Context, gw *cache.Gateway, f HostedFile, h HostedHo
 	}
 	body := &hostedObject{ctx: ctx, gw: gw, principal: principal, art: f.Artifact, size: f.Size}
 	defer body.close()
-	// Open the object before any header is written, so a missing object or
-	// storage failure is answered as such rather than as a truncated 200.
-	if err := body.open(0); err != nil {
-		hostedFailed(c, h, err)
+	w := &openBeforeStatus{ResponseWriter: c.Writer, body: body}
+	http.ServeContent(w, singleRange(c.Request), "", f.ModTime, body)
+	if w.failed {
+		hd.Del("Content-Length")
+		hd.Del("Content-Range")
+		hostedFailed(c, h, body.err)
 		return
 	}
-	http.ServeContent(c.Writer, c.Request, "", f.ModTime, body)
 	if body.err != nil {
 		slog.WarnContext(ctx, "hosted file read interrupted", "ecosystem", f.Registry.Ecosystem, "name", f.Name, "err", body.err)
 	}
@@ -191,9 +194,56 @@ func hostedFailed(c *gin.Context, h HostedHooks, err error) {
 	}
 }
 
+// singleRange returns r without its Range header when it asks for more than
+// one range, so the whole file is sent, as a mirror does: a multipart answer
+// would open storage once per range.
+func singleRange(r *http.Request) *http.Request {
+	if !strings.Contains(r.Header.Get("Range"), ",") {
+		return r
+	}
+	r = r.Clone(r.Context())
+	r.Header.Del("Range")
+	return r
+}
+
+// openBeforeStatus opens body at the offset http.ServeContent has seeked to
+// just before a 200 or 206 is written, so storage is opened once, where the
+// answer starts, and a missing object or a storage failure is answered as
+// such rather than as a truncated 200. A failed open writes nothing.
+type openBeforeStatus struct {
+	http.ResponseWriter
+	body   *hostedObject
+	wrote  bool
+	failed bool
+}
+
+func (w *openBeforeStatus) WriteHeader(code int) {
+	if w.wrote {
+		return
+	}
+	w.wrote = true
+	if code == http.StatusOK || code == http.StatusPartialContent {
+		if err := w.body.ready(); err != nil {
+			w.failed = true
+			return
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *openBeforeStatus) Write(p []byte) (int, error) {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.failed {
+		return 0, w.body.err
+	}
+	return w.ResponseWriter.Write(p)
+}
+
 // hostedObject is an io.ReadSeeker over a stored object of known size, for
-// http.ServeContent: a seek reopens the object at the new offset with a
-// ranged read, so a Range request reads only the bytes it needs.
+// http.ServeContent: a read after a seek opens the object at the new offset
+// with a ranged read, so a Range request reads only the bytes it needs.
 type hostedObject struct {
 	ctx       context.Context
 	gw        *cache.Gateway
@@ -224,15 +274,29 @@ func (o *hostedObject) close() {
 	}
 }
 
-func (o *hostedObject) Read(p []byte) (int, error) {
-	if o.offset >= o.size {
-		return 0, io.EOF
+// ready opens the object at the read position unless it is open there.
+func (o *hostedObject) ready() error {
+	if o.err != nil {
+		return o.err
 	}
 	if o.rc == nil || o.at != o.offset {
 		if err := o.open(o.offset); err != nil {
 			o.err = err
-			return 0, err
+			return err
 		}
+	}
+	return nil
+}
+
+func (o *hostedObject) Read(p []byte) (int, error) {
+	if o.err != nil {
+		return 0, o.err
+	}
+	if o.offset >= o.size {
+		return 0, io.EOF
+	}
+	if err := o.ready(); err != nil {
+		return 0, err
 	}
 	if rest := o.size - o.offset; int64(len(p)) > rest {
 		p = p[:rest]

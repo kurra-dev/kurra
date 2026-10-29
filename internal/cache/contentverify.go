@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"io"
@@ -21,6 +22,9 @@ const (
 	maxSpoolBytes = 1 << 30
 	// contentVerifyTimeout bounds one check, which may ask a remote log.
 	contentVerifyTimeout = 90 * time.Second
+	// spoolBufferBytes batches the small writes a stream arrives in into
+	// fewer writes to the temp file.
+	spoolBufferBytes = 256 << 10
 )
 
 // contentVerifierFor returns the adapter's content check for art, if it has
@@ -61,6 +65,7 @@ func schemeFor(adapter registry.Adapter, art registry.Artifact) string {
 // leaves the file unchecked. A nil *contentSpool is a valid empty one.
 type contentSpool struct {
 	f      *os.File
+	w      *bufio.Writer
 	n      int64
 	failed bool
 	// budget is the bytes shared by every spool; held is what this one has
@@ -77,7 +82,7 @@ func newContentSpool(budget *spoolBudget) *contentSpool {
 		slog.Warn("verify: cannot spool a file to check it", "err", err)
 		return nil
 	}
-	return &contentSpool{f: f, budget: budget}
+	return &contentSpool{f: f, w: bufio.NewWriterSize(f, spoolBufferBytes), budget: budget}
 }
 
 // fail marks the spool as no longer a faithful copy, and gives back its disk
@@ -227,7 +232,7 @@ func (s *contentSpool) Write(p []byte) (int, error) {
 		return len(p), nil
 	}
 	s.held += int64(len(p))
-	n, err := s.f.Write(p)
+	n, err := s.w.Write(p)
 	s.n += int64(n)
 	if err != nil {
 		s.fail()
@@ -236,12 +241,14 @@ func (s *contentSpool) Write(p []byte) (int, error) {
 }
 
 // ready flushes the spool and returns its path, or false when it is not a
-// faithful copy of the stream.
+// faithful copy of the stream. The file is only read back by this process
+// (or one it starts), through the page cache, so it is not synced to disk.
 func (s *contentSpool) ready() (string, bool) {
 	if s == nil || s.failed {
 		return "", false
 	}
-	if err := s.f.Sync(); err != nil {
+	if err := s.w.Flush(); err != nil {
+		s.fail()
 		return "", false
 	}
 	return s.f.Name(), true

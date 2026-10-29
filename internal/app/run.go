@@ -538,7 +538,8 @@ func run(version string, ed Edition) int {
 	// AWS configuration; such a tenant also needs KURRA_AWS_ASSUMER_ROLE_ARN
 	// (validated by PUT .../bucket, not here).
 	stsSource := &bucket.LazySTS{Region: cfg.AWSRegion}
-	bucketResolver := bucket.NewResolver(bucketStore, bucket.NewClientCache(stsSource, cfg.PresignTTL))
+	storeClients := bucket.NewClientCache(stsSource, cfg.PresignTTL, bucket.WithInstrumentation(providers.TracerProvider, providers.MeterProvider))
+	bucketResolver := bucket.NewResolver(bucketStore, storeClients)
 	// Its own Tester, not a reuse of the resolver's clients: a connectivity
 	// probe must never share the cached per-tenant client.
 	bucketTester := bucket.NewTester(stsSource, cfg.PresignTTL)
