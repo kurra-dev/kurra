@@ -332,8 +332,8 @@ func TestPutBucket_StalledBodyIsCutOff(t *testing.T) {
 		t.Fatalf("request: %v", err)
 	}
 	_ = resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("status = %d, want 400", resp.StatusCode)
+	if resp.StatusCode != http.StatusRequestTimeout {
+		t.Fatalf("status = %d, want 408", resp.StatusCode)
 	}
 }
 
