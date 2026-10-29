@@ -968,9 +968,16 @@ func streamArtifact(c *gin.Context, deps Deps, principal auth.Principal, art reg
 		c.Header("Content-Length", strconv.FormatInt(size, 10))
 	}
 	c.Status(http.StatusOK)
-	if _, err := io.Copy(c.Writer, body); err != nil {
-		// The status is sent; all that is left is to say the transfer broke.
+	n, err := io.Copy(c.Writer, body)
+	if err == nil && size >= 0 && n != size {
+		err = fmt.Errorf("sent %d of %d bytes", n, size)
+	}
+	if err != nil {
+		// The status is sent, so the connection is cut: a chunked response
+		// would otherwise end cleanly and the browser would keep a truncated
+		// file as complete.
 		slog.WarnContext(ctx, "artifact download stream broke", "ecosystem", eco, "name", name, "err", err)
+		abortConnection(c)
 	}
 }
 
