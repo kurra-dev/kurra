@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -18,6 +19,9 @@ type Hit struct {
 	// Size is the object's size, or -1 when the store cannot report it
 	// without reading the object.
 	Size int64
+	// LastModified is the object's modification time, zero when the store
+	// did not report it.
+	LastModified time.Time
 }
 
 // resolveHit is the one place a cached artifact is found and cleared for
@@ -34,11 +38,11 @@ func (g *Gateway) resolveHit(ctx context.Context, principal auth.Principal, art 
 		return Hit{}, false, err
 	}
 	key := storageKey(principal, art)
-	size, found, err := statKey(ctx, store, key)
+	info, found, err := statInfo(ctx, store, key)
 	if err != nil {
 		return Hit{}, false, storageFailure("check", err)
 	}
-	hit := Hit{Key: key, Store: store, Size: size}
+	hit := Hit{Key: key, Store: store, Size: info.Size, LastModified: info.LastModified}
 	if !found {
 		return hit, false, nil
 	}
@@ -145,7 +149,7 @@ func (g *Gateway) PresignGetWithAdapter(ctx context.Context, principal auth.Prin
 	if err != nil {
 		return PresignedHit{}, false, err
 	}
-	presigner, ok := store.(storage.Presigner)
+	presigner, ok := storage.PresignerOf(store)
 	if !ok {
 		return PresignedHit{}, false, nil
 	}

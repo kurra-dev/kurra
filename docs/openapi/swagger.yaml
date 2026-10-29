@@ -189,7 +189,8 @@ definitions:
       id:
         type: string
       last_used_at:
-        description: LastUsedAt is absent until this token is first used, and trails its latest use by up to a minute.
+        description: LastUsedAt is absent until this token is first used, and trails
+          its latest use by up to a minute.
         type: string
       name:
         type: string
@@ -2560,7 +2561,8 @@ definitions:
       id:
         type: string
       last_used_at:
-        description: LastUsedAt is absent until this token is first used, and trails its latest use by up to a minute.
+        description: LastUsedAt is absent until this token is first used, and trails
+          its latest use by up to a minute.
         type: string
       name:
         type: string
@@ -20572,7 +20574,15 @@ paths:
       description: |-
         On a hosted registry the same headers as GET (Content-Length, Content-Type,
         ETag, Last-Modified, Accept-Ranges and the x-checksum headers) without the body,
-        and 304 for matching validators. A mirror answers 404.
+        and 304 for matching validators. On a mirror the same status and refusals as GET,
+        after the same checks. A cached file is answered from storage with the headers
+        GET sends (Content-Length, Last-Modified, Accept-Ranges); a file not cached is
+        answered from a HEAD to the upstream, with its Content-Length, and nothing is
+        downloaded or cached. A 404 or 410 from the upstream is answered as it is. When
+        the upstream does not answer HEAD, or a signature or attestation policy that
+        judges the file's bytes is in force, the file is fetched and cached as GET would.
+        maven-metadata.xml, its checksums and `.meta/` files are answered from the same
+        live, in-memory copy GET serves.
       parameters:
       - description: Registry slug
         in: path
@@ -20595,8 +20605,25 @@ paths:
           description: invalid maven path
           schema:
             type: string
+        "401":
+          description: missing or invalid token; carries a Basic challenge
+          schema:
+            type: string
+        "403":
+          description: group or artifact reserved by a hosted registry
+          schema:
+            type: string
         "404":
           description: unknown registry, or nothing at the path
+          schema:
+            type: string
+        "429":
+          description: the upstream is throttling kurra; carries Retry-After
+          schema:
+            type: string
+        "502":
+          description: upstream or storage unavailable, or the upstream credential
+            could not be resolved
           schema:
             type: string
       security:

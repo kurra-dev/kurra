@@ -1,5 +1,6 @@
 // Package invalidation evicts short-lived in-process caches (block decisions,
-// effective settings, verified tokens) when what they were computed from
+// effective settings, verified tokens, what a mirror fetched through an
+// upstream that changed) when what they were computed from
 // changes. Each instance
 // applies an invalidation to its own caches; when a Bus is configured it also
 // tells every other instance to, so a change takes effect across a deployment
@@ -33,10 +34,14 @@ const (
 	// KindTokenPrincipal is one verified token: that token alone changed,
 	// such as by being revoked.
 	KindTokenPrincipal Kind = "token_principal"
+	// KindRegistryUpstream is one mirror registry whose upstream URL or
+	// credential changed: its resolution and what was fetched through it.
+	KindRegistryUpstream Kind = "registry_upstream"
 )
 
-// Event is one invalidation. TenantID is set for KindPackage and KindTenant;
-// Ecosystem and Name for KindPackage; TokenHash for KindTokenPrincipal.
+// Event is one invalidation. TenantID is set for KindPackage, KindTenant and
+// KindRegistryUpstream; Ecosystem and Name for KindPackage; TokenHash for
+// KindTokenPrincipal; RegistryID for KindRegistryUpstream.
 type Event struct {
 	Kind      Kind   `json:"kind"`
 	TenantID  string `json:"tenant_id,omitempty"`
@@ -44,7 +49,8 @@ type Event struct {
 	Name      string `json:"name,omitempty"`
 	// TokenHash is the hex-encoded hash a token is stored and cached by,
 	// never the token itself.
-	TokenHash string `json:"token_hash,omitempty"`
+	TokenHash  string `json:"token_hash,omitempty"`
+	RegistryID string `json:"registry_id,omitempty"`
 }
 
 // Bus carries Events between instances. An implementation must not deliver an
@@ -78,6 +84,15 @@ type PrincipalsTarget interface {
 	InvalidateTokenPrincipal(tokenHash string)
 }
 
+// RegistryTarget is what a mirror registry's upstream reaches: its cached
+// resolution and the documents fetched through it.
+type RegistryTarget interface {
+	// InvalidateRegistryUpstream drops what is cached for one registry.
+	InvalidateRegistryUpstream(tenantID, registryID string)
+	// InvalidateRegistryUpstreams drops it for every registry.
+	InvalidateRegistryUpstreams()
+}
+
 // publishTimeout bounds telling the other instances, which is never worth
 // holding a request or a sweep for.
 const publishTimeout = 250 * time.Millisecond
@@ -93,6 +108,7 @@ type Hub struct {
 	blocklist  atomic.Pointer[BlocklistTarget]
 	settings   atomic.Pointer[SettingsTarget]
 	principals atomic.Pointer[PrincipalsTarget]
+	registries atomic.Pointer[RegistryTarget]
 	bus        Bus
 	logger     *slog.Logger
 }
@@ -114,6 +130,16 @@ func (h *Hub) SetSettings(t SettingsTarget) { h.settings.Store(&t) }
 
 // SetPrincipals sets the cache of verified tokens.
 func (h *Hub) SetPrincipals(t PrincipalsTarget) { h.principals.Store(&t) }
+
+// SetRegistries sets what a mirror registry's upstream change evicts.
+func (h *Hub) SetRegistries(t RegistryTarget) { h.registries.Store(&t) }
+
+// InvalidateRegistryUpstream evicts what is cached for one mirror registry
+// whose upstream URL or credential changed, here and on the other instances.
+func (h *Hub) InvalidateRegistryUpstream(tenantID, registryID string) {
+	h.apply(Event{Kind: KindRegistryUpstream, TenantID: tenantID, RegistryID: registryID})
+	h.publish(Event{Kind: KindRegistryUpstream, TenantID: tenantID, RegistryID: registryID})
+}
 
 // Invalidate evicts one package's cached block decision, here and on the other
 // instances. It implements cache.BlocklistInvalidator.
@@ -162,6 +188,10 @@ func (h *Hub) apply(e Event) {
 		if principals := h.principals.Load(); principals != nil {
 			(*principals).InvalidateTokenPrincipal(e.TokenHash)
 		}
+	case KindRegistryUpstream:
+		if registries := h.registries.Load(); registries != nil {
+			(*registries).InvalidateRegistryUpstream(e.TenantID, e.RegistryID)
+		}
 	case KindPackage:
 		if blocklist != nil {
 			(*blocklist).Invalidate(e.TenantID, e.Ecosystem, e.Name)
@@ -205,6 +235,9 @@ func (h *Hub) Run(ctx context.Context) {
 	flush := func() {
 		h.apply(Event{Kind: KindAll})
 		h.apply(Event{Kind: KindPrincipals})
+		if registries := h.registries.Load(); registries != nil {
+			(*registries).InvalidateRegistryUpstreams()
+		}
 	}
 	for ctx.Err() == nil {
 		err := h.bus.Subscribe(ctx, flush, h.apply)

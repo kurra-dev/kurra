@@ -130,6 +130,35 @@ func TestNewInstrumentedStore_PresignerPassthrough(t *testing.T) {
 	}
 }
 
+// conditionalPresignFake is a Presigner that its configuration may turn off.
+type conditionalPresignFake struct {
+	*fakePresignStore
+	can bool
+}
+
+func (s conditionalPresignFake) CanPresign() bool { return s.can }
+
+// A ConditionalPresigner that says no is served like a store with no
+// Presigner, bare or instrumented; one that says yes is a Presigner.
+func TestPresignerOf_ConditionalPresigner(t *testing.T) {
+	tp, mp := noopProviders()
+	for _, can := range []bool{false, true} {
+		s := conditionalPresignFake{fakePresignStore: &fakePresignStore{fakeStore: newFakeStore()}, can: can}
+		if _, ok := PresignerOf(s); ok != can {
+			t.Errorf("CanPresign %v: PresignerOf ok = %v", can, ok)
+		}
+		if _, ok := PresignerOf(NewInstrumentedStore(s, tp, mp)); ok != can {
+			t.Errorf("CanPresign %v: PresignerOf(instrumented) ok = %v", can, ok)
+		}
+		if _, ok := NewInstrumentedStore(s, tp, mp).(Presigner); ok != can {
+			t.Errorf("CanPresign %v: instrumented store is a Presigner = %v", can, ok)
+		}
+	}
+	if _, ok := PresignerOf(newFakeStore()); ok {
+		t.Error("PresignerOf accepted a store with no Presigner")
+	}
+}
+
 // statFake adds Stater to any fake Store.
 type statFake struct{ Store }
 

@@ -117,7 +117,7 @@ func deltaSeconds(v string) time.Duration {
 // revalidateMetadata starts one background revalidation of key unless one is
 // already running or the Gateway is stopping. It keeps ctx's values (the
 // trace, the organization netguard checks) but not its cancellation.
-func (g *Gateway) revalidateMetadata(ctx context.Context, key, ecosystem string, fetch func(ctx context.Context) (metaFetchResult, error)) {
+func (g *Gateway) revalidateMetadata(ctx context.Context, key, registryID, ecosystem string, fetch func(ctx context.Context) (metaFetchResult, error)) {
 	if g.stopCtx.Err() != nil {
 		return
 	}
@@ -136,7 +136,7 @@ func (g *Gateway) revalidateMetadata(ctx context.Context, key, ecosystem string,
 		ctx, span := g.tracer.Start(ctx, "cache.metadata_revalidate", trace.WithAttributes(attribute.String("ecosystem", ecosystem)))
 		defer span.End()
 		// Shared with a foreground request for the same key, if one starts.
-		if _, err := singleflightDoValue(ctx, g.metaGroup, key, func() (metaFetchResult, error) { return fetch(ctx) }); err != nil {
+		if _, err := singleflightDoValue(ctx, g.metaGroup, metaFlightKey(key, g.metaCache.floor(registryID)), func() (metaFetchResult, error) { return fetch(ctx) }); err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
 		}

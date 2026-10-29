@@ -65,7 +65,7 @@ func (h *Handler) redirect(r *http.Request, b ociregistry.Blob) (string, bool) {
 	if err != nil {
 		return "", false
 	}
-	presigner, ok := store.(storage.Presigner)
+	presigner, ok := storage.PresignerOf(store)
 	if !ok {
 		return "", false
 	}

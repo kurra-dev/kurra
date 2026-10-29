@@ -682,6 +682,7 @@ func run(version string, ed Edition) int {
 	// configured (enterprise), on every other instance too.
 	invalidationHub := invalidation.NewHub(rl.InvalidationBus, logger)
 	invalidationHub.SetSettings(settingsCache)
+	invalidationHub.SetRegistries(api.RegistryUpstreamCaches{Resolver: registryResolver, Gateway: gateway})
 	// authStore evicts its own verified tokens on any write through
 	// database; this tells the other instances to evict theirs.
 	invalidationHub.SetPrincipals(authStore)
@@ -1120,6 +1121,9 @@ func run(version string, ed Edition) int {
 		// Settings and block-decision caches are told when settings are
 		// written, here and on every other instance.
 		SettingsInvalidator: invalidationHub,
+		// A mirror's upstream change drops its resolution and metadata on
+		// every instance.
+		RegistryUpstreamInvalidator: invalidationHub,
 
 		HelmHosted:       hostedDeps.HelmHosted,
 		NpmHosted:        hostedDeps.NpmHosted,

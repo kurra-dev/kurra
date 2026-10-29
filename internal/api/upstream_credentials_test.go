@@ -210,7 +210,11 @@ func (f *fakeUpstreamCredStore) Update(_ context.Context, tenantID, id string, u
 	}
 	r.UpdatedAt = time.Now()
 	f.rows[id] = r
-	return r.Credential, nil
+	out := r.Credential
+	for _, regID := range f.refs[id] {
+		out.Registries = append(out.Registries, upstreamcred.RegistryRef{ID: regID, State: upstreamcred.StateActive})
+	}
+	return out, nil
 }
 
 func (f *fakeUpstreamCredStore) Delete(_ context.Context, tenantID, id string) error {

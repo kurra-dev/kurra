@@ -96,7 +96,7 @@ func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) Te
 		return res
 	}
 	defer closeIdle(store)
-	_, res.CanPresign = store.(storage.Presigner)
+	_, res.CanPresign = storage.PresignerOf(store)
 	if checker, ok := store.(storage.BucketChecker); ok {
 		if err := checker.BucketExists(ctx); err != nil {
 			res.EndpointErr = err
@@ -142,7 +142,7 @@ func (t *tester) VerifyMarker(ctx context.Context, tenantID string, b ResolvedBu
 // signProbe presigns a GET of the ownership marker for the public endpoint.
 // It makes no request to it.
 func signProbe(ctx context.Context, store storage.Store) PublicCheck {
-	presigner, ok := store.(storage.Presigner)
+	presigner, ok := storage.PresignerOf(store)
 	if !ok {
 		return PublicCheck{Status: PublicCannotPresign}
 	}

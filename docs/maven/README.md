@@ -162,7 +162,20 @@ path. Maven and Gradle log the 403 and fall through to the next repository, but
 cache the failure for the repository's update interval, so a name released from the
 deny list reaches clients that already asked only after that interval or `mvn -U`.
 
-A mirror has no HEAD route and answers 405 to a write (`Allow: GET`).
+**HEAD.** Maven and Gradle check that a file exists with HEAD, so a mirror answers
+it with the status a GET would get, after the same checks (a reserved or blocked
+file is refused the same way). A cached file is answered from storage with the
+GET's `Content-Length`, `Last-Modified` and `Accept-Ranges`, without asking the
+upstream. A file that is not cached is answered from a HEAD to the upstream, with
+the mirror's credential and the upstream's `Content-Length`: nothing is downloaded
+or cached, and an upstream 404 or 410 is answered as it is. Two cases still fetch
+the file as the GET would, caching it: an upstream that does not answer HEAD (405
+or 501), and a registry signature or build attestation policy in force for the
+tenant, which judges the file's bytes. `maven-metadata.xml`, its checksums and
+`.meta/` files are answered from the same live, in-memory copy the GET serves, so
+the length is that of the document a GET would return.
+
+A mirror answers 405 to a write (`Allow: GET, HEAD`).
 
 ## Hosted
 

@@ -109,6 +109,8 @@ var editionDerived = map[string]string{
 	"Gateway":              "cache.New(..., rl.UpstreamOption, ...): a *Gateway whatever the option is",
 	"SettingsInvalidator":  "invalidation.NewHub(rl.InvalidationBus, ...): a *Hub whatever the bus is",
 	"RegistryContent":      "gateway.TenantStorage: a method value of the gateway above, never nil",
+
+	"RegistryUpstreamInvalidator": "invalidation.NewHub(rl.InvalidationBus, ...): a *Hub whatever the bus is",
 }
 
 // TestRequiredDepsAreAssignedByRun reads run.go, not the running program, so it

@@ -223,6 +223,12 @@ aside), because a client checks a `Release` or `repomd.xml`, its signature and t
 and copies fetched at different times would not match. Setting `KURRA_METADATA_FRESHNESS=0` revalidates every request
 for every ecosystem.
 
+Changing a mirror's `upstream_url` or `upstream_credential_id`, or rotating the secret, scheme or username of the
+upstream credential it uses, drops the copies that mirror holds, on every replica (through the invalidation bus when
+one is configured; otherwise on the replica that took the change, the others following within their lifetime), so the
+next request asks the new upstream and no stale-if-error copy from the old one is served. A request already resolved
+against the old upstream when the change lands is answered from it, but what it fetches is neither kept nor shared.
+
 ```mermaid
 sequenceDiagram
     autonumber

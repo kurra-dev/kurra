@@ -8837,13 +8837,13 @@ msgstr "Bucket policy"
 msgid "object-storage.bucket-required"
 msgstr "Enter a bucket name."
 
-#. Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs. Redirect delivery sends clients to download from storage.
+#. Status line on the Object storage page. The public endpoint is the address clients reach storage at. Redirect delivery sends clients to download from storage.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.can-presign"
 msgstr "This storage can create presigned URLs, so registries can use redirect delivery."
 
-#. Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs.
+#. Status line on the Object storage page. The public endpoint is the address clients reach storage at; without it Kurra never sends clients to storage.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.cannot-presign"
@@ -9335,7 +9335,7 @@ msgstr "Signed links are made for {host}."
 msgid "object-storage.test-public-title"
 msgstr "Public endpoint"
 
-#. Result of the public endpoint check: this storage can't create presigned URLs.
+#. Result of the public endpoint check: the bucket has no public endpoint, so Kurra signs no links for it.
 #. js-lingui-explicit-id
 #: src/app/screens/storage/storage.messages.ts
 msgid "object-storage.test-status-cannot-presign"
@@ -17647,7 +17647,7 @@ msgstr "Inherit from tenant (currently: {mode}) (default)"
 msgid "registry-common.settings.delivery-mode-label"
 msgstr "Delivery mode"
 
-#. Helper text of the delivery mode setting. The placeholder is the general help sentence. A presigned URL is a short-lived download link that storage signs.
+#. Helper text of the delivery mode setting. The placeholder is the general help sentence. The public endpoint is the address clients reach storage at.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.delivery-mode-no-presign"

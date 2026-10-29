@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -399,4 +400,25 @@ type ExistenceAdapter interface {
 	// not, and an error (an *ErrUpstreamStatus for any other status) when it
 	// cannot say. Read-only; cred is nil for an anonymous request.
 	Exists(ctx context.Context, a Artifact, cred *Credential) (bool, error)
+}
+
+// Head is what an upstream says about one file without sending it.
+type Head struct {
+	// ContentLength is the file's size, -1 when the upstream did not say.
+	ContentLength int64
+}
+
+// ErrHeadUnsupported is returned by HeadAdapter.Head when the upstream does
+// not answer HEAD (405 or 501), so the file has to be fetched to learn about
+// it.
+var ErrHeadUnsupported = errors.New("registry: upstream does not answer HEAD")
+
+// HeadAdapter is implemented by adapters that can ask an upstream about one
+// file with a HEAD request, without downloading it.
+type HeadAdapter interface {
+	Adapter
+	// Head asks the upstream about a's file. A status other than 200 is an
+	// *ErrUpstreamStatus, except ErrHeadUnsupported. cred is nil for an
+	// anonymous request.
+	Head(ctx context.Context, a Artifact, cred *Credential) (Head, error)
 }

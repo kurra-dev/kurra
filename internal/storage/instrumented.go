@@ -21,7 +21,7 @@ import (
 // Optional interfaces pass through exactly: the returned Store implements
 // Presigner, Stater, RangeGetter and PrefixStore when next does, and only
 // then, since callers feature-detect them and a backend without one is
-// served differently. Copier is always implemented, answering
+// served differently. A Presigner counts only when PresignerOf accepts it. Copier is always implemented, answering
 // ErrCopyUnsupported when nothing under the wrapper copies, which is what a
 // caller does without one. Anything else (BucketChecker) is reached through
 // Unwrap.
@@ -44,7 +44,7 @@ func NewInstrumentedStore(next Store, tp trace.TracerProvider, mp metric.MeterPr
 		s.opDuration = opDuration
 	}
 
-	presigner, isPresigner := next.(Presigner)
+	presigner, isPresigner := PresignerOf(next)
 	stater, isStater := next.(Stater)
 	ranger, isRanger := next.(RangeGetter)
 	prefixer, isPrefixer := next.(PrefixStore)

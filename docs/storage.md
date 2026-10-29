@@ -12,7 +12,9 @@ probably work through the same code, but are not claimed.
 
 - **endpoint**: where kurra connects to read and write objects. Blank means AWS's regional endpoint.
 - **public endpoint** (optional): the address presigned URLs are signed for, which clients use when a registry's
-  [delivery mode](delivery-mode.md) is `redirect`. Blank means the endpoint.
+  [delivery mode](delivery-mode.md) is `redirect`. Blank means kurra never presigns for the bucket: every download
+  streams through kurra, whatever the delivery mode. On AWS, set it to the regional endpoint
+  (`https://s3.<region>.amazonaws.com`) or a VPC endpoint to allow redirects.
 
 They differ when clients reach storage at a different address than kurra does: kurra and RustFS both run in a
 Kubernetes cluster and kurra uses the in-cluster service name, while clients come in through an ingress. The public
@@ -74,7 +76,7 @@ request:
   checks the bucket's ownership marker (below), writing it on the first success.
 - **Public endpoint** (`public_endpoint`): kurra presigns a `GET` of the marker for the public endpoint and does not
   request it. `status` is `signed`, `error` (signing failed), `not_checked` (the endpoint check failed first) or
-  `cannot_presign`.
+  `cannot_presign` (the bucket has no public endpoint).
 - It returns `probe_url`, a presigned URL valid for a few minutes, and `curl_command`, which prints the HTTP status of
   fetching it. Run the command from a client network: `200` proves clients can download from storage. The probe URL is
   a credential for that one small object; share it only with whoever runs the check.

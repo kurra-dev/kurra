@@ -155,9 +155,9 @@ export function deliveryField(ctx: DeliveryContext): SettingField {
         })
         : t({
           id: "registry-common.settings.delivery-mode-no-presign",
-          message: `${{ base }} Redirect isn't available because this tenant's storage can't create presigned URLs.`,
+          message: `${{ base }} Redirect isn't available because this tenant's bucket has no public endpoint.`,
           comment:
-            "Helper text of the delivery mode setting. The placeholder is the general help sentence. A presigned URL is a short-lived download link that storage signs.",
+            "Helper text of the delivery mode setting. The placeholder is the general help sentence. The public endpoint is the address clients reach storage at.",
         });
     link = {
       to: "storage",
