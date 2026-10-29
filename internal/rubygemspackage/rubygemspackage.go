@@ -272,6 +272,17 @@ type Store interface {
 	// index's versions document.
 	ListAllVersions(ctx context.Context, tenantID, registryID string) ([]NamedVersion, error)
 
+	// WalkIndex calls fn with each version ListAllVersions would return, in
+	// the same order, read from one cursor instead of into a slice. Only the
+	// fields the compact index shows are set. An error from fn stops the walk
+	// and is returned.
+	WalkIndex(ctx context.Context, tenantID, registryID string, fn func(NamedVersion) error) error
+
+	// Generation returns the registry's generation: every write that changes
+	// what ListAllVersions returns moves it forward in its own transaction,
+	// so a document built after reading it is at least that current.
+	Generation(ctx context.Context, tenantID, registryID string) (string, error)
+
 	// GetByFilename resolves a .gem filename back to its ready version. A
 	// platform suffix can contain hyphens, so the filename is matched against
 	// each row's name-version[-platform].gem, never split. A registry holds

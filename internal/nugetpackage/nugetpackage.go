@@ -442,6 +442,62 @@ type NamedVersion struct {
 	Version
 }
 
+// SearchQuery is what the search and autocomplete services ask of a
+// registry's packages.
+type SearchQuery struct {
+	// Q is split on whitespace and every word must occur (case-insensitively)
+	// in a package's id, or in the title or tags of one of its listed
+	// versions; an empty Q matches every package.
+	Q string
+	// Prerelease keeps prerelease versions and SemVer2 SemVer 2.0.0 ones;
+	// PackageType, when set, keeps only versions of that package type. A
+	// package matches when the query keeps one of its listed versions.
+	Prerelease  bool
+	SemVer2     bool
+	PackageType string
+	// Skip and Take page the matching packages, in id order.
+	Skip, Take int
+	// IDsOnly leaves the versions of each hit out.
+	IDsOnly bool
+}
+
+// Keeps reports whether the query keeps the version v.
+func (q SearchQuery) Keeps(v Version) bool {
+	if !q.Prerelease && strings.Contains(v.VersionKey, "-") {
+		return false
+	}
+	if !q.SemVer2 && v.IsSemVer2 {
+		return false
+	}
+	if q.PackageType != "" {
+		for _, t := range v.Metadata.Types() {
+			if strings.EqualFold(t.Name, q.PackageType) {
+				return true
+			}
+		}
+		return false
+	}
+	return true
+}
+
+// SearchHit is one package a search matched.
+type SearchHit struct {
+	Key       string // lowercase package id
+	DisplayID string
+	// Versions are the canonical keys of the versions the query keeps, in
+	// version order (CompareKeys), and Latest is the last of them. Both are
+	// empty with SearchQuery.IDsOnly.
+	Versions []string
+	Latest   Version
+}
+
+// SearchPage is one page of a search: its hits, and how many packages
+// matched in all.
+type SearchPage struct {
+	Total int
+	Hits  []SearchHit
+}
+
 // PendingClaim is a version row still pending, as the reaper lists it.
 type PendingClaim struct {
 	ID         string
@@ -474,11 +530,10 @@ type Store interface {
 	// none or version is not a NuGet version.
 	GetVersion(ctx context.Context, tenantID, registryID, id, version string) (Package, Version, error)
 
-	// Search returns every ready, listed version of the registry's packages
-	// matching q, ordered by package id. q is split on whitespace and every
-	// word must occur (case-insensitively) in a package's id, or in the title
-	// or tags of one of its versions; an empty q matches every package.
-	Search(ctx context.Context, tenantID, registryID, q string) ([]NamedVersion, error)
+	// Search returns one page of the registry's packages matching q, in id
+	// order, and how many match in all. Only ready, listed versions count.
+	// The rows it reads are bounded by the page, not by the registry.
+	Search(ctx context.Context, tenantID, registryID string, q SearchQuery) (SearchPage, error)
 
 	// PublishVersion creates the package row if this is its first version,
 	// and publishes v in three steps. It returns ErrVersionExists if the

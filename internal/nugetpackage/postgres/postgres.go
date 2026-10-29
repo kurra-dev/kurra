@@ -8,7 +8,6 @@ import (
 	"errors"
 	"log/slog"
 	"reflect"
-	"strings"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -194,44 +193,6 @@ func (s *Store) GetVersion(ctx context.Context, tenantID, registryID, id, versio
 		return nugetpackage.Package{}, nugetpackage.Version{}, err
 	}
 	return pkg.toDomain(), row.toDomain(), nil
-}
-
-type joinedRow struct {
-	PackageKey string `bun:"package_key"`
-	DisplayID  string `bun:"display_id"`
-	dbVersion
-}
-
-// likeEscaper escapes the wildcards of a LIKE pattern.
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
-
-func (s *Store) Search(ctx context.Context, tenantID, registryID, q string) ([]nugetpackage.NamedVersion, error) {
-	var rows []joinedRow
-	query := s.db.NewSelect().
-		TableExpr("nuget_package_versions AS v").
-		ColumnExpr("p.package_key AS package_key, p.display_id AS display_id, v.*").
-		Join("JOIN nuget_packages AS p ON p.id = v.package_id").
-		Where("p.tenant_id = ?", tenantID).
-		Where("p.registry_id = ?", registryID).
-		Where("v.state = ?", nugetpackage.StateReady).
-		Where("v.listed")
-	for _, word := range strings.Fields(strings.ToLower(q)) {
-		pattern := "%" + likeEscaper.Replace(word) + "%"
-		query = query.Where(`p.id IN (
-			SELECT pp.id FROM nuget_packages pp
-			LEFT JOIN nuget_package_versions vv ON vv.package_id = pp.id AND vv.state = 'ready' AND vv.listed
-			WHERE pp.registry_id = ?
-			AND (pp.package_key LIKE ? OR lower(vv.metadata->>'title') LIKE ? OR lower(vv.metadata->>'tags') LIKE ?))`,
-			registryID, pattern, pattern, pattern)
-	}
-	if err := query.OrderExpr("p.package_key, v.created_at, v.id").Scan(ctx, &rows); err != nil {
-		return nil, err
-	}
-	out := make([]nugetpackage.NamedVersion, len(rows))
-	for i, r := range rows {
-		out[i] = nugetpackage.NamedVersion{Key: r.PackageKey, DisplayID: r.DisplayID, Version: r.toDomain()}
-	}
-	return out, nil
 }
 
 // PublishVersion find-or-creates the package row, inserts v as a pending

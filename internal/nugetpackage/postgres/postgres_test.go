@@ -77,6 +77,23 @@ func newFixture(t *testing.T) fixture {
 	}
 }
 
+// searchVersions searches registry for q with no filter, on one page, and
+// returns the version keys of every hit, each prefixed with its package key.
+func (f fixture) searchVersions(t *testing.T, tenant, registry, q string) []string {
+	t.Helper()
+	page, err := f.store.Search(context.Background(), tenant, registry, nugetpackage.SearchQuery{Q: q, Prerelease: true, SemVer2: true, Take: 1000})
+	if err != nil {
+		t.Fatalf("Search(%q): %v", q, err)
+	}
+	var out []string
+	for _, h := range page.Hits {
+		for _, v := range h.Versions {
+			out = append(out, h.Key+" "+v)
+		}
+	}
+	return out
+}
+
 func testVersion(t *testing.T, version string) nugetpackage.Version {
 	t.Helper()
 	key, err := nugetpackage.ParseVersion(version)
@@ -151,8 +168,8 @@ func TestStore_PublishVersion_PendingClaim(t *testing.T) {
 	if _, _, err := f.store.GetVersion(ctx, f.tenant, f.a, "pend", "1.0.0"); !errors.Is(err, nugetpackage.ErrNotFound) {
 		t.Errorf("a pending version is downloadable: err = %v", err)
 	}
-	if got, err := f.store.Search(ctx, f.tenant, f.a, ""); err != nil || len(got) != 0 {
-		t.Errorf("a pending version is searchable: %v, %v", got, err)
+	if got := f.searchVersions(t, f.tenant, f.a, ""); len(got) != 0 {
+		t.Errorf("a pending version is searchable: %v", got)
 	}
 	if _, _, err := f.store.SetListed(ctx, f.tenant, f.a, "pend", "1.0.0", false); !errors.Is(err, nugetpackage.ErrNotFound) {
 		t.Errorf("a pending version can be unlisted: err = %v", err)
@@ -215,7 +232,7 @@ func TestStore_ScopedByRegistryAndTenant(t *testing.T) {
 	if _, _, err := f.store.GetVersion(ctx, other, f.a, "shared", "1.0.0"); !errors.Is(err, nugetpackage.ErrNotFound) {
 		t.Errorf("another tenant gets the version: %v", err)
 	}
-	if got, _ := f.store.Search(ctx, other, f.a, ""); len(got) != 0 {
+	if got := f.searchVersions(t, other, f.a, ""); len(got) != 0 {
 		t.Errorf("another tenant searches the registry: %v", got)
 	}
 	if _, _, err := f.store.SetListed(ctx, other, f.a, "shared", "1.0.0", false); !errors.Is(err, nugetpackage.ErrNotFound) {
@@ -305,16 +322,20 @@ func TestStore_ListedAndSearch(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := f.store.Search(ctx, f.tenant, f.a, "")
-	if err != nil || len(got) != 3 || got[0].Key != "alpha.pkg" || got[0].DisplayID != "Alpha.Pkg" || got[2].Key != "beta.pkg" {
-		t.Fatalf("Search(\"\") = %+v, %v", got, err)
+	page, err := f.store.Search(ctx, f.tenant, f.a, nugetpackage.SearchQuery{Take: 20})
+	if err != nil || page.Total != 2 || len(page.Hits) != 2 || page.Hits[0].Key != "alpha.pkg" || page.Hits[0].DisplayID != "Alpha.Pkg" ||
+		page.Hits[0].Latest.VersionKey != "2.0.0" || page.Hits[1].Key != "beta.pkg" {
+		t.Fatalf("Search(\"\") = %+v, %v", page, err)
+	}
+	if got := f.searchVersions(t, f.tenant, f.a, ""); len(got) != 3 || got[0] != "alpha.pkg 1.0.0" || got[2] != "beta.pkg 1.0.0" {
+		t.Fatalf("Search(\"\") versions = %v", got)
 	}
 	for q, want := range map[string]int{"alpha": 2, "ALPHA pkg": 2, "title": 3, "one": 3, "two  one": 3, "title 2.0.0": 2, "nomatch": 0, "alpha beta": 0, "%": 0, "_": 0, `\`: 0} {
-		if got, err := f.store.Search(ctx, f.tenant, f.a, q); err != nil || len(got) != want {
-			t.Errorf("Search(%q) = %d versions, %v; want %d", q, len(got), err, want)
+		if got := f.searchVersions(t, f.tenant, f.a, q); len(got) != want {
+			t.Errorf("Search(%q) = %d versions; want %d", q, len(got), want)
 		}
 	}
-	if got, _ := f.store.Search(ctx, f.tenant, f.b, ""); len(got) != 0 {
+	if got := f.searchVersions(t, f.tenant, f.b, ""); len(got) != 0 {
 		t.Errorf("another registry's search returned %d versions", len(got))
 	}
 
@@ -322,7 +343,7 @@ func TestStore_ListedAndSearch(t *testing.T) {
 	if err != nil || v.Listed || !changed {
 		t.Fatalf("SetListed(false) = %+v, %v", v, err)
 	}
-	if got, _ := f.store.Search(ctx, f.tenant, f.a, "alpha"); len(got) != 1 || got[0].VersionKey != "1.0.0" {
+	if got := f.searchVersions(t, f.tenant, f.a, "alpha"); len(got) != 1 || got[0] != "alpha.pkg 1.0.0" {
 		t.Errorf("an unlisted version is searchable: %+v", got)
 	}
 	// The unlisted version is still downloadable and listed in ListVersions.

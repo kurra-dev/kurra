@@ -337,20 +337,31 @@ type Descriptor struct {
 	Annotations  map[string]string `json:"annotations,omitempty"`
 }
 
+// ReferrerList is one page of a subject's referrers. Next is the page token
+// of the following page, "" on the last.
+type ReferrerList struct {
+	Referrers []Descriptor
+	Next      string
+}
+
 // Referrers lists the manifests of repo whose subject is digest, optionally
-// only those of one artifact type. The subject need not exist, and an unknown
-// repository answers with an empty list, as the spec requires of a registry
-// that supports the API.
-func (e *Engine) Referrers(ctx context.Context, repo, digest, artifactType string) ([]Descriptor, error) {
+// only those of one artifact type, oldest first, one page of at most
+// ReferrersPage after the page token after ("" for the first). The subject
+// need not exist, and an unknown repository answers with an empty list, as
+// the spec requires of a registry that supports the API.
+func (e *Engine) Referrers(ctx context.Context, repo, digest, artifactType, after string) (ReferrerList, error) {
 	if err := e.checkRepo(repo); err != nil {
-		return nil, err
+		return ReferrerList{}, err
 	}
 	if err := checkDigest(digest); err != nil {
-		return nil, err
+		return ReferrerList{}, err
 	}
-	ms, err := e.meta.Referrers(ctx, e.scope, repo, digest, artifactType)
+	ms, next, err := e.meta.Referrers(ctx, e.scope, repo, digest, artifactType, after, ReferrersPage)
+	if errors.Is(err, ErrInvalidPage) {
+		return ReferrerList{}, newError(http.StatusBadRequest, CodePaginationInvalid, "invalid referrers page token")
+	}
 	if err != nil {
-		return nil, err
+		return ReferrerList{}, err
 	}
 	out := make([]Descriptor, 0, len(ms))
 	for _, m := range ms {
@@ -358,11 +369,11 @@ func (e *Engine) Referrers(ctx context.Context, repo, digest, artifactType strin
 			if errors.Is(err, ErrNotFound) {
 				continue
 			}
-			return nil, err
+			return ReferrerList{}, err
 		}
 		out = append(out, Descriptor{MediaType: m.MediaType, Digest: m.Digest, Size: m.Size, ArtifactType: m.ArtifactType, Annotations: m.Annotations})
 	}
-	return out, nil
+	return ReferrerList{Referrers: out, Next: next}, nil
 }
 
 // BlobRefs counts what still refers to a blob across the registry.

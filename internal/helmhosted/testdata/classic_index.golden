@@ -1,0 +1,1086 @@
+== GET /index.yaml
+200
+Content-Type: text/yaml; charset=utf-8
+ETag: "0e8525a5c56605816e3a107ed5c5998ebcc10738e274bb01dedcee4860462670"
+apiVersion: v1
+entries:
+  chart00001:
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:55Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: 36493f81649f05d0c50d1b98b27ac7a6311ae639142665e0ad0977a6bc447c50
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.9.0.tgz
+    version: 1.9.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:49Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: 34b80891fd042b2acd785a0319709425e0ade1185ff3c7caec1912f427eb362a
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.8.0.tgz
+    version: 1.8.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:43Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: fc9cb4cb2db374365472a57edf03d7d202cd0b3a027dd6551f5d3c6d0697f5ac
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:37Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: 93ff0e5bedabf5ab2ead0fd227bdd62586138692c4c37c4b7b1529b040c004cb
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.6.0.tgz
+    version: 1.6.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:31Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: fdd7820c8f8c958c08a23a7a1e11e9e04295303d8868e32f582c3d3d209a361d
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.5.0.tgz
+    version: 1.5.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:25Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: 376080114c215a728c5e944640fe33477dc54f8907662d644cc91f6a098adfd8
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.4.0.tgz
+    version: 1.4.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:19Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: b542132ecaea8a2175faa02b001095db63a32d739f23abc874c48683316ea87c
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.3.0.tgz
+    version: 1.3.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:07Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: a5a342071e0adacf8e46f454773285a2bf7c0dbe3dbb8a211e7559dee1d34050
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.1.0.tgz
+    version: 1.1.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:01Z"
+    description: The chart00001 chart, seeded for benchmarks.
+    digest: d6154abec006b2310686b015d442a657c45787844edbe028aebb5ac794d538a9
+    home: https://example.com/chart00001
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00001
+    type: application
+    urls:
+    - charts/chart00001/chart00001-1.0.0.tgz
+    version: 1.0.0
+  chart00002:
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:56Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: c928851c634246f32232c949b4d9f44b1528bffa9fa76b632f74f3ecb37cd76e
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.9.0.tgz
+    version: 1.9.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:50Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: 91837f1f8b061055b7625ae354b54947e68311f4ac5440c22ca855e36773be30
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.8.0.tgz
+    version: 1.8.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:44Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: 7c68d9858bfc238146da22d96d33760d813f079c988d1db0a90487807d35d8a8
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:38Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: cc456eecab98f8769a35ac404967052d500207e86b77aee05fc97aee415a95f1
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.6.0.tgz
+    version: 1.6.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:32Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: 6cdb537fc2edd595f0d52d7396c4ccccae2e48784aa40de963f6065c6b8093b8
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.5.0.tgz
+    version: 1.5.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:20Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: 5d4f7b63800dd49021a12ef670e4ba870276b5fef2e215dd8524f3eb5ade06d8
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.3.0.tgz
+    version: 1.3.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:14Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: 7d115da714811a84e8ba4e5683035d489ddcf94dde530480e39d889192b5a721
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.2.0.tgz
+    version: 1.2.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:08Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: 85b5c41b9cbd124f71ccd25e323019b5f1230016f3c1376b3963bdbaac7741f4
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.1.0.tgz
+    version: 1.1.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:02Z"
+    description: The chart00002 chart, seeded for benchmarks.
+    digest: c293a2f96cf7cb86a385a92cbef2cc8065c8e388435da275308bbe282cadf728
+    home: https://example.com/chart00002
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00002
+    type: application
+    urls:
+    - charts/chart00002/chart00002-1.0.0.tgz
+    version: 1.0.0
+  chart00003:
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:57Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: de10cae643d4566fa5a7b2840daceec787ff6e5d727b85efe8e4b70d062b4dcd
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.9.0.tgz
+    version: 1.9.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:51Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: 654b561c9090bdbe5f957c83c006a5585c1748a2ba5ca52a7249f0651f303b96
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.8.0.tgz
+    version: 1.8.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:45Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: dc8facddfae909f5cb427f376e6afc5c1a1cc42c6c7013c32e648a2b416d1a36
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:33Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: 0f332e1d30f6e43daff15405f3cdec2f76a231e166673fb44f321493d05f52b7
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.5.0.tgz
+    version: 1.5.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:27Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: bf2490c9992f5af628780f50207e50fc89f25e1abbec7c3e9bf002b6ea570fe8
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.4.0.tgz
+    version: 1.4.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:21Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: 842512934647b315d9ff9cd2e89ef02b5e073ed4c8f6820cafae80e5512b64a0
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.3.0.tgz
+    version: 1.3.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:15Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: 855ed5418e3b73cdbfc689b7eafe01df6547fbbb701dd0a8fbbfc55112417455
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.2.0.tgz
+    version: 1.2.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:09Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: 967a4f5faefe5072bf8aa7d5f460d537369f51f5cc623a95cd8f70b668f4e3b5
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.1.0.tgz
+    version: 1.1.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:03Z"
+    description: The chart00003 chart, seeded for benchmarks.
+    digest: 65df745ca8f3cf7562f3029b6a5caa4e9be64cb56742780a54903a59e4395a76
+    home: https://example.com/chart00003
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00003
+    type: application
+    urls:
+    - charts/chart00003/chart00003-1.0.0.tgz
+    version: 1.0.0
+  chart00004:
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:58Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: 42459be905cbdc831fba1aef10f5c8ceec3ed0382693267f79d51e668e55f400
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.9.0.tgz
+    version: 1.9.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:46Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: d902ba5808ddbed8e1cd0529e5c15d8fac594ca37332178c72a7dd63ae28bb49
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:40Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: 71728048d9bd5829cd9e634adfd1dee9a53e599b9bc5265e30f44c0ea82726f4
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.6.0.tgz
+    version: 1.6.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:34Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: 653aea1f19fc057a7a03487f6f9ac8def897d4d316a32994d0af62b9d093971e
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.5.0.tgz
+    version: 1.5.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:28Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: 6ec597b8b5ef6eee0921e770e20ddd6392dfcb8b7d909a267af3484eb01e756a
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.4.0.tgz
+    version: 1.4.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:22Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: 6d23df8227451f2fe079a3fa16bad3fd8196d60a81daba5ab36ff4fc6b51f2d1
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.3.0.tgz
+    version: 1.3.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:16Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: 5d23c4d0114e4b29f6b164c89b1525c880b75f4f0090ef8f2c39f4b8ae5c3f99
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.2.0.tgz
+    version: 1.2.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:10Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: 6776a21b7d2b59e047cf471e3acc10e5004db4ad934054346747c2043ff5ce9e
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.1.0.tgz
+    version: 1.1.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:04Z"
+    description: The chart00004 chart, seeded for benchmarks.
+    digest: f83876e997dcc93b085a1effdae00da646210e489f247b2426fb930dea01aafa
+    home: https://example.com/chart00004
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00004
+    type: application
+    urls:
+    - charts/chart00004/chart00004-1.0.0.tgz
+    version: 1.0.0
+  chart00005:
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:59Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: 5528fd49820ab10421f49d58b9e77d4b3cb30412b36a70c0e6a7703fe10ca5e0
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.9.0.tgz
+    version: 1.9.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:53Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: 875629e5ec33475abb889bd52332d3dfdf4fa35465acb767cae156c66e9de0c9
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.8.0.tgz
+    version: 1.8.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:47Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: b1553010a6c032ef9d06ba47808b15243beccd6152e45ef0f8fcbc0251e7664c
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:41Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: cead866c716b247596321ef57156ff985e25c56330d252cf0ca63dc0cc38343b
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.6.0.tgz
+    version: 1.6.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:35Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: 9f18c7a98fc4362440bed7f4c3759f67dfe99864a7db5d9713bf34c70dbc90bd
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.5.0.tgz
+    version: 1.5.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:29Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: 97bb29a682bb4d09fc1e8812a65c63e16296c7ccc379ba20a1fc40395845ba6e
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.4.0.tgz
+    version: 1.4.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:23Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: 8c2619dc8b3d804a77e59c1659ebdb8f674fb60280c5011b0f23b7e0fd527a90
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.3.0.tgz
+    version: 1.3.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:17Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: 28e153f0455d0bfae53ce8a593afb8547eb33944babd8c85cda53985442bb3b0
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.2.0.tgz
+    version: 1.2.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:11Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: 5272529cd6df967256cb8559be9d4295f45b19241d1b0a4b6b7743e431efcfe8
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.1.0.tgz
+    version: 1.1.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:05Z"
+    description: The chart00005 chart, seeded for benchmarks.
+    digest: 1344b07e0970f58bb7bf694d8b335c3066a6c51aa5b904f4d071c238c6c183da
+    home: https://example.com/chart00005
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00005
+    type: application
+    urls:
+    - charts/chart00005/chart00005-1.0.0.tgz
+    version: 1.0.0
+  chart00006:
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:01:00Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: bf1ec223503517acfcadfecd968ab9fd851e039d5eeefac4a95da5f9d10586a0
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.9.0.tgz
+    version: 1.9.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:54Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: af018f995a8290f7bd76769594f24b75eb0cc4ffa2a3c1781bfaf73e8767b2f7
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.8.0.tgz
+    version: 1.8.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:48Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: aa2d30d92fc4dddfdd12f73e406d5d1e88f166277f36a9da6c67df1447d4d898
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.7.0.tgz
+    version: 1.7.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:42Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: 395bbcc5717e388dfda298a16a6f236bfc3a5f8ae8b7c5bc47cd5e425c597307
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.6.0.tgz
+    version: 1.6.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:36Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: 185154dedde6a7eacef7a9ddce0327f701c3f77b93da5c495df887ed2c5930a1
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.5.0.tgz
+    version: 1.5.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:30Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: c735a58875ba7c85a341100a7db8ea95f3ffae871436581c5dca12d4ad5230e8
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.4.0.tgz
+    version: 1.4.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:24Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: 2d92ad3ecaee4542296bd2017667ff1bcff8130a89778e915b332407e7b40e3d
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.3.0.tgz
+    version: 1.3.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:18Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: 7dc781d87a201041b66b2660a8460e0445a610e48db48339a4e84920b5fdd45a
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.2.0.tgz
+    version: 1.2.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:12Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: 3a3a07c7f555540ef7761b9ef250e8f66a3710c2da880acccbb2a65f77a02df8
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.1.0.tgz
+    version: 1.1.0
+  - annotations:
+      category: Infrastructure
+    apiVersion: v2
+    appVersion: 2.4.1
+    created: "2026-01-01T00:00:06Z"
+    description: The chart00006 chart, seeded for benchmarks.
+    digest: df043f86f392c988e223910009b0d6d0bfbe530dc2d88a45d3912bf57faddf51
+    home: https://example.com/chart00006
+    keywords:
+    - bench
+    - web
+    maintainers:
+    - email: charts@example.com
+      name: Kurra
+    name: chart00006
+    type: application
+    urls:
+    - charts/chart00006/chart00006-1.0.0.tgz
+    version: 1.0.0
+generated: <time>
+
+== GET /index.yaml
+200
+Content-Type: text/yaml; charset=utf-8
+ETag: "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+apiVersion: v1
+entries: {}
+generated: <time>
+

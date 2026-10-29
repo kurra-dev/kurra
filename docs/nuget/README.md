@@ -197,7 +197,12 @@ clients:
   `SearchQueryService/3.5.0` requires. An unlisted version is never shown, and a
   package with only unlisted versions does not appear. Autocomplete with `id`
   lists the listed versions of that package. Results come in package id order;
-  `totalDownloads` is 0 and `verified` false.
+  `totalDownloads` is 0 and `verified` false. The filters, the order and the page
+  are applied in the database: a request reads the ids of one page, the versions
+  of those packages and the newest version of each in full, in one snapshot, so
+  its memory is bounded by `take` whatever the size of the registry.
+  `totalHits` is still exact, counted by the database. A `skip` or `take` past
+  its limit is clamped, not refused, as nuget.org does.
 - **Unlist and relist.** `dotnet nuget delete` is `DELETE
   .../v3/push/{id}/{version}`: as on nuget.org it unlists the version (204). It
   stays in the flat container and downloadable by exact version, so restore and

@@ -43,11 +43,7 @@ func (m *gzipMemo) get(sum [sha256.Size]byte, body []byte) []byte {
 	}
 	m.mu.Unlock()
 
-	var buf bytes.Buffer
-	zw := gzip.NewWriter(&buf)
-	_, _ = zw.Write(body) // a bytes.Buffer does not fail
-	_ = zw.Close()
-	gz := buf.Bytes()
+	gz := gzipCompactIndex(body)
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -60,6 +56,14 @@ func (m *gzipMemo) get(sum [sha256.Size]byte, body []byte) []byte {
 		m.gz[sum] = gz
 	}
 	return gz
+}
+
+func gzipCompactIndex(body []byte) []byte {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	_, _ = zw.Write(body) // a bytes.Buffer does not fail
+	_ = zw.Close()
+	return buf.Bytes()
 }
 
 // acceptsGzip reports whether an Accept-Encoding header allows gzip.
@@ -94,6 +98,41 @@ func acceptsGzip(header string) bool {
 func ServeCompactIndex(c *gin.Context, contentType string, body []byte) {
 	md5sum := md5.Sum(body) //nolint:gosec // see the import // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 	sha := sha256.Sum256(body)
+	serveCompactIndex(c, contentType, body, md5sum, sha, func() []byte { return compactIndexGzip.get(sha, body) })
+}
+
+// CompactIndexDoc is a compact-index document that is served many times
+// unchanged, with what serving it needs computed once: its digests when it
+// is made, its gzip form when a client first accepts it.
+type CompactIndexDoc struct {
+	body   []byte
+	md5sum [md5.Size]byte
+	sha    [sha256.Size]byte
+	gzOnce sync.Once
+	gz     []byte
+}
+
+// NewCompactIndexDoc digests body, which must not change afterwards.
+func NewCompactIndexDoc(body []byte) *CompactIndexDoc {
+	return &CompactIndexDoc{
+		body:   body,
+		md5sum: md5.Sum(body), //nolint:gosec // see the import // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
+		sha:    sha256.Sum256(body),
+	}
+}
+
+// Body returns the document.
+func (d *CompactIndexDoc) Body() []byte { return d.body }
+
+// ServeCompactIndexDoc is ServeCompactIndex for a document made once.
+func ServeCompactIndexDoc(c *gin.Context, contentType string, d *CompactIndexDoc) {
+	serveCompactIndex(c, contentType, d.body, d.md5sum, d.sha, func() []byte {
+		d.gzOnce.Do(func() { d.gz = gzipCompactIndex(d.body) })
+		return d.gz
+	})
+}
+
+func serveCompactIndex(c *gin.Context, contentType string, body []byte, md5sum [md5.Size]byte, sha [sha256.Size]byte, gzipped func() []byte) {
 	h := c.Writer.Header()
 	h.Set("ETag", `"`+hex.EncodeToString(md5sum[:])+`"`)
 	h.Set("Repr-Digest", "sha-256=:"+base64.StdEncoding.EncodeToString(sha[:])+":")
@@ -104,7 +143,7 @@ func ServeCompactIndex(c *gin.Context, contentType string, body []byte) {
 	h.Set("Content-Type", contentType)
 	h.Add("Vary", "Accept-Encoding")
 	if len(body) >= compactIndexGzipMin && c.Request.Header.Get("Range") == "" && acceptsGzip(c.Request.Header.Get("Accept-Encoding")) {
-		body = compactIndexGzip.get(sha, body)
+		body = gzipped()
 		h.Set("Content-Encoding", "gzip")
 		// ServeContent states no length for a coded response; without one a
 		// cut body could not be told from a whole one.

@@ -55,7 +55,8 @@ never reused: image references in manifests and lock files carry it.
   wire handler in `internal/ociwire`): monolithic, chunked and mounted blob
   uploads with sha256 verification and resumable sessions, manifests of image,
   index and artifact types with their referenced blobs checked, tags with
-  pagination, referrers with the `artifactType` filter, ranged blob reads and
+  pagination, referrers with the `artifactType` filter (1,000 per page, the
+  next page linked with `Link` as the spec allows), ranged blob reads and
   the spec's error codes. Bytes live in the tenant's bucket under the
   registry's key prefix; metadata lives in `oci_*` tables.
 - **Mirrors**: digest-addressed manifest and blob GETs are cached through

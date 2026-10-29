@@ -124,7 +124,7 @@ sequenceDiagram
 
 A hosted registry never contacts rubygems.org: a gem it does not have, a
 removed version and a removed registry are all 404. The `versions` document is
-rebuilt on every read, so it is not append-only. Bundler asks for the bytes it
+rebuilt after every write to the registry, so it is not append-only. Bundler asks for the bytes it
 lacks (`Range: bytes=<size-1>-` with the ETag of its copy); the 206 is correct
 when the document only grew, and when it did not, the `Repr-Digest` of the whole
 document fails Bundler's check of the assembled file and Bundler fetches the whole

@@ -5,6 +5,7 @@ package memory
 import (
 	"context"
 	"sort"
+	"strconv"
 	"sync"
 	"time"
 
@@ -810,11 +811,22 @@ func (s *Store) ForgetDeletes(_ context.Context, sc ociregistry.Scope, keys []st
 	return nil
 }
 
-func (s *Store) Referrers(_ context.Context, sc ociregistry.Scope, repo, subject, artifactType string) ([]ociregistry.Manifest, error) {
+// Referrers pages by push sequence: a page token is the sequence number of
+// the last referrer of the page.
+func (s *Store) Referrers(_ context.Context, sc ociregistry.Scope, repo, subject, artifactType, after string, limit int) ([]ociregistry.Manifest, string, error) {
+	afterSeq := 0
+	if after != "" {
+		n, err := strconv.Atoi(after)
+		if err != nil || n < 1 {
+			return nil, "", ociregistry.ErrInvalidPage
+		}
+		afterSeq = n
+	}
+	limit = max(limit, 1)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if ml, ok := s.repoMans[linkKey{sc, repo, subject}]; ok && !ml.live() {
-		return nil, nil
+		return nil, "", nil
 	}
 	type entry struct {
 		seq int
@@ -822,7 +834,7 @@ func (s *Store) Referrers(_ context.Context, sc ociregistry.Scope, repo, subject
 	}
 	var found []entry
 	for k, ml := range s.repoMans {
-		if k.scope != sc || k.repo != repo || !ml.live() {
+		if k.scope != sc || k.repo != repo || !ml.live() || ml.seq <= afterSeq {
 			continue
 		}
 		m := withoutRefs(s.manifests[digestKey{sc, k.digest}])
@@ -831,12 +843,14 @@ func (s *Store) Referrers(_ context.Context, sc ociregistry.Scope, repo, subject
 		}
 	}
 	sort.Slice(found, func(i, j int) bool { return found[i].seq < found[j].seq })
-	if len(found) > ociregistry.MaxReferrers {
-		found = found[:ociregistry.MaxReferrers]
+	next := ""
+	if len(found) > limit {
+		found = found[:limit]
+		next = strconv.Itoa(found[limit-1].seq)
 	}
 	out := make([]ociregistry.Manifest, len(found))
 	for i, f := range found {
 		out[i] = f.m
 	}
-	return out, nil
+	return out, next, nil
 }

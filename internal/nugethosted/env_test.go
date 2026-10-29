@@ -127,12 +127,12 @@ func (f *fakeStore) GetVersion(_ context.Context, tenantID, registryID, id, vers
 	return nugetpackage.Package{}, nugetpackage.Version{}, nugetpackage.ErrNotFound
 }
 
-func (f *fakeStore) Search(_ context.Context, tenantID, registryID, q string) ([]nugetpackage.NamedVersion, error) {
+func (f *fakeStore) Search(_ context.Context, tenantID, registryID string, q nugetpackage.SearchQuery) (nugetpackage.SearchPage, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	prefix := tenantID + "/" + registryID + "/"
-	words := strings.Fields(strings.ToLower(q))
-	var out []nugetpackage.NamedVersion
+	words := strings.Fields(strings.ToLower(q.Q))
+	var hits []nugetpackage.SearchHit
 	for k, pkg := range f.packages {
 		if !strings.HasPrefix(k, prefix) {
 			continue
@@ -156,19 +156,31 @@ func (f *fakeStore) Search(_ context.Context, tenantID, registryID, q string) ([
 		if !all {
 			continue
 		}
+		var kept []nugetpackage.Version
 		for _, v := range f.versions[k] {
-			if v.State == nugetpackage.StateReady && v.Listed {
-				out = append(out, nugetpackage.NamedVersion{Key: pkg.Key, DisplayID: pkg.DisplayID, Version: *v})
+			if v.State == nugetpackage.StateReady && v.Listed && q.Keeps(*v) {
+				kept = append(kept, *v)
 			}
 		}
-	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Key != out[j].Key {
-			return out[i].Key < out[j].Key
+		if len(kept) == 0 {
+			continue
 		}
-		return out[i].CreatedAt.Before(out[j].CreatedAt)
-	})
-	return out, nil
+		sort.Slice(kept, func(i, j int) bool { return kept[i].CreatedAt.Before(kept[j].CreatedAt) })
+		sort.SliceStable(kept, func(i, j int) bool { return nugetpackage.CompareKeys(kept[i].VersionKey, kept[j].VersionKey) < 0 })
+		hit := nugetpackage.SearchHit{Key: pkg.Key, DisplayID: pkg.DisplayID}
+		if !q.IDsOnly {
+			for _, v := range kept {
+				hit.Versions = append(hit.Versions, v.VersionKey)
+			}
+			hit.Latest = kept[len(kept)-1]
+		}
+		hits = append(hits, hit)
+	}
+	sort.Slice(hits, func(i, j int) bool { return hits[i].Key < hits[j].Key })
+	page := nugetpackage.SearchPage{Total: len(hits)}
+	hits = hits[min(q.Skip, len(hits)):]
+	page.Hits = hits[:min(q.Take, len(hits))]
+	return page, nil
 }
 
 func (f *fakeStore) PublishVersion(ctx context.Context, tenantID, registryID, id string, v nugetpackage.Version, store func(ctx context.Context) error) (nugetpackage.Package, nugetpackage.Version, error) {

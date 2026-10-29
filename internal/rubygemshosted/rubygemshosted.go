@@ -21,6 +21,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -56,6 +57,9 @@ type Handler struct {
 	Guardrail *reservations.Guardrail
 	// MaxPushBytes caps a pushed .gem; 0 means config.DefaultRubyGemsMaxPushBytes.
 	MaxPushBytes int64
+
+	// docs holds each registry's versions and names documents.
+	docs hosteddoc.Cache[*compactIndex]
 }
 
 // Governed reports whether the handler was built with a Governance.

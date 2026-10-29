@@ -9,6 +9,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	hosteddocpg "github.com/kurra-dev/kurra/internal/hosteddoc/postgres"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
@@ -83,14 +84,17 @@ func lockPackageByID(ctx context.Context, tx bun.Tx, id string, row *dbPackage) 
 }
 
 // touchPackage records a change to what the gem's documents show and
-// refreshes pkg.
+// refreshes pkg, then moves the registry's generation forward. It is the
+// last statement of its transaction.
 func touchPackage(ctx context.Context, tx bun.Tx, pkg *dbPackage) error {
-	_, err := tx.NewUpdate().Model(pkg).
+	if _, err := tx.NewUpdate().Model(pkg).
 		Set("updated_at = now()").
 		Where("id = ?", pkg.ID).
 		Returning("*").
-		Exec(ctx)
-	return err
+		Exec(ctx); err != nil {
+		return err
+	}
+	return hosteddocpg.Bump(ctx, tx, pkg.TenantID, pkg.RegistryID)
 }
 
 // versionByKey locks the version row of the gem whose canonical key is that of
@@ -269,7 +273,10 @@ func (s *Store) PurgeVersion(ctx context.Context, tenantID, registryID, name, ve
 		if row, err = versionByKey(ctx, tx, pkg.ID, version, platform); err != nil {
 			return err
 		}
-		return purgeTx(ctx, tx, tenantID, registryID, pkg.Name, &row, by)
+		if err := purgeTx(ctx, tx, tenantID, registryID, pkg.Name, &row, by); err != nil {
+			return err
+		}
+		return hosteddocpg.Bump(ctx, tx, tenantID, registryID)
 	})
 	if err != nil {
 		return rubygemspackage.Package{}, rubygemspackage.Version{}, err
@@ -308,7 +315,7 @@ func (s *Store) PurgePackage(ctx context.Context, tenantID, registryID, name, by
 				return err
 			}
 		}
-		return nil
+		return hosteddocpg.Bump(ctx, tx, tenantID, registryID)
 	})
 	if err != nil {
 		return rubygemspackage.Package{}, nil, err

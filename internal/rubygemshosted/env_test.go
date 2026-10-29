@@ -65,6 +65,8 @@ type fakeStore struct {
 	packages map[string]*rubygemspackage.Package            // scope+name key
 	versions map[string]map[string]*rubygemspackage.Version // scope+name key -> version key
 	tombs    map[string]bool
+
+	generation atomic.Int64
 }
 
 func newFakeStore() *fakeStore {
@@ -124,6 +126,25 @@ func (f *fakeStore) ListAllVersions(_ context.Context, tenantID, registryID stri
 		return out[i].CreatedAt.Before(out[j].CreatedAt)
 	})
 	return out, nil
+}
+
+func (f *fakeStore) WalkIndex(ctx context.Context, tenantID, registryID string, fn func(rubygemspackage.NamedVersion) error) error {
+	all, err := f.ListAllVersions(ctx, tenantID, registryID)
+	if err != nil {
+		return err
+	}
+	for _, nv := range all {
+		if err := fn(nv); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Generation is new on every call: the fake's documents are rebuilt for
+// every request, as they were before documents were cached.
+func (f *fakeStore) Generation(context.Context, string, string) (string, error) {
+	return strconv.FormatInt(f.generation.Add(1), 10), nil
 }
 
 func (f *fakeStore) GetByFilename(_ context.Context, tenantID, registryID, filename string) (rubygemspackage.NamedVersion, error) {
