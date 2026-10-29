@@ -161,8 +161,9 @@ services:
         # empty (deploy/Dockerfile's default), see `make check-no-devlogin`.
         GO_BUILD_TAGS: "devlogin"
     image: kurra:dev
-    # Longer than KURRA_SHUTDOWN_TIMEOUT (25s by default) plus a few seconds,
-    # so a draining kurra is not killed at Compose's 10s default.
+    # Longer than KURRA_SHUTDOWN_ACCEPT_GRACE plus KURRA_SHUTDOWN_TIMEOUT (5s
+    # and 25s by default) plus a few seconds, so a draining kurra is not
+    # killed at Compose's 10s default.
     stop_grace_period: 40s
     ports:
       - "8080:8080"

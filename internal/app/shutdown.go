@@ -6,12 +6,15 @@ import (
 	"net/http"
 	"sync"
 	"time"
+
+	"github.com/kurra-dev/kurra/internal/config"
 )
 
-// The shutdown budget (config.Config.ShutdownTimeout) is split into windows
-// that overlap on purpose: listeners and running jobs drain at the same time,
-// and the last flushReserve is kept for the steps that write what the drain
-// produced (refusals, access counts) and for closing the pools.
+// The shutdown budget (shutdownBudget) is split into windows that overlap on
+// purpose: the listeners keep accepting for the accept grace and then drain
+// while running jobs finish, and the last flushReserve is kept for the steps
+// that write what the drain produced (refusals, access counts) and for
+// closing the pools.
 const (
 	// flushReserve is the part of the budget kept after the listeners and the
 	// jobs have had their turn.
@@ -28,6 +31,13 @@ const (
 	flushFloor = time.Second
 )
 
+// shutdownBudget is the whole time a shutdown may take: the accept grace,
+// then KURRA_SHUTDOWN_TIMEOUT. Adding the grace rather than taking it out of
+// the timeout leaves the listener drain its full window.
+func shutdownBudget(cfg config.Config) time.Duration {
+	return cfg.ShutdownAcceptGrace + cfg.ShutdownTimeout
+}
+
 // softStopTimeout is how long running jobs may keep going after shutdown
 // begins before River cancels them. config.Validate keeps the budget above
 // flushReserve + stopMargin, so this is always positive; a zero would mean
@@ -37,9 +47,10 @@ func softStopTimeout(budget time.Duration) time.Duration {
 }
 
 // listenerDrain is how long the listeners get to finish in-flight requests
-// before their connections are closed: the budget less the flush reserve.
-func listenerDrain(budget time.Duration) time.Duration {
-	return budget - flushReserve
+// once the accept grace is over, before their connections are closed:
+// KURRA_SHUTDOWN_TIMEOUT less the flush reserve.
+func listenerDrain(timeout time.Duration) time.Duration {
+	return timeout - flushReserve
 }
 
 // shutdownClock is the one source of the shutdown deadline. The first call to
@@ -128,6 +139,35 @@ func (l *listener) done() <-chan error {
 		return nil
 	}
 	return l.errc
+}
+
+// drainListeners is the listeners' part of a graceful shutdown, once readiness
+// is failing: it starts the clock, keeps every listener accepting for the
+// accept grace, then drains them within the listener window. It reports
+// whether every listener drained in time.
+func drainListeners(cfg config.Config, clock *shutdownClock, listeners ...*listener) bool {
+	clock.Deadline()
+	slog.Info("shutdown signal received, draining in-flight requests",
+		"timeout", cfg.ShutdownTimeout, "accept_grace", cfg.ShutdownAcceptGrace, "drain", listenerDrain(cfg.ShutdownTimeout))
+	acceptGrace(cfg.ShutdownAcceptGrace, listeners...)
+	listenCtx, cancel := clock.CtxBefore(flushReserve, flushFloor)
+	defer cancel()
+	return shutdownListeners(listenCtx, listeners...)
+}
+
+// acceptGrace keeps the listeners accepting and serving for grace, with
+// keep-alives off: every response closes its connection, so each client's
+// next request opens a new one, which a load balancer that has seen the
+// instance go unready sends elsewhere. Without it, a connection routed before
+// the load balancer caught up would be refused.
+func acceptGrace(grace time.Duration, listeners ...*listener) {
+	if grace <= 0 {
+		return
+	}
+	for _, l := range listeners {
+		l.srv.SetKeepAlivesEnabled(false)
+	}
+	time.Sleep(grace)
 }
 
 // shutdownListeners drains every listener at once until ctx ends, closes

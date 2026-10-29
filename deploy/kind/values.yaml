@@ -32,9 +32,6 @@ env:
   # The kind pod network, so a client address behind the ingress is believed.
   trustedProxies:
     - 10.244.0.0/16
-lifecycle:
-  preStop:
-    sleepSeconds: 5
 resources:
   requests:
     cpu: 100m

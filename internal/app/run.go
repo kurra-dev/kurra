@@ -284,6 +284,7 @@ func run(version string, ed Edition) int {
 	slogOpts := slog.HandlerOptions{AddSource: true}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slogOpts))
 	slog.SetDefault(logger)
+	configureMemoryLimit(cfg)
 
 	// ctx is canceled on SIGINT/SIGTERM — covers startup (a slow migration
 	// can be interrupted too, not just the server loop below) through to
@@ -293,7 +294,7 @@ func run(version string, ed Edition) int {
 
 	// clock fixes the one shutdown deadline every step below draws on; it
 	// starts when the first shutdown step asks for it.
-	clock := newShutdownClock(cfg.ShutdownTimeout)
+	clock := newShutdownClock(shutdownBudget(cfg))
 
 	// auditLogger only wraps logger — no DB or other dependency — so it's
 	// built this early specifically to give the license check below a
@@ -1014,7 +1015,7 @@ func run(version string, ed Edition) int {
 	jobClient, err := jobRegistry.Build(ctx, jobqueuePool, providers.TracerProvider, logger, jobqueue.Options{
 		CompletedJobRetention: cfg.JobsCompletedRetention,
 		RescueStuckJobsAfter:  jobRescueStuckAfter,
-		SoftStopTimeout:       softStopTimeout(cfg.ShutdownTimeout),
+		SoftStopTimeout:       softStopTimeout(shutdownBudget(cfg)),
 	})
 	if err != nil {
 		log.Fatalf("build job queue client: %v", err)
@@ -1226,7 +1227,7 @@ func run(version string, ed Edition) int {
 	}
 
 	tlsEnabled := cfg.TLSCertFile != "" && cfg.TLSKeyFile != ""
-	server := &http.Server{Addr: cfg.Addr, Handler: api.NewRouter(deps), ReadHeaderTimeout: readHeaderTimeout}
+	server := newHTTPServer(cfg.Addr, api.NewRouter(deps), cfg)
 	mainConns := trackConns(server)
 	serveErr, mainFlush := startServer(server, "kurra", cfg.Environment, tlsEnabled, cfg.TLSCertFile, cfg.TLSKeyFile)
 	mainListener := &listener{srv: server, errc: serveErr, conns: mainConns, flush: mainFlush, forcedMsg: "graceful shutdown timed out, forcing remaining connections closed"}
@@ -1268,6 +1269,7 @@ func run(version string, ed Edition) int {
 		registryCfg := hostlistener.Config{
 			Addr: cfg.RegistryListenAddr, BaseDomain: registryBaseDomain, Resolver: registryResolver,
 			TLSCertFile: cfg.RegistryTLSCertFile, TLSKeyFile: cfg.RegistryTLSKeyFile,
+			IdleTimeout: cfg.HTTPIdleTimeout, MaxHeaderBytes: cfg.HTTPMaxHeaderBytes,
 		}
 		registryServer, err := hostlistener.New(registryCfg)
 		if err != nil {
@@ -1293,7 +1295,7 @@ func run(version string, ed Edition) int {
 	var metricsListener *listener
 	if cfg.MetricsAddr != "" {
 		warnIfExposed("metrics", cfg.MetricsAddr)
-		metricsServer := &http.Server{Addr: cfg.MetricsAddr, Handler: observability.NewDebugMux(providers), ReadHeaderTimeout: readHeaderTimeout}
+		metricsServer := newHTTPServer(cfg.MetricsAddr, observability.NewDebugMux(providers), cfg)
 		metricsConns := trackConns(metricsServer)
 		metricsErr, metricsFlush := startServer(metricsServer, "kurra-metrics", cfg.Environment, false, "", "")
 		metricsListener = &listener{
@@ -1327,7 +1329,7 @@ func run(version string, ed Edition) int {
 		if err := riverUIHandler.Start(ctx); err != nil {
 			return failServing("start riverui handler", err, nil)
 		}
-		riverUIServer := &http.Server{Addr: cfg.RiverUIAddr, Handler: riverUIHandler, ReadHeaderTimeout: readHeaderTimeout}
+		riverUIServer := newHTTPServer(cfg.RiverUIAddr, riverUIHandler, cfg)
 		riverUIConns := trackConns(riverUIServer)
 		riverUIErr, riverUIFlush := startServer(riverUIServer, "kurra-riverui", cfg.Environment, false, "", "")
 		riverUIListener = &listener{
@@ -1363,12 +1365,7 @@ func run(version string, ed Edition) int {
 		// /readyz answers 503 from here on, before any listener stops.
 		ready.beginDrain()
 		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
-		clock.Deadline()
-		slog.Info("shutdown signal received, draining in-flight requests", "timeout", cfg.ShutdownTimeout, "drain", listenerDrain(cfg.ShutdownTimeout))
-
-		listenCtx, cancel := clock.CtxBefore(flushReserve, flushFloor)
-		defer cancel()
-		if shutdownListeners(listenCtx, listeners...) {
+		if drainListeners(cfg, clock, listeners...) {
 			slog.Info("kurra stopped cleanly")
 		}
 

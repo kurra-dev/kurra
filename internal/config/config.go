@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net"
 	"os"
 	"strconv"
@@ -180,12 +181,37 @@ type Config struct {
 	MetadataFreshness            time.Duration
 	MetadataStaleWhileRevalidate time.Duration
 
-	// ShutdownTimeout is the whole time a SIGINT/SIGTERM gives shutdown:
-	// listeners and running jobs drain within it, and the last part is kept
-	// for the final writes and closing the database. At least
+	// ShutdownTimeout is the time a SIGINT/SIGTERM gives shutdown after the
+	// accept grace: listeners and running jobs drain within it, and the last
+	// part is kept for the final writes and closing the database. At least
 	// MinShutdownTimeout. An orchestrator's termination grace period must
-	// outlast it, plus any pre-stop delay and a few seconds.
+	// outlast it and ShutdownAcceptGrace together, plus any pre-stop delay and
+	// a few seconds.
 	ShutdownTimeout time.Duration
+
+	// ShutdownAcceptGrace is how long, after a SIGINT/SIGTERM, the listeners
+	// keep accepting and serving with readiness already failing and
+	// keep-alives off, so a load balancer can take the instance out before
+	// it stops accepting. It comes before ShutdownTimeout, not out of it. Zero
+	// or more.
+	ShutdownAcceptGrace time.Duration
+
+	// MemoryLimitRatio is the share of the container's memory limit set as
+	// the Go runtime's soft memory limit at start; 0 sets none. An explicit
+	// GOMEMLIMIT always wins. Between 0 and 1.
+	MemoryLimitRatio float64
+
+	// HTTPIdleTimeout is how long every listener keeps an idle keep-alive
+	// connection open. It must stay above the upstream keep-alive timeout of
+	// whatever proxies to kurra (nginx and AWS ALB 60s, Traefik 90s), or the
+	// proxy can send a request on a connection kurra is closing and answer it
+	// 502. Greater than zero.
+	HTTPIdleTimeout time.Duration
+
+	// HTTPMaxHeaderBytes caps the request line and headers of one request on
+	// every listener; a request over it is answered 431. At least
+	// MinHTTPMaxHeaderBytes.
+	HTTPMaxHeaderBytes int
 
 	// AdvisoryCacheTTL bounds how long a cached npm_advisory_cache row
 	// (internal/advisory) is served without a fresh upstream check —
@@ -563,6 +589,18 @@ func (c Config) Validate() error {
 	}
 	errs = append(errs, validateRate("KURRA_UPSTREAM_RATE", c.UpstreamRateLimit, c.UpstreamRateBurst))
 	errs = append(errs, validateRate("KURRA_UPSTREAM_METADATA_RATE", c.UpstreamMetadataRateLimit, c.UpstreamMetadataRateBurst))
+	if c.ShutdownAcceptGrace < 0 {
+		errs = append(errs, errors.New("KURRA_SHUTDOWN_ACCEPT_GRACE must be a duration of zero or more, such as 5s"))
+	}
+	if !(c.MemoryLimitRatio >= 0 && c.MemoryLimitRatio <= 1) {
+		errs = append(errs, errors.New("KURRA_MEMORY_LIMIT_RATIO must be a number from 0 to 1, such as 0.85; 0 turns it off"))
+	}
+	if c.HTTPIdleTimeout <= 0 {
+		errs = append(errs, errors.New("KURRA_HTTP_IDLE_TIMEOUT must be a duration greater than zero, such as 120s"))
+	}
+	if c.HTTPMaxHeaderBytes < MinHTTPMaxHeaderBytes {
+		errs = append(errs, fmt.Errorf("KURRA_HTTP_MAX_HEADER_BYTES must be a byte count of at least %d, such as %d", MinHTTPMaxHeaderBytes, DefaultHTTPMaxHeaderBytes))
+	}
 	for _, p := range c.TrustedProxies {
 		if _, _, err := net.ParseCIDR(p); err == nil || net.ParseIP(p) != nil {
 			continue
@@ -769,6 +807,10 @@ func Load() Config {
 		SettingsCacheTTL:        getEnvDurationChecked("KURRA_SETTINGS_CACHE_TTL", DefaultSettingsCacheTTL),
 		UsageFlushInterval:      getEnvDurationChecked("KURRA_USAGE_FLUSH_INTERVAL", DefaultUsageFlushInterval),
 		ShutdownTimeout:         getEnvDurationChecked("KURRA_SHUTDOWN_TIMEOUT", DefaultShutdownTimeout),
+		ShutdownAcceptGrace:     getEnvDurationChecked("KURRA_SHUTDOWN_ACCEPT_GRACE", DefaultShutdownAcceptGrace),
+		MemoryLimitRatio:        getEnvFloatChecked("KURRA_MEMORY_LIMIT_RATIO", DefaultMemoryLimitRatio),
+		HTTPIdleTimeout:         getEnvDurationChecked("KURRA_HTTP_IDLE_TIMEOUT", DefaultHTTPIdleTimeout),
+		HTTPMaxHeaderBytes:      getEnvIntChecked("KURRA_HTTP_MAX_HEADER_BYTES", DefaultHTTPMaxHeaderBytes),
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
 
@@ -1013,7 +1055,40 @@ const (
 	// (5s) and the job stop margin (3s) come out of it, with 2s to spare.
 	DefaultShutdownTimeout = 25 * time.Second
 	MinShutdownTimeout     = 10 * time.Second
+	// DefaultShutdownAcceptGrace covers a load balancer's usual lag in
+	// dropping an instance that is being deleted. The Helm chart adds it to
+	// the termination grace period too.
+	DefaultShutdownAcceptGrace = 5 * time.Second
 )
+
+// Defaults of the listeners' connection limits.
+const (
+	DefaultHTTPIdleTimeout = 120 * time.Second
+	// DefaultHTTPMaxHeaderBytes is twice the largest request header a common
+	// front proxy passes on (Envoy 60 KiB, AWS ALB 64 KB; nginx 32 KB), so kurra
+	// is never the first hop to refuse one, and an eighth of net/http's 1 MiB.
+	DefaultHTTPMaxHeaderBytes = 128 << 10
+	MinHTTPMaxHeaderBytes     = 4 << 10
+)
+
+// DefaultMemoryLimitRatio leaves the rest of the container's limit for memory
+// the Go heap does not count: goroutine stacks are counted, but cgo, mapped
+// files and the page cache of files written are not.
+const DefaultMemoryLimitRatio = 0.85
+
+// getEnvFloatChecked is getEnvFloat, but an unparseable value is NaN rather
+// than the fallback, so validation reports it instead of hiding it.
+func getEnvFloatChecked(key string, fallback float64) float64 {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	f, err := strconv.ParseFloat(v, 64)
+	if err != nil {
+		return math.NaN()
+	}
+	return f
+}
 
 func getEnvDuration(key string, fallback time.Duration) time.Duration {
 	v, ok := os.LookupEnv(key)

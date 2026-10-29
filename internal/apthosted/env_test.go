@@ -135,7 +135,7 @@ func (e *env) advance(d time.Duration) {
 }
 
 // newEnv needs KURRA_TEST_DATABASE_URL and self-skips without it.
-func newEnv(t *testing.T) *env {
+func newEnv(t testing.TB) *env {
 	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -289,7 +289,7 @@ type uploadForm struct {
 	component string
 }
 
-func uploadRequest(t *testing.T, token, path string, f uploadForm) *http.Request {
+func uploadRequest(t testing.TB, token, path string, f uploadForm) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -326,13 +326,13 @@ func uploadRequest(t *testing.T, token, path string, f uploadForm) *http.Request
 }
 
 // upload posts a package to a registry of the env's tenant as the publisher.
-func (e *env) upload(t *testing.T, reg registries.Registry, f uploadForm) *httptest.ResponseRecorder {
+func (e *env) upload(t testing.TB, reg registries.Registry, f uploadForm) *httptest.ResponseRecorder {
 	t.Helper()
 	return serve(e.router, uploadRequest(t, tokenMember, e.adminPath(reg, "/apt-packages"), f))
 }
 
 // publish uploads d to suite/component, failing the test unless it is created.
-func (e *env) publish(t *testing.T, reg registries.Registry, suite string, d deb) {
+func (e *env) publish(t testing.TB, reg registries.Registry, suite string, d deb) {
 	t.Helper()
 	if rec := e.upload(t, reg, uploadForm{data: d.bytes(), suite: suite}); rec.Code != http.StatusCreated {
 		t.Fatalf("upload %s %s: status = %d, body = %s", d.name, d.version, rec.Code, rec.Body.String())

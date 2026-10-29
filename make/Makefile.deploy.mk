@@ -19,7 +19,7 @@ helm-deps: ## Refresh the Helm chart's vendored dependencies (charts/ and Chart.
 	helm dependency update $(HELM_CHART)
 
 .PHONY: helm-lint
-helm-lint: ## Lint and render the Helm chart for every value set in ci/, and assert ci/fail/ sets refuse to render (needs helm)
+helm-lint: ## Lint and render the Helm chart for every value set in ci/, assert ci/fail/ sets refuse to render and the termination grace period covers the whole shutdown (needs helm)
 	@set -e; \
 	if helm dependency list $(HELM_CHART) | awk 'NR>1 && NF && $$NF != "ok"' | grep -q .; then \
 		echo "the chart's vendored dependencies are missing or do not match Chart.yaml: run 'make helm-deps'"; exit 1; \
@@ -34,6 +34,12 @@ helm-lint: ## Lint and render the Helm chart for every value set in ci/, and ass
 		if helm template kurra $(HELM_CHART) -f $$f >/dev/null 2>&1; then \
 			echo "  rendered, but should have failed"; exit 1; \
 		fi; \
+	done; \
+	echo "termination grace = preStop + accept grace + timeout + 8"; \
+	for want in "default-values.yaml 38" "prestop-values.yaml 43"; do \
+		set -- $$want; \
+		got=$$(helm template kurra $(HELM_CHART) -f $(HELM_CHART)/ci/$$1 | awk '/terminationGracePeriodSeconds:/ {print $$2}'); \
+		if [ "$$got" != "$$2" ]; then echo "  $$1: terminationGracePeriodSeconds $$got, want $$2"; exit 1; fi; \
 	done
 
 ##@ Deploy (kubernetes)
