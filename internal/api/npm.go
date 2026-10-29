@@ -841,7 +841,7 @@ func gunzipBounded(body []byte, max int64) ([]byte, error) {
 
 // proxyNpmSecurityLive relays subpath's POST body straight to adapter,
 // rate-limited and credentialed the same way a metadata fetch is
-// (Gateway.WaitUpstream/ResolveCredential) — there's no artifact-shaped
+// (cache.CallUpstream, on the metadata budget) — there's no artifact-shaped
 // cache key here, just a synthetic npm-ecosystem Artifact to bucket the
 // rate limit and credential lookup under. The behavior every
 // /npm/<slug>/-/npm/v1/security/* call had before the shared advisory cache
@@ -850,7 +850,7 @@ func proxyNpmSecurityLive(c *gin.Context, deps Deps, principal auth.Principal, r
 	ctx := c.Request.Context()
 
 	art := npmMirrorArtifact(reg, "")
-	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: cache.UpstreamMetadata, Throttled: true}
 	result, err := cache.CallUpstream(ctx, deps.Gateway, call, func(ctx context.Context, cred *registry.Credential) (registry.MetadataResult, error) {
 		return adapter.FetchSecurityJSON(ctx, cred, subpath, body)
 	})

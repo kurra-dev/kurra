@@ -283,7 +283,7 @@ func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Princi
 		Credential: func(ctx context.Context) (*registry.Credential, error) {
 			// The verifier makes its own request next, so it is asked to
 			// stay within the same protections as any other upstream read.
-			_, cred, err := g.beforeUpstream(ctx, UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true})
+			_, cred, err := g.beforeUpstream(ctx, UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true})
 			return cred, err
 		},
 	})

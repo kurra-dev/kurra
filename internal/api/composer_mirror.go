@@ -495,7 +495,7 @@ func composerServeAdvisories(c *gin.Context, deps Deps, adapter *composerregistr
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	// The api-url can name another host; the registry credential only goes
 	// to the registry's own host.
-	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true,
+	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: cache.UpstreamMetadata, Throttled: true,
 		Anonymous: req.URL.Host != hostOfUpstream(reg.UpstreamURL)}
 	body, err := cache.CallUpstream(ctx, deps.Gateway, call, func(ctx context.Context, cred *registry.Credential) ([]byte, error) {
 		req := req.WithContext(ctx)

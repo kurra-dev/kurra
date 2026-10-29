@@ -102,8 +102,8 @@ func TestCallUpstream_DoesNotCallWhenAProtectionRefuses(t *testing.T) {
 			called = true
 			return 0, nil
 		})
-		if !errors.Is(err, context.DeadlineExceeded) || called {
-			t.Fatalf("called = %v, err = %v; want the context's deadline and no call", called, err)
+		if !errors.As(err, new(*ErrUpstreamBusy)) || called {
+			t.Fatalf("called = %v, err = %v; want ErrUpstreamBusy and no call", called, err)
 		}
 	})
 }

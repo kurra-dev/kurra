@@ -144,21 +144,25 @@ func toRegistryCredential(scheme, username, secret string) (*registry.Credential
 	}, nil
 }
 
-// WaitUpstream applies the same per-upstream rate-limit budget a cached
-// fetch or FetchMetadataLive would, for a live-proxied route with no
-// artifact-shaped cache key to fetch through either of those — npm's
-// security-advisory endpoints (internal/api/npm.go) are the first
-// caller.
+// WaitUpstream waits for the upstream's metadata budget (UpstreamMetadata)
+// the way FetchMetadataLive would, for a read with no artifact-shaped cache
+// key to fetch through it — the shared npm advisory fetch
+// (internal/app/advisory.go). A turn after ctx's deadline is refused at once
+// with a ratelimit.WaitTooLongError.
 func (g *Gateway) WaitUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+	return g.waitUpstream(ctx, UpstreamMetadata, principal, art, adapter)
+}
+
+func (g *Gateway) waitUpstream(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
 	start := time.Now()
-	err := g.limiter.Wait(ctx, principal.TenantID, g.upstreamRateKey(art, adapter))
+	err := g.limiter.Wait(ctx, kind, principal.TenantID, g.upstreamRateKey(art, adapter))
 	g.rateLimitWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
 	return err
 }
 
 // ProbeExists asks art's upstream, through adapter, whether it serves art's
 // package name. It is read traffic charged like any other upstream request:
-// it waits for the per-upstream rate-limit budget, stays away while the
+// it waits for the upstream's metadata budget, stays away while the
 // upstream is backing off, attaches the artifact's credential (failing closed
 // when one is configured but cannot be resolved) and feeds the outcome back
 // into the backoff window. An error means the upstream could not say.
@@ -167,7 +171,7 @@ func (g *Gateway) ProbeExists(ctx context.Context, principal auth.Principal, art
 	if !ok {
 		return false, fmt.Errorf("cache: adapter %s does not support existence probes", adapter.Name())
 	}
-	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true}
 	return CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (bool, error) {
 		return prober.Exists(ctx, art, cred)
 	})

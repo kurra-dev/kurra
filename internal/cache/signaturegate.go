@@ -402,7 +402,7 @@ func (s *adapterSignatureSource) Keys(ctx context.Context) ([]registry.SigningKe
 	if !ok {
 		return nil, fmt.Errorf("cache: adapter %s has no signing keys", s.adapter.Name())
 	}
-	call := UpstreamCall{Principal: s.principal, Artifact: s.art, Adapter: s.adapter, Throttled: true}
+	call := UpstreamCall{Principal: s.principal, Artifact: s.art, Adapter: s.adapter, Kind: UpstreamMetadata, Throttled: true}
 	return CallUpstream(ctx, s.g, call, func(ctx context.Context, cred *registry.Credential) ([]registry.SigningKey, error) {
 		return sa.SigningKeys(ctx, s.art, cred)
 	})

@@ -19,6 +19,10 @@ type UpstreamCall struct {
 	Artifact  registry.Artifact
 	Adapter   registry.Adapter
 
+	// Kind is the rate-limit budget the call spends: an artifact fetch (the
+	// zero value) or a metadata read.
+	Kind UpstreamKind
+
 	// Throttled applies the upstream's backoff window and known quota before
 	// the request, and feeds its outcome back into the window. A request to
 	// an upstream that does not throttle can leave it off.
@@ -72,7 +76,7 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 			return ctx, nil, err
 		}
 	}
-	if err := g.waitUpstreamBounded(ctx, p, art, adapter); err != nil {
+	if err := g.waitUpstreamBounded(ctx, call.Kind, p, art, adapter); err != nil {
 		var busy *ErrUpstreamBusy
 		if errors.As(err, &busy) {
 			return ctx, nil, err
