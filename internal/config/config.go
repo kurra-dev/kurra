@@ -229,6 +229,17 @@ type Config struct {
 	// that keeps reading is never cut. Greater than zero.
 	HTTPWriteIdleTimeout time.Duration
 
+	// HTTPBodyIdleTimeout is how long a request body (an upload, a publish)
+	// may go without sending a byte before kurra gives up on it. It bounds a
+	// stall, not the whole upload, which may take as long as it keeps moving.
+	// Greater than zero.
+	HTTPBodyIdleTimeout time.Duration
+
+	// HTTPBodyMinRate is the slowest a request body may arrive, in bytes per
+	// second, measured over windows of HTTPBodyIdleTimeout spent waiting for
+	// it; 0 sets no floor. Zero or more.
+	HTTPBodyMinRate int
+
 	// AdvisoryCacheTTL bounds how long a cached npm_advisory_cache row
 	// (internal/advisory) is served without a fresh upstream check —
 	// operational/cost tuning, not a per-tenant policy knob (the cache
@@ -624,7 +635,13 @@ func (c Config) Validate() error {
 		errs = append(errs, fmt.Errorf("KURRA_HTTP_MAX_HEADER_BYTES must be a byte count of at least %d, such as %d", MinHTTPMaxHeaderBytes, DefaultHTTPMaxHeaderBytes))
 	}
 	if c.HTTPWriteIdleTimeout <= 0 {
-		errs = append(errs, errors.New("KURRA_HTTP_WRITE_IDLE_TIMEOUT must be a duration greater than zero, such as 60s"))
+		errs = append(errs, errors.New("KURRA_HTTP_WRITE_IDLE_TIMEOUT must be a duration greater than zero, such as 90s"))
+	}
+	if c.HTTPBodyIdleTimeout <= 0 {
+		errs = append(errs, errors.New("KURRA_HTTP_BODY_IDLE_TIMEOUT must be a duration greater than zero, such as 60s"))
+	}
+	if c.HTTPBodyMinRate < 0 {
+		errs = append(errs, errors.New("KURRA_HTTP_BODY_MIN_RATE must be a number of bytes per second of zero or more, such as 1024; 0 turns it off"))
 	}
 	for _, p := range c.TrustedProxies {
 		if _, _, err := net.ParseCIDR(p); err == nil || net.ParseIP(p) != nil {
@@ -837,6 +854,8 @@ func Load() Config {
 		HTTPIdleTimeout:         getEnvDurationChecked("KURRA_HTTP_IDLE_TIMEOUT", DefaultHTTPIdleTimeout),
 		HTTPMaxHeaderBytes:      getEnvIntChecked("KURRA_HTTP_MAX_HEADER_BYTES", DefaultHTTPMaxHeaderBytes),
 		HTTPWriteIdleTimeout:    getEnvDurationChecked("KURRA_HTTP_WRITE_IDLE_TIMEOUT", DefaultHTTPWriteIdleTimeout),
+		HTTPBodyIdleTimeout:     getEnvDurationChecked("KURRA_HTTP_BODY_IDLE_TIMEOUT", DefaultHTTPBodyIdleTimeout),
+		HTTPBodyMinRate:         getEnvIntChecked("KURRA_HTTP_BODY_MIN_RATE", 0),
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
 
@@ -1103,6 +1122,9 @@ const (
 	// rather than as a client that stopped reading; on HTTP/2 the write
 	// deadline is a stream timer that fires while the source is silent.
 	DefaultHTTPWriteIdleTimeout = 90 * time.Second
+	// DefaultHTTPBodyIdleTimeout matches how long kurra waits on a stalled
+	// upstream body.
+	DefaultHTTPBodyIdleTimeout = 60 * time.Second
 )
 
 // Defaults of the storage stall limits.

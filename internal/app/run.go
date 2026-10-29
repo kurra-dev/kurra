@@ -1174,6 +1174,8 @@ func run(version string, ed Edition) int {
 		PresignTTL:              cfg.PresignTTL,
 		RedirectMinBytes:        cfg.RedirectMinBytes,
 		WriteIdleTimeout:        cfg.HTTPWriteIdleTimeout,
+		BodyIdleTimeout:         cfg.HTTPBodyIdleTimeout,
+		BodyMinRate:             int64(cfg.HTTPBodyMinRate),
 		AllowHTTPPublicEndpoint: cfg.AllowHTTPPublicEndpoint,
 		RegistryBaseDomain:      string(registryBaseDomain),
 

@@ -53,7 +53,7 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	engine := newEngine(deps)
 	engine.HandleMethodNotAllowed = true
 	engine.Use(SecurityHeaders(httpsBase(deps)))
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), StreamTransfers(deps), AbortConnection(), gin.Recovery(), WithAuditLogger(deps.Audit))
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), StreamTransfers(deps), AbortConnection(), gin.Recovery(), bodyReadDeadline(deps), WithAuditLogger(deps.Audit))
 	engine.Use(terraformHostRegistry)
 
 	engine.GET(terraformDiscoveryPath, terraformDiscoveryHandler(deps))

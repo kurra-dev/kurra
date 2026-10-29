@@ -109,7 +109,7 @@ func (h *handler) manifest(w http.ResponseWriter, r *http.Request, eng *ociregis
 		limit := eng.MaxManifestBytes()
 		body, err := io.ReadAll(io.LimitReader(r.Body, limit+1))
 		if err != nil {
-			writeError(w, err)
+			writeError(w, bodyFailed(r, err, ociregistry.CodeManifestInvalid))
 			return
 		}
 		res, err := eng.PutManifest(r.Context(), rt.name, rt.ref, r.Header.Get("Content-Type"), body)
@@ -220,7 +220,7 @@ func (h *handler) uploadStart(w http.ResponseWriter, r *http.Request, eng *ocire
 	if digest := q.Get("digest"); digest != "" {
 		b, err := eng.PutBlob(r.Context(), rt.name, digest, r.Body)
 		if err != nil {
-			writeError(w, err)
+			writeError(w, bodyFailed(r, err, ociregistry.CodeBlobUploadInvalid))
 			return
 		}
 		created(w, blobPath(rt.name, b.Digest), b.Digest)
@@ -285,7 +285,7 @@ func (h *handler) upload(w http.ResponseWriter, r *http.Request, eng *ociregistr
 		}
 		u, err := eng.AppendUpload(r.Context(), rt.name, rt.ref, r.Body, start)
 		if err != nil {
-			writeError(w, err)
+			writeError(w, bodyFailed(r, err, ociregistry.CodeBlobUploadInvalid))
 			return
 		}
 		accepted(w, rt.name, u)
@@ -297,7 +297,7 @@ func (h *handler) upload(w http.ResponseWriter, r *http.Request, eng *ociregistr
 		}
 		b, err := eng.FinishUpload(r.Context(), rt.name, rt.ref, digest, r.Body)
 		if err != nil {
-			writeError(w, err)
+			writeError(w, bodyFailed(r, err, ociregistry.CodeBlobUploadInvalid))
 			return
 		}
 		created(w, blobPath(rt.name, b.Digest), b.Digest)
@@ -387,6 +387,17 @@ type errorBody struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`
 	Detail  any    `json:"detail,omitempty"`
+}
+
+// bodyFailed is err, or a 400 with code when err ended a write whose request
+// was cancelled under it: its body stopped arriving and the read deadline
+// passed, or the client went away. Neither is the registry's failure. Behind
+// kurra's API engines a stalled body's status is answered as 408.
+func bodyFailed(r *http.Request, err error, code string) error {
+	if _, ok := ociregistry.AsError(err); ok || r.Context().Err() == nil {
+		return err
+	}
+	return &ociregistry.Error{Status: http.StatusBadRequest, Code: code, Message: "the request body was not received in full"}
 }
 
 // writeError renders err as the spec's {"errors": [...]} body. Errors that are

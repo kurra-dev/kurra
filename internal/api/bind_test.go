@@ -214,7 +214,7 @@ func startBindServer(t *testing.T, h2 bool) (*httptest.Server, *http.Client) {
 }
 
 // The read deadline reaches the connection through gin's writer, so a client
-// that opens a body and stalls gets the 400 instead of holding the handler.
+// that opens a body and stalls gets a 408 instead of holding the handler.
 // The same assertion runs over HTTP/1.1 and over TLS with HTTP/2.
 func TestBindJSON_StalledBodyHitsReadDeadline(t *testing.T) {
 	for _, tt := range []struct {
@@ -252,8 +252,8 @@ func TestBindJSON_StalledBodyHitsReadDeadline(t *testing.T) {
 			if resp.ProtoMajor != tt.wantMajor {
 				t.Fatalf("protocol = %s, want major version %d", resp.Proto, tt.wantMajor)
 			}
-			if resp.StatusCode != http.StatusBadRequest {
-				t.Fatalf("status = %d, want 400 (a stall is a read error, not a 408)", resp.StatusCode)
+			if resp.StatusCode != http.StatusRequestTimeout {
+				t.Fatalf("status = %d, want 408", resp.StatusCode)
 			}
 			if elapsed < 250*time.Millisecond || elapsed > 5*time.Second {
 				t.Fatalf("answered after %v, want about the 300ms deadline", elapsed)

@@ -427,18 +427,27 @@ func TestValidate_HTTPLimits(t *testing.T) {
 		{"write idle timeout zero", "KURRA_HTTP_WRITE_IDLE_TIMEOUT", "0", "KURRA_HTTP_WRITE_IDLE_TIMEOUT"},
 		{"write idle timeout negative", "KURRA_HTTP_WRITE_IDLE_TIMEOUT", "-1s", "KURRA_HTTP_WRITE_IDLE_TIMEOUT"},
 		{"write idle timeout unparseable", "KURRA_HTTP_WRITE_IDLE_TIMEOUT", "a while", "KURRA_HTTP_WRITE_IDLE_TIMEOUT"},
+		{"body idle timeout explicit", "KURRA_HTTP_BODY_IDLE_TIMEOUT", "5m", ""},
+		{"body idle timeout zero", "KURRA_HTTP_BODY_IDLE_TIMEOUT", "0", "KURRA_HTTP_BODY_IDLE_TIMEOUT"},
+		{"body idle timeout unparseable", "KURRA_HTTP_BODY_IDLE_TIMEOUT", "soon", "KURRA_HTTP_BODY_IDLE_TIMEOUT"},
+		{"body min rate explicit", "KURRA_HTTP_BODY_MIN_RATE", "1024", ""},
+		{"body min rate negative", "KURRA_HTTP_BODY_MIN_RATE", "-5", "KURRA_HTTP_BODY_MIN_RATE"},
+		{"body min rate unparseable", "KURRA_HTTP_BODY_MIN_RATE", "1k", "KURRA_HTTP_BODY_MIN_RATE"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("KURRA_HTTP_IDLE_TIMEOUT", "")
 			t.Setenv("KURRA_HTTP_MAX_HEADER_BYTES", "")
 			t.Setenv("KURRA_HTTP_WRITE_IDLE_TIMEOUT", "")
+			t.Setenv("KURRA_HTTP_BODY_IDLE_TIMEOUT", "")
+			t.Setenv("KURRA_HTTP_BODY_MIN_RATE", "")
 			if tc.key != "" {
 				t.Setenv(tc.key, tc.env)
 			}
 			c := Load()
-			if tc.key == "" && (c.HTTPIdleTimeout != DefaultHTTPIdleTimeout || c.HTTPMaxHeaderBytes != DefaultHTTPMaxHeaderBytes || c.HTTPWriteIdleTimeout != DefaultHTTPWriteIdleTimeout) {
-				t.Fatalf("defaults = %v, %d, %v", c.HTTPIdleTimeout, c.HTTPMaxHeaderBytes, c.HTTPWriteIdleTimeout)
+			if tc.key == "" && (c.HTTPIdleTimeout != DefaultHTTPIdleTimeout || c.HTTPMaxHeaderBytes != DefaultHTTPMaxHeaderBytes || c.HTTPWriteIdleTimeout != DefaultHTTPWriteIdleTimeout ||
+				c.HTTPBodyIdleTimeout != DefaultHTTPBodyIdleTimeout || c.HTTPBodyMinRate != 0) {
+				t.Fatalf("defaults = %v, %d, %v, %v, %d", c.HTTPIdleTimeout, c.HTTPMaxHeaderBytes, c.HTTPWriteIdleTimeout, c.HTTPBodyIdleTimeout, c.HTTPBodyMinRate)
 			}
 			err := c.Validate()
 			switch {
