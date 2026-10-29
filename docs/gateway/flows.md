@@ -17,7 +17,7 @@ flowchart TD
     reg -- "no, or removed" --> e404(["404"])
     reg -- yes --> scope{"Token may use this registry,<br/>holds the ecosystem pull permission?"}
     scope -- no --> e403a(["403"])
-    scope -- yes --> ip{"Mirror: caller's IP allowed<br/>by the registry's allowlist?"}
+    scope -- yes --> ip{"Caller's IP allowed<br/>by the registry's allowlist?"}
     ip -- no --> e403b(["403"])
     ip -- yes --> rate{"Tenant rate limit<br/>requests per second, burst, in flight"}
     rate -- over --> e429(["429 + Retry-After"])

@@ -250,7 +250,9 @@ test.describe("a mirror's drawer", () => {
     await expect(page.getByText("Couldn't find that mirror")).toBeVisible();
   });
 
-  test("the allowlist adds and removes a range", async ({ page }) => {
+  test("the drawer lists the client IP ranges and the Edit page adds and removes one", async ({
+    page,
+  }) => {
     const world = newWorld();
     await mockRegistries(page, world);
     await page.goto(`${BASE}?mirror=deb`);
@@ -258,8 +260,16 @@ test.describe("a mirror's drawer", () => {
     await expect(
       drawer.getByRole("list", { name: "Client IP ranges" }),
     ).toContainText("10.0.0.0/8");
-    await drawer.getByLabel(/^CIDR range/).fill("192.168.0.0/16");
-    await drawer.getByRole("button", { name: "Add range" }).click();
+    await expect(drawer.getByLabel(/^CIDR range/)).toHaveCount(0);
+    await page.goto(`${BASE}?edit=deb`);
+    const section = page.getByRole("region", { name: "Client IP ranges" });
+    await expect(
+      section.getByRole("list", { name: "Client IP ranges" }),
+    ).toContainText("10.0.0.0/8");
+    await section.getByRole("button", { name: "Add range" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add a client IP range" });
+    await dialog.getByLabel(/^CIDR range/).fill("192.168.0.0/16");
+    await dialog.getByRole("button", { name: "Add range" }).click();
     await expect(
       page.getByText("Added 192.168.0.0/16", { exact: true }),
     ).toBeVisible();
@@ -269,7 +279,7 @@ test.describe("a mirror's drawer", () => {
         body: { cidr: "192.168.0.0/16" },
       },
     ]);
-    await drawer.getByRole("button", { name: "Remove 10.0.0.0/8" }).click();
+    await section.getByRole("button", { name: "Remove 10.0.0.0/8" }).click();
     await expect(
       page.getByText("Removed 10.0.0.0/8", { exact: true }),
     ).toBeVisible();

@@ -2722,6 +2722,32 @@ export interface components {
         };
         /** @enum {string} */
         TenantRole: "admin" | "security_manager" | "publisher" | "reader" | "auditor";
+        TenantSigningKey: {
+            algorithm: string;
+            bits: number;
+            expires_at_key: string | null;
+            fingerprint: string;
+            key_id: string;
+            key_type: string;
+            /**
+             * @description Registries lists where the key is registered, revoked rows included,
+             *     ordered by registry name.
+             */
+            registries: components["schemas"]["TenantSigningKeyRegistry"][];
+        };
+        TenantSigningKeyRegistry: {
+            added_at: string;
+            display_name: string;
+            ecosystem: string;
+            /** @description KeyID is the id of the key's row on this registry, the one to revoke there. */
+            key_id: string;
+            kind: components["schemas"]["github_com_kurra-dev_kurra_internal_registries.Kind"];
+            label: string;
+            registry_id: string;
+            /** @description RevokedAt is set when the key was revoked on this registry only. */
+            revoked_at: string | null;
+            slug: string;
+        };
         TenantUser: {
             /** @description AuthProviders names the linked sign-in providers (github, sso). */
             auth_providers?: string[];

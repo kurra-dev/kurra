@@ -24,6 +24,7 @@ import {
   Eye,
   EyeOff,
   Flame,
+  FlipHorizontal2,
   Funnel,
   Globe,
   GripVertical,
@@ -43,6 +44,7 @@ import {
   Plus,
   RotateCw,
   Search,
+  Server,
   Settings,
   ShieldCheck,
   Signal,
@@ -89,6 +91,7 @@ export type UiIconName =
   | "filter"
   | "globe"
   | "grip"
+  | "hosted"
   | "info"
   | "key"
   | "likelihood-elevated"
@@ -100,6 +103,7 @@ export type UiIconName =
   | "lock"
   | "menu"
   | "minus"
+  | "mirror"
   | "moon"
   | "more"
   | "octagon-stop"
@@ -178,6 +182,10 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
     meaning: "a public registry, or the public internet",
   },
   grip: { component: GripVertical, meaning: "drag handle" },
+  hosted: {
+    component: Server,
+    meaning: "a hosted registry, which stores what a team publishes",
+  },
   info: { component: Info, meaning: "neutral information" },
   key: { component: KeyRound, meaning: "credential or key" },
   "likelihood-highest": {
@@ -204,6 +212,10 @@ export const REGISTRY: Record<IconName, RegistryEntry> = {
   lock: { component: Lock, meaning: "locked or read-only by permission" },
   menu: { component: Menu, meaning: "open the navigation menu" },
   minus: { component: Minus, meaning: "decrease, or indeterminate" },
+  mirror: {
+    component: FlipHorizontal2,
+    meaning: "a mirror, a registry that caches an upstream",
+  },
   more: { component: Ellipsis, meaning: "overflow actions" },
   "octagon-stop": {
     component: OctagonAlert,

@@ -152,6 +152,25 @@ export const NAV_ITEMS: readonly NavItem[] = [
     count: "credentials",
   },
   {
+    id: "registry.signing-keys",
+    section: "registry",
+    label: msg({
+      id: "navigation.item-signing-keys",
+      message: "Signing keys",
+      comment:
+        "Menu link to the public keys the tenant has registered, which Kurra checks signatures against.",
+    }),
+    path: "/registry/signing-keys",
+    implemented: true,
+    permission: "registries:admin",
+    keywords: msg({
+      id: "navigation.keywords-signing-keys",
+      message: "gpg, pgp, cosign, notation, fingerprint, revoke, verify",
+      comment:
+        "Words people may type in the command palette to find the Signing keys page. Comma separated. Not shown.",
+    }),
+  },
+  {
     id: "registry.storage",
     section: "registry",
     label: msg({

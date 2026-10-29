@@ -24,6 +24,27 @@ export function useRegistryCommonMessages() {
             "Chip in a dialog header that names the tenant the registry belongs to. The placeholder is the tenant name.",
         }),
 
+      // The client commands in a registry's details panel.
+      connectTitle: t({
+        id: "registry-common.connect-title",
+        message: "Connect a client",
+        comment:
+          "Heading of the section in a registry's details panel with the client commands that set up a package client to use the registry.",
+      }),
+      connectLabel: t({
+        id: "registry-common.connect-label",
+        message: "Client configuration",
+        comment: "Accessible name of the tabs that hold the client commands.",
+      }),
+
+      editSectionsNote: t({
+        id: "registry-common.edit-sections-note",
+        message:
+          "The sections below take effect as soon as you change them. Save changes above doesn't apply to them.",
+        comment:
+          "Note on a registry's Edit page, above the sections that sit under its form. Save changes is the name of the form's button.",
+      }),
+
       // Remove (kept until retention ends, can be restored).
       removeTitle: (name: string) =>
         t({

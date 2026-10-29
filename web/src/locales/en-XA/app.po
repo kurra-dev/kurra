@@ -3890,6 +3890,138 @@ msgstr ""
 msgid "blocked-packages.views-label"
 msgstr ""
 
+#. Button that adds a client IP range.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.add"
+msgstr ""
+
+#. Description under the heading of the dialog that adds a client IP range.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.add-description"
+msgstr ""
+
+#. Error when adding a client IP range fails. The placeholder is a sentence that says why.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.add-failed"
+msgstr ""
+
+#. Heading of the dialog that adds a client IP range.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.add-title"
+msgstr ""
+
+#. Notification after a client IP range is added. The placeholder is the range.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.added"
+msgstr ""
+
+#. Helper text of the CIDR range field. The examples are IPv4 and IPv6 ranges.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.cidr-help"
+msgstr ""
+
+#. Validation error for the CIDR range field.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.cidr-invalid"
+msgstr ""
+
+#. Label of the field for an IP range written in CIDR notation, such as 10.0.0.0/8. CIDR is a networking term and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.cidr-label"
+msgstr ""
+
+#. Note under the client IP ranges in a registry's details panel. Edit is the name of the button that opens the Edit page.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.drawer-note"
+msgstr ""
+
+#. Empty state of the client IP ranges list.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.empty"
+msgstr ""
+
+#. Helper text of the CIDR range field while the client IP range list is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.first-warning"
+msgstr ""
+
+#. Introduction to the client IP ranges section of the Edit page.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.intro"
+msgstr ""
+
+#. Warning shown when the list has exactly one client IP range.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.last-warning"
+msgstr ""
+
+#. Accessible name of the list of client IP ranges.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.list-label"
+msgstr ""
+
+#. Error in the client IP ranges section. The placeholder is a sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.load-error"
+msgstr ""
+
+#. Shown while the client IP ranges load.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.loading"
+msgstr ""
+
+#. Shown in place of the client IP ranges when the person can't manage them. The code part is a permission key, shown as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip-ranges.tsx
+msgid "client-ip.needs-access"
+msgstr ""
+
+#. Accessible name of the button that removes a client IP range. The placeholder is the range.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.remove"
+msgstr ""
+
+#. Error when removing a client IP range fails. The first placeholder is the range, the second a sentence that says why.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.remove-failed"
+msgstr ""
+
+#. Notification after a client IP range is removed. The placeholder is the range.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.removed"
+msgstr ""
+
+#. Button that repeats a failed load.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.retry"
+msgstr ""
+
+#. Heading of the section that limits which client IP addresses can use the registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/client-ip.messages.ts
+msgid "client-ip.title"
+msgstr ""
+
 #. Button that opens the dialog to add an upstream credential.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -5120,12 +5252,6 @@ msgstr ""
 msgid "hosted.col-strict"
 msgstr ""
 
-#. Accessible name of the tabs that hold the client commands.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.connect-label"
-msgstr ""
-
 #. Access and Tokens are navigation labels. npm:publish is a permission key and stays in English.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -5136,12 +5262,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.connect-strict-note"
-msgstr ""
-
-#. Heading of the section with client commands to publish to and install from the registry.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.connect-title"
 msgstr ""
 
 #. go:publish is a permission key and stays in English. API is the Kurra REST API.
@@ -5606,7 +5726,7 @@ msgstr ""
 msgid "hosted.removed-expired-banner"
 msgstr ""
 
-#. Button that reserves the name or prefix that was typed.
+#. Button that opens the dialog that reserves a name, and the button in that dialog that reserves the name or prefix that was typed.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-add"
@@ -5622,6 +5742,24 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.reserve-added"
+msgstr ""
+
+#. Description under the heading of the dialog that reserves a package name. A mirror is a registry that caches an upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.reserve-dialog-description"
+msgstr ""
+
+#. Heading of the dialog that reserves a package name or prefix.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.reserve-dialog-title"
+msgstr ""
+
+#. Button that closes the dialog after a name was reserved with warnings.
+#. js-lingui-explicit-id
+#: src/app/screens/hosted/hosted.messages.ts
+msgid "hosted.reserve-done"
 msgstr ""
 
 #. Shown when the registry has no reserved names.
@@ -7805,126 +7943,6 @@ msgstr ""
 msgid "mirrors.add-action"
 msgstr ""
 
-#. Button that adds a client IP range.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-add"
-msgstr ""
-
-#. Error when adding a client IP range fails. The placeholder is a sentence that says why.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-add-failed"
-msgstr ""
-
-#. Accessible name of the form that adds a client IP range.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-add-label"
-msgstr ""
-
-#. Notification after a client IP range is added. The placeholder is the range.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-added"
-msgstr ""
-
-#. Helper text of the CIDR range field. The examples are IPv4 and IPv6 ranges.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-cidr-help"
-msgstr ""
-
-#. Validation error for the CIDR range field.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-cidr-invalid"
-msgstr ""
-
-#. Label of the field for an IP range written in CIDR notation, such as 10.0.0.0/8. CIDR is a networking term and stays as written.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-cidr-label"
-msgstr ""
-
-#. Empty state of the client IP ranges list.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-empty"
-msgstr ""
-
-#. Helper text of the CIDR range field while the client IP range list is empty.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-first-warning"
-msgstr ""
-
-#. Introduction to the client IP ranges section.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-intro"
-msgstr ""
-
-#. Warning shown when the list has exactly one client IP range.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-last-warning"
-msgstr ""
-
-#. Accessible name of the list of client IP ranges.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-list-label"
-msgstr ""
-
-#. Error in the client IP ranges section. The placeholder is a sentence that says why and what to do.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-load-error"
-msgstr ""
-
-#. Shown while the client IP ranges load.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-loading"
-msgstr ""
-
-#. Warning shown when the organization's plan doesn't enforce client IP ranges.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-locked-note"
-msgstr ""
-
-#. Accessible name of the button that removes a client IP range. The placeholder is the range.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-remove"
-msgstr ""
-
-#. Error when removing a client IP range fails. The first placeholder is the range, the second a sentence that says why.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-remove-failed"
-msgstr ""
-
-#. Notification after a client IP range is removed. The placeholder is the range.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-removed"
-msgstr ""
-
-#. Heading of the section that limits which client IP addresses can use the mirror.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-title"
-msgstr ""
-
-#. Shown when the server has no routes for client IP ranges, because the deployment doesn't include the feature.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.allow-unavailable"
-msgstr ""
-
 #. An applied filter shown as a chip. The first placeholder is the filter name, the second the chosen value.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
@@ -7979,22 +7997,10 @@ msgstr ""
 msgid "mirrors.col-upstream"
 msgstr ""
 
-#. Accessible name of the tabs that hold the client snippets.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.connect-label"
-msgstr ""
-
 #. Note under the client snippets. Access and Tokens are the names of navigation items.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.connect-note"
-msgstr ""
-
-#. Heading of the section with snippets that set up a package client to use the mirror.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/mirrors.messages.ts
-msgid "mirrors.connect-title"
 msgstr ""
 
 #. Notification after the address was copied.
@@ -8217,12 +8223,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.manage-credential"
-msgstr ""
-
-#. Shown in place of the client IP ranges when the person can't manage them. The code part is a permission key, shown as written.
-#. js-lingui-explicit-id
-#: src/app/screens/mirrors/allowlist-section.tsx
-msgid "mirrors.needs-access"
 msgstr ""
 
 #. Shown next to an action the person can't use. The permission key is shown as written.
@@ -8555,6 +8555,12 @@ msgstr ""
 msgid "navigation.item-settings"
 msgstr ""
 
+#. Menu link to the public keys the tenant has registered, which Kurra checks signatures against.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-signing-keys"
+msgstr ""
+
 #. Menu link to the page where the tenant's S3-compatible bucket is set up. Kurra keeps cached and published packages there.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
@@ -8649,6 +8655,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-settings"
+msgstr ""
+
+#. Words people may type in the command palette to find the Signing keys page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-signing-keys"
 msgstr ""
 
 #. Words people may type in the command palette to find the Object storage page. Comma separated. Not shown.
@@ -14855,6 +14867,30 @@ msgstr ""
 msgid "package-detail.trust.hs-invalid"
 msgstr ""
 
+#. Label of the fingerprint of the signing key that verified a file.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-key-fingerprint"
+msgstr ""
+
+#. Label of the name the tenant gave the signing key that verified a file.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-key-label"
+msgstr ""
+
+#. Shown under a verified hosted file whose signing key was revoked after the file was published.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-key-revoked"
+msgstr ""
+
+#. Link from a verified hosted file to its signing key on the registry. The placeholder is the key's name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.trust.hs-key-view"
+msgstr ""
+
 #. Name of the Trust row about the signature of a file published to a hosted registry, which Kurra checked against the keys registered on that registry when the file was published.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -16301,6 +16337,18 @@ msgstr ""
 msgid "registry-common.choice-helm-oci"
 msgstr ""
 
+#. Accessible name of the tabs that hold the client commands.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.connect-label"
+msgstr ""
+
+#. Heading of the section in a registry's details panel with the client commands that set up a package client to use the registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.connect-title"
+msgstr ""
+
 #. Stand-in for the deployment's registry base domain inside an address, while it is not yet known. Keep the angle brackets.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts
@@ -16713,6 +16761,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/registry-common.messages.ts
 msgid "registry-common.delivery-source-tenant"
+msgstr ""
+
+#. Note on a registry's Edit page, above the sections that sit under its form. Save changes is the name of the form's button.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/registry-common.messages.ts
+msgid "registry-common.edit-sections-note"
 msgstr ""
 
 #. Helper text of the upstream credential field in the edit dialog.
@@ -20852,6 +20906,534 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.try-again"
+msgstr ""
+
+#. Status of a signing key that is in use: not revoked, not expired.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.active"
+msgstr ""
+
+#. Button that registers a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.add"
+msgstr ""
+
+#. Description under the title of the dialog that registers a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.add-description"
+msgstr ""
+
+#. Title of the error shown when registering a signing key failed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.add-failed-title"
+msgstr ""
+
+#. Shown instead of the form while a registry is removed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.add-inactive"
+msgstr ""
+
+#. Title of the dialog that registers a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.add-title"
+msgstr ""
+
+#. Notification after signing keys were registered. The placeholder is a count of keys.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.added"
+msgstr ""
+
+#. Column heading of the buttons that act on one signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.col-actions"
+msgstr ""
+
+#. Column heading: what kind of key it is, such as an OpenPGP key or a cosign key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.col-kind"
+msgstr ""
+
+#. Column heading: the name a signing key was registered under.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.col-label"
+msgstr ""
+
+#. Column heading: whether a signing key is active, expired or revoked.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.col-status"
+msgstr ""
+
+#. Button that closes the dialog after a signing key was registered, once the notice about what that changes has been read.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.done"
+msgstr ""
+
+#. Shown when a hosted registry has no signing keys.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.empty-hosted"
+msgstr ""
+
+#. Shown when a mirror has no signing keys.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.empty-mirror"
+msgstr ""
+
+#. Title of the empty state of a registry's table of signing keys.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.empty-title"
+msgstr ""
+
+#. Badge on a signing key whose own expiry date has passed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.expired"
+msgstr ""
+
+#. Label of the time a signing key was registered.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.fact-added"
+msgstr ""
+
+#. Label of a signing key's algorithm and size, for example RSA 4096.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.fact-algorithm"
+msgstr ""
+
+#. Label of the time a signing key expires.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.fact-expires"
+msgstr ""
+
+#. Label of a signing key's fingerprint.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.fact-fingerprint"
+msgstr ""
+
+#. Label of a signing key's short identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.fact-key-id"
+msgstr ""
+
+#. Label of the time a signing key was revoked.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.fact-revoked"
+msgstr ""
+
+#. Opening line of the signing keys section of a hosted registry.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.intro-hosted"
+msgstr ""
+
+#. Opening line of the signing keys section of a mirror.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.intro-mirror"
+msgstr ""
+
+#. Hint under the optional label field of a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.label-help"
+msgstr ""
+
+#. Hint under the label field of an Alpine registry. The example is a file name and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.label-help-rsa"
+msgstr ""
+
+#. Label of the field that names a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.label-label"
+msgstr ""
+
+#. Error under the label field of an Alpine registry when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.label-required"
+msgstr ""
+
+#. Badge on the signing key that the page was opened for, from the file it verified.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.linked"
+msgstr ""
+
+#. Accessible name of the list of signing keys.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.list-label"
+msgstr ""
+
+#. Error shown in place of the list. The placeholder is a full sentence that says why and what to do.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.load-error"
+msgstr ""
+
+#. Shown while the list of signing keys loads.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.loading"
+msgstr ""
+
+#. registries:admin is a permission key and stays in English.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.needs-admin"
+msgstr ""
+
+#. Shown where a signing key has no expiry date.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.no-expiry"
+msgstr ""
+
+#. Hint under the field that takes a public key. cosign.pub is a file name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.public-key-help-cosign"
+msgstr ""
+
+#. Hint under the field that takes certificates. X.509 and PEM are standards.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.public-key-help-notation"
+msgstr ""
+
+#. Hint under the field that takes a public key. OpenPGP and gpg are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.public-key-help-openpgp"
+msgstr ""
+
+#. Hint under the field that takes a public key. PEM is a file format.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.public-key-help-rsa"
+msgstr ""
+
+#. Label of the field that takes the public key to register.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.public-key-label"
+msgstr ""
+
+#. Error under the public key field when it is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.public-key-required"
+msgstr ""
+
+#. Button that repeats a request that failed.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.retry"
+msgstr ""
+
+#. Accessible name of the button that revokes one signing key. The placeholder is the key's name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoke"
+msgstr ""
+
+#. Button that revokes a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoke-button"
+msgstr ""
+
+#. One consequence listed in the dialog that revokes a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoke-consequence-final"
+msgstr ""
+
+#. One consequence listed in the dialog that revokes a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoke-consequence-keeps-files"
+msgstr ""
+
+#. One consequence listed in the dialog that revokes a signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoke-consequence-refuses"
+msgstr ""
+
+#. Effect line in the dialog that revokes a signing key. The bold part is the key's name, which the person types to confirm. The second placeholder is the registry's name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys-revoke.tsx
+msgid "signing-keys.revoke-effect"
+msgstr ""
+
+#. Error in the dialog that revokes a signing key. The first placeholder is the key's name, the second a sentence that says why.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoke-failed"
+msgstr ""
+
+#. Title of the dialog that revokes a signing key. The placeholder is the key's name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoke-title"
+msgstr ""
+
+#. Badge on a signing key that has been revoked.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoked"
+msgstr ""
+
+#. Notification after a signing key was revoked. The placeholder is the key's name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.revoked-toast"
+msgstr ""
+
+#. Chip that names the tenant a dialog belongs to. The placeholder is a tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.scope"
+msgstr ""
+
+#. What a registry's panel says about its signing keys when none is revoked.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.summary-active"
+msgstr ""
+
+#. What a registry's panel says about its signing keys when it has none.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.summary-none"
+msgstr ""
+
+#. What a registry's panel says about its signing keys when some are revoked. The first part is a count of active keys, the second a number of revoked ones.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.summary-with-revoked"
+msgstr ""
+
+#. Heading of the section that lists a registry's signing keys.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.title"
+msgstr ""
+
+#. Name of a kind of signing key: a public key made by cosign, which signs container images.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.type-cosign"
+msgstr ""
+
+#. Label of the field that picks what kind of key to register.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.type-label"
+msgstr ""
+
+#. Name of a kind of signing key: an X.509 certificate that a Notation signature of a container image is trusted from.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.type-notation"
+msgstr ""
+
+#. Name of a kind of signing key: an OpenPGP public key, as gpg makes.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.type-openpgp"
+msgstr ""
+
+#. Name of a kind of signing key: an RSA public key, the kind Alpine's apk uses to sign an index.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.type-rsa"
+msgstr ""
+
+#. Title of the notice listing what registering a key changes. The placeholder is a count.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/signing-keys.messages.ts
+msgid "signing-keys.warnings-title"
+msgstr ""
+
+#. Column heading: how many registries a signing key is registered on.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.col-registries"
+msgstr ""
+
+#. Accessible name of the button that copies a key's fingerprint.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.copy-fingerprint"
+msgstr ""
+
+#. Accessible name of the button that copies a key's id.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.copy-key-id"
+msgstr ""
+
+#. Description under the heading of the signing keys page. A mirror is a registry that fetches packages from an upstream. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.description"
+msgstr ""
+
+#. Browser tab title of the signing keys page. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.document-title"
+msgstr ""
+
+#. Description under the title of the panel that shows one signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.drawer-description"
+msgstr ""
+
+#. Body of the empty state of the signing keys page. apt, rpm, apk, Maven, Helm and Docker are product names.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.empty-description"
+msgstr ""
+
+#. Title of the empty state of the signing keys page.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.empty-title"
+msgstr ""
+
+#. Label of the list, in the panel of a signing key, of the registries it is registered on.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.fact-registries"
+msgstr ""
+
+#. Accessible name of the toolbar that narrows the list. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.filters-label"
+msgstr ""
+
+#. Says a registry in the signing key panel is a hosted registry, which stores what a team publishes.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.kind-hosted"
+msgstr ""
+
+#. Says a registry in the signing key panel is a mirror, which caches packages from an upstream.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.kind-mirror"
+msgstr ""
+
+#. Title of the error shown when the signing keys fail to load.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.load-error-title"
+msgstr ""
+
+#. Title shown when the search hides every signing key.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.no-match-title"
+msgstr ""
+
+#. Body of the no-permission state. Admin is the name of a system role. registries:admin is a permission key shown as written and must not be translated.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.no-permission-description"
+msgstr ""
+
+#. Title shown when the signed-in person lacks the permission to read signing keys.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.no-permission-title"
+msgstr ""
+
+#. Cell of the signing keys table for a key that is revoked on every registry it was registered on.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.none"
+msgstr ""
+
+#. Heading of the page that lists every signing key the tenant has registered, across all its registries.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.page-title"
+msgstr ""
+
+#. Button that loads the list of signing keys again. A verb.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.refresh-action"
+msgstr ""
+
+#. Cell of the signing keys table: the number of registries the key is registered on, revoked ones not counted.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.registry-count"
+msgstr ""
+
+#. Badge next to a registry in the signing key panel: the key was revoked on that registry.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.revoked-on-registry"
+msgstr ""
+
+#. Accessible name of one row of the signing keys table. The placeholder is the key's label or its key id.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.row-label"
+msgstr ""
+
+#. Applied filter chip for the search text. The placeholder is what the person typed.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.search-chip"
+msgstr ""
+
+#. Accessible name of the search box. Search is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.search-label"
+msgstr ""
+
+#. Placeholder in the search box of the signing keys page. A key id identifies a public key. A registry is where a key is registered.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.search-placeholder"
+msgstr ""
+
+#. Accessible name of the table that lists the tenant's signing keys.
+#. js-lingui-explicit-id
+#: src/app/screens/tenant-signing-keys/tenant-keys.messages.ts
+msgid "tenant-signing-keys.table-label"
 msgstr ""
 
 #. Button that opens the dialog to add a tenant.

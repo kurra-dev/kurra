@@ -103,6 +103,11 @@ func ociByKind(deps Deps) gin.HandlerFunc {
 			OCITokenHandler(c)
 			return
 		}
+		// Client IP ranges apply to a hosted registry as they do to a mirror.
+		RequireUpstreamAccess(deps, reg.ID)(c)
+		if c.IsAborted() {
+			return
+		}
 		if reg.Kind == registries.KindHosted {
 			var hostedHandler OCIHosted
 			switch {
@@ -120,10 +125,6 @@ func ociByKind(deps Deps) gin.HandlerFunc {
 		m, ok := ociMirrorOf(reg)
 		if !ok {
 			ociError(c, http.StatusBadGateway, "UNKNOWN", "the registry's upstream is not configured")
-			return
-		}
-		RequireUpstreamAccess(deps, reg.ID)(c)
-		if c.IsAborted() {
 			return
 		}
 		ociMirrorHandler(m, deps)(c)

@@ -726,22 +726,38 @@ describe("Hosted: detail drawer", () => {
   });
 });
 
+/** The button at the heading of the Reserved names section opens the dialog that reserves a name. */
+const openReserve = async (
+  user: ReturnType<typeof renderPage>["user"],
+  region: HTMLElement,
+) => {
+  await user.click(
+    await within(region).findByRole("button", { name: "Reserve name" }),
+  );
+  return screen.findByRole("dialog", { name: "Reserve a name" });
+};
+
 describe("Hosted: reserved names", () => {
   it("calls out that strict mode with no reservation publishes nothing, adds a reservation and removes it", async () => {
     const fn = stubRegistriesApi(world({ reservations: [] }));
-    const { user } = renderPage(admin, { registry: "h-npm" });
-    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    // They are a section of the Edit page, below its form.
+    const drawer = await screen.findByRole("region", {
+      name: "Reserved names",
+    });
     expect(
       await within(drawer).findByText(
         /Strict mode is on, so nothing can be published/,
       ),
     ).toBeInTheDocument();
+    // Reserving is a dialog, opened from the button at the section's heading.
+    const dialog = await openReserve(user, drawer);
     expect(
-      within(drawer).getByText(/npm scope such as @acme/),
+      within(dialog).getByText(/npm scope such as @acme/),
     ).toBeInTheDocument();
-    await user.type(within(drawer).getByLabelText(/^Name or prefix/), "@acme");
+    await user.type(within(dialog).getByLabelText(/^Name or prefix/), "@acme");
     await user.click(
-      within(drawer).getByRole("button", { name: "Reserve name" }),
+      within(dialog).getByRole("button", { name: "Reserve name" }),
     );
     await waitFor(() =>
       expect(
@@ -768,19 +784,22 @@ describe("Hosted: reserved names", () => {
 
   it("sends the override for an exact name that a mirror already serves", async () => {
     const fn = stubRegistriesApi(world({ reservations: [] }));
-    const { user } = renderPage(admin, { registry: "h-npm" });
-    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const drawer = await screen.findByRole("region", {
+      name: "Reserved names",
+    });
+    const dialog = await openReserve(user, drawer);
     await user.type(
-      await within(drawer).findByLabelText(/^Name or prefix/),
+      within(dialog).getByLabelText(/^Name or prefix/),
       "left-pad",
     );
     await user.click(
-      within(drawer).getByRole("checkbox", {
+      within(dialog).getByRole("checkbox", {
         name: /Reserve even if a mirror already serves/,
       }),
     );
     await user.click(
-      within(drawer).getByRole("button", { name: "Reserve name" }),
+      within(dialog).getByRole("button", { name: "Reserve name" }),
     );
     await waitFor(() =>
       expect(
@@ -799,35 +818,90 @@ describe("Hosted: reserved names", () => {
           ]),
       }),
     );
-    const { user } = renderPage(admin, { registry: "h-npm" });
-    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    const drawer = await screen.findByRole("region", {
+      name: "Reserved names",
+    });
+    const dialog = await openReserve(user, drawer);
     await user.type(
-      await within(drawer).findByLabelText(/^Name or prefix/),
+      within(dialog).getByLabelText(/^Name or prefix/),
       "@acme/foo",
     );
     await user.click(
-      within(drawer).getByRole("button", { name: "Reserve name" }),
+      within(dialog).getByRole("button", { name: "Reserve name" }),
     );
     expect(
-      await within(drawer).findByText(
-        /overlaps a reserved name in your organization/,
-      ),
-    ).toBeInTheDocument();
+      (
+        await within(dialog).findAllByText(
+          /overlaps a reserved name in your organization/,
+        )
+      ).length,
+    ).toBeGreaterThan(0);
     expect(
-      within(drawer).getByText(/Details: pattern overlaps reservation r9/),
+      within(dialog).getAllByText(/Details: pattern overlaps reservation r9/)
+        .length,
+    ).toBeGreaterThan(0);
+  });
+
+  it("is not in the drawer, which only shows the registry, and is not fetched for it", async () => {
+    const fn = stubRegistriesApi(world());
+    renderPage(admin, { registry: "h-npm" });
+    const plain = await screen.findByRole("dialog", { name: "Internal npm" });
+    await waitFor(() =>
+      expect(plain).toHaveTextContent("https://kurra.example.com/npm/internal/"),
+    );
+    expect(within(plain).queryByText("Reserved names")).toBeNull();
+    expect(within(plain).queryByText("Signing keys")).toBeNull();
+    expect(
+      within(plain).queryByRole("button", { name: "Manage signing keys" }),
+    ).toBeNull();
+    expect(urls(fn).some((u) => u.includes("/reservations"))).toBe(false);
+    expect(urls(fn).some((u) => u.includes("/signing-keys"))).toBe(false);
+  });
+
+  it("says the sections under the form take effect at once and are not saved with it", async () => {
+    stubRegistriesApi(world({ reservations: [], signingKeys: [] }));
+    renderPage(admin, { edit: "h-npm" });
+    expect(
+      await screen.findByText(/Save changes above doesn't apply to them/),
     ).toBeInTheDocument();
   });
 
-  it("needs registries:admin to see them and a plan with hosted registries to add", async () => {
-    const fn = stubRegistriesApi(world());
-    renderPage(viewer, { registry: "h-npm" });
-    const plain = await screen.findByRole("dialog", { name: "Internal npm" });
+  it("gives every section the same shape: a heading and the button that adds to it", async () => {
+    stubRegistriesApi(world({ reservations: [], signingKeys: [] }));
+    renderPage(
+      { ...admin, permissions: [...admin.permissions, "upstream_access:write"] },
+      { edit: "h-npm" },
+    );
+    const add = {
+      "Reserved names": "Reserve name",
+      "Signing keys": "Register key",
+      "Client IP ranges": "Add range",
+    };
+    for (const [name, button] of Object.entries(add)) {
+      const region = await screen.findByRole("region", { name });
+      expect(
+        within(region).getByRole("heading", { level: 2, name }),
+      ).toBeInTheDocument();
+      expect(
+        within(region).getByRole("button", { name: button }),
+      ).toBeInTheDocument();
+    }
+  });
+
+  it("is reached from the drawer's Edit button", async () => {
+    stubRegistriesApi(world({ reservations: [], signingKeys: [] }));
+    const { user } = renderPage(admin, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    await user.click(
+      within(drawer).getByRole("button", { name: "Edit hosted registry" }),
+    );
     expect(
-      within(plain).getByText(
-        "Listing reserved names needs the registries:admin permission.",
-      ),
+      await screen.findByRole("region", { name: "Reserved names" }),
     ).toBeInTheDocument();
-    expect(urls(fn).some((u) => u.includes("/reservations"))).toBe(false);
+    expect(
+      await screen.findByRole("region", { name: "Signing keys" }),
+    ).toBeInTheDocument();
   });
 });
 
@@ -1611,5 +1685,167 @@ describe("Hosted: registry limit", () => {
         ),
       ).toBe(true),
     );
+  });
+});
+
+describe("Hosted: signing keys", () => {
+  const key = (id: string, label: string) => ({
+    id,
+    tenant_id: "t1",
+    registry_id: "h-npm",
+    key_type: "openpgp",
+    label,
+    public_key: "",
+    fingerprint: `${id}`.padEnd(40, "A").toUpperCase(),
+    key_id: `${id}`.padEnd(16, "B").toUpperCase(),
+    algorithm: "RSA",
+    bits: 4096,
+    created_at_key: "2026-03-01T10:00:00Z",
+    expires_at_key: null,
+    added_by: "u1",
+    added_at: "2026-03-01T10:00:00Z",
+    revoked_at: null,
+  });
+
+  it("lists the keys on the Edit page, below the form, and registers one there", async () => {
+    const fn = stubRegistriesApi(
+      world({ signingKeys: [key("k1", "release"), key("k2", "backup")] }),
+    );
+    const { user } = renderPage(admin, { edit: "h-npm" });
+    expect(
+      await screen.findByRole("heading", { level: 1, name: /^Edit Internal npm/ }),
+    ).toBeInTheDocument();
+    const section = await screen.findByRole("region", {
+      name: "Signing keys",
+    });
+    const table = await within(section).findByRole("table", {
+      name: "Registered signing keys",
+    });
+    await waitFor(() =>
+      expect(within(table).getAllByRole("row")).toHaveLength(3),
+    );
+    expect(table).toHaveTextContent("release");
+    expect(table).toHaveTextContent("backup");
+    await user.click(
+      within(section).getByRole("button", { name: "Register key" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Register a key",
+    });
+    await user.type(
+      within(dialog).getByLabelText(/^Public key/),
+      "-----BEGIN PGP PUBLIC KEY BLOCK-----\nx\n-----END PGP PUBLIC KEY BLOCK-----",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Register key" }),
+    );
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries/h-npm/signing-keys"),
+      ).toHaveLength(1),
+    );
+  });
+
+  it("marks the key a link names", async () => {
+    stubRegistriesApi(
+      world({ signingKeys: [key("k1", "release"), key("k2", "backup")] }),
+    );
+    renderPage(admin, { edit: "h-npm", key: "k2" });
+    const table = await screen.findByRole("table", {
+      name: "Registered signing keys",
+    });
+    await waitFor(() =>
+      expect(within(table).getAllByRole("row")).toHaveLength(3),
+    );
+    const rows = within(table).getAllByRole("row").slice(1);
+    const linked = rows.filter((r) => within(r).queryByText("Linked"));
+    expect(linked).toHaveLength(1);
+    expect(linked[0]).toHaveTextContent("backup");
+  });
+
+  it("is not in the drawer, which says nothing about the keys", async () => {
+    stubRegistriesApi(world({ signingKeys: [key("k1", "release")] }));
+    renderPage(admin, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    await waitFor(() =>
+      expect(drawer).toHaveTextContent("https://kurra.example.com/npm/internal/"),
+    );
+    expect(within(drawer).queryByText(/active key/)).toBeNull();
+    expect(within(drawer).queryByText("release")).toBeNull();
+  });
+});
+
+describe("Hosted: client IP ranges", () => {
+  const access: Me = {
+    ...admin,
+    permissions: [...admin.permissions, "upstream_access:write"],
+  };
+  const range = { cidr: "10.0.0.0/8", upstream_id: "h-npm" };
+  const allowPath = "/api/v1/tenants/t1/registries/h-npm/access/allowlist";
+
+  it("lists the ranges in the drawer, under the same Connect a client heading as a mirror, and changes none there", async () => {
+    stubRegistriesApi(world({ allowlist: [range] }));
+    renderPage(access, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    expect(
+      within(drawer).getByRole("heading", { name: "Connect a client" }),
+    ).toBeInTheDocument();
+    const list = await within(drawer).findByRole("list", {
+      name: "Client IP ranges",
+    });
+    expect(list).toHaveTextContent("10.0.0.0/8");
+    expect(within(drawer).queryByLabelText(/^CIDR range/)).toBeNull();
+    expect(
+      within(drawer).queryByRole("button", { name: "Remove 10.0.0.0/8" }),
+    ).toBeNull();
+  });
+
+  it("adds and removes a range on the Edit page", async () => {
+    const fn = stubRegistriesApi(world({ allowlist: [range] }));
+    const { user } = renderPage(access, { edit: "h-npm" });
+    const section = await screen.findByRole("region", {
+      name: "Client IP ranges",
+    });
+    await within(section).findByRole("list", { name: "Client IP ranges" });
+    // Adding is a dialog, opened from the button at the section's heading.
+    await user.click(within(section).getByRole("button", { name: "Add range" }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add a client IP range",
+    });
+    await user.type(
+      within(dialog).getByLabelText(/^CIDR range/),
+      "192.168.0.0/16",
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Add range" }));
+    await waitFor(() =>
+      expect(calls(fn, "POST", allowPath)).toEqual([{ cidr: "192.168.0.0/16" }]),
+    );
+    await user.click(
+      await within(section).findByRole("button", { name: "Remove 10.0.0.0/8" }),
+    );
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(
+          ([u, i]) =>
+            String(u).includes("/access/allowlist?cidr=10.0.0.0%2F8") &&
+            (i as RequestInit).method === "DELETE",
+        ),
+      ).toBe(true),
+    );
+  });
+
+  it("is left out of the drawer and the Edit page without the license, and asks for nothing", async () => {
+    const fn = stubRegistriesApi(
+      world({ entitlements: { advanced_rbac: false }, allowlist: [range] }),
+    );
+    const first = renderPage(access, { registry: "h-npm" });
+    const drawer = await screen.findByRole("dialog", { name: "Internal npm" });
+    await within(drawer).findByText("Connect a client");
+    expect(within(drawer).queryByText("Client IP ranges")).toBeNull();
+    first.unmount();
+    renderPage(access, { edit: "h-npm" });
+    await screen.findByRole("region", { name: "Signing keys" });
+    expect(screen.queryByRole("region", { name: "Client IP ranges" })).toBeNull();
+    expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
   });
 });

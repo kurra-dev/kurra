@@ -153,6 +153,7 @@ describe("nav table", () => {
       "registry.mirrors",
       "registry.hosted",
       "registry.credentials",
+      "registry.signing-keys",
       "registry.storage",
       "access.members",
       "access.service-principals",

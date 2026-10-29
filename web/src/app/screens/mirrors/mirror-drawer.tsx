@@ -2,7 +2,6 @@ import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
-import { CodeBlock } from "@/components/code-block";
 import {
   DescriptionList,
   DescriptionListItem,
@@ -24,6 +23,8 @@ import { EMPTY_VALUE } from "@/hooks";
 import { Timestamp } from "../../lib/timestamp";
 import type { Registry, UpstreamCredential } from "../../lib/types-registries";
 import { tileProps } from "../package-detail/ecosystem";
+import { ClientIpRangesSummary } from "../registry-common/client-ip-ranges";
+import { ConnectSection } from "../registry-common/connect-section";
 import { DeliveryFact } from "../registry-common/delivery-fact";
 import {
   clientUrl,
@@ -37,7 +38,6 @@ import {
 import { RegistryStatusIcon } from "../registry-common/registry-status";
 import { statusText } from "../registry-common/status-text";
 import { snippetTabs } from "../registry-common/snippets";
-import { AllowlistSection } from "./allowlist-section";
 import { settingEntries } from "./mirrors-model";
 import { useMirrorsMessages } from "./mirrors.messages";
 
@@ -55,8 +55,10 @@ export interface MirrorDrawerProps {
   credentialsHref: string;
   canAdmin: boolean;
   canHardDelete: boolean;
+  /** Holds `upstream_access:write`: the client IP ranges' routes need it. */
   canAccess: boolean;
-  advancedRbac: boolean | undefined;
+  /** The license includes client IP ranges. */
+  licensedClientIp: boolean;
   onClose: () => void;
   onEdit: () => void;
   onRemove: () => void;
@@ -67,8 +69,9 @@ export interface MirrorDrawerProps {
 
 /**
  * One mirror, inspected beside the list (a non-modal inspector at 1280 and wider, DRW-08): what it is, how clients reach it,
- * where it pulls from, the credential it uses, its lifecycle, the snippet that points a client at it and, for the
- * enterprise edition, its IP allowlist. Edit, Remove, Restore and Purge are here and in the row menu.
+ * where it pulls from, the credential it uses, its lifecycle, the snippet that points a client at it and, with the license,
+ * its client IP ranges. It only shows the mirror: its settings, signing keys and client IP ranges are all changed on its
+ * Edit page, which Edit opens. Remove, Restore and Purge are here and in the row menu.
  */
 export function MirrorDrawer({
   registry,
@@ -83,7 +86,7 @@ export function MirrorDrawer({
   canAdmin,
   canHardDelete,
   canAccess,
-  advancedRbac,
+  licensedClientIp,
   onClose,
   onEdit,
   onRemove,
@@ -278,29 +281,17 @@ export function MirrorDrawer({
             ) : null}
 
             {registry.state === "active" ? (
-              <section className="grid gap-2" aria-labelledby="mirror-connect">
-                <h3
-                  id="mirror-connect"
-                  className="m-0 text-body-strong text-fg-default"
-                >
-                  {t.connectTitle}
-                </h3>
-                <CodeBlock
-                  variant="tabbed"
-                  tabs={tabs}
-                  tabsLabel={t.connectLabel}
-                  lineNumbers="off"
-                />
+              <ConnectSection tabs={tabs}>
                 <p className="m-0 text-small text-fg-muted">{t.connectNote}</p>
-              </section>
+              </ConnectSection>
             ) : null}
 
             {registry.state === "active" ? (
-              <AllowlistSection
+              <ClientIpRangesSummary
                 registry={registry}
                 tenantId={tenantId}
                 canManage={canAccess}
-                advancedRbac={advancedRbac}
+                licensed={licensedClientIp}
               />
             ) : null}
           </div>

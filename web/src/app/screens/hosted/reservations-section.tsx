@@ -1,13 +1,16 @@
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 
 import { Button } from "@/components/button";
 import { Checkbox } from "@/components/checkbox";
+import { Chip } from "@/components/chip-scoped-label";
 import {
-  Field,
-  FieldDescription,
-  FieldFormScope,
-  FieldLabel,
-} from "@/components/field";
+  CreateEditDialog,
+  CreateEditField,
+  type CreateEditResult,
+  type FormErrors,
+  type ResultStepApi,
+} from "@/components/create-edit-form";
+import { FieldDescription, FieldLabel } from "@/components/field";
 import { Icon } from "@/components/icon";
 import { IconButton } from "@/components/icon-button";
 import { InlineAlert } from "@/components/inline-alert";
@@ -22,62 +25,85 @@ import {
   useUnreserveName,
 } from "../../lib/queries/hosted";
 import type { Registry } from "../../lib/types-registries";
-import { useHostedMessages } from "./hosted.messages";
+import { EditSection } from "../registry-common/edit-section";
+import { useHostedMessages, type HostedMessages } from "./hosted.messages";
+
+const text = (v: FormDataEntryValue | null) => (typeof v === "string" ? v : "");
+
+/** After reserving, what the server had to say about the name. */
+function Notice({
+  warnings,
+  api,
+  t,
+}: {
+  warnings: readonly string[];
+  api: ResultStepApi;
+  t: HostedMessages;
+}) {
+  return (
+    <div className="grid gap-4">
+      <InlineAlert tone="warning" title={t.reserveWarnings(warnings.length)}>
+        <ul className="m-0 grid list-none gap-1 p-0">
+          {warnings.map((w) => (
+            <li key={w}>{w}</li>
+          ))}
+        </ul>
+      </InlineAlert>
+      <div>
+        <Button variant="primary" onClick={api.close}>
+          {t.reserveDone}
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 /**
- * A hosted registry's reserved names (registries:admin). With strict mode on this is the list of names that can be published at
- * all, so an empty list is called out.
+ * Reserves a package name or prefix on a hosted registry, in a dialog. The server's complaint about the pattern lands under
+ * the field, and any warnings about the name are shown before the dialog closes.
  */
-export function ReservationsSection({
+function ReserveNameDialog({
+  open,
+  onOpenChange,
   registry,
   tenantId,
-  canAdmin,
+  tenantName,
 }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   registry: Registry;
   tenantId: string;
-  canAdmin: boolean;
+  tenantName: string;
 }) {
   const t = useHostedMessages();
   const apiError = useApiErrorCopy();
-  const toast = useToast();
-  const active = registry.state === "active";
-  const list = useReservations(tenantId, registry.id, canAdmin);
   const reserve = useReserveName(tenantId, registry.id);
-  const unreserve = useUnreserveName(tenantId, registry.id);
-  const [pattern, setPattern] = useState("");
   const [override, setOverride] = useState(false);
-  const [fieldError, setFieldError] = useState<string | null>(null);
-  const [error, setError] = useState<{ title: string; reason: string } | null>(
-    null,
-  );
-  const [warnings, setWarnings] = useState<string[]>([]);
-  // Arms the field's error: shown from the first submit.
-  const [submitted, setSubmitted] = useState(false);
 
-  const rows = list.data?.data ?? [];
-  const strict = list.data?.strict_mode ?? registry.strict_mode ?? true;
+  const validate = (values: FormData): FormErrors =>
+    text(values.get("pattern")).trim()
+      ? {}
+      : { pattern: t.reservePatternRequired };
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    setError(null);
-    setWarnings([]);
-    setSubmitted(true);
-    const value = pattern.trim();
-    if (!value) {
-      setFieldError(t.reservePatternRequired);
-      return;
-    }
-    setFieldError(null);
+  const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
+    const value = text(values.get("pattern")).trim();
     try {
       const result = await reserve.mutateAsync({
         pattern: value,
         ...(override ? { shadow_public_override: true } : {}),
       });
-      toast.success(t.reserveAdded(value));
-      setWarnings((result.warnings ?? []).map((w) => w.message));
-      setPattern("");
-      setOverride(false);
-      setSubmitted(false);
+      const warnings = (result.warnings ?? []).map((w) => w.message);
+      return {
+        ok: true,
+        message: t.reserveAdded(value),
+        ...(warnings.length > 0
+          ? {
+              next: (api: ResultStepApi) => (
+                <Notice warnings={warnings} api={api} t={t} />
+              ),
+            }
+          : {}),
+      };
     } catch (e) {
       const onPattern =
         e instanceof APIError &&
@@ -86,18 +112,95 @@ export function ReservationsSection({
       if (e instanceof APIError && onPattern) {
         const summary =
           e.status === 409 ? t.reservePatternOverlap : t.reservePatternInvalid;
-        setFieldError(
-          e.message
-            ? `${summary} ${t.reservePatternDetail(e.message)}`
-            : summary,
-        );
-      } else
-        setError({
-          title: t.reserveAddFailedTitle,
-          reason: apiError(e).reason,
-        });
+        const detail = e.message
+          ? `${summary} ${t.reservePatternDetail(e.message)}`
+          : summary;
+        return {
+          ok: false,
+          error: { message: detail, fields: { pattern: detail } },
+        };
+      }
+      return {
+        ok: false,
+        error: {
+          message: (
+            <>
+              {t.reserveAddFailedTitle}. {apiError(e).reason}
+            </>
+          ),
+        },
+      };
     }
   };
+
+  return (
+    <CreateEditDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) setOverride(false);
+        onOpenChange(next);
+      }}
+      title={t.reserveDialogTitle}
+      description={t.reserveDialogDescription}
+      scope={<Chip>{t.scope(tenantName)}</Chip>}
+      fieldCount={2}
+      submitLabel={t.reserveAdd}
+      validate={validate}
+      onSubmit={onSubmit}
+    >
+      <CreateEditField name="pattern" required>
+        <FieldLabel>{t.reservePatternLabel}</FieldLabel>
+        <TextInput
+          name="pattern"
+          identifier
+          autoComplete="off"
+          inputMode="text"
+        />
+        <FieldDescription>
+          {t.reservePatternHelp(registry.ecosystem)}
+        </FieldDescription>
+      </CreateEditField>
+      <Checkbox
+        name="shadow_public_override"
+        checked={override}
+        onCheckedChange={setOverride}
+        description={t.reserveOverrideHelp}
+      >
+        {t.reserveOverrideLabel}
+      </Checkbox>
+    </CreateEditDialog>
+  );
+}
+
+/**
+ * A hosted registry's reserved names (registries:admin), a section of its Edit page. With strict mode on this is the list of
+ * names that can be published at all, so an empty list is called out. Reserving is a dialog opened from the section's
+ * heading.
+ */
+export function ReservationsSection({
+  registry,
+  tenantId,
+  tenantName,
+  canAdmin,
+}: {
+  registry: Registry;
+  tenantId: string;
+  tenantName: string;
+  canAdmin: boolean;
+}) {
+  const t = useHostedMessages();
+  const apiError = useApiErrorCopy();
+  const toast = useToast();
+  const active = registry.state === "active";
+  const list = useReservations(tenantId, registry.id, canAdmin);
+  const unreserve = useUnreserveName(tenantId, registry.id);
+  const [reserving, setReserving] = useState(false);
+  const [error, setError] = useState<{ title: string; reason: string } | null>(
+    null,
+  );
+
+  const rows = list.data?.data ?? [];
+  const strict = list.data?.strict_mode ?? registry.strict_mode ?? true;
 
   const drop = async (id: string, value: string) => {
     setError(null);
@@ -157,57 +260,6 @@ export function ReservationsSection({
         {rows.length > 0 ? (
           <p className="m-0 text-small text-fg-muted">{t.reserveRemoveNote}</p>
         ) : null}
-        {active ? (
-          <form
-            onSubmit={submit}
-            noValidate
-            className="grid gap-2"
-            aria-label={t.reserveTitle}
-          >
-            <FieldFormScope submitted={submitted} busy={reserve.isPending}>
-              <Field {...(fieldError ? { error: fieldError } : {})}>
-                <FieldLabel>{t.reservePatternLabel}</FieldLabel>
-                <TextInput
-                  name="pattern"
-                  identifier
-                  autoComplete="off"
-                  inputMode="text"
-                  value={pattern}
-                  onValueChange={setPattern}
-                />
-                <FieldDescription>
-                  {t.reservePatternHelp(registry.ecosystem)}
-                </FieldDescription>
-              </Field>
-            </FieldFormScope>
-            <Checkbox
-              name="shadow_public_override"
-              checked={override}
-              onCheckedChange={setOverride}
-              description={t.reserveOverrideHelp}
-            >
-              {t.reserveOverrideLabel}
-            </Checkbox>
-            <div>
-              <Button type="submit" loading={reserve.isPending}>
-                {t.reserveAdd}
-              </Button>
-            </div>
-          </form>
-        ) : null}
-        {warnings.length > 0 ? (
-          <InlineAlert
-            tone="warning"
-            insertion="dynamic"
-            title={t.reserveWarnings(warnings.length)}
-          >
-            <ul className="m-0 grid list-none gap-1 p-0">
-              {warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          </InlineAlert>
-        ) : null}
         {error ? (
           <InlineAlert tone="error" insertion="dynamic" title={error.title}>
             {error.reason}
@@ -217,15 +269,31 @@ export function ReservationsSection({
     );
 
   return (
-    <section className="grid gap-2" aria-labelledby="hosted-reservations">
-      <h3
-        id="hosted-reservations"
-        className="m-0 text-body-strong text-fg-default"
-      >
-        {t.reserveTitle}
-      </h3>
-      <p className="m-0 text-small text-fg-muted">{t.reserveIntro}</p>
+    <EditSection
+      id="hosted-reservations"
+      title={t.reserveTitle}
+      description={t.reserveIntro}
+      action={
+        canAdmin && active ? (
+          <Button
+            leading={<Icon name="plus" size={16} />}
+            onClick={() => setReserving(true)}
+          >
+            {t.reserveAdd}
+          </Button>
+        ) : null
+      }
+    >
       {body}
-    </section>
+      {canAdmin && active ? (
+        <ReserveNameDialog
+          open={reserving}
+          onOpenChange={setReserving}
+          registry={registry}
+          tenantId={tenantId}
+          tenantName={tenantName}
+        />
+      ) : null}
+    </EditSection>
   );
 }

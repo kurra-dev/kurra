@@ -81,6 +81,7 @@ import {
   type MirrorsSearch,
   type SortKey,
 } from "./mirrors-state";
+import { MirrorEditSections } from "./mirror-edit-sections";
 import { MIRRORS_ROUTE_KEY, useMirrorsMessages } from "./mirrors.messages";
 
 export interface MirrorsProps {
@@ -159,9 +160,19 @@ export function Mirrors({
   const selectedId = search.mirror;
   const creating = search.new !== undefined;
   const onOpen = (id: string) =>
-    onSearchChange({ mirror: id, new: undefined, edit: undefined });
+    onSearchChange({
+      mirror: id,
+      key: undefined,
+      new: undefined,
+      edit: undefined,
+    });
   const onAdd = () =>
-    onSearchChange({ new: "npm", mirror: undefined, edit: undefined });
+    onSearchChange({
+      new: "npm",
+      mirror: undefined,
+      key: undefined,
+      edit: undefined,
+    });
   const onCloseOverlay = () =>
     onSearchChange(
       { mirror: undefined, new: undefined, edit: undefined },
@@ -169,7 +180,7 @@ export function Mirrors({
     );
   const onEdit = (r: Registry) => onSearchChange({ edit: r.id });
   const onCloseEdit = () =>
-    onSearchChange({ edit: undefined }, { replace: true });
+    onSearchChange({ edit: undefined, key: undefined }, { replace: true });
 
   const forbidden = !canRead || data.forbidden;
   const credentialsKnown = canSeeCredentials && creds.isSuccess;
@@ -335,7 +346,7 @@ export function Mirrors({
     settled &&
     data.failed.length === 0;
 
-  const entitled = entitlements.data;
+  const licensedClientIp = entitlements.data?.advanced_rbac === true;
   const allowlistHref = has("network_allowlist:write")
     ? settingsHref
     : undefined;
@@ -553,7 +564,23 @@ export function Mirrors({
             {createPage ? createCopy.description : editCopy.description}
           </PageHeaderDescription>
         </PageHeader>
-        <StickyScope>{createPage ? createForm : editForm}</StickyScope>
+        <StickyScope>
+          <div className="flex min-w-0 flex-col gap-8">
+            {createPage ? createForm : editForm}
+            {/* Changes to the keys and ranges are made on the spot, so they sit below the form and are not saved with it. */}
+            {editPage && editing ? (
+              <MirrorEditSections
+                registry={editing}
+                tenantId={tenantId}
+                tenantName={me.tenant.name}
+                canAdmin={canAdmin}
+                canAccess={canAccess}
+                licensedClientIp={licensedClientIp}
+                focusKey={search.key}
+              />
+            ) : null}
+          </div>
+        </StickyScope>
       </div>
     );
 
@@ -596,7 +623,7 @@ export function Mirrors({
           canAdmin={canAdmin}
           canHardDelete={canHardDelete}
           canAccess={canAccess}
-          advancedRbac={entitled?.advanced_rbac}
+          licensedClientIp={licensedClientIp}
           onClose={onCloseOverlay}
           onEdit={() => onEdit(selected)}
           onRemove={() => setRemoving(selected)}

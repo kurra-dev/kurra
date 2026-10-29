@@ -1320,6 +1320,32 @@ export function usePackageDetailMessages() {
         message: "Signing key",
         comment: "Label of the registry key that made a verified signature.",
       }),
+      hsKeyLabel: t({
+        id: "package-detail.trust.hs-key-label",
+        message: "Key label",
+        comment:
+          "Label of the name the tenant gave the signing key that verified a file.",
+      }),
+      hsKeyFingerprint: t({
+        id: "package-detail.trust.hs-key-fingerprint",
+        message: "Fingerprint",
+        comment:
+          "Label of the fingerprint of the signing key that verified a file.",
+      }),
+      hsKeyRevoked: t({
+        id: "package-detail.trust.hs-key-revoked",
+        message:
+          "This key has been revoked since. The result above is the one from when the file was published.",
+        comment:
+          "Shown under a verified hosted file whose signing key was revoked after the file was published.",
+      }),
+      hsKeyView: (name: string) =>
+        t({
+          id: "package-detail.trust.hs-key-view",
+          message: `View ${{ name }} on the registry`,
+          comment:
+            "Link from a verified hosted file to its signing key on the registry. The placeholder is the key's name.",
+        }),
       rsPolicyRequire: t({
         id: "package-detail.trust.rs-policy-require",
         message:

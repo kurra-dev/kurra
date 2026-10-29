@@ -24,7 +24,9 @@ export interface HostedSearch {
   dir?: SortDir;
   /** The registry open in the drawer (its id). */
   registry?: string;
-  /** The registry open in the edit dialog (its id). */
+  /** A signing key of the registry being edited (its id), which the Edit page scrolls to and marks. */
+  key?: string;
+  /** The registry open on its Edit page (its id). */
   edit?: string;
   /** The Create dialog is open, on this ecosystem choice. */
   new?: string;
@@ -41,6 +43,7 @@ export function validateHostedSearch(
     state: text(search.state),
     ...parseSort(search),
     registry: text(search.registry),
+    key: text(search.key),
     edit: text(search.edit),
     new: text(search.new),
   };

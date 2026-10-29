@@ -37,7 +37,7 @@ kurra's admin upload API where the ecosystem has no push protocol) and install f
 - **Settings** per ecosystem (hosted): `attestations` (`ignore`, `accept` default, `require-valid`) for PyPI, npm and Maven (shown as the PEP 740 attestations for PyPI and as Provenance for npm and Maven), and `attestation_publishers` for the same three (a list of signer patterns, shown as Allowed publishers right after the policy); Maven `version_policy` (`release`, `snapshot`, `mixed` default)
   and `signature_policy` (`verify` default, `require`); RPM, apk and apt `signing` (`none` default, `tenant`), apk also `repositories` and `architectures`, apt also `architectures`, `origin`, `label`,
   `valid_until_days` (1 to 365); Docker and Helm `gc_grace_hours` (1 to 720, default 24) and `untagged_retention_days` (1 to 3650); Helm `signature_policy` (`verify` default, `require`; shown as Provenance policy, ahead of the garbage collection settings) and `oci` at creation. Terraform has
-  none for hosted. Registered signing keys (`/signing-keys`) and pending Release or repomd signatures are separate endpoints not on this page.
+  none for hosted. Registered signing keys (`/signing-keys`) are listed, added and revoked on the Edit page (see Signing keys below); pending Release or repomd signatures are separate endpoints not on this page.
 - **Lifecycle**: soft delete with `retention_days` restorable, `POST restore`, `POST purge` (`registries:hard_delete`, irreversible), exactly as for mirrors. Removing,
   restoring and purging are allowed whatever the plan; so is releasing a previously published name and removing a reservation. The retention job purges what is past
   retention.
@@ -72,13 +72,16 @@ one page stack their sticky headers (the earlier bug), and each ledger here is `
   mode starts on and names must be reserved after creating it. Without the plan the primary is unavailable with the reason (and a server `403 quota_exceeded` is shown in the
   summary if it still happens). `409` lands on the slug, `422` details on their fields.
 - **Drawer** (inspector, DRW-08): banners for removed or purged, the server's warnings, facts (status, ecosystem, **address with Copy**, strict mode with what it means, retention,
-  **stored at `<bucket>/<registry id>/`**, slug "Fixed and never reused", settings, created, updated, removed, id), then **Publish and install**: a tabbed code block with
+  **stored at `<bucket>/<registry id>/`**, slug "Fixed and never reused", settings, created, updated, removed, id), then **Connect a client** (the same heading as a mirror's drawer, from `registry-common/connect-section.tsx`): a tabbed code block with
   Configure, Publish and Install for the registry's ecosystem (14 ecosystems, from `registry-common/snippets.ts`, unit tested; tokens are `$KURRA_TOKEN` or `<KURRA_TOKEN>`, never a
-  literal), a note when the ecosystem uploads through the admin API instead of a native client, and a strict-mode note; then **Reserved names**: the list, an add form (name or prefix
-  with an ecosystem-specific hint, an override checkbox for one exact name a mirror already serves, warnings from the server shown after adding), remove per row with a note that it
-  deletes nothing already published. An empty list with strict mode on says nothing can be published. Footer: Edit, Remove, Restore, Purge content (no Close button: the header X, Escape and a press outside close it; the footer wraps).
+  literal), a note when the ecosystem uploads through the admin API instead of a native client, and a strict-mode note. With the license (`advanced_rbac`) it also lists the registry's **Client IP ranges**, read only. The drawer only shows the registry: nothing about reserved names or signing keys is in it, and none of that is fetched for it. Footer: Edit hosted registry, Remove, Restore, Purge content (no Close button: the header X, Escape and a press outside close it; the footer wraps).
 - **Edit page** (shared with Mirrors; always a page, whatever the control count, so every registry is edited the same way): name, **strict mode** (a switch), retention, and the ecosystem's settings
   (PyPI, npm and Maven attestations and allowed publishers; Maven version and signature policy; apt, RPM and apk signing and apt Release validity; Docker and Helm garbage collection). Only changed fields are sent.
+  A hosted registry's page has three sections below the form (`hosted-edit-sections.tsx`), whose changes are made on the spot and not saved with the form, which a note under the Save bar says. Every section is an `EditSection`
+  (`registry-common/edit-section.tsx`): a divider, an h2 heading in the section type style, what it is for, and a secondary button at the heading's right that opens a dialog to add to it, all at the form's width.
+  **Reserved names** (the list, with remove per row and a note that it deletes nothing already published; an empty list with strict mode on says nothing can be published; the Reserve name dialog has an
+  ecosystem-specific hint, an override checkbox for one exact name a mirror already serves, and shows warnings from the server before it closes), **Signing keys** (below) and, with the license,
+  **Client IP ranges** (the same section a mirror has, `registry-common/client-ip-ranges.tsx`). A mirror's Edit page holds its signing keys and client IP ranges the same way.
   Saving a list of allowed publishers that accepts more signers than before (a pattern added to a list that has some, or the list cleared) asks first, in the same confirmation the Policies screen uses for a looser tenant setting ("Accept more publishers?", Cancel keeps the form as it is); a first entry, a removed entry and an untouched list save without asking, because an empty list accepts every signer.
 - **Remove, Restore, Purge**: as for mirrors (`registry-common/lifecycle-dialogs.tsx`), with hosted copy: removal states the restore window and that the slug stays taken; purge says
   the published packages are deleted and that **their names stay in the previously published names list** until released.
@@ -105,18 +108,24 @@ marked), shared `Timestamp` for every time.
 - **At the limit** (N >= M), Create (header action) is unavailable with the reason, and the empty state offers no Create. Restore of a removed registry counts against the limit too, so it is unavailable with the same reason in the row menu and the drawer (the drawer banner drops its Restore action and says the reason), and `doRestore` does nothing. `registries:admin` takes precedence: without it the reason is the permission. The create form is still reachable by URL; the server enforces the limit (403 `quota_exceeded`) and its message shows in the form's summary.
 - **The bucket link needs an organization role.** The bucket is configured on the tenant's page under Organization
   (`org_tenants:read`), so without that key the no-bucket warning has no link and says an organization owner can set it.
-- **Strict mode is edited, not chosen at creation** because the API has no field for it on create (it defaults on). The create dialog says so, and the drawer says what an empty reservation list means.
-- **Reserved names live in the drawer**, not a separate page: with strict mode on they are the registry's publish allowlist, and the person who creates a registry needs them at once.
+- **Strict mode is edited, not chosen at creation** because the API has no field for it on create (it defaults on). The create dialog says so, and the Edit page says what an empty reservation list means.
+- **Reserved names live on the Edit page**, below the form, not in the drawer and not on a page of their own: with strict mode on they are the registry's publish allowlist, so they sit with the strict mode switch, and every change to a registry's configuration is made in one place.
 - **Storage is one line plus a drawer fact**, not a column: every registry of the tenant is in the same bucket, so a column would repeat one value. The drawer shows the exact prefix.
 - **Snippets are per ecosystem and per kind** (Configure, Publish, Install), derived from the docs and the hosted handlers. Where an ecosystem has no push protocol (Go, Composer, Terraform, apt, RPM, apk) the
   Publish tab is the admin upload call and a note says it needs an admin token. The base URL is the deployment's public base URL (`GET /api/v1/discovery`, the browser's origin until it answers) for path-addressed registries; hostname-addressed ones use
   their own host from the registry.
-- **No signing keys, pending Release or repomd, tombstones, per-version remove, yank, deprecate or abandoned UI**: these are per-ecosystem operations on content, a later task. The page covers the
-  registry resource, reservations and the previously published names.
+- **Signing keys** (`GET`/`POST .../registries/{id}/signing-keys`, `POST .../signing-keys/{key}/revoke`, `registries:admin`) are a section of a registry's Edit page (`SigningKeysSection`, in
+  `registry-common/signing-keys-section.tsx`, over the `SigningKeysPanel` of `signing-keys-page.tsx`; a mirror's Edit page has it too): `?edit=<registry id>` opens it. The section has a table of every
+  key (label, status, key id, fingerprint, algorithm, added; kind and expiry are columns you can switch on) with a count above it and a Register key button at the section heading's right, which opens a
+  dialog (`CreateEditDialog`) that registers one (the kinds a registry takes are `signingKeyTypesFor`: RSA on apk, OpenPGP elsewhere, plus cosign and Notation on image mirrors) and shows the
+  server's advisory warnings as a step before it closes (the first RSA key on a hosted apk registry turns checking on), and a typed-confirmation revoke. `&key=<id>` scrolls to the section and marks one key as Linked: a verified
+  file's Trust row in package detail links to it. A key is registered per registry, so the same key on several registries is several rows here; Registry > Signing keys (`tenant-signing-keys/`) lists each key once.
+- **No pending Release or repomd, tombstones, per-version remove, yank, deprecate or abandoned UI**: these are per-ecosystem operations on content, a later task. The page covers the
+  registry resource, reservations, signing keys and the previously published names.
 
 ## Files
 
-`hosted.tsx` (page: gates, data, tabs, toolbar, ledger, overlays), `columns.tsx`, `hosted-drawer.tsx`, `reservations-section.tsx`, `ever-hosted.tsx` (the previously published names tab and the release dialog),
+`hosted.tsx` (page: gates, data, tabs, toolbar, ledger, overlays), `columns.tsx`, `hosted-drawer.tsx`, `hosted-edit-sections.tsx`, `reservations-section.tsx`, `ever-hosted.tsx` (the previously published names tab and the release dialog),
 `hosted-model.ts` (filter, sort, hrefs; tested through the page), `hosted-state.ts` (`validateSearch`), `hosted.messages.ts`; shared in `../registry-common/` (create and edit dialogs, remove and purge,
 snippets, settings model, status icon); queries in `lib/queries/registries.ts` and `lib/queries/hosted.ts`; types in `lib/types-registries.ts`.
 Tests: `hosted.test.tsx`, `../registry-common/snippets.test.ts`, `../registry-common/registry-model.test.ts`, `e2e/app/hosted.spec.ts` (fixtures in `e2e/app/fixtures/registries.ts`).

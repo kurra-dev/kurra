@@ -24,6 +24,13 @@ import {
   summariseMatched,
   type MatchedAdvisories,
 } from "./advisory-summary";
+import { useSigningKeys } from "../../lib/queries/signing-keys";
+import {
+  findSigningKey,
+  hostedKeyUrl,
+  registryIdOfStorageKey,
+  signingKeyName,
+} from "../registry-common/signing-keys-model";
 import { isEcosystem } from "./format";
 import { governanceKind } from "./governance-entries";
 import {
@@ -510,15 +517,65 @@ function ProvenanceRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
  * (npm), or the file's hash against a signed public log (Go). Only enforcing it is a plan feature, so the lock is a
  * footnote rather than a hidden row.
  */
+/**
+ * The key that verified a hosted file, with what the tenant registered it as when the caller can read the registry's
+ * keys: its label and fingerprint, a note if it was revoked since, and a link to it on the registry.
+ */
+function VerifyingKey({
+  m,
+  rs,
+  registryId,
+  term,
+}: {
+  m: PackageDetailModel;
+  rs: RegistrySignature;
+  registryId: string;
+  term: string;
+}) {
+  const t = usePackageDetailMessages();
+  const keys = useSigningKeys(m.tenantID, registryId, true);
+  const key = findSigningKey(keys.data?.data ?? [], rs.key_id);
+  return (
+    <>
+      <DescriptionList>
+        <DescriptionListItem term={term} mono>
+          {rs.key_id}
+        </DescriptionListItem>
+        {key?.label ? (
+          <DescriptionListItem term={t.hsKeyLabel}>
+            {key.label}
+          </DescriptionListItem>
+        ) : null}
+        {key ? (
+          <DescriptionListItem term={t.hsKeyFingerprint} mono>
+            <span className="break-all">{key.fingerprint}</span>
+          </DescriptionListItem>
+        ) : null}
+      </DescriptionList>
+      {key?.revoked_at ? (
+        <p className="m-0 text-small text-fg-muted">{t.hsKeyRevoked}</p>
+      ) : null}
+      {key ? (
+        <Link href={hostedKeyUrl(registryId, key.id)}>
+          {t.hsKeyView(signingKeyName(key))}
+        </Link>
+      ) : null}
+    </>
+  );
+}
+
 function RegistrySignatureRow({
   m,
   rs,
   id = "registry-signature-panel",
+  registryId,
 }: {
   m: PackageDetailModel;
   rs: RegistrySignature;
   /** A second row of this kind (the build attestation) needs an id of its own. */
   id?: string;
+  /** The hosted registry the file is in, when known: its keys are looked up to say more about the one that verified. */
+  registryId?: string | undefined;
 }) {
   const t = usePackageDetailMessages();
   const checksum = rs.scheme === "checksum_database";
@@ -670,11 +727,20 @@ function RegistrySignatureRow({
         <p className="m-0 text-small text-fg-muted">{reasonLine}</p>
       ) : null}
       {rs.state === "verified" && rs.key_id && words.key ? (
-        <DescriptionList>
-          <DescriptionListItem term={words.key} mono>
-            {rs.key_id}
-          </DescriptionListItem>
-        </DescriptionList>
+        hosted && registryId && m.canAdminRegistries ? (
+          <VerifyingKey
+            m={m}
+            rs={rs}
+            registryId={registryId}
+            term={words.key}
+          />
+        ) : (
+          <DescriptionList>
+            <DescriptionListItem term={words.key} mono>
+              {rs.key_id}
+            </DescriptionListItem>
+          </DescriptionList>
+        )
       ) : null}
       {rs.verified_at ? (
         <p className="m-0 text-small text-fg-muted">
@@ -733,7 +799,13 @@ export function TrustSection({
           <AdvisoryRow m={m} a={a} />
         ) : null}
         {a.registry_signature ? (
-          <RegistrySignatureRow m={m} rs={a.registry_signature} />
+          <RegistrySignatureRow
+            m={m}
+            rs={a.registry_signature}
+            registryId={
+              a.hosted ? registryIdOfStorageKey(a.storage_key) : undefined
+            }
+          />
         ) : null}
         {a.upstream_attestation ? (
           <RegistrySignatureRow

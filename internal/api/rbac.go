@@ -80,7 +80,7 @@ func checkUpstreamAccess(c *gin.Context, access UpstreamAccessChecker, upstreamI
 		return http.StatusInternalServerError, "upstream access check failed"
 	}
 	if !ok {
-		return http.StatusForbidden, "not permitted to reach this upstream"
+		return http.StatusForbidden, "not permitted to reach this registry"
 	}
 	return 0, ""
 }
