@@ -2,6 +2,7 @@ package rubygemshosted
 
 import (
 	"bytes"
+	"context"
 	"crypto/md5" //nolint:gosec // the compact index's own per-gem checksum, not a security boundary
 	"encoding/hex"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 )
@@ -59,77 +61,101 @@ func versionToken(v rubygemspackage.Version) string {
 	return v.Version + "-" + v.Platform
 }
 
-// versionsBody builds the registry's compact-index versions document from all
-// its versions (ordered by gem, then oldest first): a created_at header,
-// "---", then "<gem> <v1,-v2,...> <md5 of the gem's info document>" per gem, a
-// "-" prefix marking a removed (yanked) version, as rubygems.org writes it.
-func versionsBody(all []rubygemspackage.NamedVersion) []byte {
+// compactIndex is the registry-wide documents of the compact index, built
+// together from one walk of the registry's versions.
+type compactIndex struct {
+	versions, names *api.CompactIndexDoc
+	// empty is true when the registry has no gem to list.
+	empty bool
+}
+
+// buildCompactIndex walks the registry's versions (ordered by gem, then
+// oldest first) once and writes both documents. The versions document is a
+// created_at header, "---", then "<gem> <v1,-v2,...> <md5 of the gem's info
+// document>" per gem, a "-" prefix marking a removed (yanked) version, as
+// rubygems.org writes it; the names document is "---" and one gem name per
+// line. Only one gem's versions are held at a time.
+func buildCompactIndex(ctx context.Context, store rubygemspackage.Store, reg registries.Registry) (*compactIndex, int, error) {
 	var (
-		buf     bytes.Buffer
-		created time.Time
-		names   []string
-		byName  = map[string][]rubygemspackage.Version{}
+		lines, names bytes.Buffer
+		created      time.Time
+		name         string
+		gem          []rubygemspackage.Version
+		tokens       []string
 	)
-	for _, nv := range all {
-		if _, ok := byName[nv.Name]; !ok {
-			names = append(names, nv.Name)
+	names.WriteString("---\n")
+	flush := func() {
+		if len(gem) == 0 {
+			return
 		}
-		byName[nv.Name] = append(byName[nv.Name], nv.Version)
+		tokens = tokens[:0]
+		for _, v := range gem {
+			t := versionToken(v)
+			if v.Removed() {
+				t = "-" + t
+			}
+			tokens = append(tokens, t)
+		}
+		sum := md5.Sum(infoBody(gem)) //nolint:gosec // see the crypto/md5 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
+		fmt.Fprintf(&lines, "%s %s %s\n", name, strings.Join(tokens, ","), hex.EncodeToString(sum[:]))
+		names.WriteString(name + "\n")
+		gem = gem[:0]
+	}
+	err := store.WalkIndex(ctx, reg.TenantID, reg.ID, func(nv rubygemspackage.NamedVersion) error {
+		if nv.Name != name {
+			flush()
+			name = nv.Name
+		}
+		gem = append(gem, nv.Version)
 		if nv.CreatedAt.After(created) {
 			created = nv.CreatedAt
 		}
+		return nil
+	})
+	if err != nil {
+		return nil, 0, err
 	}
-	buf.WriteString("created_at: " + created.UTC().Format(indexTime) + "\n---\n")
-	for _, name := range names {
-		vs := byName[name]
-		tokens := make([]string, len(vs))
-		for i, v := range vs {
-			tokens[i] = versionToken(v)
-			if v.Removed() {
-				tokens[i] = "-" + tokens[i]
-			}
-		}
-		sum := md5.Sum(infoBody(vs)) //nolint:gosec // see the crypto/md5 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
-		fmt.Fprintf(&buf, "%s %s %s\n", name, strings.Join(tokens, ","), hex.EncodeToString(sum[:]))
-	}
-	return buf.Bytes()
+	flush()
+	header := "created_at: " + created.UTC().Format(indexTime) + "\n---\n"
+	versions := make([]byte, 0, len(header)+lines.Len())
+	versions = append(append(versions, header...), lines.Bytes()...)
+	idx := &compactIndex{versions: api.NewCompactIndexDoc(versions), names: api.NewCompactIndexDoc(names.Bytes()), empty: lines.Len() == 0}
+	// Room for the gzip form each document keeps once a client accepts it.
+	size := (len(versions) + names.Len()) * 3 / 2
+	return idx, size, nil
 }
 
-// namesBody builds the compact-index names document: "---" and one gem name
-// per line.
-func namesBody(all []rubygemspackage.NamedVersion) []byte {
-	var buf bytes.Buffer
-	buf.WriteString("---\n")
-	last := ""
-	for _, nv := range all {
-		if nv.Name == last {
-			continue
-		}
-		last = nv.Name
-		buf.WriteString(nv.Name + "\n")
+// loadIndex returns the registry's compact-index documents, built at most
+// once per change to the registry.
+func (e *Handler) loadIndex(ctx context.Context, reg registries.Registry) (*compactIndex, error) {
+	gen, err := e.Store.Generation(ctx, reg.TenantID, reg.ID)
+	if err != nil {
+		return nil, err
 	}
-	return buf.Bytes()
+	return e.docs.Get(ctx, hosteddoc.Key{RegistryID: reg.ID, Variant: "compact-index", Version: gen},
+		func(ctx context.Context) (*compactIndex, int, error) { return buildCompactIndex(ctx, e.Store, reg) })
 }
 
 // ServeVersions serves the versions document of the hosted registry reg: the
-// registry's own gems only, never merged with rubygems.org.
+// registry's own gems only, never merged with rubygems.org. It is rebuilt
+// after a write to the registry, not on every read.
 func (e *Handler) ServeVersions(c *gin.Context, reg registries.Registry) {
-	all, err := e.Store.ListAllVersions(c.Request.Context(), reg.TenantID, reg.ID)
+	idx, err := e.loadIndex(c.Request.Context(), reg)
 	if err != nil {
 		lookupFailed(c, "versions", err)
 		return
 	}
-	api.ServeCompactIndex(c, "", versionsBody(all))
+	api.ServeCompactIndexDoc(c, "", idx.versions)
 }
 
 // ServeNames serves the names document of the hosted registry reg.
 func (e *Handler) ServeNames(c *gin.Context, reg registries.Registry) {
-	all, err := e.Store.ListAllVersions(c.Request.Context(), reg.TenantID, reg.ID)
+	idx, err := e.loadIndex(c.Request.Context(), reg)
 	if err != nil {
 		lookupFailed(c, "names", err)
 		return
 	}
-	api.ServeCompactIndex(c, "", namesBody(all))
+	api.ServeCompactIndexDoc(c, "", idx.names)
 }
 
 // ServeInfo serves name's info document from the hosted registry reg. The
@@ -159,7 +185,7 @@ func (e *Handler) ServeInfo(c *gin.Context, reg registries.Registry, name string
 // is unusable, and an empty registry has no compact index to speak of, so
 // that case says so.
 func (e *Handler) ServeLegacy(c *gin.Context, reg registries.Registry) {
-	if all, err := e.Store.ListAllVersions(c.Request.Context(), reg.TenantID, reg.ID); err == nil && len(all) == 0 {
+	if idx, err := e.loadIndex(c.Request.Context(), reg); err == nil && idx.empty {
 		c.String(http.StatusNotFound, "this hosted registry has no gems yet: push one with `gem push`; it serves Bundler's compact index only, not the legacy indexes")
 		return
 	}

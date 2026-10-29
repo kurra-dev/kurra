@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -49,6 +50,7 @@ func Run(t *testing.T, newEnv func(t *testing.T) Env) {
 		"manifest put links tags and children":    manifestTags,
 		"tag listing pages in byte order":         tagPaging,
 		"referrers filter by subject and type":    referrers,
+		"referrers page in push order":            referrersPaged,
 		"deleting tags, manifests and blob links": deletions,
 		"registries are isolated from each other": isolation,
 		"remove, restore and purge manifests":     removeRestorePurge,
@@ -445,7 +447,7 @@ func referrers(t *testing.T, e Env) {
 	elsewhere.SubjectDigest = subject.Digest
 	must(t, put(ctx, e.Store, e.A, "other", elsewhere, ""))
 
-	all, err := e.Store.Referrers(ctx, e.A, "app", subject.Digest, "")
+	all, err := appReferrers(ctx, e, subject.Digest, "")
 	must(t, err)
 	if len(all) != 2 || all[0].Digest != sig.Digest || all[1].Digest != sbom.Digest {
 		t.Fatalf("referrers = %+v, want sig then sbom in push order", all)
@@ -453,13 +455,73 @@ func referrers(t *testing.T, e Env) {
 	if all[0].ArtifactType != sig.ArtifactType || all[0].Annotations["k"] != "v" || all[0].MediaType != sig.MediaType {
 		t.Fatalf("referrer descriptor fields lost: %+v", all[0])
 	}
-	filtered, _ := e.Store.Referrers(ctx, e.A, "app", subject.Digest, "application/vnd.example.sbom")
+	filtered, _ := appReferrers(ctx, e, subject.Digest, "application/vnd.example.sbom")
 	if len(filtered) != 1 || filtered[0].Digest != sbom.Digest {
 		t.Fatalf("filtered = %+v", filtered)
 	}
-	none, _ := e.Store.Referrers(ctx, e.A, "app", digest(404), "")
+	none, _ := appReferrers(ctx, e, digest(404), "")
 	if len(none) != 0 {
 		t.Fatalf("referrers of an unknown subject = %v", none)
+	}
+}
+
+// appReferrers is the first page of the referrers of subject in A's "app",
+// large enough for any test.
+func appReferrers(ctx context.Context, e Env, subject, artifactType string) ([]ociregistry.Manifest, error) {
+	ms, _, err := e.Store.Referrers(ctx, e.A, "app", subject, artifactType, "", 1000)
+	return ms, err
+}
+
+// referrersPaged walks the referrers of a subject page by page: every
+// referrer once, in push order, with the filter applied on every page, and
+// no token after the last page.
+func referrersPaged(t *testing.T, e Env) {
+	ctx := context.Background()
+	subject := manifest(1)
+	must(t, put(ctx, e.Store, e.A, "app", subject, ""))
+	var want, wantSBOM []string
+	for i := range 7 {
+		m := manifest(10 + i)
+		m.SubjectDigest, m.ArtifactType = subject.Digest, "application/vnd.example.sig"
+		if i%2 == 0 {
+			m.ArtifactType = "application/vnd.example.sbom"
+			wantSBOM = append(wantSBOM, m.Digest)
+		}
+		must(t, put(ctx, e.Store, e.A, "app", m, ""))
+		want = append(want, m.Digest)
+	}
+	walk := func(artifactType string, limit int) (got []string, pages int) {
+		after := ""
+		for {
+			ms, next, err := e.Store.Referrers(ctx, e.A, "app", subject.Digest, artifactType, after, limit)
+			must(t, err)
+			if len(ms) > limit {
+				t.Fatalf("a page of %d referrers, limit %d", len(ms), limit)
+			}
+			for _, m := range ms {
+				got = append(got, m.Digest)
+			}
+			pages++
+			if next == "" {
+				return got, pages
+			}
+			if len(ms) == 0 || pages > 10 {
+				t.Fatalf("page %d has %d referrers and a next token %q", pages, len(ms), next)
+			}
+			after = next
+		}
+	}
+	if got, pages := walk("", 3); !slices.Equal(got, want) || pages != 3 {
+		t.Fatalf("paged referrers = %v in %d pages, want %v in 3", got, pages, want)
+	}
+	if got, pages := walk("", 7); !slices.Equal(got, want) || pages != 1 {
+		t.Fatalf("a page as large as the list = %v in %d pages, want one page", got, pages)
+	}
+	if got, pages := walk("application/vnd.example.sbom", 2); !slices.Equal(got, wantSBOM) || pages != 2 {
+		t.Fatalf("filtered pages = %v in %d pages, want %v in 2", got, pages, wantSBOM)
+	}
+	if _, _, err := e.Store.Referrers(ctx, e.A, "app", subject.Digest, "", "not-a-token", 3); !errors.Is(err, ociregistry.ErrInvalidPage) {
+		t.Fatalf("a malformed page token: err = %v, want ErrInvalidPage", err)
 	}
 }
 

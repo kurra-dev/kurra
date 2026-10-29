@@ -60,6 +60,14 @@ type fakeStore struct {
 	tombs    map[string]bool
 	// clock, when set, is the time the store reads, so a test can move it.
 	clock func() time.Time
+
+	generation atomic.Int64
+}
+
+// Generation is new on every call: the fake's documents are rebuilt for
+// every request, as they were before documents were cached.
+func (f *fakeStore) Generation(context.Context, string, string) (string, error) {
+	return strconv.FormatInt(f.generation.Add(1), 10), nil
 }
 
 func newFakeStore() *fakeStore {

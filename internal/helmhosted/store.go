@@ -73,6 +73,12 @@ type Store interface {
 	// push of each version whose tag still points at it and whose manifest is
 	// not removed.
 	Live(ctx context.Context, tenantID, registryID string) ([]Version, error)
+	// LiveFingerprint identifies what Live returns without returning it: it
+	// changes whenever a version enters or leaves the index or the push it
+	// lists changes, whichever write did it (a push, a tag moved or deleted
+	// through the OCI API, a removal, a restore). It is computed by the
+	// database from the same rows, so it is never older than they are.
+	LiveFingerprint(ctx context.Context, tenantID, registryID string) (string, error)
 	// LiveVersion returns the live push of the chart version, spelled as it
 	// was published.
 	LiveVersion(ctx context.Context, tenantID, registryID, name, version string) (Version, bool, error)

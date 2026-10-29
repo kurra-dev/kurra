@@ -321,6 +321,11 @@ type Store interface {
 	// listed: the registry still owns the name.
 	ListNames(ctx context.Context, tenantID, registryID string) (names []string, modified time.Time, err error)
 
+	// Generation returns the registry's generation: every write that changes
+	// what ListNames returns moves it forward in its own transaction, so a
+	// document built after reading it is at least that current.
+	Generation(ctx context.Context, tenantID, registryID string) (string, error)
+
 	// SetAbandoned sets or clears the package's abandoned flag and the
 	// replacement it names. It reports whether anything changed; setting the
 	// flag it already has changes nothing and does not bump the revision.

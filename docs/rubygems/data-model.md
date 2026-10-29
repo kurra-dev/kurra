@@ -109,5 +109,8 @@ addressed: `<registry-id>/rubygems/blobs/sha256/<sha256 of the .gem>`. A key is
 never rewritten with different bytes, and deleting the registry's prefix deletes
 them. The catalog and usage records of a pushed gem carry `Ecosystem`
 `"rubygems-published"`, distinct from the mirror's `"rubygems"`. The info and
-versions documents are built from the rows on every read; nothing about them is
-stored.
+versions documents are built from the rows; nothing about them is stored. The
+`hosted_registry_generations` row of the registry counts the writes that change
+them (push, removal, restore, purge, each bumping it in its own transaction), and
+a replica keeps its built `versions` and `names` documents in memory until the
+generation moves.

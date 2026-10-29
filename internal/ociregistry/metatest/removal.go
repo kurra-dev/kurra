@@ -241,16 +241,16 @@ func removalAndReferrers(t *testing.T, e Env) {
 	sig.SubjectDigest, sig.ArtifactType = subject.Digest, "application/vnd.example.sig"
 	must(t, put(ctx, e.Store, e.A, "app", subject, "v1"))
 	must(t, put(ctx, e.Store, e.A, "app", sig, ""))
-	if got, _ := e.Store.Referrers(ctx, e.A, "app", subject.Digest, ""); len(got) != 1 {
+	if got, _ := appReferrers(ctx, e, subject.Digest, ""); len(got) != 1 {
 		t.Fatalf("referrers = %v", got)
 	}
 	must(t, e.Store.RemoveManifest(ctx, e.A, "app", sig.Digest, removal("admin", false)))
-	if got, _ := e.Store.Referrers(ctx, e.A, "app", subject.Digest, ""); len(got) != 0 {
+	if got, _ := appReferrers(ctx, e, subject.Digest, ""); len(got) != 0 {
 		t.Fatalf("a removed referrer is listed: %v", got)
 	}
 	must(t, e.Store.RestoreManifest(ctx, e.A, "app", sig.Digest, longAgo))
 	must(t, e.Store.RemoveManifest(ctx, e.A, "app", subject.Digest, removal("admin", false)))
-	if got, _ := e.Store.Referrers(ctx, e.A, "app", subject.Digest, ""); len(got) != 0 {
+	if got, _ := appReferrers(ctx, e, subject.Digest, ""); len(got) != 0 {
 		t.Fatalf("a removed subject lists referrers: %v", got)
 	}
 }
@@ -313,7 +313,7 @@ func removalTakesReferrers(t *testing.T, e Env) {
 	if _, err := e.Store.FindManifest(ctx, e.A, "app", gone.Digest); !errors.Is(err, ociregistry.ErrNotFound) {
 		t.Fatalf("a referrer removed on its own came back with the subject: %v", err)
 	}
-	if got, _ := e.Store.Referrers(ctx, e.A, "app", subject.Digest, ""); len(got) != 1 || got[0].Digest != sig.Digest {
+	if got, _ := appReferrers(ctx, e, subject.Digest, ""); len(got) != 1 || got[0].Digest != sig.Digest {
 		t.Fatalf("referrers after the restore = %+v", got)
 	}
 	must(t, put(ctx, e.Store, e.A, "app", late, ""))

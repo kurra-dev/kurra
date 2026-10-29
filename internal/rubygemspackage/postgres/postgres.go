@@ -12,6 +12,7 @@ import (
 	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	hosteddocpg "github.com/kurra-dev/kurra/internal/hosteddoc/postgres"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
@@ -171,6 +172,48 @@ func (s *Store) ListAllVersions(ctx context.Context, tenantID, registryID string
 	return out, nil
 }
 
+// indexRow is what the compact index shows of a version.
+type indexRow struct {
+	Name          string                       `bun:"name"`
+	Version       string                       `bun:"version"`
+	Platform      string                       `bun:"platform"`
+	Dependencies  []rubygemspackage.Dependency `bun:"dependencies,type:jsonb"`
+	RubyVersion   string                       `bun:"ruby_version"`
+	ContentDigest string                       `bun:"content_digest"`
+	State         string                       `bun:"state"`
+	CreatedAt     time.Time                    `bun:"created_at"`
+}
+
+func (s *Store) WalkIndex(ctx context.Context, tenantID, registryID string, fn func(rubygemspackage.NamedVersion) error) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT p.name, v.version, v.platform, v.dependencies, v.ruby_version, v.content_digest, v.state, v.created_at
+		FROM rubygems_package_versions AS v
+		JOIN rubygems_packages AS p ON p.id = v.package_id
+		WHERE p.tenant_id = ? AND p.registry_id = ? AND v.state IN (?)
+		ORDER BY p.name_key, v.created_at, v.id`,
+		tenantID, registryID, bun.List(listedStates))
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var r indexRow
+		if err := s.db.ScanRow(ctx, rows, &r); err != nil {
+			return err
+		}
+		if err := fn(rubygemspackage.NamedVersion{Name: r.Name, Version: rubygemspackage.Version{
+			Version: r.Version, Platform: r.Platform, Dependencies: r.Dependencies, RubyVersion: r.RubyVersion,
+			ContentDigest: r.ContentDigest, State: r.State, CreatedAt: r.CreatedAt,
+		}}); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+func (s *Store) Generation(ctx context.Context, tenantID, registryID string) (string, error) {
+	return hosteddocpg.Generation(ctx, s.db, tenantID, registryID)
+}
+
 func (s *Store) GetByFilename(ctx context.Context, tenantID, registryID, filename string) (rubygemspackage.NamedVersion, error) {
 	var row joinedRow
 	err := s.db.NewSelect().
@@ -233,12 +276,14 @@ func (s *Store) PublishVersion(ctx context.Context, tenantID, registryID, name s
 		} else if n == 0 {
 			return rubygemspackage.ErrClaimLost
 		}
-		_, err = tx.NewUpdate().Model(&pkgRow).
+		if _, err = tx.NewUpdate().Model(&pkgRow).
 			Set("updated_at = now()").
 			Where("id = ?", pkgRow.ID).
 			Returning("*").
-			Exec(ctx)
-		return err
+			Exec(ctx); err != nil {
+			return err
+		}
+		return hosteddocpg.Bump(ctx, tx, tenantID, registryID)
 	})
 	if err != nil {
 		return rubygemspackage.Package{}, rubygemspackage.Version{}, err
@@ -383,6 +428,8 @@ func deleteClaim(ctx context.Context, tx bun.Tx, claim dbVersion) error {
 	return err
 }
 
+// DeleteRegistryRows leaves the generation alone: a purged registry serves
+// nothing again.
 func (s *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) (int, error) {
 	res, err := s.db.NewDelete().Model((*dbPackage)(nil)).
 		Where("tenant_id = ?", tenantID).

@@ -359,8 +359,9 @@ func (h *handler) referrers(w http.ResponseWriter, r *http.Request, eng *ociregi
 		methodNotAllowed(w)
 		return
 	}
-	filter := r.URL.Query().Get("artifactType")
-	list, err := eng.Referrers(r.Context(), rt.name, rt.ref, filter)
+	query := r.URL.Query()
+	filter := query.Get("artifactType")
+	list, err := eng.Referrers(r.Context(), rt.name, rt.ref, filter, query.Get("last"))
 	if err != nil {
 		writeError(w, err)
 		return
@@ -368,8 +369,17 @@ func (h *handler) referrers(w http.ResponseWriter, r *http.Request, eng *ociregi
 	if filter != "" {
 		w.Header().Set("OCI-Filters-Applied", "artifactType")
 	}
+	// The spec lets a registry page referrers, with the next page's URL in
+	// Link; its query is the registry's own.
+	if list.Next != "" {
+		next := url.Values{"last": {list.Next}}
+		if filter != "" {
+			next.Set("artifactType", filter)
+		}
+		w.Header().Set("Link", "</v2/"+rt.name+"/referrers/"+rt.ref+"?"+next.Encode()+`>; rel="next"`)
+	}
 	w.Header().Set("Content-Type", ociregistry.MediaTypeOCIIndex)
-	body, _ := json.Marshal(map[string]any{"schemaVersion": 2, "mediaType": ociregistry.MediaTypeOCIIndex, "manifests": list})
+	body, _ := json.Marshal(map[string]any{"schemaVersion": 2, "mediaType": ociregistry.MediaTypeOCIIndex, "manifests": list.Referrers})
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(body)

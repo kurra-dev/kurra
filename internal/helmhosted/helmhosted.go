@@ -26,6 +26,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/rbac"
@@ -81,6 +82,8 @@ type Config struct {
 type Handler struct {
 	cfg Config
 	oci *ocihosted.Handler
+	// docs holds each registry's classic index.yaml.
+	docs hosteddoc.Cache[*classicIndex]
 }
 
 var (

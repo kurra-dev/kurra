@@ -131,7 +131,9 @@ guardrail's cache fallback.
 - `packages.json`/`p2` for a mirror are never durably cached. The gateway's
   in-memory metadata cache keeps only the last good copy of each, per tenant and
   registry, for conditional requests and for serving stale when the upstream is
-  down; for a hosted registry they are built from database rows on every read.
+  down; for a hosted registry they are built from database rows, `p2` on every
+  read and `packages.json` (with `packages/list.json`) once per change to the
+  registry's `hosted_registry_generations` row.
 - Rate limiting and backoff key off the real resolved host
   (`Adapter.UpstreamHost()`), not the shared `"composer"` label; a
   token-addressed dist is keyed by its own host, a reference-addressed one by the

@@ -1,0 +1,138 @@
+== GET /versions
+200
+Content-Type: text/plain; charset=utf-8
+ETag: "5ead3015b4d05b63a3241fa90afd04f2"
+created_at: 2026-01-01T00:00:40Z
+---
+bench-gem000001 1.0.0,1.1.0,1.1.0-java 5e4ab027565db1a58edb1d34f4c88231
+bench-gem000002 1.0.0,1.1.0,1.1.0-java 408d38bf3cca7903a213a2dc829dc672
+bench-gem000003 1.0.0,1.1.0,1.1.0-java 9462f5760f56d986b8e944906b0e0b07
+bench-gem000004 1.0.0,1.1.0,1.1.0-java 7c9a966b1e2ccda76261c38ba89298af
+bench-gem000005 -1.0.0,1.1.0,1.1.0-java 1018a6f3e47aa6878dfd8336120a6db9
+bench-gem000006 1.0.0,1.1.0,1.1.0-java 80c4ec1d1de04b3c4694b4276bb53fce
+bench-gem000007 1.0.0,1.1.0,1.1.0-java 84f9de092350d9e6d53007244da49ec7
+bench-gem000008 1.0.0,1.1.0,1.1.0-java a9ab15efcbb406883dd598d2c65f0dd8
+bench-gem000009 1.0.0,1.1.0,1.1.0-java 6cc45c8cf40d845f675ba5a0b5b400ca
+bench-gem000010 -1.0.0,1.1.0,1.1.0-java fdb54345c7da21f0bd6b70007b2bd5f7
+bench-gem000011 -1.0.0,1.1.0,1.1.0-java 1bdbd995261916d49ef4a794b973cafe
+bench-gem000012 1.0.0,1.1.0,1.1.0-java 2ae447ec61dafed5243640746a945c9c
+bench-gem000013 1.0.0,1.1.0,1.1.0-java 38ebc7b3637fb5d434bb8361a173a1f9
+bench-gem000014 1.0.0,1.1.0,1.1.0-java 18c76d83f979de2b3fee96193b9756b3
+bench-gem000015 -1.0.0,1.1.0,1.1.0-java 12812fc8dd5ea4118677de7343236080
+bench-gem000016 1.0.0,1.1.0,1.1.0-java 573cff1b55dc96dbb373caf342115b2d
+bench-gem000017 1.0.0,1.1.0,1.1.0-java be3504246f0fa3977533395273ad38b8
+bench-gem000018 1.0.0,1.1.0,1.1.0-java 49033b35b5e8a0863551bc22f9022c01
+bench-gem000019 1.0.0,1.1.0,1.1.0-java 1b71aeb211bc1d0400a984ecc780d3aa
+bench-gem000020 -1.0.0,1.1.0,1.1.0-java cbca40ca2d47ac5f042f1b76ec9f770e
+bench-gem000021 1.0.0,1.1.0,1.1.0-java 949b54326c5126e2d9e4f8ef74f83229
+bench-gem000022 -1.0.0,1.1.0,1.1.0-java d1b043ecfad6c07f3fd56610a4c8cd65
+bench-gem000023 1.0.0,1.1.0,1.1.0-java 9fc971a5e31e90f50bdbb4f9ac11927a
+bench-gem000024 1.0.0,1.1.0,1.1.0-java c5416824523e58d449e3145829479249
+bench-gem000025 -1.0.0,1.1.0,1.1.0-java f8cf0183acc5103745c4cf5b01849f0a
+bench-gem000026 1.0.0,1.1.0,1.1.0-java 2637fe8509b4c67218ec58f4dc2918fd
+bench-gem000027 1.0.0,1.1.0,1.1.0-java 6284e6f4e7b7078b9ddd1d3b3259ae34
+bench-gem000028 1.0.0,1.1.0,1.1.0-java e707357a2ce7a4f83488d61afc3988a9
+bench-gem000029 1.0.0,1.1.0,1.1.0-java cf101b137ad1c68dbe3d53191d546152
+bench-gem000030 -1.0.0,1.1.0,1.1.0-java 33dc0c58bed7f1146cb09f38858d778e
+bench-gem000031 1.0.0,1.1.0,1.1.0-java 4841f08075e54af4e3c443a31c9c8da4
+bench-gem000032 1.0.0,1.1.0,1.1.0-java a6c19a962f3482cb0b30e18f68a511c4
+bench-gem000033 -1.0.0,1.1.0,1.1.0-java 37544a865069205790c26a8f08027fc5
+bench-gem000034 1.0.0,1.1.0,1.1.0-java 381ac5d5007939d8240fa3bb475dfb8e
+bench-gem000035 -1.0.0,1.1.0,1.1.0-java eebd44a00c484158bef387580bbf62dc
+bench-gem000036 1.0.0,1.1.0,1.1.0-java 58ee928f9d18bbbb57c100ab79c694ac
+bench-gem000037 1.0.0,1.1.0,1.1.0-java 06f7bdcd2ce99e70ad401bfc6cfbb052
+bench-gem000038 1.0.0,1.1.0,1.1.0-java 20756543e2471bc89b58577ad2ac4da7
+bench-gem000039 1.0.0,1.1.0,1.1.0-java 5a424e799bbe572b0e45e2f82354892d
+bench-gem000040 -1.0.0,1.1.0,1.1.0-java 78417fc59cddfd14d6a1c87ecf2809ec
+
+== GET /names
+200
+Content-Type: text/plain; charset=utf-8
+ETag: "ace1a6456397103a32659ae51f0fef19"
+---
+bench-gem000001
+bench-gem000002
+bench-gem000003
+bench-gem000004
+bench-gem000005
+bench-gem000006
+bench-gem000007
+bench-gem000008
+bench-gem000009
+bench-gem000010
+bench-gem000011
+bench-gem000012
+bench-gem000013
+bench-gem000014
+bench-gem000015
+bench-gem000016
+bench-gem000017
+bench-gem000018
+bench-gem000019
+bench-gem000020
+bench-gem000021
+bench-gem000022
+bench-gem000023
+bench-gem000024
+bench-gem000025
+bench-gem000026
+bench-gem000027
+bench-gem000028
+bench-gem000029
+bench-gem000030
+bench-gem000031
+bench-gem000032
+bench-gem000033
+bench-gem000034
+bench-gem000035
+bench-gem000036
+bench-gem000037
+bench-gem000038
+bench-gem000039
+bench-gem000040
+
+== GET /info/bench-gem000005
+200
+Content-Type: text/plain; charset=utf-8
+ETag: "1018a6f3e47aa6878dfd8336120a6db9"
+---
+1.1.0 |checksum:cfca7b7a7518bc0a83554e8d9cf3fce509a3dc2e4c5a5abffbb183949de67a32,created_at:2026-01-01T00:00:05Z
+1.1.0-java rack:>= 2.0, < 4,json:~> 2.6|checksum:35f864566963273d6a62b26918ba06af7809f3f63bea4754a07b360e91cb07ab,ruby:>= 3.0,created_at:2026-01-01T00:00:05Z
+
+== GET /info/bench-gem000011
+200
+Content-Type: text/plain; charset=utf-8
+ETag: "1bdbd995261916d49ef4a794b973cafe"
+---
+1.1.0 |checksum:1250dcd3f8ad02006527182638110b774f64c6a9a4f3357c26f89b3e028cf33a,created_at:2026-01-01T00:00:11Z
+1.1.0-java rack:>= 2.0, < 4,json:~> 2.6|checksum:478d79ad6907ff1233aca4ff6a3a6ebe4bb3a6e0933151613c7b726dc534347d,ruby:>= 3.0,created_at:2026-01-01T00:00:11Z
+
+== GET /info/bench-gem000040
+200
+Content-Type: text/plain; charset=utf-8
+ETag: "78417fc59cddfd14d6a1c87ecf2809ec"
+---
+1.1.0 |checksum:9807cb62fd290c4351a988c66958bdc4440a8e7c4574ba6200e623c1c3adedc0,created_at:2026-01-01T00:00:40Z
+1.1.0-java rack:>= 2.0, < 4,json:~> 2.6|checksum:850fe071259dc5acadc7fb0334eeb79d50ccbce4a7ff648cb14bb60d6147ffa5,ruby:>= 3.0,created_at:2026-01-01T00:00:40Z
+
+== GET /specs.4.8.gz
+404
+Content-Type: text/plain; charset=utf-8
+this registry serves Bundler only: use `bundle install` with the registry as a source; `gem install --source` needs the legacy index, which kurra does not serve
+== GET /versions
+200
+Content-Type: text/plain; charset=utf-8
+ETag: "307e247dd6da3c0a74eef1d4ede7055b"
+created_at: 0001-01-01T00:00:00Z
+---
+
+== GET /names
+200
+Content-Type: text/plain; charset=utf-8
+ETag: "6105347ebb9825ac754615ca55ff3b0c"
+---
+
+== GET /specs.4.8.gz
+404
+Content-Type: text/plain; charset=utf-8
+this hosted registry has no gems yet: push one with `gem push`; it serves Bundler's compact index only, not the legacy indexes

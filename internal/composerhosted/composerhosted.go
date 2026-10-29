@@ -30,6 +30,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -74,6 +75,9 @@ type Handler struct {
 	// BaseURL is the instance's public base URL (KURRA_BASE_URL); the URLs in
 	// generated documents are built on it, never on the request's Host.
 	BaseURL string
+
+	// docs holds each registry's packages.json and package list.
+	docs hosteddoc.Cache[*listingDoc]
 }
 
 var _ api.ComposerHosted = (*Handler)(nil)
@@ -196,58 +200,102 @@ type rootDocument struct {
 	List              string         `json:"list"`
 }
 
+// listingDoc is a registry-wide document built from the registry's package
+// names: packages.json, or the unfiltered package list, which keeps the
+// names it lists for a filtered request.
+type listingDoc struct {
+	body     []byte
+	etag     string
+	modified time.Time
+	names    []string
+}
+
+// listing returns the variant of the registry's documents, building it from
+// the package names at most once per change to the registry. render turns
+// the names into the document.
+func (e *Handler) listing(c *gin.Context, reg registries.Registry, variant string, keepNames bool, render func(names []string) any) (*listingDoc, error) {
+	ctx := c.Request.Context()
+	gen, err := e.Store.Generation(ctx, reg.TenantID, reg.ID)
+	if err != nil {
+		return nil, err
+	}
+	return e.docs.Get(ctx, hosteddoc.Key{RegistryID: reg.ID, Variant: variant, Version: gen},
+		func(ctx context.Context) (*listingDoc, int, error) {
+			names, modified, err := e.Store.ListNames(ctx, reg.TenantID, reg.ID)
+			if err != nil {
+				return nil, 0, err
+			}
+			body, err := json.Marshal(render(nonNil(names)))
+			if err != nil {
+				panic(err) // plain strings and maps always marshal
+			}
+			d := &listingDoc{body: body, etag: bodyETag(body), modified: modified}
+			size := len(body)
+			if keepNames {
+				d.names = names
+				for _, n := range names {
+					size += len(n) + 16
+				}
+			}
+			return d, size, nil
+		})
+}
+
 // serveRoot writes the repository's packages.json. available-packages names
 // every package the registry holds a row for, including one whose versions
 // were all removed: Composer must keep asking this registry for the name, and
-// the registry answers with an empty version list.
+// the registry answers with an empty version list. The document is rebuilt
+// after a write to the registry, not on every read.
 func (e *Handler) serveRoot(c *gin.Context, reg registries.Registry) {
-	names, modified, err := e.Store.ListNames(c.Request.Context(), reg.TenantID, reg.ID)
+	base := api.RegistryPublicURL(c, e.BaseURL, reg)
+	d, err := e.listing(c, reg, "packages.json\x00"+base, false, func(names []string) any {
+		return rootDocument{
+			Packages:          map[string]any{},
+			MetadataURL:       base + "/p2/%package%.json",
+			AvailablePackages: names,
+			List:              base + "/packages/list.json",
+		}
+	})
 	if err != nil {
 		lookupFailed(c, "packages.json", err)
 		return
 	}
-	base := api.RegistryPublicURL(c, e.BaseURL, reg)
-	body, err := json.Marshal(rootDocument{
-		Packages:          map[string]any{},
-		MetadataURL:       base + "/p2/%package%.json",
-		AvailablePackages: nonNil(names),
-		List:              base + "/packages/list.json",
-	})
-	if err != nil {
-		panic(err) // plain strings and maps always marshal
-	}
-	e.serveDoc(c, reg, "packages.json", bodyETag(body), modified, body)
+	e.serveDoc(c, reg, "packages.json", d.etag, d.modified, d.body)
 }
 
 // serveList answers Composer's package-name listing (the root's "list"
 // endpoint, used by `composer search` and `composer show --all`): the names
 // the registry holds, optionally narrowed by ?filter=, a pattern in which *
-// matches any run of characters.
+// matches any run of characters. A filter is applied to the kept list.
 func (e *Handler) serveList(c *gin.Context, reg registries.Registry) {
-	names, modified, err := e.Store.ListNames(c.Request.Context(), reg.TenantID, reg.ID)
+	d, err := e.listing(c, reg, "packages/list.json", true, func(names []string) any {
+		return map[string][]string{"packageNames": names}
+	})
 	if err != nil {
 		lookupFailed(c, "packages list", err)
 		return
 	}
-	if filter := c.Query("filter"); filter != "" {
-		re, err := regexp.Compile("(?i)^" + strings.ReplaceAll(regexp.QuoteMeta(filter), `\*`, ".*") + "$")
-		if err != nil {
-			c.String(http.StatusBadRequest, "invalid filter")
-			return
-		}
-		kept := names[:0:0]
-		for _, n := range names {
-			if re.MatchString(n) {
-				kept = append(kept, n)
-			}
-		}
-		names = kept
+	filter := c.Query("filter")
+	if filter == "" {
+		e.serveDoc(c, reg, "packages/list.json", d.etag, d.modified, d.body)
+		return
 	}
-	body, err := json.Marshal(map[string][]string{"packageNames": nonNil(names)})
+	re, err := regexp.Compile("(?i)^" + strings.ReplaceAll(regexp.QuoteMeta(filter), `\*`, ".*") + "$")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid filter")
+		return
+	}
+	kept := []string{}
+	for _, n := range d.names {
+		if re.MatchString(n) {
+			kept = append(kept, n)
+		}
+	}
+	body, err := json.Marshal(map[string][]string{"packageNames": kept})
 	if err != nil {
 		panic(err)
 	}
-	e.serveDoc(c, reg, "packages/list.json", bodyETag(body), modified, body)
+	e.serveDoc(c, reg, "packages/list.json", bodyETag(body), d.modified, body)
 }
 
 func nonNil(s []string) []string {

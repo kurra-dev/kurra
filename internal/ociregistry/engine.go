@@ -33,8 +33,9 @@ const (
 	DefaultTagPage = 1000
 	MaxTagPage     = 10000
 
-	// MaxReferrers caps one referrers response.
-	MaxReferrers = 10000
+	// ReferrersPage is how many referrers one response lists at most; a
+	// Link header leads to the rest.
+	ReferrersPage = 1000
 )
 
 // Config wires an Engine to one hosted registry.

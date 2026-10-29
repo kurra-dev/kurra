@@ -114,7 +114,16 @@ failed lookup is a 502 on every route.
   (`The version ... has already been yanked.`), an unknown gem or version a 404,
   and a token without `rubygems:delete` (which `rubygems:publish` does not
   imply) a 403. See [Removal](#removal).
-- The compact index is built from the stored rows on every read. `versions`
+- The compact index is built from the stored rows. `info/<gem>` is built on
+  every read. `versions` and `names` are built together, from one cursor over
+  the registry's versions (one gem held in memory at a time), and kept in memory
+  under the registry's generation, a counter every push, removal, restore and
+  purge moves forward in its own transaction; a read checks the generation (one
+  indexed row) and rebuilds only when it moved, so a change shows on the next
+  read on every replica. Concurrent reads of a stale document share one rebuild.
+  The kept documents (and their gzip form) are bounded to 32 MiB per process,
+  least recently used out first; a document over 8 MiB is built for each read
+  and not kept. `versions`
   carries a `created_at` header and, per gem, its versions (removed ones with a
   `-` prefix) and the md5 of its `info` document. Each `info` line ends with the
   gem's `checksum:` (sha256 of the `.gem`), `ruby:` when it has a
@@ -458,9 +467,9 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
   tenant's mirrors refuse is not reported at push time.
 - A removal does not reach a project whose gems are already installed: Bundler
   uses an installed locked gem without asking the registry again.
-- The hosted `versions` and `info` documents are built from the rows on every
-  read, which for a very large registry costs a query each; they are not
-  materialised.
+- The hosted `info` documents are built from the rows on every read, a query
+  bounded by the gem. `versions` and `names` are rebuilt after each write to
+  the registry rather than on each read, and are not stored in the database.
 
 ## Control coverage
 

@@ -15,6 +15,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/composerpackage"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	hosteddocpg "github.com/kurra-dev/kurra/internal/hosteddoc/postgres"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 )
 
@@ -43,15 +44,23 @@ func (p dbPackage) toDomain() composerpackage.Package {
 
 // bumpRevision records that what the package serves changed: the revision
 // increases and updated_at moves forward by at least a second, so a client
-// that revalidates by If-Modified-Since alone sees it.
+// that revalidates by If-Modified-Since alone sees it. The registry's
+// generation moves too, since its package list carries the newest
+// updated_at. It is the last statement of its transaction.
 func bumpRevision(ctx context.Context, tx bun.Tx, row *dbPackage) error {
-	_, err := tx.NewUpdate().Model(row).
+	if _, err := tx.NewUpdate().Model(row).
 		Set("revision = revision + 1").
 		Set("updated_at = GREATEST(now(), updated_at + interval '1 second')").
 		Where("id = ?", row.ID).
 		Returning("*").
-		Exec(ctx)
-	return err
+		Exec(ctx); err != nil {
+		return err
+	}
+	return hosteddocpg.Bump(ctx, tx, row.TenantID, row.RegistryID)
+}
+
+func (s *Store) Generation(ctx context.Context, tenantID, registryID string) (string, error) {
+	return hosteddocpg.Generation(ctx, s.db, tenantID, registryID)
 }
 
 type dbVersion struct {

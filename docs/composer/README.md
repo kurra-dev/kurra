@@ -247,7 +247,14 @@ conditional request is answered `304` after reading one package row, with
 `If-None-Match` or `If-Modified-Since`: Composer sends `If-Modified-Since` for
 the documents its cache holds, and repeated updates are `304`s (verified with
 real Composer 2). `packages.json` and `packages/list.json` take their `ETag` from
-their bytes. A zip has the sha256 of its bytes as `ETag` and the time it became
+their bytes. Both name every package of the registry, so they are not built per
+read: each is kept in memory under the registry's generation, a counter every
+upload, abandonment, removal and restore moves forward in its own transaction,
+and rebuilt on the first read after it moves (on every replica, since the read
+checks the generation, one indexed row). Concurrent reads of a stale document
+share one rebuild; a filtered list is cut from the kept names. The kept
+documents are bounded to 32 MiB per process, least recently used out first, and
+one over 8 MiB is built for each read and not kept. A zip has the sha256 of its bytes as `ETag` and the time it became
 ready as `Last-Modified`, answers `HEAD`, `Range` and `If-Range` (served from a
 temporary copy, since storage streams whole objects) and `Accept-Ranges: bytes`.
 Composer itself sends neither `HEAD` nor `Range`.

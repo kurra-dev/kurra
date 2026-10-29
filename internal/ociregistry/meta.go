@@ -23,6 +23,8 @@ var (
 	ErrUploadBusy = errors.New("ociregistry: upload busy")
 	// ErrLeaseLost means the upload changed under a request that held its lease.
 	ErrLeaseLost = errors.New("ociregistry: upload lease lost")
+	// ErrInvalidPage means a page token is not one the store hands out.
+	ErrInvalidPage = errors.New("ociregistry: invalid page token")
 )
 
 // MissingRefError is returned by PutManifest when a blob or child manifest the
@@ -168,9 +170,12 @@ type MetaStore interface {
 	PutManifest(ctx context.Context, s Scope, repo string, m Manifest, tag string) (string, error)
 	// ListTags returns up to limit tags of repo in byte order, after last.
 	ListTags(ctx context.Context, s Scope, repo, last string, limit int) ([]string, error)
-	// Referrers returns the manifests of repo whose subject is subject,
-	// optionally only those of artifactType, oldest first.
-	Referrers(ctx context.Context, s Scope, repo, subject, artifactType string) ([]Manifest, error)
+	// Referrers returns up to limit manifests of repo whose subject is
+	// subject, optionally only those of artifactType, oldest first, starting
+	// after the page token after ("" for the first). next is the token of the
+	// following page, "" when there is none. A token the store did not hand
+	// out is ErrInvalidPage.
+	Referrers(ctx context.Context, s Scope, repo, subject, artifactType, after string, limit int) (ms []Manifest, next string, err error)
 
 	// DeleteTag removes the tag from repo, leaving the manifest it pointed
 	// at. ErrNotFound when the tag is absent.

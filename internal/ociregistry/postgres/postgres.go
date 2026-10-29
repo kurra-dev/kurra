@@ -7,6 +7,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -636,20 +638,67 @@ func (st *Store) UnlinkBlob(ctx context.Context, s ociregistry.Scope, repo, dige
 	})
 }
 
-func (st *Store) Referrers(ctx context.Context, s ociregistry.Scope, repo, subject, artifactType string) ([]ociregistry.Manifest, error) {
-	var rows []manifestRow
-	err := st.db.NewRaw(`SELECT `+manifestColumns+` FROM oci_repo_manifests rm
-		JOIN oci_repos r ON r.id = rm.repo_id
-		JOIN oci_manifests m ON m.registry_id = rm.registry_id AND m.digest = rm.digest
-		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ? AND m.subject_digest = ?
+// referrerRow is a referrer and the push time its page token carries.
+type referrerRow struct {
+	manifestRow
+	PushedAt time.Time `bun:"pushed_at"`
+}
+
+// A referrers page token is the push time (Unix microseconds, the
+// precision of timestamptz) and digest of the last referrer of the page:
+// the key the listing is ordered by.
+func referrerToken(r referrerRow) string {
+	return strconv.FormatInt(r.PushedAt.UnixMicro(), 10) + "." + r.Digest
+}
+
+func parseReferrerToken(token string) (time.Time, string, error) {
+	micros, digest, ok := strings.Cut(token, ".")
+	n, err := strconv.ParseInt(micros, 10, 64)
+	if !ok || err != nil || digest == "" {
+		return time.Time{}, "", ociregistry.ErrInvalidPage
+	}
+	return time.UnixMicro(n), digest, nil
+}
+
+func (st *Store) Referrers(ctx context.Context, s ociregistry.Scope, repo, subject, artifactType, after string, limit int) ([]ociregistry.Manifest, string, error) {
+	limit = max(limit, 1)
+	args := []any{subject, s.TenantID, s.RegistryID, repo, subject, artifactType, artifactType}
+	keyset := ""
+	if after != "" {
+		afterAt, afterDigest, err := parseReferrerToken(after)
+		if err != nil {
+			return nil, "", err
+		}
+		keyset = "AND (rm.pushed_at, rm.digest) > (?, ?)"
+		args = append(args, afterAt, afterDigest)
+	}
+	args = append(args, limit+1)
+	// One pass: the referrers through the subject index, each one's
+	// repository link by its key. Joining oci_manifests a second time by
+	// digest let the planner, with no statistics yet for a new registry,
+	// rescan the registry's manifests for every row of the page.
+	var rows []referrerRow
+	err := st.db.NewRaw(`SELECT `+manifestColumns+`, rm.pushed_at FROM oci_repos r
+		JOIN oci_manifests m ON m.registry_id = r.registry_id AND m.subject_digest = ?
+		JOIN oci_repo_manifests rm ON rm.repo_id = r.id AND rm.digest = m.digest
+		WHERE r.tenant_id = ? AND r.registry_id = ? AND r.name = ?
 			AND rm.removed_at IS NULL
-			AND NOT EXISTS (SELECT 1 FROM oci_repo_manifests s WHERE s.repo_id = rm.repo_id AND s.digest = ? AND s.removed_at IS NOT NULL)
+			AND NOT EXISTS (SELECT 1 FROM oci_repo_manifests s WHERE s.repo_id = r.id AND s.digest = ? AND s.removed_at IS NOT NULL)
 			AND (? = '' OR m.artifact_type = ?)
-		ORDER BY rm.pushed_at, m.digest LIMIT ?`,
-		s.TenantID, s.RegistryID, repo, subject, subject, artifactType, artifactType, ociregistry.MaxReferrers).Scan(ctx, &rows)
+			`+keyset+`
+		ORDER BY rm.pushed_at, rm.digest LIMIT ?`,
+		args...).Scan(ctx, &rows)
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = referrerToken(rows[limit-1])
+	}
 	out := make([]ociregistry.Manifest, len(rows))
 	for i, r := range rows {
 		out[i] = r.manifest()
 	}
-	return out, err
+	return out, next, nil
 }

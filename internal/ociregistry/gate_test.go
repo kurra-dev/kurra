@@ -192,11 +192,11 @@ func TestReadGateHidesManifestsFromDigestReadsAndReferrers(t *testing.T) {
 
 	list := func() int {
 		t.Helper()
-		got, err := e.Referrers(ctx, "app", subject, "")
+		got, err := e.Referrers(ctx, "app", subject, "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return len(got)
+		return len(got.Referrers)
 	}
 	if _, err := e.StatManifest(ctx, "app", rd); err != nil || list() != 1 {
 		t.Fatalf("visible referrer: stat %v, listed %d", err, list())
@@ -217,7 +217,7 @@ func TestReadGateHidesManifestsFromDigestReadsAndReferrers(t *testing.T) {
 	if _, err := e.StatManifest(ctx, "app", rd); err == nil || errors.Is(err, ociregistry.ErrNotFound) {
 		t.Fatalf("stat with a failing gate: %v", err)
 	}
-	if _, err := e.Referrers(ctx, "app", subject, ""); err == nil {
+	if _, err := e.Referrers(ctx, "app", subject, "", ""); err == nil {
 		t.Fatal("referrers with a failing gate succeeded")
 	}
 	gate.fails = nil

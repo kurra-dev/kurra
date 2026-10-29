@@ -211,6 +211,31 @@ func (st *Store) Live(ctx context.Context, tenantID, registryID string) ([]helmh
 	return versions(rows)
 }
 
+// LiveFingerprint summarises, per table, the registry's rows that Live joins:
+// the pushes, the tags and the repository manifests, each as a count and the
+// sum of a 64-bit hash of the fields Live reads (a push's metadata and chart
+// digest are fixed by its manifest). Live is a function of those rows, so an
+// unchanged fingerprint means an unchanged index; a change to a row the index
+// does not show changes it too, which costs a rebuild. Each table is
+// aggregated alone, with no join, in one statement and so one snapshot.
+func (st *Store) LiveFingerprint(ctx context.Context, tenantID, registryID string) (string, error) {
+	var fp string
+	err := st.db.NewRaw(`SELECT
+		(SELECT count(*) || ':' || coalesce(sum(hashtextextended(hv.chart_name || '/' || hv.version || '/' || hv.repo || '/' || hv.tag || '/' ||
+			hv.manifest_digest || '/' || hv.chart_digest || '/' || (extract(epoch FROM hv.pushed_at) * 1000000)::bigint, 0)::numeric), 0)
+			FROM helm_chart_versions hv WHERE hv.tenant_id = ?0 AND hv.registry_id = ?1)
+		|| '-' ||
+		(SELECT count(*) || ':' || coalesce(sum(hashtextextended(t.repo_id::text || '/' || t.tag || '/' || t.manifest_digest || '/' ||
+			coalesce((extract(epoch FROM t.removed_at) * 1000000)::bigint, 0), 0)::numeric), 0)
+			FROM oci_tags t JOIN oci_repos r ON r.id = t.repo_id WHERE r.tenant_id = ?0 AND r.registry_id = ?1)
+		|| '-' ||
+		(SELECT count(*) || ':' || coalesce(sum(hashtextextended(rm.repo_id::text || '/' || rm.digest || '/' ||
+			coalesce((extract(epoch FROM rm.removed_at) * 1000000)::bigint, 0), 0)::numeric), 0)
+			FROM oci_repo_manifests rm WHERE rm.tenant_id = ?0 AND rm.registry_id = ?1)`,
+		tenantID, registryID).Scan(ctx, &fp)
+	return fp, err
+}
+
 func (st *Store) LiveVersion(ctx context.Context, tenantID, registryID, name, version string) (helmhosted.Version, bool, error) {
 	var rows []versionRow
 	err := st.db.NewRaw(`SELECT `+versionColumns+liveJoin+` AND hv.chart_name = ? AND hv.version = ?

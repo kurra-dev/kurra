@@ -19,9 +19,15 @@ registry login`, `helm push` and `helm pull oci://` address `/v2/` at the root
 - **Classic**, at `/helm/<slug>/` on the API host: `helm repo add <name>
 https://<kurra host>/helm/<slug> --username x --password <token>`, the
   `index.yaml` repository index, chart downloads and a ChartMuseum-style upload.
-  The index is built from the registry's live OCI tags on every request, so a
-  chart pushed with `helm push` is in `helm repo update` at once, and one
-  uploaded to the classic repository is in `helm pull oci://`.
+  The index is built from the registry's live OCI tags, and every request checks
+  a fingerprint of them that the database computes (a count and a hash sum per
+  table, with no join), so a chart pushed with `helm push` is in `helm repo
+  update` at once, and one uploaded to the classic repository is in `helm pull
+  oci://`. The built index is kept in memory until the fingerprint changes, so
+  an unchanged registry's index costs that one statement; concurrent requests
+  for a changed one share one rebuild, and its `generated` time is when it was
+  rebuilt. Kept indexes are bounded to 32 MiB per process, least recently used
+  out first, and one over 8 MiB is built for each request and not kept.
 
 A registry created with `"settings": {"oci": true}` has both. A registry created
 without it has no hostname and no OCI view: it is a path-addressed classic chart

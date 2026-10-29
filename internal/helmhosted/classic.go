@@ -1,6 +1,7 @@
 package helmhosted
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"log/slog"
@@ -17,14 +18,16 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // ServeIndex answers GET /helm/<slug>/index.yaml: the chart repository index
 // that `helm repo add` and `helm repo update` read. It lists the live chart
 // versions of the registry, each with the chart layer's sha256 as its digest
-// and a URL relative to the repository, and it is built from the registry's
-// state on every request, so a removal or a restore shows at once.
+// and a URL relative to the repository. Every request checks a fingerprint of
+// what the index lists, computed by the database, and the document is
+// rebuilt when it changed, so a removal or a restore shows at once.
 //
 // @Summary		Classic Helm repository index
 // @Description	Requires the `helm:pull` permission. Served under `/helm/{slug}/` of the API host,
@@ -54,11 +57,41 @@ import (
 // @Router			/helm/{slug}/index.yaml [get]
 func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 	ctx := c.Request.Context()
-	live, err := h.cfg.Charts.Live(ctx, reg.TenantID, reg.ID)
+	fp, err := h.cfg.Charts.LiveFingerprint(ctx, reg.TenantID, reg.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "helm index: listing the charts failed", "registry_id", reg.ID, "err", err)
 		c.String(http.StatusInternalServerError, "could not build the index")
 		return
+	}
+	idx, err := h.docs.Get(ctx, hosteddoc.Key{RegistryID: reg.ID, Variant: "index.yaml", Version: fp},
+		func(ctx context.Context) (*classicIndex, int, error) { return h.buildIndex(ctx, reg) })
+	if err != nil {
+		c.String(http.StatusInternalServerError, "could not build the index")
+		return
+	}
+	c.Header("ETag", idx.etag)
+	c.Header("Cache-Control", "no-cache")
+	if etagMatches(c.GetHeader("If-None-Match"), idx.etag) {
+		c.Status(http.StatusNotModified)
+		return
+	}
+	c.Data(http.StatusOK, "text/yaml; charset=utf-8", idx.body)
+}
+
+// classicIndex is a built index.yaml and its entity tag.
+type classicIndex struct {
+	etag string
+	body []byte
+}
+
+// buildIndex builds index.yaml from the registry's live chart versions. It
+// runs once per change to what the index lists (see Store.LiveFingerprint),
+// and the document's generation time is when it ran.
+func (h *Handler) buildIndex(ctx context.Context, reg registries.Registry) (*classicIndex, int, error) {
+	live, err := h.cfg.Charts.Live(ctx, reg.TenantID, reg.ID)
+	if err != nil {
+		slog.ErrorContext(ctx, "helm index: listing the charts failed", "registry_id", reg.ID, "err", err)
+		return nil, 0, err
 	}
 	entries := map[string][]map[string]any{}
 	for _, v := range live {
@@ -89,17 +122,10 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 	listed, err := yaml.Marshal(entries)
 	if err != nil {
 		slog.ErrorContext(ctx, "helm index: marshal failed", "registry_id", reg.ID, "err", err)
-		c.String(http.StatusInternalServerError, "could not build the index")
-		return
+		return nil, 0, err
 	}
 	sum := sha256.Sum256(listed)
 	etag := strconv.Quote(hex.EncodeToString(sum[:]))
-	c.Header("ETag", etag)
-	c.Header("Cache-Control", "no-cache")
-	if etagMatches(c.GetHeader("If-None-Match"), etag) {
-		c.Status(http.StatusNotModified)
-		return
-	}
 	out, err := yaml.Marshal(map[string]any{
 		"apiVersion": "v1",
 		"entries":    entries,
@@ -107,10 +133,9 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 	})
 	if err != nil {
 		slog.ErrorContext(ctx, "helm index: marshal failed", "registry_id", reg.ID, "err", err)
-		c.String(http.StatusInternalServerError, "could not build the index")
-		return
+		return nil, 0, err
 	}
-	c.Data(http.StatusOK, "text/yaml; charset=utf-8", out)
+	return &classicIndex{etag: etag, body: out}, len(out), nil
 }
 
 // etagMatches reports whether an If-None-Match header names the entity tag,
