@@ -136,7 +136,7 @@ func TestCreateScopedToken_RoundTrip(t *testing.T) {
 // every registry.
 func TestCreateToken_SnapshotsRole(t *testing.T) {
 	e := newScopeEnv(t)
-	created, err := e.tokens.CreateToken(e.ctx, e.tenantID, "ci", tenancy.RoleReader, "")
+	created, err := e.tokens.CreateToken(e.ctx, e.tenantID, "ci", tenancy.RoleReader, e.member(t, tenancy.RoleReader))
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
 	}
@@ -148,7 +148,7 @@ func TestCreateToken_SnapshotsRole(t *testing.T) {
 		t.Fatalf("VerifyToken: %v", err)
 	}
 	if principal.OwnerRoleID != principal.RoleID {
-		t.Errorf("ownerless token ceiling = %q, want its own role %q", principal.OwnerRoleID, principal.RoleID)
+		t.Errorf("token ceiling = %q, want its reader owner's role %q", principal.OwnerRoleID, principal.RoleID)
 	}
 }
 

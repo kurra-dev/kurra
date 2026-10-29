@@ -171,7 +171,9 @@ func main() {
 	}
 	organization, tenant := created.Organization, created.Tenant
 
-	token, err := tokenStore.CreateToken(ctx, tenant.ID, "devseed-admin", tenancy.RoleAdmin, "")
+	// Owned by the dev login user: only the bootstrap token verifies
+	// without an owner.
+	token, err := tokenStore.CreateToken(ctx, tenant.ID, "devseed-admin", tenancy.RoleAdmin, created.Owner.ID)
 	if err != nil {
 		log.Fatalf("mint admin token: %v", err)
 	}

@@ -87,7 +87,7 @@ func TestVerifyTokenCache_FencesHoldOnTheNextRequest(t *testing.T) {
 
 	t.Run("tenant soft-deleted", func(t *testing.T) {
 		e := newCacheEnv(t)
-		tok := e.mint(t, tenancy.RoleAdmin, "")
+		tok := e.mint(t, tenancy.RoleAdmin, e.member(t, tenancy.RoleAdmin))
 		e.warm(t, tok.Plaintext)
 		if err := e.tenancy.DeleteTenant(e.ctx, e.tenantID); err != nil {
 			t.Fatal(err)
@@ -237,7 +237,7 @@ func TestVerifyTokenCache_FencesHoldOnTheNextRequest(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		tok := e.mint(t, tenancy.Role(role.Name), "")
+		tok := e.mint(t, tenancy.Role(role.Name), e.member(t, tenancy.RoleAdmin))
 		e.warm(t, tok.Plaintext)
 		renamed := uniqueSlug("renamed")
 		if _, err := rbacStore.UpdateRole(e.ctx, role.ID, renamed, "", rbactest.Keys(rbac.PermissionNPMPull)); err != nil {
@@ -250,7 +250,7 @@ func TestVerifyTokenCache_FencesHoldOnTheNextRequest(t *testing.T) {
 
 	t.Run("tenant moved to another organization", func(t *testing.T) {
 		e := newCacheEnv(t)
-		tok := e.mint(t, tenancy.RoleAdmin, "")
+		tok := e.mint(t, tenancy.RoleAdmin, e.member(t, tenancy.RoleAdmin))
 		e.warm(t, tok.Plaintext)
 		var otherOrg string
 		if err := e.database.NewRaw("INSERT INTO organizations (name) VALUES ('Other') RETURNING id").Scan(e.ctx, &otherOrg); err != nil {
@@ -267,7 +267,7 @@ func TestVerifyTokenCache_FencesHoldOnTheNextRequest(t *testing.T) {
 	t.Run("token expires", func(t *testing.T) {
 		e := newCacheEnv(t)
 		expires := time.Now().Add(1500 * time.Millisecond)
-		tok, err := e.tokens.CreateTokenWithExpiry(e.ctx, e.tenantID, "short", tenancy.RoleAdmin, "", expires)
+		tok, err := e.tokens.CreateTokenWithExpiry(e.ctx, e.tenantID, "short", tenancy.RoleAdmin, e.member(t, tenancy.RoleAdmin), expires)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -312,7 +312,7 @@ func TestVerifyTokenCache_FailuresReadTheDatabase(t *testing.T) {
 			t.Fatalf("attempt %d answered from memory", i)
 		}
 	}
-	tok := e.mint(t, tenancy.RoleAdmin, "")
+	tok := e.mint(t, tenancy.RoleAdmin, e.member(t, tenancy.RoleAdmin))
 	if _, err := e.tokens.VerifyToken(e.ctx, tok.Plaintext); err != nil {
 		t.Fatalf("a token minted a moment ago: %v", err)
 	}
@@ -342,7 +342,7 @@ func TestVerifyTokenCache_LastUsedDebounced(t *testing.T) {
 	e := newCacheEnv(t)
 	var writes loadtest.Counter
 	e.database.AddQueryHook(lastUsedCounter{&writes})
-	tok := e.mint(t, tenancy.RoleAdmin, "")
+	tok := e.mint(t, tenancy.RoleAdmin, e.member(t, tenancy.RoleAdmin))
 	epoch := e.tokens.PrincipalEpoch()
 	for range 5 {
 		if _, err := e.tokens.VerifyToken(e.ctx, tok.Plaintext); err != nil {

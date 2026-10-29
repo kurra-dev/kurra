@@ -1077,6 +1077,10 @@ func TestMemberWrites_FailClosedWithoutAMemberStore(t *testing.T) {
 			handler: putTenantUserRoleHandler, method: http.MethodPut,
 			body: map[string]string{"role": "admin"}, params: gin.Params{{Key: "user_id", Value: uidBob}},
 		},
+		"remove user": {
+			handler: removeTenantUserHandler, method: http.MethodDelete,
+			params: gin.Params{{Key: "user_id", Value: uidBob}},
+		},
 		"create invite": {
 			handler: createInviteHandler, method: http.MethodPost,
 			body: map[string]string{"github_login": "octocat", "role": "publisher"},
@@ -1104,7 +1108,7 @@ func TestMemberWrites_FailClosedWithoutAMemberStore(t *testing.T) {
 			if len(store.writes) != 0 {
 				t.Fatalf("writes = %v, want none", store.writes)
 			}
-			if len(store.users) != 1 || len(store.invites) != 0 {
+			if len(store.users) != 1 || len(store.invites) != 0 || !store.memberships[uidBob+"|t1"] {
 				t.Fatalf("users = %+v, invites = %+v, want the store untouched", store.users, store.invites)
 			}
 		})

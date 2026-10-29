@@ -52,7 +52,8 @@ func TestVerifyToken_TenantSoftDeleted(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-	token, err := tokenStore.CreateToken(ctx, tenant.ID, "ci", tenancy.RoleAdmin, "")
+	owner := tokenOwner(t, tenancyStore, organization.ID, tenant.ID, tenancy.RoleAdmin)
+	token, err := tokenStore.CreateToken(ctx, tenant.ID, "ci", tenancy.RoleAdmin, owner)
 	if err != nil {
 		t.Fatalf("CreateToken: %v", err)
 	}
@@ -227,7 +228,8 @@ func TestCreateTokenWithExpiry(t *testing.T) {
 	// was sent rather than differing by a sub-microsecond rounding
 	// artifact.
 	future := time.Now().Add(time.Hour).Truncate(time.Microsecond).UTC()
-	live, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "live", tenancy.RolePublisher, "", future)
+	owner := tokenOwner(t, tenancyStore, organization.ID, tenant.ID, tenancy.RolePublisher)
+	live, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "live", tenancy.RolePublisher, owner, future)
 	if err != nil {
 		t.Fatalf("CreateTokenWithExpiry (live): %v", err)
 	}
@@ -239,7 +241,7 @@ func TestCreateTokenWithExpiry(t *testing.T) {
 	}
 
 	past := time.Now().Add(-time.Hour).Truncate(time.Microsecond).UTC()
-	expired, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "expired", tenancy.RolePublisher, "", past)
+	expired, err := tokenStore.CreateTokenWithExpiry(ctx, tenant.ID, "expired", tenancy.RolePublisher, owner, past)
 	if err != nil {
 		t.Fatalf("CreateTokenWithExpiry (expired): %v", err)
 	}
@@ -270,6 +272,21 @@ func TestCreateTokenWithExpiry(t *testing.T) {
 
 func uniqueSlug(prefix string) string {
 	return prefix + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+}
+
+// tokenOwner creates a user who is role in tenantID, to own a token: only
+// the bootstrap token verifies without an owner.
+func tokenOwner(t *testing.T, store *tenancypg.Store, organizationID, tenantID string, role tenancy.Role) string {
+	t.Helper()
+	ctx := context.Background()
+	user, err := store.CreateUser(ctx, organizationID, uniqueSlug("owner")+"@example.com")
+	if err != nil {
+		t.Fatalf("CreateUser: %v", err)
+	}
+	if _, err := store.AddMembership(ctx, user.ID, tenantID, role); err != nil {
+		t.Fatalf("AddMembership: %v", err)
+	}
+	return user.ID
 }
 
 // TestLastUsedForUsers covers: a used token attributed to a user comes

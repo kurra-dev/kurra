@@ -99,7 +99,8 @@ organization (`acme-main`). Re-seed after editing them in `cmd/devpersonas` with
 The seed also grants organization roles (`org-owner`, `org-auditor`, `org-viewer`, the dev login user as owner, and
 two in `acme-main`); the list shows them as `org owner` and so on. The other personas have no org role, which is a
 state worth seeing: organization access comes only from an org role, so they are refused on org routes and see no
-Organization section, as is an unattributed token such as the bootstrap or `devseed` admin token. This holds in every
+Organization section, as are the unattributed bootstrap token and the `devseed` admin token (the dev login user's,
+minted from the tenant admin role, which holds no org-scoped permission). This holds in every
 build, with or without a license.
 
 Live specs sign in with `signInAs(request, { role: "reader" })` from `e2e/live/support.ts`. None of this is in the

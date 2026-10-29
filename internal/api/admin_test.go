@@ -1156,64 +1156,46 @@ func TestPutTenantUserRoleHandler(t *testing.T) {
 }
 
 func TestRemoveTenantUserHandler(t *testing.T) {
+	store := rbactest.NewStore()
+	admin := principalWithRole(t, store, "admin", uidAlice)
+
 	t.Run("removes an existing tenant user's membership", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{
-			users: map[string]tenancy.User{
-				"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"},
-			},
-			memberships: map[string]bool{"u1|t1": true},
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "person@example.com"})
+		ft.member(uidBob, "t1", "publisher")
+		c, rec := memberRequest(t, http.MethodDelete, "/api/v1/tenants/t1/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+
+		removeTenantUserHandler(Deps{Tenancy: ft, RBAC: store})(c)
+
+		if c.Writer.Status() != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", c.Writer.Status(), rec.Body.String())
 		}
-		deps := Deps{Tenancy: tenancyStore}
-
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1", nil)
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
-
-		removeTenantUserHandler(deps)(c)
-
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
-		}
-		if _, err := tenancyStore.GetUser(context.Background(), "u1"); !errors.Is(err, tenancy.ErrNotFound) {
-			t.Fatalf("expected u1 to be removed, GetUser err = %v", err)
+		if ft.removeUser != uidBob {
+			t.Fatalf("RemoveMember user = %q, want %s", ft.removeUser, uidBob)
 		}
 	})
 
 	t.Run("403s a caller trying to remove their own membership", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{
-			"admin-1": {ID: "admin-1", OrganizationID: "org1", Email: "me@example.com"},
-		}}
-		deps := Deps{Tenancy: tenancyStore}
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidAlice, OrganizationID: "org1", Email: "me@example.com"})
+		ft.member(uidAlice, "t1", "admin")
+		c, rec := memberRequest(t, http.MethodDelete, "/api/v1/tenants/t1/users/"+uidAlice, nil, admin, gin.Params{{Key: "user_id", Value: uidAlice}})
 
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/admin-1", nil)
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "admin-1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
+		removeTenantUserHandler(Deps{Tenancy: ft, RBAC: store})(c)
 
-		removeTenantUserHandler(deps)(c)
-
-		if rec.Code != http.StatusForbidden {
-			t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+		if rec.Code != http.StatusForbidden || ft.removeUser != "" {
+			t.Fatalf("status = %d, removed %q; want 403 and no removal (body: %s)", rec.Code, ft.removeUser, rec.Body.String())
 		}
 	})
 
 	t.Run("404s a user_id with no membership in this tenant", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{users: map[string]tenancy.User{}}
-		deps := Deps{Tenancy: tenancyStore}
+		ft := newFakeMemberTenancy()
+		for _, id := range []string{uidCaro, "ghost"} {
+			c, rec := memberRequest(t, http.MethodDelete, "/api/v1/tenants/t1/users/"+id, nil, admin, gin.Params{{Key: "user_id", Value: id}})
 
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/ghost", nil)
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "ghost"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
+			removeTenantUserHandler(Deps{Tenancy: ft, RBAC: store})(c)
 
-		removeTenantUserHandler(deps)(c)
-
-		if rec.Code != http.StatusNotFound {
-			t.Fatalf("status = %d, want 404 (body: %s)", rec.Code, rec.Body.String())
+			if rec.Code != http.StatusNotFound {
+				t.Fatalf("%s: status = %d, want 404 (body: %s)", id, rec.Code, rec.Body.String())
+			}
 		}
 	})
 }
@@ -1285,23 +1267,19 @@ func TestTenantUserHandlers_RecordAudit(t *testing.T) {
 	})
 
 	t.Run("remove", func(t *testing.T) {
-		tenancyStore := &fakeAdminTenancyStore{
-			users:       map[string]tenancy.User{"u1": {ID: "u1", OrganizationID: "org1", Email: "person@example.com"}},
-			memberships: map[string]bool{"u1|t1": true},
-		}
+		store := rbactest.NewStore()
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "person@example.com"})
+		ft.member(uidBob, "t1", "publisher")
 		auditLogger, auditStore := newRecordingAudit()
-		deps := Deps{Tenancy: tenancyStore, Audit: auditLogger}
+		deps := Deps{Tenancy: ft, RBAC: store, Audit: auditLogger}
 
-		rec := httptest.NewRecorder()
-		c, _ := gin.CreateTestContext(rec)
-		c.Request = httptest.NewRequest(http.MethodDelete, "/api/v1/tenants/t1/users/u1", nil)
-		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}, {Key: "user_id", Value: "u1"}}
-		c.Set(principalContextKey, auth.Principal{TenantID: "t1", UserID: "admin-1", Role: tenancy.RoleAdmin, RoleID: "admin"})
+		c, rec := memberRequest(t, http.MethodDelete, "/api/v1/tenants/t1/users/"+uidBob, nil,
+			principalWithRole(t, store, "admin", uidAlice), gin.Params{{Key: "user_id", Value: uidBob}})
 
 		removeTenantUserHandler(deps)(c)
 
-		if rec.Code != http.StatusNoContent {
-			t.Fatalf("status = %d, want 204 (body: %s)", rec.Code, rec.Body.String())
+		if c.Writer.Status() != http.StatusNoContent {
+			t.Fatalf("status = %d, want 204 (body: %s)", c.Writer.Status(), rec.Body.String())
 		}
 		if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionTenantUserRemove {
 			t.Fatalf("events = %+v, want exactly one %s", auditStore.events, audit.ActionTenantUserRemove)

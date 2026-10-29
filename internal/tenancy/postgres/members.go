@@ -618,6 +618,11 @@ RETURNING id`, tenantID, userID).Scan(ctx, &ids)
 // organization layer, and deleting the row would cascade the membership
 // away, possibly the organization's last owner. It takes the same lock as
 // organization membership writes, so a concurrent grant is seen.
+//
+// The user's tokens are revoked first: deleting the row clears their
+// created_by, leaving nothing to say whose they were. Locking the row
+// before that holds off a concurrent mint for the user until the delete
+// has committed and the mint's foreign key fails.
 func deleteUserWithoutOrgRole(ctx context.Context, tx bun.Tx, userID string) (bool, error) {
 	var orgID string
 	err := tx.NewRaw("SELECT organization_id FROM users WHERE id = ?", userID).Scan(ctx, &orgID)
@@ -628,6 +633,18 @@ func deleteUserWithoutOrgRole(ctx context.Context, tx bun.Tx, userID string) (bo
 		return false, err
 	}
 	if err := orgaccesspg.LockOwners(ctx, tx, orgID); err != nil {
+		return false, err
+	}
+	var deletable bool
+	err = tx.NewRaw(`SELECT NOT EXISTS (SELECT 1 FROM org_memberships om WHERE om.user_id = u.id)
+FROM users u WHERE u.id = ? FOR UPDATE OF u`, userID).Scan(ctx, &deletable)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !deletable) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if _, err := tx.NewRaw("UPDATE api_tokens SET revoked_at = now() WHERE created_by = ? AND revoked_at IS NULL", userID).Exec(ctx); err != nil {
 		return false, err
 	}
 	res, err := tx.NewDelete().Model((*dbUser)(nil)).

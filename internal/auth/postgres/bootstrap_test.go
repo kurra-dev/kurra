@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"testing"
 
@@ -14,7 +15,7 @@ import (
 )
 
 // Only the unattributed token named BootstrapTokenName is marked as the
-// bootstrap token.
+// bootstrap token; an unattributed token with another name is refused.
 func TestVerifyToken_MarksOnlyTheBootstrapToken(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -43,11 +44,11 @@ func TestVerifyToken_MarksOnlyTheBootstrapToken(t *testing.T) {
 
 	cases := []struct {
 		name, tokenName, createdBy string
-		want                       bool
+		want, refused              bool
 	}{
-		{"bootstrap token", auth.BootstrapTokenName, "", true},
-		{"attributed token with the bootstrap name", auth.BootstrapTokenName, created.Owner.ID, false},
-		{"unattributed token with another name", "ci", "", false},
+		{"bootstrap token", auth.BootstrapTokenName, "", true, false},
+		{"attributed token with the bootstrap name", auth.BootstrapTokenName, created.Owner.ID, false, false},
+		{"unattributed token with another name", "ci", "", false, true},
 	}
 	for _, tc := range cases {
 		tok, err := tokenStore.CreateToken(ctx, tenantID, tc.tokenName, tenancy.RoleAdmin, tc.createdBy)
@@ -55,6 +56,12 @@ func TestVerifyToken_MarksOnlyTheBootstrapToken(t *testing.T) {
 			t.Fatalf("%s: CreateToken: %v", tc.name, err)
 		}
 		p, err := tokenStore.VerifyToken(ctx, tok.Plaintext)
+		if tc.refused {
+			if !errors.Is(err, auth.ErrInvalidToken) {
+				t.Errorf("%s: VerifyToken err = %v, want ErrInvalidToken", tc.name, err)
+			}
+			continue
+		}
 		if err != nil {
 			t.Fatalf("%s: VerifyToken: %v", tc.name, err)
 		}

@@ -326,6 +326,14 @@ func (s *Store) lookupToken(ctx context.Context, hash []byte) (auth.Principal, *
 		return auth.Principal{}, nil, err
 	}
 
+	// Only the bootstrap token is minted with neither a user nor a service
+	// principal behind it. Any other such token lost its owner when the
+	// user row was deleted: nothing live bounds it, so it is refused.
+	bootstrap := row.CreatedBy == nil && row.ServicePrincipalID == nil && row.Name == auth.BootstrapTokenName
+	if row.CreatedBy == nil && row.ServicePrincipalID == nil && !bootstrap {
+		return auth.Principal{}, nil, auth.ErrInvalidToken
+	}
+
 	// Resolved via a live join against tenants rather than duplicated
 	// onto api_tokens itself — avoids drift if a tenant's org ever
 	// changed, and doubles as the soft-delete check: a tenant that's
@@ -352,8 +360,8 @@ func (s *Store) lookupToken(ctx context.Context, hash []byte) (auth.Principal, *
 	// The owner's live membership is the ceiling for the token's own
 	// subset. An owner who has left the tenant takes their tokens with
 	// them. A service principal's live role is its tokens' ceiling, and a
-	// disabled or deleted principal's tokens stop working at once. A token
-	// with no owner is bounded by its own role.
+	// disabled or deleted principal's tokens stop working at once. The
+	// bootstrap token is bounded by its own role.
 	ownerRoleID := row.RoleID
 	switch {
 	case row.ServicePrincipalID != nil:
@@ -406,7 +414,7 @@ func (s *Store) lookupToken(ctx context.Context, hash []byte) (auth.Principal, *
 		TokenPermissions:   tokenPerms,
 		RegistryScope:      scope.RegistryScope,
 		RegistryIDs:        registryIDs,
-		BootstrapToken:     row.CreatedBy == nil && row.ServicePrincipalID == nil && row.Name == auth.BootstrapTokenName,
+		BootstrapToken:     bootstrap,
 		ServicePrincipalID: strVal(row.ServicePrincipalID),
 	}, row.ExpiresAt, nil
 }

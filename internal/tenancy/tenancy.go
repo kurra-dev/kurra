@@ -386,26 +386,23 @@ type Store interface {
 	AddMembership(ctx context.Context, userID, tenantID string, role Role) (Membership, error)
 	GetMembership(ctx context.Context, userID, tenantID string) (Membership, error)
 	// RemoveMembership deletes exactly userID's Membership row in
-	// tenantID — the tenant-scoped counterpart to AddMembership, used by
-	// removeTenantUserHandler so removing a user from one tenant can
-	// never affect their access to a sibling tenant of the same
-	// organization (see DeleteUser's doc for the org-wide operation this
-	// is deliberately NOT). Returns ErrNotFound if no such membership
-	// exists.
+	// tenantID — the tenant-scoped counterpart to AddMembership — and, in
+	// the same transaction, revokes the user's sessions and API tokens in
+	// tenantID, so joining the tenant again does not bring them back.
+	// Never touches a sibling tenant of the same organization (see
+	// DeleteUser's doc for the org-wide operation this is deliberately
+	// NOT). MemberStore.RemoveMember adds the last-admin guard and the
+	// user's cleanup. Returns ErrNotFound if no such membership exists.
 	RemoveMembership(ctx context.Context, userID, tenantID string) error
-	// DeleteUser permanently deletes id's User row — used only once a
-	// caller (removeTenantUserHandler) has confirmed, via
-	// ListTenantsForUserInOrg, that RemoveMembership above already
-	// removed this user's last membership in its organization, so there
-	// is nothing left for the row to represent. This is a real delete,
+	// DeleteUser permanently deletes id's User row. This is a real delete,
 	// not a soft one, and it is NOT scoped to any one tenant: every
 	// Membership this user_id holds goes with it via the database's own
-	// ON DELETE CASCADE (a no-op by the time this is called, given the
-	// precondition above), and any API token it created keeps existing
-	// with created_by set to NULL (ON DELETE SET NULL) rather than being
-	// deleted. A user who holds an organization membership keeps the row,
-	// so leaving a tenant never removes an org owner. Returns ErrNotFound
-	// if id doesn't exist.
+	// ON DELETE CASCADE. Every API token the user created is revoked in
+	// the same transaction before the row goes; the rows are kept, with
+	// created_by set to NULL (ON DELETE SET NULL). A user who holds an
+	// organization membership keeps the row and their tokens, so leaving a
+	// tenant never removes an org owner. Returns ErrNotFound if id doesn't
+	// exist.
 	DeleteUser(ctx context.Context, id string) error
 
 	// CreateInvite pre-authorizes githubLogin for tenantID under role —
