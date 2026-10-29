@@ -3,7 +3,6 @@ package helmhosted
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -237,7 +236,7 @@ func (h *Handler) ServeChart(c *gin.Context, reg registries.Registry, name, vers
 	}
 	defer func() { _ = rc.Close() }()
 	c.Status(http.StatusOK)
-	n, err := io.Copy(c.Writer, rc)
+	n, err := api.StreamBody(c, rc, api.StreamOptions{Ecosystem: string(reg.Ecosystem), Cache: "hosted"})
 	if err != nil {
 		slog.WarnContext(ctx, "helm download interrupted", "name", name, "version", version, "err", err)
 	}

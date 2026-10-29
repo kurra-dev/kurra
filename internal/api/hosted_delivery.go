@@ -117,19 +117,25 @@ func ServeHostedFile(c *gin.Context, gw *cache.Gateway, f HostedFile, h HostedHo
 	}
 	body := &hostedObject{ctx: ctx, gw: gw, principal: principal, art: f.Artifact, size: f.Size}
 	defer body.close()
-	w := &openBeforeStatus{ResponseWriter: c.Writer, body: body}
+	sw := NewStreamWriter(c, c.Writer, StreamOptions{Ecosystem: string(f.Registry.Ecosystem), Cache: "hosted"})
+	w := &openBeforeStatus{ResponseWriter: sw, sw: sw, body: body}
 	http.ServeContent(w, singleRange(c.Request), "", f.ModTime, body)
 	if w.failed {
 		hd.Del("Content-Length")
 		hd.Del("Content-Range")
+		if !isNotFound(body.err) {
+			sw.Fail(body.err)
+			_ = sw.Finish()
+		}
 		hostedFailed(c, h, body.err)
 		return
 	}
-	if body.err != nil {
-		slog.WarnContext(ctx, "hosted file read interrupted", "ecosystem", f.Registry.Ecosystem, "name", f.Name, "err", body.err)
+	// http.ServeContent ignores a failed copy; Finish cuts the connection.
+	if err := sw.Finish(); err != nil {
+		slog.WarnContext(ctx, "hosted file read interrupted", "ecosystem", f.Registry.Ecosystem, "name", f.Name, "err", err)
 	}
 	if h.Meter != nil {
-		h.Meter(int64(max(c.Writer.Size(), 0)), false)
+		h.Meter(sw.Sent(), false)
 	}
 }
 
@@ -212,6 +218,7 @@ func singleRange(r *http.Request) *http.Request {
 // such rather than as a truncated 200. A failed open writes nothing.
 type openBeforeStatus struct {
 	http.ResponseWriter
+	sw     *StreamWriter
 	body   *hostedObject
 	wrote  bool
 	failed bool
@@ -239,6 +246,18 @@ func (w *openBeforeStatus) Write(p []byte) (int, error) {
 		return 0, w.body.err
 	}
 	return w.ResponseWriter.Write(p)
+}
+
+// ReadFrom is http.ServeContent's copy of the body: StreamWriter's, which
+// allocates no buffer.
+func (w *openBeforeStatus) ReadFrom(r io.Reader) (int64, error) {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	if w.failed {
+		return 0, w.body.err
+	}
+	return w.sw.ReadFrom(r)
 }
 
 // hostedObject is an io.ReadSeeker over a stored object of known size, for

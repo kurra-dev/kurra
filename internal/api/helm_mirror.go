@@ -428,6 +428,7 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 		c.String(http.StatusForbidden, "the chart is hosted on a host this mirror does not list; add it to the registry's chart_hosts setting")
 		return
 	}
+	noteOpenFailure(c, err, artifactStream(art, false))
 	if !handleFetchError(c, deps, art, err, http.StatusNotFound) {
 		return
 	}

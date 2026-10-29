@@ -223,6 +223,12 @@ type Config struct {
 	// has all of it, before the write is abandoned. Greater than zero.
 	StorageWriteStallTimeout time.Duration
 
+	// HTTPWriteIdleTimeout is how long one write of a streamed artifact body
+	// may wait on a client that has stopped reading before the connection is
+	// cut. It bounds each write, not the whole response, so a slow download
+	// that keeps reading is never cut. Greater than zero.
+	HTTPWriteIdleTimeout time.Duration
+
 	// AdvisoryCacheTTL bounds how long a cached npm_advisory_cache row
 	// (internal/advisory) is served without a fresh upstream check —
 	// operational/cost tuning, not a per-tenant policy knob (the cache
@@ -617,6 +623,9 @@ func (c Config) Validate() error {
 	if c.HTTPMaxHeaderBytes < MinHTTPMaxHeaderBytes {
 		errs = append(errs, fmt.Errorf("KURRA_HTTP_MAX_HEADER_BYTES must be a byte count of at least %d, such as %d", MinHTTPMaxHeaderBytes, DefaultHTTPMaxHeaderBytes))
 	}
+	if c.HTTPWriteIdleTimeout <= 0 {
+		errs = append(errs, errors.New("KURRA_HTTP_WRITE_IDLE_TIMEOUT must be a duration greater than zero, such as 60s"))
+	}
 	for _, p := range c.TrustedProxies {
 		if _, _, err := net.ParseCIDR(p); err == nil || net.ParseIP(p) != nil {
 			continue
@@ -827,6 +836,7 @@ func Load() Config {
 		MemoryLimitRatio:        getEnvFloatChecked("KURRA_MEMORY_LIMIT_RATIO", DefaultMemoryLimitRatio),
 		HTTPIdleTimeout:         getEnvDurationChecked("KURRA_HTTP_IDLE_TIMEOUT", DefaultHTTPIdleTimeout),
 		HTTPMaxHeaderBytes:      getEnvIntChecked("KURRA_HTTP_MAX_HEADER_BYTES", DefaultHTTPMaxHeaderBytes),
+		HTTPWriteIdleTimeout:    getEnvDurationChecked("KURRA_HTTP_WRITE_IDLE_TIMEOUT", DefaultHTTPWriteIdleTimeout),
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
 
@@ -1088,6 +1098,11 @@ const (
 	// is never the first hop to refuse one, and an eighth of net/http's 1 MiB.
 	DefaultHTTPMaxHeaderBytes = 128 << 10
 	MinHTTPMaxHeaderBytes     = 4 << 10
+	// DefaultHTTPWriteIdleTimeout stays above how long an upstream (60s) or
+	// storage (30s) read may stall, so a stalled source is reported as itself
+	// rather than as a client that stopped reading; on HTTP/2 the write
+	// deadline is a stream timer that fires while the source is silent.
+	DefaultHTTPWriteIdleTimeout = 90 * time.Second
 )
 
 // Defaults of the storage stall limits.

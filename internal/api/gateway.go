@@ -101,34 +101,37 @@ func writeHeadFromStat(c *gin.Context, deps Deps, principal auth.Principal, art 
 }
 
 // streamFetched copies a fetched artifact to the response and records usage
-// and health.
+// and, for a transfer sent whole, health.
 func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, rc io.Reader, hit bool) {
 	setArtifactCacheStatus(c, hit)
-	n, copyErr := io.Copy(c.Writer, rc)
+	// Direct fetch mode streams the body while hashing and verifying it, so an
+	// integrity mismatch, a policy refusal (signature/attestation under
+	// `require`) or a blocklist hit surfaces only at EOF, after the status and
+	// leading bytes are committed; StreamBody cuts the connection on it, as on
+	// any failed copy, so the client sees a failed transfer rather than a
+	// trusted artifact. Cache-first catches the same refusals before the first
+	// byte and answers them with a status instead.
+	n, copyErr := StreamBody(c, rc, artifactStream(art, hit))
+	recordStreamUsage(c, deps, principal.TenantID, art.Ecosystem, n, hit)
 	if copyErr != nil {
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
-		// Direct fetch mode streams the body while hashing and verifying it, so
-		// an integrity mismatch, a policy refusal (signature/attestation under
-		// `require`) or a blocklist hit surfaces only here, at EOF, after the
-		// status and leading bytes are already committed. Any non-nil copy
-		// error at this point means the body must not stand as a complete,
-		// well-formed 200: abort the connection so the client sees a truncated,
-		// failed transfer rather than a trusted artifact. (A client-side write
-		// error also lands here; the client is already gone, so aborting is
-		// moot.) Cache-first catches the same refusals before the first byte
-		// and takes the 502 path in handleGatewayError instead.
-		abortConnection(c)
 		return
 	}
-
-	// The client may hang up the moment it has the last byte; the transfer it
-	// got still counts.
-	usageCtx, cancel := postResponseContext(c.Request.Context())
-	defer cancel()
-	if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, art.Ecosystem, n, hit); err != nil {
-		slog.WarnContext(usageCtx, "usage record failed", "err", err)
-	}
 	recordHealthSuccess(c, deps, principal, art, hit)
+}
+
+// recordStreamUsage meters a streamed response once: the bytes actually
+// written, a transfer cut part way included. The client may hang up the moment
+// it has the last byte, so it does not run on the request's context.
+func recordStreamUsage(c *gin.Context, deps Deps, tenantID, ecosystem string, n int64, hit bool) {
+	if deps.Usage == nil {
+		return
+	}
+	ctx, cancel := postResponseContext(c.Request.Context())
+	defer cancel()
+	if err := deps.Usage.RecordRequest(ctx, tenantID, ecosystem, n, hit); err != nil {
+		slog.WarnContext(ctx, "usage record failed", "err", err)
+	}
 }
 
 // checkEcosystemEnabled reports whether art.Ecosystem is allowed for

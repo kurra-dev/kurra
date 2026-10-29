@@ -147,6 +147,7 @@ func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, ada
 		}
 	}
 	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, opts)
+	noteOpenFailure(c, err, artifactStream(art, false))
 	if !handleFetchError(c, deps, art, err, relay...) {
 		return
 	}

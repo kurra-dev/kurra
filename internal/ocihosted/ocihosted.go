@@ -220,9 +220,15 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 	note := &redirectNote{}
 	ctx := ociregistry.WithActor(c.Request.Context(), actor(principal))
 	c.Request = c.Request.WithContext(context.WithValue(ctx, redirectNoteKey{}, note))
-	h.wire.ServeHTTP(w, c.Request)
-
 	read := !write && (target.Manifest || target.Blob)
+	if read {
+		sw := api.NewStreamWriter(c, w, api.StreamOptions{Ecosystem: string(reg.Ecosystem), Cache: "hosted"})
+		h.wire.ServeHTTP(sw, c.Request)
+		_ = sw.Finish()
+	} else {
+		h.wire.ServeHTTP(w, c.Request)
+	}
+
 	switch {
 	case read && w.Status() == http.StatusTemporaryRedirect && note.size > 0:
 		h.report(c.Request.Context(), reg, principal, hosted.Event{Kind: hosted.EventRead, Name: target.Name, Version: target.Ref, Bytes: note.size, Redirected: true})

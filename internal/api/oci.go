@@ -489,6 +489,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 	}
 	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, opts)
 	if err != nil {
+		noteOpenFailure(c, err, artifactStream(art, false))
 		ociFetchError(c, deps, art, err)
 		return
 	}
@@ -538,30 +539,22 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 		}
 		if buffered {
 			c.Data(http.StatusOK, "", body)
-			n = int64(len(body))
+			n = int64(max(c.Writer.Size(), 0))
 			served = true
 		}
 	}
 	if !served {
+		// See streamFetched: a refusal verified at EOF cuts the connection.
 		var copyErr error
-		n, copyErr = io.Copy(c.Writer, body)
+		n, copyErr = StreamBody(c, body, artifactStream(art, hit))
 		if copyErr != nil {
+			recordStreamUsage(c, deps, principal.TenantID, string(eco), n, hit)
 			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", eco, "name", parsed.Repo, "err", copyErr)
-			// See streamFetched: any copy error that surfaces mid-copy (direct
-			// fetch mode's integrity mismatch, a policy refusal or a blocklist
-			// hit, all verified at EOF) is caught too late to change the
-			// status, so the connection is aborted rather than completing a
-			// response that carries bytes which failed their checks.
-			abortConnection(c)
 			return
 		}
 	}
 
-	usageCtx, cancel := postResponseContext(ctx)
-	defer cancel()
-	if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, string(eco), n, hit); err != nil {
-		slog.WarnContext(usageCtx, "usage record failed", "err", err)
-	}
+	recordStreamUsage(c, deps, principal.TenantID, string(eco), n, hit)
 	recordHealthSuccess(c, deps, principal, art, hit)
 }
 

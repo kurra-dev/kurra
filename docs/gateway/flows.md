@@ -76,8 +76,12 @@ sequenceDiagram
         G-->>H: bytes
     end
     H-->>C: 200 stream, or 307 to the presigned URL
-    H->>H: record usage, metered by bytes streamed or redirected
+    H->>H: record usage, metered by bytes streamed (a cut transfer too) or redirected
 ```
+
+The stream is [`StreamWriter`](../../internal/api/stream.go): each write may wait at most `KURRA_HTTP_WRITE_IDLE_TIMEOUT`
+for a client that stopped reading, a read or write that fails or a body short of its `Content-Length` cuts the
+connection, and how the transfer ended is logged and counted (see [delivery mode](../delivery-mode.md#clients-that-stop-reading)).
 
 A hit does not fetch the artifact from the upstream. The policy checks on the hit path read what is already stored, so
 they normally add no upstream dependency: the registry signature policy, for instance, judges the record kept when the
