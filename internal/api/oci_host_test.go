@@ -202,6 +202,34 @@ func TestOCIHost_DispatchByKind(t *testing.T) {
 	}
 }
 
+// A hosted registry's client IP ranges are applied as a mirror's are: a refused
+// request never reaches the hosted engine, and an allowed one does.
+func TestOCIHost_HostedUpstreamAccessApplied(t *testing.T) {
+	deps, _, _ := newOCITestDeps(t)
+	hosted := ociMirrorRegistry()
+	hosted.Kind, hosted.UpstreamURL, hosted.UpstreamCredentialID = registries.KindHosted, "", ""
+	fake := &fakeOCIHosted{}
+	deps.OCIHosted = fake
+	path := "/v2/library/alpine/manifests/latest"
+
+	access := &stubUpstreamAccess{allow: false}
+	deps.UpstreamAccess = access
+	if rec := serveOCIHost(deps, hosted, ociGet(path, "kurra_test")); rec.Code != http.StatusForbidden {
+		t.Fatalf("denied = %d body %s, want 403", rec.Code, rec.Body)
+	}
+	if len(fake.served) != 0 {
+		t.Fatalf("the hosted engine served %v although access was denied", fake.served)
+	}
+	if len(access.ids) != 1 || access.ids[0] != hosted.ID {
+		t.Fatalf("access checked for %v, want the hosted registry %q", access.ids, hosted.ID)
+	}
+
+	deps.UpstreamAccess = &stubUpstreamAccess{allow: true}
+	if rec := serveOCIHost(deps, hosted, ociGet(path, "kurra_test")); rec.Code != http.StatusTeapot {
+		t.Fatalf("allowed = %d, want the hosted engine's answer", rec.Code)
+	}
+}
+
 func TestOCIHost_OnlyDockerRegistriesAreServed(t *testing.T) {
 	deps, _, _ := newOCITestDeps(t)
 	other := ociMirrorRegistry()

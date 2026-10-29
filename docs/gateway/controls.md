@@ -147,7 +147,7 @@ registry down with it.
 | Registry resolution | [`ResolveRegistry`](../../internal/api/registry_resolution.go) | The slug is looked up among **the token's own tenant's** registries only. A removed registry looks like an unknown one | `404` |
 | Registry scope | `mayUseRegistry` in [registry_scope.go](../../internal/api/registry_scope.go) | A token limited to chosen registries may use only those; an unrecognised scope fails closed | `403` |
 | Permission | `RegistryPermission` | The ecosystem's pull permission, intersected with the token's own permission subset and the role ceiling | `403` |
-| IP allowlist | `checkUpstreamAccess`, [`WithUpstreamAccess`](../../internal/api/registry_resolution.go) | Per-registry caller allowlists, applied to mirrors | `403` |
+| IP allowlist | `checkUpstreamAccess`, [`WithUpstreamAccess`](../../internal/api/registry_resolution.go) | Per-registry caller allowlists, applied to hosted registries and mirrors | `403` |
 | Tenant rate limit | [`TenantRateLimit`](../../internal/api/ratelimit_middleware.go) | Token bucket (requests per second and burst) plus a cap on requests in flight, per tenant. Defaults `KURRA_TENANT_RATE_LIMIT=100`, `KURRA_TENANT_RATE_BURST=200`, `KURRA_TENANT_CONCURRENCY_LIMIT=20`; a tenant or organization overrides with `rate_limit_rps`, `rate_limit_burst`, `rate_limit_concurrency`. With Valkey and the distributed-runtime license it is shared across instances | `429`, `Retry-After`, `X-RateLimit-*` |
 
 Failure posture: a bad credential or scope is a refusal, but an *error in a lookup* is not always one. A resolver or

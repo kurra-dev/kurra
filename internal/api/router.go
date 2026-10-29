@@ -321,7 +321,7 @@ type HelmHosted interface {
 }
 
 // UpstreamAccessChecker optionally restricts which principal/source IP
-// combinations may reach a mirror registry, beyond ordinary
+// combinations may reach a registry, hosted or mirror, beyond ordinary
 // tenant-role gating — see Deps.UpstreamAccess's doc. nil (the OSS
 // default) means every request that already passed the tenant check is
 // allowed.
@@ -1240,6 +1240,8 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/registries/:registry_id/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listSigningKeysHandler(deps))
 	tenants.POST("/registries/:registry_id/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), addSigningKeyHandler(deps))
 	tenants.POST("/registries/:registry_id/signing-keys/:key_id/revoke", RequireAdminPermission(rbac.PermissionRegistriesAdmin), revokeSigningKeyHandler(deps))
+	// The same keys across every registry of the tenant, one entry per key.
+	tenants.GET("/signing-keys", RequireAdminPermission(rbac.PermissionRegistriesAdmin), listTenantSigningKeysHandler(deps))
 	// Removal, restore and purge of a hosted npm registry's packages.
 	tenants.POST("/registries/:registry_id/npm/remove", RequireAdminPermission(rbac.PermissionNPMDelete), removeNpmHandler(deps))
 	tenants.POST("/registries/:registry_id/npm/restore", RequireAdminPermission(rbac.PermissionRegistriesAdmin), restoreNpmHandler(deps))

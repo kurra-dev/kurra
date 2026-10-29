@@ -1,6 +1,5 @@
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
-import { CodeBlock } from "@/components/code-block";
 import {
   DescriptionList,
   DescriptionListItem,
@@ -20,6 +19,8 @@ import { InlineAlert } from "@/components/inline-alert";
 import { Timestamp } from "../../lib/timestamp";
 import type { Registry } from "../../lib/types-registries";
 import { tileProps } from "../package-detail/ecosystem";
+import { ClientIpRangesSummary } from "../registry-common/client-ip-ranges";
+import { ConnectSection } from "../registry-common/connect-section";
 import { DeliveryFact } from "../registry-common/delivery-fact";
 import {
   clientUrl,
@@ -33,7 +34,6 @@ import { RegistryStatusIcon } from "../registry-common/registry-status";
 import { statusText } from "../registry-common/status-text";
 import { NATIVE_PUBLISH, snippetTabs } from "../registry-common/snippets";
 import { useHostedMessages } from "./hosted.messages";
-import { ReservationsSection } from "./reservations-section";
 
 export interface HostedDrawerProps {
   registry: Registry;
@@ -47,6 +47,10 @@ export interface HostedDrawerProps {
   bucket: string | undefined;
   canAdmin: boolean;
   canHardDelete: boolean;
+  /** Holds `upstream_access:write`: the client IP ranges' routes need it. */
+  canAccess: boolean;
+  /** The license includes client IP ranges. */
+  licensedClientIp: boolean;
   onClose: () => void;
   onEdit: () => void;
   onRemove: () => void;
@@ -57,9 +61,10 @@ export interface HostedDrawerProps {
 }
 
 /**
- * One hosted registry, inspected beside the list: where to publish and install (per-ecosystem snippets), the guard
- * rules (strict mode and reserved names), where its content is stored, and its lifecycle. Edit, Remove, Restore and Purge are
- * here and in the row menu.
+ * One hosted registry, inspected beside the list: where to publish and install (per-ecosystem snippets), whether strict mode is
+ * on, where its content is stored, its lifecycle and, with the license, its client IP ranges. It only shows the registry: its
+ * settings, reserved names, signing keys and client IP ranges are all changed on its Edit page, which Edit opens. Remove,
+ * Restore and Purge are here and in the row menu.
  */
 export function HostedDrawer({
   registry,
@@ -71,6 +76,8 @@ export function HostedDrawer({
   bucket,
   canAdmin,
   canHardDelete,
+  canAccess,
+  licensedClientIp,
   onClose,
   onEdit,
   onRemove,
@@ -226,19 +233,7 @@ export function HostedDrawer({
             </DescriptionList>
 
             {registry.state === "active" ? (
-              <section className="grid gap-2" aria-labelledby="hosted-connect">
-                <h3
-                  id="hosted-connect"
-                  className="m-0 text-body-strong text-fg-default"
-                >
-                  {t.connectTitle}
-                </h3>
-                <CodeBlock
-                  variant="tabbed"
-                  tabs={tabs}
-                  tabsLabel={t.connectLabel}
-                  lineNumbers="off"
-                />
+              <ConnectSection tabs={tabs}>
                 <p className="m-0 text-small text-fg-muted">{t.connectNote}</p>
                 {!nativePublish ? (
                   <p className="m-0 text-small text-fg-muted">
@@ -250,14 +245,17 @@ export function HostedDrawer({
                     {t.connectStrictNote}
                   </p>
                 ) : null}
-              </section>
+              </ConnectSection>
             ) : null}
 
-            <ReservationsSection
-              registry={registry}
-              tenantId={tenantId}
-              canAdmin={canAdmin}
-            />
+            {registry.state === "active" ? (
+              <ClientIpRangesSummary
+                registry={registry}
+                tenantId={tenantId}
+                canManage={canAccess}
+                licensed={licensedClientIp}
+              />
+            ) : null}
           </div>
         </DrawerBody>
         {registry.state === "active" || registry.state === "removed" ? (

@@ -223,6 +223,8 @@ export interface RegistriesWorld {
   registries: Registry[];
   allowlist: { cidr: string; upstream_id: string }[];
   reservations: Record<string, unknown>[];
+  /** Every registry's signing keys; each names its registry in `registry_id`. */
+  signingKeys: Record<string, unknown>[];
   everHosted: EverHosted[];
   posts: { path: string; body: unknown }[];
   patches: { path: string; body: unknown }[];
@@ -318,6 +320,7 @@ export const newWorld = (
   registries: initialRegistries(),
   allowlist: [{ cidr: "10.0.0.0/8", upstream_id: "deb" }],
   reservations: [],
+  signingKeys: [],
   everHosted: [
     {
       tenant_id: "t1",
@@ -351,11 +354,42 @@ export async function mockRegistries(
   });
   await page.route(
     (url) =>
-      /^\/api\/v1\/tenants\/t1\/(upstream-credentials|bucket|settings)$/.test(
+      /^\/api\/v1\/tenants\/t1\/(upstream-credentials|bucket|settings|signing-keys)$/.test(
         url.pathname,
       ) || url.pathname === "/api/v1/delivery-capabilities",
     (route) => {
       const path = new URL(route.request().url()).pathname;
+      if (path.endsWith("/signing-keys")) {
+        // The tenant-wide list: one entry per key, with every active registry it is on.
+        const grouped = new Map<string, Record<string, unknown>>();
+        for (const k of world.signingKeys) {
+          const r = world.registries.find((x) => x.id === k.registry_id);
+          if (!r || r.state !== "active") continue;
+          const id = `${k.key_type}/${k.fingerprint}`;
+          const entry = grouped.get(id) ?? {
+            fingerprint: k.fingerprint,
+            key_id: k.key_id,
+            key_type: k.key_type,
+            algorithm: k.algorithm,
+            bits: k.bits,
+            expires_at_key: k.expires_at_key,
+            registries: [],
+          };
+          (entry.registries as unknown[]).push({
+            registry_id: r.id,
+            kind: r.kind,
+            ecosystem: r.ecosystem,
+            slug: r.slug,
+            display_name: r.display_name,
+            key_id: k.id,
+            label: k.label,
+            added_at: k.added_at,
+            revoked_at: k.revoked_at,
+          });
+          grouped.set(id, entry);
+        }
+        return route.fulfill({ json: { data: [...grouped.values()] } });
+      }
       if (path.endsWith("/bucket"))
         return world.bucket === null
           ? route.fulfill({
@@ -524,6 +558,49 @@ export async function mockRegistries(
           return fulfill(204);
         }
         return fulfill(200, { data: world.reservations, strict_mode: true });
+      }
+
+      const keys = tail.match(/^\/([^/]+)\/signing-keys(?:\/([^/]+)\/revoke)?$/);
+      if (keys) {
+        if (keys[2] && method === "POST") {
+          const k = world.signingKeys.find((x) => x.id === keys[2]);
+          if (!k)
+            return fulfill(404, { error: { code: "not_found", message: "no" } });
+          k.revoked_at = at;
+          world.actions.push(`POST revoke ${keys[2]}`);
+          return fulfill(200, k);
+        }
+        if (method === "POST") {
+          const body = req.postDataJSON() as {
+            key_type?: string;
+            label?: string;
+            public_key: string;
+          };
+          world.posts.push({ path, body });
+          const n = world.signingKeys.length + 1;
+          const k = {
+            id: `k${n}`,
+            tenant_id: "t1",
+            registry_id: keys[1],
+            key_type: body.key_type ?? "openpgp",
+            label: body.label ?? "",
+            public_key: body.public_key,
+            fingerprint: String(n).repeat(40),
+            key_id: String(n).repeat(16),
+            algorithm: "RSA",
+            bits: 4096,
+            created_at_key: at,
+            expires_at_key: null,
+            added_by: "u1",
+            added_at: at,
+            revoked_at: null,
+          };
+          world.signingKeys.push(k);
+          return fulfill(201, { data: [k] });
+        }
+        return fulfill(200, {
+          data: world.signingKeys.filter((k) => k.registry_id === keys[1]),
+        });
       }
 
       const life = tail.match(/^\/([^/]+)\/(restore|purge)$/);

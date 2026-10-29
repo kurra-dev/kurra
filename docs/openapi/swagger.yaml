@@ -4660,6 +4660,72 @@ definitions:
     - RolePublisher
     - RoleReader
     - RoleAuditor
+  TenantSigningKey:
+    properties:
+      algorithm:
+        type: string
+      bits:
+        type: integer
+      expires_at_key:
+        type: string
+        x-nullable: true
+      fingerprint:
+        type: string
+      key_id:
+        type: string
+      key_type:
+        type: string
+      registries:
+        description: |-
+          Registries lists where the key is registered, revoked rows included,
+          ordered by registry name.
+        items:
+          $ref: '#/definitions/TenantSigningKeyRegistry'
+        type: array
+    required:
+    - algorithm
+    - bits
+    - expires_at_key
+    - fingerprint
+    - key_id
+    - key_type
+    - registries
+    type: object
+  TenantSigningKeyRegistry:
+    properties:
+      added_at:
+        type: string
+      display_name:
+        type: string
+      ecosystem:
+        type: string
+      key_id:
+        description: KeyID is the id of the key's row on this registry, the one to
+          revoke there.
+        type: string
+      kind:
+        $ref: '#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind'
+      label:
+        type: string
+      registry_id:
+        type: string
+      revoked_at:
+        description: RevokedAt is set when the key was revoked on this registry only.
+        type: string
+        x-nullable: true
+      slug:
+        type: string
+    required:
+    - added_at
+    - display_name
+    - ecosystem
+    - key_id
+    - kind
+    - label
+    - registry_id
+    - revoked_at
+    - slug
+    type: object
   TenantUser:
     properties:
       auth_providers:
@@ -11335,14 +11401,15 @@ paths:
       - registries
   /api/v1/tenants/{tenant_id}/registries/{registry_id}/access/allowlist:
     delete:
-      description: Requires the `admin` role on `tenant_id`.
+      description: Requires the `admin` role on `tenant_id`. The registry may be hosted
+        or a mirror.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
-      - description: Mirror registry ID
+      - description: Registry ID
         in: path
         name: registry_id
         required: true
@@ -11362,7 +11429,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
-          description: 'not_found: no such mirror registry'
+          description: 'not_found: no such registry'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -11371,19 +11438,20 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Remove a mirror registry IP allowlist entry
+      summary: Remove a registry client IP allowlist entry
       tags:
       - access-control
       - enterprise
     get:
-      description: Requires the `admin` role on `tenant_id`.
+      description: Requires the `admin` role on `tenant_id`. The registry may be hosted
+        or a mirror.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
-      - description: Mirror registry ID
+      - description: Registry ID
         in: path
         name: registry_id
         required: true
@@ -11401,7 +11469,7 @@ paths:
                 type: array
             type: object
         "404":
-          description: 'not_found: no such mirror registry'
+          description: 'not_found: no such registry'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -11410,19 +11478,20 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: List a mirror registry's IP allowlist entries
+      summary: List a registry's client IP allowlist entries
       tags:
       - access-control
       - enterprise
     post:
-      description: Requires the `admin` role on `tenant_id`.
+      description: Requires the `admin` role on `tenant_id`. The registry may be hosted
+        or a mirror.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
-      - description: Mirror registry ID
+      - description: Registry ID
         in: path
         name: registry_id
         required: true
@@ -11445,7 +11514,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
-          description: 'not_found: no such mirror registry'
+          description: 'not_found: no such registry'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -11458,7 +11527,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Add a mirror registry IP allowlist entry
+      summary: Add a registry client IP allowlist entry
       tags:
       - access-control
       - enterprise
@@ -18593,6 +18662,45 @@ paths:
       security:
       - BearerAuth: []
       summary: Override the public-name guardrail for a name
+      tags:
+      - registries
+  /api/v1/tenants/{tenant_id}/signing-keys:
+    get:
+      description: |-
+        Requires the `registries:admin` permission on `tenant_id`. Each entry is one public key
+        (a key type and fingerprint) with every active registry it is registered on, so a key reused
+        across registries is listed once. Revoked registrations stay listed with `revoked_at` set,
+        and the key of a removed registry is left out. Revoke a key on a registry with the registry's
+        signing-key revoke endpoint, using that registry's `key_id`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/TenantSigningKey'
+                type: array
+            type: object
+        "403":
+          description: 'forbidden: tenant mismatch or insufficient permission'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a tenant's signing keys
       tags:
       - registries
   /api/v1/tenants/{tenant_id}/upstream-credentials:

@@ -292,7 +292,7 @@ describe("registry", () => {
     }
   });
 
-  it("names are exhaustive against IconName (compile-time via Record<IconName, ...>) and cover the 54 UI and 5 section icons", () => {
-    expect(names).toHaveLength(54 + 5);
+  it("names are exhaustive against IconName (compile-time via Record<IconName, ...>) and cover the 56 UI and 5 section icons", () => {
+    expect(names).toHaveLength(56 + 5);
   });
 });

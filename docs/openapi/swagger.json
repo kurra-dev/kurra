@@ -7352,7 +7352,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`.",
+                "description": "Requires the `admin` role on `tenant_id`. The registry may be hosted or a mirror.",
                 "produces": [
                     "application/json"
                 ],
@@ -7360,7 +7360,7 @@
                     "access-control",
                     "enterprise"
                 ],
-                "summary": "List a mirror registry's IP allowlist entries",
+                "summary": "List a registry's client IP allowlist entries",
                 "parameters": [
                     {
                         "type": "string",
@@ -7371,7 +7371,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Mirror registry ID",
+                        "description": "Registry ID",
                         "name": "registry_id",
                         "in": "path",
                         "required": true
@@ -7393,7 +7393,7 @@
                         }
                     },
                     "404": {
-                        "description": "not_found: no such mirror registry",
+                        "description": "not_found: no such registry",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -7412,7 +7412,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`.",
+                "description": "Requires the `admin` role on `tenant_id`. The registry may be hosted or a mirror.",
                 "produces": [
                     "application/json"
                 ],
@@ -7420,7 +7420,7 @@
                     "access-control",
                     "enterprise"
                 ],
-                "summary": "Add a mirror registry IP allowlist entry",
+                "summary": "Add a registry client IP allowlist entry",
                 "parameters": [
                     {
                         "type": "string",
@@ -7431,7 +7431,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Mirror registry ID",
+                        "description": "Registry ID",
                         "name": "registry_id",
                         "in": "path",
                         "required": true
@@ -7460,7 +7460,7 @@
                         }
                     },
                     "404": {
-                        "description": "not_found: no such mirror registry",
+                        "description": "not_found: no such registry",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -7485,7 +7485,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `admin` role on `tenant_id`.",
+                "description": "Requires the `admin` role on `tenant_id`. The registry may be hosted or a mirror.",
                 "produces": [
                     "application/json"
                 ],
@@ -7493,7 +7493,7 @@
                     "access-control",
                     "enterprise"
                 ],
-                "summary": "Remove a mirror registry IP allowlist entry",
+                "summary": "Remove a registry client IP allowlist entry",
                 "parameters": [
                     {
                         "type": "string",
@@ -7504,7 +7504,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Mirror registry ID",
+                        "description": "Registry ID",
                         "name": "registry_id",
                         "in": "path",
                         "required": true
@@ -7528,7 +7528,7 @@
                         }
                     },
                     "404": {
-                        "description": "not_found: no such mirror registry",
+                        "description": "not_found: no such registry",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -17079,6 +17079,60 @@
                     },
                     "422": {
                         "description": "validation_error: unknown ecosystem or invalid name",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/signing-keys": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `registries:admin` permission on `tenant_id`. Each entry is one public key\n(a key type and fingerprint) with every active registry it is registered on, so a key reused\nacross registries is listed once. Revoked registrations stay listed with `revoked_at` set,\nand the key of a removed registry is left out. Revoke a key on a registry with the registry's\nsigning-key revoke endpoint, using that registry's `key_id`.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "registries"
+                ],
+                "summary": "List a tenant's signing keys",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/TenantSigningKey"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch or insufficient permission",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -29042,6 +29096,92 @@
                 "RoleReader",
                 "RoleAuditor"
             ]
+        },
+        "TenantSigningKey": {
+            "type": "object",
+            "required": [
+                "algorithm",
+                "bits",
+                "expires_at_key",
+                "fingerprint",
+                "key_id",
+                "key_type",
+                "registries"
+            ],
+            "properties": {
+                "algorithm": {
+                    "type": "string"
+                },
+                "bits": {
+                    "type": "integer"
+                },
+                "expires_at_key": {
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "fingerprint": {
+                    "type": "string"
+                },
+                "key_id": {
+                    "type": "string"
+                },
+                "key_type": {
+                    "type": "string"
+                },
+                "registries": {
+                    "description": "Registries lists where the key is registered, revoked rows included,\nordered by registry name.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/TenantSigningKeyRegistry"
+                    }
+                }
+            }
+        },
+        "TenantSigningKeyRegistry": {
+            "type": "object",
+            "required": [
+                "added_at",
+                "display_name",
+                "ecosystem",
+                "key_id",
+                "kind",
+                "label",
+                "registry_id",
+                "revoked_at",
+                "slug"
+            ],
+            "properties": {
+                "added_at": {
+                    "type": "string"
+                },
+                "display_name": {
+                    "type": "string"
+                },
+                "ecosystem": {
+                    "type": "string"
+                },
+                "key_id": {
+                    "description": "KeyID is the id of the key's row on this registry, the one to revoke there.",
+                    "type": "string"
+                },
+                "kind": {
+                    "$ref": "#/definitions/github_com_kurra-dev_kurra_internal_registries.Kind"
+                },
+                "label": {
+                    "type": "string"
+                },
+                "registry_id": {
+                    "type": "string"
+                },
+                "revoked_at": {
+                    "description": "RevokedAt is set when the key was revoked on this registry only.",
+                    "type": "string",
+                    "x-nullable": true
+                },
+                "slug": {
+                    "type": "string"
+                }
+            }
         },
         "TenantUser": {
             "type": "object",

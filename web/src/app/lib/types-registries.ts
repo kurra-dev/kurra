@@ -105,6 +105,26 @@ export type EverHostedName = Schema<"EverHosted">;
 /** reservations.Reservation: a name pattern only this hosted registry may publish. */
 export type Reservation = Schema<"Reservation">;
 
+/** signingkeys.Key: a public key registered on a registry. The server never holds a private key. */
+export type SigningKey = Schema<"RegistrySigningKey">;
+
+/** The kinds of key a registry can take; see `signingKeyTypesFor`. */
+export type SigningKeyType = NonNullable<
+  Schema<"AddSigningKeyRequest">["key_type"]
+>;
+
+/** One public key as the tenant holds it: the same fingerprint on several registries is one entry listing them. */
+export type TenantSigningKey = Schema<"TenantSigningKey">;
+
+/** One registry a `TenantSigningKey` is registered on, with the id of its row there (the one to revoke). */
+export type TenantSigningKeyRegistry = Schema<"TenantSigningKeyRegistry">;
+
+/** The 201 of POST .../signing-keys: the keys added plus advisory warnings. */
+export interface AddSigningKeyResult {
+  data: SigningKey[];
+  warnings?: string[];
+}
+
 /** reservations.Warning: what the guardrail reports when it lets an action through. */
 export type GuardrailWarning = Schema<"GuardrailWarning">;
 

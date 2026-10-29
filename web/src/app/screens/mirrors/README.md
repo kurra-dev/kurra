@@ -70,10 +70,10 @@ Credentials (`/tenants/{t}/upstream-credentials`, `credentials:read` to list)
   that any number of mirrors reference through `upstream_credential_id`. It replaces the per-ecosystem and per-upstream credential. Deleting a
   credential a registry references is a `409` listing the registry ids. A mirror without a credential fetches anonymously.
 
-Mirror IP allowlist (enterprise, `enterprise/upstreamaccess`)
+Registry client IP ranges (enterprise, `enterprise/upstreamaccess`)
 
 - `GET/POST/DELETE /registries/{id}/access/allowlist` (`upstream_access:write` for all three; `DELETE` takes `?cidr=`): CIDR entries that may use
-  a **mirror** (a hosted registry has none; `404` "mirror registry not found"). `422` field `cidr` for an invalid CIDR. The routes exist only in a
+  a mirror or a hosted registry. `422` field `cidr` for an invalid CIDR. The routes exist only in a
   build with the enterprise module (`404` otherwise); enforcement is part of advanced RBAC (`advanced_rbac`). Token scopes (`/access/token-scopes`)
   belong to Registry > Access, not here.
 
@@ -128,12 +128,14 @@ state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay 
   toasts once and opens the new mirror's drawer.
 - **Inspector drawer** (non-modal at 1280 and wider, modal below; DRW-08): a removed or purged banner (with Restore), the server's warnings, facts
   (status, ecosystem, address with Copy, upstream with Copy, credential with a link, retention, slug "Fixed and never reused", settings, added,
-  updated, removed with "restorable until", id with Copy), a tabbed code block (Configure, Install) that points a client at it, the **Allowed
-  networks** section (enterprise), and Edit, Remove, Restore, Purge (no Close button: the header X, Escape and a press outside close it; the footer wraps).
-- **Allowed networks**: the mirror's IP allowlist, shown when the person has `upstream_access:write` (else a one-line "Requires
-  upstream_access:write" and no request). No entries means unrestricted, so the form says the first range turns the restriction on and may lock out
-  the person's own address, and the last entry says removing it lifts it. A `404` (no enterprise module) says the edition has none; without
-  `advanced_rbac` the entries are stored but not enforced, and a note says so. Add validates a CIDR and maps a `422`; Remove is one click with a toast.
+  updated, removed with "restorable until", id with Copy), **Connect a client** (a tabbed code block, Configure and Install, that points a client at it; the
+  same heading and tabs as a hosted registry's drawer, from `registry-common/connect-section.tsx`), the read-only **Client IP ranges** (licensed only, below), and Edit, Remove, Restore,
+  Purge (no Close button: the header X, Escape and a press outside close it; the footer wraps). The drawer only shows the mirror: nothing about signing keys is in it, and none is fetched for it.
+- **Client IP ranges** (`registry-common/client-ip-ranges.tsx`, shared with hosted registries): shown only when the license includes `advanced_rbac`, the one feature that
+  enforces them; without it, or on a deployment whose server has no such routes (`404`), the section is left out and nothing is requested. The drawer lists the ranges (read only, with a note that
+  the Edit page changes them), and the Edit page has the editable section, for a person with `upstream_access:write` (else a one-line "Requires upstream_access:write" and no request). No entries means
+  unrestricted, so the Add range dialog (opened from a button at the section heading's right) says the first range turns the restriction on and may lock out the person's own address, and the last entry says
+  removing it lifts it. Add validates a CIDR and maps a `422` onto the field; Remove is one click with a toast.
 - **Edit page** (always a page, whatever the control count, so every registry is edited the same way): only what `PATCH` accepts: name, upstream URL, credential (None detaches), retention, and the ecosystem's settings (Docker layer
   fetch mode, Terraform module passthrough, Helm merge pruned versions and other chart hosts, apk branches, repositories and architectures). Chart hosts
   and branches are free-form chips; repositories (checkboxes) and architectures (a multi-select) come from a fixed set, and a value the server holds that
@@ -176,7 +178,7 @@ shared `Timestamp` for every time.
 
 ## Files
 
-`mirrors.tsx` (page: gates, data, toolbar, ledger, overlays), `columns.tsx`, `mirror-drawer.tsx`, `allowlist-section.tsx`, `mirrors-model.ts` (filter,
+`mirrors.tsx` (page: gates, data, toolbar, ledger, overlays), `columns.tsx`, `mirror-drawer.tsx`, `mirror-edit-sections.tsx` (the Edit page's signing keys and client IP ranges), `mirrors-model.ts` (filter,
 sort, href; unit tested), `mirrors-state.ts` (`validateSearch`), `mirrors.messages.ts`; shared with Hosted in `../registry-common/` (`create-dialog.tsx`,
 `edit-dialog.tsx`, `lifecycle-dialogs.tsx` for remove and purge, `registry-model.ts`, `settings-model.ts`, `snippets.ts`, `registry-status.tsx`,
 `choices.ts`, `list-state.ts`, `use-query-text.ts`, `registries-stub.ts` for tests); queries in `lib/queries/registries.ts` and

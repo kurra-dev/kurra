@@ -13,7 +13,7 @@ import { Switch } from "@/components/switch";
 import { TextInput } from "@/components/text-input";
 
 import type { TenantBucket } from "../../lib/types-storage";
-import { looksLikeCidr } from "../mirrors/mirrors-model";
+import { looksLikeCidr } from "../registry-common/cidr";
 import {
   SIGNATURE_AGE_DEFAULT_SECONDS,
   composeBucketPolicy,

@@ -61,7 +61,9 @@ func TestResolveRegistry_UpstreamAccess(t *testing.T) {
 		{"allowed", &stubUpstreamAccess{allow: true}, registries.KindMirror, http.StatusOK, 1},
 		{"denied", &stubUpstreamAccess{allow: false}, registries.KindMirror, http.StatusForbidden, 1},
 		{"store error fails closed", &stubUpstreamAccess{err: errors.New("db down")}, registries.KindMirror, http.StatusInternalServerError, 1},
-		{"hosted registry not checked", &stubUpstreamAccess{allow: false}, registries.KindHosted, http.StatusOK, 0},
+		{"hosted registry allowed", &stubUpstreamAccess{allow: true}, registries.KindHosted, http.StatusOK, 1},
+		{"hosted registry denied", &stubUpstreamAccess{allow: false}, registries.KindHosted, http.StatusForbidden, 1},
+		{"hosted registry store error fails closed", &stubUpstreamAccess{err: errors.New("db down")}, registries.KindHosted, http.StatusInternalServerError, 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

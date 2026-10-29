@@ -262,18 +262,108 @@ describe("Hosted under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
-  it("localizes the details panel with reserved names", async () => {
+  it("localizes the details panel, which only shows the registry", async () => {
     stubRegistriesApi(world({ reservations: [] }));
     search({ registry: "h-npm" });
     const drawer = await screen.findByRole("dialog");
     await waitFor(() =>
-      expect(
-        within(drawer).queryByText(/Loading/i) === null ||
-          within(drawer).queryByRole("form") !== null,
-      ).toBe(true),
+      expect(drawer.textContent).toMatch(/kurra\.example\.com|npm\/internal/),
     );
-    await within(drawer).findByRole("form");
     expect(untranslatedText(drawer, { allow })).toEqual([]);
+  });
+
+  it("localizes the signing keys page", async () => {
+    stubRegistriesApi(
+      world({
+        signingKeys: [
+          {
+            id: "k1",
+            tenant_id: "t1",
+            registry_id: "h-npm",
+            key_type: "openpgp",
+            label: "release",
+            public_key: "",
+            fingerprint: "DAB19C6C133BA2194EA45927CF4EC4E63970F1E1",
+            key_id: "CF4EC4E63970F1E1",
+            algorithm: "RSA",
+            bits: 4096,
+            created_at_key: "2026-03-01T10:00:00Z",
+            expires_at_key: null,
+            added_by: "u1",
+            added_at: "2026-03-01T10:00:00Z",
+            revoked_at: null,
+          },
+        ],
+      }),
+    );
+    const { container } = search({ edit: "h-npm", key: "k1" });
+    await screen.findByText("release");
+    // The keys are a section of the Edit page, below its form.
+    const section = container
+      .querySelector<HTMLElement>("#registry-signing-keys")
+      ?.closest("section");
+    expect(section).toBeTruthy();
+    expect(
+      untranslatedText(section!, {
+        allow: [...allow, "release", "RSA 4096", "CF4EC4E63970F1E1"],
+      }),
+    ).toEqual([]);
+  });
+
+  const reserved = {
+    id: "r1",
+    tenant_id: "t1",
+    registry_id: "h-npm",
+    ecosystem: "npm",
+    pattern: "@acme",
+    normalized_pattern: "@acme",
+    created_at: "2026-03-01T10:00:00Z",
+    created_by: "u1",
+    tenant_only: false,
+  };
+
+  it("localizes the reserved names section of the Edit page", async () => {
+    stubRegistriesApi(world({ reservations: [reserved], signingKeys: [] }));
+    const { container } = search({ edit: "h-npm" });
+    await screen.findByText("@acme");
+    const section = container
+      .querySelector<HTMLElement>("#hosted-reservations")!
+      .closest("section")!;
+    expect(untranslatedText(section, { allow: [...allow, "@acme"] })).toEqual(
+      [],
+    );
+  });
+
+  it("localizes the dialog that reserves a name", async () => {
+    stubRegistriesApi(world({ reservations: [], signingKeys: [] }));
+    const { user, container } = search({ edit: "h-npm" });
+    await waitFor(() =>
+      expect(container.querySelector("#hosted-reservations")).not.toBeNull(),
+    );
+    const section = container
+      .querySelector<HTMLElement>("#hosted-reservations")!
+      .closest("section")!;
+    // The button at the section's heading opens the dialog.
+    await user.click(await within(section).findByRole("button"));
+    const dialog = await screen.findByRole("dialog");
+    expect(untranslatedText(dialog, { allow })).toEqual([]);
+  });
+
+  it("localizes the dialog that registers a signing key", async () => {
+    stubRegistriesApi(world({ signingKeys: [] }));
+    const { user, container } = search({ edit: "h-npm" });
+    await waitFor(() =>
+      expect(container.querySelector("#registry-signing-keys")).not.toBeNull(),
+    );
+    const section = container
+      .querySelector<HTMLElement>("#registry-signing-keys")!
+      .closest("section")!;
+    // The button above the table, "Register key", opens the dialog.
+    await user.click(
+      await within(section).findByRole("button", { name: /ķēŷ/ }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(untranslatedText(dialog, { allow })).toEqual([]);
   });
 
   it("localizes the details panel of a removed registry", async () => {

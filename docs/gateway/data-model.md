@@ -72,7 +72,7 @@ is no store to fall back to for a tenant without one.
 | `advisory_cache` | The OSV index and npm advisory lookups | Advisories per `ecosystem, package_name, version` | Security advisories screen, vulnerability status |
 | `registries` | The admin API | Each registry: `kind` (`mirror` or `hosted`), `slug`, `upstream_url`, `upstream_credential_id`, and `settings` (`delivery_mode`, `osv_release`, ...) | Registry resolution on every request |
 | `registry_reserved_names`, `ever_hosted_names` | The admin API; hosted publishes | The names a mirror must refuse | The mirror name denial |
-| `upstream_ip_allowlist` | The admin API | Per-registry caller allowlists | Registry resolution (mirrors) |
+| `upstream_ip_allowlist` | The admin API | Per-registry caller allowlists | Registry resolution (hosted and mirror) |
 | `api_token_registries` | Token creation | Which registries a registry-scoped token may use | Token verification |
 | `tenant_storage_buckets` | The admin API | Each tenant's bucket configuration | `storageFor` |
 | `upstream_signing_keys` | Signature verification, when it fetches an upstream's keys | The signing keys kept for verifying an upstream's signatures | Signature and attestation verification |

@@ -79,18 +79,32 @@ func TestTerraformMirror_UpstreamAccessAllowedAndFailingClosed(t *testing.T) {
 	}
 }
 
-// A hosted registry has no upstream, so the check does not apply to it.
-func TestTerraformHosted_UpstreamAccessNotApplied(t *testing.T) {
+// A hosted registry's client IP ranges are applied as a mirror's are: a refused
+// request never reaches the hosted handler, and an allowed one does.
+func TestTerraformHosted_UpstreamAccessApplied(t *testing.T) {
+	const path = "/terraform/modules/v1/acme/vpc/aws/versions"
+	reg := tfHostedRegistry()
+
 	spy := &spyHosted{}
 	deps := tfHostDeps(spy)
 	access := &stubUpstreamAccess{allow: false}
 	deps.UpstreamAccess = access
-	reg := tfHostedRegistry()
-	rec := tfHostGet(NewTerraformHostHandler(deps), &reg, http.MethodGet, "/terraform/modules/v1/acme/vpc/aws/versions", "kurra_t1")
-	if rec.Code == http.StatusForbidden {
-		t.Fatalf("status = %d body %s, want the hosted registry to answer", rec.Code, rec.Body)
+	rec := tfHostGet(NewTerraformHostHandler(deps), &reg, http.MethodGet, path, "kurra_t1")
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("denied: status = %d body %s, want 403", rec.Code, rec.Body)
 	}
-	if access.calls != 0 {
-		t.Fatalf("the checker was asked %d times for a hosted registry", access.calls)
+	if spy.last() != "" {
+		t.Fatalf("the hosted handler ran (%q) although access was denied", spy.last())
+	}
+	if len(access.ids) != 1 || access.ids[0] != reg.ID {
+		t.Fatalf("access checked for %v, want the hosted registry %q", access.ids, reg.ID)
+	}
+
+	spy = &spyHosted{}
+	deps = tfHostDeps(spy)
+	deps.UpstreamAccess = &stubUpstreamAccess{allow: true}
+	rec = tfHostGet(NewTerraformHostHandler(deps), &reg, http.MethodGet, path, "kurra_t1")
+	if rec.Code != http.StatusOK || spy.last() == "" {
+		t.Fatalf("allowed: status = %d body %s, want the hosted registry to answer", rec.Code, rec.Body)
 	}
 }

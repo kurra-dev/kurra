@@ -644,17 +644,6 @@ export function useHostedMessages() {
       }),
 
       // Connect.
-      connectTitle: t({
-        id: "hosted.connect-title",
-        message: "Publish and install",
-        comment:
-          "Heading of the section with client commands to publish to and install from the registry.",
-      }),
-      connectLabel: t({
-        id: "hosted.connect-label",
-        message: "Client configuration",
-        comment: "Accessible name of the tabs that hold the client commands.",
-      }),
       connectNote: t({
         id: "hosted.connect-note",
         message:
@@ -742,7 +731,26 @@ export function useHostedMessages() {
       reserveAdd: t({
         id: "hosted.reserve-add",
         message: "Reserve name",
-        comment: "Button that reserves the name or prefix that was typed.",
+        comment:
+          "Button that opens the dialog that reserves a name, and the button in that dialog that reserves the name or prefix that was typed.",
+      }),
+      reserveDialogTitle: t({
+        id: "hosted.reserve-dialog-title",
+        message: "Reserve a name",
+        comment: "Heading of the dialog that reserves a package name or prefix.",
+      }),
+      reserveDialogDescription: t({
+        id: "hosted.reserve-dialog-description",
+        message:
+          "Only this registry can publish a reserved name, and no mirror in the organization will serve it.",
+        comment:
+          "Description under the heading of the dialog that reserves a package name. A mirror is a registry that caches an upstream.",
+      }),
+      reserveDone: t({
+        id: "hosted.reserve-done",
+        message: "Done",
+        comment:
+          "Button that closes the dialog after a name was reserved with warnings.",
       }),
       reserveAdded: (pattern: string) =>
         t({

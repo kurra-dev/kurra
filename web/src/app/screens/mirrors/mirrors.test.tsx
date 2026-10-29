@@ -1345,22 +1345,90 @@ describe("Mirrors: detail drawer", () => {
   });
 });
 
-describe("Mirrors: allowlist in the drawer", () => {
-  it("lists the ranges, adds one and removes one", async () => {
-    const fn = stubRegistriesApi(
+describe("Mirrors: client IP ranges in the drawer", () => {
+  it("lists the ranges and leaves changing them to the Edit page", async () => {
+    stubRegistriesApi(
       world({ allowlist: [{ cidr: "10.0.0.0/8", upstream_id: "deb" }] }),
     );
-    const { user } = renderPage(admin, { mirror: "deb" });
+    renderPage(admin, { mirror: "deb" });
     const drawer = await screen.findByRole("dialog", { name: "Debian" });
     const list = await within(drawer).findByRole("list", {
       name: "Client IP ranges",
     });
     expect(list).toHaveTextContent("10.0.0.0/8");
+    expect(within(drawer).queryByLabelText(/^CIDR range/)).toBeNull();
+    expect(within(drawer).queryByRole("button", { name: "Add range" })).toBeNull();
+    expect(
+      within(drawer).queryByRole("button", { name: "Remove 10.0.0.0/8" }),
+    ).toBeNull();
+  });
+
+  it("is left out without the license, and asks for nothing", async () => {
+    const fn = stubRegistriesApi(
+      world({ entitlements: { advanced_rbac: false }, allowlist: [] }),
+    );
+    renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    await within(drawer).findByText("Connect a client");
+    expect(within(drawer).queryByText("Client IP ranges")).toBeNull();
+    expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
+  });
+
+  it("is left out on a deployment without the routes, and says what is needed without upstream_access:write", async () => {
+    stubRegistriesApi(world({ allowlistStatus: 404 }));
+    const first = renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    await within(drawer).findByText("Connect a client");
+    await waitFor(() =>
+      expect(within(drawer).queryByText("Client IP ranges")).toBeNull(),
+    );
+    first.unmount();
+
+    const fn = stubRegistriesApi(world());
+    renderPage(
+      {
+        ...admin,
+        permissions: [
+          "registries:read",
+          "credentials:read",
+          "entitlements:read",
+        ],
+      },
+      { mirror: "deb" },
+    );
+    const plain = await screen.findByRole("dialog", { name: "Debian" });
+    expect(
+      await within(plain).findByText(/Managing client IP ranges requires the/),
+    ).toBeInTheDocument();
+    expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
+  });
+});
+
+describe("Mirrors: client IP ranges on the Edit page", () => {
+  it("lists the ranges, adds one and removes one", async () => {
+    const fn = stubRegistriesApi(
+      world({ allowlist: [{ cidr: "10.0.0.0/8", upstream_id: "deb" }] }),
+    );
+    const { user } = renderPage(admin, { edit: "deb" });
+    const section = await screen.findByRole("region", {
+      name: "Client IP ranges",
+    });
+    const list = await within(section).findByRole("list", {
+      name: "Client IP ranges",
+    });
+    expect(list).toHaveTextContent("10.0.0.0/8");
+    // Adding is a dialog, opened from the button at the section's heading.
+    await user.click(
+      within(section).getByRole("button", { name: "Add range" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add a client IP range",
+    });
     await user.type(
-      within(drawer).getByLabelText(/^CIDR range/),
+      within(dialog).getByLabelText(/^CIDR range/),
       "192.168.0.0/16",
     );
-    await user.click(within(drawer).getByRole("button", { name: "Add range" }));
+    await user.click(within(dialog).getByRole("button", { name: "Add range" }));
     await waitFor(() =>
       expect(
         calls(fn, "POST", "/api/v1/tenants/t1/registries/deb/access/allowlist"),
@@ -1368,7 +1436,9 @@ describe("Mirrors: allowlist in the drawer", () => {
     );
     expect(await screen.findByText("Added 192.168.0.0/16")).toBeInTheDocument();
     await user.click(
-      await within(drawer).findByRole("button", { name: "Remove 10.0.0.0/8" }),
+      await within(section).findByRole("button", {
+        name: "Remove 10.0.0.0/8",
+      }),
     );
     await waitFor(() =>
       expect(
@@ -1383,58 +1453,44 @@ describe("Mirrors: allowlist in the drawer", () => {
 
   it("warns that the first range turns the restriction on, and rejects a malformed range", async () => {
     const fn = stubRegistriesApi(world({ allowlist: [] }));
-    const { user } = renderPage(admin, { mirror: "deb" });
-    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    const { user } = renderPage(admin, { edit: "deb" });
+    const section = await screen.findByRole("region", {
+      name: "Client IP ranges",
+    });
     expect(
-      await within(drawer).findByText(/No ranges yet/),
+      await within(section).findByText(/No ranges yet/),
     ).toBeInTheDocument();
+    await user.click(
+      within(section).getByRole("button", { name: "Add range" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add a client IP range",
+    });
     expect(
-      within(drawer).getByText(/lock out your own address/),
+      within(dialog).getByText(/lock out your own address/),
     ).toBeInTheDocument();
-    await user.type(within(drawer).getByLabelText(/^CIDR range/), "not-a-cidr");
-    await user.click(within(drawer).getByRole("button", { name: "Add range" }));
+    await user.type(within(dialog).getByLabelText(/^CIDR range/), "not-a-cidr");
+    await user.click(within(dialog).getByRole("button", { name: "Add range" }));
     expect(
-      await within(drawer).findByText(
-        "Enter a range in CIDR notation, for example 10.0.0.0/8.",
-      ),
-    ).toBeInTheDocument();
+      (
+        await within(dialog).findAllByText(
+          "Enter a range in CIDR notation, for example 10.0.0.0/8.",
+        )
+      ).length,
+    ).toBeGreaterThan(0);
     expect(
       calls(fn, "POST", "/api/v1/tenants/t1/registries/deb/access/allowlist"),
     ).toEqual([]);
   });
 
-  it("says the deployment has no client IP ranges on a 404, and does not ask without upstream_access:write", async () => {
-    stubRegistriesApi(world({ allowlistStatus: 404 }));
-    const first = renderPage(admin, { mirror: "deb" });
-    const drawer = await screen.findByRole("dialog", { name: "Debian" });
-    expect(
-      await within(drawer).findByText(
-        /aren't available on this Kurra deployment/,
-      ),
-    ).toBeInTheDocument();
-    first.unmount();
-
-    const fn = stubRegistriesApi(world());
-    renderPage(
-      { ...admin, permissions: ["registries:read", "credentials:read"] },
-      { mirror: "deb" },
-    );
-    const plain = await screen.findByRole("dialog", { name: "Debian" });
-    expect(
-      within(plain).getByText(/Managing client IP ranges requires the/),
-    ).toBeInTheDocument();
-    expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
-  });
-
-  it("notes that entries are not enforced without advanced RBAC", async () => {
-    stubRegistriesApi(
+  it("is left out without the license", async () => {
+    const fn = stubRegistriesApi(
       world({ entitlements: { advanced_rbac: false }, allowlist: [] }),
     );
-    renderPage(admin, { mirror: "deb" });
-    const drawer = await screen.findByRole("dialog", { name: "Debian" });
-    expect(
-      await within(drawer).findByText(/saved, but Kurra doesn't enforce them/),
-    ).toBeInTheDocument();
+    renderPage(admin, { edit: "deb" });
+    await screen.findByRole("region", { name: "Signing keys" });
+    expect(screen.queryByRole("region", { name: "Client IP ranges" })).toBeNull();
+    expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
   });
 });
 
@@ -2310,5 +2366,77 @@ describe("Mirrors: pseudo-locale", () => {
     await user.click(drawer.querySelector('button[aria-haspopup="dialog"]')!);
     const confirm = await screen.findByRole("alertdialog");
     expect(untranslatedText(confirm, { allow })).toEqual([]);
+  });
+});
+
+describe("Mirrors: signing keys on the Edit page", () => {
+  const key = {
+    id: "k1",
+    tenant_id: "t1",
+    registry_id: "deb",
+    key_type: "openpgp",
+    label: "debian-archive",
+    public_key: "",
+    fingerprint: "A1B2C3D4E5F60718293A4B5C6D7E8F9012345678",
+    key_id: "6D7E8F9012345678",
+    algorithm: "RSA",
+    bits: 4096,
+    created_at_key: "2026-03-01T10:00:00Z",
+    expires_at_key: null,
+    added_by: "u1",
+    added_at: "2026-03-01T10:00:00Z",
+    revoked_at: null,
+  };
+
+  it("keeps the drawer to the mirror's own details and fetches no keys for it", async () => {
+    const fn = stubRegistriesApi(world({ signingKeys: [key] }));
+    renderPage(admin, { mirror: "deb" });
+    const drawer = await screen.findByRole("dialog", { name: "Debian" });
+    await within(drawer).findByText("Connect a client");
+    expect(within(drawer).queryByText("Signing keys")).toBeNull();
+    expect(within(drawer).queryByText("debian-archive")).toBeNull();
+    expect(
+      within(drawer).queryByRole("button", { name: "Manage signing keys" }),
+    ).toBeNull();
+    expect(urls(fn).some((u) => u.includes("/signing-keys"))).toBe(false);
+  });
+
+  it("lists the keys of a mirror whose upstream publishes none of its own and registers one in a dialog", async () => {
+    stubRegistriesApi(world({ signingKeys: [key] }));
+    const { user } = renderPage(admin, { edit: "deb" });
+    const section = await screen.findByRole("region", {
+      name: "Signing keys",
+    });
+    const table = await within(section).findByRole("table", {
+      name: "Registered signing keys",
+    });
+    await waitFor(() => expect(table).toHaveTextContent("debian-archive"));
+    // Registering is a dialog, opened from the button above the table.
+    await user.click(
+      within(section).getByRole("button", { name: "Register key" }),
+    );
+    expect(
+      await screen.findByRole("dialog", { name: "Register a key" }),
+    ).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "Register a key" })).toBeNull(),
+    );
+  });
+
+  it("marks the key a link pointed at", async () => {
+    stubRegistriesApi(world({ signingKeys: [key] }));
+    renderPage(admin, { edit: "deb", key: "k1" });
+    const section = await screen.findByRole("region", {
+      name: "Signing keys",
+    });
+    expect(await within(section).findByText("Linked")).toBeInTheDocument();
+  });
+
+  it("leaves the section out for a mirror whose upstream publishes its own keys", async () => {
+    stubRegistriesApi(world());
+    renderPage(admin, { edit: "npmjs" });
+    await screen.findByRole("heading", { level: 1, name: /Public npm/ });
+    expect(screen.queryByRole("region", { name: "Signing keys" })).toBeNull();
   });
 });

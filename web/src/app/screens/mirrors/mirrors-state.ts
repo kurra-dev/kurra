@@ -20,7 +20,9 @@ export interface MirrorsSearch {
   dir?: SortDir;
   /** The mirror open in the drawer (its id). */
   mirror?: string;
-  /** The mirror open in the edit dialog (its id). */
+  /** A signing key of the mirror being edited (its id) to mark on the Edit page. */
+  key?: string;
+  /** The mirror open on its Edit page (its id). */
   edit?: string;
   /** The Add dialog is open, on this ecosystem choice. An overlay is search state, not a path: a pathname change closes overlays (OVS-16). */
   new?: string;
@@ -36,6 +38,7 @@ export function validateMirrorsSearch(
     state: text(search.state),
     ...parseSort(search),
     mirror: text(search.mirror),
+    key: text(search.key),
     edit: text(search.edit),
     new: text(search.new),
   };

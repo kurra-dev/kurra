@@ -62,6 +62,7 @@ import {
 } from "../registry-common/lifecycle-dialogs";
 import { useRegistryCommonMessages } from "../registry-common/registry-common.messages";
 import { StorageBanner } from "../registry-common/storage-banner";
+import { HostedEditSections } from "./hosted-edit-sections";
 import { PERM, clientUrl } from "../registry-common/registry-model";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { hostedColumns } from "./columns";
@@ -136,7 +137,10 @@ export function Hosted({
   );
   const bucket = useTenantBucket(tenantId, has("bucket:read"));
   const restore = useRestoreRegistry(tenantId);
-  const limit = useEntitlements(me.organization.id).data?.max_hosted_registries;
+  const plan = useEntitlements(me.organization.id).data;
+  const limit = plan?.max_hosted_registries;
+  const canAccess = has(PERM.access);
+  const licensedClientIp = plan?.advanced_rbac === true;
   const used = useHostedCount(tenantId, canRead).data;
   const quota = hostedQuota(used, limit);
   const atLimitReason = quota?.full ? t.atLimit(quota.max) : undefined;
@@ -170,21 +174,33 @@ export function Hosted({
       sort: undefined,
       dir: undefined,
       registry: undefined,
+      key: undefined,
       edit: undefined,
       new: undefined,
     });
   const onOpen = (id: string) =>
-    onSearchChange({ registry: id, new: undefined, edit: undefined });
+    onSearchChange({
+      registry: id,
+      key: undefined,
+      new: undefined,
+      edit: undefined,
+    });
   const onAdd = () =>
-    onSearchChange({ new: "npm", registry: undefined, edit: undefined });
+    onSearchChange({
+      new: "npm",
+      registry: undefined,
+      key: undefined,
+      edit: undefined,
+    });
   const onCloseOverlay = () =>
     onSearchChange(
-      { registry: undefined, new: undefined, edit: undefined },
+      { registry: undefined, key: undefined, new: undefined, edit: undefined },
       { replace: true },
     );
   const onEdit = (r: Registry) => onSearchChange({ edit: r.id });
+  // Closing the Edit page also lets go of the signing key it was opened to mark.
   const onCloseEdit = () =>
-    onSearchChange({ edit: undefined }, { replace: true });
+    onSearchChange({ edit: undefined, key: undefined }, { replace: true });
 
   const forbidden = !canRead || data.forbidden;
 
@@ -586,7 +602,23 @@ export function Hosted({
             {createPage ? createCopy.description : editCopy.description}
           </PageHeaderDescription>
         </PageHeader>
-        <StickyScope>{createPage ? createForm : editForm}</StickyScope>
+        <StickyScope>
+          <div className="flex min-w-0 flex-col gap-8">
+            {createPage ? createForm : editForm}
+            {/* Changes to the names and keys are made on the spot, so they sit below the form and are not saved with it. */}
+            {editPage && editing ? (
+              <HostedEditSections
+                registry={editing}
+                tenantId={tenantId}
+                tenantName={me.tenant.name}
+                canAdmin={canAdmin}
+                canAccess={canAccess}
+                licensedClientIp={licensedClientIp}
+                focusKey={search.key}
+              />
+            ) : null}
+          </div>
+        </StickyScope>
       </div>
     );
 
@@ -638,6 +670,8 @@ export function Hosted({
           bucket={bucketName}
           canAdmin={canAdmin}
           canHardDelete={canHardDelete}
+          canAccess={canAccess}
+          licensedClientIp={licensedClientIp}
           atLimitReason={atLimitReason}
           onClose={onCloseOverlay}
           onEdit={() => onEdit(selected)}

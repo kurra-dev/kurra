@@ -18,12 +18,12 @@ import (
 const registryContextKey = "registry"
 
 // upstreamAccessContextKey holds the UpstreamAccessChecker WithUpstreamAccess
-// installed, which ResolveRegistry applies to mirror registries.
+// installed, which ResolveRegistry applies to every registry it resolves.
 const upstreamAccessContextKey = "upstream_access"
 
 // WithUpstreamAccess is engine-level middleware making ResolveRegistry apply
-// access (per-registry IP allowlists and token scopes) to every mirror it
-// resolves. A nil access installs nothing.
+// access (per-registry client IP ranges) to every registry it resolves, hosted
+// or mirror. A nil access installs nothing.
 func WithUpstreamAccess(access UpstreamAccessChecker) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if access != nil {
@@ -199,16 +199,14 @@ func ResolveRegistry(resolver *registries.Resolver, eco ecosystem.Ecosystem, slu
 			return
 		}
 
-		if reg.Kind == registries.KindMirror {
-			if access, _ := c.Get(upstreamAccessContextKey); access != nil {
-				if status, msg := checkUpstreamAccess(c, access.(UpstreamAccessChecker), reg.ID); status != 0 {
-					code := CodeForbidden
-					if status == http.StatusInternalServerError {
-						code = CodeInternalError
-					}
-					writeError(c, status, code, msg)
-					return
+		if access, _ := c.Get(upstreamAccessContextKey); access != nil {
+			if status, msg := checkUpstreamAccess(c, access.(UpstreamAccessChecker), reg.ID); status != 0 {
+				code := CodeForbidden
+				if status == http.StatusInternalServerError {
+					code = CodeInternalError
 				}
+				writeError(c, status, code, msg)
+				return
 			}
 		}
 

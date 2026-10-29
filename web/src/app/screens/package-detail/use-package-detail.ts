@@ -385,6 +385,7 @@ export function usePackageDetail(input: PackageDetailInput) {
     advisoryVerdict,
     canRetrySBOM: me.permissions.includes("sbom:retry"),
     canWriteGovernance: me.permissions.includes("governance:write"),
+    canAdminRegistries: me.permissions.includes("registries:admin"),
   };
 }
 

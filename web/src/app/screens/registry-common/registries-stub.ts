@@ -14,6 +14,8 @@ import type {
   EverHostedName,
   Registry,
   Reservation,
+  SigningKey,
+  TenantSigningKey,
   UpstreamCredential,
 } from "../../lib/types-registries";
 import type { TenantBucket } from "../../lib/types-storage";
@@ -203,6 +205,14 @@ export interface RegistryWorld {
   reservations?: Reservation[];
   reservationsStrict?: boolean;
   reserveError?: () => Response;
+  /** Every registry's signing keys; each names its registry in `registry_id`. */
+  signingKeys?: SigningKey[];
+  /** A status to answer the signing keys list with instead (403 = no registries:admin). */
+  signingKeysStatus?: number;
+  /** Answered to the next register call instead of adding a key. */
+  addSigningKeyError?: () => Response;
+  /** Advisory warnings the register call returns, as the server does for a first apk key. */
+  addSigningKeyWarnings?: string[];
   everHosted?: EverHostedName[];
   everHostedStatus?: number;
   /** The release needs `confirm=true` until it is given. */
@@ -545,6 +555,106 @@ export function stubRegistriesApi(world: RegistryWorld) {
         (r) => r.id !== resDel[1],
       );
       return new Response(null, { status: 204 });
+    }
+
+    // The tenant-wide list: the same fingerprint on several registries is one entry, as the server groups it.
+    if (p === "/api/v1/tenants/t1/signing-keys" && method === "GET") {
+      if (world.signingKeysStatus)
+        return failure(
+          world.signingKeysStatus,
+          "forbidden",
+          "insufficient permission",
+        );
+      const grouped = new Map<string, TenantSigningKey>();
+      for (const k of world.signingKeys ?? []) {
+        const registry = world.registries.find((r) => r.id === k.registry_id);
+        if (!registry || registry.state !== "active") continue;
+        const id = `${k.key_type}/${k.fingerprint}`;
+        const entry = grouped.get(id) ?? {
+          fingerprint: k.fingerprint,
+          key_id: k.key_id,
+          key_type: k.key_type,
+          algorithm: k.algorithm,
+          bits: k.bits,
+          expires_at_key: k.expires_at_key,
+          registries: [],
+        };
+        entry.registries.push({
+          registry_id: registry.id,
+          kind: registry.kind,
+          ecosystem: registry.ecosystem,
+          slug: registry.slug,
+          display_name: registry.display_name,
+          key_id: k.id,
+          label: k.label,
+          added_at: k.added_at,
+          revoked_at: k.revoked_at,
+        });
+        grouped.set(id, entry);
+      }
+      const data = [...grouped.values()];
+      for (const entry of data) expectMatchesSpec("TenantSigningKey", entry);
+      return json({ data });
+    }
+
+    const keysOf = idOf(p, "/signing-keys");
+    if (keysOf) {
+      world.signingKeys ??= [];
+      if (world.signingKeysStatus)
+        return failure(
+          world.signingKeysStatus,
+          "forbidden",
+          "insufficient permission",
+        );
+      if (method === "POST") {
+        if (world.addSigningKeyError) return world.addSigningKeyError();
+        const b = body();
+        const n = world.signingKeys.length + 1;
+        const k: SigningKey = {
+          id: `k${n}`,
+          tenant_id: "t1",
+          registry_id: keysOf,
+          key_type: b.key_type ?? "openpgp",
+          label: b.label ?? "",
+          public_key: b.public_key,
+          fingerprint: `${String(n).repeat(40)}`,
+          key_id: `${String(n).repeat(16)}`,
+          algorithm: b.key_type === "rsa" ? "RSA" : "EdDSA",
+          bits: b.key_type === "rsa" ? 2048 : 256,
+          created_at_key: AT,
+          expires_at_key: null,
+          added_by: "u1",
+          added_at: AT,
+          revoked_at: null,
+        };
+        expectMatchesSpec("RegistrySigningKey", k);
+        world.signingKeys.push(k);
+        return json(
+          {
+            data: [k],
+            ...(world.addSigningKeyWarnings
+              ? { warnings: world.addSigningKeyWarnings }
+              : {}),
+          },
+          201,
+        );
+      }
+      return json({
+        data: world.signingKeys.filter((k) => k.registry_id === keysOf),
+      });
+    }
+    const keyRevoke = p.match(
+      /^\/api\/v1\/tenants\/t1\/registries\/([^/]+)\/signing-keys\/([^/]+)\/revoke$/,
+    );
+    if (keyRevoke && method === "POST") {
+      const k = world.signingKeys?.find(
+        (x) => x.id === keyRevoke[2] && x.registry_id === keyRevoke[1],
+      );
+      if (!k) return failure(404, "not_found", "not found");
+      if (k.revoked_at)
+        return failure(409, "conflict", "key is already revoked");
+      k.revoked_at = AT;
+      return json(k);
     }
 
     const released = p.match(

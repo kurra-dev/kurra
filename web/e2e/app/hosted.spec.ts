@@ -234,6 +234,151 @@ test.describe("a registry's drawer", () => {
     await expect(link).toBeFocused();
   });
 
+  test("lists the signing keys, registers one, and revokes one after the name is typed", async ({
+    page,
+  }) => {
+    const world = newWorld({
+      signingKeys: [
+        {
+          id: "k1",
+          tenant_id: "t1",
+          registry_id: "h-npm",
+          key_type: "openpgp",
+          label: "release",
+          public_key: "",
+          fingerprint: "DAB19C6C133BA2194EA45927CF4EC4E63970F1E1",
+          key_id: "CF4EC4E63970F1E1",
+          algorithm: "RSA",
+          bits: 4096,
+          created_at_key: "2026-03-01T10:00:00Z",
+          expires_at_key: null,
+          added_by: "u1",
+          added_at: "2026-03-01T10:00:00Z",
+          revoked_at: null,
+        },
+      ],
+    });
+    await mockRegistries(page, world);
+    await page.goto(`${BASE}?registry=h-npm`);
+    // The drawer only shows the registry: neither the keys nor the reserved names are in it.
+    const drawer = page.getByRole("complementary", { name: "Internal npm" });
+    await expect(drawer.getByText("Signing keys")).toHaveCount(0);
+    await expect(drawer.getByText("Reserved names")).toHaveCount(0);
+    await drawer.getByRole("button", { name: "Edit hosted registry" }).click();
+
+    // Both are changed on the registry's Edit page, below its form.
+    await expect(page).toHaveURL(/edit=h-npm/);
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Edit Internal npm" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("region", { name: "Reserved names" }),
+    ).toBeVisible();
+    const keys = page.getByRole("region", { name: "Signing keys" });
+    await expect(keys).toBeVisible();
+    const table = keys.getByRole("table", { name: "Registered signing keys" });
+    await expect(table).toContainText("release");
+    await expect(table).toContainText(
+      "DAB19C6C133BA2194EA45927CF4EC4E63970F1E1",
+    );
+    await table.scrollIntoViewIfNeeded();
+    await page.screenshot({
+      path: "test-results/signing-keys-page.png",
+      fullPage: true,
+    });
+
+    // A button above the table, at its right, opens the dialog that registers a key.
+    await keys.getByRole("button", { name: "Register key" }).click();
+    const add = page.getByRole("dialog", { name: "Register a key" });
+    await expect(add).toBeVisible();
+    await add
+      .getByLabel(/^Public key/)
+      .fill(
+        "-----BEGIN PGP PUBLIC KEY BLOCK-----\nx\n-----END PGP PUBLIC KEY BLOCK-----",
+      );
+    await page.screenshot({
+      path: "test-results/signing-keys-dialog.png",
+      fullPage: false,
+    });
+    await add.getByRole("button", { name: "Register key" }).click();
+    await expect(add).toHaveCount(0);
+    await expect(table.getByRole("row")).toHaveCount(3);
+    expect(world.posts.at(-1)?.body).toMatchObject({ key_type: "openpgp" });
+
+    await table.getByRole("button", { name: "Revoke release" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await dialog.getByRole("textbox").fill("release");
+    await dialog.getByRole("button", { name: "Revoke key" }).click();
+    await expect(
+      table.getByRole("row").filter({ hasText: "release" }),
+    ).toContainText("Revoked");
+    expect(world.actions).toContain("POST revoke k1");
+    await expectNoAxeViolations(page);
+  });
+
+  test("lists a key shared by two registries once and links each registry to its keys page", async ({
+    page,
+  }) => {
+    const shared = {
+      tenant_id: "t1",
+      key_type: "openpgp",
+      label: "release",
+      public_key: "",
+      fingerprint: "DAB19C6C133BA2194EA45927CF4EC4E63970F1E1",
+      key_id: "CF4EC4E63970F1E1",
+      algorithm: "RSA",
+      bits: 4096,
+      created_at_key: "2026-03-01T10:00:00Z",
+      expires_at_key: null,
+      added_by: "u1",
+      added_at: "2026-03-01T10:00:00Z",
+      revoked_at: null,
+    };
+    await mockRegistries(
+      page,
+      newWorld({
+        signingKeys: [
+          { ...shared, id: "k1", registry_id: "h-npm" },
+          { ...shared, id: "k2", registry_id: "deb" },
+        ],
+      }),
+    );
+    await page.goto("/dashboard/registry/signing-keys");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Signing keys" }),
+    ).toBeVisible();
+    const table = page.getByRole("table", { name: "Signing keys" });
+    await expect(table.getByRole("row")).toHaveCount(2);
+    await expect(table).toContainText("2 registries");
+    await page.screenshot({
+      path: "test-results/tenant-signing-keys.png",
+      fullPage: true,
+    });
+
+    await table.getByRole("link", { name: "release" }).click();
+    await expect(page).toHaveURL(/key=DAB19C6C/);
+    const drawer = page.getByRole("complementary", { name: "release" });
+    await expect(drawer).toBeVisible();
+    await page.screenshot({
+      path: "test-results/tenant-signing-keys-drawer.png",
+      fullPage: false,
+    });
+    await expect(drawer.getByRole("link", { name: "Debian" })).toHaveAttribute(
+      "href",
+      /\/registry\/mirrors\?edit=deb&key=k2$/,
+    );
+    await expectNoAxeViolations(page);
+
+    await drawer.getByRole("link", { name: "Internal npm" }).click();
+    await expect(page).toHaveURL(/registry\/hosted\?edit=h-npm&key=k1/);
+    const marked = page
+      .getByRole("region", { name: "Signing keys" })
+      .getByRole("table", { name: "Registered signing keys" });
+    await expect(
+      marked.getByRole("row").filter({ hasText: "release" }),
+    ).toContainText("Linked");
+  });
+
   for (const width of [1440, 1000, 390]) {
     test(`every drawer button lies inside the panel at ${width} wide`, async ({
       page,
