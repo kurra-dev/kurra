@@ -158,6 +158,7 @@ handle it (a 307 to a short-lived presigned URL). See
 | `KURRA_STORAGE_READ_IDLE_TIMEOUT` | `30s` | How long a read of a stored object (a cache hit, a hosted file) may wait for the bucket to send more of it before the read fails and the client's download is cut off; greater than zero. A bucket that slows down is waited for; one that stops sending is not. |
 | `KURRA_STORAGE_WRITE_STALL_TIMEOUT` | `2m` | How long a write of a fetched file to the bucket may go without taking more bytes, or without finishing once it has them all, before it is abandoned; greater than zero. The fetch fails (and is retried by the next request) instead of holding every request waiting for that file. Time spent waiting on the upstream or a slow client does not count. |
 | `KURRA_HTTP_MAX_HEADER_BYTES` | `131072` | Largest request line plus headers one request may carry, in bytes, at least `4096`; a larger request is answered 431. The default is twice what common front proxies pass on (Envoy 60 KiB, AWS ALB 64 KB). |
+| `KURRA_HTTP_WRITE_IDLE_TIMEOUT` | `90s` | How long one write of a streamed artifact may wait on a client that has stopped reading before kurra cuts the connection; greater than zero. It bounds each write, not the download, so a slow client that keeps reading is never cut. Keep it above the upstream (60s) and storage (`KURRA_STORAGE_READ_IDLE_TIMEOUT`, 30s) stall limits, so a stalled source is reported as itself rather than as the client. A stalled client otherwise holds a request, a storage read and a slot of its tenant's concurrency limit until the connection dies. |
 
 ## OSV advisory data
 
@@ -397,6 +398,30 @@ the stack, are the only signs of it. The `name` label says which work:
 `cache.background_put`, `advisory.on_change`, `registries.seed_backfill`,
 `invalidation.hub`, `telemetry.reporter`. The last two are restarted with a
 1s-to-30s backoff; a rising count for either means a loop that keeps failing.
+
+Every artifact body kurra streams (not a redirect to storage) is counted by how
+it ended:
+
+| Metric | What it measures |
+|---|---|
+| `kurra_transfer_active` | Bodies being sent now. |
+| `kurra_transfer_sent_bytes_total` | Body bytes sent. |
+| `kurra_transfer_duration_seconds` | Time from the request to the end of its body. |
+| `kurra_transfer_ttfb_seconds` | Time from the request to the first body byte. |
+
+All four carry `ecosystem` and `cache_status` (`hit`, `miss`, `hosted`,
+`none`); the bytes and the duration also carry `terminator`, what ended the
+transfer, and `phase`, how far it had got: `open` (before the first byte),
+`data` (part way) or `last` (at the end). The terminators are `none` (sent
+whole), `client` (the client went away), `client_timeout` (it stopped reading
+for `KURRA_HTTP_WRITE_IDLE_TIMEOUT`), `upstream`, `upstream_timeout`,
+`storage`, `storage_timeout`, `policy` and `integrity` (a check refused the
+artifact; checked at the end of the body in `direct` fetch mode), `limit` (a
+size or rate limit of kurra's own) and `shutdown` (kurra closed the
+connection while stopping). A rise in `storage` or `upstream` against `none`
+points at the backend; `client_timeout` at clients or a proxy in front of
+kurra that stopped reading. A failure before the first byte is counted with
+`phase="open"` and no bytes; a missing artifact is not counted.
 
 ## Enterprise
 

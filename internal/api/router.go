@@ -771,6 +771,10 @@ type Deps struct {
 	// RedirectMinBytes is the smallest object a registry in redirect
 	// delivery mode sends to storage; smaller objects stream.
 	RedirectMinBytes int64 `wire:"optional"`
+	// WriteIdleTimeout is how long a write of a streamed body may wait on a
+	// client that stopped reading before the connection is cut; zero uses
+	// DefaultWriteIdleTimeout. See StreamTransfers.
+	WriteIdleTimeout time.Duration `wire:"optional"`
 	// AllowHTTPPublicEndpoint permits a plain-http bucket public_endpoint
 	// (dev and test stacks only).
 	AllowHTTPPublicEndpoint bool `wire:"optional"`
@@ -927,7 +931,7 @@ func NewRouter(deps Deps) http.Handler {
 	// to be queued before any handler starts writing a body) — gin's
 	// c.Next() cascade makes both hold given this order.
 	engine.Use(SecurityHeaders(httpsBase(deps)))
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), AbortConnection(), gin.Recovery(), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), StreamTransfers(deps), AbortConnection(), gin.Recovery(), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
 
 	engine.GET("/healthz", handleHealth)
 	engine.GET("/readyz", handleReadyz(deps.Readiness))

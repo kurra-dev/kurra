@@ -1173,6 +1173,7 @@ func run(version string, ed Edition) int {
 		AWSAssumerRoleARN:       cfg.AWSAssumerRoleARN,
 		PresignTTL:              cfg.PresignTTL,
 		RedirectMinBytes:        cfg.RedirectMinBytes,
+		WriteIdleTimeout:        cfg.HTTPWriteIdleTimeout,
 		AllowHTTPPublicEndpoint: cfg.AllowHTTPPublicEndpoint,
 		RegistryBaseDomain:      string(registryBaseDomain),
 

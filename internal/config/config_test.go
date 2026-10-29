@@ -423,17 +423,22 @@ func TestValidate_HTTPLimits(t *testing.T) {
 		{"header bytes at the minimum", "KURRA_HTTP_MAX_HEADER_BYTES", "4096", ""},
 		{"header bytes below the minimum", "KURRA_HTTP_MAX_HEADER_BYTES", "4095", "KURRA_HTTP_MAX_HEADER_BYTES"},
 		{"header bytes unparseable", "KURRA_HTTP_MAX_HEADER_BYTES", "64k", "KURRA_HTTP_MAX_HEADER_BYTES"},
+		{"write idle timeout explicit", "KURRA_HTTP_WRITE_IDLE_TIMEOUT", "5m", ""},
+		{"write idle timeout zero", "KURRA_HTTP_WRITE_IDLE_TIMEOUT", "0", "KURRA_HTTP_WRITE_IDLE_TIMEOUT"},
+		{"write idle timeout negative", "KURRA_HTTP_WRITE_IDLE_TIMEOUT", "-1s", "KURRA_HTTP_WRITE_IDLE_TIMEOUT"},
+		{"write idle timeout unparseable", "KURRA_HTTP_WRITE_IDLE_TIMEOUT", "a while", "KURRA_HTTP_WRITE_IDLE_TIMEOUT"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Setenv("KURRA_HTTP_IDLE_TIMEOUT", "")
 			t.Setenv("KURRA_HTTP_MAX_HEADER_BYTES", "")
+			t.Setenv("KURRA_HTTP_WRITE_IDLE_TIMEOUT", "")
 			if tc.key != "" {
 				t.Setenv(tc.key, tc.env)
 			}
 			c := Load()
-			if tc.key == "" && (c.HTTPIdleTimeout != DefaultHTTPIdleTimeout || c.HTTPMaxHeaderBytes != DefaultHTTPMaxHeaderBytes) {
-				t.Fatalf("defaults = %v, %d", c.HTTPIdleTimeout, c.HTTPMaxHeaderBytes)
+			if tc.key == "" && (c.HTTPIdleTimeout != DefaultHTTPIdleTimeout || c.HTTPMaxHeaderBytes != DefaultHTTPMaxHeaderBytes || c.HTTPWriteIdleTimeout != DefaultHTTPWriteIdleTimeout) {
+				t.Fatalf("defaults = %v, %d, %v", c.HTTPIdleTimeout, c.HTTPMaxHeaderBytes, c.HTTPWriteIdleTimeout)
 			}
 			err := c.Validate()
 			switch {

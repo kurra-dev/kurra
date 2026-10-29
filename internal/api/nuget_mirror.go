@@ -343,6 +343,7 @@ func (m *nugetMirror) servePackage(c *gin.Context, reg registries.Registry, id, 
 		class = registries.RouteArtifact
 	}
 	d, err := m.deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, m.deps, principal, art, class, nil))
+	noteOpenFailure(c, err, artifactStream(art, false))
 	if !handleFetchError(c, m.deps, art, err, http.StatusNotFound) {
 		return
 	}

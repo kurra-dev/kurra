@@ -11,7 +11,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -940,6 +939,8 @@ func downloadViaKurra(ctx context.Context, deps Deps, tenantID string) bool {
 func streamArtifact(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, tenantID, eco, name, version, path string) {
 	ctx := c.Request.Context()
 	body, size, found, err := deps.Gateway.OpenHit(ctx, principal, art, adapter)
+	opts := StreamOptions{Ecosystem: eco, Cache: "hit"}
+	noteOpenFailure(c, err, opts)
 	if reason, refused := governanceRefusal(err); refused {
 		WriteError(c, http.StatusForbidden, CodeForbidden, reason)
 		return
@@ -968,16 +969,14 @@ func streamArtifact(c *gin.Context, deps Deps, principal auth.Principal, art reg
 		c.Header("Content-Length", strconv.FormatInt(size, 10))
 	}
 	c.Status(http.StatusOK)
-	n, err := io.Copy(c.Writer, body)
-	if err == nil && size >= 0 && n != size {
-		err = fmt.Errorf("sent %d of %d bytes", n, size)
-	}
+	// A failed or short copy cuts the connection: a chunked response would
+	// otherwise end cleanly and the browser would keep a truncated file as
+	// complete.
+	n, err := StreamBody(c, body, opts)
+	base, _ := catalog.SplitEcosystem(eco)
+	recordStreamUsage(c, deps, tenantID, base, n, true)
 	if err != nil {
-		// The status is sent, so the connection is cut: a chunked response
-		// would otherwise end cleanly and the browser would keep a truncated
-		// file as complete.
 		slog.WarnContext(ctx, "artifact download stream broke", "ecosystem", eco, "name", name, "err", err)
-		abortConnection(c)
 	}
 }
 

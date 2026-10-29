@@ -173,8 +173,25 @@ your load balancer takes longer than the accept grace to drop a pod: raise `shut
 pre-stop sleep, which delays the readiness failure and keeps connections alive; the two add up.
 
 A cut transfer is in the request log: `aborted=true` at warn level, with the `bytes` sent and the `range` the client
-asked for, if any. The shutdown lines `shutdown signal received` (its `accept_grace` and `drain` are the windows above) and `registry
-listener shutdown timed out, forcing remaining connections closed` mark the pod's side.
+asked for, if any. Every streamed body's line also says how it ended: `terminator` (`none` when it was sent whole;
+`client`, `client_timeout`, `upstream`, `upstream_timeout`, `storage`, `storage_timeout`, `policy`, `integrity`,
+`limit` or `shutdown` otherwise), `phase` (`open` before the first byte, `data` part way, `last` at the end), `ttfb`,
+the time from the request to the first byte, and `content_length`, the length the response declared, if any. A pod
+whose drain ran out shows its cut transfers as `terminator=shutdown`. The shutdown lines `shutdown signal received`
+(its `accept_grace` and `drain` are the windows above) and `registry listener shutdown timed out, forcing remaining
+connections closed` mark the pod's side. The same outcomes are counted in the `kurra_transfer_*` metrics (see
+[deploy/README.md](../deploy/README.md#metrics-and-alerts)).
+
+## Clients that stop reading
+
+A streamed body has no overall time limit: a large download over a slow link takes as long as it takes. What is
+bounded is each write: when a client stops reading, so that kurra's write waits on a full connection for
+`KURRA_HTTP_WRITE_IDLE_TIMEOUT` (90 seconds by default), kurra cuts the connection (`terminator=client_timeout`).
+Without it a client that hangs while its connection stays up would hold the request, its storage read and a slot of
+the tenant's concurrency limit until the connection died. A client that keeps reading, however slowly, is never cut,
+and neither is one behind a proxy that reads only as fast as that client does.
+
+A transfer that is cut part way, for any reason, is metered in `bytes_served` by the bytes kurra had sent.
 
 ## Integrity
 

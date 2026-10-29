@@ -11,10 +11,12 @@ import (
 
 // RequestLogger logs one line per request: method, path, status, latency
 // and the response bytes written, plus cache_status when the handler set one
-// (see setCacheStatus), range when the client sent a Range header, aborted
-// when the handler cut the connection mid-response (see abortConnection),
-// truncated (with the declared content_length) when the body ended short of
-// its Content-Length, and trace_id when tracing produced a real one — see TraceID — so a log
+// (see setCacheStatus), range when the client sent a Range header, how a
+// streamed body ended (terminator, phase, ttfb and the declared
+// content_length; see StreamWriter), aborted when the handler cut the
+// connection mid-response (see abortConnection), truncated (with the declared
+// content_length) when the body ended short of its Content-Length, and
+// trace_id when tracing produced a real one — see TraceID — so a log
 // line and its trace can be cross-referenced. Deliberately not other
 // headers or the request/response body — those can carry credentials
 // (Authorization, HTTP Basic) or artifact bytes, neither of which belongs
@@ -42,8 +44,12 @@ func RequestLogger() gin.HandlerFunc {
 			if rng := c.Request.Header.Get("Range"); rng != "" {
 				attrs = append(attrs, "range", rng)
 			}
+			attrs, declaredLogged := appendTransfer(c, attrs)
 			if declared, short := shortBody(c); short {
-				attrs = append(attrs, "truncated", true, "content_length", declared)
+				attrs = append(attrs, "truncated", true)
+				if !declaredLogged {
+					attrs = append(attrs, "content_length", declared)
+				}
 			}
 			if id, ok := TraceID(c.Request.Context()); ok {
 				attrs = append(attrs, "trace_id", id)
@@ -57,6 +63,27 @@ func RequestLogger() gin.HandlerFunc {
 
 		c.Next()
 	}
+}
+
+// appendTransfer adds how the request's streamed body ended, if it had one,
+// and reports whether that included the declared content_length.
+func appendTransfer(c *gin.Context, attrs []any) ([]any, bool) {
+	v, ok := c.Get(transferKey)
+	if !ok {
+		return attrs, false
+	}
+	t, ok := v.(*transferRecord)
+	if !ok || !t.ended {
+		return attrs, false
+	}
+	attrs = append(attrs, "terminator", string(t.outcome.Terminator), "phase", string(t.outcome.Phase))
+	if t.outcome.TTFB >= 0 {
+		attrs = append(attrs, "ttfb", t.outcome.TTFB)
+	}
+	if t.declared < 0 {
+		return attrs, false
+	}
+	return append(attrs, "content_length", t.declared), true
 }
 
 // shortBody reports a response that ended before the Content-Length the

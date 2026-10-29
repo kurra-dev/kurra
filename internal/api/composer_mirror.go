@@ -390,6 +390,7 @@ func composerServeDist(c *gin.Context, deps Deps, reg registries.Registry, art r
 	if composerDistRateLimited(c, reg, principal, err) {
 		return
 	}
+	noteOpenFailure(c, err, artifactStream(art, false))
 	if !handleFetchError(c, deps, art, err, http.StatusNotFound) {
 		return
 	}

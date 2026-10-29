@@ -293,6 +293,7 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 	// an upstream must not answer the peek with one package and the fetch
 	// with another. With a deny list the package always streams.
 	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
+	noteOpenFailure(c, err, artifactStream(art, false))
 	if !handleFetchError(c, deps, art, err, http.StatusNotFound, http.StatusGone) {
 		return
 	}
