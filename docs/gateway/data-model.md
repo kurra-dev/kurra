@@ -77,7 +77,7 @@ is no store to fall back to for a tenant without one.
 | `tenant_storage_buckets` | The admin API | Each tenant's bucket configuration | `storageFor` |
 | `upstream_signing_keys` | Signature verification, when it fetches an upstream's keys | The signing keys kept for verifying an upstream's signatures | Signature and attestation verification |
 | `minage_release_times` | The minimum-age checker (enterprise) | Publish times resolved from upstream, per `tenant, registry, ecosystem, name, version`, with `released_at` and `observed_at` | The age gate and listing filter |
-| `usage_daily_counters` | Every served request | Requests and bytes per tenant, ecosystem and day, including redirected bytes | Usage and billing screens |
+| `usage_daily_counters` | Every served request, summed in memory and written every `KURRA_USAGE_FLUSH_INTERVAL` | Requests and bytes per tenant, ecosystem and day (in the database's time zone), including redirected bytes | Usage and billing screens |
 
 Tenant ids are on every tenant-scoped row from the start; the shared OSV tables are deliberately not tenant-scoped,
 because an advisory about a public package is the same fact for every tenant.

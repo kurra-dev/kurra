@@ -190,7 +190,7 @@ func TestShutdownBudget_MinimumLeavesEveryWindowPositive(t *testing.T) {
 	if below-flushReserve-stopMargin >= 2*time.Second {
 		t.Fatalf("a %v budget would still leave 2s of slack: raise the minimum with it", below)
 	}
-	if err := (config.Config{ShutdownTimeout: below, PresignTTL: time.Minute, SettingsCacheTTL: time.Second}).Validate(); err == nil {
+	if err := (config.Config{ShutdownTimeout: below, PresignTTL: time.Minute, SettingsCacheTTL: time.Second, UsageFlushInterval: time.Second}).Validate(); err == nil {
 		t.Fatalf("Validate accepted a %v shutdown budget", below)
 	}
 }

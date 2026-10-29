@@ -106,6 +106,9 @@ func TestGatewayFetch_BucketResolveErrorFails(t *testing.T) {
 	if err == nil || errors.Is(err, ErrBucketNotConfigured) {
 		t.Fatalf("Fetch: got %v, want the wrapped resolver error (not ErrBucketNotConfigured — a lookup failure isn't the same as a real 'not configured')", err)
 	}
+	if !errors.Is(err, ErrStorageUnavailable) || !errors.Is(err, resolver.err) {
+		t.Fatalf("Fetch: got %v, want ErrStorageUnavailable wrapping the resolver's error", err)
+	}
 }
 
 func TestGatewayPresignGet_ReturnsURLWhenCachedAndPresignerSupported(t *testing.T) {

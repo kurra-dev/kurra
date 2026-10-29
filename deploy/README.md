@@ -138,6 +138,7 @@ handle it (a 307 to a short-lived presigned URL). See
 | `KURRA_REDIRECT_MIN_BYTES` | `1048576` | Smallest artifact a registry in redirect mode sends to storage. |
 | `KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT` | `false` | Allow a plain-http bucket public endpoint (dev and test only). |
 | `KURRA_SHUTDOWN_TIMEOUT` | `25s` | Total time a stop signal gives shutdown (drain, running jobs, final writes); at least `10s`. In-flight requests get this less 5s before their connections are reset (see [delivery mode](../docs/delivery-mode.md#rotating-pods-during-a-download)). Keep the orchestrator's grace period at least this plus 8s (plus any preStop delay). |
+| `KURRA_USAGE_FLUSH_INTERVAL` | `5s` | How often each instance writes the usage it metered to the database, in one statement; greater than zero, at most `1m`. Usage another instance metered shows within this long; an instance that crashes loses at most this much. |
 
 ## OSV advisory data
 

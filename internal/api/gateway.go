@@ -111,8 +111,12 @@ func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art regi
 		return
 	}
 
-	if err := deps.Usage.RecordRequest(c.Request.Context(), principal.TenantID, art.Ecosystem, n, hit); err != nil {
-		slog.WarnContext(c.Request.Context(), "usage record failed", "err", err)
+	// The client may hang up the moment it has the last byte; the transfer it
+	// got still counts.
+	usageCtx, cancel := postResponseContext(c.Request.Context())
+	defer cancel()
+	if err := deps.Usage.RecordRequest(usageCtx, principal.TenantID, art.Ecosystem, n, hit); err != nil {
+		slog.WarnContext(usageCtx, "usage record failed", "err", err)
 	}
 	recordHealthSuccess(c, deps, principal, art, hit)
 }
@@ -247,6 +251,13 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	}
 	if errors.Is(err, cache.ErrBucketNotConfigured) {
 		c.String(BucketNotConfiguredStatus, BucketNotConfiguredMessage+"\n")
+		return false
+	}
+	// Not a health failure: the upstream was never contacted.
+	if errors.Is(err, cache.ErrStorageUnavailable) {
+		slog.ErrorContext(c.Request.Context(), "tenant storage unavailable", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", PrincipalFrom(c).TenantID, "err", err)
+		c.Header("Retry-After", strconv.Itoa(storageUnavailableRetryAfter))
+		c.String(http.StatusServiceUnavailable, storageUnavailableMessage+"\n")
 		return false
 	}
 	var disabled *cache.ErrEcosystemDisabled

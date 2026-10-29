@@ -17,6 +17,14 @@ const (
 	BucketNotConfiguredMessage = "kurra: this tenant has no storage configured; an admin must configure object storage"
 )
 
+// A tenant whose storage could not be resolved, say while the database is
+// unreachable, is answered 503 with a short Retry-After: the failure is
+// kurra's and passing, so clients should retry.
+const (
+	storageUnavailableMessage    = "kurra: this tenant's storage is unavailable, retry later"
+	storageUnavailableRetryAfter = 5
+)
+
 // IsBucketNotConfigured reports whether err is only the tenant having no
 // bucket. Each ecosystem renders it in its own client-visible error format.
 func IsBucketNotConfigured(err error) bool {

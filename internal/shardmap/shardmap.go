@@ -7,8 +7,8 @@
 // hashed to one of a fixed number of shards, so unrelated keys do not contend
 // and a walk holds one shard at a time.
 //
-// The functions passed to Update, DeleteFunc and Drain's callers run under a
-// shard's lock where stated and must not call back into the map.
+// The functions passed to Update, DeleteFunc, Range and Drain's callers run
+// under a shard's lock where stated and must not call back into the map.
 package shardmap
 
 import (
@@ -166,6 +166,18 @@ func (m *Map[V]) DeleteFunc(fn func(key string, v V) bool) int {
 		s.mu.Unlock()
 	}
 	return removed
+}
+
+// Range passes each entry to fn, which runs under a shard's lock; one shard is
+// held at a time.
+func (m *Map[V]) Range(fn func(key string, v V)) {
+	for _, s := range m.shards {
+		s.mu.Lock()
+		for k, v := range s.m {
+			fn(k, v)
+		}
+		s.mu.Unlock()
+	}
 }
 
 // Drain empties the map, passing each entry to fn. The shard's contents are

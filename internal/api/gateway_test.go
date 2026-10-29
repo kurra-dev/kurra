@@ -1,8 +1,11 @@
 package api
 
 import (
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +15,28 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/registry"
 )
+
+// A tenant whose storage could not be resolved is told to retry, not that it
+// has no bucket.
+func TestHandleFetchError_StorageUnavailable(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/npm/left-pad/-/left-pad-1.0.0.tgz", nil)
+	withTestPrincipal(c)
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", UpstreamID: "u1"}
+
+	err := fmt.Errorf("%w: %w", cache.ErrStorageUnavailable, errors.New("connection refused"))
+	if ok := handleFetchError(c, Deps{}, art, err); ok {
+		t.Fatal("handleFetchError = true (continue), want false")
+	}
+	if rec.Code != http.StatusServiceUnavailable || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("status = %d, Retry-After = %q; want 503 with a Retry-After", rec.Code, rec.Header().Get("Retry-After"))
+	}
+	if strings.Contains(rec.Body.String(), BucketNotConfiguredMessage) {
+		t.Fatalf("body = %q: an outage must not say the tenant has no storage", rec.Body.String())
+	}
+}
 
 // TestHandleFetchError_QuotaExhausted checks that
 // cache.ErrUpstreamQuotaExhausted maps to a 429 with Retry-After and
