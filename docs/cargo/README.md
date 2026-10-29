@@ -475,10 +475,12 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 
 ## Missing features / known gaps
 
-- A mirror's index files are not served from a time-to-live cache: each
-  request revalidates with the upstream (a conditional request, so a 304 is
-  cheap) and the cached copy is used only as the stale fallback. kurra's
-  own 304 to cargo saves the transfer, not the upstream round trip.
+- A mirror's index files are served from memory only for the deployment-wide
+  freshness lifetime (a minute by default, or the upstream's shorter
+  `Cache-Control`; see
+  [the gateway flow](../gateway/flows.md#package-documents-live-metadata)),
+  then revalidated with the upstream (a conditional request, so a 304 is
+  cheap). There is no per-mirror time-to-live.
 - A mirror's `cargo search` is an empty result; hosted registries answer 501.
 - The public-name check asks each spelling of a name for up to three `-`/`_`
   positions; a crate with more separators is asked in its all-hyphen and

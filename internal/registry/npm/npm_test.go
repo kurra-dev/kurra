@@ -89,6 +89,8 @@ func TestAdapterFetchMetadata_OK(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotPath = r.URL.Path
 		w.Header().Set("ETag", `"abc123"`)
+		w.Header().Set("Cache-Control", "public, max-age=300")
+		w.Header().Set("Age", "7")
 		w.Write([]byte(`{"name":"left-pad"}`))
 	}))
 	defer srv.Close()
@@ -106,6 +108,9 @@ func TestAdapterFetchMetadata_OK(t *testing.T) {
 	}
 	if res.ETag != `"abc123"` {
 		t.Fatalf("ETag = %q, want %q", res.ETag, `"abc123"`)
+	}
+	if res.CacheControl != "public, max-age=300" || res.Age != "7" {
+		t.Fatalf("caching headers = %q, Age %q", res.CacheControl, res.Age)
 	}
 	if res.NotModified {
 		t.Fatal("NotModified should be false for a fresh 200")

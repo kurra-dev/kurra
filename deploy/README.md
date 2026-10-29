@@ -150,6 +150,8 @@ handle it (a 307 to a short-lived presigned URL). See
 | `KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT` | `false` | Allow a plain-http bucket public endpoint (dev and test only). |
 | `KURRA_SHUTDOWN_TIMEOUT` | `25s` | Total time a stop signal gives shutdown (drain, running jobs, final writes); at least `10s`. In-flight requests get this less 5s before their connections are reset (see [delivery mode](../docs/delivery-mode.md#rotating-pods-during-a-download)). Keep the orchestrator's grace period at least this plus 8s (plus any preStop delay). |
 | `KURRA_USAGE_FLUSH_INTERVAL` | `5s` | How often each instance writes the usage it metered to the database, in one statement; greater than zero, at most `1m`. Usage another instance metered shows within this long; an instance that crashes loses at most this much. |
+| `KURRA_METADATA_FRESHNESS` | `60s` | How long a live metadata document (a package document, an index) is served from memory without asking the upstream; an upstream `Cache-Control` can only shorten it. `0` asks the upstream on every request. See [live metadata](../docs/gateway/flows.md#package-documents-live-metadata). |
+| `KURRA_METADATA_STALE_WHILE_REVALIDATE` | `60s` | How much longer an older copy is still served while one background request revalidates it; never longer than the copy's own lifetime. `0` makes those requests wait for the upstream. |
 
 ## OSV advisory data
 

@@ -202,14 +202,14 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	defer func() { _ = resp.Body.Close() }()
 
 	if resp.StatusCode == http.StatusNotModified {
-		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
+		return registry.NotModifiedResult(resp), nil
 	}
 
 	body, err := registry.ReadAllBounded(resp.Body, resp.ContentLength, a.metadataLimit())
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
-	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
+	return registry.MetadataResultFrom(resp, body), nil
 }
 
 // existsBodyLimit bounds how much of a probe response is read before the

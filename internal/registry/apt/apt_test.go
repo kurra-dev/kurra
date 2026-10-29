@@ -168,6 +168,40 @@ func TestAdapterFetchMetadata_PackagesAttachesCredentialAndConditionalHeader(t *
 	}
 }
 
+// A Release and the indexes it lists are revalidated on every request, so a
+// client never gets copies fetched at different times; a by-hash file names
+// its own content and may be reused.
+func TestAdapterFetchMetadata_RevalidatesAllButByHash(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "max-age=120")
+		if r.Header.Get("If-None-Match") != "" {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Write([]byte("x"))
+	}))
+	defer upstream.Close()
+
+	a := New(upstream.URL)
+	a.Client = upstream.Client()
+	for path, want := range map[string]bool{
+		"dists/bookworm/InRelease":                             true,
+		"dists/bookworm/Release.gpg":                           true,
+		"dists/bookworm/main/binary-amd64/Packages.xz":         true,
+		"dists/bookworm/main/binary-amd64/by-hash/SHA256/ab12": false,
+	} {
+		for _, etag := range []string{"", `"e"`} {
+			res, err := a.FetchMetadata(context.Background(), registry.Artifact{Ecosystem: "apt", Path: path}, nil, etag)
+			if err != nil {
+				t.Fatalf("%s: %v", path, err)
+			}
+			if res.RevalidateEveryRequest != want || res.CacheControl != "max-age=120" {
+				t.Fatalf("%s (etag %q): RevalidateEveryRequest = %v, CacheControl %q; want %v", path, etag, res.RevalidateEveryRequest, res.CacheControl, want)
+			}
+		}
+	}
+}
+
 func TestAdapterFetchMetadata_NonOKPassedThroughWithoutError(t *testing.T) {
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)

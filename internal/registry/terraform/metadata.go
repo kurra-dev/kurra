@@ -139,7 +139,7 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
-	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type")}, nil
+	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), CacheControl: registry.CacheControlHeader(resp.Header), Age: resp.Header.Get("Age")}, nil
 }
 
 func (a *Adapter) moduleDownloadResult(resp *http.Response, target string) (registry.MetadataResult, error) {

@@ -551,9 +551,10 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 - A mirror sends its credential to the service index's host only, so a feed
   whose flat container, registration or search lives on another host behind the
   same credential cannot be used with that credential yet.
-- Metadata is revalidated with the upstream on every request (conditional, and
-  stale copies are served when it is down), and the stale and discovery copies are
-  kept in memory per instance.
+- Metadata is served from memory for its freshness lifetime (a minute by
+  default, see [the gateway flow](../gateway/flows.md#package-documents-live-metadata))
+  and revalidated with the upstream after that (conditional, and stale copies are
+  served when it is down), and the copies are kept in memory per instance.
 - The public-id check asks the flat container's version list of the lowercase id
   of each mirror's upstream. A feed that answers `404` for every id there (a
   private feed without a flat container) is never found, and a mirror whose

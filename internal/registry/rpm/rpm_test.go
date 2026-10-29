@@ -134,6 +134,10 @@ func TestAdapterFetchMetadata_Repomd(t *testing.T) {
 	if res.ETag != `"repomd-abc"` {
 		t.Fatalf("ETag = %q, want %q", res.ETag, `"repomd-abc"`)
 	}
+	// repomd.xml, its signature and the files it lists must match.
+	if !res.RevalidateEveryRequest {
+		t.Fatal("repomd.xml may be reused without revalidation")
+	}
 	if want := "/" + path; gotPath != want {
 		t.Fatalf("upstream path = %q, want %q", gotPath, want)
 	}
@@ -163,8 +167,8 @@ func TestAdapterFetchMetadata_AttachesCredentialAndConditionalHeader(t *testing.
 	if gotIfNoneMatch != `"repomd-abc"` {
 		t.Fatalf("If-None-Match = %q, want %q", gotIfNoneMatch, `"repomd-abc"`)
 	}
-	if !res.NotModified || res.StatusCode != http.StatusNotModified {
-		t.Fatalf("expected a NotModified result, got %+v", res)
+	if !res.NotModified || res.StatusCode != http.StatusNotModified || !res.RevalidateEveryRequest {
+		t.Fatalf("expected a NotModified result to revalidate every request, got %+v", res)
 	}
 }
 

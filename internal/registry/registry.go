@@ -336,6 +336,44 @@ type MetadataResult struct {
 	// changed since the etag FetchMetadata was called with. Only ever
 	// true when that etag was non-empty.
 	NotModified bool
+	// CacheControl and Age are upstream's Cache-Control and Age response
+	// headers, on a 304 too, when it sent them. The gateway serves its copy
+	// without asking again for no longer than they allow.
+	CacheControl string
+	Age          string
+	// RevalidateEveryRequest makes the gateway ask the upstream on every
+	// request whatever CacheControl says: the document is one of a set a
+	// client checks against each other (a Release and the indexes it lists),
+	// and copies fetched at different times would not match.
+	RevalidateEveryRequest bool
+}
+
+// MetadataResultFrom is the MetadataResult of an upstream answer whose body
+// has been read into body.
+func MetadataResultFrom(resp *http.Response, body []byte) MetadataResult {
+	return MetadataResult{
+		StatusCode:   resp.StatusCode,
+		Body:         body,
+		ContentType:  resp.Header.Get("Content-Type"),
+		ETag:         resp.Header.Get("ETag"),
+		CacheControl: CacheControlHeader(resp.Header),
+		Age:          resp.Header.Get("Age"),
+	}
+}
+
+// NotModifiedResult is the MetadataResult of an upstream 304.
+func NotModifiedResult(resp *http.Response) MetadataResult {
+	return MetadataResult{
+		StatusCode:   http.StatusNotModified,
+		NotModified:  true,
+		CacheControl: CacheControlHeader(resp.Header),
+		Age:          resp.Header.Get("Age"),
+	}
+}
+
+// CacheControlHeader joins every Cache-Control line of h into one.
+func CacheControlHeader(h http.Header) string {
+	return strings.Join(h.Values("Cache-Control"), ", ")
 }
 
 // MetadataAdapter is implemented by adapters whose ecosystem also exposes

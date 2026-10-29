@@ -244,6 +244,29 @@ func TestLoad_UsageFlushInterval(t *testing.T) {
 	}
 }
 
+func TestLoad_MetadataFreshness(t *testing.T) {
+	t.Setenv("KURRA_METADATA_FRESHNESS", "")
+	t.Setenv("KURRA_METADATA_STALE_WHILE_REVALIDATE", "")
+	if c := Load(); c.MetadataFreshness != time.Minute || c.MetadataStaleWhileRevalidate != time.Minute || c.Validate() != nil {
+		t.Fatalf("defaults = %v, %v (validate: %v)", c.MetadataFreshness, c.MetadataStaleWhileRevalidate, c.Validate())
+	}
+	t.Setenv("KURRA_METADATA_FRESHNESS", "0")
+	t.Setenv("KURRA_METADATA_STALE_WHILE_REVALIDATE", "0s")
+	if c := Load(); c.MetadataFreshness != 0 || c.MetadataStaleWhileRevalidate != 0 || c.Validate() != nil {
+		t.Fatalf("zero = %v, %v (validate: %v)", c.MetadataFreshness, c.MetadataStaleWhileRevalidate, c.Validate())
+	}
+	for _, key := range []string{"KURRA_METADATA_FRESHNESS", "KURRA_METADATA_STALE_WHILE_REVALIDATE"} {
+		for _, bad := range []string{"soon", "-1s"} {
+			t.Run(key+"="+bad, func(t *testing.T) {
+				t.Setenv(key, bad)
+				if c := Load(); c.Validate() == nil {
+					t.Fatalf("%s=%s passed validation", key, bad)
+				}
+			})
+		}
+	}
+}
+
 func TestValidate_ShutdownTimeout(t *testing.T) {
 	cases := []struct {
 		name, env string

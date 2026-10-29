@@ -247,7 +247,10 @@ tenant creates the ones it wants (for example EPEL,
   file, so kurra is not a party to that verification and never rewrites,
   filters or re-signs any of it. There is nothing to rewrite either: the
   `location` of a package in the metadata is relative to the `baseurl` the
-  client already uses.
+  client already uses. Every live-proxied file is revalidated with the
+  upstream on every request, whatever `KURRA_METADATA_FRESHNESS` and the
+  upstream's `Cache-Control` say, so `repomd.xml`, its signature and the
+  files it lists are never copies fetched at different times.
 - **Files named by a checksum** (`repodata/{sha256}-primary.xml.zst`, the
   default of `createrepo_c`) are immutable. They are cached under the
   registry's own prefix, and only after their bytes hash to the checksum in

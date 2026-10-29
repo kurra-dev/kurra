@@ -139,11 +139,11 @@ func (e *metadataStatusError) Error() string {
 }
 
 // liveMetadataBody revalidates the document with the upstream (a conditional
-// request when a copy is held) and returns its body. Throttled: the digest is
-// read just before the fetch it guards, so it stays away from an upstream that
-// has asked to be left alone.
+// request when a copy is held), even one still fresh, and returns its body.
+// Throttled: the digest is read just before the fetch it guards, so it stays
+// away from an upstream that has asked to be left alone.
 func (g *Gateway) liveMetadataBody(ctx context.Context, principal auth.Principal, metaArt registry.Artifact, adapter registry.Adapter) ([]byte, error) {
-	res, err := g.FetchMetadataLiveThrottled(ctx, principal, metaArt, adapter)
+	res, err := g.fetchMetadataRevalidated(ctx, principal, metaArt, adapter)
 	if err != nil {
 		return nil, err
 	}

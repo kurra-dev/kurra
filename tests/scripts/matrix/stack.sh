@@ -20,7 +20,9 @@
 #
 # The stack redirects every artifact file (KURRA_REDIRECT_MIN_BYTES=1, since
 # test artifacts are small) and signs URLs for MX_PRESIGN_TTL (60s), short
-# enough for an expiry check to wait it out.
+# enough for an expiry check to wait it out. Metadata is revalidated on every
+# request (MX_METADATA_FRESHNESS, 0), so a suite that changes its upstream
+# sees the change on the next request.
 #
 # Ports: API/TLS 18080, registry hostnames 18443
 # (<slug>.kurra.test: Terraform, Docker and Helm OCI). npm/PyPI/Cargo/RubyGems/Go/Composer/NuGet/Maven/Terraform
@@ -176,6 +178,7 @@ up() {
     -e KURRA_ALLOW_PRIVATE_UPSTREAMS=true \
     -e SSL_CERT_DIR=/etc/ssl/certs:/certs \
     -e KURRA_REDIRECT_MIN_BYTES=1 -e "KURRA_PRESIGN_TTL=${MX_PRESIGN_TTL:-60s}" \
+    -e "KURRA_METADATA_FRESHNESS=${MX_METADATA_FRESHNESS:-0}" \
     -e KURRA_CREDENTIAL_ENCRYPTION_KEY=kurra-dev-local-only-never-use-in-prod \
     -e KURRA_LICENSE_FILE=/dev-license/license \
     -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 -e KURRA_RUBYGEMS_MAX_PUSH_BYTES=1048576 -e KURRA_GO_MAX_UPLOAD_BYTES=1048576 -e KURRA_COMPOSER_MAX_UPLOAD_BYTES=1048576 -e KURRA_NUGET_MAX_PUSH_BYTES=1048576 -e KURRA_MAVEN_MAX_DEPLOY_BYTES=1048576 -e KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES=1048576 -e KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES=1048576 -e KURRA_OCI_MAX_BLOB_BYTES=1048576 -e KURRA_HELM_MAX_CHART_BYTES=1048576 -e KURRA_RPM_MAX_UPLOAD_BYTES=1048576 -e KURRA_APT_MAX_UPLOAD_BYTES=1048576 -e KURRA_APK_MAX_UPLOAD_BYTES=1048576 \

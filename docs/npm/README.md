@@ -75,13 +75,17 @@ not fall back to another registry.
   Concurrent identical metadata
   requests are coalesced (`singleflightDoValue`, not `cache.Gateway`'s
   storage-miss `inflight` group: the whole response is read into memory
-  here, so there's no streaming-to-disk hazard to avoid). Conditional
-  requests (`ETag`/`If-None-Match`) against a small in-process, size-bounded
-  LRU (`cache.metadataCache`) mean an unchanged document is served from a
-  cached 304 instead of paying for a full fetch + body read + JSON rewrite
-  every time. See `FetchMetadataLive`'s doc comment for why this cache is
-  deliberately in-memory-only (a miss just costs one extra fetch, never
-  staleness, since every request still revalidates live with upstream).
+  here, so there's no streaming-to-disk hazard to avoid). A small
+  in-process, size-bounded LRU (`cache.metadataCache`) holds the last copy:
+  within its freshness lifetime (`KURRA_METADATA_FRESHNESS`, a minute by
+  default, or the registry's shorter `Cache-Control: max-age`) it is served
+  without asking the upstream, for a further stale-while-revalidate window it
+  is served while one background request revalidates it, and after that a
+  request revalidates with a conditional request (`ETag`/`If-None-Match`),
+  so an unchanged document costs a 304 instead of a full fetch + body read.
+  A new version is visible within a minute or two. See `metadataCache`'s doc
+  comment for why this cache is deliberately in-memory-only, and
+  [the gateway flow](../gateway/flows.md#package-documents-live-metadata).
 - Cache-through tarball fetch, with the same single-flight coalescing,
   fetch-mode choice (cache-first/direct), and outbound-credential support.
 - **Each mirror registry carries its own upstream**
