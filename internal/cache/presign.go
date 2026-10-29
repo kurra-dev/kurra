@@ -178,7 +178,13 @@ func (g *Gateway) OpenHit(ctx context.Context, principal auth.Principal, art reg
 	if err != nil {
 		return nil, -1, false, fmt.Errorf("cache: open: %w", err)
 	}
-	return rc, hit.Size, true, nil
+	// The read's own size describes the bytes about to be sent; the earlier
+	// look at the object may predate a replacement.
+	size = hit.Size
+	if info, ok := storage.InfoOf(rc); ok && info.Size > 0 {
+		size = info.Size
+	}
+	return rc, size, true, nil
 }
 
 // PutDirect writes r to storage under art's key for principal's tenant,
