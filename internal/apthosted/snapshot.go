@@ -28,7 +28,67 @@ func validity(reg registries.Registry) time.Duration {
 	return time.Duration(registries.AptValidUntilDays(reg.Settings)) * 24 * time.Hour
 }
 
-// regenerate brings the suite's snapshots up to its listed packages: while the
+// regenerate brings the suite's snapshots up to date (see rebuild) when they
+// are behind. Callers in this process that find the same suite behind share
+// one rebuild; a caller whose change the shared rebuild missed, because it
+// began earlier, checks again and runs or joins the next one.
+func (h *Handler) regenerate(ctx context.Context, reg registries.Registry, suite string) error {
+	for range maxRegenerationPasses {
+		if _, build, err := h.plan(ctx, reg, suite); err != nil || !build {
+			return err
+		}
+		err := h.rebuilds.Do(ctx, reg.ID+"\x00"+suite, func(ctx context.Context) error {
+			return h.rebuild(ctx, reg, suite)
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf("apt indexes of suite %s still changing after %d passes", suite, maxRegenerationPasses)
+}
+
+// suitePlan is what a rebuild of a suite starts from.
+type suitePlan struct {
+	state     aptpackage.Suite
+	latest    aptpackage.Snapshot
+	hasLatest bool
+	// refresh is set when the packages are covered but the newest snapshot
+	// is due for renewal.
+	refresh bool
+}
+
+// plan reports whether the suite needs a new snapshot, and what building it
+// starts from: the newest snapshot was built at an older change counter than
+// the suite's, or its Release file is due for renewal.
+func (h *Handler) plan(ctx context.Context, reg registries.Registry, suite string) (suitePlan, bool, error) {
+	state, err := h.Store.GetSuite(ctx, reg.TenantID, reg.ID, suite)
+	if errors.Is(err, aptpackage.ErrNotFound) {
+		return suitePlan{}, false, nil
+	}
+	if err != nil {
+		return suitePlan{}, false, err
+	}
+	latest, err := h.Store.LatestSnapshot(ctx, reg.TenantID, reg.ID, suite)
+	hasLatest := err == nil
+	if err != nil && !errors.Is(err, aptpackage.ErrNotFound) {
+		return suitePlan{}, false, err
+	}
+	p := suitePlan{state: state, latest: latest, hasLatest: hasLatest}
+	covered := int64(-1)
+	if hasLatest {
+		covered = latest.BuiltGeneration
+	}
+	if covered >= state.Generation {
+		period := validity(reg)
+		if !hasLatest || period == 0 || !h.now().After(latest.Date.Add(period/2)) {
+			return p, false, nil
+		}
+		p.refresh = true
+	}
+	return p, true, nil
+}
+
+// rebuild brings the suite's snapshots up to its listed packages: while the
 // newest snapshot was built at an older change counter than the suite's, it
 // generates the indexes of the listed packages, writes them under their
 // checksums and records a snapshot with a Release file listing them. A
@@ -40,37 +100,19 @@ func validity(reg registries.Registry) time.Duration {
 // same packages with a later Date, which with tenant signing is pending until
 // the tenant signs it. That is what makes the tenant keep signing.
 //
-// It holds no lock across storage writes. Concurrent callers each build, and
-// the store records one snapshot per counter value (or renewal), so a caller
-// that loses finds its change covered. Index files are content-addressed, so a
-// loser's writes are harmless.
-func (h *Handler) regenerate(ctx context.Context, reg registries.Registry, suite string) error {
+// It holds no lock across storage writes. Concurrent rebuilds (on other
+// replicas) each build, and the store records one snapshot per counter value
+// (or renewal), so a rebuild that loses finds its change covered. Index files
+// are content-addressed, so a loser's writes are harmless.
+func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, suite string) error {
 	pending := registries.AptSigning(reg.Settings) == registries.SigningTenant
 	period := validity(reg)
 	for range maxRegenerationPasses {
-		state, err := h.Store.GetSuite(ctx, reg.TenantID, reg.ID, suite)
-		if errors.Is(err, aptpackage.ErrNotFound) {
-			return nil
-		}
-		if err != nil {
+		p, build, err := h.plan(ctx, reg, suite)
+		if err != nil || !build {
 			return err
 		}
-		latest, err := h.Store.LatestSnapshot(ctx, reg.TenantID, reg.ID, suite)
-		hasLatest := err == nil
-		if err != nil && !errors.Is(err, aptpackage.ErrNotFound) {
-			return err
-		}
-		covered := int64(-1)
-		if hasLatest {
-			covered = latest.BuiltGeneration
-		}
-		refresh := false
-		if covered >= state.Generation {
-			if !hasLatest || period == 0 || !h.now().After(latest.Date.Add(period/2)) {
-				return nil
-			}
-			refresh = true
-		}
+		state, latest, hasLatest, refresh := p.state, p.latest, p.hasLatest, p.refresh
 
 		listed, err := h.Store.ListListed(ctx, reg.TenantID, reg.ID, suite)
 		if err != nil {

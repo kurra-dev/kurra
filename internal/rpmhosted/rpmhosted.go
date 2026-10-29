@@ -69,6 +69,10 @@ type Handler struct {
 	Guardrail *reservations.Guardrail
 	// MaxUploadBytes caps one .rpm; 0 means config.DefaultRPMMaxUploadBytes.
 	MaxUploadBytes int64
+
+	// rebuilds shares one rebuild of a registry's repodata between the
+	// requests that find it behind at once.
+	rebuilds hosted.Rebuilds
 }
 
 var _ api.RPMHosted = (*Handler)(nil)

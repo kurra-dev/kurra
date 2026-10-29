@@ -125,8 +125,12 @@ Customers whose networks block direct storage access run kurra inside their own 
 ## Rotating pods during a download
 
 With `proxy`, a download is held by the one kurra pod that serves it, so it ends when that pod stops (a rolling
-update, a node drain, a kill). On `SIGTERM` the pod stops taking new requests and lets the ones in flight finish for
-`KURRA_SHUTDOWN_TIMEOUT` less 5 seconds (20 seconds of the default 25). A response whose handler has finished still
+update, a node drain, a kill). On `SIGTERM` the pod first fails its readiness check but keeps accepting and serving for
+`KURRA_SHUTDOWN_ACCEPT_GRACE` (5 seconds by default), closing each connection after its response, so a request the
+Service or ingress routes to it before it has dropped the pod is served rather than refused, and a client's next request
+opens a connection to another pod. Then it stops taking new requests and lets the ones in flight finish for
+`KURRA_SHUTDOWN_TIMEOUT` less 5 seconds (20 seconds of the default 25); the grace does not shorten that window. A
+download that starts during the grace counts as in flight too. A response whose handler has finished still
 counts as in flight until the client has the last of its data: on Linux the pod keeps the connection open until the
 kernel has delivered what is queued on it, inside the same window. A transfer still running at the end of the window
 is cut with a connection reset, so the client fails at once and retries. A pod killed outright (`SIGKILL`, a lost node) cuts its
@@ -164,10 +168,12 @@ retry, starts from byte 0 and lands on a healthy pod.
   at least `KURRA_REDIRECT_MIN_BYTES` redirect (see above), so manifests and misses still stream.
 
 To let more transfers finish before a pod's connections are reset, raise the shutdown timeout (`shutdown.timeout` in
-the Helm values; the pod's termination grace period follows it).
+the Helm values; the pod's termination grace period follows it). If requests are still refused right after `SIGTERM`,
+your load balancer takes longer than the accept grace to drop a pod: raise `shutdown.acceptGrace` rather than adding a
+pre-stop sleep, which delays the readiness failure and keeps connections alive; the two add up.
 
 A cut transfer is in the request log: `aborted=true` at warn level, with the `bytes` sent and the `range` the client
-asked for, if any. The shutdown lines `shutdown signal received` (its `drain` is the window above) and `registry
+asked for, if any. The shutdown lines `shutdown signal received` (its `accept_grace` and `drain` are the windows above) and `registry
 listener shutdown timed out, forcing remaining connections closed` mark the pod's side.
 
 ## Integrity

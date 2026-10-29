@@ -99,7 +99,7 @@ type env struct {
 }
 
 // newEnv needs KURRA_TEST_DATABASE_URL and self-skips without it.
-func newEnv(t *testing.T) *env {
+func newEnv(t testing.TB) *env {
 	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -245,7 +245,7 @@ type uploadForm struct {
 	repositories string
 }
 
-func (e *env) uploadAs(t *testing.T, token string, reg registries.Registry, f uploadForm) *httptest.ResponseRecorder {
+func (e *env) uploadAs(t testing.TB, token string, reg registries.Registry, f uploadForm) *httptest.ResponseRecorder {
 	t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -273,14 +273,14 @@ func (e *env) uploadAs(t *testing.T, token string, reg registries.Registry, f up
 	return serve(e.router, req)
 }
 
-func (e *env) upload(t *testing.T, reg registries.Registry, f uploadForm) *httptest.ResponseRecorder {
+func (e *env) upload(t testing.TB, reg registries.Registry, f uploadForm) *httptest.ResponseRecorder {
 	t.Helper()
 	return e.uploadAs(t, tokenMember, reg, f)
 }
 
 // publish uploads p to the branch's main repository, failing the test unless it
 // is created.
-func (e *env) publish(t *testing.T, reg registries.Registry, p pkg) {
+func (e *env) publish(t testing.TB, reg registries.Registry, p pkg) {
 	t.Helper()
 	rec := e.upload(t, reg, uploadForm{data: p.bytes(), filename: p.filename(), branch: branch})
 	if rec.Code != http.StatusCreated {

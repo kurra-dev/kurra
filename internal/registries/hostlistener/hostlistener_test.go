@@ -327,6 +327,22 @@ func testServer(t *testing.T, factories map[ecosystem.Ecosystem]HandlerFactory, 
 	return srv
 }
 
+func TestNew_CarriesTheConnectionLimits(t *testing.T) {
+	srv, err := New(Config{
+		Addr: "127.0.0.1:0", BaseDomain: base, Resolver: registries.NewResolver(&fakeStore{}),
+		IdleTimeout: 90 * time.Second, MaxHeaderBytes: 64 << 10,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if srv.IdleTimeout != 90*time.Second || srv.MaxHeaderBytes != 64<<10 {
+		t.Fatalf("IdleTimeout = %v, MaxHeaderBytes = %d, want 90s and 65536", srv.IdleTimeout, srv.MaxHeaderBytes)
+	}
+	if srv.ReadTimeout != 0 || srv.WriteTimeout != 0 {
+		t.Fatalf("ReadTimeout = %v, WriteTimeout = %v: they would cut long transfers", srv.ReadTimeout, srv.WriteTimeout)
+	}
+}
+
 func TestServer_GracefulShutdown(t *testing.T) {
 	started, release := make(chan struct{}), make(chan struct{})
 	srv := testServer(t, map[ecosystem.Ecosystem]HandlerFactory{

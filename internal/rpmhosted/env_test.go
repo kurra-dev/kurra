@@ -142,7 +142,7 @@ func upstreamRepodata(href string, pkg []byte) (repomd, primaryGz []byte) {
 }
 
 // newEnv needs KURRA_TEST_DATABASE_URL and self-skips without it.
-func newEnv(t *testing.T) *env {
+func newEnv(t testing.TB) *env {
 	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -277,7 +277,7 @@ func (e *env) pendingPath(reg registries.Registry) string {
 	return "/api/v1/tenants/" + reg.TenantID + "/registries/" + reg.ID + "/rpm/pending-repomd"
 }
 
-func uploadRequest(t *testing.T, token, path string, rpmBytes []byte) *http.Request {
+func uploadRequest(t testing.TB, token, path string, rpmBytes []byte) *http.Request {
 	t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -306,12 +306,12 @@ func serve(router http.Handler, req *http.Request) *httptest.ResponseRecorder {
 }
 
 // upload posts an rpm to a registry of the env's tenant as the publisher.
-func (e *env) upload(t *testing.T, reg registries.Registry, rpmBytes []byte) *httptest.ResponseRecorder {
+func (e *env) upload(t testing.TB, reg registries.Registry, rpmBytes []byte) *httptest.ResponseRecorder {
 	t.Helper()
 	return serve(e.router, uploadRequest(t, tokenMember, e.uploadPath(reg.TenantID, reg.ID), rpmBytes))
 }
 
-func (e *env) mustUpload(t *testing.T, reg registries.Registry, rpmBytes []byte) {
+func (e *env) mustUpload(t testing.TB, reg registries.Registry, rpmBytes []byte) {
 	t.Helper()
 	if rec := e.upload(t, reg, rpmBytes); rec.Code != http.StatusCreated {
 		t.Fatalf("upload: status = %d, body = %s", rec.Code, rec.Body.String())
@@ -337,7 +337,7 @@ func requireStatus(t *testing.T, rec *httptest.ResponseRecorder, want int) {
 	}
 }
 
-func readFile(t *testing.T, path string) []byte {
+func readFile(t testing.TB, path string) []byte {
 	t.Helper()
 	b, err := os.ReadFile(path)
 	if err != nil {
@@ -349,7 +349,7 @@ func readFile(t *testing.T, path string) []byte {
 func testRPM(t *testing.T) []byte { return readFile(t, testRPMFixture) }
 
 // headerFixture reads a real package from the header parser's corpus.
-func headerFixture(t *testing.T, name string) []byte {
+func headerFixture(t testing.TB, name string) []byte {
 	t.Helper()
 	return readFile(t, filepath.Join("..", "rpmheader", "testdata", "rpms", name))
 }

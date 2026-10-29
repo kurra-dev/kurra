@@ -24,6 +24,10 @@ type Config struct {
 	// the listener is plain HTTP, for an ingress that terminates TLS.
 	TLSCertFile string
 	TLSKeyFile  string
+	// IdleTimeout and MaxHeaderBytes are the server's fields of the same
+	// name; zero leaves net/http's default.
+	IdleTimeout    time.Duration
+	MaxHeaderBytes int
 	// Factories overrides the handlers added with RegisterHostnameHandler
 	// when non-nil; for tests.
 	Factories map[ecosystem.Ecosystem]HandlerFactory
@@ -55,7 +59,13 @@ func New(cfg Config) (*http.Server, error) {
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	return &http.Server{Addr: cfg.Addr, Handler: NewHandler(cfg), ReadHeaderTimeout: readHeaderTimeout}, nil
+	return &http.Server{
+		Addr:              cfg.Addr,
+		Handler:           NewHandler(cfg),
+		ReadHeaderTimeout: readHeaderTimeout,
+		IdleTimeout:       cfg.IdleTimeout,
+		MaxHeaderBytes:    cfg.MaxHeaderBytes,
+	}, nil
 }
 
 // NewHandler returns the handler that resolves a request's Host to a registry

@@ -80,6 +80,9 @@ type Handler struct {
 
 	// flagged remembers when a blocked package's download was last flagged.
 	flagged sync.Map
+	// rebuilds shares one rebuild of a repository's index between the
+	// requests that find it behind at once.
+	rebuilds hosted.Rebuilds
 }
 
 var _ api.ApkHosted = (*Handler)(nil)

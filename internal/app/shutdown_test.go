@@ -82,17 +82,37 @@ func TestShutdownClock_NothingStartsTheClockBeforeTheFirstCall(t *testing.T) {
 	}
 }
 
-// The drain the shutdown log announces is the window the listeners really get.
-func TestListenerDrain_IsTheListenerWindow(t *testing.T) {
-	for _, budget := range []time.Duration{10 * time.Second, 25 * time.Second, 60 * time.Second} {
-		f := newFakeNow()
-		c := clockOn(f, budget)
-		start := f.now()
-		ctx, cancel := c.CtxBefore(flushReserve, flushFloor)
-		if got := deadlineOf(t, ctx).Sub(start); got != listenerDrain(budget) {
-			t.Errorf("budget %v: listeners get %v, listenerDrain says %v", budget, got, listenerDrain(budget))
+// The drain the shutdown log announces is the window the listeners really get
+// once the accept grace is over: the grace never shortens it.
+func TestListenerDrain_IsTheListenerWindowAfterTheGrace(t *testing.T) {
+	for _, timeout := range []time.Duration{10 * time.Second, 25 * time.Second, 60 * time.Second} {
+		for _, grace := range []time.Duration{0, 5 * time.Second, 30 * time.Second} {
+			cfg := config.Config{ShutdownTimeout: timeout, ShutdownAcceptGrace: grace}
+			f := newFakeNow()
+			c := clockOn(f, shutdownBudget(cfg))
+			c.Deadline()
+			f.advance(grace)
+			graceEnd := f.now()
+			ctx, cancel := c.CtxBefore(flushReserve, flushFloor)
+			if got := deadlineOf(t, ctx).Sub(graceEnd); got != listenerDrain(timeout) {
+				t.Errorf("timeout %v, grace %v: listeners get %v after the grace, listenerDrain says %v", timeout, grace, got, listenerDrain(timeout))
+			}
+			if got := softStopTimeout(shutdownBudget(cfg)); got != grace+timeout-flushReserve {
+				t.Errorf("timeout %v, grace %v: jobs get %v, want the grace plus %v", timeout, grace, got, timeout-flushReserve)
+			}
+			cancel()
 		}
-		cancel()
+	}
+}
+
+func TestShutdownBudget_AddsTheGraceToTheTimeout(t *testing.T) {
+	cfg := config.Config{ShutdownTimeout: 25 * time.Second, ShutdownAcceptGrace: 5 * time.Second}
+	if got := shutdownBudget(cfg); got != 30*time.Second {
+		t.Fatalf("shutdownBudget = %v, want 30s", got)
+	}
+	cfg.ShutdownAcceptGrace = 0
+	if got := shutdownBudget(cfg); got != 25*time.Second {
+		t.Fatalf("shutdownBudget without a grace = %v, want 25s", got)
 	}
 }
 

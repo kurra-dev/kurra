@@ -343,12 +343,40 @@ become ready and the rollout stalls (the old pods keep serving); set
 
 ## Shutdown
 
-On SIGTERM kurra drains requests and lets running background jobs finish for
-up to `shutdown.timeout` seconds (default 25, passed as
-`KURRA_SHUTDOWN_TIMEOUT`, at least 10). The chart sets the pod's
-`terminationGracePeriodSeconds` to `lifecycle.preStop.sleepSeconds +
-shutdown.timeout + 8`; a grace period you override by other means must stay at
-least that long, or Kubernetes kills the pod mid-drain.
+On SIGTERM kurra first answers 503 on `/readyz` but keeps accepting and
+serving for `shutdown.acceptGrace` seconds (default 5, passed as
+`KURRA_SHUTDOWN_ACCEPT_GRACE`), closing every connection after its response:
+the Service and the ingress take a moment to drop a terminating pod, and a
+connection they send it meanwhile is served rather than refused, while a
+client's next request opens a new connection that lands on another pod. Then
+kurra drains requests and lets running background jobs finish for up to
+`shutdown.timeout` seconds (default 25, passed as `KURRA_SHUTDOWN_TIMEOUT`, at
+least 10). The grace comes before the timeout, not out of it. The chart sets the
+pod's `terminationGracePeriodSeconds` to `lifecycle.preStop.sleepSeconds +
+shutdown.acceptGrace + shutdown.timeout + 8`; a grace period you override by
+other means must stay at least that long, or Kubernetes kills the pod
+mid-drain.
+
+`lifecycle.preStop.sleepSeconds` defaults to 0 because the accept grace does
+the same job better: during a pre-stop sleep kurra has not been told to stop,
+so it still reports ready and keeps connections alive, and its idle ones are
+not closed until the listener stops. The two add up, so set one or the other.
+
+Keep an ingress's upstream keep-alive timeout below kurra's
+`KURRA_HTTP_IDLE_TIMEOUT` (120 seconds; nginx and AWS ALB use 60, Traefik 90),
+or the ingress may reuse a connection kurra has just closed and answer 502.
+
+## Memory limit
+
+Set a memory limit under `resources` (the default `resources: {}` sets none).
+At start kurra reads its container's cgroup memory limit and sets the Go
+runtime's soft memory limit to a share of it, `KURRA_MEMORY_LIMIT_RATIO`
+(default 0.85; set it with `extraEnv`). The garbage collector then works harder
+as the heap nears the limit, instead of letting a burst of large requests take
+the heap to about twice its live size and the pod past its limit, where it is
+OOM-killed. The start-up log line `go memory limit set from the container's
+memory limit` shows the value. Without a container limit nothing is set. A
+`GOMEMLIMIT` in `extraEnv` always wins, and a ratio of 0 turns this off.
 
 ## Verification
 

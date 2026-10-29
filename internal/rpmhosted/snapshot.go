@@ -16,29 +16,52 @@ import (
 // more packages were published while it ran.
 const maxRegenerationPasses = 5
 
-// regenerate brings the registry's snapshots up to its packages: while the
+// regenerate brings the registry's snapshots up to date (see rebuild) when
+// they are behind. Callers in this process that find the same registry behind
+// share one rebuild; a caller whose change the shared rebuild missed, because
+// it began earlier, checks again and runs or joins the next one.
+func (h *Handler) regenerate(ctx context.Context, reg registries.Registry) error {
+	for range maxRegenerationPasses {
+		if _, behind, err := h.behind(ctx, reg); err != nil || !behind {
+			return err
+		}
+		if err := h.rebuilds.Do(ctx, reg.ID, func(ctx context.Context) error { return h.rebuild(ctx, reg) }); err != nil {
+			return err
+		}
+	}
+	return fmt.Errorf("rpm repodata still changing after %d passes", maxRegenerationPasses)
+}
+
+// behind returns the registry's change counter and whether its newest
+// snapshot was built at an older one.
+func (h *Handler) behind(ctx context.Context, reg registries.Registry) (int64, bool, error) {
+	generation, err := h.Store.Generation(ctx, reg.TenantID, reg.ID)
+	if err != nil {
+		return 0, false, err
+	}
+	covered, err := h.Store.CoveredGeneration(ctx, reg.TenantID, reg.ID)
+	if err != nil {
+		return 0, false, err
+	}
+	return generation, covered < generation, nil
+}
+
+// rebuild brings the registry's snapshots up to its packages: while the
 // newest snapshot was built at an older change counter than the registry's,
 // it generates the repodata of the ready packages, writes the metadata files
 // under their checksum names and records a snapshot. A registry with tenant
 // signing records it as pending, anything else as the active one.
 //
-// It holds no lock across storage writes. Concurrent callers each build, and
-// the store records one snapshot per counter value, so a caller that loses
-// finds its change covered. Metadata files are content-addressed, so a loser's
-// writes are harmless.
-func (h *Handler) regenerate(ctx context.Context, reg registries.Registry) error {
+// It holds no lock across storage writes. Concurrent rebuilds (on other
+// replicas) each build, and the store records one snapshot per counter value,
+// so a rebuild that loses finds its change covered. Metadata files are
+// content-addressed, so a loser's writes are harmless.
+func (h *Handler) rebuild(ctx context.Context, reg registries.Registry) error {
 	pending := registries.RPMSigning(reg.Settings) == registries.SigningTenant
 	for range maxRegenerationPasses {
-		generation, err := h.Store.Generation(ctx, reg.TenantID, reg.ID)
-		if err != nil {
+		generation, behind, err := h.behind(ctx, reg)
+		if err != nil || !behind {
 			return err
-		}
-		covered, err := h.Store.CoveredGeneration(ctx, reg.TenantID, reg.ID)
-		if err != nil {
-			return err
-		}
-		if covered >= generation {
-			return nil
 		}
 
 		packages, err := h.Store.ListReady(ctx, reg.TenantID, reg.ID)

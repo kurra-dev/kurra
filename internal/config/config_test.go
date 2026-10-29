@@ -344,6 +344,108 @@ func TestValidate_UpstreamRateLimits(t *testing.T) {
 	}
 }
 
+func TestValidate_ShutdownAcceptGrace(t *testing.T) {
+	cases := []struct {
+		name, env string
+		want      time.Duration
+		wantErr   bool
+	}{
+		{"unset uses the default", "", DefaultShutdownAcceptGrace, false},
+		{"explicit", "15s", 15 * time.Second, false},
+		{"zero turns it off", "0", 0, false},
+		{"negative", "-1s", -time.Second, true},
+		{"unparseable", "soon", -1, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KURRA_SHUTDOWN_ACCEPT_GRACE", tc.env)
+			c := Load()
+			if c.ShutdownAcceptGrace != tc.want {
+				t.Fatalf("ShutdownAcceptGrace = %v, want %v", c.ShutdownAcceptGrace, tc.want)
+			}
+			err := c.Validate()
+			switch {
+			case tc.wantErr && (err == nil || !strings.Contains(err.Error(), "KURRA_SHUTDOWN_ACCEPT_GRACE")):
+				t.Fatalf("Validate() = %v, want an error naming KURRA_SHUTDOWN_ACCEPT_GRACE", err)
+			case !tc.wantErr && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			}
+		})
+	}
+}
+
+func TestValidate_MemoryLimitRatio(t *testing.T) {
+	cases := []struct {
+		name, env string
+		want      float64
+		wantErr   bool
+	}{
+		{"unset uses the default", "", DefaultMemoryLimitRatio, false},
+		{"explicit", "0.7", 0.7, false},
+		{"zero turns it off", "0", 0, false},
+		{"one", "1", 1, false},
+		{"over one", "1.2", 1.2, true},
+		{"negative", "-0.1", -0.1, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KURRA_MEMORY_LIMIT_RATIO", tc.env)
+			c := Load()
+			if c.MemoryLimitRatio != tc.want {
+				t.Fatalf("MemoryLimitRatio = %v, want %v", c.MemoryLimitRatio, tc.want)
+			}
+			err := c.Validate()
+			switch {
+			case tc.wantErr && (err == nil || !strings.Contains(err.Error(), "KURRA_MEMORY_LIMIT_RATIO")):
+				t.Fatalf("Validate() = %v, want an error naming KURRA_MEMORY_LIMIT_RATIO", err)
+			case !tc.wantErr && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			}
+		})
+	}
+	t.Run("unparseable", func(t *testing.T) {
+		t.Setenv("KURRA_MEMORY_LIMIT_RATIO", "most")
+		if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), "KURRA_MEMORY_LIMIT_RATIO") {
+			t.Fatalf("Validate() = %v, want an error naming KURRA_MEMORY_LIMIT_RATIO", err)
+		}
+	})
+}
+
+func TestValidate_HTTPLimits(t *testing.T) {
+	cases := []struct {
+		name, key, env, wantErr string
+	}{
+		{"defaults", "", "", ""},
+		{"idle timeout explicit", "KURRA_HTTP_IDLE_TIMEOUT", "90s", ""},
+		{"idle timeout zero", "KURRA_HTTP_IDLE_TIMEOUT", "0", "KURRA_HTTP_IDLE_TIMEOUT"},
+		{"idle timeout unparseable", "KURRA_HTTP_IDLE_TIMEOUT", "long", "KURRA_HTTP_IDLE_TIMEOUT"},
+		{"header bytes explicit", "KURRA_HTTP_MAX_HEADER_BYTES", "65536", ""},
+		{"header bytes at the minimum", "KURRA_HTTP_MAX_HEADER_BYTES", "4096", ""},
+		{"header bytes below the minimum", "KURRA_HTTP_MAX_HEADER_BYTES", "4095", "KURRA_HTTP_MAX_HEADER_BYTES"},
+		{"header bytes unparseable", "KURRA_HTTP_MAX_HEADER_BYTES", "64k", "KURRA_HTTP_MAX_HEADER_BYTES"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KURRA_HTTP_IDLE_TIMEOUT", "")
+			t.Setenv("KURRA_HTTP_MAX_HEADER_BYTES", "")
+			if tc.key != "" {
+				t.Setenv(tc.key, tc.env)
+			}
+			c := Load()
+			if tc.key == "" && (c.HTTPIdleTimeout != DefaultHTTPIdleTimeout || c.HTTPMaxHeaderBytes != DefaultHTTPMaxHeaderBytes) {
+				t.Fatalf("defaults = %v, %d", c.HTTPIdleTimeout, c.HTTPMaxHeaderBytes)
+			}
+			err := c.Validate()
+			switch {
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("Validate() = %v, want an error naming %s", err, tc.wantErr)
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			}
+		})
+	}
+}
+
 func TestLoad_MirrorCachePrune(t *testing.T) {
 	for _, k := range []string{"KURRA_MIRROR_CACHE_PRUNE_INTERVAL", "KURRA_APT_CACHE_IDLE", "KURRA_APT_BYHASH_IDLE"} {
 		t.Setenv(k, "")
