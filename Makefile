@@ -18,6 +18,8 @@
 #   KIND_HTTPS_PORT=443           kind-up: host port for HTTPS (other values suit host-side clients only)
 #   KIND_CLUSTER=kurra-kind       the kind cluster's name
 #   KIND_ENV_FILE=path            kind-up: the .env whose GitHub/SSO/telemetry settings it passes on (default: .env)
+#   PKG=./internal/x BENCH=re     bench, bench-compare: which package (required) and benchmarks;
+#                                 COUNT=6 rounds, BENCHTIME=1s, BASE=origin/main (bench-compare's baseline ref)
 
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
