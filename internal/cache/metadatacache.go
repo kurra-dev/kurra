@@ -24,21 +24,24 @@ type cachedMetadata struct {
 	// link is the Link header of a paginated listing.
 	link string
 	// fetchedAt is when upstream last confirmed this body (a 200 or a
-	// 304); stale-serve is bounded by its age.
+	// 304); freshness and stale-serve are bounded by its age.
 	fetchedAt time.Time
+	// fresh is how long after fetchedAt the body is served without asking
+	// the upstream, and swr how much longer it may still be served while
+	// one background request revalidates it. See metadataLifetime.
+	fresh, swr time.Duration
 }
 
 // metadataCache is a small in-process, size-bounded LRU that
 // Gateway.FetchMetadataLive uses to remember the last body+ETag seen per
-// key, so a repeat request for an unchanged upstream document can be
-// served from a 304 instead of a full re-fetch. Deliberately in-memory
-// only, not backed by storage.Store: unlike a cached artifact (shared
-// across replicas because staleness would be observable), this only ever
-// backs a live proxy that revalidates with upstream on every single
-// request — a miss here (a cold replica, or an evicted entry) costs one
-// extra full fetch, never staleness, so there's no correctness reason to
-// pay for cross-replica coordination. The same entry doubles as the
-// stale-if-error copy during an upstream outage (see staleServable), where
+// key: a request within the copy's freshness lifetime is answered from it,
+// and a later one revalidates with a conditional request, so an unchanged
+// document costs a 304 instead of a full re-fetch. Deliberately in-memory
+// only, not backed by storage.Store: the lifetime is short (a minute by
+// default), so a miss here (a cold replica, or an evicted entry) costs one
+// extra full fetch and replicas disagree for at most that long, which is no
+// reason to pay for cross-replica coordination. The same entry doubles as
+// the stale-if-error copy during an upstream outage (see serveStale), where
 // a miss just means no stale copy on that replica. See docs/npm/README.md.
 type metadataCache struct {
 	mu       sync.Mutex

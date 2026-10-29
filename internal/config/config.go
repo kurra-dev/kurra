@@ -172,6 +172,14 @@ type Config struct {
 	// than zero and at most MaxUsageFlushInterval.
 	UsageFlushInterval time.Duration
 
+	// MetadataFreshness is how long a live-proxied metadata document is
+	// served from memory without asking the upstream again; an upstream
+	// Cache-Control may shorten it. Zero asks on every request.
+	// MetadataStaleWhileRevalidate is how much longer an older copy is still
+	// served while one background request revalidates it. Both at least zero.
+	MetadataFreshness            time.Duration
+	MetadataStaleWhileRevalidate time.Duration
+
 	// ShutdownTimeout is the whole time a SIGINT/SIGTERM gives shutdown:
 	// listeners and running jobs drain within it, and the last part is kept
 	// for the final writes and closing the database. At least
@@ -544,6 +552,12 @@ func (c Config) Validate() error {
 	if c.DBConnMaxIdleTime <= 0 {
 		errs = append(errs, errors.New("KURRA_DB_CONN_MAX_IDLE_TIME must be a duration greater than zero, such as 5m"))
 	}
+	if c.MetadataFreshness < 0 {
+		errs = append(errs, errors.New("KURRA_METADATA_FRESHNESS must be a duration of zero or more, such as 60s"))
+	}
+	if c.MetadataStaleWhileRevalidate < 0 {
+		errs = append(errs, errors.New("KURRA_METADATA_STALE_WHILE_REVALIDATE must be a duration of zero or more, such as 60s"))
+	}
 	if c.ShutdownTimeout < MinShutdownTimeout {
 		errs = append(errs, fmt.Errorf("KURRA_SHUTDOWN_TIMEOUT must be a duration of at least %s, such as 25s", MinShutdownTimeout))
 	}
@@ -757,6 +771,9 @@ func Load() Config {
 		ShutdownTimeout:         getEnvDurationChecked("KURRA_SHUTDOWN_TIMEOUT", DefaultShutdownTimeout),
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
+
+		MetadataFreshness:            getEnvDurationChecked("KURRA_METADATA_FRESHNESS", DefaultMetadataFreshness),
+		MetadataStaleWhileRevalidate: getEnvDurationChecked("KURRA_METADATA_STALE_WHILE_REVALIDATE", DefaultMetadataStaleWhileRevalidate),
 
 		AdvisoryCacheTTL:          getEnvDuration("KURRA_ADVISORY_CACHE_TTL", 6*time.Hour),
 		AdvisorySweepInterval:     getEnvDuration("KURRA_ADVISORY_SWEEP_INTERVAL", time.Hour),
@@ -975,6 +992,16 @@ const (
 	DefaultPresignTTL       = 15 * time.Minute
 	DefaultSettingsCacheTTL = 30 * time.Second
 	MaxPresignTTL           = 7 * 24 * time.Hour
+
+	// A minute keeps a new release visible within a minute or two, while a
+	// busy metadata document costs its upstream one request a minute rather
+	// than one per client request. The stale window equals the lifetime, so
+	// no copy older than twice the lifetime is served while the upstream
+	// answers, and a document read at least once a minute never makes a
+	// client wait for its revalidation.
+	DefaultMetadataFreshness            = time.Minute
+	DefaultMetadataStaleWhileRevalidate = time.Minute
+
 	DefaultRedirectMinBytes = 1 << 20
 
 	DefaultUsageFlushInterval = 5 * time.Second

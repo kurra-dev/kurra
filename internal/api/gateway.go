@@ -19,7 +19,9 @@ import (
 )
 
 // cacheStatusHeader reports how a response was served: HIT or MISS for an
-// artifact, LIVE (revalidated against the upstream) or STALE for metadata.
+// artifact; for metadata LIVE (the upstream answered this request), HIT (a
+// fresh copy in memory), REVALIDATING (an older copy in memory, served while a
+// background request revalidates it) or STALE (the upstream is failing).
 const cacheStatusHeader = "X-Kurra-Cache"
 
 // cacheStatusKey carries the same value to RequestLogger.
@@ -42,11 +44,18 @@ func setArtifactCacheStatus(c *gin.Context, hit bool) {
 }
 
 // setStaleHeaders marks a stale-if-error metadata response (RFC 9111):
-// Warning 110, Age, and X-Kurra-Stale. A fresh response only gets the LIVE
+// Warning 110, Age, and X-Kurra-Stale. Any other response only gets its
 // cache status.
 func setStaleHeaders(c *gin.Context, res cache.MetadataResponse) {
 	if !res.Stale {
-		setCacheStatus(c, "LIVE")
+		switch res.Source {
+		case cache.MetadataFresh:
+			setCacheStatus(c, "HIT")
+		case cache.MetadataRevalidating:
+			setCacheStatus(c, "REVALIDATING")
+		default:
+			setCacheStatus(c, "LIVE")
+		}
 		return
 	}
 	setCacheStatus(c, "STALE")

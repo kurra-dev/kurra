@@ -109,7 +109,7 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
 | --- | --- |
 | Mirror / hosted | A registry is a pull-through cache of an upstream (mirror) or an origin kurra publishes to (hosted) |
 | Artifact | One cacheable file: a tarball, wheel, `.deb`, layer. Immutable once published, so it is cached |
-| Metadata | A mutable document that lists artifacts: a package document, an index. Revalidated live, never served as a plain cache hit |
+| Metadata | A mutable document that lists artifacts: a package document, an index. Never stored; served from memory for a short freshness lifetime (a minute by default), then revalidated live (see [flows.md](flows.md#package-documents-live-metadata)) |
 | Hit / miss | Whether the artifact's object exists in the tenant's bucket under its storage key |
 | Gate | A control that can refuse a request. Gates are listed in [controls.md](controls.md) |
 | Verdict | A gate's decision: allow, warn or block, with reasons |

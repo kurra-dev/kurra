@@ -79,7 +79,9 @@ a *scope* (`internal/stack/scope.go`) that is undone afterwards:
 
 kurra caches tenant settings per process for 30s; the stack sets
 `KURRA_SETTINGS_CACHE_TTL=1s`, and `c.Settings(...)` waits for it, so a
-scenario can change a setting and see it apply.
+scenario can change a setting and see it apply. It also sets
+`KURRA_METADATA_FRESHNESS=0`, so every metadata request reaches the fixture
+and a fault or change applied to it shows on the next one.
 
 Scenarios needing different process-level configuration name a **profile**
 (`stack.Profiles`); a stack is reused only by cells with the same profile:

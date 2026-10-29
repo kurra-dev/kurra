@@ -60,9 +60,10 @@ sequenceDiagram
 The metadata leg goes through `cache.Gateway.FetchMetadataLive`, not
 `Deliver`. It shares the tarball leg's per-upstream rate
 limiter and credential resolution, but deliberately never touches
-`storage.Store`: the document is mutable, so every request still
-revalidates live with upstream (via `If-None-Match`) rather than being
-served from a cache hit. `Up` here is the upstream of the resolved mirror
+`storage.Store`: the document is mutable, so it is held in memory only, for
+a freshness lifetime of a minute by default, and revalidated with upstream
+(via `If-None-Match`) once that has passed, in the background while the
+copy is still recent. `Up` here is the upstream of the resolved mirror
 registry (`registry.npmjs.org` for the seeded `npmjs` mirror). If the
 upstream is unreachable the last packument fetched for that registry is
 served. See [README.md](README.md).

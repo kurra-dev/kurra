@@ -25,6 +25,11 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 		); err == nil {
 			g.cacheRequests = c
 		}
+		if c, err := meter.Int64Counter("cache.metadata_requests",
+			metric.WithDescription("Live metadata responses, by ecosystem and result: fresh (from memory), revalidating (from memory while a background request revalidates), upstream, stale (upstream failing) or error"),
+		); err == nil {
+			g.metadataRequests = c
+		}
 		if h, err := meter.Float64Histogram("cache.upstream_fetch.duration",
 			metric.WithDescription("Duration of an upstream registry fetch"),
 			metric.WithUnit("s"),
@@ -69,6 +74,7 @@ func defaultObservability(g *Gateway) {
 	g.tracer = tracenoop.NewTracerProvider().Tracer("kurra/cache")
 	meter := metricnoop.NewMeterProvider().Meter("kurra/cache")
 	g.cacheRequests, _ = meter.Int64Counter("cache.requests")
+	g.metadataRequests, _ = meter.Int64Counter("cache.metadata_requests")
 	g.upstreamFetchDuration, _ = meter.Float64Histogram("cache.upstream_fetch.duration")
 	g.rateLimitWait, _ = meter.Float64Histogram("cache.upstream_rate_limit.wait")
 	g.promoteDuration, _ = meter.Float64Histogram("cache.promote.duration")

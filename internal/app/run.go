@@ -656,7 +656,8 @@ func run(version string, ed Edition) int {
 	// UpstreamOption, so it applies whichever backend that option picked.
 	gateway := cache.New(bucketResolver, rl.UpstreamOption,
 		cache.WithUpstreamMetadataRateLimit(cfg.UpstreamMetadataRateLimit, cfg.UpstreamMetadataRateBurst),
-		cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached))
+		cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached),
+		cache.WithMetadataFreshness(cfg.MetadataFreshness, cfg.MetadataStaleWhileRevalidate), cache.WithStopContext(ctx))
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters

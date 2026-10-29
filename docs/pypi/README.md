@@ -590,8 +590,10 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
 
 - The mirror's simple-index proxy goes through
   `cache.Gateway.FetchMetadataLiveStale`: credentialed, rate-limited against
-  the per-upstream budget, coalesced, and revalidated with conditional
-  requests (a last good copy is served stale during an upstream outage).
+  the per-upstream budget, coalesced, served from memory for its freshness
+  lifetime and revalidated with conditional requests after that (a last good
+  copy is served stale during an upstream outage); see
+  [the gateway flow](../gateway/flows.md#package-documents-live-metadata).
 - A mirror converts the upstream page on every request (the index is not
   cached in its rewritten form), and has no ETag of its own for either
   representation.

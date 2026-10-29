@@ -452,6 +452,9 @@ func (s *Stack) startKurra(ctx context.Context, image string, leaf *pki.Leaf, li
 		"KURRA_UPSTREAM_METADATA_RATE_BURST": "2000",
 		"KURRA_BOOTSTRAP_TOKEN_FILE":         "/tmp/bootstrap-token",
 		"KURRA_SETTINGS_CACHE_TTL":           settingsCacheTTL.String(),
+		// Scenarios change what the fixture answers and expect the next
+		// metadata request to see it.
+		"KURRA_METADATA_FRESHNESS": "0",
 		// kurra must trust the stack's CA to reach the storage proxy and the
 		// fixture's stand-in for the public npm registry over TLS.
 		"SSL_CERT_DIR": "/etc/ssl/certs:/cacerts",

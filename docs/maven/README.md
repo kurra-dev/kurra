@@ -649,8 +649,9 @@ See [Minimum release age](../minimum-release-age/README.md) for the settings and
   `groupId:artifactId`, so a public artifact with capital letters in its
   coordinates is not detected; the mirror deny list still refuses it once the
   artifact is deployed.
-- **A mirror's HEAD route**, a metadata time-to-live (every `maven-metadata.xml`
-  request revalidates with the upstream unless it is inside a throttle window), a
+- **A mirror's HEAD route**, a per-mirror metadata time-to-live (every
+  `maven-metadata.xml` copy lives for the deployment-wide freshness lifetime, see
+  [the gateway flow](../gateway/flows.md#package-documents-live-metadata)), a
   separate release or snapshot policy per mirror and checksum verification of the
   bytes a mirror caches are not implemented.
 - No `.meta/prefixes.txt` on a hosted registry (a 404), no `Range` requests

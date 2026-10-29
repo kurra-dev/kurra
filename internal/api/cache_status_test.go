@@ -25,7 +25,9 @@ func TestSetStaleHeaders_CacheStatus(t *testing.T) {
 		res  cache.MetadataResponse
 		want string
 	}{
-		{"fresh", cache.MetadataResponse{}, "LIVE"},
+		{"upstream", cache.MetadataResponse{}, "LIVE"},
+		{"fresh copy", cache.MetadataResponse{Source: cache.MetadataFresh, Age: time.Second}, "HIT"},
+		{"revalidating", cache.MetadataResponse{Source: cache.MetadataRevalidating, Age: time.Minute}, "REVALIDATING"},
 		{"stale", cache.MetadataResponse{Stale: true, Age: 5 * time.Second}, "STALE"},
 	}
 	for _, tt := range tests {

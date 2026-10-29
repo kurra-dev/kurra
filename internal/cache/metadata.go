@@ -70,6 +70,12 @@ func (g *Gateway) CachedMetadataUnder(principal auth.Principal, keyPrefix string
 // PyPI) can ignore it; callers relaying whatever upstream actually sent
 // (Maven, Cargo, the Go proxy) need it.
 //
+// A copy fetched within its freshness lifetime (WithMetadataFreshness, or
+// the upstream's shorter Cache-Control) is returned without asking the
+// upstream. A copy past it but within the stale-while-revalidate window is
+// returned too, while one background request revalidates it. Anything older
+// is revalidated in the foreground, as below.
+//
 // Concurrent identical requests (same principal+art) are coalesced via
 // metaGroup: the whole response is read into memory here anyway, so unlike
 // the storage-miss path's inflight group, there's no streaming-to-disk
@@ -90,16 +96,18 @@ func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principa
 
 // MetadataResponse is FetchMetadataLiveStale's result. Stale is true when
 // upstream was failing and Body is the last good copy for this tenant,
-// Age old (RFC 9111 stale-if-error).
+// Age old (RFC 9111 stale-if-error). Otherwise Source says whether the
+// upstream answered this request or the copy in memory, Age old, did.
 type MetadataResponse struct {
 	StatusCode  int
 	Body        []byte
 	ContentType string
 	// Link is the Link header of a paginated listing, when the adapter
 	// reported one.
-	Link  string
-	Stale bool
-	Age   time.Duration
+	Link   string
+	Stale  bool
+	Source MetadataSource
+	Age    time.Duration
 }
 
 // FetchMetadataLiveStale is FetchMetadataLive plus stale-if-error: when
@@ -113,7 +121,7 @@ type MetadataResponse struct {
 // before this, so a denied name never reaches here. Handlers that want
 // the RFC 9111 headers use SetStaleHeaders in internal/api.
 func (g *Gateway) FetchMetadataLiveStale(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
-	return g.fetchMetadataLive(ctx, principal, art, adapter, false)
+	return g.fetchMetadataLive(ctx, principal, art, adapter, false, false)
 }
 
 // FetchMetadataLiveThrottled is FetchMetadataLiveStale for an upstream that
@@ -124,10 +132,16 @@ func (g *Gateway) FetchMetadataLiveStale(ctx context.Context, principal auth.Pri
 // there is one, otherwise the error is an *ErrUpstreamBackoff. A later
 // answer from the upstream closes the window.
 func (g *Gateway) FetchMetadataLiveThrottled(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
-	return g.fetchMetadataLive(ctx, principal, art, adapter, true)
+	return g.fetchMetadataLive(ctx, principal, art, adapter, true, false)
 }
 
-func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, throttled bool) (MetadataResponse, error) {
+// fetchMetadataRevalidated is FetchMetadataLiveThrottled that asks the
+// upstream even when the copy in memory is fresh.
+func (g *Gateway) fetchMetadataRevalidated(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
+	return g.fetchMetadataLive(ctx, principal, art, adapter, true, true)
+}
+
+func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, throttled, revalidate bool) (MetadataResponse, error) {
 	// See fetchMode's identical comment: this is FetchMetadataLive's own
 	// adapter-touching entry point, not funneled through fetchMode, so it
 	// needs the same org tag applied independently.
@@ -142,9 +156,11 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 	}
 
 	key := principal.TenantID + ":" + art.CacheKey()
-	bgCtx := context.WithoutCancel(ctx)
 
-	res, err := singleflightDoValue(ctx, g.metaGroup, key, func() (metaRes metaFetchResult, err error) {
+	// fetch asks the upstream, conditionally when a copy is held, and updates
+	// or drops the copy by the answer. It runs inside metaGroup, for this
+	// request or for a background revalidation.
+	fetch := func(bgCtx context.Context) (metaRes metaFetchResult, err error) {
 		ctx, span := g.tracer.Start(bgCtx, "cache.fetch_metadata_live", trace.WithAttributes(
 			attribute.String("ecosystem", art.Ecosystem),
 			attribute.String("tenant_id", principal.TenantID),
@@ -219,6 +235,11 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 		if fetched.NotModified {
 			if hasCached {
 				cached.fetchedAt = time.Now()
+				// A 304 without caching headers leaves the copy's lifetime
+				// as it was.
+				if fetched.CacheControl != "" || fetched.Age != "" || fetched.RevalidateEveryRequest {
+					cached.fresh, cached.swr = metadataLifetime(g.metaFresh, g.metaSWR, fetched)
+				}
 				g.metaCache.set(key, cached)
 				return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType, link: cached.link}, nil
 			}
@@ -230,14 +251,51 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 
 		// Cached even without an ETag: it is the stale-if-error copy.
 		if fetched.StatusCode == http.StatusOK {
-			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link, fetchedAt: time.Now()})
+			fresh, swr := metadataLifetime(g.metaFresh, g.metaSWR, fetched)
+			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link, fetchedAt: time.Now(), fresh: fresh, swr: swr})
 		}
 		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link}, nil
-	})
+	}
+
+	if !revalidate {
+		if res, ok := g.metadataFromMemory(ctx, key, art.Ecosystem, fetch); ok {
+			g.recordMetadataResult(ctx, art.Ecosystem, res.Source.String())
+			return res, nil
+		}
+	}
+
+	bgCtx := context.WithoutCancel(ctx)
+	res, err := singleflightDoValue(ctx, g.metaGroup, key, func() (metaFetchResult, error) { return fetch(bgCtx) })
 	if err != nil {
+		g.recordMetadataResult(ctx, art.Ecosystem, "error")
 		return MetadataResponse{}, err
 	}
+	result := MetadataUpstream.String()
+	if res.stale {
+		result = "stale"
+	}
+	g.recordMetadataResult(ctx, art.Ecosystem, result)
 	return MetadataResponse{StatusCode: res.statusCode, Body: res.body, ContentType: res.contentType, Link: res.link, Stale: res.stale, Age: res.age}, nil
+}
+
+// metadataFromMemory answers from the copy in memory when it is within its
+// freshness lifetime, or within the stale-while-revalidate window after it,
+// in which case fetch runs once in the background to revalidate it.
+func (g *Gateway) metadataFromMemory(ctx context.Context, key, ecosystem string, fetch func(context.Context) (metaFetchResult, error)) (MetadataResponse, bool) {
+	cached, ok := g.metaCache.get(key)
+	if !ok {
+		return MetadataResponse{}, false
+	}
+	age := time.Since(cached.fetchedAt)
+	source := MetadataFresh
+	if age >= cached.fresh {
+		if age >= cached.fresh+cached.swr {
+			return MetadataResponse{}, false
+		}
+		source = MetadataRevalidating
+		g.revalidateMetadata(ctx, key, ecosystem, fetch)
+	}
+	return MetadataResponse{StatusCode: http.StatusOK, Body: cached.body, ContentType: cached.contentType, Link: cached.link, Source: source, Age: age}, true
 }
 
 // metaFetchResult is FetchMetadataLive's singleflight-coalesced value —

@@ -465,6 +465,12 @@ The live-proxied files are bounded too: `Release`, `InRelease` and
 revalidation and the stale copy is limited to 512 MiB in all, with no single
 document larger than a quarter of that kept.
 
+Unlike other ecosystems' metadata, every live-proxied apt file is revalidated
+with the upstream on every request, whatever `KURRA_METADATA_FRESHNESS` and the
+upstream's `Cache-Control` say: apt checks a `Release`, its signature and the
+indexes it lists against each other, and copies fetched at different times
+would not match. A `by-hash` file names its own content and is the exception.
+
 ## Delivery mode
 
 A registry's `delivery_mode` setting (`proxy` or `redirect`) decides how package

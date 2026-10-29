@@ -235,7 +235,9 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 
 	switch resp.StatusCode {
 	case http.StatusNotModified:
-		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: etag != ""}, nil
+		res := registry.NotModifiedResult(resp)
+		res.NotModified = etag != ""
+		return res, nil
 	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
 		return registry.MetadataResult{}, registry.NewErrUpstreamStatus(art, resp)
 	case http.StatusOK:
@@ -261,11 +263,13 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 		}
 	}
 	return registry.MetadataResult{
-		StatusCode:  http.StatusOK,
-		Body:        body,
-		ContentType: resp.Header.Get("Content-Type"),
-		ETag:        resp.Header.Get("ETag"),
-		Link:        resp.Header.Get("Link"),
+		StatusCode:   http.StatusOK,
+		Body:         body,
+		ContentType:  resp.Header.Get("Content-Type"),
+		ETag:         resp.Header.Get("ETag"),
+		Link:         resp.Header.Get("Link"),
+		CacheControl: registry.CacheControlHeader(resp.Header),
+		Age:          resp.Header.Get("Age"),
 	}, nil
 }
 

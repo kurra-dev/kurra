@@ -48,6 +48,14 @@ type Gateway struct {
 	metaCache *metadataCache
 	// metaStaleTTL bounds stale-if-error serving — see WithMetadataStaleTTL.
 	metaStaleTTL time.Duration
+	// metaFresh and metaSWR are the freshness and stale-while-revalidate
+	// windows of a metadata copy — see WithMetadataFreshness.
+	metaFresh, metaSWR time.Duration
+	// metaRevalidating holds the keys a background revalidation is running
+	// for, so each runs once.
+	metaRevalidating sync.Map
+	// stopCtx ends the Gateway's own background work — see WithStopContext.
+	stopCtx context.Context
 
 	// upstreamIdleTimeout bounds a stall in an upstream body — see
 	// WithUpstreamIdleTimeout.
@@ -212,6 +220,7 @@ type Gateway struct {
 	// unconditional.
 	tracer                trace.Tracer
 	cacheRequests         metric.Int64Counter
+	metadataRequests      metric.Int64Counter
 	upstreamFetchDuration metric.Float64Histogram
 	rateLimitWait         metric.Float64Histogram
 	promoteDuration       metric.Float64Histogram
@@ -316,6 +325,7 @@ func New(buckets BucketResolver, opts ...Option) *Gateway {
 		backoff:   newUpstreamBackoff(),
 		metaGroup: newSingleflightGroup(),
 		metaCache: newMetadataCache(defaultMetadataCacheSize),
+		stopCtx:   context.Background(),
 
 		spoolBudget: newSpoolBudget(defaultSpoolBudgetBytes),
 		goroutines:  safego.NewGroup(slog.Default(), nil),

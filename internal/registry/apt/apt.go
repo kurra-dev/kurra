@@ -215,8 +215,13 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	// A Release, its signature and the indexes it lists are checked against
+	// each other, so only a file named by its checksum is reused unasked.
+	revalidate := Classify(art.Path) != KindByHash
 	if resp.StatusCode == http.StatusNotModified {
-		return registry.MetadataResult{StatusCode: http.StatusNotModified, NotModified: true}, nil
+		res := registry.NotModifiedResult(resp)
+		res.RevalidateEveryRequest = revalidate
+		return res, nil
 	}
 	// A throttling answer is an error carrying its Retry-After, so the
 	// gateway can serve a stale copy and keep away from the upstream.
@@ -228,7 +233,9 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	if err != nil {
 		return registry.MetadataResult{}, err
 	}
-	return registry.MetadataResult{StatusCode: resp.StatusCode, Body: body, ContentType: resp.Header.Get("Content-Type"), ETag: resp.Header.Get("ETag")}, nil
+	res := registry.MetadataResultFrom(resp, body)
+	res.RevalidateEveryRequest = revalidate
+	return res, nil
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {

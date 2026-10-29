@@ -198,8 +198,22 @@ Things the diagram does not say on its own:
 
 ## Package documents (live metadata)
 
-A package document is mutable, so it is never served as a plain cache hit: it is revalidated with the upstream on every
-request, conditionally.
+A package document is mutable, so it is not cached in storage. Each replica keeps the last copy it fetched in memory and
+serves it for a short freshness lifetime without asking the upstream; after that it is revalidated with the upstream,
+conditionally.
+
+- **Fresh** (younger than `KURRA_METADATA_FRESHNESS`, a minute by default, or the upstream's `Cache-Control`
+  `s-maxage`/`max-age` less its `Age` when that is shorter): served from memory, `X-Kurra-Cache: HIT`.
+- **Revalidating** (older, but within `KURRA_METADATA_STALE_WHILE_REVALIDATE` more, a minute by default and never
+  longer than the lifetime): served from memory at once, `X-Kurra-Cache: REVALIDATING`, while one background request per
+  document revalidates it. A failed background revalidation leaves the copy as it was.
+- **Expired** (older still), or no copy: the request waits for the revalidation below, `X-Kurra-Cache: LIVE`.
+
+An upstream `no-cache`, `no-store` or `private` makes every request revalidate; `must-revalidate` rules out the
+revalidating window. The apt and RPM adapters revalidate every request whatever the upstream says (a `by-hash` file
+aside), because a client checks a `Release` or `repomd.xml`, its signature and the indexes it lists against each other,
+and copies fetched at different times would not match. Setting `KURRA_METADATA_FRESHNESS=0` revalidates every request
+for every ecosystem.
 
 ```mermaid
 sequenceDiagram
@@ -213,6 +227,11 @@ sequenceDiagram
     H->>H: refuse a reserved or ever-hosted name
     H->>H: reputation
     H->>G: FetchMetadataLiveStale(artifact)
+    alt a fresh copy in memory
+        G-->>H: the copy, without asking the upstream
+    else a copy within the revalidating window
+        G-->>H: the copy, and one background revalidation as below
+    end
     G->>G: coalesce identical requests
     G->>G: per-upstream rate limit
     G->>G: resolve the upstream credential
