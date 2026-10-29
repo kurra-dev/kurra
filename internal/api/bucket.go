@@ -590,7 +590,7 @@ func publicCheckMessage(p bucket.PublicCheck) string {
 	case bucket.PublicNotChecked:
 		return "Not checked: the endpoint check failed first."
 	case bucket.PublicCannotPresign:
-		return "This storage can't mint presigned URLs, so registries can only proxy downloads through kurra."
+		return "This bucket has no public endpoint, so registries stream downloads through kurra. Set public_endpoint to the address clients reach storage at to let them download from storage directly."
 	default:
 		if p.Detail != "" {
 			return "The check failed: " + p.Detail + "."

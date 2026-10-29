@@ -2,9 +2,11 @@ package api
 
 import (
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -106,11 +108,54 @@ func recordRedirectUsage(ctx context.Context, deps Deps, tenantID, ecosystem str
 // serveArtifactWithAdapter serves a mirror artifact through
 // cache.Gateway.Deliver: governance first, then a stream, or a 307 to storage
 // when the route class, the registry's delivery mode, the object and the
-// store all allow it. HEAD is answered from metadata when the artifact is
-// cached. Upstream statuses in relay are answered as themselves (see
-// handleFetchError).
+// store all allow it. A HEAD is answered by serveArtifactHead. Upstream
+// statuses in relay are answered as themselves (see handleFetchError).
 func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter, class registries.RouteClass, relay ...int) {
 	serveArtifactWithMode(c, deps, art, adapter, class, nil, relay...)
+}
+
+// serveArtifactHead answers a HEAD with the headers the GET would send: from
+// the stored object's metadata when it is cached; else, where the adapter can
+// ask, from a HEAD to the upstream, fetching and storing nothing; else by
+// fetching the file as the GET would, which also caches it.
+func serveArtifactHead(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode *cache.FetchMode, relay ...int) {
+	ctx := c.Request.Context()
+	info, found, err := deps.Gateway.StatHitInfo(ctx, principal, art, adapter)
+	if !handleFetchError(c, deps, art, err, relay...) {
+		return
+	}
+	if found && info.Size >= 0 {
+		setLastModified(c, info)
+		c.Header("Accept-Ranges", "bytes")
+		writeHeadOnly(c, info.Size, true)
+		return
+	}
+	if !found {
+		head, err := deps.Gateway.HeadUpstream(ctx, principal, art, adapter)
+		if !errors.Is(err, cache.ErrHeadNeedsFetch) {
+			if handleFetchError(c, deps, art, err, relay...) {
+				writeHeadOnly(c, head.ContentLength, false)
+			}
+			return
+		}
+	}
+	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, cache.DeliverOptions{Mode: mode})
+	if !handleFetchError(c, deps, art, err, relay...) {
+		return
+	}
+	defer func() { _ = d.Body.Close() }()
+	writeHeadForStream(c, d.Body)
+}
+
+// writeHeadOnly answers a HEAD with 200, the cache status and size (left out
+// when negative, unknown).
+func writeHeadOnly(c *gin.Context, size int64, hit bool) {
+	setArtifactCacheStatus(c, hit)
+	if size >= 0 {
+		c.Header("Content-Length", strconv.FormatInt(size, 10))
+	}
+	c.Status(http.StatusOK)
+	c.Writer.WriteHeaderNow()
 }
 
 // serveArtifactWithMode is serveArtifactWithAdapter with the fetch mode of a
@@ -122,15 +167,7 @@ func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, ada
 	}
 	ctx := c.Request.Context()
 	if c.Request.Method == http.MethodHead {
-		if writeHeadFromStat(c, deps, principal, art, adapter) {
-			return
-		}
-		d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, cache.DeliverOptions{Mode: mode})
-		if !handleFetchError(c, deps, art, err, relay...) {
-			return
-		}
-		defer func() { _ = d.Body.Close() }()
-		writeHeadForStream(c, d.Body)
+		serveArtifactHead(c, deps, principal, art, adapter, mode, relay...)
 		return
 	}
 	opts := deliverOptions(c, deps, principal, art, class, mode)

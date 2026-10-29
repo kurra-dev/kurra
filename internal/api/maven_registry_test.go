@@ -127,8 +127,8 @@ func TestMaven_ResolutionErrorsArePlainText(t *testing.T) {
 }
 
 // Without a hosted implementation wired a hosted registry reads as 404 and
-// takes no writes; a mirror takes none either, answers HEAD as it did before
-// (not found) and names what it allows. Nothing reaches the upstream.
+// takes no writes; a mirror takes none either and names what it allows.
+// Nothing reaches the upstream.
 func TestMaven_NoHostedHandler(t *testing.T) {
 	env := newMavenRouterEnv(t)
 	for _, tc := range []struct {
@@ -139,11 +139,10 @@ func TestMaven_NoHostedHandler(t *testing.T) {
 		{http.MethodGet, "/maven/hosted/org/acme/lib/1.0/lib-1.0.jar", http.StatusNotFound, ""},
 		{http.MethodGet, "/maven/hosted/org/acme/lib/maven-metadata.xml", http.StatusNotFound, ""},
 		{http.MethodHead, "/maven/hosted/org/acme/lib/1.0/lib-1.0.jar", http.StatusNotFound, ""},
-		{http.MethodPut, "/maven/hosted/org/acme/lib/1.0/lib-1.0.jar", http.StatusMethodNotAllowed, "GET"},
-		{http.MethodPut, "/maven/central/org/acme/lib/1.0/lib-1.0.jar", http.StatusMethodNotAllowed, "GET"},
-		{http.MethodHead, "/maven/central/org/acme/lib/1.0/lib-1.0.jar", http.StatusNotFound, ""},
-		{http.MethodDelete, "/maven/central/org/acme/lib/1.0/lib-1.0.jar", http.StatusMethodNotAllowed, "GET"},
-		{http.MethodPost, "/maven/hosted/org/acme/lib/1.0/lib-1.0.jar", http.StatusMethodNotAllowed, "GET"},
+		{http.MethodPut, "/maven/hosted/org/acme/lib/1.0/lib-1.0.jar", http.StatusMethodNotAllowed, "GET, HEAD"},
+		{http.MethodPut, "/maven/central/org/acme/lib/1.0/lib-1.0.jar", http.StatusMethodNotAllowed, "GET, HEAD"},
+		{http.MethodDelete, "/maven/central/org/acme/lib/1.0/lib-1.0.jar", http.StatusMethodNotAllowed, "GET, HEAD"},
+		{http.MethodPost, "/maven/hosted/org/acme/lib/1.0/lib-1.0.jar", http.StatusMethodNotAllowed, "GET, HEAD"},
 	} {
 		rec := env.do(tc.method, tc.path, true)
 		if rec.Code != tc.want || rec.Header().Get("Allow") != tc.allow {

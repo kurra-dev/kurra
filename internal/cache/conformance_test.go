@@ -52,6 +52,18 @@ func (releaseTimed) ReleaseTimes(context.Context, registry.Artifact, *registry.C
 	return map[string]time.Time{}, nil
 }
 
+// timedHead is a releaseTimed adapter that answers HEAD and counts the
+// requests.
+type timedHead struct {
+	releaseTimed
+	heads atomic.Int32
+}
+
+func (h *timedHead) Head(context.Context, registry.Artifact, *registry.Credential) (registry.Head, error) {
+	h.heads.Add(1)
+	return registry.Head{ContentLength: 5}, nil
+}
+
 // toggledSettings disables the npm ecosystem while on.
 type toggledSettings struct{ on *atomic.Bool }
 
@@ -169,6 +181,20 @@ func TestNameGates_RefuseOnEveryPath(t *testing.T) {
 				on.Store(true)
 				if err := statHitFor(gw, robustnessArtifact, adapter); !gate.refused(err) {
 					t.Fatalf("err = %v, want a %s refusal", err, gate.name)
+				}
+			})
+
+			t.Run("HEAD of an uncached artifact", func(t *testing.T) {
+				var on atomic.Bool
+				adapter := &timedHead{releaseTimed: releaseTimed{&fakeAdapter{name: "npm", body: "bytes"}}}
+				gw := robustnessGateway(t, memstore.New(), adapter)
+				gate.install(gw, &on)
+				on.Store(true)
+				if _, err := gw.HeadUpstream(context.Background(), robustnessPrincipal, robustnessArtifact, adapter); !gate.refused(err) {
+					t.Fatalf("err = %v, want a %s refusal", err, gate.name)
+				}
+				if adapter.heads.Load() != 0 {
+					t.Fatal("the upstream was asked about a refused artifact")
 				}
 			})
 

@@ -48,7 +48,7 @@ const (
 	maxAssumedRolePresignTTL = roleSessionDuration - 3*credentialMargin
 )
 
-// Store is an S3-compatible storage.Store + storage.Presigner.
+// Store is an S3-compatible storage.Store + storage.ConditionalPresigner.
 type Store struct {
 	client        *awss3.Client
 	presignClient *awss3.PresignClient
@@ -64,8 +64,14 @@ type Store struct {
 	credsRefreshWindow time.Duration
 	// presignHost is the host presigned URLs are signed for.
 	presignHost string
-	http        *httpClient
+	// canPresign is set by a public endpoint: without one nothing says
+	// clients can reach the bucket, so downloads stream through kurra.
+	canPresign bool
+	http       *httpClient
 }
+
+// errNoPublicEndpoint refuses a presign on a store without a public endpoint.
+var errNoPublicEndpoint = errors.New("storage/s3: the bucket has no public endpoint to presign for")
 
 // maxS3PresignTTL is the longest SigV4 allows a presigned URL to live.
 const maxS3PresignTTL = 7 * 24 * time.Hour
@@ -87,7 +93,8 @@ type Config struct {
 	// clients reach the bucket at a different address than kurra does (kurra
 	// at http://rustfs.kurra.svc.cluster.local:9000, clients at
 	// https://storage.example.com). Signing is local, so kurra never needs
-	// to reach it. Empty means Endpoint.
+	// to reach it. Empty means the store does not presign, and downloads
+	// stream through kurra.
 	PublicEndpoint string
 
 	AccessKeyID     string
@@ -149,8 +156,8 @@ type AssumeRoleConfig struct {
 	Bucket, Region, RoleARN, ExternalID string
 	ForcePathStyle                      bool
 	// PublicEndpoint is Config.PublicEndpoint's counterpart, for example an
-	// S3 interface VPC endpoint host that in-VPC clients resolve. Empty
-	// means AWS's regional endpoint.
+	// S3 interface VPC endpoint host that in-VPC clients resolve, or AWS's
+	// regional endpoint. Empty means the store does not presign.
 	PublicEndpoint string
 
 	PresignTTL time.Duration // 0 = defaultPresignTTL; capped at maxAssumedRolePresignTTL
@@ -263,9 +270,14 @@ func newStore(p storeParams) *Store {
 
 		credsRefreshWindow: p.credsRefreshWindow,
 		presignHost:        presignHostOf(p),
+		canPresign:         p.publicEndpoint != "",
 		http:               hc,
 	}
 }
+
+// CanPresign implements storage.ConditionalPresigner: only a store with a
+// public endpoint presigns.
+func (s *Store) CanPresign() bool { return s.canPresign }
 
 // CloseIdleConnections closes the store's idle connections, for a store that
 // is being discarded. A store on the shared pool leaves it as it is.
@@ -602,6 +614,9 @@ func isNotFound(err error) bool {
 // requested TTL (the store's default when unset), capped by the store's
 // maximum, and never later than the signing credentials' own expiry.
 func (s *Store) PresignGet(ctx context.Context, key string, opts storage.PresignOptions) (storage.Presigned, error) {
+	if !s.canPresign {
+		return storage.Presigned{}, errNoPublicEndpoint
+	}
 	ttl := opts.TTL
 	if ttl <= 0 {
 		ttl = s.presignTTL
@@ -650,10 +665,10 @@ func (s *Store) PresignGet(ctx context.Context, key string, opts storage.Presign
 func (s *Store) PresignHost() string { return s.presignHost }
 
 var (
-	_ storage.Store         = (*Store)(nil)
-	_ storage.Presigner     = (*Store)(nil)
-	_ storage.BucketChecker = (*Store)(nil)
-	_ storage.PrefixStore   = (*Store)(nil)
-	_ storage.RangeGetter   = (*Store)(nil)
-	_ storage.Copier        = (*Store)(nil)
+	_ storage.Store                = (*Store)(nil)
+	_ storage.ConditionalPresigner = (*Store)(nil)
+	_ storage.BucketChecker        = (*Store)(nil)
+	_ storage.PrefixStore          = (*Store)(nil)
+	_ storage.RangeGetter          = (*Store)(nil)
+	_ storage.Copier               = (*Store)(nil)
 )

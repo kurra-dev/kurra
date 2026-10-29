@@ -953,7 +953,7 @@ describe("Mirrors: delivery mode", () => {
     const { user } = renderPage(withStorage, { new: "npm" });
     const page = await formPage("Add mirror");
     await waitFor(() =>
-      expect(page).toHaveTextContent(/storage can't create presigned URLs/),
+      expect(page).toHaveTextContent(/bucket has no public endpoint/),
     );
     expect(
       within(page).getByRole("link", { name: "Open object storage" }),

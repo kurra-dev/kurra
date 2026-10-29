@@ -313,7 +313,7 @@ func EffectiveDeliveryMode(reg Registry, tenantSettings map[string]any, storeCan
 		}
 	case !storeCanPresign:
 		d.Effective = DeliveryProxy
-		d.Reason = "This tenant's storage can't mint presigned URLs, so downloads stream through kurra."
+		d.Reason = "This tenant's bucket has no public endpoint for clients to download from, so downloads stream through kurra."
 	}
 	return d
 }

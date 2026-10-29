@@ -778,7 +778,7 @@ describe("delivery mode", () => {
       expect(field.link?.to).toBe("storage");
     }
     expect(delivery({ storage: "cannot-presign" }).help).toMatch(
-      /storage can't create presigned URLs/,
+      /bucket has no public endpoint/,
     );
     expect(delivery({ storage: "none" }).help).toMatch(/no object storage yet/);
   });

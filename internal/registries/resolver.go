@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
@@ -63,6 +64,10 @@ type Resolver struct {
 
 	mu      sync.Mutex
 	entries map[string]cacheEntry
+	// epoch counts invalidations. A resolution loaded while one happened is
+	// not cached, and a request resolved before one can be told apart from a
+	// request resolved after it (see Epoch). Written under mu.
+	epoch atomic.Uint64
 
 	missTTL time.Duration
 	misses  map[string]time.Time
@@ -159,14 +164,25 @@ func (r *Resolver) putMissing(key string) {
 	r.misses[key] = now.Add(r.missTTL)
 }
 
+// Epoch is the count of invalidations so far. A request that reads it before
+// resolving its registry holds a resolution at least that recent: one read
+// before an invalidation is lower than Epoch read after it.
+func (r *Resolver) Epoch() uint64 {
+	if r == nil {
+		return 0
+	}
+	return r.epoch.Load()
+}
+
 func (r *Resolver) resolve(key string, want Addressing, load func() (Registry, error)) (Registry, error) {
+	epoch := r.epoch.Load()
 	reg, ok := r.cached(key)
 	if !ok {
 		var err error
 		if reg, err = load(); err != nil {
 			return Registry{}, err
 		}
-		r.put(key, reg)
+		r.put(key, reg, epoch)
 	}
 	// A Helm registry is found by its slug whichever way it is addressed:
 	// an OCI registry on its hostname also has the classic chart repository
@@ -186,11 +202,21 @@ func (r *Resolver) resolve(key string, want Addressing, load func() (Registry, e
 func (r *Resolver) InvalidateTenant(tenantID string) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.epoch.Add(1)
 	for key, e := range r.entries {
 		if e.reg.TenantID == tenantID {
 			delete(r.entries, key)
 		}
 	}
+}
+
+// InvalidateAll drops every cached resolution.
+func (r *Resolver) InvalidateAll() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.epoch.Add(1)
+	clear(r.entries)
+	clear(r.misses)
 }
 
 func (r *Resolver) cached(key string) (Registry, bool) {
@@ -210,12 +236,17 @@ func (r *Resolver) cached(key string) (Registry, bool) {
 	return e.reg, true
 }
 
-func (r *Resolver) put(key string, reg Registry) {
+// put caches reg under key, unless an invalidation happened since epoch was
+// read before it was loaded: the row may be from before the change.
+func (r *Resolver) put(key string, reg Registry, epoch uint64) {
 	if r.ttl <= 0 || r.max <= 0 {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if r.epoch.Load() != epoch {
+		return
+	}
 	if _, exists := r.entries[key]; !exists && len(r.entries) >= r.max {
 		now := r.now()
 		for k, e := range r.entries {
@@ -244,6 +275,7 @@ func (r *Resolver) Invalidate(reg Registry) {
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	r.epoch.Add(1)
 	delete(r.entries, pathKey(reg.TenantID, reg.Ecosystem, reg.Slug))
 	if reg.Hostname != "" {
 		key := hostKey(strings.ToLower(reg.Hostname))

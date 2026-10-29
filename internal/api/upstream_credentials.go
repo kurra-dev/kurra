@@ -317,6 +317,13 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			writeUpstreamCredentialError(c, err, "update upstream credential")
 			return
 		}
+		// What a mirror fetched with the old secret may not be what the new
+		// one is shown.
+		if req.Secret != nil || req.Scheme != nil || req.Username != nil {
+			for _, r := range cred.Registries {
+				invalidateRegistryUpstream(deps, tenantID, r.ID)
+			}
+		}
 		detail := "credential_id=" + cred.ID + " name=" + strconv.Quote(cred.Name) + " scheme=" + cred.Scheme
 		if req.Secret != nil {
 			detail += " secret_rotated=true"

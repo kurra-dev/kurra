@@ -243,9 +243,9 @@ func sanitise(err error, rawURL string) string {
 
 func (s *suite) presigner() storage.Presigner {
 	s.t.Helper()
-	p, ok := s.store.(storage.Presigner)
+	p, ok := storage.PresignerOf(s.store)
 	if !ok {
-		s.t.Skip("the store does not implement storage.Presigner")
+		s.t.Skip("the store does not presign")
 	}
 	return p
 }

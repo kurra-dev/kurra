@@ -173,7 +173,7 @@ func TestNewStore_BuildsEachAuthMode(t *testing.T) {
 	t.Run("assume role uses the injected STS client for an hour-long session", func(t *testing.T) {
 		fake := &fakeSTSClient{}
 		store, err := newStore(ctx, StaticSTS{Client: fake}, storeOptions{presignTTL: time.Minute}, ResolvedBucket{Bucket: Bucket{
-			Name: "b", Region: "us-east-1", AuthMode: AuthModeAssumeRole,
+			Name: "b", Region: "us-east-1", AuthMode: AuthModeAssumeRole, PublicEndpoint: "https://s3.us-east-1.amazonaws.com",
 			RoleARN: "arn:aws:iam::1:role/r", ExternalID: "kurra_ext_1",
 		}})
 		if err != nil {

@@ -173,6 +173,7 @@ func ResolveRegistry(resolver *registries.Resolver, eco ecosystem.Ecosystem, slu
 		}
 		principal := v.(auth.Principal)
 
+		epoch := resolver.Epoch()
 		reg, err := resolver.ResolvePath(c.Request.Context(), principal.TenantID, eco, c.Param(slugParam))
 		switch {
 		case errors.Is(err, registries.ErrNotFound), errors.Is(err, registries.ErrRemoved):
@@ -211,7 +212,7 @@ func ResolveRegistry(resolver *registries.Resolver, eco ecosystem.Ecosystem, slu
 		}
 
 		c.Set(registryContextKey, reg)
-		c.Request = c.Request.WithContext(registries.NewContext(c.Request.Context(), reg))
+		c.Request = c.Request.WithContext(registries.NewResolvedContext(c.Request.Context(), reg, epoch))
 		c.Next()
 	}
 }

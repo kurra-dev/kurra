@@ -30,7 +30,7 @@ Every registry response carries what applies, read only:
 
 ```json
 "delivery": { "mode": "redirect", "source": "tenant", "effective": "proxy",
-              "reason": "This tenant's storage can't mint presigned URLs, so downloads stream through kurra." },
+              "reason": "This tenant's bucket has no public endpoint for clients to download from, so downloads stream through kurra." },
 "delivery_capability": { "redirect": true, "redirectable_routes": ["package tarballs (<name>/-/<file>.tgz)"],
                          "always_proxied": ["package documents"] }
 ```
@@ -111,8 +111,10 @@ sequenceDiagram
 
 ## What redirect needs from clients' networks
 
-- Clients must reach the storage **public endpoint** (see [storage.md](storage.md)) over **https**. apt and the go
-  command refuse a redirect from https to http, and a signed URL sent over http can be read on the wire.
+- The tenant's bucket must have a **public endpoint** (see [storage.md](storage.md)). Without one kurra does not
+  presign, and every download streams through kurra as with `proxy`; on AWS too, where it is the regional endpoint.
+- Clients must reach that public endpoint over **https**. apt and the go command refuse a redirect from https to
+  http, and a signed URL sent over http can be read on the wire.
 - Egress rules must allow it. A network that only lets build agents reach kurra needs `proxy`.
 - Proxies on the way must not rewrite the URL's query string or the `Host` header, or storage answers
   `SignatureDoesNotMatch`.

@@ -88,6 +88,7 @@ func NewHandler(cfg Config) http.Handler {
 			writeError(w, http.StatusNotFound, "not_found", "registry not found")
 			return
 		}
+		epoch := cfg.Resolver.Epoch()
 		reg, err := cfg.Resolver.ResolveHost(r.Context(), hostname)
 		switch {
 		case errors.Is(err, registries.ErrNotFound), errors.Is(err, registries.ErrRemoved):
@@ -104,7 +105,7 @@ func NewHandler(cfg Config) http.Handler {
 				"this server cannot serve "+string(reg.Ecosystem)+" registries on a registry hostname yet")
 			return
 		}
-		h.ServeHTTP(w, r.WithContext(registries.NewContext(r.Context(), reg)))
+		h.ServeHTTP(w, r.WithContext(registries.NewResolvedContext(r.Context(), reg, epoch)))
 	})
 }
 

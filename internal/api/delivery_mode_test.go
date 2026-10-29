@@ -484,8 +484,8 @@ func TestRegistries_DeliveryInheritsFromTheTenant(t *testing.T) {
 	t.Run("storage that cannot presign falls back to proxy", func(t *testing.T) {
 		e := deliveryEnv(t, storagetest.Shared{Store: memstore.New()}, tenantRedirect)
 		r := e.mustCreate(t, deliveryBody("pypi", "hosted", "internal", nil))
-		if r.Delivery == nil || r.Delivery.Mode != "redirect" || r.Delivery.Effective != "proxy" || !strings.Contains(r.Delivery.Reason, "presigned") {
-			t.Fatalf("delivery = %+v, want redirect configured, proxy effective, a presign reason", r.Delivery)
+		if r.Delivery == nil || r.Delivery.Mode != "redirect" || r.Delivery.Effective != "proxy" || !strings.Contains(r.Delivery.Reason, "public endpoint") {
+			t.Fatalf("delivery = %+v, want redirect configured, proxy effective, a public-endpoint reason", r.Delivery)
 		}
 		if !hasDeliveryWarning(r.Warnings) {
 			t.Fatalf("warnings = %v, want the delivery warning", r.Warnings)

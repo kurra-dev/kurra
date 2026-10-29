@@ -206,6 +206,29 @@ func (a *Adapter) Exists(ctx context.Context, art registry.Artifact, cred *regis
 	return false, registry.NewErrUpstreamStatus(art, resp)
 }
 
+// Head implements registry.HeadAdapter with a HEAD of art.Path.
+func (a *Adapter) Head(ctx context.Context, art registry.Artifact, cred *registry.Credential) (registry.Head, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, a.upstreamURL(art.Path), nil)
+	if err != nil {
+		return registry.Head{}, err
+	}
+	if cred != nil {
+		registry.ApplyCredential(req, *cred)
+	}
+	resp, err := a.clientFor(cred).Do(req)
+	if err != nil {
+		return registry.Head{}, err
+	}
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+		return registry.Head{ContentLength: resp.ContentLength}, nil
+	case http.StatusMethodNotAllowed, http.StatusNotImplemented:
+		return registry.Head{}, registry.ErrHeadUnsupported
+	}
+	return registry.Head{}, registry.NewErrUpstreamStatus(art, resp)
+}
+
 // upstreamURL percent-encodes path onto a.Upstream, so a reserved
 // character in it stays part of the path.
 func (a *Adapter) upstreamURL(path string) string {
@@ -217,4 +240,5 @@ var (
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
 	_ registry.MetadataAdapter     = (*Adapter)(nil)
 	_ registry.ExistenceAdapter    = (*Adapter)(nil)
+	_ registry.HeadAdapter         = (*Adapter)(nil)
 )

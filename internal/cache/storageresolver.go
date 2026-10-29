@@ -59,6 +59,6 @@ func (g *Gateway) CanPresign(ctx context.Context, tenantID string) (bool, error)
 	if err != nil {
 		return false, err
 	}
-	_, ok := store.(storage.Presigner)
+	_, ok := storage.PresignerOf(store)
 	return ok, nil
 }

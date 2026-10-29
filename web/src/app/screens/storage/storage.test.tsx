@@ -236,7 +236,7 @@ describe("Object storage: reading", () => {
       "arn:aws:iam::123456789012:role/kurra",
     );
     expect(
-      screen.getByText(/This storage can create presigned URLs/),
+      screen.getByText(/This bucket has a public endpoint/),
     ).toBeInTheDocument();
   });
 
@@ -245,7 +245,7 @@ describe("Object storage: reading", () => {
     render();
     await form();
     expect(
-      await screen.findByText(/This storage can't create presigned URLs/),
+      await screen.findByText(/This bucket has no public endpoint, so registries/),
     ).toBeInTheDocument();
   });
 

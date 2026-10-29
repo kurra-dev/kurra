@@ -30,13 +30,34 @@ type Store interface {
 // Presigner is implemented by storage.Store backends that can mint a
 // time-limited, pre-authenticated GET URL for a key, so a client downloads
 // the bytes from storage instead of through kurra. Optional: callers
-// feature-detect it with a type assertion, so a backend with no notion of a
+// feature-detect it with PresignerOf, so a backend with no notion of a
 // signed URL stays a valid Store. It is the only thing the delivery decision
 // asks of a backend, so another object store needs only its own Presigner.
 type Presigner interface {
 	// PresignGet returns a URL a client can GET key from directly. It does
 	// not check that key exists; callers that need that check separately.
 	PresignGet(ctx context.Context, key string, opts PresignOptions) (Presigned, error)
+}
+
+// ConditionalPresigner is a Presigner whose configuration decides whether it
+// presigns at all, such as an S3 bucket with no public endpoint.
+type ConditionalPresigner interface {
+	Presigner
+	CanPresign() bool
+}
+
+// PresignerOf returns s's Presigner when s can presign, so a
+// ConditionalPresigner that says no is served like a backend with no
+// Presigner.
+func PresignerOf(s Store) (Presigner, bool) {
+	p, ok := s.(Presigner)
+	if !ok {
+		return nil, false
+	}
+	if c, ok := p.(ConditionalPresigner); ok && !c.CanPresign() {
+		return nil, false
+	}
+	return p, true
 }
 
 // PresignOptions shape a presigned GET.

@@ -436,6 +436,13 @@ func TestDeliveryParity(t *testing.T) {
 				f.expectRedirect(rec, key, true)
 			})
 
+			run("redirect_without_public_endpoint_streams", func(t *testing.T, f *deliveryFixture) {
+				f.rig.deps.Gateway.Buckets = storagetest.Shared{Store: noPublicEndpointStore{f.store}}
+				f.prime()
+				f.configure(registries.DeliveryRedirect, "", 1)
+				f.expectStream(f.rig.do(http.MethodGet, f.rig.artifact), true)
+			})
+
 			run("proxy_mode", func(t *testing.T, f *deliveryFixture) {
 				f.prime()
 				f.configure(registries.DeliveryProxy, "", 1)

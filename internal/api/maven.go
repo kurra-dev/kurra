@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -348,13 +349,21 @@ func mavenRouteClass(path string) registries.RouteClass {
 	return registries.RouteArtifact
 }
 
-// mavenHeadHandler serves HEAD, which only a hosted registry answers: it is
-// the same as GET without the body. A mirror has no HEAD route.
+// mavenHeadHandler serves HEAD, which Maven and Gradle send to check that a
+// file exists: GET's answer without the body.
 //
 // @Summary		Maven 2 repository protocol, headers only
 // @Description	On a hosted registry the same headers as GET (Content-Length, Content-Type,
 // @Description	ETag, Last-Modified, Accept-Ranges and the x-checksum headers) without the body,
-// @Description	and 304 for matching validators. A mirror answers 404.
+// @Description	and 304 for matching validators. On a mirror the same status and refusals as GET,
+// @Description	after the same checks. A cached file is answered from storage with the headers
+// @Description	GET sends (Content-Length, Last-Modified, Accept-Ranges); a file not cached is
+// @Description	answered from a HEAD to the upstream, with its Content-Length, and nothing is
+// @Description	downloaded or cached. A 404 or 410 from the upstream is answered as it is. When
+// @Description	the upstream does not answer HEAD, or a signature or attestation policy that
+// @Description	judges the file's bytes is in force, the file is fetched and cached as GET would.
+// @Description	maven-metadata.xml, its checksums and `.meta/` files are answered from the same
+// @Description	live, in-memory copy GET serves.
 // @Tags			maven
 // @Security		BasicAuth
 // @Param			slug	path	string	true	"Registry slug"
@@ -362,12 +371,16 @@ func mavenRouteClass(path string) registries.RouteClass {
 // @Success		200	{string}	string	"headers only"
 // @Success		304	"not modified: the validators match"
 // @Failure		400	{string}	string	"invalid maven path"
+// @Failure		401	{string}	string	"missing or invalid token; carries a Basic challenge"
+// @Failure		403	{string}	string	"group or artifact reserved by a hosted registry"
 // @Failure		404	{string}	string	"unknown registry, or nothing at the path"
+// @Failure		429	{string}	string	"the upstream is throttling kurra; carries Retry-After"
+// @Failure		502	{string}	string	"upstream or storage unavailable, or the upstream credential could not be resolved"
 // @Router			/maven/{slug}/{path} [head]
 func mavenHeadHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		reg := RegistryFrom(c)
-		if reg.Kind != registries.KindHosted || deps.MavenHosted == nil {
+		if reg.Kind == registries.KindHosted && deps.MavenHosted == nil {
 			c.String(http.StatusNotFound, "not found")
 			return
 		}
@@ -376,9 +389,16 @@ func mavenHeadHandler(deps Deps) gin.HandlerFunc {
 			c.String(http.StatusBadRequest, "invalid maven path")
 			return
 		}
-		deps.MavenHosted.ServeFile(c, reg, path)
+		if reg.Kind == registries.KindHosted {
+			deps.MavenHosted.ServeFile(c, reg, path)
+			return
+		}
+		serveMavenMirror(c, deps, reg, path)
 	}
 }
+
+// mavenMirrorAllow is the Allow header of a mirror's 405.
+const mavenMirrorAllow = "GET, HEAD"
 
 // mavenPutHandler dispatches a deploy to the hosted registry's handler, which
 // checks the maven:publish permission itself so a refused deploy is audited. A
@@ -391,7 +411,7 @@ func mavenPutHandler(deps Deps) gin.HandlerFunc {
 				c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionMavenPublish)+" permission")
 				return
 			}
-			c.Header("Allow", "GET")
+			c.Header("Allow", mavenMirrorAllow)
 			c.String(http.StatusMethodNotAllowed, "this registry is a mirror and cannot be deployed to")
 			return
 		}
@@ -413,7 +433,7 @@ func mavenUnsupportedHandler(deps Deps) gin.HandlerFunc {
 			c.String(http.StatusForbidden, "this token lacks the "+string(rbac.PermissionMavenPublish)+" permission")
 			return
 		}
-		c.Header("Allow", "GET")
+		c.Header("Allow", mavenMirrorAllow)
 		c.String(http.StatusMethodNotAllowed, "this registry is a mirror and takes no writes")
 	}
 }
@@ -449,9 +469,9 @@ func mavenProxyMetadata(c *gin.Context, deps Deps, reg registries.Registry, adap
 	switch res.StatusCode {
 	case http.StatusOK:
 		setStaleHeaders(c, res)
-		c.Data(res.StatusCode, res.ContentType, res.Body)
+		writeMavenDocument(c, res)
 	case http.StatusNotFound, http.StatusGone:
-		c.Data(res.StatusCode, res.ContentType, res.Body)
+		writeMavenDocument(c, res)
 	case http.StatusUnauthorized, http.StatusForbidden:
 		slog.ErrorContext(c.Request.Context(), "maven upstream refused the metadata request", "path", path, "tenant_id", principal.TenantID, "status", res.StatusCode)
 		c.String(http.StatusBadGateway, "upstream refused the request")
@@ -459,6 +479,21 @@ func mavenProxyMetadata(c *gin.Context, deps Deps, reg registries.Registry, adap
 		slog.WarnContext(c.Request.Context(), "maven upstream metadata unusable", "path", path, "status", res.StatusCode)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 	}
+}
+
+// writeMavenDocument writes a live-proxied document with its length; a HEAD
+// gets the headers alone.
+func writeMavenDocument(c *gin.Context, res cache.MetadataResponse) {
+	c.Header("Content-Length", strconv.Itoa(len(res.Body)))
+	if c.Request.Method == http.MethodHead {
+		if res.ContentType != "" {
+			c.Header("Content-Type", res.ContentType)
+		}
+		c.Status(res.StatusCode)
+		c.Writer.WriteHeaderNow()
+		return
+	}
+	c.Data(res.StatusCode, res.ContentType, res.Body)
 }
 
 // mavenMetadataFailed answers a metadata fetch that produced no response: a

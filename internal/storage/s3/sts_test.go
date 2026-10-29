@@ -54,7 +54,7 @@ func (f *fakeSTS) lastExpiry() time.Time {
 
 func assumedStore(fake *fakeSTS, ttl time.Duration) *Store {
 	return NewAssumeRole(AssumeRoleConfig{
-		Bucket: "tenant-bucket", Region: "us-east-1",
+		Bucket: "tenant-bucket", Region: "us-east-1", PublicEndpoint: "https://s3.us-east-1.amazonaws.com",
 		RoleARN:    "arn:aws:iam::123456789012:role/tenant-bucket",
 		ExternalID: "kurra_ext_test", STSClient: fake, PresignTTL: ttl,
 	})
@@ -223,7 +223,7 @@ func TestNewAssumeRole_CapsTheConfiguredDefaultTTL(t *testing.T) {
 // asked, up to what SigV4 allows.
 func TestPresignGet_StaticCredentialsAreNotCappedBelowTheRequest(t *testing.T) {
 	s, err := New(context.Background(), Config{
-		Bucket: "b", Region: "us-east-1", Endpoint: "http://rustfs:9000",
+		Bucket: "b", Region: "us-east-1", Endpoint: "http://rustfs:9000", PublicEndpoint: "http://rustfs:9000",
 		ForcePathStyle: true, AccessKeyID: "x", SecretAccessKey: "y",
 	})
 	if err != nil {

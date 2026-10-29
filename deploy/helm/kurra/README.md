@@ -155,8 +155,9 @@ in production).
 A bucket has an `endpoint` (what the kurra pod connects to, for example
 an in-cluster RustFS service) and an optional `public_endpoint` (the
 address presigned URLs are signed for, for example an ingress in front
-of that service). `public_endpoint` must be https unless
-`env.allowHTTPPublicEndpoint` is true.
+of that service). Without a `public_endpoint` kurra never presigns, and
+every download streams through kurra. `public_endpoint` must be https
+unless `env.allowHTTPPublicEndpoint` is true.
 
 By default every registry streams artifacts through kurra (delivery mode
 `proxy`). A registry set to `redirect` answers large artifact files with

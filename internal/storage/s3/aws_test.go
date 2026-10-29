@@ -49,9 +49,10 @@ func awsBucket(t *testing.T) (bucket, region string) {
 func awsStores(t *testing.T) map[string]func(*testing.T) storage.Store {
 	t.Helper()
 	bucket, region := awsBucket(t)
+	public := "https://s3." + region + ".amazonaws.com"
 	stores := map[string]func(*testing.T) storage.Store{
 		"default credential chain": func(t *testing.T) storage.Store {
-			s, err := New(context.Background(), Config{Bucket: bucket, Region: region})
+			s, err := New(context.Background(), Config{Bucket: bucket, Region: region, PublicEndpoint: public})
 			if err != nil {
 				t.Fatalf("New: %v", err)
 			}
@@ -65,7 +66,7 @@ func awsStores(t *testing.T) map[string]func(*testing.T) storage.Store {
 				t.Fatalf("load AWS config: %v", err)
 			}
 			return NewAssumeRole(AssumeRoleConfig{
-				Bucket: bucket, Region: region,
+				Bucket: bucket, Region: region, PublicEndpoint: public,
 				RoleARN: roleARN, ExternalID: os.Getenv("KURRA_TEST_AWS_EXTERNAL_ID"),
 				STSClient: sts.NewFromConfig(cfg),
 			})

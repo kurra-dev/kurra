@@ -41,10 +41,13 @@ type fakeMavenUpstream struct {
 	prefix string
 	srv    *httptest.Server
 
-	mu    sync.Mutex
-	auths []string
-	paths []string
-	hits  atomic.Int32
+	mu      sync.Mutex
+	auths   []string
+	paths   []string
+	methods []string
+	hits    atomic.Int32
+	// headStatus, when non-zero, answers every HEAD with it.
+	headStatus atomic.Int32
 	// status, when non-zero, is the status every request is answered with
 	// (with a Retry-After of retryAfter seconds when that is set).
 	status     atomic.Int32
@@ -64,7 +67,12 @@ func newFakeMavenUpstream(t *testing.T, name, prefix string) *fakeMavenUpstream 
 		u.mu.Lock()
 		u.auths = append(u.auths, r.Header.Get("Authorization"))
 		u.paths = append(u.paths, r.URL.Path)
+		u.methods = append(u.methods, r.Method)
 		u.mu.Unlock()
+		if s := int(u.headStatus.Load()); s != 0 && r.Method == http.MethodHead {
+			w.WriteHeader(s)
+			return
+		}
 		if s := int(u.status.Load()); s != 0 {
 			if ra := u.retryAfter.Load(); ra != 0 {
 				w.Header().Set("Retry-After", strconv.Itoa(int(ra)))
@@ -110,6 +118,12 @@ func (u *fakeMavenUpstream) sawAuths() []string {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	return append([]string(nil), u.auths...)
+}
+
+func (u *fakeMavenUpstream) sawMethods() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return append([]string(nil), u.methods...)
 }
 
 func (u *fakeMavenUpstream) sawPaths() []string {
@@ -547,7 +561,7 @@ func TestMavenMirror_WritesAreRefused(t *testing.T) {
 	env := newMavenMirrorEnv(t)
 	for _, method := range []string{http.MethodPut, http.MethodPost, http.MethodPatch, http.MethodDelete} {
 		rec := env.do(method, "/maven/mirror-a/"+mavenLibJar)
-		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET" {
+		if rec.Code != http.StatusMethodNotAllowed || rec.Header().Get("Allow") != "GET, HEAD" {
 			t.Errorf("%s: status = %d, Allow = %q", method, rec.Code, rec.Header().Get("Allow"))
 		}
 	}

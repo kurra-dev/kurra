@@ -91,7 +91,7 @@ func (g *Gateway) presignForDelivery(ctx context.Context, store storage.Store, k
 	if !opts.Redirect || size < 0 || size < opts.MinBytes {
 		return PresignedHit{}, false
 	}
-	presigner, ok := store.(storage.Presigner)
+	presigner, ok := storage.PresignerOf(store)
 	if !ok {
 		return PresignedHit{}, false
 	}
@@ -112,7 +112,7 @@ func (g *Gateway) PresignKey(ctx context.Context, principal auth.Principal, art 
 	if err != nil {
 		return PresignedHit{}, false, err
 	}
-	presigner, ok := store.(storage.Presigner)
+	presigner, ok := storage.PresignerOf(store)
 	if !ok {
 		return PresignedHit{}, false, nil
 	}

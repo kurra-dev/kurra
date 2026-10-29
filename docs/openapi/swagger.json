@@ -19541,7 +19541,7 @@
                         "BasicAuth": []
                     }
                 ],
-                "description": "On a hosted registry the same headers as GET (Content-Length, Content-Type,\nETag, Last-Modified, Accept-Ranges and the x-checksum headers) without the body,\nand 304 for matching validators. A mirror answers 404.",
+                "description": "On a hosted registry the same headers as GET (Content-Length, Content-Type,\nETag, Last-Modified, Accept-Ranges and the x-checksum headers) without the body,\nand 304 for matching validators. On a mirror the same status and refusals as GET,\nafter the same checks. A cached file is answered from storage with the headers\nGET sends (Content-Length, Last-Modified, Accept-Ranges); a file not cached is\nanswered from a HEAD to the upstream, with its Content-Length, and nothing is\ndownloaded or cached. A 404 or 410 from the upstream is answered as it is. When\nthe upstream does not answer HEAD, or a signature or attestation policy that\njudges the file's bytes is in force, the file is fetched and cached as GET would.\nmaven-metadata.xml, its checksums and `.meta/` files are answered from the same\nlive, in-memory copy GET serves.",
                 "tags": [
                     "maven"
                 ],
@@ -19578,8 +19578,32 @@
                             "type": "string"
                         }
                     },
+                    "401": {
+                        "description": "missing or invalid token; carries a Basic challenge",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "403": {
+                        "description": "group or artifact reserved by a hosted registry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
                     "404": {
                         "description": "unknown registry, or nothing at the path",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "the upstream is throttling kurra; carries Retry-After",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "upstream or storage unavailable, or the upstream credential could not be resolved",
                         "schema": {
                             "type": "string"
                         }

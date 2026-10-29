@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/netguard"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -173,6 +175,7 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 			span.End()
 		}()
 
+		epoch, resolved := registries.EpochFromContext(bgCtx)
 		cached, hasCached := g.metaCache.get(key)
 		etag := ""
 		if hasCached {
@@ -240,7 +243,7 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 				if fetched.CacheControl != "" || fetched.Age != "" || fetched.RevalidateEveryRequest {
 					cached.fresh, cached.swr = metadataLifetime(g.metaFresh, g.metaSWR, fetched)
 				}
-				g.metaCache.set(key, cached)
+				g.metaCache.setResolved(epoch, resolved, key, cached)
 				return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType, link: cached.link}, nil
 			}
 			// Upstream shouldn't 304 an unconditional request, but if it
@@ -252,20 +255,30 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 		// Cached even without an ETag: it is the stale-if-error copy.
 		if fetched.StatusCode == http.StatusOK {
 			fresh, swr := metadataLifetime(g.metaFresh, g.metaSWR, fetched)
-			g.metaCache.set(key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link, fetchedAt: time.Now(), fresh: fresh, swr: swr})
+			g.metaCache.setResolved(epoch, resolved, key, cachedMetadata{etag: fetched.ETag, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link,
+				registryID: art.RegistryID, fetchedAt: time.Now(), fresh: fresh, swr: swr})
 		}
 		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link}, nil
 	}
 
 	if !revalidate {
-		if res, ok := g.metadataFromMemory(ctx, key, art.Ecosystem, fetch); ok {
+		if res, ok := g.metadataFromMemory(ctx, key, art.RegistryID, art.Ecosystem, fetch); ok {
 			g.recordMetadataResult(ctx, art.Ecosystem, res.Source.String())
 			return res, nil
 		}
 	}
 
 	bgCtx := context.WithoutCancel(ctx)
-	res, err := singleflightDoValue(ctx, g.metaGroup, key, func() (metaFetchResult, error) { return fetch(bgCtx) })
+	var res metaFetchResult
+	var err error
+	floor := g.metaCache.floor(art.RegistryID)
+	if epoch, resolved := registries.EpochFromContext(ctx); resolved && epoch < floor {
+		// Resolved before the registry's upstream changed: answered alone,
+		// neither shared with nor kept for anyone else.
+		res, err = fetch(bgCtx)
+	} else {
+		res, err = singleflightDoValue(ctx, g.metaGroup, metaFlightKey(key, floor), func() (metaFetchResult, error) { return fetch(bgCtx) })
+	}
 	if err != nil {
 		g.recordMetadataResult(ctx, art.Ecosystem, "error")
 		return MetadataResponse{}, err
@@ -278,10 +291,31 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 	return MetadataResponse{StatusCode: res.statusCode, Body: res.body, ContentType: res.contentType, Link: res.link, Stale: res.stale, Age: res.age}, nil
 }
 
+// metaFlightKey is the key metadata fetches of key are coalesced under, given
+// its registry's floor: a request made after the registry's upstream changed
+// does not join a fetch started before, which may be asking the old upstream.
+func metaFlightKey(key string, floor uint64) string {
+	if floor == 0 {
+		return key
+	}
+	return key + "\x00" + strconv.FormatUint(floor, 10)
+}
+
+// InvalidateRegistryMetadata drops the metadata documents this gateway holds
+// for one mirror registry of a tenant after its upstream URL or credential
+// changed, so the next request asks the new upstream. resolvedBefore is the
+// registries.Resolver epoch after the registry's resolutions were dropped: a
+// request resolved earlier (see registries.EpochFromContext) may hold the old
+// upstream, so what it fetches is neither kept nor shared. An empty
+// registryID does this for every registry.
+func (g *Gateway) InvalidateRegistryMetadata(tenantID, registryID string, resolvedBefore uint64) {
+	g.metaCache.dropRegistry(tenantID, registryID, resolvedBefore)
+}
+
 // metadataFromMemory answers from the copy in memory when it is within its
 // freshness lifetime, or within the stale-while-revalidate window after it,
 // in which case fetch runs once in the background to revalidate it.
-func (g *Gateway) metadataFromMemory(ctx context.Context, key, ecosystem string, fetch func(context.Context) (metaFetchResult, error)) (MetadataResponse, bool) {
+func (g *Gateway) metadataFromMemory(ctx context.Context, key, registryID, ecosystem string, fetch func(context.Context) (metaFetchResult, error)) (MetadataResponse, bool) {
 	cached, ok := g.metaCache.get(key)
 	if !ok {
 		return MetadataResponse{}, false
@@ -293,7 +327,7 @@ func (g *Gateway) metadataFromMemory(ctx context.Context, key, ecosystem string,
 			return MetadataResponse{}, false
 		}
 		source = MetadataRevalidating
-		g.revalidateMetadata(ctx, key, ecosystem, fetch)
+		g.revalidateMetadata(ctx, key, registryID, ecosystem, fetch)
 	}
 	return MetadataResponse{StatusCode: http.StatusOK, Body: cached.body, ContentType: cached.contentType, Link: cached.link, Source: source, Age: age}, true
 }

@@ -380,6 +380,12 @@ type SettingsInvalidator interface {
 	InvalidateAll()
 }
 
+// RegistryUpstreamInvalidator evicts what was cached through a mirror
+// registry's upstream after that upstream changed.
+type RegistryUpstreamInvalidator interface {
+	InvalidateRegistryUpstream(tenantID, registryID string)
+}
+
 // Deps holds every dependency the API layer routes requests to.
 //
 // Each field carries a wire tag. A "required" field is one app.Run always sets
@@ -415,6 +421,11 @@ type Deps struct {
 	// changes, so the request-resolution cache (registries.Resolver) never
 	// serves a stale row. A test with no resolver cache may leave it nil.
 	RegistryInvalidator registries.Invalidator `wire:"required"`
+	// RegistryUpstreamInvalidator is told when a mirror's upstream URL or
+	// credential changes, so every instance drops what it cached from the
+	// old upstream. *invalidation.Hub satisfies it. Without it only this
+	// instance's metadata documents are dropped.
+	RegistryUpstreamInvalidator RegistryUpstreamInvalidator `wire:"required"`
 	// RegistryHostnames keeps the hosts of hostname-addressed registries:
 	// the hostname on create and update, and the release route. The same
 	// store as Registries.

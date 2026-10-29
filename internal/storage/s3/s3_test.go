@@ -26,10 +26,12 @@ func liveConfig(t testing.TB) Config {
 	if endpoint == "" {
 		t.Skip("KURRA_TEST_S3_ENDPOINT not set")
 	}
+	// The test process is the client, and it reaches the endpoint itself.
 	return Config{
 		Bucket:          os.Getenv("KURRA_TEST_S3_BUCKET"),
 		Region:          os.Getenv("KURRA_TEST_S3_REGION"),
 		Endpoint:        endpoint,
+		PublicEndpoint:  endpoint,
 		ForcePathStyle:  true,
 		AccessKeyID:     os.Getenv("KURRA_TEST_S3_ACCESS_KEY_ID"),
 		SecretAccessKey: os.Getenv("KURRA_TEST_S3_SECRET_ACCESS_KEY"),
@@ -370,14 +372,43 @@ func TestStore_PresignHost(t *testing.T) {
 	}
 }
 
-// Without a public endpoint, a URL is signed for the endpoint itself.
-func TestStore_PresignGet_UsesEndpointWithoutPublicEndpoint(t *testing.T) {
+// Without a public endpoint nothing says clients can reach the bucket, so the
+// store does not presign, on a custom endpoint or on AWS's own.
+func TestStore_DoesNotPresignWithoutPublicEndpoint(t *testing.T) {
+	for name, cfg := range map[string]Config{
+		"custom endpoint": {Endpoint: "http://rustfs:9000", ForcePathStyle: true},
+		"AWS endpoint":    {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cfg.Bucket, cfg.Region, cfg.AccessKeyID, cfg.SecretAccessKey = "b", "us-east-1", "x", "y"
+			s, err := New(context.Background(), cfg)
+			if err != nil {
+				t.Fatalf("New: %v", err)
+			}
+			if s.CanPresign() {
+				t.Fatal("CanPresign = true without a public endpoint")
+			}
+			if _, ok := storage.PresignerOf(s); ok {
+				t.Fatal("PresignerOf accepted a store without a public endpoint")
+			}
+			if p, err := s.PresignGet(context.Background(), "k", storage.PresignOptions{TTL: time.Minute}); err == nil || p.URL != "" {
+				t.Fatalf("PresignGet = %q, %v; want an error and no URL", p.URL, err)
+			}
+		})
+	}
+}
+
+// A public endpoint equal to the endpoint presigns for that address.
+func TestStore_PresignsForEndpointNamedAsPublic(t *testing.T) {
 	s, err := New(context.Background(), Config{
-		Bucket: "b", Region: "us-east-1", Endpoint: "http://rustfs:9000",
+		Bucket: "b", Region: "us-east-1", Endpoint: "http://rustfs:9000", PublicEndpoint: "http://rustfs:9000",
 		ForcePathStyle: true, AccessKeyID: "x", SecretAccessKey: "y",
 	})
 	if err != nil {
 		t.Fatalf("New: %v", err)
+	}
+	if _, ok := storage.PresignerOf(s); !ok {
+		t.Fatal("PresignerOf refused a store with a public endpoint")
 	}
 	p, err := s.PresignGet(context.Background(), "k", storage.PresignOptions{TTL: time.Minute})
 	if err != nil {
@@ -392,7 +423,7 @@ func TestStore_PresignGet_UsesEndpointWithoutPublicEndpoint(t *testing.T) {
 // other headers than the ones kurra chose.
 func TestStore_PresignGet_SignsResponseOverrides(t *testing.T) {
 	s, err := New(context.Background(), Config{
-		Bucket: "b", Region: "us-east-1", Endpoint: "http://rustfs:9000",
+		Bucket: "b", Region: "us-east-1", Endpoint: "http://rustfs:9000", PublicEndpoint: "http://rustfs:9000",
 		ForcePathStyle: true, AccessKeyID: "x", SecretAccessKey: "y",
 	})
 	if err != nil {

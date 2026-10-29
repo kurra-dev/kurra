@@ -23,6 +23,9 @@ type cachedMetadata struct {
 	contentType string
 	// link is the Link header of a paginated listing.
 	link string
+	// registryID is the mirror registry the document was fetched through, so
+	// a change to that registry's upstream can drop it (dropRegistry).
+	registryID string
 	// fetchedAt is when upstream last confirmed this body (a 200 or a
 	// 304); freshness and stale-serve are bounded by its age.
 	fetchedAt time.Time
@@ -50,6 +53,12 @@ type metadataCache struct {
 	bytes    int64
 	entries  map[string]*list.Element
 	order    *list.List // front = most recently used
+	// floors holds, per registry id, the registries.Resolver epoch a request
+	// must have resolved its registry at for its fetch to be kept (see
+	// dropRegistry); floorAll applies to every registry. A request resolved
+	// before a registry's upstream changed may be asking the old upstream.
+	floors   map[string]uint64
+	floorAll uint64
 }
 
 type metadataCacheEntry struct {
@@ -68,7 +77,7 @@ func newMetadataCache(capacity int) *metadataCache {
 	if capacity <= 0 {
 		capacity = defaultMetadataCacheSize
 	}
-	return &metadataCache{cap: capacity, maxBytes: defaultMetadataCacheBytes, entries: make(map[string]*list.Element), order: list.New()}
+	return &metadataCache{cap: capacity, maxBytes: defaultMetadataCacheBytes, entries: make(map[string]*list.Element), order: list.New(), floors: map[string]uint64{}}
 }
 
 // remove drops el; the caller holds the lock.
@@ -116,6 +125,58 @@ func (c *metadataCache) delete(key string) {
 	}
 }
 
+// dropRegistry removes every entry of tenantID fetched through registryID, or
+// every registry's entry when registryID is empty, and raises the registry's
+// floor to floor, so a fetch by a request resolved at an earlier epoch is not
+// kept. It walks the whole cache once; the request path never pays for it.
+func (c *metadataCache) dropRegistry(tenantID, registryID string, floor uint64) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	if registryID == "" {
+		c.floorAll = max(c.floorAll, floor)
+	} else if floor > c.floors[registryID] {
+		c.floors[registryID] = floor
+	}
+	tenantPrefix := tenantID + ":"
+	dropped := 0
+	for el := c.order.Front(); el != nil; {
+		next := el.Next()
+		e := el.Value.(*metadataCacheEntry)
+		if e.value.registryID != "" && (registryID == "" || e.value.registryID == registryID && strings.HasPrefix(e.key, tenantPrefix)) {
+			c.remove(el)
+			dropped++
+		}
+		el = next
+	}
+	return dropped
+}
+
+// floor is the epoch registryID's requests must have been resolved at.
+func (c *metadataCache) floor(registryID string) uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.floorLocked(registryID)
+}
+
+func (c *metadataCache) floorLocked(registryID string) uint64 {
+	if registryID == "" {
+		return 0
+	}
+	return max(c.floorAll, c.floors[registryID])
+}
+
+// setResolved is set for a fetch by a request whose registry was resolved at
+// epoch (when known): it is not kept when the registry's floor is above that.
+func (c *metadataCache) setResolved(epoch uint64, known bool, key string, value cachedMetadata) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if known && epoch < c.floorLocked(value.registryID) {
+		return
+	}
+	c.setLocked(key, value)
+}
+
 // set remembers value under key, evicting the least recently used entries
 // while the cache holds more than its entry or byte budget. A body larger
 // than a quarter of the byte budget is not kept (any older copy under the key
@@ -123,7 +184,10 @@ func (c *metadataCache) delete(key string) {
 func (c *metadataCache) set(key string, value cachedMetadata) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.setLocked(key, value)
+}
 
+func (c *metadataCache) setLocked(key string, value cachedMetadata) {
 	if el, ok := c.entries[key]; ok {
 		c.remove(el)
 	}

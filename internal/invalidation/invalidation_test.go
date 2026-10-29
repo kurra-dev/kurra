@@ -92,12 +92,20 @@ func (p principalsRecorder) InvalidateTokenPrincipal(tokenHash string) {
 	p.add("principal:" + tokenHash)
 }
 
+type registriesRecorder struct{ *recordingTarget }
+
+func (r registriesRecorder) InvalidateRegistryUpstream(tenantID, registryID string) {
+	r.add("registry:" + tenantID + "/" + registryID)
+}
+func (r registriesRecorder) InvalidateRegistryUpstreams() { r.add("registries-all") }
+
 func newInstance(bus Bus) (*Hub, *recordingTarget) {
 	rec := &recordingTarget{}
 	h := NewHub(bus, nil)
 	h.SetBlocklist(blocklistRecorder{rec})
 	h.SetSettings(settingsRecorder{rec})
 	h.SetPrincipals(principalsRecorder{rec})
+	h.SetRegistries(registriesRecorder{rec})
 	return h, rec
 }
 
@@ -129,8 +137,9 @@ func TestHub_ReachesEveryInstanceOnce(t *testing.T) {
 	a.InvalidateAll()
 	a.InvalidatePrincipals()
 	a.InvalidateTokenPrincipal("ab12")
+	a.InvalidateRegistryUpstream("t1", "reg-1")
 
-	wantA := []string{"block:t1/rpm/openssl-libs", "settings:t2", "block-tenant:t2", "settings-all", "block-all", "principals", "principal:ab12"}
+	wantA := []string{"block:t1/rpm/openssl-libs", "settings:t2", "block-tenant:t2", "settings-all", "block-all", "principals", "principal:ab12", "registry:t1/reg-1"}
 	if got := aRec.got(); !equal(got, wantA) {
 		t.Errorf("publisher applied %v, want %v (its own, once, settings before decisions)", got, wantA)
 	}
@@ -154,6 +163,7 @@ func TestHub_WithoutABusOrTargets(t *testing.T) {
 	empty.InvalidateAll()
 	empty.InvalidatePrincipals()
 	empty.InvalidateTokenPrincipal("ab12")
+	empty.InvalidateRegistryUpstream("t1", "reg-1")
 }
 
 // A bus that fails does not fail the invalidation; the local eviction stands.
@@ -183,7 +193,7 @@ func TestHub_FlushesWhenTheSubscriptionStarts(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Run did not return after ctx was cancelled")
 	}
-	if got := rec.got(); !equal(got, []string{"settings-all", "block-all", "principals"}) {
+	if got := rec.got(); !equal(got, []string{"settings-all", "block-all", "principals", "registries-all"}) {
 		t.Errorf("applied %v, want a flush of every cache", got)
 	}
 }

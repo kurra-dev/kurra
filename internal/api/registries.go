@@ -751,6 +751,9 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		invalidateRegistry(deps, updated)
+		if mirrorUpstreamChanges(current, req) {
+			invalidateRegistryUpstream(deps, updated.TenantID, updated.ID)
+		}
 		recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, updated, changedFields(req))
 		if req.StrictMode != nil {
 			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, updated, " strict_mode="+strconv.FormatBool(*req.StrictMode))
@@ -776,13 +779,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 // registry is updated: a failure leaves the registry unchanged. It returns
 // false after writing the response.
 func resetMirrorHistory(c *gin.Context, deps Deps, current registries.Registry, req updateRegistryRequest) bool {
-	if deps.MirrorUpstreamChanged == nil || current.Kind != registries.KindMirror {
-		return true
-	}
-	urlChanged := req.UpstreamURL != nil &&
-		strings.TrimRight(*req.UpstreamURL, "/") != strings.TrimRight(current.UpstreamURL, "/")
-	credentialChanged := req.UpstreamCredentialID != nil && *req.UpstreamCredentialID != current.UpstreamCredentialID
-	if !urlChanged && !credentialChanged {
+	if deps.MirrorUpstreamChanged == nil || !mirrorUpstreamChanges(current, req) {
 		return true
 	}
 	if err := deps.MirrorUpstreamChanged(c.Request.Context(), current); err != nil {
@@ -790,6 +787,18 @@ func resetMirrorHistory(c *gin.Context, deps Deps, current registries.Registry, 
 		return false
 	}
 	return true
+}
+
+// mirrorUpstreamChanges reports whether req points a mirror at a different
+// upstream URL or gives it a different credential.
+func mirrorUpstreamChanges(current registries.Registry, req updateRegistryRequest) bool {
+	if current.Kind != registries.KindMirror {
+		return false
+	}
+	urlChanged := req.UpstreamURL != nil &&
+		strings.TrimRight(*req.UpstreamURL, "/") != strings.TrimRight(current.UpstreamURL, "/")
+	credentialChanged := req.UpstreamCredentialID != nil && *req.UpstreamCredentialID != current.UpstreamCredentialID
+	return urlChanged || credentialChanged
 }
 
 // MirrorCache is what the registry routes need to know about a mirror's

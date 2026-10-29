@@ -140,7 +140,7 @@ func TestEffectiveDeliveryMode(t *testing.T) {
 
 	t.Run("redirect without presigning storage is proxied with a reason", func(t *testing.T) {
 		got := EffectiveDeliveryMode(withMode(docker, DeliveryRedirect), nil, false)
-		if got.Mode != DeliveryRedirect || got.Effective != DeliveryProxy || !strings.Contains(got.Reason, "presigned") {
+		if got.Mode != DeliveryRedirect || got.Effective != DeliveryProxy || !strings.Contains(got.Reason, "public endpoint") {
 			t.Fatalf("got %+v", got)
 		}
 	})

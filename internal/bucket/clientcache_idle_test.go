@@ -59,7 +59,7 @@ func TestClientCache_WithInstrumentation(t *testing.T) {
 	c := NewClientCache(nil, time.Minute, WithInstrumentation(tracenoop.NewTracerProvider(), noop.NewMeterProvider()))
 	b := ResolvedBucket{Bucket: Bucket{
 		TenantID: "t1", Name: "b", Region: "us-east-1", AuthMode: AuthModeStatic,
-		Endpoint: "https://storage.example.com", AccessKeyID: "k1",
+		Endpoint: "https://storage.example.com", PublicEndpoint: "https://storage.example.com", AccessKeyID: "k1",
 	}, SecretAccessKey: "s"}
 	got, err := c.Get(context.Background(), "t1", b)
 	if err != nil {
@@ -101,6 +101,25 @@ func TestClientCache_WithInstrumentation(t *testing.T) {
 	}
 	if closed[0].closed != 1 {
 		t.Fatal("the store under a replaced wrapper must have its connections closed")
+	}
+}
+
+// Without a public endpoint the S3 store does not presign, so the
+// instrumented store has no Presigner and callers stream.
+func TestClientCache_WithInstrumentation_NoPublicEndpoint(t *testing.T) {
+	c := NewClientCache(nil, time.Minute, WithInstrumentation(tracenoop.NewTracerProvider(), noop.NewMeterProvider()))
+	got, err := c.Get(context.Background(), "t1", ResolvedBucket{Bucket: Bucket{
+		TenantID: "t1", Name: "b", Region: "us-east-1", AuthMode: AuthModeStatic,
+		Endpoint: "https://storage.example.com", AccessKeyID: "k1",
+	}, SecretAccessKey: "s"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if is[storage.Presigner](got) {
+		t.Fatal("the instrumented store presigns without a public endpoint")
+	}
+	if _, ok := storage.PresignerOf(got.(storage.Unwrapper).Unwrap()); ok {
+		t.Fatal("PresignerOf accepted the S3 store without a public endpoint")
 	}
 }
 

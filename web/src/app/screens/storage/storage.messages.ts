@@ -88,16 +88,16 @@ export function useStorageMessages() {
       canPresign: t({
         id: "object-storage.can-presign",
         message:
-          "This storage can create presigned URLs, so registries can use redirect delivery.",
+          "This bucket has a public endpoint, so registries can use redirect delivery.",
         comment:
-          "Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs. Redirect delivery sends clients to download from storage.",
+          "Status line on the Object storage page. The public endpoint is the address clients reach storage at. Redirect delivery sends clients to download from storage.",
       }),
       cannotPresign: t({
         id: "object-storage.cannot-presign",
         message:
-          "This storage can't create presigned URLs, so registries can only stream downloads through Kurra.",
+          "This bucket has no public endpoint, so registries stream downloads through Kurra. Add one to let clients download from storage directly.",
         comment:
-          "Status line on the Object storage page. A presigned URL is a short-lived download link that storage signs.",
+          "Status line on the Object storage page. The public endpoint is the address clients reach storage at; without it Kurra never sends clients to storage.",
       }),
       hasContent: t({
         id: "object-storage.has-content",
@@ -530,9 +530,9 @@ export function useStorageMessages() {
           case "cannot_presign":
             return t({
               id: "object-storage.test-status-cannot-presign",
-              message: "Can't create signed links",
+              message: "No public endpoint",
               comment:
-                "Result of the public endpoint check: this storage can't create presigned URLs.",
+                "Result of the public endpoint check: the bucket has no public endpoint, so Kurra signs no links for it.",
             });
           default:
             return t({
@@ -569,7 +569,7 @@ export function useStorageMessages() {
       }),
       testCannotPresign: t({
         id: "object-storage.test-cannot-presign",
-        message: "This storage can't create signed links.",
+        message: "This bucket has no public endpoint, so Kurra signs no links for it.",
         comment: "Line in the test result.",
       }),
 
