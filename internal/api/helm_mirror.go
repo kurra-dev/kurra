@@ -447,7 +447,7 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 		return
 	}
 	setContentLength(c, d)
-	streamFetched(c, deps, principal, art, d.Body, d.Hit)
+	streamFetched(c, deps, principal, art, d.Body, d)
 }
 
 // helmChartContentType is the media type of a chart archive, or of its

@@ -143,7 +143,7 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 		// The bytes are on their way to the client as they are stored;
 		// there is nothing to redirect to yet.
 		rc, err := g.fetchDirect(ctx, principal, store, key, art, adapter)
-		return Delivery{Body: rc}, err
+		return Delivery{Body: rc, Direct: true}, err
 	}
 
 	// context.WithoutCancel(ctx), not ctx itself or context.Background():

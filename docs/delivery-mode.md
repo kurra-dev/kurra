@@ -128,12 +128,17 @@ With `proxy`, a download is held by the one kurra pod that serves it, so it ends
 update, a node drain, a kill). On `SIGTERM` the pod first fails its readiness check but keeps accepting and serving for
 `KURRA_SHUTDOWN_ACCEPT_GRACE` (5 seconds by default), closing each connection after its response, so a request the
 Service or ingress routes to it before it has dropped the pod is served rather than refused, and a client's next request
-opens a connection to another pod. Then it stops taking new requests and lets the ones in flight finish for
-`KURRA_SHUTDOWN_TIMEOUT` less 5 seconds (20 seconds of the default 25); the grace does not shorten that window. A
-download that starts during the grace counts as in flight too. A response whose handler has finished still
-counts as in flight until the client has the last of its data: on Linux the pod keeps the connection open until the
-kernel has delivered what is queued on it, inside the same window. A transfer still running at the end of the window
-is cut with a connection reset, so the client fails at once and retries. A pod killed outright (`SIGKILL`, a lost node) cuts its
+opens a connection to another pod. Then it refuses new connections and lets the requests in flight finish for
+`KURRA_SHUTDOWN_DRAIN_TIMEOUT` (5 minutes by default, `shutdown.drainTimeout` in the Helm values); the grace does not
+shorten that window. It is long because a cut download is fatal to several clients (see the table below), while a pod
+with nothing in flight still exits within seconds. Background jobs keep their own, shorter `KURRA_SHUTDOWN_TIMEOUT`
+(25 seconds), and the final writes get 5 seconds after the drain whenever it ends. A drain timeout of `0` gives requests
+`KURRA_SHUTDOWN_TIMEOUT` less 5 seconds instead. A download that starts during the grace counts as in flight too. A
+response whose handler has finished still counts as in flight until the client has the last of its data: on Linux the
+pod keeps the connection open until the kernel has delivered what is queued on it, inside the same window. A transfer
+still running at the end of the window is cut with a connection reset, so the client fails at once and retries. The
+orchestrator must wait for all of it: the Helm chart derives the pod's termination grace period (318 seconds by
+default), and `deploy/docker-compose.yml` sets `stop_grace_period: 320s`. A pod killed outright (`SIGKILL`, a lost node) cuts its
 transfers without one: a client reading slowly can then wait for minutes on a connection that is already dead, until
 its own keepalive gives up, so give long downloads a client-side read timeout.
 
@@ -166,11 +171,20 @@ retry, starts from byte 0 and lands on a healthy pod.
 - **`redirect`** takes the pod out of the transfer once it has answered the `307`: the client downloads from storage,
   and rotating pods does not touch it, nor a resumed `Range` request, which storage answers too. Only cached files of
   at least `KURRA_REDIRECT_MIN_BYTES` redirect (see above), so manifests and misses still stream.
+- **A buffering proxy** in front of kurra (nginx, ingress-nginx) can take a body off the pod faster than the client
+  reads it. kurra sends `X-Accel-Buffering: yes` on bodies it checked whole before the first byte (cache hits,
+  `cache_first` misses once stored, hosted files, console downloads), so the proxy holds them and a pod that stops
+  afterwards cuts nothing, and `X-Accel-Buffering: no` on `direct`-mode misses, which it checks as they stream and cuts
+  when a check fails at the end, so that cut reaches the client. The proxy then needs a drain at least as long as
+  kurra's when it is rolled; see the
+  [chart README](../deploy/helm/kurra/README.md#ingress-buffering-and-timeouts) for the ingress-nginx settings.
 
-To let more transfers finish before a pod's connections are reset, raise the shutdown timeout (`shutdown.timeout` in
-the Helm values; the pod's termination grace period follows it). If requests are still refused right after `SIGTERM`,
-your load balancer takes longer than the accept grace to drop a pod: raise `shutdown.acceptGrace` rather than adding a
-pre-stop sleep, which delays the readiness failure and keeps connections alive; the two add up.
+To let longer transfers finish before a pod's connections are reset, raise the drain timeout (`shutdown.drainTimeout`
+in the Helm values; the pod's termination grace period follows it). The cost is slower node drains and, during a
+rollout, old pods that keep their resources while they finish downloads; lower it if that matters more. If requests
+are still refused right after `SIGTERM`, your load balancer takes longer than the accept grace to drop a pod: raise
+`shutdown.acceptGrace` rather than adding a pre-stop sleep, which delays the readiness failure and keeps connections
+alive; the two add up.
 
 A cut transfer is in the request log: `aborted=true` at warn level, with the `bytes` sent and the `range` the client
 asked for, if any. Every streamed body's line also says how it ended: `terminator` (`none` when it was sent whole;

@@ -64,6 +64,19 @@ image id is a pod annotation, so a rebuilt image rolls the pods. Only
   treats a Service port of 443 as HTTPS and would speak TLS to the plain-HTTP
   listener, which answers 500.
 - The OSV, EPSS and KEV syncs are off so the stack comes up in minutes.
+- `ingress/traefik-values.yaml` sets the `web` and `websecure` entrypoints'
+  `respondingTimeouts.readTimeout` to `0s`: Traefik's default of 60s caps how
+  long reading a whole request may take and cuts any longer upload, while kurra
+  already fails a body that stalls (`KURRA_HTTP_BODY_IDLE_TIMEOUT`). Their
+  `lifeCycle` keeps accepting for 5s after a Traefik pod is told to stop
+  (`requestAcceptGraceTimeout`) and then lets requests in flight finish for up
+  to 300s (`graceTimeOut`, 10s by default), matching kurra's own drain
+  (`shutdown.drainTimeout`), with `deployment.terminationGracePeriodSeconds:
+  320` so Kubernetes waits for it. With one Traefik replica on host ports, a
+  replacement pod only starts once the old one has exited, so a Traefik
+  rollout with downloads in flight takes up to that long. Traefik streams
+  responses and ignores kurra's `X-Accel-Buffering` hint (see the chart
+  README's "Ingress buffering and timeouts").
 - `ingress/hsts-off.yaml` makes Traefik answer `Strict-Transport-Security:
   max-age=0` on every host. kurra sends HSTS whenever its base URL is HTTPS
   and has no switch for it, and a browser that has pinned the host refuses a

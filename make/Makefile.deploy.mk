@@ -35,8 +35,8 @@ helm-lint: ## Lint and render the Helm chart for every value set in ci/, assert 
 			echo "  rendered, but should have failed"; exit 1; \
 		fi; \
 	done; \
-	echo "termination grace = preStop + accept grace + timeout + 8"; \
-	for want in "default-values.yaml 38" "prestop-values.yaml 43"; do \
+	echo "termination grace = preStop + accept grace + max(timeout, drain timeout + 5) + 8"; \
+	for want in "default-values.yaml 318" "prestop-values.yaml 323" "drain-off-values.yaml 38"; do \
 		set -- $$want; \
 		got=$$(helm template kurra $(HELM_CHART) -f $(HELM_CHART)/ci/$$1 | awk '/terminationGracePeriodSeconds:/ {print $$2}'); \
 		if [ "$$got" != "$$2" ]; then echo "  $$1: terminationGracePeriodSeconds $$got, want $$2"; exit 1; fi; \

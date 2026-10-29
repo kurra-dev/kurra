@@ -36,6 +36,10 @@ type Delivery struct {
 	Body io.ReadCloser
 	// Hit reports whether art was already cached.
 	Hit bool
+	// Direct reports a direct-mode miss: Body is the upstream response,
+	// checked as it is read, and a check that fails at its end fails the read.
+	// Any other Body is read from storage, where it was checked whole first.
+	Direct bool
 	// Offset is where Body starts in the object: DeliverOptions.Offset when
 	// that was honoured, else 0 for the whole object.
 	Offset int64

@@ -10,11 +10,13 @@ import (
 	"github.com/kurra-dev/kurra/internal/config"
 )
 
-// The shutdown budget (shutdownBudget) is split into windows that overlap on
-// purpose: the listeners keep accepting for the accept grace and then drain
-// while running jobs finish, and the last flushReserve is kept for the steps
-// that write what the drain produced (refusals, access counts) and for
-// closing the pools.
+// A shutdown is split into windows that overlap on purpose: the listeners keep
+// accepting for the accept grace and then drain while running jobs finish
+// within KURRA_SHUTDOWN_TIMEOUT, and flushReserve is kept, after both, for the
+// steps that write what the drain produced (refusals, access counts) and for
+// closing the pools. The data-plane drain may outlast the jobs' window
+// (KURRA_SHUTDOWN_DRAIN_TIMEOUT); the final steps then keep their reserve
+// after it.
 const (
 	// flushReserve is the part of the budget kept after the listeners and the
 	// jobs have had their turn.
@@ -31,36 +33,55 @@ const (
 	flushFloor = time.Second
 )
 
-// shutdownBudget is the whole time a shutdown may take: the accept grace,
-// then KURRA_SHUTDOWN_TIMEOUT. Adding the grace rather than taking it out of
-// the timeout leaves the listener drain its full window.
-func shutdownBudget(cfg config.Config) time.Duration {
+// jobsBudget is the jobs' and final writes' window: the accept grace, then
+// KURRA_SHUTDOWN_TIMEOUT. Adding the grace rather than taking it out of the
+// timeout leaves the jobs their full window. It is the shutdown clock's first
+// deadline, which a drain that runs longer moves later.
+func jobsBudget(cfg config.Config) time.Duration {
 	return cfg.ShutdownAcceptGrace + cfg.ShutdownTimeout
 }
 
+// shutdownBudget is the whole time a shutdown may take: the accept grace, then
+// the jobs' window or the listener drain and the flush reserve after it,
+// whichever is longer.
+func shutdownBudget(cfg config.Config) time.Duration {
+	return cfg.ShutdownAcceptGrace + max(cfg.ShutdownTimeout, listenerDrain(cfg)+flushReserve)
+}
+
 // softStopTimeout is how long running jobs may keep going after shutdown
-// begins before River cancels them. config.Validate keeps the budget above
-// flushReserve + stopMargin, so this is always positive; a zero would mean
-// "wait forever" to River.
+// begins before River cancels them, from jobsBudget. config.Validate keeps
+// the budget above flushReserve + stopMargin, so this is always positive; a
+// zero would mean "wait forever" to River.
 func softStopTimeout(budget time.Duration) time.Duration {
 	return budget - flushReserve
 }
 
-// listenerDrain is how long the listeners get to finish in-flight requests
-// once the accept grace is over, before their connections are closed:
-// KURRA_SHUTDOWN_TIMEOUT less the flush reserve.
-func listenerDrain(timeout time.Duration) time.Duration {
-	return timeout - flushReserve
+// listenerDrain is how long the data-plane listeners get to finish in-flight
+// requests once the accept grace is over, before their connections are reset:
+// KURRA_SHUTDOWN_DRAIN_TIMEOUT, or KURRA_SHUTDOWN_TIMEOUT less the flush
+// reserve if that is longer.
+func listenerDrain(cfg config.Config) time.Duration {
+	return max(cfg.ShutdownDrainTimeout, briefDrain(cfg))
+}
+
+// briefDrain is the drain of a listener that serves no downloads (metrics,
+// River UI): KURRA_SHUTDOWN_TIMEOUT less the flush reserve, so a long profile
+// or a stuck page cannot hold the shutdown for the whole data-plane drain.
+func briefDrain(cfg config.Config) time.Duration {
+	return cfg.ShutdownTimeout - flushReserve
 }
 
 // shutdownClock is the one source of the shutdown deadline. The first call to
-// Deadline fixes it at that moment plus the budget, whichever path begins the
-// shutdown; every later step derives its context from the same instant.
+// Deadline starts it and fixes the deadline at that moment plus the budget,
+// whichever path begins the shutdown; every later step derives its context
+// from the same instant. Extend moves the deadline later, never earlier.
 type shutdownClock struct {
 	budget time.Duration
 	now    func() time.Time
 
 	once     sync.Once
+	start    time.Time
+	mu       sync.Mutex
 	deadline time.Time
 }
 
@@ -68,17 +89,47 @@ func newShutdownClock(budget time.Duration) *shutdownClock {
 	return &shutdownClock{budget: budget, now: time.Now}
 }
 
+func (c *shutdownClock) begin() {
+	c.once.Do(func() {
+		c.start = c.now()
+		c.deadline = c.start.Add(c.budget)
+	})
+}
+
 // Deadline returns the instant the budget runs out, starting the clock on the
 // first call.
 func (c *shutdownClock) Deadline() time.Time {
-	c.once.Do(func() { c.deadline = c.now().Add(c.budget) })
+	c.begin()
+	c.mu.Lock()
+	defer c.mu.Unlock()
 	return c.deadline
+}
+
+// Extend moves the deadline to d from now if that is later, so the steps after
+// a drain that ran past the budget still get d.
+func (c *shutdownClock) Extend(d time.Duration) {
+	c.begin()
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if end := c.now().Add(d); end.After(c.deadline) {
+		c.deadline = end
+	}
+}
+
+// CtxSince returns a context that ends offset after the clock started, but
+// never sooner than floor from now.
+func (c *shutdownClock) CtxSince(offset, floor time.Duration) (context.Context, context.CancelFunc) {
+	c.begin()
+	return c.ctxUntil(c.start.Add(offset), floor)
 }
 
 // CtxBefore returns a context that ends margin before the deadline, but never
 // sooner than floor from now.
 func (c *shutdownClock) CtxBefore(margin, floor time.Duration) (context.Context, context.CancelFunc) {
-	end := c.Deadline().Add(-margin)
+	return c.ctxUntil(c.Deadline().Add(-margin), floor)
+}
+
+func (c *shutdownClock) ctxUntil(end time.Time, floor time.Duration) (context.Context, context.CancelFunc) {
 	if earliest := c.now().Add(floor); end.Before(earliest) {
 		end = earliest
 	}
@@ -128,6 +179,9 @@ type listener struct {
 	flush *flushListener
 	// forcedMsg is logged when the drain window ends before connections do.
 	forcedMsg string
+	// brief marks a listener that serves no downloads: it drains within
+	// briefDrain rather than listenerDrain.
+	brief bool
 	// exited is set when errc has already been read.
 	exited bool
 }
@@ -143,16 +197,33 @@ func (l *listener) done() <-chan error {
 
 // drainListeners is the listeners' part of a graceful shutdown, once readiness
 // is failing: it starts the clock, keeps every listener accepting for the
-// accept grace, then drains them within the listener window. It reports
-// whether every listener drained in time.
+// accept grace, then stops accepting and drains them, each within its window
+// (listenerDrain, or briefDrain for a brief one). The clock's deadline is then
+// at least flushReserve away, for the steps that follow. It reports whether
+// every listener drained in time.
 func drainListeners(cfg config.Config, clock *shutdownClock, listeners ...*listener) bool {
 	clock.Deadline()
 	slog.Info("shutdown signal received, draining in-flight requests",
-		"timeout", cfg.ShutdownTimeout, "accept_grace", cfg.ShutdownAcceptGrace, "drain", listenerDrain(cfg.ShutdownTimeout))
+		"timeout", cfg.ShutdownTimeout, "accept_grace", cfg.ShutdownAcceptGrace, "drain", listenerDrain(cfg))
 	acceptGrace(cfg.ShutdownAcceptGrace, listeners...)
-	listenCtx, cancel := clock.CtxBefore(flushReserve, flushFloor)
-	defer cancel()
-	return shutdownListeners(listenCtx, listeners...)
+	var data, brief []*listener
+	for _, l := range listeners {
+		if l.brief {
+			brief = append(brief, l)
+		} else {
+			data = append(data, l)
+		}
+	}
+	dataCtx, cancelData := clock.CtxSince(cfg.ShutdownAcceptGrace+listenerDrain(cfg), flushFloor)
+	defer cancelData()
+	briefCtx, cancelBrief := clock.CtxSince(cfg.ShutdownAcceptGrace+briefDrain(cfg), flushFloor)
+	defer cancelBrief()
+	briefClean := make(chan bool, 1)
+	go func() { briefClean <- shutdownListeners(briefCtx, brief...) }()
+	clean := shutdownListeners(dataCtx, data...)
+	clean = <-briefClean && clean
+	clock.Extend(flushReserve)
+	return clean
 }
 
 // acceptGrace keeps the listeners accepting and serving for grace, with

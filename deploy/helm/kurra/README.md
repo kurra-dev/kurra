@@ -349,13 +349,36 @@ serving for `shutdown.acceptGrace` seconds (default 5, passed as
 the Service and the ingress take a moment to drop a terminating pod, and a
 connection they send it meanwhile is served rather than refused, while a
 client's next request opens a new connection that lands on another pod. Then
-kurra drains requests and lets running background jobs finish for up to
-`shutdown.timeout` seconds (default 25, passed as `KURRA_SHUTDOWN_TIMEOUT`, at
-least 10). The grace comes before the timeout, not out of it. The chart sets the
-pod's `terminationGracePeriodSeconds` to `lifecycle.preStop.sleepSeconds +
-shutdown.acceptGrace + shutdown.timeout + 8`; a grace period you override by
-other means must stay at least that long, or Kubernetes kills the pod
-mid-drain.
+kurra stops accepting connections and drains:
+
+- requests in flight, downloads above all, get up to `shutdown.drainTimeout`
+  seconds (default 300, passed as `KURRA_SHUTDOWN_DRAIN_TIMEOUT`) before their
+  connections are reset. npm, Go, Maven, Terraform and apk fail on a cut body
+  instead of resuming it (see
+  [delivery mode](../../../docs/delivery-mode.md#rotating-pods-during-a-download)),
+  so this is long enough for a large artifact to a slow client;
+- running background jobs get `shutdown.timeout` seconds (default 25, passed as
+  `KURRA_SHUTDOWN_TIMEOUT`, at least 10), the last 5 kept for final writes and
+  closing the database; after a drain that runs longer, the final writes still
+  get 5 seconds;
+- the metrics and River UI listeners keep the short window, `shutdown.timeout`
+  less 5 seconds.
+
+The pod exits as soon as everything is done, so a pod with nothing in flight
+still stops within seconds; only a pod serving long downloads stays
+`Terminating` for up to the drain timeout. `shutdown.drainTimeout: 0` gives
+requests `shutdown.timeout` less 5 seconds instead, the behaviour before the
+drain had its own budget. The grace comes before both windows, not out of
+them. The chart sets the pod's `terminationGracePeriodSeconds` to
+`lifecycle.preStop.sleepSeconds + shutdown.acceptGrace + max(shutdown.timeout,
+shutdown.drainTimeout + 5) + 8` (318 by default); a grace period you override
+by other means must stay at least that long, or Kubernetes kills the pod
+mid-drain and the final writes (usage, access counts) are lost with it.
+
+A long drain makes node drains (`kubectl drain`, cluster autoscaler scale-down,
+node upgrades) wait for terminating kurra pods too, and during a rollout old
+pods that still serve downloads hold their resources next to the new ones.
+Lower `shutdown.drainTimeout` if that matters more than the downloads.
 
 `lifecycle.preStop.sleepSeconds` defaults to 0 because the accept grace does
 the same job better: during a pre-stop sleep kurra has not been told to stop,
@@ -371,6 +394,39 @@ limit (Traefik's `respondingTimeouts.readTimeout`, 60 seconds by default) cuts
 any upload that takes longer as a whole. kurra bounds stalled uploads itself:
 a body that sends nothing for `KURRA_HTTP_BODY_IDLE_TIMEOUT` (60 seconds) fails,
 and `KURRA_HTTP_BODY_MIN_RATE` can add a floor on its rate.
+
+## Ingress buffering and timeouts
+
+kurra tells a buffering proxy, per response, whether it may buffer an artifact
+body, with the `X-Accel-Buffering` header. nginx and ingress-nginx honour it;
+other proxies ignore it.
+
+| Response | `X-Accel-Buffering` | Why |
+|---|---|---|
+| A mirror artifact read from storage: a cache hit, or a `cache_first` miss once stored | `yes` | kurra checked the bytes whole before the first one left; nginx can take the body as fast as kurra sends it and feed a slow client itself, so the pod is free sooner and a rollout does not cut what nginx already holds |
+| A hosted file (whole or ranged), a console download | `yes` | the same |
+| A mirror miss in `direct` fetch mode | `no` | kurra checks the body as it streams and cuts the connection when a check (digest, signature policy, blocklist) fails at the end; nginx must pass the body on as it arrives so the client sees the cut, and kurra then sends at the client's pace |
+| Anything else (metadata, errors, `HEAD`, redirects, uploads) | not sent | the proxy's own setting applies |
+
+Recommended ingress-nginx annotations on kurra's Ingress (`ingress.annotations`,
+and `registryListener.ingress.annotations` for hostname-addressed registries):
+
+```yaml
+nginx.ingress.kubernetes.io/proxy-buffering: "off"          # the default; kurra's header turns it on per response
+nginx.ingress.kubernetes.io/proxy-max-temp-file-size: "4096m" # how much of a buffered body may spill to the controller's disk (1024m by default); past it nginx streams the rest
+nginx.ingress.kubernetes.io/proxy-request-buffering: "off"  # stream uploads to kurra as they arrive; kurra bounds stalled bodies itself
+nginx.ingress.kubernetes.io/proxy-body-size: "0"            # no limit (1m by default rejects most publishes); kurra applies its own
+nginx.ingress.kubernetes.io/proxy-read-timeout: "600"       # a cache_first miss sends nothing until the upstream fetch is stored
+nginx.ingress.kubernetes.io/proxy-send-timeout: "600"
+```
+
+`proxy-read-timeout` is the longest kurra may go without sending: set it above
+the slowest upstream fetch of a large artifact you expect, since a
+`cache_first` miss is fetched whole before its first byte. A rolled ingress
+controller has a drain of its own: give it one at least as long as kurra's
+`shutdown.drainTimeout` (ingress-nginx's `worker-shutdown-timeout` config
+option, 240s by default, and the controller pod's
+`terminationGracePeriodSeconds` above it), or downloads are cut there instead.
 
 ## Memory limit
 
@@ -388,8 +444,8 @@ memory limit` shows the value. Without a container limit nothing is set. A
 
 `make helm-lint` lints and renders every values set in `ci/` (bundled,
 bundled with fixed credentials, bring-your-own, ingress, TLS, multi-replica,
-pre-stop, existing Secret) and asserts the sets in `ci/fail/` refuse to
-render. The bundled install has also been **run on a local `kind` cluster**:
+pre-stop, existing Secret, drain off), asserts the sets in `ci/fail/` refuse
+to render, and checks the derived `terminationGracePeriodSeconds`. The bundled install has also been **run on a local `kind` cluster**:
 a fresh install with only the two keys comes up with kurra, Postgres and
 rustfs ready and no restarts; the bucket is created; a bucket registered by
 hand stores an npm package; `helm upgrade` with the same values keeps the

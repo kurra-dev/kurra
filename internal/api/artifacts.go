@@ -939,7 +939,7 @@ func downloadViaKurra(ctx context.Context, deps Deps, tenantID string) bool {
 func streamArtifact(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, tenantID, eco, name, version, path string) {
 	ctx := c.Request.Context()
 	body, size, found, err := deps.Gateway.OpenHit(ctx, principal, art, adapter)
-	opts := StreamOptions{Ecosystem: eco, Cache: "hit"}
+	opts := StreamOptions{Ecosystem: eco, Cache: "hit", Buffering: BufferingAllowed}
 	noteOpenFailure(c, err, opts)
 	if reason, refused := governanceRefusal(err); refused {
 		WriteError(c, http.StatusForbidden, CodeForbidden, reason)

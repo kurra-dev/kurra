@@ -410,6 +410,36 @@ func TestValidate_ShutdownAcceptGrace(t *testing.T) {
 	}
 }
 
+func TestValidate_ShutdownDrainTimeout(t *testing.T) {
+	cases := []struct {
+		name, env string
+		want      time.Duration
+		wantErr   bool
+	}{
+		{"unset uses the default", "", DefaultShutdownDrainTimeout, false},
+		{"explicit", "15m", 15 * time.Minute, false},
+		{"zero keeps the shutdown timeout's window", "0", 0, false},
+		{"negative", "-1s", -time.Second, true},
+		{"unparseable", "soon", -1, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KURRA_SHUTDOWN_DRAIN_TIMEOUT", tc.env)
+			c := Load()
+			if c.ShutdownDrainTimeout != tc.want {
+				t.Fatalf("ShutdownDrainTimeout = %v, want %v", c.ShutdownDrainTimeout, tc.want)
+			}
+			err := c.Validate()
+			switch {
+			case tc.wantErr && (err == nil || !strings.Contains(err.Error(), "KURRA_SHUTDOWN_DRAIN_TIMEOUT")):
+				t.Fatalf("Validate() = %v, want an error naming KURRA_SHUTDOWN_DRAIN_TIMEOUT", err)
+			case !tc.wantErr && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			}
+		})
+	}
+}
+
 func TestValidate_MemoryLimitRatio(t *testing.T) {
 	cases := []struct {
 		name, env string

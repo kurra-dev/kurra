@@ -1,15 +1,34 @@
 # Traefik as the test cluster's ingress controller (ingress-nginx is retired).
 # Listens on the node's ports 80/443 (kind-config.yaml maps them to the host);
 # no LoadBalancer in kind.
+#
+# Both entrypoints carry kurra traffic. readTimeout 0 lifts Traefik's 60s cap
+# on reading a whole request, which cuts long uploads; kurra bounds stalled
+# bodies itself. The lifeCycle values let a Traefik rollout finish downloads in
+# flight, like kurra's own 5-minute drain, instead of cutting them after 10s,
+# and the pod's grace period covers them.
 deployment:
   replicas: 1
+  terminationGracePeriodSeconds: 320
 service:
   type: ClusterIP
 ports:
   web:
     hostPort: 80
+    transport:
+      respondingTimeouts:
+        readTimeout: "0s"
+      lifeCycle:
+        requestAcceptGraceTimeout: "5s"
+        graceTimeOut: "300s"
   websecure:
     hostPort: 443
+    transport:
+      respondingTimeouts:
+        readTimeout: "0s"
+      lifeCycle:
+        requestAcceptGraceTimeout: "5s"
+        graceTimeOut: "300s"
 nodeSelector:
   ingress-ready: "true"
 tolerations:

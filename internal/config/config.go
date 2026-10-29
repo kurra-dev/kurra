@@ -189,13 +189,21 @@ type Config struct {
 	MetadataFreshness            time.Duration
 	MetadataStaleWhileRevalidate time.Duration
 
-	// ShutdownTimeout is the time a SIGINT/SIGTERM gives shutdown after the
-	// accept grace: listeners and running jobs drain within it, and the last
-	// part is kept for the final writes and closing the database. At least
-	// MinShutdownTimeout. An orchestrator's termination grace period must
-	// outlast it and ShutdownAcceptGrace together, plus any pre-stop delay and
-	// a few seconds.
+	// ShutdownTimeout is the time a SIGINT/SIGTERM gives running jobs and the
+	// final writes after the accept grace; its last 5 seconds are kept for
+	// the final writes and closing the database. At least MinShutdownTimeout.
 	ShutdownTimeout time.Duration
+
+	// ShutdownDrainTimeout is how long, after the accept grace, requests in
+	// flight (downloads above all) may keep going before their connections
+	// are reset. The data-plane listeners get the longer of it and
+	// ShutdownTimeout less 5 seconds, and the final writes keep 5 seconds
+	// after the drain, so the whole shutdown takes up to the accept grace
+	// plus the longer of ShutdownTimeout and this plus 5 seconds. An
+	// orchestrator's termination grace period must outlast that, plus any
+	// pre-stop delay and a few seconds. Zero leaves the listeners
+	// ShutdownTimeout's window. Zero or more.
+	ShutdownDrainTimeout time.Duration
 
 	// ShutdownAcceptGrace is how long, after a SIGINT/SIGTERM, the listeners
 	// keep accepting and serving with readiness already failing and
@@ -636,6 +644,9 @@ func (c Config) Validate() error {
 	if c.ShutdownAcceptGrace < 0 {
 		errs = append(errs, errors.New("KURRA_SHUTDOWN_ACCEPT_GRACE must be a duration of zero or more, such as 5s"))
 	}
+	if c.ShutdownDrainTimeout < 0 {
+		errs = append(errs, errors.New("KURRA_SHUTDOWN_DRAIN_TIMEOUT must be a duration of zero or more, such as 5m"))
+	}
 	if !(c.MemoryLimitRatio >= 0 && c.MemoryLimitRatio <= 1) {
 		errs = append(errs, errors.New("KURRA_MEMORY_LIMIT_RATIO must be a number from 0 to 1, such as 0.85; 0 turns it off"))
 	}
@@ -871,6 +882,7 @@ func Load() Config {
 		UsageFlushInterval:      getEnvDurationChecked("KURRA_USAGE_FLUSH_INTERVAL", DefaultUsageFlushInterval),
 		ShutdownTimeout:         getEnvDurationChecked("KURRA_SHUTDOWN_TIMEOUT", DefaultShutdownTimeout),
 		ShutdownAcceptGrace:     getEnvDurationChecked("KURRA_SHUTDOWN_ACCEPT_GRACE", DefaultShutdownAcceptGrace),
+		ShutdownDrainTimeout:    getEnvDurationChecked("KURRA_SHUTDOWN_DRAIN_TIMEOUT", DefaultShutdownDrainTimeout),
 		MemoryLimitRatio:        getEnvFloatChecked("KURRA_MEMORY_LIMIT_RATIO", DefaultMemoryLimitRatio),
 		HTTPIdleTimeout:         getEnvDurationChecked("KURRA_HTTP_IDLE_TIMEOUT", DefaultHTTPIdleTimeout),
 		HTTPMaxHeaderBytes:      getEnvIntChecked("KURRA_HTTP_MAX_HEADER_BYTES", DefaultHTTPMaxHeaderBytes),
@@ -1118,8 +1130,9 @@ const (
 	DefaultUsageFlushInterval = 5 * time.Second
 	MaxUsageFlushInterval     = time.Minute
 
-	// DefaultShutdownTimeout is the default shutdown budget. The Helm chart
-	// derives the pod's termination grace period from it. MinShutdownTimeout
+	// DefaultShutdownTimeout is the default budget of running jobs and the
+	// final writes. The Helm chart derives the pod's termination grace period
+	// from it and the drain timeout. MinShutdownTimeout
 	// keeps every window derived from the budget positive: the flush reserve
 	// (5s) and the job stop margin (3s) come out of it, with 2s to spare.
 	DefaultShutdownTimeout = 25 * time.Second
@@ -1128,6 +1141,10 @@ const (
 	// dropping an instance that is being deleted. The Helm chart adds it to
 	// the termination grace period too.
 	DefaultShutdownAcceptGrace = 5 * time.Second
+	// DefaultShutdownDrainTimeout lets a download of several hundred
+	// megabytes to a slow client finish across a rolling update: many package
+	// managers fail outright on a cut body instead of resuming it.
+	DefaultShutdownDrainTimeout = 5 * time.Minute
 )
 
 // Defaults of the listeners' connection limits.

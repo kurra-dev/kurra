@@ -236,7 +236,7 @@ func (h *Handler) ServeChart(c *gin.Context, reg registries.Registry, name, vers
 	}
 	defer func() { _ = rc.Close() }()
 	c.Status(http.StatusOK)
-	n, err := api.StreamBody(c, rc, api.StreamOptions{Ecosystem: string(reg.Ecosystem), Cache: "hosted"})
+	n, err := api.StreamBody(c, rc, api.StreamOptions{Ecosystem: string(reg.Ecosystem), Cache: "hosted", Buffering: api.BufferingAllowed})
 	if err != nil {
 		slog.WarnContext(ctx, "helm download interrupted", "name", name, "version", version, "err", err)
 	}

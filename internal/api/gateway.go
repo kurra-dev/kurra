@@ -100,18 +100,20 @@ func writeHeadFromStat(c *gin.Context, deps Deps, principal auth.Principal, art 
 	return true
 }
 
-// streamFetched copies a fetched artifact to the response and records usage
-// and, for a transfer sent whole, health.
-func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, rc io.Reader, hit bool) {
+// streamFetched copies rc, the body of d or a reader over it, to the response
+// and records usage and, for a transfer sent whole, health.
+func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, rc io.Reader, d cache.Delivery) {
+	hit := d.Hit
 	setArtifactCacheStatus(c, hit)
 	// Direct fetch mode streams the body while hashing and verifying it, so an
 	// integrity mismatch, a policy refusal (signature/attestation under
 	// `require`) or a blocklist hit surfaces only at EOF, after the status and
 	// leading bytes are committed; StreamBody cuts the connection on it, as on
 	// any failed copy, so the client sees a failed transfer rather than a
-	// trusted artifact. Cache-first catches the same refusals before the first
-	// byte and answers them with a status instead.
-	n, copyErr := StreamBody(c, rc, artifactStream(art, hit))
+	// trusted artifact, and asks a buffering proxy to pass the cut on.
+	// Cache-first catches the same refusals before the first byte and answers
+	// them with a status instead.
+	n, copyErr := StreamBody(c, rc, deliveredStream(art, d))
 	recordStreamUsage(c, deps, principal.TenantID, art.Ecosystem, n, hit)
 	if copyErr != nil {
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)

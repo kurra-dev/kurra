@@ -171,5 +171,5 @@ func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, ada
 	} else {
 		setContentLength(c, d)
 	}
-	streamFetched(c, deps, principal, art, body, d.Hit)
+	streamFetched(c, deps, principal, art, body, d)
 }
