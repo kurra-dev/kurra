@@ -336,12 +336,12 @@ func goneStatus(code int) bool {
 }
 
 // staleTransportErr reports connection-level failures: refused/reset
-// dials, DNS errors, timeouts, truncated reads.
+// dials, DNS errors, timeouts, truncated or stalled reads.
 func staleTransportErr(err error) bool {
 	var opErr *net.OpError
 	var dnsErr *net.DNSError
 	return errors.As(err, &opErr) || errors.As(err, &dnsErr) ||
-		errors.Is(err, context.DeadlineExceeded) ||
+		errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrUpstreamStalled) ||
 		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF)
 }
 

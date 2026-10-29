@@ -95,7 +95,8 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		// otherwise remove a good copy another request has stored since).
 		staged := pendingKey(key)
 		var size int64
-		size, putErr = store.Put(putCtx, staged, pr)
+		// A stalled write fails the client's stream too: its reads feed pr.
+		size, putErr = g.watchedPut(putCtx, store, staged, pr)
 		if putErr == nil {
 			putErr = g.promote(putCtx, store, staged, key, art.Ecosystem)
 		}

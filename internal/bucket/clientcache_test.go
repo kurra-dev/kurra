@@ -34,7 +34,7 @@ func TestClientCache_RebuildsOnlyWhenConfigFingerprintChanges(t *testing.T) {
 	var built []ResolvedBucket
 	next := 0
 	restore := newStore
-	newStore = func(_ context.Context, _ STSSource, _ time.Duration, b ResolvedBucket) (storage.Store, error) {
+	newStore = func(_ context.Context, _ STSSource, _ storeOptions, b ResolvedBucket) (storage.Store, error) {
 		built = append(built, b)
 		next++
 		return &countingFakeStore{n: next}, nil
@@ -98,7 +98,7 @@ func TestClientCache_RebuildsOnEachConnectionSetting(t *testing.T) {
 			builds := 0
 			restore := newStore
 			t.Cleanup(func() { newStore = restore })
-			newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
+			newStore = func(context.Context, STSSource, storeOptions, ResolvedBucket) (storage.Store, error) {
 				builds++
 				return &countingFakeStore{n: builds}, nil
 			}
@@ -121,18 +121,18 @@ func TestClientCache_RebuildsOnEachConnectionSetting(t *testing.T) {
 func TestClientCache_PassesItsSettingsToTheStoreBuilder(t *testing.T) {
 	src := StaticSTS{}
 	var gotSTS STSSource
-	var gotTTL time.Duration
+	var got storeOptions
 	restore := newStore
 	t.Cleanup(func() { newStore = restore })
-	newStore = func(_ context.Context, s STSSource, ttl time.Duration, _ ResolvedBucket) (storage.Store, error) {
-		gotSTS, gotTTL = s, ttl
+	newStore = func(_ context.Context, s STSSource, o storeOptions, _ ResolvedBucket) (storage.Store, error) {
+		gotSTS, got = s, o
 		return &countingFakeStore{}, nil
 	}
-	if _, err := NewClientCache(src, 9*time.Minute).Get(context.Background(), "t1", ResolvedBucket{}); err != nil {
+	if _, err := NewClientCache(src, 9*time.Minute, WithStorageReadIdleTimeout(7*time.Second)).Get(context.Background(), "t1", ResolvedBucket{}); err != nil {
 		t.Fatal(err)
 	}
-	if gotSTS != STSSource(src) || gotTTL != 9*time.Minute {
-		t.Fatalf("newStore got %v and %v", gotSTS, gotTTL)
+	if gotSTS != STSSource(src) || got != (storeOptions{presignTTL: 9 * time.Minute, readIdle: 7 * time.Second}) {
+		t.Fatalf("newStore got %v and %+v", gotSTS, got)
 	}
 }
 
@@ -154,7 +154,7 @@ func TestNewStore_BuildsEachAuthMode(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("static signs for the public endpoint", func(t *testing.T) {
-		store, err := newStore(ctx, nil, time.Minute, ResolvedBucket{Bucket: Bucket{
+		store, err := newStore(ctx, nil, storeOptions{presignTTL: time.Minute}, ResolvedBucket{Bucket: Bucket{
 			Name: "b", Region: "us-east-1", AuthMode: AuthModeStatic, ForcePathStyle: true,
 			Endpoint: "http://rustfs.internal:9000", PublicEndpoint: "https://storage.example.com", AccessKeyID: "k",
 		}, SecretAccessKey: "s"})
@@ -172,7 +172,7 @@ func TestNewStore_BuildsEachAuthMode(t *testing.T) {
 
 	t.Run("assume role uses the injected STS client for an hour-long session", func(t *testing.T) {
 		fake := &fakeSTSClient{}
-		store, err := newStore(ctx, StaticSTS{Client: fake}, time.Minute, ResolvedBucket{Bucket: Bucket{
+		store, err := newStore(ctx, StaticSTS{Client: fake}, storeOptions{presignTTL: time.Minute}, ResolvedBucket{Bucket: Bucket{
 			Name: "b", Region: "us-east-1", AuthMode: AuthModeAssumeRole,
 			RoleARN: "arn:aws:iam::1:role/r", ExternalID: "kurra_ext_1",
 		}})
@@ -196,7 +196,7 @@ func TestNewStore_BuildsEachAuthMode(t *testing.T) {
 	})
 
 	t.Run("assume role without an STS source says so", func(t *testing.T) {
-		_, err := newStore(ctx, nil, time.Minute, ResolvedBucket{Bucket: Bucket{Name: "b", AuthMode: AuthModeAssumeRole}})
+		_, err := newStore(ctx, nil, storeOptions{presignTTL: time.Minute}, ResolvedBucket{Bucket: Bucket{Name: "b", AuthMode: AuthModeAssumeRole}})
 		if err == nil || !strings.Contains(err.Error(), "cannot assume AWS roles") {
 			t.Fatalf("err = %v", err)
 		}

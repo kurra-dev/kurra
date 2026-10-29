@@ -90,7 +90,7 @@ func NewTester(stsSource STSSource, presignTTL time.Duration) Tester {
 
 func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) TestResult {
 	res := TestResult{Public: PublicCheck{Status: PublicNotChecked}}
-	store, err := newStore(ctx, t.sts, t.presignTTL, b)
+	store, err := newStore(ctx, t.sts, storeOptions{presignTTL: t.presignTTL}, b)
 	if err != nil {
 		res.EndpointErr = err
 		return res
@@ -122,7 +122,7 @@ func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) Te
 }
 
 func (t *tester) VerifyMarker(ctx context.Context, tenantID string, b ResolvedBucket) error {
-	store, err := newStore(ctx, t.sts, t.presignTTL, b)
+	store, err := newStore(ctx, t.sts, storeOptions{presignTTL: t.presignTTL}, b)
 	if err != nil {
 		return err
 	}

@@ -47,7 +47,7 @@ type dialFunc = func(ctx context.Context, network, addr string) (net.Conn, error
 // variables so tests can stand in for the network.
 var (
 	lookupIPAddr          = net.DefaultResolver.LookupIPAddr
-	dialTCP      dialFunc = (&net.Dialer{KeepAlive: dialKeepAlive}).DialContext
+	dialTCP      dialFunc = (&net.Dialer{KeepAlive: dialKeepAlive, Control: DialControl}).DialContext
 )
 
 // NewUpstreamHTTPClient returns an *http.Client tuned for kurra's real
@@ -98,7 +98,8 @@ func buildUserAgent() string {
 	return "kurra"
 }
 
-// userAgentTransport sets UserAgent on requests that carry none.
+// userAgentTransport sets UserAgent on requests that carry none, and applies
+// WithBodyIdleTimeout to the response.
 type userAgentTransport struct {
 	base *http.Transport
 }
@@ -108,7 +109,11 @@ func (t *userAgentTransport) RoundTrip(req *http.Request) (*http.Response, error
 		req = req.Clone(req.Context())
 		req.Header.Set("User-Agent", UserAgent)
 	}
-	return t.base.RoundTrip(req)
+	resp, err := t.base.RoundTrip(req)
+	if err == nil {
+		guardBody(req, resp)
+	}
+	return resp, err
 }
 
 // safeCheckRedirect replicates net/http's own zero-value CheckRedirect

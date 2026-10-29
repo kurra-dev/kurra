@@ -213,6 +213,16 @@ type Config struct {
 	// MinHTTPMaxHeaderBytes.
 	HTTPMaxHeaderBytes int
 
+	// StorageReadIdleTimeout is how long a read of a stored object may wait
+	// for the bucket to send more of it before the read fails. Greater than
+	// zero.
+	StorageReadIdleTimeout time.Duration
+
+	// StorageWriteStallTimeout is how long a write of a fetched file to the
+	// bucket may go without taking more of it, or without finishing once it
+	// has all of it, before the write is abandoned. Greater than zero.
+	StorageWriteStallTimeout time.Duration
+
 	// AdvisoryCacheTTL bounds how long a cached npm_advisory_cache row
 	// (internal/advisory) is served without a fresh upstream check —
 	// operational/cost tuning, not a per-tenant policy knob (the cache
@@ -598,6 +608,12 @@ func (c Config) Validate() error {
 	if c.HTTPIdleTimeout <= 0 {
 		errs = append(errs, errors.New("KURRA_HTTP_IDLE_TIMEOUT must be a duration greater than zero, such as 120s"))
 	}
+	if c.StorageReadIdleTimeout <= 0 {
+		errs = append(errs, errors.New("KURRA_STORAGE_READ_IDLE_TIMEOUT must be a duration greater than zero, such as 30s"))
+	}
+	if c.StorageWriteStallTimeout <= 0 {
+		errs = append(errs, errors.New("KURRA_STORAGE_WRITE_STALL_TIMEOUT must be a duration greater than zero, such as 2m"))
+	}
 	if c.HTTPMaxHeaderBytes < MinHTTPMaxHeaderBytes {
 		errs = append(errs, fmt.Errorf("KURRA_HTTP_MAX_HEADER_BYTES must be a byte count of at least %d, such as %d", MinHTTPMaxHeaderBytes, DefaultHTTPMaxHeaderBytes))
 	}
@@ -813,6 +829,9 @@ func Load() Config {
 		HTTPMaxHeaderBytes:      getEnvIntChecked("KURRA_HTTP_MAX_HEADER_BYTES", DefaultHTTPMaxHeaderBytes),
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
+
+		StorageReadIdleTimeout:   getEnvDurationChecked("KURRA_STORAGE_READ_IDLE_TIMEOUT", DefaultStorageReadIdleTimeout),
+		StorageWriteStallTimeout: getEnvDurationChecked("KURRA_STORAGE_WRITE_STALL_TIMEOUT", DefaultStorageWriteStallTimeout),
 
 		MetadataFreshness:            getEnvDurationChecked("KURRA_METADATA_FRESHNESS", DefaultMetadataFreshness),
 		MetadataStaleWhileRevalidate: getEnvDurationChecked("KURRA_METADATA_STALE_WHILE_REVALIDATE", DefaultMetadataStaleWhileRevalidate),
@@ -1069,6 +1088,17 @@ const (
 	// is never the first hop to refuse one, and an eighth of net/http's 1 MiB.
 	DefaultHTTPMaxHeaderBytes = 128 << 10
 	MinHTTPMaxHeaderBytes     = 4 << 10
+)
+
+// Defaults of the storage stall limits.
+const (
+	// DefaultStorageReadIdleTimeout is far longer than a healthy bucket ever
+	// pauses mid-object, and short enough that a download from a stalled one
+	// fails while its client is still waiting.
+	DefaultStorageReadIdleTimeout = 30 * time.Second
+	// DefaultStorageWriteStallTimeout covers a bucket taking one upload part
+	// at a crawl, or finishing a large multipart upload.
+	DefaultStorageWriteStallTimeout = 2 * time.Minute
 )
 
 // DefaultMemoryLimitRatio leaves the rest of the container's limit for memory

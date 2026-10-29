@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
@@ -242,6 +243,10 @@ func recordHealthFailure(c *gin.Context, deps Deps, principal auth.Principal, ar
 	}
 }
 
+// statusClientClosedRequest is the status recorded for a request whose client
+// went away before it was answered (nginx's convention).
+const statusClientClosedRequest = 499
+
 // handleFetchError writes the right response for a Gateway fetch error and
 // reports whether the caller should keep going (err was nil). Shared by
 // serveArtifact/serveArtifactWithAdapter (and internal/api/oci.go's own
@@ -252,6 +257,13 @@ func recordHealthFailure(c *gin.Context, deps Deps, principal auth.Principal, ar
 func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error, relay ...int) bool {
 	if err == nil {
 		return true
+	}
+	// The client's own request ended (it went away, or its deadline passed):
+	// that says nothing about the upstream.
+	if c.Request.Context().Err() != nil && (errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)) {
+		slog.InfoContext(c.Request.Context(), "artifact fetch ended with the client's request", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", PrincipalFrom(c).TenantID, "err", err)
+		c.AbortWithStatus(statusClientClosedRequest)
+		return false
 	}
 	var relayed *registry.ErrUpstreamStatus
 	if errors.As(err, &relayed) && slices.Contains(relay, relayed.StatusCode) {
@@ -390,6 +402,12 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID,
 			"status_code", upstreamErr.StatusCode, "likely_bad_credential", upstreamErr.StatusCode == http.StatusUnauthorized || upstreamErr.StatusCode == http.StatusForbidden)
 		recordHealthFailure(c, deps, principal, art)
+		c.String(http.StatusBadGateway, "fetch failed")
+		return false
+	}
+	// Not a health failure: storage failed, not the upstream.
+	if errors.Is(err, cache.ErrStorage) {
+		slog.ErrorContext(c.Request.Context(), "artifact fetch failed: storage", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
 		c.String(http.StatusBadGateway, "fetch failed")
 		return false
 	}

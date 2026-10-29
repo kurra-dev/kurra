@@ -10,6 +10,7 @@ import (
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // Storage connections are pooled for concurrent streams: many downloads of a
@@ -56,6 +57,29 @@ func (c *httpClient) Do(req *http.Request) (*http.Response, error) {
 	return c.std.Do(req)
 }
 
+// defaultReadIdleTimeout is how long a read of a GET body may wait for
+// storage to send more before it fails.
+const defaultReadIdleTimeout = 30 * time.Second
+
+// readDeadline gives the body of every GET response a rolling read
+// deadline: a Read that waits idle longer than idle fails with
+// storage.ErrReadStalled and closes the connection. The deadline runs only
+// inside a Read of the body, so a connection waiting for a response or idle
+// in the pool, and the response of any upload, copy or completion (none of
+// which is a GET), never carry it.
+type readDeadline struct {
+	next doer
+	idle time.Duration
+}
+
+func (r readDeadline) Do(req *http.Request) (*http.Response, error) {
+	resp, err := r.next.Do(req)
+	if err == nil && req.Method == http.MethodGet {
+		resp.Body = registry.NewIdleBody(resp.Body, r.idle, storage.ErrReadStalled)
+	}
+	return resp, err
+}
+
 func (c *httpClient) closeIdle() {
 	if c.shared {
 		return
@@ -86,7 +110,7 @@ func tune(headerTimeout time.Duration) func(*http.Transport) {
 var sharedClient = sync.OnceValue(func() *httpClient {
 	build := func(headerTimeout time.Duration) doer {
 		return awshttp.NewBuildableClient().
-			WithDialerOptions(func(d *net.Dialer) { d.Timeout = dialTimeout }).
+			WithDialerOptions(func(d *net.Dialer) { d.Timeout, d.Control = dialTimeout, registry.DialControl }).
 			WithTransportOptions(tune(headerTimeout))
 	}
 	return &httpClient{std: build(responseHeaderTimeout), slow: build(0), shared: true}

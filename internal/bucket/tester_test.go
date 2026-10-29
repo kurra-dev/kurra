@@ -74,8 +74,8 @@ func useStore(t *testing.T, store storage.Store) *[]storeCall {
 	var calls []storeCall
 	restore := newStore
 	t.Cleanup(func() { newStore = restore })
-	newStore = func(_ context.Context, src STSSource, ttl time.Duration, b ResolvedBucket) (storage.Store, error) {
-		calls = append(calls, storeCall{src, ttl, b})
+	newStore = func(_ context.Context, src STSSource, o storeOptions, b ResolvedBucket) (storage.Store, error) {
+		calls = append(calls, storeCall{src, o.presignTTL, b})
 		return store, nil
 	}
 	return &calls
@@ -115,7 +115,7 @@ func TestTester_Test_EndpointChecks(t *testing.T) {
 		wantErr := errors.New("this deployment cannot assume AWS roles")
 		restore := newStore
 		t.Cleanup(func() { newStore = restore })
-		newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
+		newStore = func(context.Context, STSSource, storeOptions, ResolvedBucket) (storage.Store, error) {
 			return nil, wantErr
 		}
 		res := newTestTester().Test(ctx, "t1", testBucket)
@@ -321,7 +321,7 @@ func TestTester_VerifyMarker(t *testing.T) {
 		wantErr := errors.New("cannot build")
 		restore := newStore
 		t.Cleanup(func() { newStore = restore })
-		newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
+		newStore = func(context.Context, STSSource, storeOptions, ResolvedBucket) (storage.Store, error) {
 			return nil, wantErr
 		}
 		if err := newTestTester().VerifyMarker(ctx, "t1", testBucket); !errors.Is(err, wantErr) {

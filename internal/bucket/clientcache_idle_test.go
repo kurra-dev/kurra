@@ -24,7 +24,7 @@ func (s *idleTrackingStore) CloseIdleConnections() { s.closed++ }
 func TestClientCache_ClosesIdleConnectionsOfAReplacedStore(t *testing.T) {
 	var built []*idleTrackingStore
 	restore := newStore
-	newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
+	newStore = func(context.Context, STSSource, storeOptions, ResolvedBucket) (storage.Store, error) {
 		s := &idleTrackingStore{}
 		built = append(built, s)
 		return s, nil
@@ -85,7 +85,7 @@ func TestClientCache_WithInstrumentation(t *testing.T) {
 
 	var closed []*idleTrackingStore
 	restore := newStore
-	newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
+	newStore = func(context.Context, STSSource, storeOptions, ResolvedBucket) (storage.Store, error) {
 		s := &idleTrackingStore{}
 		closed = append(closed, s)
 		return s, nil

@@ -549,7 +549,8 @@ func run(version string, ed Edition) int {
 	// AWS configuration; such a tenant also needs KURRA_AWS_ASSUMER_ROLE_ARN
 	// (validated by PUT .../bucket, not here).
 	stsSource := &bucket.LazySTS{Region: cfg.AWSRegion}
-	storeClients := bucket.NewClientCache(stsSource, cfg.PresignTTL, bucket.WithInstrumentation(providers.TracerProvider, providers.MeterProvider))
+	storeClients := bucket.NewClientCache(stsSource, cfg.PresignTTL, bucket.WithInstrumentation(providers.TracerProvider, providers.MeterProvider),
+		bucket.WithStorageReadIdleTimeout(cfg.StorageReadIdleTimeout))
 	bucketResolver := bucket.NewResolver(bucketStore, storeClients)
 	// Its own Tester, not a reuse of the resolver's clients: a connectivity
 	// probe must never share the cached per-tenant client.
@@ -658,7 +659,8 @@ func run(version string, ed Edition) int {
 	gateway := cache.New(bucketResolver, rl.UpstreamOption,
 		cache.WithUpstreamMetadataRateLimit(cfg.UpstreamMetadataRateLimit, cfg.UpstreamMetadataRateBurst),
 		cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached),
-		cache.WithMetadataFreshness(cfg.MetadataFreshness, cfg.MetadataStaleWhileRevalidate), cache.WithStopContext(ctx))
+		cache.WithMetadataFreshness(cfg.MetadataFreshness, cfg.MetadataStaleWhileRevalidate), cache.WithStopContext(ctx),
+		cache.WithStorageWriteStallTimeout(cfg.StorageWriteStallTimeout))
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters

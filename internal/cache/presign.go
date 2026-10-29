@@ -36,7 +36,7 @@ func (g *Gateway) resolveHit(ctx context.Context, principal auth.Principal, art 
 	key := storageKey(principal, art)
 	size, found, err := statKey(ctx, store, key)
 	if err != nil {
-		return Hit{}, false, fmt.Errorf("cache: check storage: %w", err)
+		return Hit{}, false, storageFailure("check", err)
 	}
 	hit := Hit{Key: key, Store: store, Size: size}
 	if !found {

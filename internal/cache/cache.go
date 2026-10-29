@@ -15,7 +15,6 @@ package cache
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -110,8 +109,11 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 			rc, err := store.Get(ctx, key)
 			// An object deleted between the Stat and the Get (evicted, or a
 			// failed write cleaned up) is served as the miss it now is.
+			if err == nil {
+				return Delivery{Body: rc, Hit: true, Info: infoOf(rc)}, nil
+			}
 			if !errors.Is(err, storage.ErrNotFound) {
-				return Delivery{Body: rc, Hit: true, Info: infoOf(rc)}, err
+				return Delivery{}, storageFailure("read", err)
 			}
 		}
 	} else {
@@ -132,7 +134,7 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 			}
 			return Delivery{Body: rc, Hit: true, Offset: offset, Info: infoOf(rc)}, nil
 		case !errors.Is(err, storage.ErrNotFound):
-			return Delivery{}, fmt.Errorf("cache: check storage: %w", err)
+			return Delivery{}, storageFailure("check", err)
 		}
 	}
 	recordCacheResult(ctx, g, art.Ecosystem, false)

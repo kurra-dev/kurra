@@ -95,6 +95,10 @@ type Config struct {
 
 	PresignTTL time.Duration // 0 = defaultPresignTTL
 
+	// ReadIdleTimeout is how long a read of an object may wait for the
+	// bucket to send more of it. 0 = defaultReadIdleTimeout; negative = none.
+	ReadIdleTimeout time.Duration
+
 	// RestrictEndpointToSafeHosts routes every S3 call through a client
 	// with registry.SafeDialContext and registry.CheckSafeRedirect instead
 	// of the shared unguarded pool — the same dial-time/redirect-time
@@ -133,7 +137,7 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 	}
 	return newStore(storeParams{
 		bucket: cfg.Bucket, region: cfg.Region, endpoint: cfg.Endpoint, publicEndpoint: cfg.PublicEndpoint,
-		forcePathStyle: cfg.ForcePathStyle, creds: provider, presignTTL: cfg.PresignTTL,
+		forcePathStyle: cfg.ForcePathStyle, creds: provider, presignTTL: cfg.PresignTTL, readIdle: cfg.ReadIdleTimeout,
 		network: storeNetwork{restrict: cfg.RestrictEndpointToSafeHosts, allowPrivate: cfg.AllowPrivateEndpoint},
 	}), nil
 }
@@ -150,6 +154,8 @@ type AssumeRoleConfig struct {
 	PublicEndpoint string
 
 	PresignTTL time.Duration // 0 = defaultPresignTTL; capped at maxAssumedRolePresignTTL
+	// ReadIdleTimeout is Config.ReadIdleTimeout.
+	ReadIdleTimeout time.Duration
 	// STSClient is the interface (not the concrete *sts.Client) so tests
 	// can substitute a fake without a network dependency — see
 	// s3_test.go. A real *sts.Client satisfies it directly.
@@ -181,7 +187,7 @@ func NewAssumeRole(cfg AssumeRoleConfig) *Store {
 	return newStore(storeParams{
 		bucket: cfg.Bucket, region: cfg.Region, publicEndpoint: cfg.PublicEndpoint,
 		forcePathStyle: cfg.ForcePathStyle, creds: provider, presignTTL: ttl, maxPresignTTL: maxAssumedRolePresignTTL,
-		credsRefreshWindow: window,
+		credsRefreshWindow: window, readIdle: cfg.ReadIdleTimeout,
 	})
 }
 
@@ -197,6 +203,7 @@ type storeParams struct {
 	creds                                    aws.CredentialsProvider
 	presignTTL, maxPresignTTL                time.Duration
 	credsRefreshWindow                       time.Duration
+	readIdle                                 time.Duration
 	network                                  storeNetwork
 	// client overrides the one network picks, for tests.
 	client *httpClient
@@ -222,7 +229,14 @@ func newStore(p storeParams) *Store {
 	if hc == nil {
 		hc = clientFor(p.network)
 	}
+	readIdle := p.readIdle
+	if readIdle == 0 {
+		readIdle = defaultReadIdleTimeout
+	}
 	opts.HTTPClient = hc
+	if readIdle > 0 {
+		opts.HTTPClient = readDeadline{next: hc, idle: readIdle}
+	}
 	client := awss3.New(opts)
 	presignSource := client
 	if p.publicEndpoint != "" && p.publicEndpoint != p.endpoint {
