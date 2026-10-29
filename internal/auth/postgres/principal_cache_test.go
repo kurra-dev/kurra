@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/rbac"
 )
 
 // fakeClock is a settable clock for the cache.
@@ -41,7 +42,7 @@ func newTestCache() (*principalCache, *fakeClock) {
 func countingFill(calls *atomic.Int64, tenantID string, expiresAt *time.Time) func(context.Context) (auth.Principal, *time.Time, error) {
 	return func(context.Context) (auth.Principal, *time.Time, error) {
 		calls.Add(1)
-		return auth.Principal{TenantID: tenantID, TokenPermissions: map[string]struct{}{"npm:pull": {}}}, expiresAt, nil
+		return auth.Principal{TenantID: tenantID, TokenPermissions: map[string]struct{}{string(rbac.PermissionNPMPull): {}}}, expiresAt, nil
 	}
 }
 
@@ -270,7 +271,7 @@ func TestPrincipalCache_PrincipalsAreCopies(t *testing.T) {
 	fill := func(context.Context) (auth.Principal, *time.Time, error) {
 		calls.Add(1)
 		return auth.Principal{
-			TokenPermissions: map[string]struct{}{"npm:pull": {}},
+			TokenPermissions: map[string]struct{}{string(rbac.PermissionNPMPull): {}},
 			RegistryIDs:      map[string]struct{}{"r1": {}},
 		}, nil, nil
 	}

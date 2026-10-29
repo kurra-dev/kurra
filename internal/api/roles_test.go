@@ -77,7 +77,7 @@ func TestListRoles_SystemRolesWithoutExtensions(t *testing.T) {
 
 func TestGetRole_TenantScoped(t *testing.T) {
 	store := rbactest.NewStore()
-	custom, err := store.CreateRole(context.Background(), "t1", "deploy-bot", "", []string{"oci:publish"})
+	custom, err := store.CreateRole(context.Background(), "t1", "deploy-bot", "", []string{string(rbac.PermissionOCIPublish)})
 	if err != nil {
 		t.Fatal(err)
 	}
