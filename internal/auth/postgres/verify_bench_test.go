@@ -30,14 +30,23 @@ var benchWorkers = []int{1, 16, 64, 256}
 // benchDistinctTokens is how many tokens the many-tokens case cycles through.
 const benchDistinctTokens = 256
 
-// queryCounter counts every statement a *bun.DB runs.
+// uncountedKey marks a context whose statements queryCounter skips, such as
+// a benchmark's background writes.
+type uncountedKey struct{}
+
+// queryCounter counts every statement a *bun.DB runs, except those run with
+// an uncounted context.
 type queryCounter struct{ n *loadtest.Counter }
 
 func (q queryCounter) BeforeQuery(ctx context.Context, _ *bun.QueryEvent) context.Context {
 	return ctx
 }
 
-func (q queryCounter) AfterQuery(context.Context, *bun.QueryEvent) { q.n.Add(1) }
+func (q queryCounter) AfterQuery(ctx context.Context, _ *bun.QueryEvent) {
+	if ctx.Value(uncountedKey{}) == nil {
+		q.n.Add(1)
+	}
+}
 
 // verifyBenchEnv is a tenant with one member whose tokens the benchmarks
 // verify: a member-owned token takes the full lookup path.
@@ -45,6 +54,9 @@ type verifyBenchEnv struct {
 	store    *authpg.Store
 	rbac     *rbacpg.Store
 	queries  *loadtest.Counter
+	database *bun.DB
+	tenantID string
+	userID   string
 	shared   string
 	distinct []string
 }
@@ -91,7 +103,10 @@ func newVerifyBenchEnv(b *testing.B) verifyBenchEnv {
 		}
 		return tok.Plaintext
 	}
-	env := verifyBenchEnv{store: store, rbac: rbacStore, queries: new(loadtest.Counter), shared: mint("ci")}
+	env := verifyBenchEnv{
+		store: store, rbac: rbacStore, queries: new(loadtest.Counter), database: database,
+		tenantID: tenant.ID, userID: user.ID, shared: mint("ci"),
+	}
 	for i := range benchDistinctTokens {
 		env.distinct = append(env.distinct, mint(fmt.Sprintf("ci-%d", i)))
 	}

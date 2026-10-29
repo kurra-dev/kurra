@@ -4,7 +4,9 @@ package postgres
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -61,10 +63,30 @@ func New(database *bun.DB, rbacStore rbac.Store) *Store {
 // by another instance. It implements invalidation.PrincipalsTarget.
 func (s *Store) InvalidatePrincipals() { s.principals.invalidate() }
 
+// InvalidateTokenPrincipal drops one token's cached verification, by its
+// hex-encoded hash, for a change made by another instance. Anything but a
+// token hash drops every one. It implements invalidation.PrincipalsTarget.
+func (s *Store) InvalidateTokenPrincipal(tokenHash string) {
+	raw, err := hex.DecodeString(tokenHash)
+	if err != nil || len(raw) != sha256.Size {
+		s.principals.invalidate()
+		return
+	}
+	s.principals.invalidateToken(string(raw))
+}
+
 // NotifyPrincipalChanges sets fn to be called after a write through this
 // instance invalidates its cached verifications, so the other instances can
 // be told. fn runs on its own goroutine and calls are coalesced.
 func (s *Store) NotifyPrincipalChanges(fn func()) { s.principals.notify.Store(&fn) }
+
+// NotifyTokenPrincipalChanges sets fn to be called, on its own goroutine,
+// with a token's hex-encoded hash after a write through this instance
+// changes that token alone. Until it is set, such a write is notified
+// through NotifyPrincipalChanges's fn instead.
+func (s *Store) NotifyTokenPrincipalChanges(fn func(tokenHash string)) {
+	s.principals.notifyToken.Store(&fn)
+}
 
 func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
 	return s.createToken(ctx, tenantID, name, role, createdBy, nil, nil)
@@ -153,7 +175,9 @@ func (s *Store) createToken(ctx context.Context, tenantID, name string, role ten
 	}, nil
 }
 
-// insertToken writes row and its scope inside tx.
+// insertToken writes row and its scope inside tx. A token's scope rows are
+// written here, once, and never changed after, which is why minting
+// invalidates no cached verification.
 func insertToken(ctx context.Context, tx bun.Tx, row *apiToken, scope auth.TokenScope) error {
 	if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return err
@@ -511,22 +535,31 @@ func (s *Store) RevokeToken(ctx context.Context, tenantID, id string) error {
 	if _, err := uuid.Parse(id); err != nil {
 		return tenancy.ErrNotFound
 	}
-	res, err := s.db.NewUpdate().Model((*apiToken)(nil)).
+	return s.updateOneToken(ctx, s.db.NewUpdate().Model((*apiToken)(nil)).
 		Set("revoked_at = now()").
 		Where("id = ?", id).
-		Where("tenant_id = ?", tenantID).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return tenancy.ErrNotFound
-	}
-	return nil
+		Where("tenant_id = ?", tenantID))
+}
+
+// updateOneToken runs q, an UPDATE of at most one api_tokens row, and
+// invalidates only that token's cached principal. No row is ErrNotFound.
+func (s *Store) updateOneToken(ctx context.Context, q *bun.UpdateQuery) error {
+	return s.changeOneToken(ctx, func(ctx context.Context) ([][]byte, error) {
+		var rows []struct {
+			TokenHash []byte `bun:"token_hash"`
+		}
+		if err := q.Returning("token_hash").Scan(ctx, &rows); err != nil {
+			return nil, err
+		}
+		if len(rows) == 0 {
+			return nil, tenancy.ErrNotFound
+		}
+		hashes := make([][]byte, len(rows))
+		for i, r := range rows {
+			hashes[i] = r.TokenHash
+		}
+		return hashes, nil
+	})
 }
 
 func (s *Store) LastUsedForUsers(ctx context.Context, tenantID string, userIDs []string) (map[string]time.Time, error) {

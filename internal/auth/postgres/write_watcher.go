@@ -2,6 +2,8 @@ package postgres
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"strings"
 	"sync/atomic"
 
@@ -32,6 +34,35 @@ func (w writeWatcher) BeforeQuery(ctx context.Context, e *bun.QueryEvent) contex
 	return ctx
 }
 
+type oneTokenWriteKey struct{}
+
+// oneTokenWrite tallies the api_tokens rows the statements run under it
+// changed; unknown is set when a statement's count could not be read.
+type oneTokenWrite struct {
+	rows    atomic.Int64
+	unknown atomic.Bool
+}
+
+// changeOneToken runs write, which changes the api_tokens rows whose hashes
+// it returns and nothing else a verification reads, then invalidates only
+// that token's cached principal, here and on the other instances. Its
+// statements skip the global invalidation, but only while they write
+// api_tokens rows alone; any other write they make still empties the cache.
+// The invalidation runs once write has returned, so a transaction write
+// opens must have committed by then. Unless the database reports exactly one
+// row changed and write returns its hash, every principal is invalidated.
+func (s *Store) changeOneToken(ctx context.Context, write func(ctx context.Context) (hashes [][]byte, err error)) error {
+	tally := new(oneTokenWrite)
+	hashes, err := write(context.WithValue(ctx, oneTokenWriteKey{}, tally))
+	switch rows := tally.rows.Load(); {
+	case tally.unknown.Load() || rows > 1 || (rows == 1 && (err != nil || len(hashes) != 1)):
+		s.principals.changed()
+	case rows == 1:
+		s.principals.changedToken(string(hashes[0]))
+	}
+	return err
+}
+
 func (w writeWatcher) AfterQuery(ctx context.Context, e *bun.QueryEvent) {
 	if e.IQuery == nil {
 		switch e.Query {
@@ -48,10 +79,36 @@ func (w writeWatcher) AfterQuery(ctx context.Context, e *bun.QueryEvent) {
 	if quiet, _ := ctx.Value(quietWriteKey{}).(bool); quiet {
 		return
 	}
-	if writesIdentityTables(e.Query) {
-		storeMax(&w.c.lastWriteTx, w.c.txSeq.Load())
-		w.c.changed()
+	switch identityWrite(e.Query) {
+	case writeNone:
+		return
+	case writeTokenRows:
+		if tally, _ := ctx.Value(oneTokenWriteKey{}).(*oneTokenWrite); tally != nil {
+			tally.add(e)
+			return
+		}
 	}
+	storeMax(&w.c.lastWriteTx, w.c.txSeq.Load())
+	w.c.changed()
+}
+
+// add counts the rows e changed.
+func (t *oneTokenWrite) add(e *bun.QueryEvent) {
+	// A single-row scan that found nothing changed nothing; any other
+	// failure may have come after the write.
+	if errors.Is(e.Err, sql.ErrNoRows) {
+		return
+	}
+	if e.Err != nil || e.Result == nil {
+		t.unknown.Store(true)
+		return
+	}
+	n, err := e.Result.RowsAffected()
+	if err != nil {
+		t.unknown.Store(true)
+		return
+	}
+	t.rows.Add(n)
 }
 
 func storeMax(v *atomic.Uint64, n uint64) {
@@ -78,11 +135,25 @@ var identityTables = []string{
 	"tenants", "roles", "role_permissions", "memberships", "service_principals",
 }
 
-// tokenTables are read by a verification too, but only minting inserts into
-// them, and a new token's rows cannot change what an existing token verifies
-// as: a plain INSERT into them invalidates nothing, so minting tokens (one
-// per CI job, say) does not empty every instance's cache.
+// tokenTables are read by a verification too, but a token's scope rows are
+// written once, when it is minted, and never changed after (see
+// TestTokenScopeRowsAreWrittenOnlyAtMint), and a new token's rows cannot
+// change what an existing token verifies as: a plain INSERT into them
+// invalidates nothing, so minting tokens (one per CI job, say) does not
+// empty every instance's cache.
 var tokenTables = []string{"api_tokens", "api_token_permissions", "api_token_registries"}
+
+// tokenRowsTable is the token table whose rows change after minting.
+const tokenRowsTable = "api_tokens"
+
+// writeKind is what a statement writes of the tables a verification reads.
+type writeKind int
+
+const (
+	writeNone      writeKind = iota
+	writeTokenRows           // updates or deletes api_tokens rows, and nothing else
+	writeOther
+)
 
 // cascadeTables are tables whose deletes cascade into the tables above.
 var cascadeTables = []string{"organizations", "users", "registries"}
@@ -113,11 +184,16 @@ const (
 // TRUNCATE anywhere in it (data-modifying CTEs included). It errs towards
 // true: string literals and comments are skipped, and a schema-qualified name
 // is judged by its last part.
-func writesIdentityTables(query string) bool {
+func writesIdentityTables(query string) bool { return identityWrite(query) != writeNone }
+
+// identityWrite is writesIdentityTables, telling apart a statement whose only
+// such writes are plain UPDATEs or DELETEs of api_tokens rows.
+func identityWrite(query string) writeKind {
 	// A statement that begins with SELECT cannot modify data.
 	if trimmed := strings.TrimLeft(query, " \t\r\n"); len(trimmed) >= 6 && strings.EqualFold(trimmed[:6], "select") {
-		return false
+		return writeNone
 	}
+	kind := writeNone
 	state, op := sqlNone, opUpdate
 	// tokenInsert is set by a plain INSERT into a token table; an
 	// ON CONFLICT ... DO UPDATE after it makes it a write that counts.
@@ -169,14 +245,16 @@ func writesIdentityTables(query string) bool {
 				}
 				switch {
 				case isOneOf(word, identityTables):
-					return true
+					return writeOther
+				case strings.EqualFold(word, tokenRowsTable) && (op == opUpdate || op == opDelete):
+					kind = writeTokenRows
 				case isOneOf(word, tokenTables):
 					if op != opInsert {
-						return true
+						return writeOther
 					}
 					tokenInsert = true
 				case op == opDelete && isOneOf(word, cascadeTables):
-					return true
+					return writeOther
 				}
 				state = sqlNone
 				continue
@@ -185,7 +263,7 @@ func writesIdentityTables(query string) bool {
 					continue
 				}
 				if isOneOf(word, identityTables) || isOneOf(word, tokenTables) || isOneOf(word, cascadeTables) {
-					return true
+					return writeOther
 				}
 				continue
 			case sqlInsert:
@@ -207,7 +285,7 @@ func writesIdentityTables(query string) bool {
 			switch {
 			case strings.EqualFold(word, "update"):
 				if tokenInsert {
-					return true
+					return writeOther
 				}
 				state, op = sqlTarget, opUpdate
 			case strings.EqualFold(word, "insert"):
@@ -226,7 +304,7 @@ func writesIdentityTables(query string) bool {
 			i++
 		}
 	}
-	return false
+	return kind
 }
 
 // skipQuoted returns the index just past the quoted run starting at i, where

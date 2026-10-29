@@ -691,6 +691,7 @@ func run(version string, ed Edition) int {
 	// database; this tells the other instances to evict theirs.
 	invalidationHub.SetPrincipals(authStore)
 	authStore.NotifyPrincipalChanges(invalidationHub.InvalidatePrincipals)
+	authStore.NotifyTokenPrincipalChanges(invalidationHub.InvalidateTokenPrincipal)
 	// Its own context, ended by a defer registered here so that it runs before
 	// rl.Close (deferred above) and the database closes: the hub only touches
 	// in-process caches and the bus rl owns.
