@@ -30,15 +30,21 @@ const (
 	// reads (a token, membership, role, service principal or tenant)
 	// changed.
 	KindPrincipals Kind = "principals"
+	// KindTokenPrincipal is one verified token: that token alone changed,
+	// such as by being revoked.
+	KindTokenPrincipal Kind = "token_principal"
 )
 
 // Event is one invalidation. TenantID is set for KindPackage and KindTenant;
-// Ecosystem and Name for KindPackage.
+// Ecosystem and Name for KindPackage; TokenHash for KindTokenPrincipal.
 type Event struct {
 	Kind      Kind   `json:"kind"`
 	TenantID  string `json:"tenant_id,omitempty"`
 	Ecosystem string `json:"ecosystem,omitempty"`
 	Name      string `json:"name,omitempty"`
+	// TokenHash is the hex-encoded hash a token is stored and cached by,
+	// never the token itself.
+	TokenHash string `json:"token_hash,omitempty"`
 }
 
 // Bus carries Events between instances. An implementation must not deliver an
@@ -69,6 +75,7 @@ type SettingsTarget interface {
 // PrincipalsTarget is the cache of verified tokens.
 type PrincipalsTarget interface {
 	InvalidatePrincipals()
+	InvalidateTokenPrincipal(tokenHash string)
 }
 
 // publishTimeout bounds telling the other instances, which is never worth
@@ -135,6 +142,13 @@ func (h *Hub) InvalidatePrincipals() {
 	h.publish(Event{Kind: KindPrincipals})
 }
 
+// InvalidateTokenPrincipal evicts one verified token, by its hex-encoded
+// hash, here and on the other instances.
+func (h *Hub) InvalidateTokenPrincipal(tokenHash string) {
+	h.apply(Event{Kind: KindTokenPrincipal, TokenHash: tokenHash})
+	h.publish(Event{Kind: KindTokenPrincipal, TokenHash: tokenHash})
+}
+
 // apply evicts from this instance's caches. Settings go first: a block
 // decision recomputed straight after must see the new settings.
 func (h *Hub) apply(e Event) {
@@ -143,6 +157,10 @@ func (h *Hub) apply(e Event) {
 	case KindPrincipals:
 		if principals := h.principals.Load(); principals != nil {
 			(*principals).InvalidatePrincipals()
+		}
+	case KindTokenPrincipal:
+		if principals := h.principals.Load(); principals != nil {
+			(*principals).InvalidateTokenPrincipal(e.TokenHash)
 		}
 	case KindPackage:
 		if blocklist != nil {

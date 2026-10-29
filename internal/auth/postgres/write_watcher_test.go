@@ -64,6 +64,34 @@ INSERT INTO audit_events (detail) VALUES ('x')`, false},
 	}
 }
 
+// Only plain UPDATEs and DELETEs of api_tokens rows, with no other identity
+// write beside them, are token-row writes.
+func TestIdentityWriteTokenRows(t *testing.T) {
+	cases := []struct {
+		query string
+		want  writeKind
+	}{
+		{`UPDATE "api_tokens" AS "tok" SET revoked_at = now() WHERE (id = '1') RETURNING "token_hash"`, writeTokenRows},
+		{`update only public.api_tokens set expires_at = now()`, writeTokenRows},
+		{`DELETE FROM "api_tokens" AS "tok" WHERE (id = '1')`, writeTokenRows},
+		{`UPDATE api_tokens SET name = 'x'; UPDATE api_tokens SET name = 'y'`, writeTokenRows},
+		{`WITH x AS (UPDATE api_tokens SET revoked_at = now() RETURNING created_by) DELETE FROM memberships WHERE user_id IN (SELECT created_by FROM x)`, writeOther},
+		{`UPDATE api_tokens SET name = 'x'; UPDATE tenants SET name = 'y'`, writeOther},
+		{`UPDATE "api_token_permissions" SET permission_key = 'k'`, writeOther},
+		{`DELETE FROM "api_token_registries" WHERE (token_id = '1')`, writeOther},
+		{`MERGE INTO api_tokens t USING x ON true WHEN MATCHED THEN UPDATE SET name = 'y'`, writeOther},
+		{`INSERT INTO api_tokens (token_hash) VALUES ('x') ON CONFLICT (token_hash) DO UPDATE SET revoked_at = NULL`, writeOther},
+		{`TRUNCATE api_tokens`, writeOther},
+		{`INSERT INTO "api_tokens" ("id") VALUES (DEFAULT)`, writeNone},
+		{`SELECT 1 FROM api_tokens`, writeNone},
+	}
+	for _, c := range cases {
+		if got := identityWrite(c.query); got != c.want {
+			t.Errorf("identityWrite(%q) = %v, want %v", c.query, got, c.want)
+		}
+	}
+}
+
 func BenchmarkWritesIdentityTables(b *testing.B) {
 	queries := []string{
 		`SELECT "tok"."id", "tok"."tenant_id" FROM "api_tokens" AS "tok" WHERE (token_hash = '\x00') AND (revoked_at IS NULL)`,

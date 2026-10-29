@@ -220,21 +220,9 @@ func (s *Store) CreateServicePrincipalToken(ctx context.Context, tenantID, servi
 }
 
 func (s *Store) RevokeServicePrincipalToken(ctx context.Context, tenantID, servicePrincipalID, tokenID string) error {
-	res, err := s.db.NewUpdate().Model((*apiToken)(nil)).
+	return s.updateOneToken(ctx, s.db.NewUpdate().Model((*apiToken)(nil)).
 		Set("revoked_at = COALESCE(revoked_at, now())").
-		Where("id = ? AND tenant_id = ? AND service_principal_id = ?", tokenID, tenantID, servicePrincipalID).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return tenancy.ErrNotFound
-	}
-	return nil
+		Where("id = ? AND tenant_id = ? AND service_principal_id = ?", tokenID, tenantID, servicePrincipalID))
 }
 
 // liveServicePrincipal reads tenantID's undeleted principal id, share-locking

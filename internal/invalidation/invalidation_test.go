@@ -88,6 +88,9 @@ func (s settingsRecorder) InvalidateAll()             { s.add("settings-all") }
 type principalsRecorder struct{ *recordingTarget }
 
 func (p principalsRecorder) InvalidatePrincipals() { p.add("principals") }
+func (p principalsRecorder) InvalidateTokenPrincipal(tokenHash string) {
+	p.add("principal:" + tokenHash)
+}
 
 func newInstance(bus Bus) (*Hub, *recordingTarget) {
 	rec := &recordingTarget{}
@@ -125,8 +128,9 @@ func TestHub_ReachesEveryInstanceOnce(t *testing.T) {
 	a.InvalidateTenant("t2")
 	a.InvalidateAll()
 	a.InvalidatePrincipals()
+	a.InvalidateTokenPrincipal("ab12")
 
-	wantA := []string{"block:t1/rpm/openssl-libs", "settings:t2", "block-tenant:t2", "settings-all", "block-all", "principals"}
+	wantA := []string{"block:t1/rpm/openssl-libs", "settings:t2", "block-tenant:t2", "settings-all", "block-all", "principals", "principal:ab12"}
 	if got := aRec.got(); !equal(got, wantA) {
 		t.Errorf("publisher applied %v, want %v (its own, once, settings before decisions)", got, wantA)
 	}
@@ -149,6 +153,7 @@ func TestHub_WithoutABusOrTargets(t *testing.T) {
 	empty.InvalidateTenant("t1")
 	empty.InvalidateAll()
 	empty.InvalidatePrincipals()
+	empty.InvalidateTokenPrincipal("ab12")
 }
 
 // A bus that fails does not fail the invalidation; the local eviction stands.
