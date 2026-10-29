@@ -103,6 +103,17 @@ WHERE lower(btrim(name)) = 'bootstrap-admin' AND created_by IS NOT NULL AND revo
 | Blob storage | `rustfs/rustfs`, named volume — RustFS and AWS S3 are the storage backends kurra supports | An AWS S3 bucket — register it as the tenant's bucket and drop the `rustfs`/`rustfs-init`/`rustfs-init-perms` services. |
 | TLS | None bundled | See below. |
 
+Each kurra process keeps a pool of database connections for requests,
+bounded by these settings. Background ingestion (12 connections) and the job
+queue keep their own. Keep the open cap times the number of replicas, plus
+those, below the server's `max_connections`.
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_DB_MAX_OPEN_CONNS` | `64` | Most connections the request pool opens; requests past it wait for one. At least `1`. |
+| `KURRA_DB_MAX_IDLE_CONNS` | `64` | Most idle connections it keeps open for reuse, capped at the open limit. At least `1`. |
+| `KURRA_DB_CONN_MAX_IDLE_TIME` | `5m` | How long an idle connection is kept before it is closed. Greater than zero. |
+
 ## Storage
 
 kurra starts without any object storage configured, and the server reads

@@ -189,7 +189,7 @@ definitions:
       id:
         type: string
       last_used_at:
-        description: LastUsedAt is absent until this token is used for the first time.
+        description: LastUsedAt is absent until this token is first used, and trails its latest use by up to a minute.
         type: string
       name:
         type: string
@@ -2560,7 +2560,7 @@ definitions:
       id:
         type: string
       last_used_at:
-        description: LastUsedAt is absent until this token is used for the first time.
+        description: LastUsedAt is absent until this token is first used, and trails its latest use by up to a minute.
         type: string
       name:
         type: string

@@ -369,6 +369,7 @@ func TestLastUsedForUsers(t *testing.T) {
 		t.Fatalf("VerifyToken (cross-tenant): %v", err)
 	}
 
+	tokenStore.WaitLastUsed()
 	before := time.Now().Add(-time.Minute)
 	got, err := tokenStore.LastUsedForUsers(ctx, tenant.ID, []string{usedUser.ID, unusedUser.ID, revokedUser.ID})
 	if err != nil {

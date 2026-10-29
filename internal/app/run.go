@@ -348,7 +348,11 @@ func run(version string, ed Edition) int {
 		}
 	}()
 
-	database, err := db.Connect(ctx, cfg.DatabaseURL)
+	database, err := db.ConnectPool(ctx, cfg.DatabaseURL, db.PoolConfig{
+		MaxOpenConns:    cfg.DBMaxOpenConns,
+		MaxIdleConns:    cfg.DBMaxIdleConns,
+		ConnMaxIdleTime: cfg.DBConnMaxIdleTime,
+	})
 	if err != nil {
 		log.Fatalf("connect database: %v", err)
 	}
@@ -681,6 +685,10 @@ func run(version string, ed Edition) int {
 	// configured (enterprise), on every other instance too.
 	invalidationHub := invalidation.NewHub(rl.InvalidationBus, logger)
 	invalidationHub.SetSettings(settingsCache)
+	// authStore evicts its own verified tokens on any write through
+	// database; this tells the other instances to evict theirs.
+	invalidationHub.SetPrincipals(authStore)
+	authStore.NotifyPrincipalChanges(invalidationHub.InvalidatePrincipals)
 	// Its own context, ended by a defer registered here so that it runs before
 	// rl.Close (deferred above) and the database closes: the hub only touches
 	// in-process caches and the bus rl owns.

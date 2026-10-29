@@ -6,6 +6,7 @@
 package db
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -17,11 +18,47 @@ import (
 	"github.com/uptrace/bun/driver/pgdriver"
 )
 
+// Defaults of the request pool's limits.
+//
+// The cap is generous on purpose: a few transactions (a hosted publish or
+// purge checking or deleting objects, whose tenant bucket lookup can miss
+// its cache) take a second connection while holding one, so a cap near the
+// number of such requests in flight could leave them all waiting on each
+// other. Idle connections are kept up to the cap so a burst reuses them
+// instead of opening and closing connections, and dropped after
+// DefaultConnMaxIdleTime unused.
+const (
+	DefaultMaxOpenConns    = 64
+	DefaultMaxIdleConns    = 64
+	DefaultConnMaxIdleTime = 5 * time.Minute
+)
+
+// PoolConfig bounds the request pool. A zero field takes its default.
+type PoolConfig struct {
+	MaxOpenConns    int
+	MaxIdleConns    int
+	ConnMaxIdleTime time.Duration
+}
+
 // Connect opens a connection pool to dsn (a standard PostgreSQL connection
-// string, e.g. "postgres://user:pass@host:5432/dbname?sslmode=disable") and
-// verifies it's reachable before returning with a trivial query.
+// string, e.g. "postgres://user:pass@host:5432/dbname?sslmode=disable") with
+// the default limits, and verifies it's reachable before returning with a
+// trivial query.
 func Connect(ctx context.Context, dsn string) (*bun.DB, error) {
-	return connect(ctx, dsn)
+	return ConnectPool(ctx, dsn, PoolConfig{})
+}
+
+// ConnectPool is Connect with the pool's limits set by pool.
+func ConnectPool(ctx context.Context, dsn string, pool PoolConfig) (*bun.DB, error) {
+	database, err := connect(ctx, dsn)
+	if err != nil {
+		return nil, err
+	}
+	maxOpen := cmp.Or(pool.MaxOpenConns, DefaultMaxOpenConns)
+	database.SetMaxOpenConns(maxOpen)
+	database.SetMaxIdleConns(min(cmp.Or(pool.MaxIdleConns, DefaultMaxIdleConns), maxOpen))
+	database.SetConnMaxIdleTime(cmp.Or(pool.ConnMaxIdleTime, DefaultConnMaxIdleTime))
+	return database, nil
 }
 
 func connect(ctx context.Context, dsn string, opts ...pgdriver.Option) (*bun.DB, error) {

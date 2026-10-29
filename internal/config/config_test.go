@@ -7,6 +7,40 @@ import (
 	"time"
 )
 
+func TestLoad_DatabasePool(t *testing.T) {
+	c := Load()
+	if c.DBMaxOpenConns != 64 || c.DBMaxIdleConns != 64 || c.DBConnMaxIdleTime != 5*time.Minute {
+		t.Errorf("defaults = %d, %d, %s", c.DBMaxOpenConns, c.DBMaxIdleConns, c.DBConnMaxIdleTime)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("Validate() = %v", err)
+	}
+
+	cases := []struct{ key, value string }{
+		{"KURRA_DB_MAX_OPEN_CONNS", "0"},
+		{"KURRA_DB_MAX_OPEN_CONNS", "lots"},
+		{"KURRA_DB_MAX_IDLE_CONNS", "-1"},
+		{"KURRA_DB_MAX_IDLE_CONNS", "2.5"},
+		{"KURRA_DB_CONN_MAX_IDLE_TIME", "0s"},
+		{"KURRA_DB_CONN_MAX_IDLE_TIME", "5 minutes"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), tc.key) {
+				t.Errorf("Validate() = %v, want an error naming %s", err, tc.key)
+			}
+		})
+	}
+
+	t.Setenv("KURRA_DB_MAX_OPEN_CONNS", "20")
+	t.Setenv("KURRA_DB_MAX_IDLE_CONNS", "10")
+	t.Setenv("KURRA_DB_CONN_MAX_IDLE_TIME", "1m")
+	if c := Load(); c.DBMaxOpenConns != 20 || c.DBMaxIdleConns != 10 || c.DBConnMaxIdleTime != time.Minute {
+		t.Errorf("set = %d, %d, %s", c.DBMaxOpenConns, c.DBMaxIdleConns, c.DBConnMaxIdleTime)
+	}
+}
+
 func TestLoad_PublishLimitsDefaults(t *testing.T) {
 	t.Setenv("KURRA_NPM_MAX_PUBLISH_BYTES", "")
 	t.Setenv("KURRA_PYPI_MAX_UPLOAD_BYTES", "")

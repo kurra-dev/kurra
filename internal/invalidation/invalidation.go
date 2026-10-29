@@ -1,5 +1,6 @@
 // Package invalidation evicts short-lived in-process caches (block decisions,
-// effective settings) when what they were computed from changes. Each instance
+// effective settings, verified tokens) when what they were computed from
+// changes. Each instance
 // applies an invalidation to its own caches; when a Bus is configured it also
 // tells every other instance to, so a change takes effect across a deployment
 // at once instead of when each instance's copy expires. Without a bus an
@@ -25,6 +26,10 @@ const (
 	// KindAll is every tenant's: an organization's settings changed, which
 	// every tenant of the organization inherits.
 	KindAll Kind = "all"
+	// KindPrincipals is every verified token: something a verification
+	// reads (a token, membership, role, service principal or tenant)
+	// changed.
+	KindPrincipals Kind = "principals"
 )
 
 // Event is one invalidation. TenantID is set for KindPackage and KindTenant;
@@ -61,6 +66,11 @@ type SettingsTarget interface {
 	InvalidateAll()
 }
 
+// PrincipalsTarget is the cache of verified tokens.
+type PrincipalsTarget interface {
+	InvalidatePrincipals()
+}
+
 // publishTimeout bounds telling the other instances, which is never worth
 // holding a request or a sweep for.
 const publishTimeout = 250 * time.Millisecond
@@ -73,10 +83,11 @@ const resubscribeDelay = time.Second
 // cause invalidations are built before the caches they invalidate. A Hub with
 // nothing set, or with no bus, is valid.
 type Hub struct {
-	blocklist atomic.Pointer[BlocklistTarget]
-	settings  atomic.Pointer[SettingsTarget]
-	bus       Bus
-	logger    *slog.Logger
+	blocklist  atomic.Pointer[BlocklistTarget]
+	settings   atomic.Pointer[SettingsTarget]
+	principals atomic.Pointer[PrincipalsTarget]
+	bus        Bus
+	logger     *slog.Logger
 }
 
 // NewHub returns a Hub that publishes on bus, or applies locally only when bus
@@ -93,6 +104,9 @@ func (h *Hub) SetBlocklist(t BlocklistTarget) { h.blocklist.Store(&t) }
 
 // SetSettings sets the cache of effective settings.
 func (h *Hub) SetSettings(t SettingsTarget) { h.settings.Store(&t) }
+
+// SetPrincipals sets the cache of verified tokens.
+func (h *Hub) SetPrincipals(t PrincipalsTarget) { h.principals.Store(&t) }
 
 // Invalidate evicts one package's cached block decision, here and on the other
 // instances. It implements cache.BlocklistInvalidator.
@@ -114,11 +128,22 @@ func (h *Hub) InvalidateAll() {
 	h.publish(Event{Kind: KindAll})
 }
 
+// InvalidatePrincipals evicts every verified token, here and on the other
+// instances.
+func (h *Hub) InvalidatePrincipals() {
+	h.apply(Event{Kind: KindPrincipals})
+	h.publish(Event{Kind: KindPrincipals})
+}
+
 // apply evicts from this instance's caches. Settings go first: a block
 // decision recomputed straight after must see the new settings.
 func (h *Hub) apply(e Event) {
 	settings, blocklist := h.settings.Load(), h.blocklist.Load()
 	switch e.Kind {
+	case KindPrincipals:
+		if principals := h.principals.Load(); principals != nil {
+			(*principals).InvalidatePrincipals()
+		}
 	case KindPackage:
 		if blocklist != nil {
 			(*blocklist).Invalidate(e.TenantID, e.Ecosystem, e.Name)
@@ -159,7 +184,10 @@ func (h *Hub) Run(ctx context.Context) {
 	if h.bus == nil {
 		return
 	}
-	flush := func() { h.apply(Event{Kind: KindAll}) }
+	flush := func() {
+		h.apply(Event{Kind: KindAll})
+		h.apply(Event{Kind: KindPrincipals})
+	}
 	for ctx.Err() == nil {
 		err := h.bus.Subscribe(ctx, flush, h.apply)
 		if ctx.Err() != nil {
