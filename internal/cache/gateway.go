@@ -226,13 +226,24 @@ type Gateway struct {
 // Option configures optional Gateway behavior. See New.
 type Option func(*Gateway)
 
-// WithUpstreamRateLimit caps requests to each upstream to rps per second,
-// with bursts up to burst. It overrides the package defaults
-// (defaultUpstreamRate/defaultUpstreamBurst); pass rps <= 0 to disable
-// rate limiting entirely (e.g. in tests).
+// WithUpstreamRateLimit caps each tenant's requests to each upstream to rps
+// per second, with bursts up to burst, in each budget: artifact fetches, and
+// metadata reads unless WithUpstreamMetadataRateLimit sets those apart (in
+// either order). It overrides the package defaults
+// (defaultUpstreamRate/defaultUpstreamBurst) and uses the in-memory backend;
+// pass rps <= 0 to disable rate limiting (e.g. in tests).
 func WithUpstreamRateLimit(rps float64, burst int) Option {
 	return func(g *Gateway) {
-		g.limiter = newUpstreamLimiter(rps, float64(burst))
+		g.limiter.configure(ratelimit.NewTokenBucket(), rps, float64(burst))
+	}
+}
+
+// WithUpstreamMetadataRateLimit gives metadata reads (UpstreamMetadata) their
+// own rps and burst, apart from artifact fetches. rps <= 0 disables the
+// metadata budget only.
+func WithUpstreamMetadataRateLimit(rps float64, burst int) Option {
+	return func(g *Gateway) {
+		g.limiter.configureMetadata(rps, float64(burst))
 	}
 }
 
@@ -246,7 +257,7 @@ func WithUpstreamRateLimit(rps float64, burst int) Option {
 // same as any other Option.
 func WithUpstreamRateLimitBackend(backend ratelimit.Limiter, rps float64, burst int) Option {
 	return func(g *Gateway) {
-		g.limiter = newUpstreamLimiterWithBackend(backend, rps, float64(burst))
+		g.limiter.configure(backend, rps, float64(burst))
 	}
 }
 

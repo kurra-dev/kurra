@@ -326,7 +326,7 @@ func (t *adapterReleaseTimer) times(ctx context.Context, art registry.Artifact) 
 	if !ok {
 		return nil, fmt.Errorf("cache: adapter %s has no release times", t.adapter.Name())
 	}
-	call := UpstreamCall{Principal: t.principal, Artifact: art, Adapter: t.adapter, Throttled: true}
+	call := UpstreamCall{Principal: t.principal, Artifact: art, Adapter: t.adapter, Kind: UpstreamMetadata, Throttled: true}
 	return CallUpstream(ctx, t.g, call, func(ctx context.Context, cred *registry.Credential) (map[string]time.Time, error) {
 		return ra.ReleaseTimes(ctx, art, cred)
 	})

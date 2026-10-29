@@ -93,7 +93,7 @@ func (g *Gateway) withLookedUpDigest(ctx context.Context, principal auth.Princip
 	if _, self := dl.(registry.SelfThrottledLookup); self {
 		got.sha256, got.sha512, err = dl.LookupDigests(ctx, art, nil)
 	} else {
-		call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
+		call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true}
 		got, err = CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (digests, error) {
 			s256, s512, err := dl.LookupDigests(ctx, art, cred)
 			return digests{s256, s512}, err

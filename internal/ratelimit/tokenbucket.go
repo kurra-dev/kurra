@@ -21,6 +21,7 @@ package ratelimit
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -33,10 +34,35 @@ import (
 // either the in-memory TokenBucket or a distributed, HA-shared backend
 // (an enterprise-only capability — see the architecture doc's "Extending
 // kurra" section) without knowing which it got.
+//
+// Wait must not sleep for a turn it already knows comes after ctx's deadline:
+// it returns a *WaitTooLongError at once, having taken nothing.
 type Limiter interface {
 	Wait(ctx context.Context, key string, rate, burst float64) error
 	Allow(key string, rate, burst float64) (ok bool, retryAfter time.Duration, remaining int)
 }
+
+// Refunder is implemented by a Limiter that can take back a token it handed
+// out, for a caller that took one and then did not make the call it was for.
+type Refunder interface {
+	// Refund returns one token to key's bucket, never filling it past burst.
+	Refund(key string, rate, burst float64)
+}
+
+// WaitTooLongError is Wait refusing a token whose turn comes after the
+// context's deadline. Nothing was taken. It matches context.DeadlineExceeded,
+// so a caller that treats running out of time as one case still does.
+type WaitTooLongError struct {
+	// Wait is how long the caller would have had to wait for its turn.
+	Wait time.Duration
+}
+
+func (e *WaitTooLongError) Error() string {
+	return fmt.Sprintf("ratelimit: the next token is %s away, past the context's deadline", e.Wait)
+}
+
+// Is reports whether target is context.DeadlineExceeded.
+func (e *WaitTooLongError) Is(target error) bool { return target == context.DeadlineExceeded }
 
 const (
 	// idleBucketTTL is how long a bucket must go unused, and be back at a full
@@ -60,7 +86,10 @@ type TokenBucket struct {
 	now func() time.Time
 }
 
-var _ Limiter = (*TokenBucket)(nil)
+var (
+	_ Limiter  = (*TokenBucket)(nil)
+	_ Refunder = (*TokenBucket)(nil)
+)
 
 type bucket struct {
 	mu     sync.Mutex
@@ -143,6 +172,9 @@ func refill(e *bucket, rate, burst float64, now time.Time) float64 {
 // in the order they came, one interval apart, each woken once: there is no
 // loop of waiters waking together to race for the next token. A waiter that
 // gives up returns its slot.
+//
+// A slot later than ctx's deadline is not taken: Wait returns a
+// *WaitTooLongError at once instead of sleeping until the deadline to fail.
 func (b *TokenBucket) Wait(ctx context.Context, key string, rate, burst float64) error {
 	if rate <= 0 {
 		return nil
@@ -150,11 +182,16 @@ func (b *TokenBucket) Wait(ctx context.Context, key string, rate, burst float64)
 	e := b.bucketFor(key, burst)
 
 	e.mu.Lock()
-	e.tokens = refill(e, rate, burst, b.clock()) - 1
+	tokens := refill(e, rate, burst, b.clock()) - 1
 	var wait time.Duration
-	if e.tokens < 0 {
-		wait = time.Duration(-e.tokens / rate * float64(time.Second))
+	if tokens < 0 {
+		wait = time.Duration(-tokens / rate * float64(time.Second))
 	}
+	if deadline, ok := ctx.Deadline(); ok && wait > 0 && wait > time.Until(deadline) {
+		e.mu.Unlock()
+		return &WaitTooLongError{Wait: wait}
+	}
+	e.tokens = tokens
 	e.mu.Unlock()
 	if wait <= 0 {
 		return nil
@@ -198,6 +235,21 @@ func (b *TokenBucket) Allow(key string, rate, burst float64) (ok bool, retryAfte
 		return true, 0, max(int(e.tokens), 0)
 	}
 	return false, ceilSeconds(time.Duration((1 - tokens) / rate * float64(time.Second))), 0
+}
+
+// Refund returns one token taken by Wait or Allow to key's bucket, never
+// filling it past burst. A key with no bucket is already full.
+func (b *TokenBucket) Refund(key string, rate, burst float64) {
+	if rate <= 0 {
+		return
+	}
+	e, ok := b.buckets.Load(key)
+	if !ok {
+		return
+	}
+	e.mu.Lock()
+	e.tokens = min(refill(e, rate, burst, b.clock())+1, burst)
+	e.mu.Unlock()
 }
 
 // ceilSeconds rounds d up to the next whole second, with a floor of one

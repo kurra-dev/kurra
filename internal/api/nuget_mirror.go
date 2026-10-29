@@ -495,7 +495,7 @@ func (m *nugetMirror) serveSearch(c *gin.Context, reg registries.Registry, publi
 
 	searchAdapter := *adapter
 	searchAdapter.RateHost = adapter.UpstreamHost() + " search"
-	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: &searchAdapter, Throttled: true}
+	call := cache.UpstreamCall{Principal: principal, Artifact: art, Adapter: &searchAdapter, Kind: cache.UpstreamMetadata, Throttled: true}
 	res, err := cache.CallUpstream(c.Request.Context(), m.deps.Gateway, call, func(ctx context.Context, cred *registry.Credential) (registry.MetadataResult, error) {
 		return adapter.Search(ctx, autocomplete, params, cred)
 	})

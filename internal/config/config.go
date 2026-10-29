@@ -56,14 +56,17 @@ type Config struct {
 	URLSigningKey string
 
 	// UpstreamRateLimit and UpstreamRateBurst configure the token bucket
-	// internal/cache.Gateway applies per upstream registry — the fix for
-	// kurra having no limit on how hard it hammers npm/crates.io/Maven
-	// Central/etc. UpstreamRateLimit is in requests/second; 0 disables
-	// rate limiting. See cache.WithUpstreamRateLimit,
-	// cache.defaultUpstreamRate/defaultUpstreamBurst for the defaults
-	// applied when these are left unset.
-	UpstreamRateLimit float64
-	UpstreamRateBurst int
+	// internal/cache.Gateway applies to each tenant's artifact fetches per
+	// upstream registry, so kurra cannot hammer npm/crates.io/Maven
+	// Central/etc.; UpstreamMetadataRateLimit and UpstreamMetadataRateBurst
+	// are the separate budget for metadata reads (documents, indexes,
+	// existence probes). Rates are in requests/second; 0 disables that
+	// budget. See cache.WithUpstreamRateLimit and
+	// cache.WithUpstreamMetadataRateLimit.
+	UpstreamRateLimit         float64
+	UpstreamRateBurst         int
+	UpstreamMetadataRateLimit float64
+	UpstreamMetadataRateBurst int
 
 	// CredentialEncryptionKey encrypts tenant-configured upstream
 	// credentials at rest (internal/credential.SetEncryptionKey) — see
@@ -517,6 +520,8 @@ func (c Config) Validate() error {
 	if c.ShutdownTimeout < MinShutdownTimeout {
 		errs = append(errs, fmt.Errorf("KURRA_SHUTDOWN_TIMEOUT must be a duration of at least %s, such as 25s", MinShutdownTimeout))
 	}
+	errs = append(errs, validateRate("KURRA_UPSTREAM_RATE", c.UpstreamRateLimit, c.UpstreamRateBurst))
+	errs = append(errs, validateRate("KURRA_UPSTREAM_METADATA_RATE", c.UpstreamMetadataRateLimit, c.UpstreamMetadataRateBurst))
 	for _, p := range c.TrustedProxies {
 		if _, _, err := net.ParseCIDR(p); err == nil || net.ParseIP(p) != nil {
 			continue
@@ -542,6 +547,18 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY requires KURRA_GITHUB_DEFAULT_ROLE=reader: a role above reader must not be given to every GitHub account"))
 	}
 	return errors.Join(errs...)
+}
+
+// validateRate checks a <prefix>_LIMIT and <prefix>_BURST pair: a rate of 0
+// disables the limit, and a positive one needs room for at least one request.
+func validateRate(prefix string, rate float64, burst int) error {
+	switch {
+	case rate < 0:
+		return fmt.Errorf("%s_LIMIT must be 0 (no limit) or a number of requests per second greater than zero", prefix)
+	case rate > 0 && burst < 1:
+		return fmt.Errorf("%s_BURST must be at least 1 when %s_LIMIT is set", prefix, prefix)
+	}
+	return nil
 }
 
 // PublishLimits holds each ecosystem's largest accepted artifact in bytes
@@ -655,8 +672,10 @@ func Load() Config {
 		// defaultUpstreamRate/defaultUpstreamBurst — kept as separate
 		// literals here rather than imported, since config is otherwise a
 		// leaf package with no internal dependencies.
-		UpstreamRateLimit: getEnvFloat("KURRA_UPSTREAM_RATE_LIMIT", 5.0),
-		UpstreamRateBurst: getEnvInt("KURRA_UPSTREAM_RATE_BURST", 10),
+		UpstreamRateLimit:         getEnvFloat("KURRA_UPSTREAM_RATE_LIMIT", 50.0),
+		UpstreamRateBurst:         getEnvInt("KURRA_UPSTREAM_RATE_BURST", 100),
+		UpstreamMetadataRateLimit: getEnvFloat("KURRA_UPSTREAM_METADATA_RATE_LIMIT", 50.0),
+		UpstreamMetadataRateBurst: getEnvInt("KURRA_UPSTREAM_METADATA_RATE_BURST", 100),
 
 		BootstrapTokenFile: getEnv("KURRA_BOOTSTRAP_TOKEN_FILE", "./bootstrap-admin-token"),
 		BootstrapTokenTTL:  getEnvDuration("KURRA_BOOTSTRAP_TOKEN_TTL", 24*time.Hour),

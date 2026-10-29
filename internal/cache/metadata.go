@@ -55,8 +55,8 @@ func (g *Gateway) CachedMetadataUnder(principal auth.Principal, keyPrefix string
 }
 
 // FetchMetadataLive fetches art's metadata document straight from adapter
-// — rate-limited against the same per-upstream budget as a cache miss and
-// credentialed the same way (see ResolveCredential) — but never touches
+// — rate-limited against the upstream's metadata budget (UpstreamMetadata)
+// and credentialed the same way as a cache miss (see ResolveCredential) — but never touches
 // storage: for ecosystems whose metadata document is a live proxy rather
 // than a cached artifact because it's mutable upstream state (npm's
 // package doc — see the architecture doc's "Metadata is proxied live"
@@ -163,7 +163,7 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 			etag = cached.etag
 		}
 
-		call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: throttled}
+		call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: throttled}
 		fetched, err := CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (registry.MetadataResult, error) {
 			return metaAdapter.FetchMetadata(ctx, art, cred, etag)
 		})
