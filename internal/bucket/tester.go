@@ -95,6 +95,7 @@ func (t *tester) Test(ctx context.Context, tenantID string, b ResolvedBucket) Te
 		res.EndpointErr = err
 		return res
 	}
+	defer closeIdle(store)
 	_, res.CanPresign = store.(storage.Presigner)
 	if checker, ok := store.(storage.BucketChecker); ok {
 		if err := checker.BucketExists(ctx); err != nil {
@@ -125,6 +126,7 @@ func (t *tester) VerifyMarker(ctx context.Context, tenantID string, b ResolvedBu
 	if err != nil {
 		return err
 	}
+	defer closeIdle(store)
 	owner, found, err := ReadMarker(ctx, store)
 	switch {
 	case err != nil:

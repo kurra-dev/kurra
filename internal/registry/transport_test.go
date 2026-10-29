@@ -207,7 +207,7 @@ func TestSafeCheckRedirect_CredentialNotForwardedToAnotherPort(t *testing.T) {
 
 func TestSafeDialContext_MetadataIsNeverDialed(t *testing.T) {
 	sentinel := errors.New("base dialer invoked")
-	dial := safeDialContext(func(context.Context, string, string) (net.Conn, error) { return nil, sentinel })
+	dial := safeDialContext(func(context.Context, string, string) (net.Conn, error) { return nil, sentinel }, upstreamDialTimeout)
 
 	for _, allowPrivate := range []bool{false, true} {
 		netguard.SetAllowPrivate(allowPrivate)
@@ -240,7 +240,7 @@ func TestSafeDialContext(t *testing.T) {
 	base := func(ctx context.Context, network, addr string) (net.Conn, error) {
 		return nil, sentinel
 	}
-	dial := safeDialContext(base)
+	dial := safeDialContext(base, upstreamDialTimeout)
 
 	t.Run("blocks a literal loopback IP without ever dialing", func(t *testing.T) {
 		_, err := dial(context.Background(), "tcp", "127.0.0.1:9999")
@@ -300,7 +300,7 @@ func TestNewUpstreamHTTPClient_BehindAProxyTheDialGuardSeesTheProxy(t *testing.T
 	}
 	transport := upstreamTransport(t, NewUpstreamHTTPClient()).Clone()
 	transport.Proxy = http.ProxyURL(proxyURL)
-	transport.DialContext = safeDialContext(record)
+	transport.DialContext = safeDialContext(record, upstreamDialTimeout)
 	client := &http.Client{Transport: transport}
 
 	resp, err := client.Get("http://internal.upstream.test/pkg")

@@ -12,14 +12,19 @@ import (
 )
 
 // NewInstrumentedStore wraps next with an OpenTelemetry span and an
-// operation-duration histogram (label: op — a bounded 4-value set) around
-// every Put/Get/Exists/Delete call, then delegates to next unchanged. If
-// next also implements Presigner, the returned Store does too (each
-// PresignGet call spanned the same way) — the standard
-// optional-interface-passthrough idiom, so a storage/s3-backed deployment
-// keeps exposing Presigner exactly as before and a backend with no
-// meaningful notion of a signed URL correctly doesn't. See
-// the architecture doc. Stater passes through the same way.
+// operation-duration histogram around every call, then delegates to next
+// unchanged. The histogram's only attribute is op, a small fixed set; the key
+// is on the span, never a metric attribute. A read (Get, GetRange) is timed
+// until its body is closed, so its duration includes the transfer; its span
+// marks when storage answered.
+//
+// Optional interfaces pass through exactly: the returned Store implements
+// Presigner, Stater, RangeGetter and PrefixStore when next does, and only
+// then, since callers feature-detect them and a backend without one is
+// served differently. Copier is always implemented, answering
+// ErrCopyUnsupported when nothing under the wrapper copies, which is what a
+// caller does without one. Anything else (BucketChecker) is reached through
+// Unwrap.
 //
 // tp/mp are never nil in practice — cmd/kurra always passes
 // internal/observability.Providers's fields, which are genuine no-ops when
@@ -41,24 +46,125 @@ func NewInstrumentedStore(next Store, tp trace.TracerProvider, mp metric.MeterPr
 
 	presigner, isPresigner := next.(Presigner)
 	stater, isStater := next.(Stater)
-	var inner Store
-	switch {
-	case isPresigner && isStater:
-		inner = &instrumentedPresignStatStore{instrumentedPresignStore: &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}, stater: stater}
-	case isPresigner:
-		inner = &instrumentedPresignStore{instrumentedStore: s, presigner: presigner}
-	case isStater:
-		inner = &instrumentedStatStore{instrumentedStore: s, stater: stater}
-	default:
-		inner = s
-	}
+	ranger, isRanger := next.(RangeGetter)
 	prefixer, isPrefixer := next.(PrefixStore)
-	if !isPrefixer {
-		return inner
+	p, st, r, x := &presignOps{s, presigner}, &statOps{s, stater}, &rangeOps{s, ranger}, &prefixOps{s, prefixer}
+
+	const (
+		capPresign = 1 << iota
+		capStat
+		capRange
+		capPrefix
+	)
+	caps := 0
+	if isPresigner {
+		caps |= capPresign
 	}
-	// PrefixStore is layered on last, over whichever of the above applies,
-	// so the optional interfaces compose without a type per combination.
-	return prefixed(inner, &prefixOps{s: s, next: prefixer})
+	if isStater {
+		caps |= capStat
+	}
+	if isRanger {
+		caps |= capRange
+	}
+	if isPrefixer {
+		caps |= capPrefix
+	}
+	// One type per combination, so the wrapper has exactly next's set.
+	switch caps {
+	case capPresign:
+		return &struct {
+			*instrumentedStore
+			*presignOps
+		}{s, p}
+	case capStat:
+		return &struct {
+			*instrumentedStore
+			*statOps
+		}{s, st}
+	case capRange:
+		return &struct {
+			*instrumentedStore
+			*rangeOps
+		}{s, r}
+	case capPrefix:
+		return &struct {
+			*instrumentedStore
+			*prefixOps
+		}{s, x}
+	case capPresign | capStat:
+		return &struct {
+			*instrumentedStore
+			*presignOps
+			*statOps
+		}{s, p, st}
+	case capPresign | capRange:
+		return &struct {
+			*instrumentedStore
+			*presignOps
+			*rangeOps
+		}{s, p, r}
+	case capPresign | capPrefix:
+		return &struct {
+			*instrumentedStore
+			*presignOps
+			*prefixOps
+		}{s, p, x}
+	case capStat | capRange:
+		return &struct {
+			*instrumentedStore
+			*statOps
+			*rangeOps
+		}{s, st, r}
+	case capStat | capPrefix:
+		return &struct {
+			*instrumentedStore
+			*statOps
+			*prefixOps
+		}{s, st, x}
+	case capRange | capPrefix:
+		return &struct {
+			*instrumentedStore
+			*rangeOps
+			*prefixOps
+		}{s, r, x}
+	case capPresign | capStat | capRange:
+		return &struct {
+			*instrumentedStore
+			*presignOps
+			*statOps
+			*rangeOps
+		}{s, p, st, r}
+	case capPresign | capStat | capPrefix:
+		return &struct {
+			*instrumentedStore
+			*presignOps
+			*statOps
+			*prefixOps
+		}{s, p, st, x}
+	case capPresign | capRange | capPrefix:
+		return &struct {
+			*instrumentedStore
+			*presignOps
+			*rangeOps
+			*prefixOps
+		}{s, p, r, x}
+	case capStat | capRange | capPrefix:
+		return &struct {
+			*instrumentedStore
+			*statOps
+			*rangeOps
+			*prefixOps
+		}{s, st, r, x}
+	case capPresign | capStat | capRange | capPrefix:
+		return &struct {
+			*instrumentedStore
+			*presignOps
+			*statOps
+			*rangeOps
+			*prefixOps
+		}{s, p, st, r, x}
+	}
+	return s
 }
 
 type instrumentedStore struct {
@@ -67,7 +173,13 @@ type instrumentedStore struct {
 	opDuration metric.Float64Histogram
 }
 
-func (s *instrumentedStore) record(ctx context.Context, op, key string, start time.Time, span trace.Span, err error) {
+func (s *instrumentedStore) start(ctx context.Context, name string, attrs ...attribute.KeyValue) (context.Context, trace.Span, time.Time) {
+	start := time.Now()
+	ctx, span := s.tracer.Start(ctx, name, trace.WithAttributes(attrs...))
+	return ctx, span, start
+}
+
+func (s *instrumentedStore) record(ctx context.Context, op string, start time.Time, span trace.Span, err error) {
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, err.Error())
@@ -76,143 +188,155 @@ func (s *instrumentedStore) record(ctx context.Context, op, key string, start ti
 	if s.opDuration != nil {
 		s.opDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("op", op)))
 	}
-	_ = key // reserved: key is on the span, deliberately not a metric label — see storage.<op> span attributes below
 }
 
 // Unwrap implements Unwrapper, so optional extensions this wrapper does not
-// forward (Copier) are still reachable.
+// forward are still reachable.
 func (s *instrumentedStore) Unwrap() Store { return s.next }
 
 func (s *instrumentedStore) Put(ctx context.Context, key string, r io.Reader) (int64, error) {
-	start := time.Now()
-	ctx, span := s.tracer.Start(ctx, "storage.put", trace.WithAttributes(attribute.String("key", key)))
+	ctx, span, start := s.start(ctx, "storage.put", attribute.String("key", key))
 	n, err := s.next.Put(ctx, key, r)
-	s.record(ctx, "put", key, start, span, err)
+	s.record(ctx, "put", start, span, err)
 	return n, err
 }
 
 func (s *instrumentedStore) Get(ctx context.Context, key string) (io.ReadCloser, error) {
-	start := time.Now()
-	ctx, span := s.tracer.Start(ctx, "storage.get", trace.WithAttributes(attribute.String("key", key)))
+	ctx, span, start := s.start(ctx, "storage.get", attribute.String("key", key))
 	rc, err := s.next.Get(ctx, key)
-	s.record(ctx, "get", key, start, span, err)
-	return rc, err
+	return s.timed(ctx, "get", start, span, rc, err)
+}
+
+// timed returns rc so that its span ends, and its duration is recorded, when
+// it is closed. A failed open is recorded at once.
+func (s *instrumentedStore) timed(ctx context.Context, op string, start time.Time, span trace.Span, rc io.ReadCloser, err error) (io.ReadCloser, error) {
+	if err != nil {
+		s.record(ctx, op, start, span, err)
+		return rc, err
+	}
+	span.AddEvent("storage.response")
+	tb := &timedBody{ReadCloser: rc, s: s, ctx: ctx, op: op, start: start, span: span}
+	if info, ok := rc.(InfoReader); ok {
+		return timedInfoBody{tb, info}, nil
+	}
+	return tb, nil
 }
 
 func (s *instrumentedStore) Exists(ctx context.Context, key string) (bool, error) {
-	start := time.Now()
-	ctx, span := s.tracer.Start(ctx, "storage.exists", trace.WithAttributes(attribute.String("key", key)))
+	ctx, span, start := s.start(ctx, "storage.exists", attribute.String("key", key))
 	ok, err := s.next.Exists(ctx, key)
-	s.record(ctx, "exists", key, start, span, err)
+	s.record(ctx, "exists", start, span, err)
 	return ok, err
 }
 
 func (s *instrumentedStore) Delete(ctx context.Context, key string) error {
-	start := time.Now()
-	ctx, span := s.tracer.Start(ctx, "storage.delete", trace.WithAttributes(attribute.String("key", key)))
+	ctx, span, start := s.start(ctx, "storage.delete", attribute.String("key", key))
 	err := s.next.Delete(ctx, key)
-	s.record(ctx, "delete", key, start, span, err)
+	s.record(ctx, "delete", start, span, err)
 	return err
 }
 
-// instrumentedPresignStore is instrumentedStore plus a spanned Presigner
-// passthrough — see NewInstrumentedStore's doc.
-type instrumentedPresignStore struct {
-	*instrumentedStore
-	presigner Presigner
+// Copy implements Copier with the first Copier under the wrapper.
+func (s *instrumentedStore) Copy(ctx context.Context, src, dst string) error {
+	c, ok := copierOf(s.next)
+	if !ok {
+		return ErrCopyUnsupported
+	}
+	ctx, span, start := s.start(ctx, "storage.copy", attribute.String("key", dst), attribute.String("source", src))
+	err := c.Copy(ctx, src, dst)
+	s.record(ctx, "copy", start, span, err)
+	return err
 }
 
-func (s *instrumentedPresignStore) PresignGet(ctx context.Context, key string, opts PresignOptions) (Presigned, error) {
-	start := time.Now()
-	ctx, span := s.tracer.Start(ctx, "storage.presign_get", trace.WithAttributes(attribute.String("key", key)))
-	p, err := s.presigner.PresignGet(ctx, key, opts)
+// timedBody records its read when it is closed. A read error other than EOF
+// marks the span.
+type timedBody struct {
+	io.ReadCloser
+	s      *instrumentedStore
+	ctx    context.Context
+	op     string
+	start  time.Time
+	span   trace.Span
+	err    error
+	closed bool
+}
+
+func (b *timedBody) Read(p []byte) (int, error) {
+	n, err := b.ReadCloser.Read(p)
+	if err != nil && err != io.EOF && b.err == nil {
+		b.err = err
+	}
+	return n, err
+}
+
+func (b *timedBody) Close() error {
+	err := b.ReadCloser.Close()
+	if !b.closed {
+		b.closed = true
+		b.s.record(b.ctx, b.op, b.start, b.span, b.err)
+	}
+	return err
+}
+
+// timedInfoBody is a timedBody whose store returned the object's metadata.
+type timedInfoBody struct {
+	*timedBody
+	info InfoReader
+}
+
+func (b timedInfoBody) ObjectInfo() ObjectInfo { return b.info.ObjectInfo() }
+
+type presignOps struct {
+	s    *instrumentedStore
+	next Presigner
+}
+
+func (o *presignOps) PresignGet(ctx context.Context, key string, opts PresignOptions) (Presigned, error) {
+	ctx, span, start := o.s.start(ctx, "storage.presign_get", attribute.String("key", key))
+	p, err := o.next.PresignGet(ctx, key, opts)
 	span.SetAttributes(attribute.String("presign.host", p.Host))
-	s.record(ctx, "presign_get", key, start, span, err)
+	o.s.record(ctx, "presign_get", start, span, err)
 	return p, err
 }
 
-// stat spans one Stater call.
-func (s *instrumentedStore) stat(ctx context.Context, st Stater, key string) (ObjectInfo, error) {
-	start := time.Now()
-	ctx, span := s.tracer.Start(ctx, "storage.stat", trace.WithAttributes(attribute.String("key", key)))
-	info, err := st.Stat(ctx, key)
-	s.record(ctx, "stat", key, start, span, err)
+type statOps struct {
+	s    *instrumentedStore
+	next Stater
+}
+
+func (o *statOps) Stat(ctx context.Context, key string) (ObjectInfo, error) {
+	ctx, span, start := o.s.start(ctx, "storage.stat", attribute.String("key", key))
+	info, err := o.next.Stat(ctx, key)
+	o.s.record(ctx, "stat", start, span, err)
 	return info, err
 }
 
-// instrumentedStatStore is instrumentedStore plus a spanned Stater passthrough.
-type instrumentedStatStore struct {
-	*instrumentedStore
-	stater Stater
+type rangeOps struct {
+	s    *instrumentedStore
+	next RangeGetter
 }
 
-func (s *instrumentedStatStore) Stat(ctx context.Context, key string) (ObjectInfo, error) {
-	return s.stat(ctx, s.stater, key)
+func (o *rangeOps) GetRange(ctx context.Context, key string, offset int64) (io.ReadCloser, error) {
+	ctx, span, start := o.s.start(ctx, "storage.get_range", attribute.String("key", key), attribute.Int64("offset", offset))
+	rc, err := o.next.GetRange(ctx, key, offset)
+	return o.s.timed(ctx, "get_range", start, span, rc, err)
 }
 
-// instrumentedPresignStatStore passes through both Presigner and Stater.
-type instrumentedPresignStatStore struct {
-	*instrumentedPresignStore
-	stater Stater
-}
-
-func (s *instrumentedPresignStatStore) Stat(ctx context.Context, key string) (ObjectInfo, error) {
-	return s.stat(ctx, s.stater, key)
-}
-
-// prefixOps spans PrefixStore calls; the prefixed combination types embed
-// it.
 type prefixOps struct {
 	s    *instrumentedStore
 	next PrefixStore
 }
 
-func (p *prefixOps) ListPrefix(ctx context.Context, prefix, cursor string, limit int) (PrefixPage, error) {
-	start := time.Now()
-	ctx, span := p.s.tracer.Start(ctx, "storage.list_prefix", trace.WithAttributes(attribute.String("prefix", prefix)))
-	page, err := p.next.ListPrefix(ctx, prefix, cursor, limit)
-	p.s.record(ctx, "list_prefix", prefix, start, span, err)
+func (o *prefixOps) ListPrefix(ctx context.Context, prefix, cursor string, limit int) (PrefixPage, error) {
+	ctx, span, start := o.s.start(ctx, "storage.list_prefix", attribute.String("prefix", prefix))
+	page, err := o.next.ListPrefix(ctx, prefix, cursor, limit)
+	o.s.record(ctx, "list_prefix", start, span, err)
 	return page, err
 }
 
-func (p *prefixOps) DeletePrefix(ctx context.Context, prefix string) (int, error) {
-	start := time.Now()
-	ctx, span := p.s.tracer.Start(ctx, "storage.delete_prefix", trace.WithAttributes(attribute.String("prefix", prefix)))
-	n, err := p.next.DeletePrefix(ctx, prefix)
-	p.s.record(ctx, "delete_prefix", prefix, start, span, err)
+func (o *prefixOps) DeletePrefix(ctx context.Context, prefix string) (int, error) {
+	ctx, span, start := o.s.start(ctx, "storage.delete_prefix", attribute.String("prefix", prefix))
+	n, err := o.next.DeletePrefix(ctx, prefix)
+	o.s.record(ctx, "delete_prefix", start, span, err)
 	return n, err
-}
-
-type (
-	instrumentedPrefixStore struct {
-		*instrumentedStore
-		*prefixOps
-	}
-	instrumentedPresignPrefixStore struct {
-		*instrumentedPresignStore
-		*prefixOps
-	}
-	instrumentedStatPrefixStore struct {
-		*instrumentedStatStore
-		*prefixOps
-	}
-	instrumentedPresignStatPrefixStore struct {
-		*instrumentedPresignStatStore
-		*prefixOps
-	}
-)
-
-// prefixed adds the PrefixStore methods to whichever instrumented variant
-// inner is.
-func prefixed(inner Store, ops *prefixOps) Store {
-	switch v := inner.(type) {
-	case *instrumentedPresignStatStore:
-		return &instrumentedPresignStatPrefixStore{v, ops}
-	case *instrumentedPresignStore:
-		return &instrumentedPresignPrefixStore{v, ops}
-	case *instrumentedStatStore:
-		return &instrumentedStatPrefixStore{v, ops}
-	default:
-		return &instrumentedPrefixStore{inner.(*instrumentedStore), ops}
-	}
 }

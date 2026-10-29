@@ -32,6 +32,24 @@ const (
 // answering a request.
 const upstreamResponseHeaderTimeout = 60 * time.Second
 
+// Connection attempts are bounded per address, so a resolved address that
+// never answers costs one attempt's timeout before the next is tried, not the
+// kernel's SYN retries. A private bucket endpoint is on a near network.
+const (
+	upstreamDialTimeout = 10 * time.Second
+	privateDialTimeout  = 5 * time.Second
+	dialKeepAlive       = 30 * time.Second
+)
+
+type dialFunc = func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// lookupIPAddr and dialTCP are the guarded dialers' resolver and connector;
+// variables so tests can stand in for the network.
+var (
+	lookupIPAddr          = net.DefaultResolver.LookupIPAddr
+	dialTCP      dialFunc = (&net.Dialer{KeepAlive: dialKeepAlive}).DialContext
+)
+
 // NewUpstreamHTTPClient returns an *http.Client tuned for kurra's real
 // upstream-fetch shape, for use in place of http.DefaultClient by every
 // internal/registry/* adapter. Clones http.DefaultTransport rather than
@@ -58,7 +76,7 @@ func NewUpstreamHTTPClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = upstreamMaxIdleConnsPerHost
 	transport.MaxIdleConns = upstreamMaxIdleConns
-	transport.DialContext = safeDialContext(transport.DialContext)
+	transport.DialContext = safeDialContext(nil, upstreamDialTimeout)
 	// An upstream that accepts the request and never answers must not hold a
 	// fetch (and everything coalesced behind it) open for ever. The body has
 	// no overall limit, since a large artifact legitimately takes a while.
@@ -145,25 +163,24 @@ func effectivePort(u *url.URL) string {
 	return "80"
 }
 
-// safeDialContext wraps base (nil means net.Dialer's own zero value) to
-// resolve host itself and validate every resolved address with
-// netguard.IsSafeHostContext *before* connecting, then dials that exact,
-// already-validated IP — closing the DNS-rebinding gap a
-// resolve-then-separately-dial approach would leave between the check
-// and the connection actually made. Transparent to TLS: net/http's
-// Transport derives the ServerName used for SNI/certificate verification
-// from the original request host, not from whatever address the dial
-// function actually connects to.
+// safeDialContext wraps base (nil means dialTCP) to resolve host itself and
+// validate every resolved address with netguard.IsSafeHostContext *before*
+// connecting, then dials those exact, already-validated IPs — closing the
+// DNS-rebinding gap a resolve-then-separately-dial approach would leave
+// between the check and the connection actually made. One unsafe address
+// refuses the host outright. The addresses are tried in order, each attempt
+// bounded by attemptTimeout. Transparent to TLS: net/http's Transport
+// derives the ServerName used for SNI/certificate verification from the
+// original request host, not from whatever address the dial function
+// actually connects to.
 //
 // IsSafeHostContext (rather than plain IsSafeHost) is what makes an
 // organization's private-network allowlist take effect here — see
 // netguard.ContextWithOrgID's doc for why the org ID has to ride on ctx
 // (this func's own signature is fixed by http.Transport.DialContext, and
 // this one shared client dials for every tenant/organization at once).
-func safeDialContext(base func(ctx context.Context, network, addr string) (net.Conn, error)) func(ctx context.Context, network, addr string) (net.Conn, error) {
-	if base == nil {
-		base = (&net.Dialer{}).DialContext
-	}
+func safeDialContext(base dialFunc, attemptTimeout time.Duration) dialFunc {
+	base = orDialTCP(base)
 	return func(ctx context.Context, network, addr string) (net.Conn, error) {
 		host, port, err := net.SplitHostPort(addr)
 		if err != nil {
@@ -173,25 +190,105 @@ func safeDialContext(base func(ctx context.Context, network, addr string) (net.C
 			if !netguard.IsSafeHostContext(ctx, host) {
 				return nil, fmt.Errorf("registry: dial to %q blocked: not a safe fetch target", host)
 			}
-			return base(ctx, network, addr)
+			return dialInOrder(ctx, base, network, []net.IPAddr{{IP: ip}}, port, attemptTimeout)
 		}
 		if netguard.IsCloudMetadataHostname(host) {
 			return nil, fmt.Errorf("registry: dial to %q blocked: not a safe fetch target", host)
 		}
-		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		ips, err := resolve(ctx, host)
 		if err != nil {
 			return nil, err
-		}
-		if len(ips) == 0 {
-			return nil, fmt.Errorf("registry: no addresses found for %q", host)
 		}
 		for _, ipAddr := range ips {
 			if !netguard.IsSafeHostContext(ctx, ipAddr.IP.String()) {
 				return nil, fmt.Errorf("registry: dial to %q (resolved %s) blocked: not a safe fetch target", host, ipAddr.IP)
 			}
 		}
-		return base(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
+		return dialInOrder(ctx, base, network, ips, port, attemptTimeout)
 	}
+}
+
+// privateAwareDialContext is safeDialContext for a private bucket endpoint:
+// only netguard.IsHardBlockedIP addresses are refused.
+func privateAwareDialContext(base dialFunc, attemptTimeout time.Duration) dialFunc {
+	base = orDialTCP(base)
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		ips, err := resolve(ctx, host)
+		if err != nil {
+			return nil, err
+		}
+		for _, ipAddr := range ips {
+			if netguard.IsHardBlockedIP(ipAddr.IP) {
+				return nil, fmt.Errorf("registry: dial to %q (resolved %s) blocked: loopback/link-local/metadata addresses are never allowed", host, ipAddr.IP)
+			}
+		}
+		return dialInOrder(ctx, base, network, ips, port, attemptTimeout)
+	}
+}
+
+func orDialTCP(base dialFunc) dialFunc {
+	if base != nil {
+		return base
+	}
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		return dialTCP(ctx, network, addr)
+	}
+}
+
+func resolve(ctx context.Context, host string) ([]net.IPAddr, error) {
+	ips, err := lookupIPAddr(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("registry: no addresses found for %q", host)
+	}
+	return ips, nil
+}
+
+// dialInOrder connects to the first of ips that accepts, giving each attempt
+// at most attemptTimeout of ctx. The caller has already validated every one.
+func dialInOrder(ctx context.Context, dial dialFunc, network string, ips []net.IPAddr, port string, attemptTimeout time.Duration) (net.Conn, error) {
+	var errs []error
+	for _, ip := range ips {
+		if ctx.Err() != nil {
+			break
+		}
+		attemptCtx, cancel := context.WithTimeout(ctx, attemptTimeout)
+		conn, err := dial(attemptCtx, network, net.JoinHostPort(ip.IP.String(), port))
+		cancel()
+		if err == nil {
+			return conn, nil
+		}
+		errs = append(errs, err)
+	}
+	if len(errs) == 0 {
+		return nil, ctx.Err()
+	}
+	return nil, errors.Join(errs...)
+}
+
+// SafeDialContext is NewUpstreamHTTPClient's dial rule, each connection
+// attempt bounded by attemptTimeout, for a client that tunes its own pool.
+// Pair it with CheckSafeRedirect.
+func SafeDialContext(attemptTimeout time.Duration) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return safeDialContext(nil, attemptTimeout)
+}
+
+// PrivateAwareDialContext is NewPrivateAwareHTTPClient's dial rule, each
+// connection attempt bounded by attemptTimeout. Its client must not follow
+// redirects.
+func PrivateAwareDialContext(attemptTimeout time.Duration) func(ctx context.Context, network, addr string) (net.Conn, error) {
+	return privateAwareDialContext(nil, attemptTimeout)
+}
+
+// CheckSafeRedirect is NewUpstreamHTTPClient's redirect rule.
+func CheckSafeRedirect(req *http.Request, via []*http.Request) error {
+	return safeCheckRedirect(req, via)
 }
 
 // NewPrivateAwareHTTPClient is NewUpstreamHTTPClient for a bucket endpoint
@@ -203,26 +300,7 @@ func NewPrivateAwareHTTPClient() *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.MaxIdleConnsPerHost = upstreamMaxIdleConnsPerHost
 	transport.MaxIdleConns = upstreamMaxIdleConns
-	base := (&net.Dialer{}).DialContext
-	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
-		host, port, err := net.SplitHostPort(addr)
-		if err != nil {
-			return nil, err
-		}
-		ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
-		if err != nil {
-			return nil, err
-		}
-		if len(ips) == 0 {
-			return nil, fmt.Errorf("registry: no addresses found for %q", host)
-		}
-		for _, ipAddr := range ips {
-			if netguard.IsHardBlockedIP(ipAddr.IP) {
-				return nil, fmt.Errorf("registry: dial to %q (resolved %s) blocked: loopback/link-local/metadata addresses are never allowed", host, ipAddr.IP)
-			}
-		}
-		return base(ctx, network, net.JoinHostPort(ips[0].IP.String(), port))
-	}
+	transport.DialContext = privateAwareDialContext(nil, privateDialTimeout)
 	return &http.Client{
 		Transport: transport,
 		CheckRedirect: func(*http.Request, []*http.Request) error {

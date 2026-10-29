@@ -30,7 +30,6 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/aws/smithy-go"
 
-	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
@@ -65,6 +64,7 @@ type Store struct {
 	credsRefreshWindow time.Duration
 	// presignHost is the host presigned URLs are signed for.
 	presignHost string
+	http        *httpClient
 }
 
 // maxS3PresignTTL is the longest SigV4 allows a presigned URL to live.
@@ -95,9 +95,9 @@ type Config struct {
 
 	PresignTTL time.Duration // 0 = defaultPresignTTL
 
-	// RestrictEndpointToSafeHosts routes every S3 call through
-	// registry.NewUpstreamHTTPClient() instead of the AWS SDK's own
-	// default transport — the same dial-time/redirect-time
+	// RestrictEndpointToSafeHosts routes every S3 call through a client
+	// with registry.SafeDialContext and registry.CheckSafeRedirect instead
+	// of the shared unguarded pool — the same dial-time/redirect-time
 	// netguard.IsSafeHost(Context) re-validation every ecosystem
 	// adapter's outbound fetch already goes through (see
 	// internal/registry/transport.go), closing a DNS-rebinding gap a
@@ -113,7 +113,7 @@ type Config struct {
 	RestrictEndpointToSafeHosts bool
 
 	// AllowPrivateEndpoint, with RestrictEndpointToSafeHosts, relaxes the
-	// restriction to registry.NewPrivateAwareHTTPClient: RFC1918/ULA
+	// restriction to registry.PrivateAwareDialContext: RFC1918/ULA
 	// targets are allowed, loopback/link-local/metadata still are not.
 	// Set only for a bucket an org owner explicitly approved.
 	AllowPrivateEndpoint bool
@@ -198,6 +198,8 @@ type storeParams struct {
 	presignTTL, maxPresignTTL                time.Duration
 	credsRefreshWindow                       time.Duration
 	network                                  storeNetwork
+	// client overrides the one network picks, for tests.
+	client *httpClient
 }
 
 func newStore(p storeParams) *Store {
@@ -211,35 +213,16 @@ func newStore(p storeParams) *Store {
 		UsePathStyle: p.forcePathStyle,
 		BaseEndpoint: nilIfEmpty(p.endpoint),
 	}
-	network := p.network
-	if network.restrict {
-		// Security-audit Finding 4 (2026-09-28): without this, the AWS
-		// SDK's default transport dials endpoint fresh, with no
-		// netguard involvement at all — validated only once, at
-		// config-write time (internal/api/bucket.go's IsSafeUpstreamURL)
-		// — a classic DNS-rebinding gap: point Endpoint at a hostname
-		// that resolves publicly when the config is saved, then
-		// re-point DNS to an internal/loopback/metadata address, and
-		// every later S3 operation connects there with zero re-check.
-		// registry.NewUpstreamHTTPClient() is the same dial-time/
-		// redirect-time netguard.IsSafeHost(Context) re-validation every
-		// ecosystem adapter's outbound fetch already goes through (see
-		// internal/registry/transport.go) — sharing it here closes the
-		// same class of gap. Deliberately the base
-		// (non-org-allowlist-aware) safe client, not
-		// netguard.IsSafeHostContext: a tenant's own object-storage
-		// endpoint is essentially never a legitimate private-network
-		// target the way an org's internal artifact registry can be, so
-		// this never needs the org private-network allowlist bypass. See
-		// Config.RestrictEndpointToSafeHosts's doc for why this is
-		// conditional rather than always-on — the operator-level default
-		// backend shares this same constructor and must NOT get this
-		// restriction.
-		opts.HTTPClient = registry.NewUpstreamHTTPClient()
-		if network.allowPrivate {
-			opts.HTTPClient = registry.NewPrivateAwareHTTPClient()
-		}
+	// A restricted endpoint is re-checked at every dial and redirect, as an
+	// upstream fetch is (internal/registry/transport.go): validated only when
+	// the config was saved, its DNS could later be re-pointed at a loopback,
+	// private or metadata address. See Config.RestrictEndpointToSafeHosts for
+	// why this is conditional.
+	hc := p.client
+	if hc == nil {
+		hc = clientFor(p.network)
 	}
+	opts.HTTPClient = hc
 	client := awss3.New(opts)
 	presignSource := client
 	if p.publicEndpoint != "" && p.publicEndpoint != p.endpoint {
@@ -266,8 +249,13 @@ func newStore(p storeParams) *Store {
 
 		credsRefreshWindow: p.credsRefreshWindow,
 		presignHost:        presignHostOf(p),
+		http:               hc,
 	}
 }
+
+// CloseIdleConnections closes the store's idle connections, for a store that
+// is being discarded. A store on the shared pool leaves it as it is.
+func (s *Store) CloseIdleConnections() { s.http.closeIdle() }
 
 // presignHostOf is the host presigned URLs carry: the public endpoint's, else
 // the endpoint's, else AWS's regional endpoint.
