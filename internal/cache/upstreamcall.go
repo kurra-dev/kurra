@@ -37,32 +37,50 @@ type UpstreamCall struct {
 // in this order: the tenant's organization is tagged on the context (for the
 // private-network allowlist at dial time); for a Throttled call, the backoff
 // window and the known quota are checked, so an upstream that asked to be left
-// alone is not contacted; the per-upstream rate limit is waited on; the
-// mirror's credential is resolved, and a configured credential that cannot be
-// resolved fails the call rather than going out anonymously; do runs; and,
-// for a Throttled call, a throttling answer opens the backoff window and a
-// success closes it.
+// alone is not contacted; a slot is taken under the in-flight caps and held
+// until do returns; the per-upstream rate limit is waited on; the mirror's
+// credential is resolved, and a configured credential that cannot be resolved
+// fails the call rather than going out anonymously; do runs; and, for a
+// Throttled call, a throttling answer opens the backoff window and a success
+// closes it.
 //
 // do receives the context to use (carrying the quota observer) and the
-// credential, nil when the mirror has none.
+// credential, nil when the mirror has none. What do returns must not stream
+// from the upstream after it returns: the slot is already given back.
 func CallUpstream[T any](ctx context.Context, g *Gateway, call UpstreamCall, do func(ctx context.Context, cred *registry.Credential) (T, error)) (T, error) {
-	ctx, cred, err := g.beforeUpstream(ctx, call)
+	v, release, err := callUpstream(ctx, g, call, do)
+	release()
+	return v, err
+}
+
+// callUpstream is CallUpstream that hands the in-flight slot to the caller,
+// for a response that keeps streaming after do returns. release is never nil.
+func callUpstream[T any](ctx context.Context, g *Gateway, call UpstreamCall, do func(ctx context.Context, cred *registry.Credential) (T, error)) (_ T, release func(), _ error) {
+	ctx, cred, release, err := g.beforeUpstream(ctx, call)
 	if err != nil {
 		var zero T
-		return zero, err
+		return zero, release, err
 	}
+	handed := false
+	defer func() {
+		if !handed {
+			release() // do panicked
+		}
+	}()
 	v, err := do(ctx, cred)
 	if call.Throttled {
 		g.observeUpstream(call.Principal.TenantID, call.Artifact, call.Adapter, err)
 	}
-	return v, err
+	handed = true
+	return v, release, err
 }
 
-// beforeUpstream is everything CallUpstream does before the request itself.
-// A caller that makes the request somewhere it cannot wrap (an adapter's own
-// content verifier asking for a credential lazily) uses it directly and
-// reports the outcome itself if it can.
-func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (context.Context, *registry.Credential, error) {
+// beforeUpstream is everything CallUpstream does before the request itself,
+// and returns the in-flight slot's release, never nil. A caller that makes
+// the request somewhere it cannot wrap (an adapter's own content verifier
+// asking for a credential lazily) uses it directly, releases the slot once
+// that request is over, and reports the outcome itself if it can.
+func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (context.Context, *registry.Credential, func(), error) {
 	p, art, adapter := call.Principal, call.Artifact, call.Adapter
 	ctx = netguard.ContextWithOrgID(ctx, p.OrganizationID)
 	ctx = registry.WithTenantID(ctx, p.TenantID)
@@ -74,26 +92,40 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 
 	if call.Throttled {
 		if err := g.checkBackoff(art, adapter); err != nil {
-			return ctx, nil, err
+			return ctx, nil, noRelease, err
 		}
 		var err error
 		if ctx, err = g.checkQuota(ctx, p, art, adapter); err != nil {
-			return ctx, nil, err
+			return ctx, nil, noRelease, err
 		}
 	}
+	// The slot comes before the rate limit, so a token is only spent on a
+	// call that goes out.
+	release, err := g.acquireUpstreamSlot(ctx, call.Kind, p, art, adapter)
+	if err != nil {
+		return ctx, nil, noRelease, err
+	}
+	handed := false
+	defer func() {
+		if !handed {
+			release()
+		}
+	}()
 	if err := g.waitUpstreamBounded(ctx, call.Kind, p, art, adapter); err != nil {
 		var busy *ErrUpstreamBusy
 		if errors.As(err, &busy) {
-			return ctx, nil, err
+			return ctx, nil, noRelease, err
 		}
-		return ctx, nil, fmt.Errorf("cache: rate limit: %w", err)
+		return ctx, nil, noRelease, fmt.Errorf("cache: rate limit: %w", err)
 	}
-	if call.Anonymous {
-		return ctx, nil, nil
+	var cred *registry.Credential
+	if !call.Anonymous {
+		if cred, err = g.resolveCredential(ctx, p, art); err != nil {
+			return ctx, nil, noRelease, err
+		}
 	}
-	cred, err := g.resolveCredential(ctx, p, art)
-	if err != nil {
-		return ctx, nil, err
-	}
-	return ctx, cred, nil
+	handed = true
+	return ctx, cred, release, nil
 }
+
+func noRelease() {}

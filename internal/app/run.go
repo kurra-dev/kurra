@@ -655,9 +655,11 @@ func run(version string, ed Edition) int {
 	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
 	// The metadata budget is set here rather than in each edition's
-	// UpstreamOption, so it applies whichever backend that option picked.
+	// UpstreamOption, so it applies whichever backend that option picked. The
+	// in-flight caps are counted per replica in every edition.
 	gateway := cache.New(bucketResolver, rl.UpstreamOption,
 		cache.WithUpstreamMetadataRateLimit(cfg.UpstreamMetadataRateLimit, cfg.UpstreamMetadataRateBurst),
+		cache.WithUpstreamInflight(cfg.UpstreamMaxInflightPerHost, cfg.UpstreamMaxInflightPerTenant, cfg.UpstreamQueueWait),
 		cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached),
 		cache.WithMetadataFreshness(cfg.MetadataFreshness, cfg.MetadataStaleWhileRevalidate), cache.WithStopContext(ctx),
 		cache.WithStorageWriteStallTimeout(cfg.StorageWriteStallTimeout))

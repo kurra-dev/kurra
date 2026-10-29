@@ -23,6 +23,23 @@ func TestPercentile(t *testing.T) {
 	}
 }
 
+func TestGaugeKeepsPeak(t *testing.T) {
+	var g Gauge
+	g.Inc()
+	g.Inc()
+	g.Inc()
+	g.Dec()
+	g.Dec()
+	g.Inc()
+	if got := g.Peak(); got != 3 {
+		t.Fatalf("peak = %d, want 3", got)
+	}
+	g.Reset()
+	if got := g.Peak(); got != 2 {
+		t.Fatalf("peak after reset = %d, want the current level 2", got)
+	}
+}
+
 // Run makes exactly b.N calls whatever the worker count, and counts errors
 // without failing.
 func TestRunCallsExactlyN(t *testing.T) {

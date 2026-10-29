@@ -42,6 +42,12 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 		); err == nil {
 			g.rateLimitWait = h
 		}
+		if h, err := meter.Float64Histogram("cache.upstream_inflight.wait",
+			metric.WithDescription("Time spent queueing for an upstream in-flight slot, by ecosystem and kind (artifact or metadata)"),
+			metric.WithUnit("s"),
+		); err == nil {
+			g.inflightWait = h
+		}
 		if h, err := meter.Float64Histogram("cache.promote.duration",
 			metric.WithDescription("Time to publish a checked object from its staging name to its key"),
 			metric.WithUnit("s"),
@@ -77,6 +83,7 @@ func defaultObservability(g *Gateway) {
 	g.metadataRequests, _ = meter.Int64Counter("cache.metadata_requests")
 	g.upstreamFetchDuration, _ = meter.Float64Histogram("cache.upstream_fetch.duration")
 	g.rateLimitWait, _ = meter.Float64Histogram("cache.upstream_rate_limit.wait")
+	g.inflightWait, _ = meter.Float64Histogram("cache.upstream_inflight.wait")
 	g.promoteDuration, _ = meter.Float64Histogram("cache.promote.duration")
 	g.backoffEvents, _ = meter.Int64Counter("cache.upstream_backoff")
 	g.digestChanges, _ = meter.Int64Counter("cache.digest_changes")

@@ -305,15 +305,51 @@ func TestLoad_UpstreamRateLimits(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	c := Load()
-	if c.UpstreamRateLimit != 50 || c.UpstreamRateBurst != 100 || c.UpstreamMetadataRateLimit != 50 || c.UpstreamMetadataRateBurst != 100 {
-		t.Fatalf("defaults = %v/%d artifacts, %v/%d metadata; want 50/100 each",
+	if c.UpstreamRateLimit != 200 || c.UpstreamRateBurst != 400 || c.UpstreamMetadataRateLimit != 200 || c.UpstreamMetadataRateBurst != 400 {
+		t.Fatalf("defaults = %v/%d artifacts, %v/%d metadata; want 200/400 each",
 			c.UpstreamRateLimit, c.UpstreamRateBurst, c.UpstreamMetadataRateLimit, c.UpstreamMetadataRateBurst)
 	}
 
-	t.Setenv("KURRA_UPSTREAM_METADATA_RATE_LIMIT", "200")
-	t.Setenv("KURRA_UPSTREAM_METADATA_RATE_BURST", "400")
-	if c := Load(); c.UpstreamMetadataRateLimit != 200 || c.UpstreamMetadataRateBurst != 400 || c.UpstreamRateLimit != 50 {
+	t.Setenv("KURRA_UPSTREAM_METADATA_RATE_LIMIT", "50")
+	t.Setenv("KURRA_UPSTREAM_METADATA_RATE_BURST", "100")
+	if c := Load(); c.UpstreamMetadataRateLimit != 50 || c.UpstreamMetadataRateBurst != 100 || c.UpstreamRateLimit != 200 {
 		t.Fatalf("metadata override = %v/%d, artifacts %v", c.UpstreamMetadataRateLimit, c.UpstreamMetadataRateBurst, c.UpstreamRateLimit)
+	}
+}
+
+func TestLoad_UpstreamInflight(t *testing.T) {
+	for _, k := range []string{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "KURRA_UPSTREAM_QUEUE_WAIT"} {
+		t.Setenv(k, "")
+	}
+	c := Load()
+	if c.UpstreamMaxInflightPerHost != 64 || c.UpstreamMaxInflightPerTenant != 16 || c.UpstreamQueueWait != 5*time.Second {
+		t.Fatalf("defaults = %d per host, %d per tenant, %s wait; want 64, 16, 5s",
+			c.UpstreamMaxInflightPerHost, c.UpstreamMaxInflightPerTenant, c.UpstreamQueueWait)
+	}
+	if err := c.Validate(); err != nil {
+		t.Fatalf("defaults: %v", err)
+	}
+
+	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "0")
+	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "0")
+	t.Setenv("KURRA_UPSTREAM_QUEUE_WAIT", "0")
+	if err := Load().Validate(); err != nil {
+		t.Fatalf("all off: %v", err)
+	}
+
+	for _, tc := range []struct{ key, value string }{
+		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "-1"},
+		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "many"},
+		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "-3"},
+		{"KURRA_UPSTREAM_QUEUE_WAIT", "-1s"},
+		{"KURRA_UPSTREAM_QUEUE_WAIT", "soon"},
+	} {
+		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
+			t.Setenv(tc.key, tc.value)
+			if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), tc.key) {
+				t.Fatalf("Validate() = %v, want an error naming %s", err, tc.key)
+			}
+		})
 	}
 }
 
