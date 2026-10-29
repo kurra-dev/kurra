@@ -389,19 +389,10 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 }
 
 // removeTenantUserHandler removes a user from tenant_id — "Remove" on the
-// web console's Users screen. Only succeeds when user_id actually has a
-// live Membership under tenant_id (checked below); 404s the same as a
-// nonexistent user otherwise. Scoped strictly to tenant_id:
-// RemoveMembership only ever touches this one tenant's Membership row, so
-// a tenant admin can never affect a sibling tenant of the same
-// organization they hold no permission on — see tenancy.Store.
-// RemoveMembership's doc. Once that was this user_id's last membership
-// anywhere in the organization, the now-orphaned User row itself is
-// cleaned up via DeleteUser — same end state as before for the common
-// single-tenant-per-user case, without the cross-tenant side effect for
-// anyone who belongs to more than one. On a MemberStore the removal also
-// revokes the member's sessions and tokens in this tenant — see
-// removeTenantUserWithMembers; the plain path below does not.
+// web console's Users screen — through removeTenantUserWithMembers. It
+// needs a MemberStore: the removal and the revocation of the member's
+// sessions and tokens are one transaction there, so a store without one
+// is a 500 rather than a removal that leaves them working.
 //
 // @Summary		Remove a tenant user
 // @Description	Requires the `users:write` permission on `tenant_id`. Removes the user's
@@ -432,62 +423,11 @@ func removeTenantUserHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		if ms := memberStoreOf(deps); ms != nil {
-			removeTenantUserWithMembers(c, deps, ms, tenantID)
+		ms, ok := requireMemberStore(c, deps)
+		if !ok {
 			return
 		}
-
-		userID := c.Param("user_id")
-		if userID == PrincipalFrom(c).UserID {
-			WriteError(c, http.StatusForbidden, CodeForbidden, "can't remove your own account")
-			return
-		}
-
-		ctx := c.Request.Context()
-		user, err := deps.Tenancy.GetUser(ctx, userID)
-		if errors.Is(err, tenancy.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
-			return
-		} else if err != nil {
-			WriteInternalError(c, err, "user lookup")
-			return
-		}
-		if refuseOrgMemberLockout(c, deps, userID, tenantID) {
-			return
-		}
-
-		if err := deps.Tenancy.RemoveMembership(ctx, userID, tenantID); errors.Is(err, tenancy.ErrNotFound) {
-			WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
-			return
-		} else if err != nil {
-			WriteInternalError(c, err, "remove membership")
-			return
-		}
-
-		// Clean up the now-orphaned User row only if that was its last
-		// membership anywhere in the organization — never reaches into
-		// any other tenant's data, just this user_id's own row.
-		remaining, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, userID, user.OrganizationID, tenancy.TenantListFilter{Limit: 1})
-		if err != nil {
-			WriteInternalError(c, err, "check remaining memberships")
-			return
-		}
-		if len(remaining.Records) == 0 {
-			if err := deps.Tenancy.DeleteUser(ctx, userID); err != nil && !errors.Is(err, tenancy.ErrNotFound) {
-				WriteInternalError(c, err, "remove user")
-				return
-			}
-		}
-
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionTenantUserRemove)
-			event.Detail = "target_user=" + userID
-			event.TenantID = tenantID
-			if err := deps.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
-		c.AbortWithStatus(http.StatusNoContent)
+		removeTenantUserWithMembers(c, deps, ms, tenantID)
 	}
 }
 

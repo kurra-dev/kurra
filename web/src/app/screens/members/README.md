@@ -46,7 +46,8 @@ Fields the list returns (`tenantUserResponse`, the whole record):
 - `DELETE /tenants/{t}/users/{id}` (`users:write`, audited `tenant.user.remove`): removes this tenant's membership only; the user row is deleted
   too if that was their last membership in the organization. **`403` for your own account.** `404` when not a member. Also answers
   `409` for the only admin and `403 permission_escalation` for a more powerful member, and **revokes the member's browser sessions and API tokens
-  in this tenant in the same transaction** (never another tenant's).
+  in this tenant in the same transaction** (never another tenant's; when the user row is deleted, every token they created is revoked
+  with it).
 - `DELETE /tenants/{t}/users/{id}/sessions` (`sessions:revoke`, audited `session.revoke_all`): ends every browser session the member has in this
   tenant; never touches API tokens. `404` for a non-member. **Registered only when the deployment keeps sessions**, otherwise the path is a plain `404`.
 - Same registration condition: `GET /tenants/{t}/users/{id}/sessions` (`users:read`): the member's live sessions here, `{id,

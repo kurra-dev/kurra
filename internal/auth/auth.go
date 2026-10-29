@@ -81,8 +81,9 @@ type Principal struct {
 	// Role/RoleID above are for display and resolution, not enforcement.
 	Permissions map[string]struct{}
 	// OwnerRoleID is the role_id of the token owner's live membership, the
-	// ceiling a token's own subset is intersected with. Equals RoleID for a
-	// token with no owner. Empty for a session principal.
+	// ceiling a token's own subset is intersected with. Equals RoleID for the
+	// bootstrap token, the one token with no owner. Empty for a session
+	// principal.
 	OwnerRoleID string
 	// TokenPermissions is the token's own permission subset; nil for a
 	// principal not authenticated by a token.

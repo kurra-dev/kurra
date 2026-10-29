@@ -514,25 +514,32 @@ func (s *Store) GetMembership(ctx context.Context, userID, tenantID string) (ten
 	return m, nil
 }
 
-// DeleteUser relies on the users/memberships/api_tokens FK constraints
-// (see the core migration) to do the right thing on the rest of the
-// row's data — no application-level cleanup needed here.
 func (s *Store) RemoveMembership(ctx context.Context, userID, tenantID string) error {
-	res, err := s.db.NewDelete().Model((*dbMembership)(nil)).
-		Where("user_id = ?", userID).
-		Where("tenant_id = ?", tenantID).
-		Exec(ctx)
-	if err != nil {
-		return err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if n == 0 {
-		return tenancy.ErrNotFound
-	}
-	return nil
+	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		res, err := tx.NewDelete().Model((*dbMembership)(nil)).
+			Where("user_id = ?", userID).
+			Where("tenant_id = ?", tenantID).
+			Exec(ctx)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return tenancy.ErrNotFound
+		}
+		for _, stmt := range []string{
+			"UPDATE sessions SET revoked_at = now() WHERE user_id = ? AND tenant_id = ? AND revoked_at IS NULL",
+			"UPDATE api_tokens SET revoked_at = now() WHERE created_by = ? AND tenant_id = ? AND revoked_at IS NULL",
+		} {
+			if _, err := tx.NewRaw(stmt, userID, tenantID).Exec(ctx); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // DeleteUser keeps the row of a user who holds an organization membership

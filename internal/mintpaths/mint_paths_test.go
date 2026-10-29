@@ -97,7 +97,7 @@ var mintAllowlist = map[string]string{
 	// Operator tooling, run with database access.
 	"internal/app/run.go:bootstrap":   "bootstrap: first start only (no tenants yet), admin token expires after the bootstrap TTL; the organization starts with no owner",
 	"cmd/bootstrapreset/main.go:main": "bootstrap: operator CLI with database access; refuses when a real admin exists unless --force, revokes the old bootstrap token",
-	"cmd/devseed/main.go:main":        "bootstrap: local development seeding, never part of the server; the dev login user owns the seeded organization",
+	"cmd/devseed/main.go:main":        "bootstrap: local development seeding, never part of the server; the dev login user owns the seeded organization and its admin token",
 
 	// Dev tooling: a separate binary, never linked into kurra, run by hand or
 	// by the dev compose against a throwaway database.
