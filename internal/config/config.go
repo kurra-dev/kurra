@@ -157,6 +157,11 @@ type Config struct {
 	// the request path. Greater than zero.
 	SettingsCacheTTL time.Duration
 
+	// UsageFlushInterval is how often metered usage is written to the
+	// database; a process that dies loses at most this much of it. Greater
+	// than zero and at most MaxUsageFlushInterval.
+	UsageFlushInterval time.Duration
+
 	// ShutdownTimeout is the whole time a SIGINT/SIGTERM gives shutdown:
 	// listeners and running jobs drain within it, and the last part is kept
 	// for the final writes and closing the database. At least
@@ -517,6 +522,9 @@ func (c Config) Validate() error {
 	if c.SettingsCacheTTL <= 0 {
 		errs = append(errs, errors.New("KURRA_SETTINGS_CACHE_TTL must be a duration greater than zero, such as 30s"))
 	}
+	if c.UsageFlushInterval <= 0 || c.UsageFlushInterval > MaxUsageFlushInterval {
+		errs = append(errs, fmt.Errorf("KURRA_USAGE_FLUSH_INTERVAL must be a duration greater than zero and at most %s, such as 5s", MaxUsageFlushInterval))
+	}
 	if c.ShutdownTimeout < MinShutdownTimeout {
 		errs = append(errs, fmt.Errorf("KURRA_SHUTDOWN_TIMEOUT must be a duration of at least %s, such as 25s", MinShutdownTimeout))
 	}
@@ -720,6 +728,7 @@ func Load() Config {
 		AllowPrivateUpstreams:   getEnvBool("KURRA_ALLOW_PRIVATE_UPSTREAMS"),
 		PresignTTL:              getEnvDurationChecked("KURRA_PRESIGN_TTL", DefaultPresignTTL),
 		SettingsCacheTTL:        getEnvDurationChecked("KURRA_SETTINGS_CACHE_TTL", DefaultSettingsCacheTTL),
+		UsageFlushInterval:      getEnvDurationChecked("KURRA_USAGE_FLUSH_INTERVAL", DefaultUsageFlushInterval),
 		ShutdownTimeout:         getEnvDurationChecked("KURRA_SHUTDOWN_TIMEOUT", DefaultShutdownTimeout),
 		AllowHTTPPublicEndpoint: getEnvBool("KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT"),
 		RedirectMinBytes:        getEnvBytes("KURRA_REDIRECT_MIN_BYTES", DefaultRedirectMinBytes),
@@ -928,6 +937,9 @@ const (
 	DefaultSettingsCacheTTL = 30 * time.Second
 	MaxPresignTTL           = 7 * 24 * time.Hour
 	DefaultRedirectMinBytes = 1 << 20
+
+	DefaultUsageFlushInterval = 5 * time.Second
+	MaxUsageFlushInterval     = time.Minute
 
 	// DefaultShutdownTimeout is the default shutdown budget. The Helm chart
 	// derives the pod's termination grace period from it. MinShutdownTimeout

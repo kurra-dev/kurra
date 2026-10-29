@@ -219,6 +219,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/terraformpackage"
 	tombstonespg "github.com/kurra-dev/kurra/internal/tombstones/postgres"
 	upstreamcredpg "github.com/kurra-dev/kurra/internal/upstreamcred/postgres"
+	"github.com/kurra-dev/kurra/internal/usage"
 	usagepg "github.com/kurra-dev/kurra/internal/usage/postgres"
 	"github.com/kurra-dev/kurra/web"
 )
@@ -530,7 +531,12 @@ func run(version string, ed Edition) int {
 	// VerifyToken doc.
 	authStore := authpg.New(database, rbacStore)
 	tokenStore := auth.NewInstrumentedTokenStore(authStore, providers.TracerProvider, auditLogger)
-	usageStore := usagepg.New(database)
+	// Usage is metered in memory and written together, so a response never
+	// waits on the database to meter itself. Its final flush is registered
+	// after the cache hits' below, so it runs first, once the listeners and
+	// detached work that meter have finished.
+	usageStore := usage.NewBatcher(usagepg.New(database), cfg.UsageFlushInterval)
+	usageStore.Start()
 	bucketStore := bucketpg.New(database)
 	// Storage is always the tenant's own bucket: kurra has none of its own
 	// and starts without any. The STS client for auth_mode "assume_role" is
@@ -552,6 +558,11 @@ func run(version string, ed Edition) int {
 		closeCtx, cancel := clock.Ctx(flushFloor)
 		defer cancel()
 		accessBatcher.Close(closeCtx)
+	}()
+	defer func() {
+		closeCtx, cancel := clock.Ctx(flushFloor)
+		defer cancel()
+		usageStore.Close(closeCtx)
 	}()
 	ociImageStore := ociimagepg.New(database)
 	// Organization memberships are the only source of org-scoped

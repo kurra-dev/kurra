@@ -74,6 +74,11 @@ func TestDeleteFuncAndDrain(t *testing.T) {
 		t.Fatalf("DeleteFunc removed %d, want 500", n)
 	}
 	sum, count := 0, 0
+	m.Range(func(_ string, v int) { sum += v; count++ })
+	if count != 500 || sum != 250000 || m.Len() != 500 {
+		t.Fatalf("Range saw %d entries summing %d, and left %d", count, sum, m.Len())
+	}
+	sum, count = 0, 0
 	m.Drain(func(_ string, v int) { sum += v; count++ })
 	if count != 500 || sum != 250000 {
 		t.Fatalf("Drain saw %d entries summing %d", count, sum)

@@ -2,10 +2,13 @@ package postgres_test
 
 import (
 	"context"
+	"net/url"
 	"os"
 	"strconv"
 	"testing"
 	"time"
+
+	"github.com/uptrace/bun"
 
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
@@ -20,9 +23,33 @@ import (
 // the usage rows, which reference a real tenant.
 func newStoreAndTenant(t *testing.T) (*usagepg.Store, string) {
 	t.Helper()
+	_, store, tenantID := newDBStoreAndTenant(t)
+	return store, tenantID
+}
+
+// newDBStoreAndTenant is newStoreAndTenant that also returns the database.
+func newDBStoreAndTenant(t *testing.T) (*bun.DB, *usagepg.Store, string) {
+	t.Helper()
+	return newDBStoreAndTenantIn(t, "")
+}
+
+// newDBStoreAndTenantIn is newDBStoreAndTenant with every session in
+// timeZone, or the server's default when it is empty.
+func newDBStoreAndTenantIn(t *testing.T, timeZone string) (*bun.DB, *usagepg.Store, string) {
+	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+	if timeZone != "" {
+		u, err := url.Parse(dsn)
+		if err != nil {
+			t.Fatalf("parse KURRA_TEST_DATABASE_URL: %v", err)
+		}
+		q := u.Query()
+		q.Set("TimeZone", timeZone)
+		u.RawQuery = q.Encode()
+		dsn = u.String()
 	}
 
 	ctx := context.Background()
@@ -44,7 +71,7 @@ func newStoreAndTenant(t *testing.T) (*usagepg.Store, string) {
 	if err != nil {
 		t.Fatalf("CreateTenant: %v", err)
 	}
-	return usagepg.New(database), tenant.ID
+	return database, usagepg.New(database), tenant.ID
 }
 
 func countersFor(t *testing.T, store *usagepg.Store, tenantID, ecosystem string) usage.Counters {

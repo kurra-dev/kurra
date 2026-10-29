@@ -193,6 +193,23 @@ func TestLoad_SettingsCacheTTL(t *testing.T) {
 	}
 }
 
+func TestLoad_UsageFlushInterval(t *testing.T) {
+	t.Setenv("KURRA_USAGE_FLUSH_INTERVAL", "")
+	if c := Load(); c.UsageFlushInterval != DefaultUsageFlushInterval || c.Validate() != nil {
+		t.Fatalf("default = %v (validate: %v)", c.UsageFlushInterval, c.Validate())
+	}
+	t.Setenv("KURRA_USAGE_FLUSH_INTERVAL", "1s")
+	if c := Load(); c.UsageFlushInterval != time.Second || c.Validate() != nil {
+		t.Fatalf("override = %v (validate: %v)", c.UsageFlushInterval, c.Validate())
+	}
+	for _, bad := range []string{"soon", "0s", "2m"} {
+		t.Setenv("KURRA_USAGE_FLUSH_INTERVAL", bad)
+		if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), "KURRA_USAGE_FLUSH_INTERVAL") {
+			t.Fatalf("%q: Validate() = %v, want an error naming KURRA_USAGE_FLUSH_INTERVAL", bad, err)
+		}
+	}
+}
+
 func TestValidate_ShutdownTimeout(t *testing.T) {
 	cases := []struct {
 		name, env string

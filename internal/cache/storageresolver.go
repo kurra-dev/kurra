@@ -13,6 +13,11 @@ import (
 // to fall back to.
 var ErrBucketNotConfigured = errors.New("this tenant has no storage configured; an admin must configure object storage")
 
+// ErrStorageUnavailable wraps a failure to resolve the tenant's storage: its
+// configuration could not be read, or no client could be built for it. It
+// says nothing about whether the tenant has a bucket.
+var ErrStorageUnavailable = errors.New("cache: tenant storage unavailable")
+
 // BucketResolver resolves the storage.Store a tenant uses — satisfied by
 // internal/bucket.Resolver, and by internal/storage/storagetest in tests. A
 // narrow seam so internal/cache doesn't depend on internal/bucket's admin
@@ -26,14 +31,14 @@ type BucketResolver interface {
 
 // storageFor returns the storage.Store tenantID's requests use: the tenant's
 // own bucket. A tenant without one, or a Gateway without a resolver, fails
-// with ErrBucketNotConfigured.
+// with ErrBucketNotConfigured; a failure to resolve it is ErrStorageUnavailable.
 func (g *Gateway) storageFor(ctx context.Context, tenantID string) (storage.Store, error) {
 	if g.Buckets == nil {
 		return nil, ErrBucketNotConfigured
 	}
 	store, ok, err := g.Buckets.ResolveStore(ctx, tenantID)
 	if err != nil {
-		return nil, fmt.Errorf("cache: resolve tenant bucket: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrStorageUnavailable, err)
 	}
 	if !ok {
 		return nil, ErrBucketNotConfigured

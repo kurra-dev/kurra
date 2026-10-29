@@ -2,6 +2,7 @@ package tenancy
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"sync"
 	"sync/atomic"
@@ -46,10 +47,27 @@ type CachedEffectiveSettings struct {
 
 	mu      sync.Mutex
 	entries map[string]cachedSettings
-	// gen counts invalidations. A lookup that started before one may have read
-	// what changed, so its result is returned but not cached.
-	gen uint64
+	// flights are the reads in progress, one per tenant, which every lookup
+	// that misses while it runs waits on instead of reading again.
+	flights map[string]*settingsFlight
 }
+
+// settingsFlight is one read of a tenant's settings. Its result fields are set
+// before done is closed.
+type settingsFlight struct {
+	done chan struct{}
+	// stale is set, under the cache's lock, by an invalidation that lands
+	// while the read runs: it may have read what changed, so its result is
+	// handed to the lookups already waiting but not cached, and later lookups
+	// read again.
+	stale bool
+	entry cachedSettings
+	err   error
+}
+
+// settingsLookupTimeout bounds one read, which outlives the request that began
+// it when other lookups are waiting on it too.
+const settingsLookupTimeout = 10 * time.Second
 
 // cachedSettings is one tenant's cached lookup. Every accessor is served from
 // the same entry, so they agree with each other and share one DB read.
@@ -63,7 +81,12 @@ type cachedSettings struct {
 // NewCachedEffectiveSettings wraps tenants/orgs with a settingsCacheTTL
 // cache over EffectiveSettings.
 func NewCachedEffectiveSettings(tenants Store, orgs org.Store) *CachedEffectiveSettings {
-	return &CachedEffectiveSettings{tenants: tenants, orgs: orgs, entries: make(map[string]cachedSettings)}
+	return &CachedEffectiveSettings{
+		tenants: tenants,
+		orgs:    orgs,
+		entries: make(map[string]cachedSettings),
+		flights: make(map[string]*settingsFlight),
+	}
 }
 
 // EffectiveSettings returns tenantID's effective settings (see
@@ -99,31 +122,76 @@ func (c *CachedEffectiveSettings) Floors(ctx context.Context, tenantID string) (
 	return e.floors, nil
 }
 
-// lookup is the one read-through path: the TTL check, the DB read and the
-// generation guard. Every accessor goes through it.
+// lookup is the one read-through path: the TTL check, then a DB read shared
+// by every lookup of the tenant that misses while it runs. Every accessor goes
+// through it.
 func (c *CachedEffectiveSettings) lookup(ctx context.Context, tenantID string) (cachedSettings, error) {
+	// The clock is read before the lock so that a hit holds it only for the
+	// map read.
+	now := time.Now()
 	c.mu.Lock()
-	entry, ok := c.entries[tenantID]
-	gen := c.gen
-	c.mu.Unlock()
-	if ok && time.Now().Before(entry.expiresAt) {
+	if entry, ok := c.entries[tenantID]; ok && now.Before(entry.expiresAt) {
+		c.mu.Unlock()
 		return entry, nil
 	}
-
-	effective, orgSettings, err := resolveSettings(ctx, c.tenants, c.orgs, tenantID)
-	if err != nil {
-		slog.ErrorContext(ctx, "effective settings lookup failed", "tenant_id", tenantID, "err", err)
-		return cachedSettings{}, err
-	}
-
-	fresh := cachedSettings{settings: effective, org: orgSettings, floors: FloorsOf(orgSettings), expiresAt: time.Now().Add(currentSettingsCacheTTL())}
-	c.mu.Lock()
-	if c.gen == gen {
-		c.entries[tenantID] = fresh
+	f, ok := c.flights[tenantID]
+	if !ok {
+		f = &settingsFlight{done: make(chan struct{})}
+		c.flights[tenantID] = f
+		go c.read(context.WithoutCancel(ctx), tenantID, f)
 	}
 	c.mu.Unlock()
 
-	return fresh, nil
+	select {
+	case <-f.done:
+		return f.entry, f.err
+	case <-ctx.Done():
+		return cachedSettings{}, ctx.Err()
+	}
+}
+
+func (c *CachedEffectiveSettings) read(ctx context.Context, tenantID string, f *settingsFlight) {
+	ctx, cancel := context.WithTimeout(ctx, settingsLookupTimeout)
+	defer cancel()
+	effective, orgSettings, err := c.resolve(ctx, tenantID)
+	if err != nil {
+		slog.ErrorContext(ctx, "effective settings lookup failed", "tenant_id", tenantID, "err", err)
+	}
+
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	defer close(f.done)
+	f.err = err
+	if err == nil {
+		f.entry = cachedSettings{settings: effective, org: orgSettings, floors: FloorsOf(orgSettings), expiresAt: time.Now().Add(currentSettingsCacheTTL())}
+	}
+	if f.stale {
+		return
+	}
+	delete(c.flights, tenantID)
+	if err == nil {
+		c.entries[tenantID] = f.entry
+	}
+}
+
+// resolve reads the settings, turning a panic into an error: the read runs on
+// its own goroutine, outside any request's recovery.
+func (c *CachedEffectiveSettings) resolve(ctx context.Context, tenantID string) (effective, orgSettings map[string]any, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = fmt.Errorf("tenancy: settings lookup panicked: %v", p)
+		}
+	}()
+	return resolveSettings(ctx, c.tenants, c.orgs, tenantID)
+}
+
+// staleFlight marks tenantID's read in progress, if any, as begun before an
+// invalidation. Call it with c.mu held.
+func (c *CachedEffectiveSettings) staleFlight(tenantID string) {
+	if f, ok := c.flights[tenantID]; ok {
+		f.stale = true
+		delete(c.flights, tenantID)
+	}
 }
 
 // LastKnown returns the effective settings last read for tenantID, however old,
@@ -145,7 +213,7 @@ func (c *CachedEffectiveSettings) LastKnown(tenantID string) (map[string]any, bo
 func (c *CachedEffectiveSettings) Invalidate(tenantID string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.gen++
+	c.staleFlight(tenantID)
 	delete(c.entries, tenantID)
 }
 
@@ -154,6 +222,8 @@ func (c *CachedEffectiveSettings) Invalidate(tenantID string) {
 func (c *CachedEffectiveSettings) InvalidateAll() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.gen++
+	for id := range c.flights {
+		c.staleFlight(id)
+	}
 	clear(c.entries)
 }
