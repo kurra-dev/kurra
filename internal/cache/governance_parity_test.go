@@ -77,9 +77,13 @@ func TestGovernance_SameAnswerWhetherRedirectedOrStreamed(t *testing.T) {
 
 			_, ok, presignErr := gw.PresignGet(context.Background(), principal, art, storage.PresignOptions{})
 			_, _, fetchErr := gw.FetchWithAdapter(context.Background(), principal, art, parityUpstream{})
+			body, _, opened, openErr := gw.OpenHit(context.Background(), principal, art, nil)
+			if body != nil {
+				_ = body.Close()
+			}
 
 			wantType := reflect.TypeOf(tc.wantErr)
-			for label, err := range map[string]error{"presign": presignErr, "fetch": fetchErr} {
+			for label, err := range map[string]error{"presign": presignErr, "fetch": fetchErr, "open": openErr} {
 				target := reflect.New(wantType).Interface()
 				if err == nil || !errors.As(err, target) {
 					t.Errorf("%s: err = %v, want %v", label, err, wantType)
@@ -87,6 +91,9 @@ func TestGovernance_SameAnswerWhetherRedirectedOrStreamed(t *testing.T) {
 			}
 			if ok {
 				t.Error("presign reported ok for a refused artifact")
+			}
+			if opened {
+				t.Error("OpenHit opened a refused artifact")
 			}
 			if n := len(store.Presigns()); n != 0 {
 				t.Errorf("%d URLs minted for a refused artifact", n)
@@ -119,6 +126,39 @@ func TestPresignGet_RecordsAccessAndSize(t *testing.T) {
 	}
 	if p.Size != int64(len(body)) || p.URL != storagetest.URLFor(storageKey(principal, art)) {
 		t.Fatalf("presigned %+v, want size %d and the key's URL", p, len(body))
+	}
+	if len(access.accesses) != 1 {
+		t.Fatalf("accesses = %v, want one", access.accesses)
+	}
+}
+
+// TestOpenHit_ReadsTheObjectAndRecordsAccess: serving a cached object ourselves
+// is a hit like a presigned one, so the access is recorded, and the body is the
+// object's with its real size. A miss is found false and populates nothing.
+func TestOpenHit_ReadsTheObjectAndRecordsAccess(t *testing.T) {
+	principal := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Path: "left-pad/-/left-pad-1.0.0.tgz"}
+	store := storagetest.NewPresignStore()
+	gw := New(storagetest.Shared{Store: store})
+	access := &parityAccess{}
+	gw.Catalog = access
+
+	if body, _, found, err := gw.OpenHit(context.Background(), principal, art, nil); err != nil || found || body != nil || store.Len() != 0 {
+		t.Fatalf("miss: found %v, err %v, objects %d", found, err, store.Len())
+	}
+
+	want := []byte("twelve bytes")
+	if _, err := store.Put(context.Background(), storageKey(principal, art), bytes.NewReader(want)); err != nil {
+		t.Fatal(err)
+	}
+	body, size, found, err := gw.OpenHit(context.Background(), principal, art, nil)
+	if err != nil || !found {
+		t.Fatalf("OpenHit = found %v, err %v", found, err)
+	}
+	defer func() { _ = body.Close() }()
+	got, _ := io.ReadAll(body)
+	if !bytes.Equal(got, want) || size != int64(len(want)) {
+		t.Fatalf("OpenHit body %q size %d, want %q size %d", got, size, want, len(want))
 	}
 	if len(access.accesses) != 1 {
 		t.Fatalf("accesses = %v, want one", access.accesses)

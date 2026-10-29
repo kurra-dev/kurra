@@ -12,6 +12,7 @@ import { Table, type TableColumn } from "@/components/table";
 import { toast } from "@/components/toast";
 import { EMPTY_VALUE } from "@/hooks";
 
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   useDownloadSBOM,
   useRetrySBOM,
@@ -235,6 +236,7 @@ export function ChartMetadataSection({ m }: { m: PackageDetailModel }) {
 /** Enterprise: an automatically generated CycloneDX SBOM for the manifest, downloadable when ready. */
 export function SbomSection({ m }: { m: PackageDetailModel }) {
   const t = usePackageDetailMessages();
+  const apiError = useApiErrorCopy();
   const download = useDownloadSBOM(m.tenantID);
   const retry = useRetrySBOM(m.tenantID);
   const unlocked = m.entitled("sbom");
@@ -260,7 +262,7 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
           toast.error(t.downloadUnavailable);
         }
       },
-      onError: () => toast.error(t.downloadFailed),
+      onError: (e) => toast.error(t.downloadFailed(apiError(e).reason)),
     });
   const onRetry = () =>
     retry.mutate(m.sbomFilter, {

@@ -13871,7 +13871,7 @@ msgstr ""
 msgid "package-detail.header.copy-page-link"
 msgstr ""
 
-#. Notification when requesting a download link for a file failed.
+#. Notification when requesting a download link for a file failed. The placeholder is a sentence that says why.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.header.download-failed"

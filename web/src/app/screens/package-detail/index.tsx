@@ -108,7 +108,7 @@ export function PackageDetailPane(props: PackageDetailPaneProps) {
             toast.error(t.downloadUnavailable);
           }
         },
-        onError: () => toast.error(t.downloadFailed),
+        onError: (e) => toast.error(t.downloadFailed(apiError(e).reason)),
       },
     );
 

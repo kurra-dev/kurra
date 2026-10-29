@@ -5,8 +5,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -17,6 +20,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
@@ -859,6 +863,16 @@ func (s *servedNpm) HostedFileServed(context.Context, registries.Registry, catal
 	return s.served, nil
 }
 
+// servedTerraform is a TerraformHosted whose HostedFileServed answers served.
+type servedTerraform struct {
+	TerraformHosted
+	served bool
+}
+
+func (s *servedTerraform) HostedFileServed(context.Context, registries.Registry, catalog.Record) (bool, error) {
+	return s.served, nil
+}
+
 func TestDownloadArtifactHandler(t *testing.T) {
 	rec := catalog.Record{
 		Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz",
@@ -946,6 +960,156 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		// Without hosted it is the mirror's package, which this tenant has not cached.
 		if w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz"); w.Code != http.StatusNotFound {
 			t.Fatalf("without hosted: status = %d, want 404 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	// Where the tenant's bucket has no public endpoint, a presigned URL could
+	// only be signed for the address Kurra dials, which a browser may not
+	// reach: the console's download goes through Kurra instead.
+	t.Run("streams through Kurra when the bucket has no public endpoint", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		store := storagetest.NewPresignStore()
+		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
+		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
+			t.Fatalf("seed store: %v", err)
+		}
+		buckets := &fakeBucketStore{byTenant: map[string]bucket.Bucket{
+			"t1": {TenantID: "t1", Name: "b", Endpoint: "http://rustfs.internal:9000"},
+		}}
+		deps := Deps{Catalog: reader, Buckets: buckets, Gateway: cache.New(storagetest.Shared{Store: store}), PresignTTL: time.Minute}
+		query := "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz"
+
+		w := newRequest(deps, query)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDownloadResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		link, err := url.Parse(body.URL)
+		if err != nil {
+			t.Fatalf("parse url %q: %v", body.URL, err)
+		}
+		wantQuery, _ := url.ParseQuery(query + "&stream=true")
+		if body.Status != "ok" || link.Path != "/api/v1/tenants/t1/artifacts/download" || !maps.EqualFunc(link.Query(), wantQuery, slices.Equal) || body.ExpiresAt != nil {
+			t.Fatalf("response = %+v, want ok with this request plus stream=true and no expiry", body)
+		}
+
+		// The address it hands back is the download.
+		w = newRequest(deps, query+"&stream=true")
+		if w.Code != http.StatusOK || w.Body.String() != "tgz-bytes" {
+			t.Fatalf("stream: status = %d, body = %q, want 200 with the file", w.Code, w.Body.String())
+		}
+		if got := w.Header().Get("Content-Disposition"); got != `attachment; filename=left-pad-1.3.0.tgz` {
+			t.Fatalf("Content-Disposition = %q", got)
+		}
+		if got := w.Header().Get("Content-Length"); got != "9" {
+			t.Fatalf("Content-Length = %q, want 9", got)
+		}
+		if got := w.Header().Get("Cache-Control"); got != "private, no-store" {
+			t.Fatalf("Cache-Control = %q", got)
+		}
+
+		// A file that is not in storage is not_available, and a 404 when the
+		// address is followed anyway.
+		missing := "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz"
+		if _, err := store.Put(context.Background(), key, bytes.NewReader(nil)); err != nil {
+			t.Fatalf("reseed store: %v", err)
+		}
+		if err := store.Delete(context.Background(), key); err != nil {
+			t.Fatalf("delete: %v", err)
+		}
+		w = newRequest(deps, missing)
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || w.Code != http.StatusOK || body.Status != "not_available" {
+			t.Fatalf("evicted: status = %d, body = %s, want 200 not_available", w.Code, w.Body.String())
+		}
+		if w := newRequest(deps, missing+"&stream=true"); w.Code != http.StatusNotFound {
+			t.Fatalf("evicted stream: status = %d, want 404 (body: %s)", w.Code, w.Body.String())
+		}
+	})
+
+	// Every bucket without a public endpoint, the provider's own endpoint
+	// included, is streamed; one with a public endpoint is presigned for it.
+	t.Run("presigns only when the bucket has a public endpoint", func(t *testing.T) {
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{"npm/left-pad/1.3.0/left-pad-1.3.0.tgz": rec}}
+		store := storagetest.NewPresignStore()
+		key := "t1/" + registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.3.0", Path: "left-pad-1.3.0.tgz"}.CacheKey()
+		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("tgz-bytes"))); err != nil {
+			t.Fatalf("seed store: %v", err)
+		}
+		for name, tc := range map[string]struct {
+			b      bucket.Bucket
+			stream bool
+		}{
+			"a public endpoint":                     {bucket.Bucket{TenantID: "t1", Name: "b", Endpoint: "http://rustfs.internal:9000", PublicEndpoint: "https://storage.example.com"}, false},
+			"a public endpoint on the provider's":   {bucket.Bucket{TenantID: "t1", Name: "b", PublicEndpoint: "https://storage.example.com"}, false},
+			"a custom endpoint and no public one":   {bucket.Bucket{TenantID: "t1", Name: "b", Endpoint: "http://rustfs.internal:9000"}, true},
+			"the provider's endpoint and no public": {bucket.Bucket{TenantID: "t1", Name: "b"}, true},
+		} {
+			deps := Deps{
+				Catalog: reader, Buckets: &fakeBucketStore{byTenant: map[string]bucket.Bucket{"t1": tc.b}},
+				Gateway: cache.New(storagetest.Shared{Store: store}), PresignTTL: time.Minute,
+			}
+			w := newRequest(deps, "ecosystem=npm&name=left-pad&version=1.3.0&path=left-pad-1.3.0.tgz")
+			var body artifactDownloadResponse
+			if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil || body.Status != "ok" {
+				t.Fatalf("%s: status = %d, body = %s, want ok", name, w.Code, w.Body.String())
+			}
+			if streamed := strings.Contains(body.URL, "stream=true"); streamed != tc.stream {
+				t.Fatalf("%s: url = %q, streamed = %v, want %v", name, body.URL, streamed, tc.stream)
+			}
+			if !tc.stream && (body.URL != storagetest.URLFor(key) || body.ExpiresAt == nil) {
+				t.Fatalf("%s: response = %+v, want the presigned URL with an expiry", name, body)
+			}
+		}
+	})
+
+	// Terraform's hosted files (providers and modules) are downloaded like any
+	// other ecosystem's: the registry's checker says it serves the file, and
+	// one it does not serve gets no URL.
+	t.Run("a hosted Terraform provider file is downloaded when the registry serves it", func(t *testing.T) {
+		regs := newFakeRegistryStore()
+		reg, err := regs.Create(context.Background(), registries.Registry{TenantID: "t1", Slug: "tf-hosted", Ecosystem: ecosystem.Terraform, Kind: registries.KindHosted})
+		if err != nil {
+			t.Fatalf("create registry: %v", err)
+		}
+		key := reg.ID + "/terraform/blobs/sha256/ba00893b"
+		const file = "terraform-provider-kurra_0.1.0_linux_amd64.zip"
+		reader := &fakeCatalogReader{records: map[string]catalog.Record{
+			"terraform-published/providers/kurra-dev/kurra/0.1.0/" + file: {
+				Ecosystem: "terraform-published", Name: "providers/kurra-dev/kurra", Version: "0.1.0", Path: file,
+				StorageKey: key, SizeBytes: 1024, SHA256: "ba00893b",
+			},
+		}}
+		store := storagetest.NewPresignStore()
+		if _, err := store.Put(context.Background(), key, bytes.NewReader([]byte("zip-bytes"))); err != nil {
+			t.Fatalf("seed store: %v", err)
+		}
+		served := &servedTerraform{served: false}
+		deps := Deps{Catalog: reader, Registries: regs, TerraformHosted: served, Gateway: cache.New(storagetest.Shared{Store: store}), PresignTTL: time.Minute}
+		query := "ecosystem=terraform&hosted=true&name=providers%2Fkurra-dev%2Fkurra&version=0.1.0&path=" + file
+
+		if w := newRequest(deps, query); w.Code != http.StatusNotFound {
+			t.Fatalf("a file the registry does not serve: status = %d, want 404 (body: %s)", w.Code, w.Body.String())
+		}
+		served.served = true
+		w := newRequest(deps, query)
+		if w.Code != http.StatusOK {
+			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
+		}
+		var body artifactDownloadResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if body.Status != "ok" || body.URL != storagetest.URLFor(key) {
+			t.Fatalf("unexpected response: %+v", body)
+		}
+
+		// A deployment that wires no Terraform hosted handler offers nothing.
+		deps.TerraformHosted = nil
+		if w := newRequest(deps, query); w.Code != http.StatusNotFound {
+			t.Fatalf("without a Terraform hosted handler: status = %d, want 404 (body: %s)", w.Code, w.Body.String())
 		}
 	})
 

@@ -476,6 +476,8 @@ definitions:
   ArtifactDownload:
     properties:
       expires_at:
+        description: ExpiresAt is when a presigned URL stops working; a download Kurra
+          serves itself has none.
         type: string
       reason:
         type: string
@@ -9682,6 +9684,13 @@ paths:
         in: query
         name: storage_key
         type: string
+      - description: true to receive the file itself, as an attachment, instead of
+          the JSON answer. The JSON answer's url is this request with stream=true
+          when the tenant's bucket has no public endpoint, because a presigned URL
+          could then only be signed for the address Kurra dials
+        in: query
+        name: stream
+        type: boolean
       produces:
       - application/json
       responses:

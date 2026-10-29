@@ -5018,6 +5018,12 @@
                         "description": "The file's storage_key, to pick one when two registries cached the same path",
                         "name": "storage_key",
                         "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true to receive the file itself, as an attachment, instead of the JSON answer. The JSON answer's url is this request with stream=true when the tenant's bucket has no public endpoint, because a presigned URL could then only be signed for the address Kurra dials",
+                        "name": "stream",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -23912,6 +23918,7 @@
             ],
             "properties": {
                 "expires_at": {
+                    "description": "ExpiresAt is when a presigned URL stops working; a download Kurra serves itself has none.",
                     "type": "string"
                 },
                 "reason": {

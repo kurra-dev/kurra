@@ -11,6 +11,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"mime"
 	"net/http"
@@ -240,10 +241,11 @@ type artifactDetail struct {
 // 4xx/5xx error: the artifact exists, but this one capability is
 // temporarily unavailable.
 type artifactDownloadResponse struct {
-	Status    string    `json:"status"`
-	URL       string    `json:"url,omitempty"`
-	ExpiresAt time.Time `json:"expires_at,omitempty"`
-	Reason    string    `json:"reason,omitempty"`
+	Status string `json:"status"`
+	URL    string `json:"url,omitempty"`
+	// ExpiresAt is when a presigned URL stops working; a download Kurra serves itself has none.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	Reason    string     `json:"reason,omitempty"`
 } //@name ArtifactDownload
 
 type paginationMeta struct {
@@ -735,6 +737,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 // @Param			version		query	string	false	"Version: omitted/empty for ecosystems with no version concept (npm, PyPI, docker, helm)"
 // @Param			path		query	string	true	"Remaining upstream-specific path"
 // @Param			storage_key	query	string	false	"The file's storage_key, to pick one when two registries cached the same path"
+// @Param			stream		query	bool	false	"true to receive the file itself, as an attachment, instead of the JSON answer. The JSON answer's url is this request with stream=true when the tenant's bucket has no public endpoint, because a presigned URL could then only be signed for the address Kurra dials"
 // @Success		200	{object}	artifactDownloadResponse
 // @Failure		409	{object}	ErrorEnvelope	"conflict: more than one registry cached this artifact; pass storage_key"
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: missing ecosystem/name/path, or hosted is not true or false"
@@ -841,6 +844,40 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			}
 		}
 
+		// Where the tenant's clients cannot reach its store, Kurra serves the
+		// bytes itself: the request with stream=true is the download, and
+		// the one without it checks the gates and hands back that address.
+		if c.Query("stream") == "true" {
+			streamArtifact(c, deps, principal, art, adapter, tenantID, eco, name, version, path)
+			return
+		}
+		if downloadViaKurra(ctx, deps, tenantID) {
+			_, found, err := deps.Gateway.StatHit(ctx, principal, art, adapter)
+			if reason, refused := governanceRefusal(err); refused {
+				c.JSON(http.StatusOK, artifactDownloadResponse{Status: "not_available", Reason: reason})
+				return
+			}
+			if IsBucketNotConfigured(err) {
+				WriteError(c, BucketNotConfiguredStatus, CodeBucketNotConfigured, BucketNotConfiguredMessage)
+				return
+			}
+			if err != nil {
+				WriteInternalError(c, err, "check artifact download")
+				return
+			}
+			if !found {
+				c.JSON(http.StatusOK, artifactDownloadResponse{
+					Status: "not_available",
+					Reason: "the artifact is no longer in storage",
+				})
+				return
+			}
+			query := c.Request.URL.Query()
+			query.Set("stream", "true")
+			c.JSON(http.StatusOK, artifactDownloadResponse{Status: "ok", URL: c.Request.URL.Path + "?" + query.Encode()})
+			return
+		}
+
 		// PresignGetWithAdapter runs the same governance gates a pull does, so
 		// an isolated, denylisted, reputation-blocked or too-new artifact gets
 		// no URL.
@@ -869,23 +906,87 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		if deps.Audit != nil {
-			event := newAuditEvent(c, audit.ActionArtifactDownload)
-			event.TenantID = tenantID
-			event.OrganizationID = principal.OrganizationID
-			event.Artifact = art.CacheKey()
-			event.Detail = fmt.Sprintf("ecosystem=%s name=%s version=%s path=%s", eco, name, version, path)
-			if err := deps.Audit.Record(ctx, event); err != nil {
-				slog.WarnContext(ctx, "audit record failed", "err", err)
-			}
-		}
+		auditArtifactDownload(c, deps, principal, tenantID, art, eco, name, version, path)
 
 		slog.InfoContext(ctx, "artifact download presigned", "ecosystem", eco, "name", name, "presign_host", p.Host)
 		c.JSON(http.StatusOK, artifactDownloadResponse{
 			Status:    "ok",
 			URL:       p.URL,
-			ExpiresAt: p.ExpiresAt,
+			ExpiresAt: &p.ExpiresAt,
 		})
+	}
+}
+
+// downloadViaKurra reports whether the console's downloads of tenantID's files
+// go through Kurra: its bucket has no public endpoint, so a presigned URL could
+// only be signed for the address Kurra dials, and nothing says a browser can
+// reach it. A bucket with a public endpoint is signed for that address. A
+// tenant with no bucket, or a deployment that cannot say, is left to the
+// presign path.
+func downloadViaKurra(ctx context.Context, deps Deps, tenantID string) bool {
+	if deps.Buckets == nil {
+		return false
+	}
+	b, err := deps.Buckets.GetBucket(ctx, tenantID)
+	if err != nil {
+		return false
+	}
+	return b.PublicEndpoint == ""
+}
+
+// streamArtifact serves art's bytes as a download. It runs the gates the
+// presign path runs, and refuses with an error rather than the JSON the
+// console's request gets, because a browser tab is reading this response.
+func streamArtifact(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, tenantID, eco, name, version, path string) {
+	ctx := c.Request.Context()
+	body, size, found, err := deps.Gateway.OpenHit(ctx, principal, art, adapter)
+	if reason, refused := governanceRefusal(err); refused {
+		WriteError(c, http.StatusForbidden, CodeForbidden, reason)
+		return
+	}
+	if IsBucketNotConfigured(err) {
+		WriteError(c, BucketNotConfiguredStatus, CodeBucketNotConfigured, BucketNotConfiguredMessage)
+		return
+	}
+	if err != nil {
+		WriteInternalError(c, err, "open artifact download")
+		return
+	}
+	if !found {
+		WriteError(c, http.StatusNotFound, CodeNotFound, "the artifact is no longer in storage")
+		return
+	}
+	defer func() { _ = body.Close() }()
+
+	auditArtifactDownload(c, deps, principal, tenantID, art, eco, name, version, path)
+	slog.InfoContext(ctx, "artifact download streamed", "ecosystem", eco, "name", name)
+
+	c.Header("Content-Type", storage.ContentTypeFor(path))
+	c.Header("Content-Disposition", attachmentDisposition(path))
+	c.Header("Cache-Control", "private, no-store")
+	if size >= 0 {
+		c.Header("Content-Length", strconv.FormatInt(size, 10))
+	}
+	c.Status(http.StatusOK)
+	if _, err := io.Copy(c.Writer, body); err != nil {
+		// The status is sent; all that is left is to say the transfer broke.
+		slog.WarnContext(ctx, "artifact download stream broke", "ecosystem", eco, "name", name, "err", err)
+	}
+}
+
+// auditArtifactDownload records a download, whether a URL was minted for it or
+// Kurra served it.
+func auditArtifactDownload(c *gin.Context, deps Deps, principal auth.Principal, tenantID string, art registry.Artifact, eco, name, version, path string) {
+	if deps.Audit == nil {
+		return
+	}
+	event := newAuditEvent(c, audit.ActionArtifactDownload)
+	event.TenantID = tenantID
+	event.OrganizationID = principal.OrganizationID
+	event.Artifact = art.CacheKey()
+	event.Detail = fmt.Sprintf("ecosystem=%s name=%s version=%s path=%s", eco, name, version, path)
+	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
+		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}
 }
 
@@ -1057,6 +1158,8 @@ func hostedFileChecker(deps Deps, eco string) HostedFileChecker {
 		ext = deps.AptHosted
 	case ecosystem.Apk:
 		ext = deps.ApkHosted
+	case ecosystem.Terraform:
+		ext = deps.TerraformHosted
 	}
 	checker, _ := ext.(HostedFileChecker)
 	return checker

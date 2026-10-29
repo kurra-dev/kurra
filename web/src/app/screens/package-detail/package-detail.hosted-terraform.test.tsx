@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen, within } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
@@ -50,11 +50,12 @@ const versions = [
   row("SHA256SUMS.sig"),
 ];
 
-function stubApi() {
+function stubApi(download?: () => Response) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
       const p = new URL(input, "http://x").pathname;
+      if (p.endsWith("/artifacts/download") && download) return download();
       if (p.endsWith("/artifacts/versions"))
         return json({ data: versions, meta: { has_more: false } });
       if (p.endsWith("/artifacts/lookup"))
@@ -102,5 +103,61 @@ describe("a provider published to a hosted Terraform registry", () => {
     expect(screen.getByRole("combobox", { name: "Version" })).toHaveValue(
       "0.1.0 (2 platforms)",
     );
+  });
+
+  const renderPane = () => {
+    const client = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    return renderWithProviders(
+      <QueryClientProvider client={client}>
+        <AuthProvider me={me}>
+          <PackageDetailPane ecosystem="terraform-published" name={NAME} />
+        </AuthProvider>
+      </QueryClientProvider>,
+      { toast: true },
+    );
+  };
+  const ZIP = "terraform-provider-widget_0.1.0_linux_amd64.zip";
+
+  it("opens the download link the API minted for a platform zip", async () => {
+    stubApi(() =>
+      json({
+        status: "ok",
+        url: "https://storage.example/zip",
+        expires_at: NOW,
+      }),
+    );
+    const open = vi.fn();
+    vi.stubGlobal("open", open);
+    const { user } = renderPane();
+    await user.click(
+      await screen.findByRole("button", { name: `Download ${ZIP}` }),
+    );
+    await waitFor(() =>
+      expect(open).toHaveBeenCalledWith(
+        "https://storage.example/zip",
+        "_blank",
+        "noopener,noreferrer",
+      ),
+    );
+  });
+
+  it("says why a download link could not be made, not only that it could not", async () => {
+    stubApi(() =>
+      json(
+        { error: { code: "not_found", message: "artifact not found" } },
+        404,
+      ),
+    );
+    const { user } = renderPane();
+    await user.click(
+      await screen.findByRole("button", { name: `Download ${ZIP}` }),
+    );
+    expect(
+      await screen.findByText(
+        /Couldn't get a download link\. It doesn't exist, or you don't have access to it/,
+      ),
+    ).toBeInTheDocument();
   });
 });
