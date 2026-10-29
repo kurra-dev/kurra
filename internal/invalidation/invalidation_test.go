@@ -85,11 +85,16 @@ type settingsRecorder struct{ *recordingTarget }
 func (s settingsRecorder) Invalidate(tenantID string) { s.add("settings:" + tenantID) }
 func (s settingsRecorder) InvalidateAll()             { s.add("settings-all") }
 
+type principalsRecorder struct{ *recordingTarget }
+
+func (p principalsRecorder) InvalidatePrincipals() { p.add("principals") }
+
 func newInstance(bus Bus) (*Hub, *recordingTarget) {
 	rec := &recordingTarget{}
 	h := NewHub(bus, nil)
 	h.SetBlocklist(blocklistRecorder{rec})
 	h.SetSettings(settingsRecorder{rec})
+	h.SetPrincipals(principalsRecorder{rec})
 	return h, rec
 }
 
@@ -119,8 +124,9 @@ func TestHub_ReachesEveryInstanceOnce(t *testing.T) {
 	a.Invalidate("t1", "rpm", "openssl-libs")
 	a.InvalidateTenant("t2")
 	a.InvalidateAll()
+	a.InvalidatePrincipals()
 
-	wantA := []string{"block:t1/rpm/openssl-libs", "settings:t2", "block-tenant:t2", "settings-all", "block-all"}
+	wantA := []string{"block:t1/rpm/openssl-libs", "settings:t2", "block-tenant:t2", "settings-all", "block-all", "principals"}
 	if got := aRec.got(); !equal(got, wantA) {
 		t.Errorf("publisher applied %v, want %v (its own, once, settings before decisions)", got, wantA)
 	}
@@ -142,6 +148,7 @@ func TestHub_WithoutABusOrTargets(t *testing.T) {
 	empty.Invalidate("t1", "apt", "perl") // no caches, no bus: nothing to do
 	empty.InvalidateTenant("t1")
 	empty.InvalidateAll()
+	empty.InvalidatePrincipals()
 }
 
 // A bus that fails does not fail the invalidation; the local eviction stands.
@@ -171,8 +178,8 @@ func TestHub_FlushesWhenTheSubscriptionStarts(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("Run did not return after ctx was cancelled")
 	}
-	if got := rec.got(); !equal(got, []string{"settings-all", "block-all"}) {
-		t.Errorf("applied %v, want a flush of both caches", got)
+	if got := rec.got(); !equal(got, []string{"settings-all", "block-all", "principals"}) {
+		t.Errorf("applied %v, want a flush of every cache", got)
 	}
 }
 

@@ -148,7 +148,7 @@ type Token struct {
 	Role      tenancy.Role `json:"role" swaggertype:"string"`
 	Plaintext string       `json:"plaintext,omitempty"`
 	CreatedAt time.Time    `json:"created_at"`
-	// LastUsedAt is absent until this token is used for the first time.
+	// LastUsedAt is absent until this token is first used, and trails its latest use by up to a minute.
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	// ExpiresAt is absent for a token minted by CreateToken, which never
 	// expires — only TokenExpirer.CreateTokenWithExpiry sets it. Once

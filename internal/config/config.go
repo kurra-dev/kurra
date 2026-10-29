@@ -24,6 +24,16 @@ type Config struct {
 	// DatabaseURL is a standard PostgreSQL connection string.
 	DatabaseURL string
 
+	// DBMaxOpenConns, DBMaxIdleConns and DBConnMaxIdleTime bound the request
+	// path's connection pool (KURRA_DB_MAX_OPEN_CONNS, default 64;
+	// KURRA_DB_MAX_IDLE_CONNS, default 64; KURRA_DB_CONN_MAX_IDLE_TIME,
+	// default 5m). Background ingestion and the job queue have pools of
+	// their own on top. Size the open cap times the replica count, plus
+	// those pools, within the server's max_connections.
+	DBMaxOpenConns    int
+	DBMaxIdleConns    int
+	DBConnMaxIdleTime time.Duration
+
 	// TLSCertFile and TLSKeyFile, if both set, make the server listen with
 	// TLS. Optional — most ecosystem client tooling works fine without it,
 	// but Go modules is a hard requirement: the go tool refuses to send
@@ -525,6 +535,15 @@ func (c Config) Validate() error {
 	if c.UsageFlushInterval <= 0 || c.UsageFlushInterval > MaxUsageFlushInterval {
 		errs = append(errs, fmt.Errorf("KURRA_USAGE_FLUSH_INTERVAL must be a duration greater than zero and at most %s, such as 5s", MaxUsageFlushInterval))
 	}
+	if c.DBMaxOpenConns < 1 {
+		errs = append(errs, errors.New("KURRA_DB_MAX_OPEN_CONNS must be a whole number of at least 1, such as 64"))
+	}
+	if c.DBMaxIdleConns < 1 {
+		errs = append(errs, errors.New("KURRA_DB_MAX_IDLE_CONNS must be a whole number of at least 1, such as 64"))
+	}
+	if c.DBConnMaxIdleTime <= 0 {
+		errs = append(errs, errors.New("KURRA_DB_CONN_MAX_IDLE_TIME must be a duration greater than zero, such as 5m"))
+	}
 	if c.ShutdownTimeout < MinShutdownTimeout {
 		errs = append(errs, fmt.Errorf("KURRA_SHUTDOWN_TIMEOUT must be a duration of at least %s, such as 25s", MinShutdownTimeout))
 	}
@@ -676,6 +695,12 @@ func Load() Config {
 		TLSCertFile:   getEnv("KURRA_TLS_CERT_FILE", ""),
 		TLSKeyFile:    getEnv("KURRA_TLS_KEY_FILE", ""),
 		URLSigningKey: getEnv("KURRA_URL_SIGNING_KEY", ""),
+
+		// Defaults mirror internal/db's DefaultMaxOpenConns and friends.
+		DBMaxOpenConns:    getEnvIntChecked("KURRA_DB_MAX_OPEN_CONNS", 64),
+		DBMaxIdleConns:    getEnvIntChecked("KURRA_DB_MAX_IDLE_CONNS", 64),
+		DBConnMaxIdleTime: getEnvDurationChecked("KURRA_DB_CONN_MAX_IDLE_TIME", 5*time.Minute),
+
 		// Defaults mirror internal/cache's own
 		// defaultUpstreamRate/defaultUpstreamBurst — kept as separate
 		// literals here rather than imported, since config is otherwise a
@@ -869,6 +894,20 @@ func getEnvInt(key string, fallback int) int {
 	i, err := strconv.Atoi(v)
 	if err != nil {
 		return fallback
+	}
+	return i
+}
+
+// getEnvIntChecked is getEnvInt that returns -1 for a value that does not
+// parse, so Validate can refuse it rather than silently using the default.
+func getEnvIntChecked(key string, fallback int) int {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	i, err := strconv.Atoi(v)
+	if err != nil {
+		return -1
 	}
 	return i
 }

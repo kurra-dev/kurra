@@ -7,7 +7,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/shardmap"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -25,15 +28,43 @@ import (
 type Store struct {
 	db   *bun.DB
 	rbac rbac.Store
+
+	principals *principalCache
+	// lastUsed debounces the last_used_at write: token id -> time of the
+	// last write attempt on this instance.
+	lastUsed *shardmap.Map[time.Time]
+	// lastUsedWrites tracks the writes in flight, for tests.
+	lastUsedWrites sync.WaitGroup
 }
 
 // New wraps an already-connected, already-migrated database. rbacStore
 // resolves a `role` request field to a role_id — a system role, or one
 // of tenantID's own custom roles — see
 // rbac.Store.ResolveRoleForTenant's doc.
+//
+// New adds a query hook to database that invalidates the store's cache of
+// verified tokens whenever a statement run through database writes what a
+// verification reads, so every store sharing database keeps it correct.
+// Call it before database serves queries.
 func New(database *bun.DB, rbacStore rbac.Store) *Store {
-	return &Store{db: database, rbac: rbacStore}
+	s := &Store{
+		db:         database,
+		rbac:       rbacStore,
+		principals: newPrincipalCache(),
+		lastUsed:   shardmap.New[time.Time](shardmap.DefaultShards),
+	}
+	database.AddQueryHook(writeWatcher{s.principals})
+	return s
 }
+
+// InvalidatePrincipals drops every cached verification, for a change made
+// by another instance. It implements invalidation.PrincipalsTarget.
+func (s *Store) InvalidatePrincipals() { s.principals.invalidate() }
+
+// NotifyPrincipalChanges sets fn to be called after a write through this
+// instance invalidates its cached verifications, so the other instances can
+// be told. fn runs on its own goroutine and calls are coalesced.
+func (s *Store) NotifyPrincipalChanges(fn func()) { s.principals.notify.Store(&fn) }
 
 func (s *Store) CreateToken(ctx context.Context, tenantID, name string, role tenancy.Role, createdBy string) (auth.Token, error) {
 	return s.createToken(ctx, tenantID, name, role, createdBy, nil, nil)
@@ -221,12 +252,67 @@ func roleNameByID(ctx context.Context, database *bun.DB, roleID string) (tenancy
 	return tenancy.Role(name), nil
 }
 
+// VerifyToken serves a token verified in the last principalCacheTTL from
+// memory, still refusing it from its expiry on. Every other verification,
+// including every refusal, reads the database.
 func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Principal, error) {
 	if !auth.HasTokenPrefix(plaintext) {
 		return auth.Principal{}, auth.ErrInvalidToken
 	}
 	hash := auth.HashToken(plaintext)
+	principal, err := s.principals.get(ctx, string(hash), func(ctx context.Context) (auth.Principal, *time.Time, error) {
+		return s.lookupToken(ctx, hash)
+	})
+	if err != nil {
+		return auth.Principal{}, err
+	}
+	s.touchLastUsed(ctx, principal.TokenID)
+	return principal, nil
+}
 
+// lastUsedInterval is the debounce window for last_used_at, in memory and in
+// the UPDATE's own condition, so a token's last use is accurate to within it.
+const lastUsedInterval = time.Minute
+
+// lastUsedTimeout bounds the best-effort write.
+const lastUsedTimeout = 3 * time.Second
+
+// touchLastUsed records tokenID's use at most once a lastUsedInterval per
+// instance, on its own goroutine: a failure never fails the request, and a
+// fleet sharing one token does not queue on its row.
+func (s *Store) touchLastUsed(ctx context.Context, tokenID string) {
+	now := time.Now()
+	due := false
+	s.lastUsed.UpdateBounded(tokenID, s.principals.perShardMax, func(prev time.Time, ok bool) (time.Time, bool) {
+		if ok && now.Sub(prev) < lastUsedInterval {
+			return prev, true
+		}
+		due = true
+		return now, true
+	})
+	if !due {
+		return
+	}
+	writeCtx := withoutInvalidation(context.WithoutCancel(ctx))
+	s.lastUsedWrites.Add(1)
+	go func() {
+		defer s.lastUsedWrites.Done()
+		ctx, cancel := context.WithTimeout(writeCtx, lastUsedTimeout)
+		defer cancel()
+		_, err := s.db.NewUpdate().Model((*apiToken)(nil)).
+			Set("last_used_at = now()").
+			Where("id = ?", tokenID).
+			Where("last_used_at IS NULL OR last_used_at < now() - interval '1 minute'").
+			Exec(ctx)
+		if err != nil {
+			slog.DebugContext(ctx, "api token last_used_at write failed", "error", err)
+		}
+	}()
+}
+
+// lookupToken verifies hash against the database, returning the principal
+// and the token's expiry.
+func (s *Store) lookupToken(ctx context.Context, hash []byte) (auth.Principal, *time.Time, error) {
 	row := new(apiToken)
 	err := s.db.NewSelect().Model(row).
 		Where("token_hash = ?", hash).
@@ -234,10 +320,10 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		Where("expires_at IS NULL OR expires_at > now()").
 		Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
-		return auth.Principal{}, auth.ErrInvalidToken
+		return auth.Principal{}, nil, auth.ErrInvalidToken
 	}
 	if err != nil {
-		return auth.Principal{}, err
+		return auth.Principal{}, nil, err
 	}
 
 	// Resolved via a live join against tenants rather than duplicated
@@ -251,16 +337,16 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		Where("id = ? AND deleted_at IS NULL", row.TenantID).
 		Scan(ctx, &organizationID)
 	if errors.Is(err, sql.ErrNoRows) {
-		return auth.Principal{}, auth.ErrInvalidToken
+		return auth.Principal{}, nil, auth.ErrInvalidToken
 	}
 	if err != nil {
-		return auth.Principal{}, err
+		return auth.Principal{}, nil, err
 	}
 
 	// Display role name, sourced from role_id — see roleNameByID's doc.
 	roleName, err := roleNameByID(ctx, s.db, row.RoleID)
 	if err != nil {
-		return auth.Principal{}, err
+		return auth.Principal{}, nil, err
 	}
 
 	// The owner's live membership is the ceiling for the token's own
@@ -277,10 +363,10 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 			Where("deleted_at IS NULL AND disabled_at IS NULL").
 			Scan(ctx, &ownerRoleID)
 		if errors.Is(err, sql.ErrNoRows) {
-			return auth.Principal{}, auth.ErrInvalidToken
+			return auth.Principal{}, nil, auth.ErrInvalidToken
 		}
 		if err != nil {
-			return auth.Principal{}, err
+			return auth.Principal{}, nil, err
 		}
 	case row.CreatedBy != nil:
 		err = s.db.NewSelect().Table("memberships").
@@ -288,16 +374,16 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 			Where("user_id = ? AND tenant_id = ?", *row.CreatedBy, row.TenantID).
 			Scan(ctx, &ownerRoleID)
 		if errors.Is(err, sql.ErrNoRows) {
-			return auth.Principal{}, auth.ErrInvalidToken
+			return auth.Principal{}, nil, auth.ErrInvalidToken
 		}
 		if err != nil {
-			return auth.Principal{}, err
+			return auth.Principal{}, nil, err
 		}
 	}
 
 	scopes, err := s.loadScopes(ctx, []apiToken{*row})
 	if err != nil {
-		return auth.Principal{}, err
+		return auth.Principal{}, nil, err
 	}
 	scope := scopes[row.ID]
 	tokenPerms := make(map[string]struct{}, len(scope.Permissions))
@@ -308,13 +394,6 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 	for _, id := range scope.RegistryIDs {
 		registryIDs[id] = struct{}{}
 	}
-
-	// Best-effort; a failure here shouldn't fail a request that already
-	// authenticated successfully.
-	_, _ = s.db.NewUpdate().Model((*apiToken)(nil)).
-		Set("last_used_at = now()").
-		Where("token_hash = ?", hash).
-		Exec(ctx)
 
 	return auth.Principal{
 		TenantID:           row.TenantID,
@@ -329,7 +408,7 @@ func (s *Store) VerifyToken(ctx context.Context, plaintext string) (auth.Princip
 		RegistryIDs:        registryIDs,
 		BootstrapToken:     row.CreatedBy == nil && row.ServicePrincipalID == nil && row.Name == auth.BootstrapTokenName,
 		ServicePrincipalID: strVal(row.ServicePrincipalID),
-	}, nil
+	}, row.ExpiresAt, nil
 }
 
 // CountTokens counts the live tokens ListTokens lists.
