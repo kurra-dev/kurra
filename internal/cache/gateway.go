@@ -63,6 +63,9 @@ type Gateway struct {
 	upstreamMinRate      int64
 	upstreamMinRateGrace time.Duration
 	upstreamMaxFetchTime time.Duration
+	// storageWriteStall bounds a stall in a write of a fetched file to
+	// storage — see WithStorageWriteStallTimeout.
+	storageWriteStall time.Duration
 
 	// upstreamMaxWait bounds the wait for the upstream rate limit — see
 	// WithUpstreamMaxWait.

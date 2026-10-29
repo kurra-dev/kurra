@@ -66,7 +66,7 @@ func (c *fakeClock) advance(d time.Duration) {
 func newTestResolver(t *testing.T, store Store) (*Resolver, *fakeClock) {
 	t.Helper()
 	restore := newStore
-	newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
+	newStore = func(context.Context, STSSource, storeOptions, ResolvedBucket) (storage.Store, error) {
 		return &countingFakeStore{}, nil
 	}
 	t.Cleanup(func() { newStore = restore })

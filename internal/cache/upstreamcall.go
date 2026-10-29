@@ -66,6 +66,11 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 	p, art, adapter := call.Principal, call.Artifact, call.Adapter
 	ctx = netguard.ContextWithOrgID(ctx, p.OrganizationID)
 	ctx = registry.WithTenantID(ctx, p.TenantID)
+	if call.Kind == UpstreamMetadata {
+		// A metadata body is read whole inside the call; an artifact body is
+		// watched by withIdleTimeout as it streams.
+		ctx = registry.WithBodyIdleTimeout(ctx, durationOrNegative(g.upstreamIdleTimeout, defaultUpstreamIdleTimeout))
+	}
 
 	if call.Throttled {
 		if err := g.checkBackoff(art, adapter); err != nil {

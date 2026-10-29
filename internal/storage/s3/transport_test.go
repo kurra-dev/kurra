@@ -19,6 +19,8 @@ import (
 	awshttp "github.com/aws/aws-sdk-go-v2/aws/transport/http"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	awss3 "github.com/aws/aws-sdk-go-v2/service/s3"
+
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // transportOf returns the transport behind one of an httpClient's doers.
@@ -71,6 +73,9 @@ func TestStorageClients_PoolAndTimeoutsOnEveryKind(t *testing.T) {
 				}
 				if bc, ok := d.doer.(*awshttp.BuildableClient); ok && bc.GetDialer().Timeout != dialTimeout {
 					t.Errorf("%s: dial timeout %v, want %v", d.name, bc.GetDialer().Timeout, dialTimeout)
+				}
+				if bc, ok := d.doer.(*awshttp.BuildableClient); ok && (bc.GetDialer().Control != nil) != (registry.DialControl != nil) {
+					t.Errorf("%s: the dialer does not set the TCP user timeout", d.name)
 				}
 			}
 			if tc.client.shared == tc.guarded {

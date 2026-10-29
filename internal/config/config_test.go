@@ -446,6 +446,40 @@ func TestValidate_HTTPLimits(t *testing.T) {
 	}
 }
 
+func TestValidate_StorageStallLimits(t *testing.T) {
+	cases := []struct {
+		name, key, env, wantErr string
+	}{
+		{"defaults", "", "", ""},
+		{"read idle explicit", "KURRA_STORAGE_READ_IDLE_TIMEOUT", "45s", ""},
+		{"read idle zero", "KURRA_STORAGE_READ_IDLE_TIMEOUT", "0", "KURRA_STORAGE_READ_IDLE_TIMEOUT"},
+		{"read idle unparseable", "KURRA_STORAGE_READ_IDLE_TIMEOUT", "soon", "KURRA_STORAGE_READ_IDLE_TIMEOUT"},
+		{"write stall explicit", "KURRA_STORAGE_WRITE_STALL_TIMEOUT", "5m", ""},
+		{"write stall negative", "KURRA_STORAGE_WRITE_STALL_TIMEOUT", "-1s", "KURRA_STORAGE_WRITE_STALL_TIMEOUT"},
+		{"write stall unparseable", "KURRA_STORAGE_WRITE_STALL_TIMEOUT", "later", "KURRA_STORAGE_WRITE_STALL_TIMEOUT"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Setenv("KURRA_STORAGE_READ_IDLE_TIMEOUT", "")
+			t.Setenv("KURRA_STORAGE_WRITE_STALL_TIMEOUT", "")
+			if tc.key != "" {
+				t.Setenv(tc.key, tc.env)
+			}
+			c := Load()
+			if tc.key == "" && (c.StorageReadIdleTimeout != DefaultStorageReadIdleTimeout || c.StorageWriteStallTimeout != DefaultStorageWriteStallTimeout) {
+				t.Fatalf("defaults = %v, %v", c.StorageReadIdleTimeout, c.StorageWriteStallTimeout)
+			}
+			err := c.Validate()
+			switch {
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("Validate() = %v, want an error naming %s", err, tc.wantErr)
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			}
+		})
+	}
+}
+
 func TestLoad_MirrorCachePrune(t *testing.T) {
 	for _, k := range []string{"KURRA_MIRROR_CACHE_PRUNE_INTERVAL", "KURRA_APT_CACHE_IDLE", "KURRA_APT_BYHASH_IDLE"} {
 		t.Setenv(k, "")

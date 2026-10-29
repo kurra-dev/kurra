@@ -32,7 +32,7 @@ func (s *slowBucketStore) ResolveBucket(_ context.Context, tenantID string) (Res
 // lifetime to lookup time closer to production's.
 func BenchmarkResolverExpiry(b *testing.B) {
 	restore := newStore
-	newStore = func(context.Context, STSSource, time.Duration, ResolvedBucket) (storage.Store, error) {
+	newStore = func(context.Context, STSSource, storeOptions, ResolvedBucket) (storage.Store, error) {
 		return &countingFakeStore{}, nil
 	}
 	b.Cleanup(func() { newStore = restore })

@@ -184,8 +184,12 @@ Things the diagram does not say on its own:
   only after every check below has passed. A refused file never has its real name, so it cannot be served even if
   removing the staged copy fails; a leftover staged file is invisible to clients and is removed by an hourly sweep once it
   is 6 hours old (or with the registry's content). A stall is bounded: the upstream has 60 s to start answering and 60 s between bytes
-  (`WithUpstreamIdleTimeout`), a body must average at least 4 KiB/s after its first 30 s, and no body may take more
-  than 2 h.
+  (`WithUpstreamIdleTimeout`), a body must run at least 4 KiB/s over the last minute once 30 s have been spent waiting
+  on it, and no body may take more than 2 h. Only time spent waiting on the upstream counts toward the first two, so a
+  slow client or a slow storage write is not blamed on the upstream. The write to storage is bounded too: one that goes
+  `KURRA_STORAGE_WRITE_STALL_TIMEOUT` (2 min) without taking more bytes, or without finishing after the last, is
+  abandoned with `storage.ErrWriteStalled`, failing the fill and every request coalesced on it and releasing the fetch
+  lease for another attempt.
 - **What "refused" means.** The staged file is discarded before anyone is served and no catalog row is written. What
   the next request does depends on the gate. A blocklist refusal stores a verdict, so the next request stops at the
   name-only checks without fetching. Signature and attestation refusals store nothing, so the next request
@@ -264,6 +268,9 @@ sequenceDiagram
   `deprecated` and a PyPI index marks the file `yanked`, which npm, pnpm, pip and uv prefer to avoid when a range allows
   another version, so ranges still resolve to an allowed release while an exact pin fails with the reason. Every other
   ecosystem lists the version as the upstream does, and a range that selects it fails at download.
+- A document's body has the same 60 s between bytes as an artifact's. An upstream that sends the headers and then
+  stops fails the fetch at that point instead of holding every request for the document, and the last good copy is
+  served stale.
 - Ecosystems that opt in use `FetchMetadataLiveThrottled`, which also consults the upstream backoff window and known
   quota before the request and serves the last good copy while the upstream is asking to be left alone.
 - The cached copy is bounded in count and total bytes ([data-model.md](data-model.md#in-process-caches)). A stale copy

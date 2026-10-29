@@ -54,11 +54,18 @@ func (s StaticSTS) AssumeRoleClient(context.Context) (stscreds.AssumeRoleAPIClie
 	return s.Client, nil
 }
 
+// storeOptions are a built store's settings that are not the bucket's own.
+type storeOptions struct {
+	presignTTL time.Duration
+	// readIdle is s3store.Config.ReadIdleTimeout.
+	readIdle time.Duration
+}
+
 // newStore is a package-level var so tests can substitute a fake without a
 // network dependency. Branches on b.AuthMode: AuthModeAssumeRole reaches an
 // AWS bucket through STS (kurra's own shared AWS identity); AuthModeStatic
 // reaches any S3-compatible endpoint with b's own stored access key.
-var newStore = func(ctx context.Context, stsSource STSSource, presignTTL time.Duration, b ResolvedBucket) (storage.Store, error) {
+var newStore = func(ctx context.Context, stsSource STSSource, o storeOptions, b ResolvedBucket) (storage.Store, error) {
 	switch b.AuthMode {
 	case AuthModeStatic:
 		return s3store.New(ctx, s3store.Config{
@@ -69,7 +76,8 @@ var newStore = func(ctx context.Context, stsSource STSSource, presignTTL time.Du
 			ForcePathStyle:  b.ForcePathStyle,
 			AccessKeyID:     b.AccessKeyID,
 			SecretAccessKey: b.SecretAccessKey,
-			PresignTTL:      presignTTL,
+			PresignTTL:      o.presignTTL,
+			ReadIdleTimeout: o.readIdle,
 			// The endpoint is tenant-supplied: every dial is re-checked
 			// against netguard, so DNS re-pointed at a loopback, private or
 			// metadata address after the config was saved is refused.
@@ -87,14 +95,15 @@ var newStore = func(ctx context.Context, stsSource STSSource, presignTTL time.Du
 			return nil, err
 		}
 		return s3store.NewAssumeRole(s3store.AssumeRoleConfig{
-			Bucket:         b.Name,
-			Region:         b.Region,
-			RoleARN:        b.RoleARN,
-			ExternalID:     b.ExternalID,
-			ForcePathStyle: b.ForcePathStyle,
-			PublicEndpoint: b.PublicEndpoint,
-			PresignTTL:     presignTTL,
-			STSClient:      client,
+			Bucket:          b.Name,
+			Region:          b.Region,
+			RoleARN:         b.RoleARN,
+			ExternalID:      b.ExternalID,
+			ForcePathStyle:  b.ForcePathStyle,
+			PublicEndpoint:  b.PublicEndpoint,
+			PresignTTL:      o.presignTTL,
+			ReadIdleTimeout: o.readIdle,
+			STSClient:       client,
 		}), nil
 	}
 }
@@ -108,8 +117,8 @@ var newStore = func(ctx context.Context, stsSource STSSource, presignTTL time.Du
 // actually changes (detected by comparing a fingerprint of Bucket's fields,
 // not a timer).
 type ClientCache struct {
-	sts        STSSource
-	presignTTL time.Duration
+	sts  STSSource
+	opts storeOptions
 
 	// wrap, when set, decorates every store the cache hands out.
 	wrap func(storage.Store) storage.Store
@@ -136,10 +145,16 @@ func WithInstrumentation(tp trace.TracerProvider, mp metric.MeterProvider) Clien
 	}
 }
 
+// WithStorageReadIdleTimeout sets how long a read of a stored object may wait
+// for the bucket to send more of it; zero is the store's default.
+func WithStorageReadIdleTimeout(d time.Duration) ClientCacheOption {
+	return func(c *ClientCache) { c.opts.readIdle = d }
+}
+
 // NewClientCache returns a ClientCache using stsSource (kurra's own shared
 // AWS identity) to assume each AuthModeAssumeRole tenant's configured role.
 func NewClientCache(stsSource STSSource, presignTTL time.Duration, opts ...ClientCacheOption) *ClientCache {
-	c := &ClientCache{sts: stsSource, presignTTL: presignTTL, entries: make(map[string]cachedClient)}
+	c := &ClientCache{sts: stsSource, opts: storeOptions{presignTTL: presignTTL}, entries: make(map[string]cachedClient)}
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -158,7 +173,7 @@ func (c *ClientCache) Get(ctx context.Context, tenantID string, b ResolvedBucket
 		return entry.store, nil
 	}
 
-	raw, err := newStore(ctx, c.sts, c.presignTTL, b)
+	raw, err := newStore(ctx, c.sts, c.opts, b)
 	if err != nil {
 		return nil, fmt.Errorf("bucket: build client for tenant %s: %w", tenantID, err)
 	}

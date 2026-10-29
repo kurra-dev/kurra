@@ -56,7 +56,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// and this goroutine winning the singleflight race.
 	exists, err := store.Exists(ctx, key)
 	if err != nil {
-		return fmt.Errorf("cache: check storage: %w", err)
+		return storageFailure("check", err)
 	}
 	if exists {
 		return nil
@@ -79,7 +79,8 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	if err != nil {
 		return fmt.Errorf("cache: fetch upstream: %w", err)
 	}
-	upstream = g.withIdleTimeout(upstream)
+	body := &readFailure{ReadCloser: g.withIdleTimeout(upstream)}
+	upstream = body
 	defer func() { _ = upstream.Close() }()
 
 	// Hashed once, uniformly, regardless of ecosystem — every fetched
@@ -104,15 +105,22 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	promoted := false
 	defer func() {
 		if !promoted {
-			if derr := store.Delete(ctx, staged); derr != nil {
+			cleanupCtx, cancel := context.WithTimeout(ctx, stagedCleanupTimeout)
+			defer cancel()
+			if derr := store.Delete(cleanupCtx, staged); derr != nil {
 				slog.ErrorContext(ctx, "could not remove a staged file", "ecosystem", art.Ecosystem, "tenant_id", principal.TenantID, "key", staged, "err", derr)
 			}
 		}
 	}()
 
-	size, err := store.Put(ctx, staged, tee)
+	size, err := g.watchedPut(ctx, store, staged, tee)
 	if err != nil {
-		return fmt.Errorf("cache: write storage: %w", err)
+		// A write that ended because the upstream's body failed is the
+		// upstream's failure, not storage's.
+		if body.err != nil {
+			return fmt.Errorf("cache: fetch upstream: %w", body.err)
+		}
+		return storageFailure("write", err)
 	}
 
 	err = checkSHA256(art, h256.Sum(nil))
@@ -164,7 +172,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		}
 	}
 	if err := g.promote(ctx, store, staged, key, art.Ecosystem); err != nil {
-		return fmt.Errorf("cache: write storage: %w", err)
+		return storageFailure("write", err)
 	}
 	promoted = true
 
@@ -276,11 +284,11 @@ func (g *Gateway) PutBlob(ctx context.Context, principal auth.Principal, art reg
 
 	exists, err := store.Exists(ctx, key)
 	if err != nil {
-		return fmt.Errorf("cache: check storage: %w", err)
+		return storageFailure("check", err)
 	}
 	if !exists {
 		if _, err := store.Put(ctx, key, r); err != nil {
-			return fmt.Errorf("cache: write storage: %w", err)
+			return storageFailure("write", err)
 		}
 	}
 	if g.Catalog != nil {
@@ -301,7 +309,7 @@ func (g *Gateway) storeFromBytes(ctx context.Context, principal auth.Principal, 
 	if !overwrite {
 		exists, err := store.Exists(ctx, key)
 		if err != nil {
-			return fmt.Errorf("cache: check storage: %w", err)
+			return storageFailure("check", err)
 		}
 		if exists {
 			return nil
@@ -316,7 +324,7 @@ func (g *Gateway) storeFromBytes(ctx context.Context, principal auth.Principal, 
 	size, err := store.Put(ctx, key, bytes.NewReader(body))
 	if err != nil {
 		_ = store.Delete(ctx, key) // best-effort: don't leave a truncated entry behind, masquerading as a valid hit
-		return fmt.Errorf("cache: write storage: %w", err)
+		return storageFailure("write", err)
 	}
 
 	if g.Catalog != nil {

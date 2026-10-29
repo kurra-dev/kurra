@@ -24,7 +24,7 @@ func (s *lookupCountingStore) ResolveBucket(context.Context, string) (ResolvedBu
 func TestResolver_InvalidateAppliesAChangedConfigAtOnce(t *testing.T) {
 	var built []ResolvedBucket
 	restore := newStore
-	newStore = func(_ context.Context, _ STSSource, _ time.Duration, b ResolvedBucket) (storage.Store, error) {
+	newStore = func(_ context.Context, _ STSSource, _ storeOptions, b ResolvedBucket) (storage.Store, error) {
 		built = append(built, b)
 		return &countingFakeStore{n: len(built)}, nil
 	}
