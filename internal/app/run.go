@@ -224,15 +224,6 @@ import (
 	"github.com/kurra-dev/kurra/web"
 )
 
-// shutdownTimeout bounds how long a SIGINT/SIGTERM waits for in-flight
-// requests to drain before the listener is forced closed. Comfortably
-// above any single upstream fetch kurra itself is likely to be
-// mid-way through (see internal/cache's rate limiter/timeouts), short
-// enough that an orchestrator's own termination grace period (Kubernetes'
-// default is 30s) doesn't get eaten entirely by kurra waiting on its
-// own drain.
-const shutdownTimeout = 20 * time.Second
-
 // jobRescueStuckAfter is how long a job may run before River re-runs it as
 // stuck. It must exceed every worker's Timeout (jobqueue.Registry.Build
 // checks), and slows crash recovery of any job to this long.
@@ -294,7 +285,7 @@ func run(version string, ed Edition) int {
 
 	// clock fixes the one shutdown deadline every step below draws on; it
 	// starts when the first shutdown step asks for it.
-	clock := newShutdownClock(shutdownBudget(cfg))
+	clock := newShutdownClock(jobsBudget(cfg))
 
 	// auditLogger only wraps logger — no DB or other dependency — so it's
 	// built this early specifically to give the license check below a
@@ -1020,7 +1011,7 @@ func run(version string, ed Edition) int {
 	jobClient, err := jobRegistry.Build(ctx, jobqueuePool, providers.TracerProvider, logger, jobqueue.Options{
 		CompletedJobRetention: cfg.JobsCompletedRetention,
 		RescueStuckJobsAfter:  jobRescueStuckAfter,
-		SoftStopTimeout:       softStopTimeout(shutdownBudget(cfg)),
+		SoftStopTimeout:       softStopTimeout(jobsBudget(cfg)),
 	})
 	if err != nil {
 		log.Fatalf("build job queue client: %v", err)
@@ -1312,6 +1303,7 @@ func run(version string, ed Edition) int {
 			conns:     metricsConns,
 			flush:     metricsFlush,
 			forcedMsg: "metrics listener shutdown timed out, forcing remaining connections closed",
+			brief:     true,
 		}
 		listeners = append(listeners, metricsListener)
 	}
@@ -1346,6 +1338,7 @@ func run(version string, ed Edition) int {
 			conns:     riverUIConns,
 			flush:     riverUIFlush,
 			forcedMsg: "riverui listener shutdown timed out, forcing remaining connections closed",
+			brief:     true,
 		}
 		listeners = append(listeners, riverUIListener)
 	}

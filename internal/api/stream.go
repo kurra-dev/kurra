@@ -132,7 +132,28 @@ type StreamOptions struct {
 	// Cache labels the transfer's metrics; empty takes it from the response's
 	// cache status (see setCacheStatus).
 	Cache string
+	// Buffering, when set, is sent as X-Accel-Buffering on a 200 or 206
+	// carrying the body.
+	Buffering Buffering
 }
+
+// accelBufferingHeader tells nginx (ingress-nginx too) whether it may buffer a
+// response before passing it on; proxies that do not know it ignore it.
+const accelBufferingHeader = "X-Accel-Buffering"
+
+// Buffering is a streamed body's X-Accel-Buffering hint.
+type Buffering string
+
+const (
+	// BufferingAllowed marks a body checked whole before its first byte: a
+	// proxy may take it as fast as kurra sends and feed a slow client itself,
+	// which frees the instance sooner.
+	BufferingAllowed Buffering = "yes"
+	// BufferingOff marks a body checked as it streams, whose connection kurra
+	// cuts when a check fails at the end: a proxy must pass it on as it comes,
+	// so the client sees the cut and kurra sends at the client's pace.
+	BufferingOff Buffering = "no"
+)
 
 // StreamWriter sends a response body under a rolling write deadline, counts
 // what it sent and records how the transfer ended. It wraps the writer a
@@ -149,6 +170,8 @@ type StreamWriter struct {
 	sent   int64
 	first  time.Time
 	began  bool
+	// hinted is set once the buffering header has been decided.
+	hinted bool
 
 	readErr  error
 	writeErr error
@@ -185,7 +208,43 @@ func (w *StreamWriter) begin() {
 	w.rec.env.metrics.Started(w.c.Request.Context(), w.labels)
 }
 
+// hint sets the buffering header, once, on a GET answered 200 or 206 with
+// the content.
+func (w *StreamWriter) hint(code int) {
+	if w.hinted {
+		return
+	}
+	w.hinted = true
+	if w.opts.Buffering == "" || w.answered || w.c.Request.Method != http.MethodGet {
+		return
+	}
+	if code == http.StatusOK || code == http.StatusPartialContent {
+		w.Header().Set(accelBufferingHeader, string(w.opts.Buffering))
+	}
+}
+
+// hintImplicit is hint for a status not sent through WriteHeader: the one the
+// response will go out with, unless its header is already sent.
+func (w *StreamWriter) hintImplicit() {
+	if w.hinted {
+		return
+	}
+	if w.c.Writer.Written() {
+		w.hinted = true
+		return
+	}
+	w.hint(w.c.Writer.Status())
+}
+
+// WriteHeader sends the status, with the buffering header when it carries the
+// content.
+func (w *StreamWriter) WriteHeader(code int) {
+	w.hint(code)
+	w.ResponseWriter.WriteHeader(code)
+}
+
 func (w *StreamWriter) Write(p []byte) (int, error) {
+	w.hintImplicit()
 	w.begin()
 	now := w.dl.tick()
 	if w.first.IsZero() {
@@ -257,6 +316,9 @@ func (w *StreamWriter) Finish() error {
 	err := w.err(declared)
 	if err != nil && !w.answered {
 		abortConnection(w.c)
+	}
+	if err == nil {
+		w.hintImplicit() // an empty body sent no Write
 	}
 	w.record(err, declared)
 	return err

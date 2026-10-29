@@ -27,10 +27,11 @@ spec:
       {{- end }}
       serviceAccountName: {{ include "kurra.serviceAccountName" . }}
       automountServiceAccountToken: {{ .Values.serviceAccount.automountToken }}
-      # preStop delay + accept grace + shutdown timeout + 8s: bounded
+      # preStop delay + accept grace + the longer of the shutdown timeout and
+      # the drain timeout plus its 5s flush reserve + 8s: bounded
       # observability flush and slack after the budget. The grace period
       # starts at pod deletion.
-      terminationGracePeriodSeconds: {{ add (int .Values.lifecycle.preStop.sleepSeconds) (int .Values.shutdown.acceptGrace) (int .Values.shutdown.timeout) 8 }}
+      terminationGracePeriodSeconds: {{ add (int .Values.lifecycle.preStop.sleepSeconds) (int .Values.shutdown.acceptGrace) (max (int .Values.shutdown.timeout) (add (int .Values.shutdown.drainTimeout) 5)) 8 }}
       securityContext:
         {{- toYaml .Values.podSecurityContext | nindent 8 }}
       {{- if .Values.postgresql.enabled }}
@@ -97,6 +98,8 @@ spec:
               value: {{ printf "%ds" (int .Values.shutdown.timeout) | quote }}
             - name: KURRA_SHUTDOWN_ACCEPT_GRACE
               value: {{ printf "%ds" (int .Values.shutdown.acceptGrace) | quote }}
+            - name: KURRA_SHUTDOWN_DRAIN_TIMEOUT
+              value: {{ printf "%ds" (int .Values.shutdown.drainTimeout) | quote }}
             {{- with .Values.env.trustedProxies }}
             - name: KURRA_TRUSTED_PROXIES
               value: {{ join "," . | quote }}

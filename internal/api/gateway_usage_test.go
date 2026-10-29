@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/usage"
 )
@@ -36,7 +37,7 @@ func TestStreamFetched_MetersAfterTheClientHangsUp(t *testing.T) {
 	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/x", nil).WithContext(ctx))
 	meter := &ctxCheckingUsage{}
 
-	streamFetched(c, Deps{Usage: meter}, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm"}, strings.NewReader("tarball"), true)
+	streamFetched(c, Deps{Usage: meter}, auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm"}, strings.NewReader("tarball"), cache.Delivery{Hit: true})
 
 	if len(meter.sizes) != 1 || meter.sizes[0] != int64(len("tarball")) {
 		t.Fatalf("metered %v, want one record of %d bytes", meter.sizes, len("tarball"))

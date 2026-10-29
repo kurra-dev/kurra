@@ -434,17 +434,24 @@ serviceAccount:
 # keeps accepting and serving for `acceptGrace` seconds, closing each
 # connection after its response, so the Service and ingress can drop the pod
 # before it refuses anything (KURRA_SHUTDOWN_ACCEPT_GRACE; 0 turns it off).
-# Then it stops accepting work and lets requests and running background jobs
-# finish for up to `timeout` seconds (the last few are kept for final writes
-# and closing the database), then exits (KURRA_SHUTDOWN_TIMEOUT, at least
-# 10s). The pod's terminationGracePeriodSeconds is derived as
-# lifecycle.preStop.sleepSeconds + acceptGrace + timeout + 8, so a larger
-# value of either also lengthens how long Kubernetes waits before killing
-# the pod.
+# Then it stops accepting connections. Requests in flight (downloads above
+# all: npm, Go, Maven, Terraform and apk fail on a cut body rather than
+# resume it) get up to `drainTimeout` seconds to finish before their
+# connections are reset (KURRA_SHUTDOWN_DRAIN_TIMEOUT). Running background
+# jobs get `timeout` seconds, the last 5 kept for final writes and closing
+# the database (KURRA_SHUTDOWN_TIMEOUT, at least 10s); after a drain that ran
+# longer the final writes still get 5 seconds. The pod exits as soon as both
+# are done, so an idle pod still stops in seconds. drainTimeout 0 gives
+# requests `timeout` less 5 seconds instead. The pod's
+# terminationGracePeriodSeconds is derived as
+# lifecycle.preStop.sleepSeconds + acceptGrace +
+# max(timeout, drainTimeout + 5) + 8, so raising any of them also lengthens
+# how long Kubernetes waits before killing the pod.
 # -----------------------------------------------------------------------
 shutdown:
   acceptGrace: 5
   timeout: 25
+  drainTimeout: 300
 
 # -----------------------------------------------------------------------
 # Security contexts — default to non-root, matching deploy/Dockerfile's
@@ -518,9 +525,8 @@ probes:
 # and kube-proxy catch up, and unlike a sleep it fails readiness and closes
 # kept-alive connections meanwhile, so clients move to other pods. The two
 # add up rather than overlap; if you set a sleep, lower acceptGrace by as
-# much. The sleep counts against the pod's termination grace period; keep
-# that period at least sleepSeconds plus acceptGrace plus the shutdown
-# timeout plus 8 seconds.
+# much. The sleep counts against the pod's termination grace period, which
+# the chart derives from it and the shutdown values above.
 # -----------------------------------------------------------------------
 lifecycle:
   preStop:

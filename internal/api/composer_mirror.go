@@ -400,7 +400,7 @@ func composerServeDist(c *gin.Context, deps Deps, reg registries.Registry, art r
 	}
 	defer func() { _ = d.Body.Close() }()
 	setContentLength(c, d)
-	streamFetched(c, deps, principal, art, d.Body, d.Hit)
+	streamFetched(c, deps, principal, art, d.Body, d)
 }
 
 // composerDistRateLimited answers a download the upstream rate-limited, or

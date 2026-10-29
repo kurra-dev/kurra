@@ -82,37 +82,94 @@ func TestShutdownClock_NothingStartsTheClockBeforeTheFirstCall(t *testing.T) {
 	}
 }
 
-// The drain the shutdown log announces is the window the listeners really get
-// once the accept grace is over: the grace never shortens it.
-func TestListenerDrain_IsTheListenerWindowAfterTheGrace(t *testing.T) {
-	for _, timeout := range []time.Duration{10 * time.Second, 25 * time.Second, 60 * time.Second} {
-		for _, grace := range []time.Duration{0, 5 * time.Second, 30 * time.Second} {
-			cfg := config.Config{ShutdownTimeout: timeout, ShutdownAcceptGrace: grace}
-			f := newFakeNow()
-			c := clockOn(f, shutdownBudget(cfg))
-			c.Deadline()
-			f.advance(grace)
-			graceEnd := f.now()
-			ctx, cancel := c.CtxBefore(flushReserve, flushFloor)
-			if got := deadlineOf(t, ctx).Sub(graceEnd); got != listenerDrain(timeout) {
-				t.Errorf("timeout %v, grace %v: listeners get %v after the grace, listenerDrain says %v", timeout, grace, got, listenerDrain(timeout))
+// The windows a configuration gives each part of a shutdown. A drain timeout of
+// zero is the shutdown as it was before the drain had its own budget.
+func TestShutdownBudget_Windows(t *testing.T) {
+	const s = time.Second
+	cases := []struct {
+		name                  string
+		grace, timeout, drain time.Duration
+		wantDrain, wantBrief  time.Duration
+		wantBudget, wantJobs  time.Duration
+		wantSoftStop          time.Duration
+	}{
+		{"defaults", 5 * s, 25 * s, 5 * time.Minute, 5 * time.Minute, 20 * s, 310 * s, 30 * s, 25 * s},
+		{"drain off", 5 * s, 25 * s, 0, 20 * s, 20 * s, 30 * s, 30 * s, 25 * s},
+		{"drain shorter than the timeout's window", 5 * s, 60 * s, 30 * s, 55 * s, 55 * s, 65 * s, 65 * s, 60 * s},
+		{"no grace", 0, 10 * s, time.Minute, time.Minute, 5 * s, 65 * s, 10 * s, 5 * s},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Config{ShutdownAcceptGrace: tc.grace, ShutdownTimeout: tc.timeout, ShutdownDrainTimeout: tc.drain}
+			for _, w := range []struct {
+				what      string
+				got, want time.Duration
+			}{
+				{"listenerDrain", listenerDrain(cfg), tc.wantDrain},
+				{"briefDrain", briefDrain(cfg), tc.wantBrief},
+				{"shutdownBudget", shutdownBudget(cfg), tc.wantBudget},
+				{"jobsBudget", jobsBudget(cfg), tc.wantJobs},
+				{"softStopTimeout", softStopTimeout(jobsBudget(cfg)), tc.wantSoftStop},
+			} {
+				if w.got != w.want {
+					t.Errorf("%s = %v, want %v", w.what, w.got, w.want)
+				}
 			}
-			if got := softStopTimeout(shutdownBudget(cfg)); got != grace+timeout-flushReserve {
-				t.Errorf("timeout %v, grace %v: jobs get %v, want the grace plus %v", timeout, grace, got, timeout-flushReserve)
-			}
-			cancel()
-		}
+		})
 	}
 }
 
-func TestShutdownBudget_AddsTheGraceToTheTimeout(t *testing.T) {
-	cfg := config.Config{ShutdownTimeout: 25 * time.Second, ShutdownAcceptGrace: 5 * time.Second}
-	if got := shutdownBudget(cfg); got != 30*time.Second {
-		t.Fatalf("shutdownBudget = %v, want 30s", got)
+// A drain that takes its whole window leaves the final steps the flush reserve
+// after it, and the shutdown ends at shutdownBudget; one that ends early leaves
+// the jobs' deadline alone.
+func TestShutdownClock_DrainWindowsOnTheClock(t *testing.T) {
+	const s = time.Second
+	for _, tc := range []struct {
+		name         string
+		drainTook    time.Duration // after the grace
+		wantDeadline func(cfg config.Config) time.Duration
+	}{
+		{"the whole window", 5 * time.Minute, shutdownBudget},
+		{"a moment", 2 * s, jobsBudget},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg := config.Config{ShutdownAcceptGrace: 5 * s, ShutdownTimeout: 25 * s, ShutdownDrainTimeout: 5 * time.Minute}
+			f := newFakeNow()
+			c := clockOn(f, jobsBudget(cfg))
+			start := f.now()
+			c.Deadline()
+			f.advance(cfg.ShutdownAcceptGrace)
+			dataCtx, cancelData := c.CtxSince(cfg.ShutdownAcceptGrace+listenerDrain(cfg), flushFloor)
+			defer cancelData()
+			if got := deadlineOf(t, dataCtx).Sub(f.now()); got != listenerDrain(cfg) {
+				t.Errorf("listeners get %v after the grace, listenerDrain says %v", got, listenerDrain(cfg))
+			}
+			briefCtx, cancelBrief := c.CtxSince(cfg.ShutdownAcceptGrace+briefDrain(cfg), flushFloor)
+			defer cancelBrief()
+			if got := deadlineOf(t, briefCtx).Sub(f.now()); got != briefDrain(cfg) {
+				t.Errorf("brief listeners get %v after the grace, briefDrain says %v", got, briefDrain(cfg))
+			}
+			f.advance(tc.drainTook)
+			c.Extend(flushReserve)
+			if got, want := c.Deadline().Sub(start), tc.wantDeadline(cfg); got != want {
+				t.Errorf("deadline %v after the start, want %v", got, want)
+			}
+		})
 	}
-	cfg.ShutdownAcceptGrace = 0
-	if got := shutdownBudget(cfg); got != 25*time.Second {
-		t.Fatalf("shutdownBudget without a grace = %v, want 25s", got)
+}
+
+func TestShutdownClock_ExtendNeverShortens(t *testing.T) {
+	f := newFakeNow()
+	c := clockOn(f, 30*time.Second)
+	first := c.Deadline()
+	c.Extend(time.Second)
+	if !c.Deadline().Equal(first) {
+		t.Fatalf("Extend moved the deadline from %v to %v", first, c.Deadline())
+	}
+	f.advance(40 * time.Second)
+	c.Extend(5 * time.Second)
+	if want := f.now().Add(5 * time.Second); !c.Deadline().Equal(want) {
+		t.Fatalf("deadline after Extend = %v, want %v", c.Deadline(), want)
 	}
 }
 

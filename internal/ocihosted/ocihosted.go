@@ -222,7 +222,7 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 	c.Request = c.Request.WithContext(context.WithValue(ctx, redirectNoteKey{}, note))
 	read := !write && (target.Manifest || target.Blob)
 	if read {
-		sw := api.NewStreamWriter(c, w, api.StreamOptions{Ecosystem: string(reg.Ecosystem), Cache: "hosted"})
+		sw := api.NewStreamWriter(c, w, api.StreamOptions{Ecosystem: string(reg.Ecosystem), Cache: "hosted", Buffering: api.BufferingAllowed})
 		h.wire.ServeHTTP(sw, c.Request)
 		_ = sw.Finish()
 	} else {

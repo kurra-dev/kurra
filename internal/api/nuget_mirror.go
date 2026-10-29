@@ -357,7 +357,7 @@ func (m *nugetMirror) servePackage(c *gin.Context, reg registries.Registry, id, 
 		return
 	}
 	setContentLength(c, d)
-	streamFetched(c, m.deps, principal, art, d.Body, d.Hit)
+	streamFetched(c, m.deps, principal, art, d.Body, d)
 }
 
 // serveRegistration serves a registration index, page or leaf of id, rewritten

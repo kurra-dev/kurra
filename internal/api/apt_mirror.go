@@ -292,11 +292,12 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 	// The fetch is its own upstream read, so what it returns is checked again:
 	// an upstream must not answer the peek with one package and the fetch
 	// with another. With a deny list the package always streams.
-	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
+	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, cache.DeliverOptions{})
 	noteOpenFailure(c, err, artifactStream(art, false))
 	if !handleFetchError(c, deps, art, err, http.StatusNotFound, http.StatusGone) {
 		return
 	}
+	rc := d.Body
 	defer func() { _ = rc.Close() }()
 	var head bytes.Buffer
 	control, err := debfile.ReadControlFile(io.TeeReader(rc, &head))
@@ -313,7 +314,7 @@ func serveAptMirrorBinary(c *gin.Context, deps Deps, reg registries.Registry, ad
 		}
 		return
 	}
-	streamFetched(c, deps, principal, art, io.MultiReader(&head, rc), hit)
+	streamFetched(c, deps, principal, art, io.MultiReader(&head, rc), d)
 }
 
 // aptPeekControl reads the control file of the package on the upstream,

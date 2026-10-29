@@ -182,3 +182,15 @@ func artifactStream(art registry.Artifact, hit bool) StreamOptions {
 	}
 	return o
 }
+
+// deliveredStream is artifactStream for a delivered body, with its buffering
+// hint: a direct-mode miss is checked as it streams; any other body is read
+// from storage, where it was checked whole.
+func deliveredStream(art registry.Artifact, d cache.Delivery) StreamOptions {
+	o := artifactStream(art, d.Hit)
+	o.Buffering = BufferingAllowed
+	if d.Direct {
+		o.Buffering = BufferingOff
+	}
+	return o
+}

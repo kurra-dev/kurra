@@ -41,7 +41,7 @@ func TestStreamFetched_AnyEOFRefusalAbortsNotOnlyIntegrity(t *testing.T) {
 	c := newTestContext(rec, httptest.NewRequest(http.MethodGet, "/x", nil))
 	r := &bytesThenError{body: []byte("leading bytes"), err: &cache.ErrArtifactBlocked{}}
 
-	streamFetched(c, Deps{}, auth.Principal{}, registry.Artifact{Ecosystem: "npm"}, r, false)
+	streamFetched(c, Deps{}, auth.Principal{}, registry.Artifact{Ecosystem: "npm"}, r, cache.Delivery{Direct: true})
 
 	if !c.GetBool(abortConnectionKey) {
 		t.Fatal("a direct-mode ErrArtifactBlocked at EOF was served as a clean response, not aborted")

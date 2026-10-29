@@ -117,7 +117,7 @@ func ServeHostedFile(c *gin.Context, gw *cache.Gateway, f HostedFile, h HostedHo
 	}
 	body := &hostedObject{ctx: ctx, gw: gw, principal: principal, art: f.Artifact, size: f.Size}
 	defer body.close()
-	sw := NewStreamWriter(c, c.Writer, StreamOptions{Ecosystem: string(f.Registry.Ecosystem), Cache: "hosted"})
+	sw := NewStreamWriter(c, c.Writer, StreamOptions{Ecosystem: string(f.Registry.Ecosystem), Cache: "hosted", Buffering: BufferingAllowed})
 	w := &openBeforeStatus{ResponseWriter: sw, sw: sw, body: body}
 	http.ServeContent(w, singleRange(c.Request), "", f.ModTime, body)
 	if w.failed {
