@@ -366,6 +366,12 @@ Keep an ingress's upstream keep-alive timeout below kurra's
 `KURRA_HTTP_IDLE_TIMEOUT` (120 seconds; nginx and AWS ALB use 60, Traefik 90),
 or the ingress may reuse a connection kurra has just closed and answer 502.
 
+Leave the ingress's read timeout for request bodies unset or long: an absolute
+limit (Traefik's `respondingTimeouts.readTimeout`, 60 seconds by default) cuts
+any upload that takes longer as a whole. kurra bounds stalled uploads itself:
+a body that sends nothing for `KURRA_HTTP_BODY_IDLE_TIMEOUT` (60 seconds) fails,
+and `KURRA_HTTP_BODY_MIN_RATE` can add a floor on its rate.
+
 ## Memory limit
 
 Set a memory limit under `resources` (the default `resources: {}` sets none).

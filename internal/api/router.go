@@ -775,6 +775,13 @@ type Deps struct {
 	// client that stopped reading before the connection is cut; zero uses
 	// DefaultWriteIdleTimeout. See StreamTransfers.
 	WriteIdleTimeout time.Duration `wire:"optional"`
+	// BodyIdleTimeout is how long a request body may go without sending a
+	// byte before its read fails (KURRA_HTTP_BODY_IDLE_TIMEOUT); zero means
+	// DefaultBodyIdleTimeout. BodyMinRate is the slowest a body may arrive,
+	// in bytes per second (KURRA_HTTP_BODY_MIN_RATE); zero sets no floor.
+	// See bodyReadDeadline.
+	BodyIdleTimeout time.Duration `wire:"optional"`
+	BodyMinRate     int64         `wire:"optional"`
 	// AllowHTTPPublicEndpoint permits a plain-http bucket public_endpoint
 	// (dev and test stacks only).
 	AllowHTTPPublicEndpoint bool `wire:"optional"`
@@ -931,7 +938,7 @@ func NewRouter(deps Deps) http.Handler {
 	// to be queued before any handler starts writing a body) — gin's
 	// c.Next() cascade makes both hold given this order.
 	engine.Use(SecurityHeaders(httpsBase(deps)))
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), StreamTransfers(deps), AbortConnection(), gin.Recovery(), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), StreamTransfers(deps), AbortConnection(), gin.Recovery(), bodyReadDeadline(deps), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
 
 	engine.GET("/healthz", handleHealth)
 	engine.GET("/readyz", handleReadyz(deps.Readiness))

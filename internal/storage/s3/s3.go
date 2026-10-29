@@ -255,7 +255,7 @@ func newStore(p storeParams) *Store {
 		// Put needs without buffering a whole artifact in memory, and
 		// transfermanager isn't yet as battle-tested. Revisit if/when
 		// transfermanager stabilizes.
-		uploader:      manager.NewUploader(client), //nolint:staticcheck // deprecated but deliberate — see comment above
+		uploader:      manager.NewUploader(abortDetached{client}), //nolint:staticcheck // deprecated but deliberate — see comment above
 		bucket:        p.bucket,
 		presignTTL:    presignTTL,
 		maxPresignTTL: p.maxPresignTTL,
@@ -291,6 +291,22 @@ func nilIfEmpty(s string) *string {
 		return nil
 	}
 	return &s
+}
+
+// abortTimeout bounds the abort of a failed multipart upload.
+const abortTimeout = 30 * time.Second
+
+// abortDetached sends the abort of a failed multipart upload on a context the
+// failure did not cancel. The uploader aborts on the context of the Put, and
+// a Put fails most often because that context ended (a request body that
+// stalled or a client that went away); the abort would then fail too and
+// leave the uploaded parts stored.
+type abortDetached struct{ manager.UploadAPIClient }
+
+func (a abortDetached) AbortMultipartUpload(ctx context.Context, in *awss3.AbortMultipartUploadInput, opts ...func(*awss3.Options)) (*awss3.AbortMultipartUploadOutput, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), abortTimeout)
+	defer cancel()
+	return a.UploadAPIClient.AbortMultipartUpload(ctx, in, opts...)
 }
 
 // countingReader wraps r, counting bytes read — so Put can still report
