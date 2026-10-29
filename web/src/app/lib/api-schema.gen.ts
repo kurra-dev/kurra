@@ -286,6 +286,7 @@ export interface components {
             vulnerabilities: components["schemas"]["VulnerabilityStatus"];
         };
         ArtifactDownload: {
+            /** @description ExpiresAt is when a presigned URL stops working; a download Kurra serves itself has none. */
             expires_at?: string;
             reason?: string;
             status: string;

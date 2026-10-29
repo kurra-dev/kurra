@@ -43,7 +43,10 @@ The right-hand side of the Packages page once a package is selected. The seam wi
 - **Per-file downloads.** Every row of the Platforms/Files tables (and the Terraform SHASUMS/signature list) has its own
   icon button "Download <filename>" (`RowDownloadButton`, the table's `actions` column). It mints a presigned URL for
   that row's version and path (`artifacts/download`) and opens it in a new tab, so nothing is buffered in memory; the
-  button shows busy while its own request runs. The Actions menu's Download still acts on the selected row.
+  button shows busy while its own request runs. The Actions menu's Download still acts on the selected row. The URL is
+  the storage's own presigned one, except when the tenant's bucket has no public endpoint, where a browser may not reach
+  the address Kurra dials: the answer's `url` is then the same request with `stream=true`, which Kurra serves as an
+  attachment after the same checks. A failed request's toast ends with the server's reason.
 - **Sidebar facts** use the full width of the column: side by side with the main column (pane 960px and up) each row
   is label over value, otherwise the usual inline row. Long values (hashes, paths, digests) go through `FitText`:
   the head takes all the room there is and is cut in the middle only when it runs out, the tail always stays, and the

@@ -160,6 +160,27 @@ func (g *Gateway) PresignGetWithAdapter(ctx context.Context, principal auth.Prin
 	return PresignedHit{Presigned: p, Key: hit.Key, Size: hit.Size}, true, nil
 }
 
+// OpenHit opens art for reading when it is cached and passes the same gates
+// PresignGetWithAdapter runs, for a caller that serves the bytes itself
+// because the tenant's clients cannot reach the store. found is false on a miss
+// and a governance denial is returned as an error, as PresignGetWithAdapter
+// returns it. The body is the caller's to close; size is -1 when the store
+// could not say.
+func (g *Gateway) OpenHit(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (body io.ReadCloser, size int64, found bool, err error) {
+	hit, found, err := g.resolveHit(ctx, principal, art, adapter)
+	if err != nil || !found {
+		return nil, -1, false, err
+	}
+	rc, err := hit.Store.Get(ctx, hit.Key)
+	if errors.Is(err, storage.ErrNotFound) {
+		return nil, -1, false, nil
+	}
+	if err != nil {
+		return nil, -1, false, fmt.Errorf("cache: open: %w", err)
+	}
+	return rc, hit.Size, true, nil
+}
+
 // PutDirect writes r to storage under art's key for principal's tenant,
 // bypassing the upstream-fetch path — used when the resolved store can't
 // presign and kurra must accept an upload body itself.

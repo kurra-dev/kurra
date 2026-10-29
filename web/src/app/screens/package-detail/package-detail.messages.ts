@@ -106,12 +106,13 @@ export function usePackageDetailMessages() {
         message: "Copied to clipboard",
         comment: "Notification after a value was copied to the clipboard.",
       }),
-      downloadFailed: t({
-        id: "package-detail.header.download-failed",
-        message: "Couldn't get a download link",
-        comment:
-          "Notification when requesting a download link for a file failed.",
-      }),
+      downloadFailed: (reason: string) =>
+        t({
+          id: "package-detail.header.download-failed",
+          message: `Couldn't get a download link. ${reason}`,
+          comment:
+            "Notification when requesting a download link for a file failed. The placeholder is a sentence that says why.",
+        }),
       downloadUnavailable: t({
         id: "package-detail.header.download-unavailable",
         message: "Download isn't available for this file",
