@@ -921,10 +921,11 @@ func TestRBACPermissions_GoConstantsMatchSeededCatalog(t *testing.T) {
 		t.Fatalf("migrate: %v", err)
 	}
 
-	var seeded []string
-	if err := database.NewSelect().Table("permissions").Column("key").Scan(ctx, &seeded); err != nil {
+	var all []string
+	if err := database.NewSelect().Table("permissions").Column("key").Scan(ctx, &all); err != nil {
 		t.Fatalf("select permissions.key: %v", err)
 	}
+	seeded := withoutEnterpriseOnly(all)
 	seededSet := make(map[string]struct{}, len(seeded))
 	for _, k := range seeded {
 		seededSet[k] = struct{}{}
@@ -956,6 +957,18 @@ func TestRBACPermissions_GoConstantsMatchSeededCatalog(t *testing.T) {
 var enterpriseOnlyClassification = map[string][2]string{
 	"billing:read":  {"read", "org"},
 	"billing:write": {"write", "org"},
+}
+
+// withoutEnterpriseOnly drops the saas-only keys, which a database shared with
+// an enterprise build has seeded.
+func withoutEnterpriseOnly(keys []string) []string {
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		if _, ok := enterpriseOnlyClassification[k]; !ok {
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // Every seeded permission row carries the verb_class and scope the Go
@@ -1267,8 +1280,12 @@ func TestRBACCustomRoles_CRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListPermissions: %v", err)
 	}
-	if len(perms) != len(rbac.AllPermissions()) {
-		t.Fatalf("ListPermissions returned %d entries, want %d", len(perms), len(rbac.AllPermissions()))
+	keys := make([]string, 0, len(perms))
+	for _, p := range perms {
+		keys = append(keys, p.Key)
+	}
+	if got := len(withoutEnterpriseOnly(keys)); got != len(rbac.AllPermissions()) {
+		t.Fatalf("ListPermissions returned %d catalog entries, want %d", got, len(rbac.AllPermissions()))
 	}
 
 	// CreateRole, then confirm it round-trips through GetRole/ListRoles
