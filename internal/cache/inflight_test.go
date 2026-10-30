@@ -375,7 +375,7 @@ func TestUpstreamInflight_NoLeakOnPanicsAndErrors(t *testing.T) {
 		if err := fetchRecovering(gw, coldArt("x"), adapter); err == nil {
 			t.Fatal("want the panic")
 		}
-		requireNoSlots(t, gw, "tenant:a:npm", "host:npm")
+		requireNoSlots(t, gw, "tenant:a:npm", "host:npm", upstreamTotalKey)
 	})
 	t.Run("body read panics", func(t *testing.T) {
 		gw := inflightGateway(1, 1, 0)
@@ -385,7 +385,7 @@ func TestUpstreamInflight_NoLeakOnPanicsAndErrors(t *testing.T) {
 		if err := fetchRecovering(gw, coldArt("x"), adapter); err == nil {
 			t.Fatal("want the panic")
 		}
-		requireNoSlots(t, gw, "tenant:a:npm", "host:npm")
+		requireNoSlots(t, gw, "tenant:a:npm", "host:npm", upstreamTotalKey)
 	})
 	t.Run("rate limit refuses", func(t *testing.T) {
 		gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0.01, 1), WithUpstreamMaxWait(time.Millisecond), WithUpstreamInflight(1, 1, 0))
@@ -398,7 +398,7 @@ func TestUpstreamInflight_NoLeakOnPanicsAndErrors(t *testing.T) {
 		if !errors.As(err, &busy) {
 			t.Fatalf("err = %v, want the rate limit's refusal", err)
 		}
-		requireNoSlots(t, gw, "tenant:a:npm", "host:npm")
+		requireNoSlots(t, gw, "tenant:a:npm", "host:npm", upstreamTotalKey)
 	})
 	t.Run("credential unavailable", func(t *testing.T) {
 		gw := inflightGateway(1, 1, 0)
@@ -408,7 +408,7 @@ func TestUpstreamInflight_NoLeakOnPanicsAndErrors(t *testing.T) {
 		if err := fetchRecovering(gw, art, adapter); !errors.Is(err, ErrCredentialUnavailable) {
 			t.Fatalf("err = %v, want ErrCredentialUnavailable", err)
 		}
-		requireNoSlots(t, gw, "tenant:a:npm", "host:npm")
+		requireNoSlots(t, gw, "tenant:a:npm", "host:npm", upstreamTotalKey)
 	})
 }
 

@@ -318,7 +318,7 @@ func TestLoad_UpstreamRateLimits(t *testing.T) {
 }
 
 func TestLoad_UpstreamInflight(t *testing.T) {
-	for _, k := range []string{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "KURRA_UPSTREAM_QUEUE_WAIT"} {
+	for _, k := range []string{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "KURRA_UPSTREAM_QUEUE_WAIT", "KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL"} {
 		t.Setenv(k, "")
 	}
 	c := Load()
@@ -326,21 +326,36 @@ func TestLoad_UpstreamInflight(t *testing.T) {
 		t.Fatalf("defaults = %d per host, %d per tenant, %s wait; want 64, 16, 5s",
 			c.UpstreamMaxInflightPerHost, c.UpstreamMaxInflightPerTenant, c.UpstreamQueueWait)
 	}
+	if c.UpstreamMaxInflightTotal != UpstreamMaxInflightTotalFromMemory {
+		t.Fatalf("total unset = %d, want UpstreamMaxInflightTotalFromMemory", c.UpstreamMaxInflightTotal)
+	}
 	if err := c.Validate(); err != nil {
 		t.Fatalf("defaults: %v", err)
 	}
 
+	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", "40")
+	if c := Load(); c.UpstreamMaxInflightTotal != 40 {
+		t.Fatalf("total = %d, want 40", c.UpstreamMaxInflightTotal)
+	}
+
 	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "0")
 	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "0")
+	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", "0")
 	t.Setenv("KURRA_UPSTREAM_QUEUE_WAIT", "0")
-	if err := Load().Validate(); err != nil {
+	c = Load()
+	if err := c.Validate(); err != nil {
 		t.Fatalf("all off: %v", err)
+	}
+	if c.UpstreamMaxInflightTotal != 0 {
+		t.Fatalf("total = %d, want 0 (off)", c.UpstreamMaxInflightTotal)
 	}
 
 	for _, tc := range []struct{ key, value string }{
 		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "-1"},
 		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "many"},
 		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "-3"},
+		{"KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", "-1"},
+		{"KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", "lots"},
 		{"KURRA_UPSTREAM_QUEUE_WAIT", "-1s"},
 		{"KURRA_UPSTREAM_QUEUE_WAIT", "soon"},
 	} {

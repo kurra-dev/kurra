@@ -276,6 +276,7 @@ func run(version string, ed Edition) int {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slogOpts))
 	slog.SetDefault(logger)
 	configureMemoryLimit(cfg)
+	inflightTotal := upstreamInflightTotal(cfg)
 
 	// ctx is canceled on SIGINT/SIGTERM — covers startup (a slow migration
 	// can be interrupted too, not just the server loop below) through to
@@ -651,6 +652,7 @@ func run(version string, ed Edition) int {
 	gateway := cache.New(bucketResolver, rl.UpstreamOption,
 		cache.WithUpstreamMetadataRateLimit(cfg.UpstreamMetadataRateLimit, cfg.UpstreamMetadataRateBurst),
 		cache.WithUpstreamInflight(cfg.UpstreamMaxInflightPerHost, cfg.UpstreamMaxInflightPerTenant, cfg.UpstreamQueueWait),
+		cache.WithUpstreamInflightTotal(inflightTotal),
 		cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached),
 		cache.WithMetadataFreshness(cfg.MetadataFreshness, cfg.MetadataStaleWhileRevalidate), cache.WithStopContext(ctx),
 		cache.WithStorageWriteStallTimeout(cfg.StorageWriteStallTimeout))
