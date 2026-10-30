@@ -38,6 +38,7 @@ var unlimitedAllowed = map[string]string{
 	"internal/api/github_onboarding.go":     "display count for the organization picker",
 	"internal/registries/seed.go":           "the default mirror set is created for every tenant, outside the mirror ceiling",
 	"internal/ociregistry/pgtest/pgtest.go": "test helper that builds fixtures",
+	"internal/hostedbench/hostedbench.go":   "benchmark fixture that seeds a tenant and its hosted registries",
 }
 
 // quotaAllowed lists where CodeQuotaExceeded may be written, as a file or as
