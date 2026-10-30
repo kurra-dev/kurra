@@ -30,7 +30,7 @@ type env struct {
 	ten  *tenancypg.Store
 }
 
-func setup(t *testing.T) env {
+func setup(t testing.TB) env {
 	t.Helper()
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
@@ -54,7 +54,7 @@ func setup(t *testing.T) env {
 	}
 }
 
-func (e env) tenant(t *testing.T) string {
+func (e env) tenant(t testing.TB) string {
 	t.Helper()
 	ctx := context.Background()
 	o, err := e.org.CreateOrganization(ctx, "Acme")
@@ -75,7 +75,7 @@ func uniq(prefix string) string {
 // testUpstream is what e.create binds credentials to and e.mirror points at.
 const testUpstream = "https://registry.example.com"
 
-func (e env) create(t *testing.T, tenantID, name string) upstreamcred.Credential {
+func (e env) create(t testing.TB, tenantID, name string) upstreamcred.Credential {
 	t.Helper()
 	c, err := e.cred.Create(context.Background(), tenantID, upstreamcred.New{
 		Name: name, Scheme: upstreamcred.SchemeBearer, Secret: "s3cret-" + name,
