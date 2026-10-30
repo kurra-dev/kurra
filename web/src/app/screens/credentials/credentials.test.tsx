@@ -691,6 +691,47 @@ describe("Credentials: add", () => {
   });
 });
 
+describe("Credentials: add with an upstream rate limit", () => {
+  it("sends the limit with the new credential", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage();
+    await screen.findByText("hub-login");
+    await user.click(
+      screen.getByRole("button", { name: "Add upstream credential" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Add upstream credential",
+    });
+    await user.type(within(dialog).getByLabelText(/^Name/), "npm-ci");
+    await user.type(
+      within(dialog).getByLabelText(/^Allowed upstreams/),
+      "https://registry.example.com",
+    );
+    await user.click(
+      dialog.querySelector('input[name="secret"]') as HTMLInputElement,
+    );
+    await user.paste(SECRET);
+    await user.type(within(dialog).getByLabelText(/^Upstream rate limit/), "8");
+    await user.type(within(dialog).getByLabelText(/^Upstream burst/), "16");
+    await user.click(
+      within(dialog).getByRole("button", { name: "Add upstream credential" }),
+    );
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/upstream-credentials"),
+      ).toEqual([
+        {
+          name: "npm-ci",
+          scheme: "bearer",
+          secret: SECRET,
+          allowed_upstreams: ["https://registry.example.com"],
+          upstream_rate_limit: { requests_per_second: 8, burst: 16 },
+        },
+      ]),
+    );
+  });
+});
+
 describe("Credentials: edit", () => {
   it("changes only what changed", async () => {
     const fn = stubRegistriesApi(world());
@@ -813,6 +854,109 @@ describe("Credentials: edit", () => {
         "An upstream credential with this name already exists. Choose another name.",
       ),
     ).not.toHaveLength(0);
+  });
+});
+
+describe("Credentials: upstream rate limit", () => {
+  const limited = () =>
+    world({
+      credentials: CREDS.map((c) =>
+        c.id === "cr2"
+          ? { ...c, upstream_rate_limit: { requests_per_second: 5, burst: 10 } }
+          : { ...c },
+      ),
+    });
+  const editCr2 = async () =>
+    screen.findByRole("dialog", { name: "Edit ghcr-token" });
+  const save = (user: User, dialog: HTMLElement) =>
+    user.click(within(dialog).getByRole("button", { name: "Save changes" }));
+  const patches = (fn: ReturnType<typeof stubRegistriesApi>) =>
+    calls(fn, "PATCH", "/api/v1/tenants/t1/upstream-credentials/cr2");
+
+  it("sets a rate on a credential, leaving the burst to the server", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { edit: "cr2" });
+    const dialog = await editCr2();
+    expect(
+      within(dialog).getByText(/every mirror that uses it/),
+    ).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/can only lower Kurra's rate/),
+    ).toBeInTheDocument();
+    await user.type(
+      within(dialog).getByLabelText(/^Upstream rate limit/),
+      "2.5",
+    );
+    await save(user, dialog);
+    await waitFor(() =>
+      expect(patches(fn)).toEqual([
+        { upstream_rate_limit: { requests_per_second: 2.5 } },
+      ]),
+    );
+  });
+
+  it("changes the burst of a limit", async () => {
+    const fn = stubRegistriesApi(limited());
+    const { user } = renderPage(admin, { edit: "cr2" });
+    const dialog = await editCr2();
+    expect(within(dialog).getByLabelText(/^Upstream rate limit/)).toHaveValue(
+      "5",
+    );
+    const burst = within(dialog).getByLabelText(/^Upstream burst/);
+    expect(burst).toHaveValue("10");
+    await user.clear(burst);
+    await user.type(burst, "20");
+    await save(user, dialog);
+    await waitFor(() =>
+      expect(patches(fn)).toEqual([
+        { upstream_rate_limit: { requests_per_second: 5, burst: 20 } },
+      ]),
+    );
+  });
+
+  it("removes a limit when both fields are emptied", async () => {
+    const fn = stubRegistriesApi(limited());
+    const { user } = renderPage(admin, { edit: "cr2" });
+    const dialog = await editCr2();
+    await user.clear(within(dialog).getByLabelText(/^Upstream rate limit/));
+    await user.clear(within(dialog).getByLabelText(/^Upstream burst/));
+    await save(user, dialog);
+    await waitFor(() =>
+      expect(patches(fn)).toEqual([{ upstream_rate_limit: null }]),
+    );
+  });
+
+  it("validates before sending", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { edit: "cr2" });
+    const dialog = await editCr2();
+    await user.type(within(dialog).getByLabelText(/^Upstream burst/), "4");
+    await save(user, dialog);
+    expect(
+      await within(dialog).findByText(
+        "Enter an upstream rate limit to set a burst.",
+      ),
+    ).toBeInTheDocument();
+    await user.type(
+      within(dialog).getByLabelText(/^Upstream rate limit/),
+      "20000",
+    );
+    await save(user, dialog);
+    expect(
+      await within(dialog).findByText(
+        "Enter a number more than 0 and at most 10,000.",
+      ),
+    ).toBeInTheDocument();
+    expect(patches(fn)).toEqual([]);
+  });
+
+  it("is shown in the details panel", async () => {
+    stubRegistriesApi(limited());
+    renderPage(admin, { credential: "cr2" });
+    const drawer = await screen.findByRole("dialog", { name: "ghcr-token" });
+    expect(drawer).toHaveTextContent(
+      "5 requests per second, up to 10 at once, shared by every mirror using it",
+    );
   });
 });
 

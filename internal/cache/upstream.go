@@ -108,32 +108,51 @@ func (g *Gateway) checkQuota(ctx context.Context, principal auth.Principal, art 
 }
 
 // resolveCredential resolves the credential the mirror registry that art is
-// fetched through references (art.UpstreamCredentialID). None configured is
-// an anonymous fetch, (nil, nil); a configured one that cannot be resolved
-// (missing, deleted, store or decrypt error) is ErrCredentialUnavailable and
-// the caller must not contact the upstream (fail closed). Only CallUpstream
-// reaches it, so every credentialed request passes the same protections.
+// fetched through references and records its use: lookupCredential then
+// markCredentialUsed.
 func (g *Gateway) resolveCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*registry.Credential, error) {
+	_, cred, err := g.lookupCredential(ctx, principal, art)
+	if err == nil {
+		g.markCredentialUsed(principal, art)
+	}
+	return cred, err
+}
+
+// lookupCredential resolves the credential the mirror registry that art is
+// fetched through references (art.UpstreamCredentialID), with what the adapter
+// attaches. None configured is an anonymous fetch, (nil, nil, nil); a
+// configured one that cannot be resolved (missing, deleted, store or decrypt
+// error, unsupported scheme) is ErrCredentialUnavailable and the caller must
+// not contact the upstream (fail closed). Only CallUpstream reaches it, so
+// every credentialed request passes the same protections.
+func (g *Gateway) lookupCredential(ctx context.Context, principal auth.Principal, art registry.Artifact) (*upstreamcred.Resolved, *registry.Credential, error) {
 	if art.UpstreamCredentialID == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if g.UpstreamCredentials == nil {
-		return nil, fmt.Errorf("%w: no upstream credential store", ErrCredentialUnavailable)
+		return nil, nil, fmt.Errorf("%w: no upstream credential store", ErrCredentialUnavailable)
 	}
 	resolved, err := g.UpstreamCredentials.Resolve(ctx, principal.TenantID, art.UpstreamCredentialID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrCredentialUnavailable, err)
+		return nil, nil, fmt.Errorf("%w: %w", ErrCredentialUnavailable, err)
 	}
 	cred, err := toRegistryCredential(resolved.Scheme, resolved.Username, resolved.Secret)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	// Best effort and debounced inside the store: no database write on the
-	// hot path, and never a reason to fail the fetch.
+	return &resolved, cred, nil
+}
+
+// markCredentialUsed records that a call went out with art's credential. Best
+// effort and debounced inside the store: no database write on the hot path,
+// and never a reason to fail the fetch.
+func (g *Gateway) markCredentialUsed(principal auth.Principal, art registry.Artifact) {
+	if art.UpstreamCredentialID == "" {
+		return
+	}
 	if rec, ok := g.UpstreamCredentials.(upstreamcred.UsageRecorder); ok {
 		rec.MarkUsed(principal.TenantID, art.UpstreamCredentialID)
 	}
-	return cred, nil
 }
 
 func toRegistryCredential(scheme, username, secret string) (*registry.Credential, error) {
@@ -162,8 +181,14 @@ func (g *Gateway) WaitUpstream(ctx context.Context, principal auth.Principal, ar
 }
 
 func (g *Gateway) waitUpstream(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+	return g.waitUpstreamFor(ctx, kind, principal, art, adapter, credentialBudget{})
+}
+
+// waitUpstreamFor is waitUpstream that first takes a token from own, the
+// budget of the credential the call goes out with.
+func (g *Gateway) waitUpstreamFor(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, own credentialBudget) error {
 	start := time.Now()
-	err := g.limiter.Wait(ctx, kind, principal.TenantID, g.upstreamRateKey(art, adapter))
+	err := g.limiter.Wait(ctx, kind, principal.TenantID, g.upstreamRateKey(art, adapter), own)
 	g.rateLimitWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
 	return err
 }

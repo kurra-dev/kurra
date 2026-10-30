@@ -53,6 +53,11 @@ func (s *Store) Create(ctx context.Context, tenantID string, in upstreamcred.New
 	if err != nil {
 		return upstreamcred.Credential{}, err
 	}
+	if in.UpstreamRateLimit != nil {
+		if err := in.UpstreamRateLimit.Validate(); err != nil {
+			return upstreamcred.Credential{}, err
+		}
+	}
 	ciphertext, err := credential.Seal(in.Secret)
 	if err != nil {
 		return upstreamcred.Credential{}, err
@@ -67,6 +72,7 @@ func (s *Store) Create(ctx context.Context, tenantID string, in upstreamcred.New
 		SecretCiphertext: ciphertext,
 		AllowedUpstreams: allowed,
 	}
+	row.RateLimit, row.RateBurst = rateLimitColumns(in.UpstreamRateLimit)
 	if _, err := s.db.NewInsert().Model(row).Returning(strings.Join(metaColumns, ", ")).Exec(ctx); err != nil {
 		if isPgError(err, "23505") {
 			return upstreamcred.Credential{}, upstreamcred.ErrNameTaken
@@ -272,6 +278,15 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u upstreamcred.
 		row.UpdatedAt = now
 
 		cols := []string{"name", "description", "scheme", "username", "updated_at"}
+		if u.UpstreamRateLimit != nil {
+			if u.UpstreamRateLimit.RequestsPerSecond != 0 {
+				if err := u.UpstreamRateLimit.Validate(); err != nil {
+					return err
+				}
+			}
+			row.RateLimit, row.RateBurst = rateLimitColumns(u.UpstreamRateLimit)
+			cols = append(cols, "upstream_rate_limit", "upstream_rate_burst")
+		}
 		if u.AllowedUpstreams != nil {
 			next, err := upstreamcred.NormalizeAllowed(*u.AllowedUpstreams)
 			if err != nil {

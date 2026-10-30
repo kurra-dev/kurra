@@ -36,13 +36,14 @@ func WithUpstreamMaxWait(d time.Duration) Option {
 	return func(g *Gateway) { g.upstreamMaxWait = d }
 }
 
-// waitUpstreamBounded waits for a token of kind, answering ErrUpstreamBusy at
+// waitUpstreamBounded waits for a token of kind (and of own, the budget of
+// the credential the call goes out with), answering ErrUpstreamBusy at
 // once when the limiter's next turn comes after the bound or ctx's deadline,
 // with RetryAfter set to that turn. Without it a burst of different cold
 // artifacts queues every request behind the limit, each holding a goroutine,
 // an upload slot and a client that has usually gone by the time its turn
 // comes.
-func (g *Gateway) waitUpstreamBounded(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
+func (g *Gateway) waitUpstreamBounded(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, own credentialBudget) error {
 	limit := g.upstreamMaxWait
 	if limit == 0 {
 		limit = defaultUpstreamMaxWait
@@ -53,7 +54,7 @@ func (g *Gateway) waitUpstreamBounded(ctx context.Context, kind UpstreamKind, pr
 		waitCtx, cancel = context.WithTimeout(ctx, limit)
 		defer cancel()
 	}
-	err := g.waitUpstream(waitCtx, kind, principal, art, adapter)
+	err := g.waitUpstreamFor(waitCtx, kind, principal, art, adapter, own)
 	var tooLong *ratelimit.WaitTooLongError
 	switch {
 	case err == nil:

@@ -8,6 +8,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // UpstreamCall describes one request kurra makes to an upstream on a tenant's
@@ -111,18 +112,25 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 			release()
 		}
 	}()
-	if err := g.waitUpstreamBounded(ctx, call.Kind, p, art, adapter); err != nil {
+	// The credential is resolved before the rate limit: its own limit is the
+	// first bucket the call waits on, and one that cannot be resolved spends
+	// no token.
+	var resolved *upstreamcred.Resolved
+	var cred *registry.Credential
+	if !call.Anonymous {
+		if resolved, cred, err = g.lookupCredential(ctx, p, art); err != nil {
+			return ctx, nil, noRelease, err
+		}
+	}
+	if err := g.waitUpstreamBounded(ctx, call.Kind, p, art, adapter, credentialBudgetOf(resolved)); err != nil {
 		var busy *ErrUpstreamBusy
 		if errors.As(err, &busy) {
 			return ctx, nil, noRelease, err
 		}
 		return ctx, nil, noRelease, fmt.Errorf("cache: rate limit: %w", err)
 	}
-	var cred *registry.Credential
-	if !call.Anonymous {
-		if cred, err = g.resolveCredential(ctx, p, art); err != nil {
-			return ctx, nil, noRelease, err
-		}
+	if cred != nil {
+		g.markCredentialUsed(p, art)
 	}
 	handed = true
 	return ctx, cred, release, nil

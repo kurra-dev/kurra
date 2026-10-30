@@ -17259,7 +17259,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `credentials:write` permission on `tenant_id`. The secret is\nwrite-only: never echoed back, here or by any other endpoint. `allowed_upstreams` is\nrequired: the URL prefixes (1 to 25) the credential may be sent to. A registry can use the\ncredential only when its `upstream_url` equals one or lies below it on a path-segment boundary.",
+                "description": "Requires the `credentials:write` permission on `tenant_id`. The secret is\nwrite-only: never echoed back, here or by any other endpoint. `allowed_upstreams` is\nrequired: the URL prefixes (1 to 25) the credential may be sent to. A registry can use the\ncredential only when its `upstream_url` equals one or lies below it on a path-segment boundary.\n`upstream_rate_limit` (optional) caps the calls kurra makes with the credential, from every\nmirror that uses it, artifacts and metadata together: `requests_per_second` (more than 0, at\nmost 10000, fractions allowed) and `burst` (1 to 10000, default the rate rounded up). It only\nlowers what kurra sends; the deployment's own upstream limits still apply.",
                 "consumes": [
                     "application/json"
                 ],
@@ -17314,7 +17314,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: bad name/scheme, missing username/secret, or missing or invalid allowed_upstreams",
+                        "description": "validation_error: bad name/scheme, missing username/secret, missing or invalid allowed_upstreams, or an invalid upstream_rate_limit",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -17452,7 +17452,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `credentials:write` permission on `tenant_id`. Only the fields present\nchange; send `secret` to rotate it, which sets `secret_rotated_at` (a rename or any other\nedit does not). Registries referencing the credential pick up the new secret on their\nnext upstream fetch. `allowed_upstreams` replaces the list of URL prefixes the credential\nmay be sent to: removing entries needs nothing more, but adding or replacing one requires\n`secret` in the same request (422 otherwise), and it is refused with 409 while a registry\nin any state would be left outside the new list.",
+                "description": "Requires the `credentials:write` permission on `tenant_id`. Only the fields present\nchange; send `secret` to rotate it, which sets `secret_rotated_at` (a rename or any other\nedit does not). Registries referencing the credential pick up the new secret on their\nnext upstream fetch. `allowed_upstreams` replaces the list of URL prefixes the credential\nmay be sent to: removing entries needs nothing more, but adding or replacing one requires\n`secret` in the same request (422 otherwise), and it is refused with 409 while a registry\nin any state would be left outside the new list. `upstream_rate_limit` replaces the\ncredential's rate limit (see the create endpoint), `null` removes it; every mirror using\nthe credential applies the change on its next upstream call.",
                 "consumes": [
                     "application/json"
                 ],
@@ -25192,6 +25192,14 @@
                 "secret": {
                     "type": "string"
                 },
+                "upstream_rate_limit": {
+                    "description": "UpstreamRateLimit caps the calls kurra makes with the credential, from\nevery mirror that uses it, artifact fetches and metadata reads together.\nIt only lowers what kurra sends.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/UpstreamRateLimitRequest"
+                        }
+                    ]
+                },
                 "username": {
                     "type": "string"
                 }
@@ -29686,6 +29694,15 @@
                 "secret": {
                     "type": "string"
                 },
+                "upstream_rate_limit": {
+                    "description": "UpstreamRateLimit replaces the credential's rate limit; null removes it.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/UpstreamRateLimitRequest"
+                        }
+                    ],
+                    "x-nullable": true
+                },
                 "username": {
                     "type": "string"
                 }
@@ -29804,6 +29821,14 @@
                 "updated_at": {
                     "type": "string"
                 },
+                "upstream_rate_limit": {
+                    "description": "UpstreamRateLimit caps the calls made with the credential, from every\nmirror that uses it; absent is no cap of its own.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/UpstreamRateLimit"
+                        }
+                    ]
+                },
                 "used_by_count": {
                     "description": "UsedByCount is how many of Registries are active.",
                     "type": "integer"
@@ -29845,6 +29870,39 @@
                 },
                 "state": {
                     "type": "string"
+                }
+            }
+        },
+        "UpstreamRateLimit": {
+            "type": "object",
+            "required": [
+                "burst",
+                "requests_per_second"
+            ],
+            "properties": {
+                "burst": {
+                    "description": "Burst is how many calls may go at once after a quiet spell.",
+                    "type": "integer"
+                },
+                "requests_per_second": {
+                    "description": "RequestsPerSecond is the sustained rate, fractions allowed (0.5 is one\ncall every two seconds).",
+                    "type": "number"
+                }
+            }
+        },
+        "UpstreamRateLimitRequest": {
+            "type": "object",
+            "required": [
+                "requests_per_second"
+            ],
+            "properties": {
+                "burst": {
+                    "description": "Burst is how many calls may go at once after a quiet spell, 1 to\n10000. It defaults to requests_per_second rounded up.",
+                    "type": "integer"
+                },
+                "requests_per_second": {
+                    "description": "RequestsPerSecond is the sustained rate: more than 0, at most 10000,\nfractions allowed (0.5 is one call every two seconds).",
+                    "type": "number"
                 }
             }
         },

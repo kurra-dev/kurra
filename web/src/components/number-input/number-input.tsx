@@ -165,6 +165,7 @@ export function NumberInput(props: NumberInputProps) {
 
   const inputRef = useRef<HTMLInputElement>(null);
   const setRef = useMergedRef<HTMLInputElement>(ref, inputRef);
+  const hiddenRef = useRef<HTMLInputElement>(null);
   const unitId = useId();
 
   useEffect(() => {
@@ -199,7 +200,11 @@ export function NumberInput(props: NumberInputProps) {
     setDraft(text);
     syncStepper(text);
     const p = parseNumber(text, decimals, allowNegative);
-    setValue(p.ok ? p.n : null);
+    const n = p.ok ? p.n : null;
+    // A form reading its FormData in this same input event (dirty tracking) sees the new value, not the last render's.
+    if (hiddenRef.current)
+      hiddenRef.current.value = n === null ? "" : String(n);
+    setValue(n);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
@@ -347,6 +352,7 @@ export function NumberInput(props: NumberInputProps) {
       {showStepper ? button("increase", atMax) : null}
       {name ? (
         <input
+          ref={hiddenRef}
           type="hidden"
           name={name}
           form={form}

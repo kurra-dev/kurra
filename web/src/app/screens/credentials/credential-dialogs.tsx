@@ -8,6 +8,7 @@ import {
   type FormErrors,
 } from "@/components/create-edit-form";
 import { FieldDescription, FieldLabel } from "@/components/field";
+import { NumberInput } from "@/components/number-input";
 import { SecretInput } from "@/components/secret-input";
 import {
   Select,
@@ -33,18 +34,24 @@ import {
   ALLOWED_UPSTREAMS_MAX,
   DESCRIPTION_MAX,
   NAME_MAX,
+  RATE_LIMIT_MAX,
   SCHEMES,
   SCHEME_LABEL,
   SECRET_MAX,
   USERNAME_MAX,
   isScheme,
   parseAllowedUpstreams,
+  rateLimitChange,
   validateAllowedUpstreams,
+  validateBurst,
   validateDescription,
   validateName,
+  validateRate,
   validateSecret,
   validateUsername,
 } from "./credentials-model";
+
+type RateLimit = NonNullable<UpstreamCredential["upstream_rate_limit"]>;
 import {
   useCredentialsMessages,
   type CredentialsMessages,
@@ -110,6 +117,12 @@ function serverError(
               ? t.allowedUpstreamsTooMany(ALLOWED_UPSTREAMS_MAX)
               : t.allowedUpstreamsInvalid;
           break;
+        case "upstream_rate_limit.requests_per_second":
+          fields.upstream_rate_limit = t.rateLimitInvalid(RATE_LIMIT_MAX);
+          break;
+        case "upstream_rate_limit.burst":
+          fields.upstream_rate_burst = t.burstInvalid(RATE_LIMIT_MAX);
+          break;
       }
     }
     return {
@@ -134,6 +147,53 @@ const problemText = (t: CredentialsMessages) => ({
         ? t.allowedUpstreamsTooMany(ALLOWED_UPSTREAMS_MAX)
         : t.allowedUpstreamsInvalid,
 });
+
+/** The rate limit fields' errors, for validate. */
+function rateLimitErrors(
+  t: CredentialsMessages,
+  values: FormData,
+  errors: Record<string, ReactNode>,
+) {
+  const rate = text(values.get("upstream_rate_limit"));
+  if (validateRate(rate))
+    errors.upstream_rate_limit = t.rateLimitInvalid(RATE_LIMIT_MAX);
+  const burst = validateBurst(text(values.get("upstream_rate_burst")), rate);
+  if (burst)
+    errors.upstream_rate_burst =
+      burst === "required" ? t.burstNeedsRate : t.burstInvalid(RATE_LIMIT_MAX);
+}
+
+/** The credential's upstream rate limit: a rate and a burst, both empty for none. */
+function RateLimitFields({ limit }: { limit?: RateLimit | undefined }) {
+  const t = useCredentialsMessages();
+  return (
+    <>
+      <CreateEditField name="upstream_rate_limit">
+        <FieldLabel>{t.rateLimitLabel}</FieldLabel>
+        <NumberInput
+          name="upstream_rate_limit"
+          defaultValue={limit?.requests_per_second ?? null}
+          min={0}
+          max={RATE_LIMIT_MAX}
+          decimals={2}
+          unit={t.rateLimitUnit}
+        />
+        <FieldDescription>{t.rateLimitHelp}</FieldDescription>
+      </CreateEditField>
+      <CreateEditField name="upstream_rate_burst">
+        <FieldLabel>{t.burstLabel}</FieldLabel>
+        <NumberInput
+          name="upstream_rate_burst"
+          defaultValue={limit?.burst ?? null}
+          min={1}
+          max={RATE_LIMIT_MAX}
+          unit={t.burstUnit}
+        />
+        <FieldDescription>{t.burstHelp(RATE_LIMIT_MAX)}</FieldDescription>
+      </CreateEditField>
+    </>
+  );
+}
 
 function SchemeSelect({
   value,
@@ -206,12 +266,18 @@ export function CreateCredentialDialog({
       parseAllowedUpstreams(text(values.get("allowed_upstreams"))),
     );
     if (allowed) errors.allowed_upstreams = problem.allowedUpstreams(allowed);
+    rateLimitErrors(t, values, errors);
     return errors;
   };
 
   const onSubmit = async (values: FormData): Promise<CreateEditResult> => {
     const name = text(values.get("name")).trim();
     const description = text(values.get("description")).trim();
+    const rateLimit = rateLimitChange(
+      undefined,
+      text(values.get("upstream_rate_limit")),
+      text(values.get("upstream_rate_burst")),
+    );
     try {
       const row = await create.mutateAsync({
         name,
@@ -224,6 +290,7 @@ export function CreateCredentialDialog({
         ...(scheme === "basic"
           ? { username: text(values.get("username")).trim() }
           : {}),
+        ...(rateLimit ? { upstream_rate_limit: rateLimit } : {}),
       });
       created.current = row;
       return { ok: true, message: t.added(row.name) };
@@ -245,7 +312,7 @@ export function CreateCredentialDialog({
       title={t.addTitle}
       description={t.addDescription}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
-      fieldCount={6}
+      fieldCount={8}
       submitLabel={t.addSubmit}
       validate={validate}
       onSubmit={onSubmit}
@@ -292,6 +359,8 @@ export function CreateCredentialDialog({
         <Textarea name="allowed_upstreams" spellCheck={false} />
         <FieldDescription>{t.allowedUpstreamsHelp}</FieldDescription>
       </CreateEditField>
+
+      <RateLimitFields />
     </CreateEditDialog>
   );
 }
@@ -342,6 +411,7 @@ export function EditCredentialDialog({
       const found = validateSecret(secret);
       if (found) errors.secret = problem.secret(found);
     }
+    rateLimitErrors(t, values, errors);
     return errors;
   };
 
@@ -366,6 +436,12 @@ export function EditCredentialDialog({
     const username =
       scheme === "basic" ? text(values.get("username")).trim() : "";
     if (username !== (credential.username ?? "")) input.username = username;
+    const rateLimit = rateLimitChange(
+      credential.upstream_rate_limit,
+      text(values.get("upstream_rate_limit")),
+      text(values.get("upstream_rate_burst")),
+    );
+    if (rateLimit !== undefined) input.upstream_rate_limit = rateLimit;
     if (Object.keys(input).length === 0)
       return { ok: false, error: { message: t.editNothing } };
     try {
@@ -390,7 +466,7 @@ export function EditCredentialDialog({
       title={t.editTitle(credential.name)}
       description={t.editDescription}
       scope={<Chip>{t.scope(tenantName)}</Chip>}
-      fieldCount={6}
+      fieldCount={8}
       submitLabel={t.editSubmit}
       validate={validate}
       onSubmit={onSubmit}
@@ -452,6 +528,8 @@ export function EditCredentialDialog({
         <SecretInput name="secret" />
         <FieldDescription>{t.allowedUpstreamsSecretHelp}</FieldDescription>
       </CreateEditField>
+
+      <RateLimitFields limit={credential.upstream_rate_limit} />
     </CreateEditDialog>
   );
 }

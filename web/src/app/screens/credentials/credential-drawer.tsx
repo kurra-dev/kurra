@@ -136,6 +136,16 @@ export function CredentialDrawer({
                 </ul>
               )}
             </DescriptionListItem>
+            <DescriptionListItem term={t.factRateLimit}>
+              {credential.upstream_rate_limit ? (
+                t.rateLimitValue(
+                  credential.upstream_rate_limit.requests_per_second,
+                  credential.upstream_rate_limit.burst,
+                )
+              ) : (
+                <span className="text-fg-muted">{t.rateLimitNone}</span>
+              )}
+            </DescriptionListItem>
             <DescriptionListItem term={t.factSecret}>
               <span className="text-fg-muted">{t.secretNote}</span>
             </DescriptionListItem>

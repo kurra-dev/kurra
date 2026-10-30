@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -24,6 +25,10 @@ type createUpstreamCredentialRequest struct {
 	// AllowedUpstreams are the upstream URL prefixes the credential may be
 	// sent to (1 to 25, http or https, no user info, query or fragment).
 	AllowedUpstreams []string `json:"allowed_upstreams"`
+	// UpstreamRateLimit caps the calls kurra makes with the credential, from
+	// every mirror that uses it, artifact fetches and metadata reads together.
+	// It only lowers what kurra sends.
+	UpstreamRateLimit *upstreamRateLimitRequest `json:"upstream_rate_limit,omitempty"`
 } //@name CreateUpstreamCredentialRequest
 
 // updateUpstreamCredentialRequest changes only the fields present. The
@@ -37,7 +42,64 @@ type updateUpstreamCredentialRequest struct {
 	Username         *string   `json:"username,omitempty"`
 	Secret           *string   `json:"secret,omitempty"`
 	AllowedUpstreams *[]string `json:"allowed_upstreams,omitempty"`
+	// UpstreamRateLimit replaces the credential's rate limit; null removes it.
+	UpstreamRateLimit *upstreamRateLimitRequest `json:"upstream_rate_limit,omitempty" extensions:"x-nullable"`
+
+	// rateLimitSent is whether upstream_rate_limit was in the body, null
+	// included.
+	rateLimitSent bool
 } //@name UpdateUpstreamCredentialRequest
+
+// UnmarshalJSON notes whether upstream_rate_limit was sent, so a null that
+// removes the limit differs from leaving it out.
+func (r *updateUpstreamCredentialRequest) UnmarshalJSON(b []byte) error {
+	type plain updateUpstreamCredentialRequest
+	if err := json.Unmarshal(b, (*plain)(r)); err != nil {
+		return err
+	}
+	var present map[string]json.RawMessage
+	if err := json.Unmarshal(b, &present); err != nil {
+		return err
+	}
+	_, r.rateLimitSent = present["upstream_rate_limit"]
+	return nil
+}
+
+// upstreamRateLimitRequest caps the calls kurra makes with an upstream
+// credential, from every mirror that uses it, artifact fetches and metadata
+// reads together. It only ever lowers what kurra sends: the deployment's own
+// upstream limits still apply.
+type upstreamRateLimitRequest struct {
+	// RequestsPerSecond is the sustained rate: more than 0, at most 10000,
+	// fractions allowed (0.5 is one call every two seconds).
+	RequestsPerSecond *float64 `json:"requests_per_second"`
+	// Burst is how many calls may go at once after a quiet spell, 1 to
+	// 10000. It defaults to requests_per_second rounded up.
+	Burst *int `json:"burst,omitempty"`
+} //@name UpstreamRateLimitRequest
+
+// rateLimitOf is req as the store takes it, its burst filled in. A missing
+// rate is an *upstreamcred.InvalidError; the store checks the ranges.
+func rateLimitOf(req upstreamRateLimitRequest) (*upstreamcred.RateLimit, error) {
+	if req.RequestsPerSecond == nil {
+		return nil, &upstreamcred.InvalidError{Field: "upstream_rate_limit.requests_per_second", Message: "is required"}
+	}
+	lim := upstreamcred.RateLimit{RequestsPerSecond: *req.RequestsPerSecond}
+	if req.Burst != nil {
+		lim.Burst = *req.Burst
+	} else {
+		lim.Burst = upstreamcred.DefaultBurst(lim.RequestsPerSecond)
+	}
+	return &lim, lim.Validate()
+}
+
+// rateLimitDetail is the audit text of a credential's rate limit.
+func rateLimitDetail(l *upstreamcred.RateLimit) string {
+	if l == nil {
+		return " upstream_rate_limit=none"
+	}
+	return " upstream_rate_limit=" + strconv.FormatFloat(l.RequestsPerSecond, 'f', -1, 64) + "/s burst=" + strconv.Itoa(l.Burst)
+}
 
 // writeUpstreamCredentialError maps the store's sentinel errors to the
 // admin API's shared error shapes.
@@ -93,6 +155,10 @@ func recordUpstreamCredentialAudit(c *gin.Context, deps Deps, action, tenantID, 
 // @Description	write-only: never echoed back, here or by any other endpoint. `allowed_upstreams` is
 // @Description	required: the URL prefixes (1 to 25) the credential may be sent to. A registry can use the
 // @Description	credential only when its `upstream_url` equals one or lies below it on a path-segment boundary.
+// @Description	`upstream_rate_limit` (optional) caps the calls kurra makes with the credential, from every
+// @Description	mirror that uses it, artifacts and metadata together: `requests_per_second` (more than 0, at
+// @Description	most 10000, fractions allowed) and `burst` (1 to 10000, default the rate rounded up). It only
+// @Description	lowers what kurra sends; the deployment's own upstream limits still apply.
 // @Tags			upstream-credentials
 // @Accept			json
 // @Produce		json
@@ -103,7 +169,7 @@ func recordUpstreamCredentialAudit(c *gin.Context, deps Deps, action, tenantID, 
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: name already in use"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad name/scheme, missing username/secret, or missing or invalid allowed_upstreams"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad name/scheme, missing username/secret, missing or invalid allowed_upstreams, or an invalid upstream_rate_limit"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/upstream-credentials [post]
 func createUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
@@ -122,18 +188,29 @@ func createUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			writeUpstreamCredentialError(c, err, "create upstream credential")
 			return
 		}
+		var rateLimit *upstreamcred.RateLimit
+		if req.UpstreamRateLimit != nil {
+			if rateLimit, err = rateLimitOf(*req.UpstreamRateLimit); err != nil {
+				writeUpstreamCredentialError(c, err, "create upstream credential")
+				return
+			}
+		}
 
 		cred, err := deps.UpstreamCredentials.Create(c.Request.Context(), tenantID, upstreamcred.New{
 			Name: req.Name, Description: req.Description, Scheme: req.Scheme,
 			Username: req.Username, Secret: req.Secret, AllowedUpstreams: allowed,
+			UpstreamRateLimit: rateLimit,
 		})
 		if err != nil {
 			writeUpstreamCredentialError(c, err, "create upstream credential")
 			return
 		}
-		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialCreate, tenantID,
-			"credential_id="+cred.ID+" name="+strconv.Quote(cred.Name)+" scheme="+cred.Scheme+
-				" allowed_upstreams="+strings.Join(cred.AllowedUpstreams, ","))
+		detail := "credential_id=" + cred.ID + " name=" + strconv.Quote(cred.Name) + " scheme=" + cred.Scheme +
+			" allowed_upstreams=" + strings.Join(cred.AllowedUpstreams, ",")
+		if cred.UpstreamRateLimit != nil {
+			detail += rateLimitDetail(cred.UpstreamRateLimit)
+		}
+		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialCreate, tenantID, detail)
 		c.JSON(http.StatusCreated, cred)
 	}
 }
@@ -263,7 +340,9 @@ func getUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 // @Description	next upstream fetch. `allowed_upstreams` replaces the list of URL prefixes the credential
 // @Description	may be sent to: removing entries needs nothing more, but adding or replacing one requires
 // @Description	`secret` in the same request (422 otherwise), and it is refused with 409 while a registry
-// @Description	in any state would be left outside the new list.
+// @Description	in any state would be left outside the new list. `upstream_rate_limit` replaces the
+// @Description	credential's rate limit (see the create endpoint), `null` removes it; every mirror using
+// @Description	the credential applies the change on its next upstream call.
 // @Tags			upstream-credentials
 // @Accept			json
 // @Produce		json
@@ -289,7 +368,8 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 		if !BindJSON(c, &req) {
 			return
 		}
-		if req.Name == nil && req.Description == nil && req.Scheme == nil && req.Username == nil && req.Secret == nil && req.AllowedUpstreams == nil {
+		if req.Name == nil && req.Description == nil && req.Scheme == nil && req.Username == nil && req.Secret == nil && req.AllowedUpstreams == nil &&
+			!req.rateLimitSent {
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "no fields to update",
 				FieldError{Field: "body", Message: "must contain at least one field to change"})
 			return
@@ -307,11 +387,24 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			}
 			allowed = &list
 		}
+		var rateLimit *upstreamcred.RateLimit
+		if req.rateLimitSent {
+			// null removes the limit: the store clears it for a zero one.
+			rateLimit = &upstreamcred.RateLimit{}
+			if req.UpstreamRateLimit != nil {
+				var err error
+				if rateLimit, err = rateLimitOf(*req.UpstreamRateLimit); err != nil {
+					writeUpstreamCredentialError(c, err, "update upstream credential")
+					return
+				}
+			}
+		}
 
 		id := c.Param("upstream_credential_id")
 		cred, err := deps.UpstreamCredentials.Update(c.Request.Context(), tenantID, id, upstreamcred.Update{
 			Name: req.Name, Description: req.Description, Scheme: req.Scheme,
 			Username: req.Username, Secret: req.Secret, AllowedUpstreams: allowed,
+			UpstreamRateLimit: rateLimit,
 		})
 		if err != nil {
 			writeUpstreamCredentialError(c, err, "update upstream credential")
@@ -330,6 +423,9 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 		}
 		if allowed != nil {
 			detail += " allowed_upstreams=" + strings.Join(cred.AllowedUpstreams, ",")
+		}
+		if req.rateLimitSent {
+			detail += rateLimitDetail(cred.UpstreamRateLimit)
 		}
 		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialUpdate, tenantID, detail)
 		c.JSON(http.StatusOK, cred)

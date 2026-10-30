@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/kurra-dev/kurra/internal/ratelimit"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // defaultUpstreamRate and defaultUpstreamBurst are the token-bucket
@@ -77,27 +78,66 @@ func (l *upstreamLimiter) configureMetadata(rate, burst float64) {
 // per-upstream ceiling that bounds all tenants combined.
 const globalCeilingFactor = 4
 
-// Wait blocks until tenantID has a token of kind for upstream, then until the
-// shared per-upstream ceiling of kind does, or ctx is done first. The tenant
-// bucket is taken first so a tenant queueing on its own budget doesn't hold
-// ceiling tokens, and one tenant saturating its bucket can't make others
-// wait; when the ceiling then refuses, the tenant's token is given back if
-// the backend can take it (ratelimit.Refunder). A turn that comes after ctx's
-// deadline is refused at once (ratelimit.WaitTooLongError). rate <= 0
-// disables both.
-func (l *upstreamLimiter) Wait(ctx context.Context, kind UpstreamKind, tenantID, upstream string) error {
+// credentialBudget is an upstream credential's own limit on the calls made
+// with it, from every mirror that uses it, artifacts and metadata alike. The
+// zero value is none.
+type credentialBudget struct {
+	id    string
+	limit upstreamBudget
+}
+
+// credentialBudgetOf is the budget of the credential a call resolved; nil
+// (an anonymous call) and a credential without a limit have none.
+func credentialBudgetOf(cred *upstreamcred.Resolved) credentialBudget {
+	if cred == nil || cred.UpstreamRateLimit == nil || cred.UpstreamRateLimit.RequestsPerSecond <= 0 {
+		return credentialBudget{}
+	}
+	l := cred.UpstreamRateLimit
+	return credentialBudget{id: cred.ID, limit: upstreamBudget{l.RequestsPerSecond, float64(l.Burst)}}
+}
+
+// Wait blocks until the credential's own bucket (when own has one) has a
+// token, then tenantID's bucket of kind for upstream, then the shared
+// per-upstream ceiling of kind, or ctx is done first. The narrowest bucket
+// goes first, so calls queueing on a credential's limit don't hold their
+// tenant's tokens and a tenant queueing on its budget doesn't hold ceiling
+// tokens: one saturating its bucket can't make the others wait. When a later
+// bucket refuses, the earlier ones' tokens are given back if the backend can
+// take them (ratelimit.Refunder). A turn that comes after ctx's deadline is
+// refused at once (ratelimit.WaitTooLongError). rate <= 0 disables the tenant
+// and ceiling buckets; the credential's own still applies, so it only ever
+// lowers what is sent.
+func (l *upstreamLimiter) Wait(ctx context.Context, kind UpstreamKind, tenantID, upstream string, own credentialBudget) error {
 	b, tenantKey, ceilingKey := l.budgets[UpstreamArtifact], "tenant:"+tenantID+":"+upstream, upstream
 	if kind == UpstreamMetadata {
 		b, tenantKey, ceilingKey = l.budgets[UpstreamMetadata], "meta:"+tenantKey, "meta:"+ceilingKey
 	}
+	var ownKey string
+	if own.id != "" {
+		ownKey = "credential:" + own.id
+		if err := l.backend.Wait(ctx, ownKey, own.limit.rate, own.limit.burst); err != nil {
+			return err
+		}
+	}
 	if err := l.backend.Wait(ctx, tenantKey, b.rate, b.burst); err != nil {
+		l.refund(ownKey, own.limit)
 		return err
 	}
 	if err := l.backend.Wait(ctx, ceilingKey, b.rate*globalCeilingFactor, b.burst*globalCeilingFactor); err != nil {
-		if r, ok := l.backend.(ratelimit.Refunder); ok {
-			r.Refund(tenantKey, b.rate, b.burst)
-		}
+		l.refund(tenantKey, b)
+		l.refund(ownKey, own.limit)
 		return err
 	}
 	return nil
+}
+
+// refund gives back a token taken from key under b, if there is a key and the
+// backend can take it.
+func (l *upstreamLimiter) refund(key string, b upstreamBudget) {
+	if key == "" {
+		return
+	}
+	if r, ok := l.backend.(ratelimit.Refunder); ok {
+		r.Refund(key, b.rate, b.burst)
+	}
 }

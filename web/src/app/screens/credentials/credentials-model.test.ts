@@ -5,10 +5,13 @@ import {
   applyFilters,
   mirrorLink,
   parseAllowedUpstreams,
+  rateLimitChange,
   sortRows,
   validateAllowedUpstreams,
   usageFromCredentials,
+  validateBurst,
   validateName,
+  validateRate,
   validateSecret,
   validateUsername,
 } from "./credentials-model";
@@ -136,6 +139,40 @@ describe("links and search state", () => {
       edit: undefined,
       rotate: undefined,
       new: undefined,
+    });
+  });
+});
+
+describe("upstream rate limit", () => {
+  it("checks the fields as the server does", () => {
+    expect(validateRate("")).toBeNull();
+    expect(validateRate("0.5")).toBeNull();
+    expect(validateRate("10,000")).toBeNull();
+    expect(validateRate("0")).toBe("range");
+    expect(validateRate("10001")).toBe("range");
+    expect(validateRate("fast")).toBe("invalid");
+    expect(validateBurst("", "")).toBeNull();
+    expect(validateBurst("4", "")).toBe("required");
+    expect(validateBurst("1.5", "2")).toBe("invalid");
+    expect(validateBurst("0", "2")).toBe("range");
+    expect(validateBurst("10001", "2")).toBe("range");
+    expect(validateBurst("4", "2")).toBeNull();
+  });
+
+  it("sends only a change", () => {
+    const limit = { requests_per_second: 5, burst: 10 };
+    expect(rateLimitChange(undefined, "", "")).toBeUndefined();
+    expect(rateLimitChange(limit, "5", "10")).toBeUndefined();
+    expect(rateLimitChange(limit, "", "")).toBeNull();
+    expect(rateLimitChange(undefined, "2.5", "")).toEqual({
+      requests_per_second: 2.5,
+    });
+    expect(rateLimitChange(limit, "5", "")).toEqual({
+      requests_per_second: 5,
+    });
+    expect(rateLimitChange(limit, "1,000", "20")).toEqual({
+      requests_per_second: 1000,
+      burst: 20,
     });
   });
 });

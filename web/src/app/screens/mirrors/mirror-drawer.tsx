@@ -220,6 +220,21 @@ export function MirrorDrawer({
                   </span>
                 )}
               </DescriptionListItem>
+              {credential ? (
+                <DescriptionListItem term={t.factRateLimit}>
+                  {credential.upstream_rate_limit ? (
+                    t.rateLimitValue(
+                      credential.upstream_rate_limit.requests_per_second,
+                      credential.upstream_rate_limit.burst,
+                      credential.name,
+                    )
+                  ) : (
+                    <span className="text-fg-muted">
+                      {t.rateLimitNone(credential.name)}
+                    </span>
+                  )}
+                </DescriptionListItem>
+              ) : null}
               <DescriptionListItem term={t.factRetention}>
                 {t.retentionValue(registry.retention_days)}
               </DescriptionListItem>

@@ -71,6 +71,7 @@ is no store to fall back to for a tenant without one.
 | `kev_entries`, `kev_sync_state` | The KEV sync (every edition; `KURRA_KEV_ENABLED`) | One entry of CISA's Known Exploited Vulnerabilities catalogue per CVE (not tenant-scoped, reproducible from the public catalogue; each sync replaces the whole set), and a single row of sync progress | Known-exploited entries on advisories in the API |
 | `advisory_cache` | The OSV index and npm advisory lookups | Advisories per `ecosystem, package_name, version` | Security advisories screen, vulnerability status |
 | `registries` | The admin API | Each registry: `kind` (`mirror` or `hosted`), `slug`, `upstream_url`, `upstream_credential_id`, and `settings` (`delivery_mode`, `osv_release`, ...) | Registry resolution on every request |
+| `registry_credentials` | The admin API | Each upstream credential: name, scheme, the sealed secret, `allowed_upstreams`, and its own upstream rate limit (`upstream_rate_limit`, `upstream_rate_burst`, both set or neither) | Every credentialed upstream call, which resolves the credential (secret and limit) in one read |
 | `registry_reserved_names`, `ever_hosted_names` | The admin API; hosted publishes | The names a mirror must refuse | The mirror name denial |
 | `upstream_ip_allowlist` | The admin API | Per-registry caller allowlists | Registry resolution (hosted and mirror) |
 | `api_token_registries` | Token creation | Which registries a registry-scoped token may use | Token verification |

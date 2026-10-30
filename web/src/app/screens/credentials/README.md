@@ -31,6 +31,11 @@ Fields (`upstreamcred.Credential`, the whole response; the secret is write-only 
 - Schemes (`upstreamcred.Scheme*`): `basic` (HTTP Basic: username and secret, the secret is the password or token), `bearer`
   (`Authorization: Bearer <secret>`), `raw` (`Authorization: <secret>`, unprefixed, the Cargo convention).
 - Secret: required on create, at most 8192 characters, no other rule (no complexity, no format check; credentials are issued by the upstream).
+- `upstream_rate_limit` (optional, on create, PATCH and read): `{requests_per_second, burst}`, a cap on the calls kurra makes with the
+  credential, from every mirror that uses it, artifacts and metadata together. It only lowers kurra's rate: the deployment's limits still apply.
+  Rate more than 0 and at most 10000 (fractions allowed), burst 1 to 10000 (left out: the rate rounded up); `null` on PATCH removes it; `422` on
+  `upstream_rate_limit.requests_per_second` or `.burst`. Absent when unset. The add and edit forms have a rate and a burst field (both empty for
+  none); the details panel shows the limit; changes are audited with the new values.
 
 ### Endpoints and gates
 
