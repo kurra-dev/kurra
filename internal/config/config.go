@@ -87,6 +87,13 @@ type Config struct {
 	UpstreamMaxInflightPerTenant int
 	UpstreamQueueWait            time.Duration
 
+	// UpstreamMaxInflightTotal caps the artifact calls open at once on this
+	// replica, toward every host and from every tenant together, to bound
+	// the memory fills hold; 0 turns it off. Unset it is
+	// UpstreamMaxInflightTotalFromMemory, and the cap is derived from the Go
+	// memory limit at start. See cache.WithUpstreamInflightTotal.
+	UpstreamMaxInflightTotal int
+
 	// CredentialEncryptionKey encrypts tenant-configured upstream
 	// credentials at rest (internal/credential.SetEncryptionKey) — see
 	// URLSigningKey's doc comment for the same "random-per-process if
@@ -638,6 +645,9 @@ func (c Config) Validate() error {
 	if c.UpstreamMaxInflightPerTenant < 0 {
 		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT must be 0 (no cap) or a whole number of calls, such as 16"))
 	}
+	if c.UpstreamMaxInflightTotal < 0 && c.UpstreamMaxInflightTotal != UpstreamMaxInflightTotalFromMemory {
+		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL must be 0 (no cap) or a whole number of calls, such as 64; unset derives it from the memory limit"))
+	}
 	if c.UpstreamQueueWait < 0 {
 		errs = append(errs, errors.New("KURRA_UPSTREAM_QUEUE_WAIT must be a duration of zero or more, such as 5s; 0 refuses at once when no slot is free"))
 	}
@@ -835,6 +845,7 @@ func Load() Config {
 		UpstreamMaxInflightPerHost:   getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", 64),
 		UpstreamMaxInflightPerTenant: getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", 16),
 		UpstreamQueueWait:            getEnvDurationChecked("KURRA_UPSTREAM_QUEUE_WAIT", 5*time.Second),
+		UpstreamMaxInflightTotal:     getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", UpstreamMaxInflightTotalFromMemory),
 
 		BootstrapTokenFile: getEnv("KURRA_BOOTSTRAP_TOKEN_FILE", "./bootstrap-admin-token"),
 		BootstrapTokenTTL:  getEnvDuration("KURRA_BOOTSTRAP_TOKEN_TTL", 24*time.Hour),
@@ -1180,6 +1191,11 @@ const (
 // the Go heap does not count: goroutine stacks are counted, but cgo, mapped
 // files and the page cache of files written are not.
 const DefaultMemoryLimitRatio = 0.85
+
+// UpstreamMaxInflightTotalFromMemory is UpstreamMaxInflightTotal when
+// KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL is unset: the cap is derived from the Go
+// memory limit once it is set.
+const UpstreamMaxInflightTotalFromMemory = math.MinInt
 
 // getEnvFloatChecked is getEnvFloat, but an unparseable value is NaN rather
 // than the fallback, so validation reports it instead of hiding it.

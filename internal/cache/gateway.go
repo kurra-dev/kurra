@@ -323,7 +323,7 @@ func WithGoroutines(g *safego.Group) Option {
 // and applies any options. With no WithUpstreamRateLimit option, upstream
 // requests are still rate-limited, using package defaults — see
 // defaultUpstreamRate — and the in-flight caps apply their defaults unless
-// WithUpstreamInflight sets them.
+// WithUpstreamInflight and WithUpstreamInflightTotal set them.
 func New(buckets BucketResolver, opts ...Option) *Gateway {
 	g := &Gateway{
 		Buckets:   buckets,

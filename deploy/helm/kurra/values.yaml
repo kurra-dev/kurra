@@ -66,7 +66,12 @@ replicaCount: 1
 # kurra sets the Go runtime's soft memory limit to 85% of it at start
 # (KURRA_MEMORY_LIMIT_RATIO; an explicit GOMEMLIMIT wins), so the garbage
 # collector keeps the heap under the limit rather than the pod being
-# OOM-killed; without one it sets nothing.
+# OOM-killed; without one it sets nothing. The cap on cold artifact fills
+# open at once on a pod (KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL, about 10 MiB of
+# heap each) is derived from that limit: 21 for a 512Mi limit, 64 with
+# none. The per-host and per-tenant upstream caps are per pod too, so more
+# replicas open more calls toward an upstream; the upstream rate limit,
+# shared across pods with Valkey, is the cluster-wide politeness control.
 # -----------------------------------------------------------------------
 resources: {}
   # requests:

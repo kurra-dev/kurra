@@ -171,16 +171,22 @@ read to the end or closed, so a multi-minute layer download holds one for
 minutes. Artifact fetches and metadata reads (package documents, indexes,
 probes) have separate slots, so long downloads never hold up a revalidation;
 an upstream sees at most twice the host cap from one replica. The caps are
-counted per replica, also when Valkey is configured. A call that waits longer
-than the queue wait for a slot is answered `503` with `Retry-After`, or a
-cached package document is served stale. The rate limit is a politeness
-ceiling on top, for calls too short for the caps to bound; a mirror with its
-own upstream credential has its own rate budget.
+counted per replica, also when Valkey is configured, so N replicas open up to
+N times the host cap toward one upstream. Each open artifact fill also holds
+replica memory, about 10 MiB of upload buffers for a file of 5 MiB or more,
+so a third cap, derived from the replica's memory limit, bounds the fills open
+on it across every host. A call that waits longer than the queue wait for a
+slot is answered `503` with `Retry-After`, or a cached package document is
+served stale. The rate limit is a politeness ceiling on top, for calls too
+short for the caps to bound; with Valkey its buckets are shared, so it is the
+cluster-wide politeness control. A mirror with its own upstream credential
+has its own rate budget.
 
 | Variable | Default | What it does |
 |---|---|---|
 | `KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST` | `64` | Most calls open at once toward one upstream host, all tenants together, per kind; `0` turns the cap off. |
 | `KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT` | `16` | Most calls open at once from one tenant toward one upstream host, per kind; `0` turns the cap off. A tenant queues on its own cap first, so it cannot hold the host's slots while it waits. |
+| `KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL` | from the memory limit | Most artifact calls open at once on this replica, every host and tenant together; metadata reads are not counted. Unset, it is half the Go memory limit (see `KURRA_MEMORY_LIMIT_RATIO`) divided by 10 MiB, at least `16`, or `64` with no limit: `21` for a 512 MiB container, `43` for a 1 GiB one. The value in effect is logged at start. `0` turns the cap off. A call queues on it last, so it holds no replica slot while it waits for its tenant's or host's. |
 | `KURRA_UPSTREAM_QUEUE_WAIT` | `5s` | How long a call waits for a free slot before it is refused; `0` refuses at once when none is free. |
 | `KURRA_UPSTREAM_RATE_LIMIT` / `KURRA_UPSTREAM_RATE_BURST` | `200` / `400` | Artifact fetches a tenant may start per second toward one upstream, and the burst; all tenants together get four times that. `0` turns it off. |
 | `KURRA_UPSTREAM_METADATA_RATE_LIMIT` / `KURRA_UPSTREAM_METADATA_RATE_BURST` | `200` / `400` | The same for metadata reads. |

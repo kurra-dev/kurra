@@ -441,6 +441,18 @@ OOM-killed. The start-up log line `go memory limit set from the container's
 memory limit` shows the value. Without a container limit nothing is set. A
 `GOMEMLIMIT` in `extraEnv` always wins, and a ratio of 0 turns this off.
 
+The limit also sizes how many cold artifact fills a pod keeps open at once,
+toward every upstream host from every tenant together: each holds about
+10 MiB of heap while it streams into the bucket, so the cap is half the Go
+memory limit's worth of fills, at least 16 (21 for a 512Mi limit), or 64 with
+no limit. A fill past it waits up to `KURRA_UPSTREAM_QUEUE_WAIT` and is then
+answered `503` with `Retry-After`. The start-up log line `upstream in-flight
+caps per replica` shows the value; set `KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL` in
+`extraEnv` to override it (`0` turns it off). The per-host and per-tenant
+upstream caps are per pod as well, so each replica added opens up to that many
+more calls toward an upstream; the upstream rate limit, shared by every pod
+when Valkey is configured, is the cluster-wide politeness control.
+
 ## Verification
 
 `make helm-lint` lints and renders every values set in `ci/` (bundled,
