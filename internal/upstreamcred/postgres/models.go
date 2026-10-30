@@ -25,6 +25,8 @@ type dbCredential struct {
 	SecretRotatedAt  time.Time  `bun:"secret_rotated_at,notnull,default:now()"`
 	LastUsedAt       *time.Time `bun:"last_used_at"`
 	AllowedUpstreams []string   `bun:"allowed_upstreams,array,notnull"`
+	RateLimit        *float64   `bun:"upstream_rate_limit"`
+	RateBurst        *int       `bun:"upstream_rate_burst"`
 }
 
 func (c dbCredential) toDomain() upstreamcred.Credential {
@@ -42,11 +44,29 @@ func (c dbCredential) toDomain() upstreamcred.Credential {
 		CreatedAt:   c.CreatedAt,
 		UpdatedAt:   c.UpdatedAt,
 
-		AllowedUpstreams: allowed,
-		SecretRotatedAt:  c.SecretRotatedAt,
-		LastUsedAt:       c.LastUsedAt,
-		Registries:       []upstreamcred.RegistryRef{},
+		AllowedUpstreams:  allowed,
+		UpstreamRateLimit: rateLimitOf(c.RateLimit, c.RateBurst),
+		SecretRotatedAt:   c.SecretRotatedAt,
+		LastUsedAt:        c.LastUsedAt,
+		Registries:        []upstreamcred.RegistryRef{},
 	}
+}
+
+func rateLimitOf(rate *float64, burst *int) *upstreamcred.RateLimit {
+	if rate == nil || burst == nil {
+		return nil
+	}
+	return &upstreamcred.RateLimit{RequestsPerSecond: *rate, Burst: *burst}
+}
+
+// rateLimitColumns is l as the row's two columns: both nil for no limit (nil,
+// or a zero RateLimit).
+func rateLimitColumns(l *upstreamcred.RateLimit) (*float64, *int) {
+	if l == nil || l.RequestsPerSecond == 0 {
+		return nil, nil
+	}
+	rate, burst := l.RequestsPerSecond, l.Burst
+	return &rate, &burst
 }
 
 func (c dbCredential) toResolved() (upstreamcred.Resolved, error) {
@@ -58,4 +78,4 @@ func (c dbCredential) toResolved() (upstreamcred.Resolved, error) {
 }
 
 // metaColumns is every column except the secret: list and get never load it.
-var metaColumns = []string{"id", "tenant_id", "name", "description", "scheme", "username", "created_at", "updated_at", "secret_rotated_at", "last_used_at", "allowed_upstreams"}
+var metaColumns = []string{"id", "tenant_id", "name", "description", "scheme", "username", "created_at", "updated_at", "secret_rotated_at", "last_used_at", "allowed_upstreams", "upstream_rate_limit", "upstream_rate_burst"}

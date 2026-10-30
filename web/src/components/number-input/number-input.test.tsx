@@ -400,6 +400,26 @@ describe("NumberInput", () => {
     expect(input()).not.toHaveAttribute("name");
   });
 
+  it("[unit] a form reading FormData in its change handler sees the value just typed", async () => {
+    const seen: (string | null)[] = [];
+    const { user } = renderWithProviders(
+      <form
+        onChange={(e) =>
+          seen.push(new FormData(e.currentTarget).get("rate") as string | null)
+        }
+      >
+        <NumberInput
+          aria-label="A"
+          name="rate"
+          decimals={2}
+          aria-describedby="h"
+        />
+      </form>,
+    );
+    await user.type(input(), "2.5");
+    expect(seen).toEqual(["2", "", "2.5"]);
+  });
+
   it("V9 CC-27 FCC-07 [unit] unavailable is readonly and aria-disabled; steppers and keys do nothing", async () => {
     const { user } = renderWithProviders(
       <NumberInput

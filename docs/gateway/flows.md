@@ -135,12 +135,12 @@ flowchart TD
         bl --> age["Minimum release age"]
         age --> dig["Expected digest, read from<br/>the registry's own metadata"]
         dig --> bo["Upstream backoff window"]
-        bo --> rl["Per-upstream rate limit<br/>waits for a token"]
-        rl --> qu["Known upstream quota"]
+        bo --> qu["Known upstream quota"]
         qu --> cr["Resolve the upstream credential"]
+        cr --> rl["Rate limit: the credential's own,<br/>then per-upstream; waits for a token"]
     end
 
-    cr --> fetch["adapter.Fetch"]
+    rl --> fetch["adapter.Fetch"]
     fetch --> put["Stream through a tee:<br/>store.Put, three hashes, a spool file"]
 
     subgraph post["After the bytes are stored, before the first byte is served"]
@@ -247,8 +247,8 @@ sequenceDiagram
         G-->>H: the copy, and one background revalidation as below
     end
     G->>G: coalesce identical requests
-    G->>G: per-upstream rate limit
     G->>G: resolve the upstream credential
+    G->>G: rate limit: the credential's own, then per-upstream
     G->>U: GET with If-None-Match, the cached ETag
     alt 304 Not Modified
         U-->>G: no body

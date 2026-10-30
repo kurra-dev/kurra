@@ -68,6 +68,11 @@ func (f *fakeUpstreamCredStore) Create(_ context.Context, tenantID string, in up
 	if err != nil {
 		return upstreamcred.Credential{}, err
 	}
+	if in.UpstreamRateLimit != nil {
+		if err := in.UpstreamRateLimit.Validate(); err != nil {
+			return upstreamcred.Credential{}, err
+		}
+	}
 	if f.nameTaken(tenantID, in.Name, "") {
 		return upstreamcred.Credential{}, upstreamcred.ErrNameTaken
 	}
@@ -77,6 +82,7 @@ func (f *fakeUpstreamCredStore) Create(_ context.Context, tenantID string, in up
 		ID: fmt.Sprintf("cred-%d", f.nextID), TenantID: tenantID, Name: in.Name, Description: in.Description,
 		Scheme: in.Scheme, Username: in.Username, CreatedAt: now, UpdatedAt: now,
 		SecretRotatedAt: now, Registries: []upstreamcred.RegistryRef{}, AllowedUpstreams: allowed,
+		UpstreamRateLimit: in.UpstreamRateLimit,
 	}
 	f.rows[c.ID] = upstreamcred.Resolved{Credential: c, Secret: in.Secret}
 	return c, nil
@@ -173,6 +179,15 @@ func (f *fakeUpstreamCredStore) Update(_ context.Context, tenantID, id string, u
 	}
 	if u.Username != nil {
 		r.Username = *u.Username
+	}
+	if u.UpstreamRateLimit != nil {
+		r.UpstreamRateLimit = nil
+		if u.UpstreamRateLimit.RequestsPerSecond != 0 {
+			if err := u.UpstreamRateLimit.Validate(); err != nil {
+				return upstreamcred.Credential{}, err
+			}
+			r.UpstreamRateLimit = u.UpstreamRateLimit
+		}
 	}
 	if u.AllowedUpstreams != nil {
 		next, err := upstreamcred.NormalizeAllowed(*u.AllowedUpstreams)

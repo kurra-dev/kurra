@@ -769,6 +769,81 @@ export function useCredentialsMessages() {
         comment:
           "Helper text under the optional secret in the edit form. It refers to the upstream credential's secret.",
       }),
+      rateLimitLabel: t({
+        id: "credentials.rate-limit-label",
+        message: "Upstream rate limit",
+        comment:
+          "Label of the field for the most requests a second Kurra sends to an upstream with this credential.",
+      }),
+      rateLimitUnit: t({
+        id: "credentials.rate-limit-unit",
+        message: "per second",
+        comment:
+          "Unit shown inside the upstream rate limit field: requests per second. Lowercase.",
+      }),
+      rateLimitHelp: t({
+        id: "credentials.rate-limit-help",
+        message:
+          "The most requests a second Kurra sends with this credential, from every mirror that uses it, package files and metadata together. Leave it empty for no limit of its own. It can only lower Kurra's rate: the deployment's own upstream limits still apply.",
+        comment:
+          "Helper text of the upstream rate limit field. The deployment's limits are the ones the operator who runs Kurra sets for every tenant.",
+      }),
+      rateLimitInvalid: (max: number) =>
+        t({
+          id: "credentials.rate-limit-invalid",
+          message: `Enter a number more than 0 and at most ${{ max: format.number(max) }}.`,
+          comment:
+            "Validation error for the upstream rate limit field. Fractions such as 0.5 are allowed.",
+        }),
+      burstLabel: t({
+        id: "credentials.burst-label",
+        message: "Upstream burst",
+        comment:
+          "Label of the field for how many requests with this credential may go at once after a quiet spell.",
+      }),
+      burstUnit: t({
+        id: "credentials.burst-unit",
+        message: "requests",
+        comment:
+          "Unit shown inside the upstream burst field. Lowercase, plural.",
+      }),
+      burstHelp: (max: number) =>
+        t({
+          id: "credentials.burst-help",
+          message: `How many requests may go at once after a quiet spell, from ${{ min: format.number(1) }} to ${{ max: format.number(max) }}. Leave it empty to use the rate limit, rounded up.`,
+          comment: "Helper text of the upstream burst field.",
+        }),
+      burstInvalid: (max: number) =>
+        t({
+          id: "credentials.burst-invalid",
+          message: `Enter a whole number from ${{ min: format.number(1) }} to ${{ max: format.number(max) }}.`,
+          comment: "Validation error for the upstream burst field.",
+        }),
+      burstNeedsRate: t({
+        id: "credentials.burst-needs-rate",
+        message: "Enter an upstream rate limit to set a burst.",
+        comment:
+          "Validation error when the upstream burst field is filled in but the upstream rate limit field is empty.",
+      }),
+      factRateLimit: t({
+        id: "credentials.fact-rate-limit",
+        message: "Upstream rate limit",
+        comment:
+          "Label in the details panel: the most requests a second Kurra sends with this credential.",
+      }),
+      rateLimitValue: (rate: number, burst: number) =>
+        t({
+          id: "credentials.rate-limit-value",
+          message: `${{ rate: format.number(rate) }} requests per second, up to ${{ burst: format.number(burst) }} at once, shared by every mirror using it`,
+          comment:
+            "Value of the upstream rate limit row in the details panel. The first number is the rate, the second how many requests may go at once.",
+        }),
+      rateLimitNone: t({
+        id: "credentials.rate-limit-none",
+        message: "None of its own. The deployment's upstream limits apply.",
+        comment:
+          "Value of the upstream rate limit row for a credential without a limit. The deployment's limits are the ones the operator who runs Kurra sets.",
+      }),
       factAllowedUpstreams: t({
         id: "credentials.fact-allowed-upstreams",
         message: "Allowed upstreams",

@@ -109,7 +109,7 @@ export interface components {
              */
             expires_at?: string;
             id: string;
-            /** @description LastUsedAt is absent until this token is used for the first time. */
+            /** @description LastUsedAt is absent until this token is first used, and trails its latest use by up to a minute. */
             last_used_at?: string;
             name: string;
             plaintext?: string;
@@ -906,6 +906,12 @@ export interface components {
             /** @description "basic" | "bearer" | "raw" */
             scheme: string;
             secret: string;
+            /**
+             * @description UpstreamRateLimit caps the calls kurra makes with the credential, from
+             *     every mirror that uses it, artifact fetches and metadata reads together.
+             *     It only lowers what kurra sends.
+             */
+            upstream_rate_limit?: components["schemas"]["UpstreamRateLimitRequest"];
             username?: string;
         };
         CreateWorkloadIdentityTrustPolicyRequest: {
@@ -1600,7 +1606,7 @@ export interface components {
              */
             expires_at?: string;
             id: string;
-            /** @description LastUsedAt is absent until this token is used for the first time. */
+            /** @description LastUsedAt is absent until this token is first used, and trails its latest use by up to a minute. */
             last_used_at?: string;
             name: string;
             plaintext?: string;
@@ -2952,6 +2958,8 @@ export interface components {
             name?: string;
             scheme?: string;
             secret?: string;
+            /** @description UpstreamRateLimit replaces the credential's rate limit; null removes it. */
+            upstream_rate_limit?: components["schemas"]["UpstreamRateLimitRequest"] | null;
             username?: string;
         };
         UpdateWorkloadIdentityTrustPolicyRequest: {
@@ -3011,6 +3019,11 @@ export interface components {
             secret_rotated_at: string;
             tenant_id: string;
             updated_at: string;
+            /**
+             * @description UpstreamRateLimit caps the calls made with the credential, from every
+             *     mirror that uses it; absent is no cap of its own.
+             */
+            upstream_rate_limit?: components["schemas"]["UpstreamRateLimit"];
             /** @description UsedByCount is how many of Registries are active. */
             used_by_count: number;
             /** @description basic only; not secret */
@@ -3025,6 +3038,27 @@ export interface components {
         UpstreamCredentialRegistryRef: {
             id: string;
             state: string;
+        };
+        UpstreamRateLimit: {
+            /** @description Burst is how many calls may go at once after a quiet spell. */
+            burst: number;
+            /**
+             * @description RequestsPerSecond is the sustained rate, fractions allowed (0.5 is one
+             *     call every two seconds).
+             */
+            requests_per_second: number;
+        };
+        UpstreamRateLimitRequest: {
+            /**
+             * @description Burst is how many calls may go at once after a quiet spell, 1 to
+             *     10000. It defaults to requests_per_second rounded up.
+             */
+            burst?: number;
+            /**
+             * @description RequestsPerSecond is the sustained rate: more than 0, at most 10000,
+             *     fractions allowed (0.5 is one call every two seconds).
+             */
+            requests_per_second: number;
         };
         UsageCounters: {
             /**

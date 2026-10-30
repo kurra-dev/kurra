@@ -4148,6 +4148,36 @@ msgstr "Can't delete {name}"
 msgid "credentials.blocked-unknown-mirror"
 msgstr "A mirror you can't see"
 
+#. Helper text of the upstream burst field.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.burst-help"
+msgstr "How many requests may go at once after a quiet spell, from {min} to {max}. Leave it empty to use the rate limit, rounded up."
+
+#. Validation error for the upstream burst field.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.burst-invalid"
+msgstr "Enter a whole number from {min} to {max}."
+
+#. Label of the field for how many requests with this credential may go at once after a quiet spell.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.burst-label"
+msgstr "Upstream burst"
+
+#. Validation error when the upstream burst field is filled in but the upstream rate limit field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.burst-needs-rate"
+msgstr "Enter an upstream rate limit to set a burst."
+
+#. Unit shown inside the upstream burst field. Lowercase, plural.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.burst-unit"
+msgstr "requests"
+
 #. Applied filter chip. The first placeholder is the filter name, the second is the chosen value.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -4424,6 +4454,12 @@ msgstr "ID"
 msgid "credentials.fact-last-used"
 msgstr "Last used"
 
+#. Label in the details panel: the most requests a second Kurra sends with this credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.fact-rate-limit"
+msgstr "Upstream rate limit"
+
 #. Details label: when the secret was created or last replaced by a rotation. A rename doesn't change it.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -4645,6 +4681,42 @@ msgstr "Open details"
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.page-title"
 msgstr "Upstream credentials"
+
+#. Helper text of the upstream rate limit field. The deployment's limits are the ones the operator who runs Kurra sets for every tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rate-limit-help"
+msgstr "The most requests a second Kurra sends with this credential, from every mirror that uses it, package files and metadata together. Leave it empty for no limit of its own. It can only lower Kurra's rate: the deployment's own upstream limits still apply."
+
+#. Validation error for the upstream rate limit field. Fractions such as 0.5 are allowed.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rate-limit-invalid"
+msgstr "Enter a number more than 0 and at most {max}."
+
+#. Label of the field for the most requests a second Kurra sends to an upstream with this credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rate-limit-label"
+msgstr "Upstream rate limit"
+
+#. Value of the upstream rate limit row for a credential without a limit. The deployment's limits are the ones the operator who runs Kurra sets.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rate-limit-none"
+msgstr "None of its own. The deployment's upstream limits apply."
+
+#. Unit shown inside the upstream rate limit field: requests per second. Lowercase.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rate-limit-unit"
+msgstr "per second"
+
+#. Value of the upstream rate limit row in the details panel. The first number is the rate, the second how many requests may go at once.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rate-limit-value"
+msgstr "{rate} requests per second, up to {burst} at once, shared by every mirror using it"
 
 #. Button that reloads the list of upstream credentials. Refresh is a verb.
 #. js-lingui-explicit-id
@@ -8153,6 +8225,12 @@ msgstr "ID"
 msgid "mirrors.fact-purged"
 msgstr "Purged"
 
+#. Label in the details panel: the most requests a second Kurra sends to the upstream with the mirror's upstream credential.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.fact-rate-limit"
+msgstr "Upstream rate limit"
+
 #. Label in the details panel: when the mirror was removed. Past participle.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
@@ -8308,6 +8386,18 @@ msgstr "Purge cache"
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.purged-banner"
 msgstr "This mirror was purged. Its content is deleted and you can't restore it. Its slug stays taken."
+
+#. Value of the upstream rate limit row when the mirror's upstream credential has no rate limit. The placeholder is the credential's name. The deployment's limits are the ones the operator who runs Kurra sets.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.rate-limit-none"
+msgstr "None of its own. The deployment's upstream limits apply."
+
+#. Value of the upstream rate limit row in the details panel. The first number is the rate, the second how many requests may go at once, the last placeholder the upstream credential's name.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.rate-limit-value"
+msgstr "{rate} requests per second, up to {burst} at once"
 
 #. Button that reloads the list of mirrors. A verb.
 #. js-lingui-explicit-id

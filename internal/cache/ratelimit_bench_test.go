@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // limiterBenchAdapter is an upstream with a fixed round-trip time that counts
@@ -124,6 +125,102 @@ func BenchmarkUpstreamLimiter_MixedMetadataAndArtifacts(b *testing.B) {
 	b.ReportMetric(share(artifactOK.Load(), artifactOps.Load()), "artifact-ok-share")
 	adapter.metaFetches.ReportPerOp(b, "meta-upstream-calls/op")
 	adapter.fetches.ReportPerOp(b, "artifact-upstream-calls/op")
+}
+
+// limiterBenchRegistryID is the mirror registry the registry benchmarks fetch
+// through.
+const limiterBenchRegistryID = "00000000-0000-4000-8000-000000000001"
+
+// limiterBenchCredentialID is the upstream credential the credential cases'
+// mirror fetches with.
+const limiterBenchCredentialID = "00000000-0000-4000-8000-000000000002"
+
+// credentialedBenchAdapter is limiterBenchAdapter that takes a credential,
+// so a fetch through it goes out with the mirror's.
+type credentialedBenchAdapter struct{ *limiterBenchAdapter }
+
+func (a credentialedBenchAdapter) FetchWithCredential(ctx context.Context, art registry.Artifact, _ registry.Credential) (io.ReadCloser, error) {
+	return a.Fetch(ctx, art)
+}
+
+// registryBenchCase is a mirror registry: without a credential (as before
+// credentials had limits), or with one, rate-limited when limit is set.
+type registryBenchCase struct {
+	name       string
+	credential bool
+	limit      *upstreamcred.RateLimit
+}
+
+// registryBenchCases: a mirror without a credential, and with one that has
+// no limit, a limit below the operator's (limiterBenchRate) and one above it.
+var registryBenchCases = []registryBenchCase{
+	{name: "limit=none"},
+	{name: "credential=unlimited", credential: true},
+	{name: "credential=below", credential: true, limit: &upstreamcred.RateLimit{RequestsPerSecond: limiterBenchRate / 5, Burst: limiterBenchBurst}},
+	{name: "credential=above", credential: true, limit: &upstreamcred.RateLimit{RequestsPerSecond: limiterBenchRate * 20, Burst: limiterBenchBurst * 20}},
+}
+
+// Cold artifacts fetched through one mirror registry by 64 workers, more than
+// the operator's limit admits. upstream-calls/op shows the share the registry
+// gets.
+func BenchmarkUpstreamLimiter_MirrorRegistry(b *testing.B) {
+	for _, c := range registryBenchCases {
+		b.Run(c.name, func(b *testing.B) {
+			gw, inner := limiterBenchGateway(b)
+			var adapter registry.Adapter = inner
+			credentialID := ""
+			if c.credential {
+				creds := &limitedCredentials{creds: map[string]upstreamcred.Resolved{}}
+				creds.set(limiterBenchCredentialID, c.limit)
+				gw.UpstreamCredentials = creds
+				adapter, credentialID = credentialedBenchAdapter{inner}, limiterBenchCredentialID
+			}
+			var next atomic.Int64
+			loadtest.Run(b, 64, func(ctx context.Context) error {
+				n := next.Add(1)
+				art := registry.Artifact{Ecosystem: "npm", Name: fmt.Sprintf("pkg-%d", n), Version: "1.0.0", Path: fmt.Sprintf("pkg-%d.tgz", n),
+					RegistryID: limiterBenchRegistryID, UpstreamCredentialID: credentialID}
+				rc, _, err := gw.FetchWithAdapter(ctx, limiterBenchPrincipal, art, adapter)
+				if err != nil {
+					return err
+				}
+				_, _ = io.Copy(io.Discard, rc)
+				return rc.Close()
+			})
+			inner.fetches.ReportPerOp(b, "upstream-calls/op")
+		})
+	}
+}
+
+// The limiter's own cost per upstream call, from many goroutines at once,
+// under limits that never bind.
+func BenchmarkUpstreamLimiter_Wait(b *testing.B) {
+	cases := []struct {
+		name       string
+		registryID string
+		own        credentialBudget
+	}{
+		{name: "no-registry"},
+		{name: "limit=none", registryID: limiterBenchRegistryID},
+		{name: "credential=unbound", registryID: limiterBenchRegistryID, own: credentialBudget{id: limiterBenchCredentialID, limit: upstreamBudget{1e9, 1e9}}},
+	}
+	for _, c := range cases {
+		b.Run(c.name, func(b *testing.B) {
+			gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(1e9, 1e9))
+			adapter := &limiterBenchAdapter{}
+			art := registry.Artifact{Ecosystem: "npm", Name: "pkg", RegistryID: c.registryID}
+			ctx := context.Background()
+			b.ReportAllocs()
+			b.RunParallel(func(pb *testing.PB) {
+				for pb.Next() {
+					if err := gw.waitUpstreamFor(ctx, UpstreamArtifact, limiterBenchPrincipal, art, adapter, c.own); err != nil {
+						b.Error(err)
+						return
+					}
+				}
+			})
+		})
+	}
 }
 
 func metaBenchArtifact(i int) registry.Artifact {

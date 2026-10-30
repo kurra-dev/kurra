@@ -263,3 +263,52 @@ export function validateAllowedUpstreams(
 
 export const isScheme = (v: string): v is CredentialScheme =>
   (SCHEMES as readonly string[]).includes(v);
+
+/** Both fields of a credential's upstream rate limit (upstreamcred.MaxRateLimit). */
+export const RATE_LIMIT_MAX = 10000;
+
+type RateLimit = NonNullable<UpstreamCredential["upstream_rate_limit"]>;
+type RateProblem = "required" | "invalid" | "range" | null;
+
+/** The number in a field, thousands separators allowed; NaN when it isn't one, null when empty. */
+function fieldNumber(v: string): number | null {
+  const t = v.trim().replace(/,/g, "");
+  if (!t) return null;
+  return /^\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
+
+/** Requests a second: more than 0, at most 10000. Empty is no limit, and valid. */
+export function validateRate(v: string): RateProblem {
+  const n = fieldNumber(v);
+  if (n === null) return null;
+  if (Number.isNaN(n)) return "invalid";
+  return n <= 0 || n > RATE_LIMIT_MAX ? "range" : null;
+}
+
+/** A whole number from 1 to 10000; empty uses the rate rounded up. It needs a rate. */
+export function validateBurst(v: string, rate: string): RateProblem {
+  const n = fieldNumber(v);
+  if (n === null) return null;
+  if (fieldNumber(rate) === null) return "required";
+  if (!Number.isInteger(n)) return "invalid";
+  return n < 1 || n > RATE_LIMIT_MAX ? "range" : null;
+}
+
+/**
+ * What a save sends for the upstream rate limit: undefined when it doesn't change, null to remove it, or the new limit
+ * (without a burst when the field is empty: the server then uses the rate rounded up). Valid fields only.
+ */
+export function rateLimitChange(
+  before: RateLimit | undefined,
+  rate: string,
+  burst: string,
+): { requests_per_second: number; burst?: number } | null | undefined {
+  const r = fieldNumber(rate);
+  if (r === null) return before ? null : undefined;
+  const b = fieldNumber(burst);
+  if (before && before.requests_per_second === r && before.burst === b)
+    return undefined;
+  return b === null
+    ? { requests_per_second: r }
+    : { requests_per_second: r, burst: b };
+}

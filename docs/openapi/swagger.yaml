@@ -1537,6 +1537,13 @@ definitions:
         type: string
       secret:
         type: string
+      upstream_rate_limit:
+        allOf:
+        - $ref: '#/definitions/UpstreamRateLimitRequest'
+        description: |-
+          UpstreamRateLimit caps the calls kurra makes with the credential, from
+          every mirror that uses it, artifact fetches and metadata reads together.
+          It only lowers what kurra sends.
       username:
         type: string
     required:
@@ -5099,6 +5106,12 @@ definitions:
         type: string
       secret:
         type: string
+      upstream_rate_limit:
+        allOf:
+        - $ref: '#/definitions/UpstreamRateLimitRequest'
+        description: UpstreamRateLimit replaces the credential's rate limit; null
+          removes it.
+        x-nullable: true
       username:
         type: string
     type: object
@@ -5189,6 +5202,12 @@ definitions:
         type: string
       updated_at:
         type: string
+      upstream_rate_limit:
+        allOf:
+        - $ref: '#/definitions/UpstreamRateLimit'
+        description: |-
+          UpstreamRateLimit caps the calls made with the credential, from every
+          mirror that uses it; absent is no cap of its own.
       used_by_count:
         description: UsedByCount is how many of Registries are active.
         type: integer
@@ -5230,6 +5249,35 @@ definitions:
     required:
     - id
     - state
+    type: object
+  UpstreamRateLimit:
+    properties:
+      burst:
+        description: Burst is how many calls may go at once after a quiet spell.
+        type: integer
+      requests_per_second:
+        description: |-
+          RequestsPerSecond is the sustained rate, fractions allowed (0.5 is one
+          call every two seconds).
+        type: number
+    required:
+    - burst
+    - requests_per_second
+    type: object
+  UpstreamRateLimitRequest:
+    properties:
+      burst:
+        description: |-
+          Burst is how many calls may go at once after a quiet spell, 1 to
+          10000. It defaults to requests_per_second rounded up.
+        type: integer
+      requests_per_second:
+        description: |-
+          RequestsPerSecond is the sustained rate: more than 0, at most 10000,
+          fractions allowed (0.5 is one call every two seconds).
+        type: number
+    required:
+    - requests_per_second
     type: object
   UsageCounters:
     properties:
@@ -18796,6 +18844,10 @@ paths:
         write-only: never echoed back, here or by any other endpoint. `allowed_upstreams` is
         required: the URL prefixes (1 to 25) the credential may be sent to. A registry can use the
         credential only when its `upstream_url` equals one or lies below it on a path-segment boundary.
+        `upstream_rate_limit` (optional) caps the calls kurra makes with the credential, from every
+        mirror that uses it, artifacts and metadata together: `requests_per_second` (more than 0, at
+        most 10000, fractions allowed) and `burst` (1 to 10000, default the rate rounded up). It only
+        lowers what kurra sends; the deployment's own upstream limits still apply.
       parameters:
       - description: Tenant ID
         in: path
@@ -18829,7 +18881,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: bad name/scheme, missing username/secret,
-            or missing or invalid allowed_upstreams'
+            missing or invalid allowed_upstreams, or an invalid upstream_rate_limit'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -18934,7 +18986,9 @@ paths:
         next upstream fetch. `allowed_upstreams` replaces the list of URL prefixes the credential
         may be sent to: removing entries needs nothing more, but adding or replacing one requires
         `secret` in the same request (422 otherwise), and it is refused with 409 while a registry
-        in any state would be left outside the new list.
+        in any state would be left outside the new list. `upstream_rate_limit` replaces the
+        credential's rate limit (see the create endpoint), `null` removes it; every mirror using
+        the credential applies the change on its next upstream call.
       parameters:
       - description: Tenant ID
         in: path

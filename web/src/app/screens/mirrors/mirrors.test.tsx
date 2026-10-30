@@ -1971,6 +1971,28 @@ describe("Mirrors: edit", () => {
     ).toBeInTheDocument();
     expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/deb")).toEqual([]);
   });
+
+  it("shows its credential's upstream rate limit in the details panel", async () => {
+    const [login, ...rest] = CREDS;
+    stubRegistriesApi(
+      world({
+        credentials: [
+          {
+            ...login!,
+            upstream_rate_limit: { requests_per_second: 5, burst: 10 },
+          },
+          ...rest,
+        ],
+      }),
+    );
+    renderPage(admin, { mirror: "hub" });
+    const drawer = await screen.findByRole("dialog", { name: "Docker Hub" });
+    await waitFor(() =>
+      expect(drawer).toHaveTextContent(
+        "5 requests per second, up to 10 at once, set on the credential hub-login",
+      ),
+    );
+  });
 });
 
 describe("Mirrors: remove, restore and purge", () => {

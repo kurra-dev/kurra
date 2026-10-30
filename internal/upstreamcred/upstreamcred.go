@@ -66,6 +66,10 @@ type Credential struct {
 	// Never nil in a response.
 	AllowedUpstreams []string `json:"allowed_upstreams"`
 
+	// UpstreamRateLimit caps the calls made with the credential, from every
+	// mirror that uses it; absent is no cap of its own.
+	UpstreamRateLimit *RateLimit `json:"upstream_rate_limit,omitempty"`
+
 	// SecretRotatedAt is when the secret was last set: creation, or the
 	// last update that carried a secret. A rename or any other edit leaves
 	// it alone. Credentials that predate the column carry their created_at.
@@ -118,6 +122,8 @@ type New struct {
 	Secret      string
 	// AllowedUpstreams is required: 1..MaxAllowedUpstreams URL prefixes.
 	AllowedUpstreams []string
+	// UpstreamRateLimit is optional; nil is no cap.
+	UpstreamRateLimit *RateLimit
 }
 
 // Update changes a credential; nil leaves a field as is. A non-nil Secret
@@ -131,6 +137,8 @@ type Update struct {
 	Username         *string
 	Secret           *string
 	AllowedUpstreams *[]string
+	// UpstreamRateLimit replaces the cap; a zero RateLimit removes it.
+	UpstreamRateLimit *RateLimit
 }
 
 // AllCap bounds a List with All set: the unpaged compatibility mode returns

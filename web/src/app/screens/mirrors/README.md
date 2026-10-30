@@ -54,6 +54,8 @@ Update (`PATCH`, `registries:admin`, audited as `registry.update` with the chang
 
 - Patchable: `display_name`, `upstream_url` (same checks as create), `upstream_credential_id` (empty string detaches), `retention_days`, `settings`
   (replaces the whole object; Helm `oci` cannot change), `strict_mode` (hosted only). A removed registry is `404`. An empty body is `422`.
+- An upstream rate limit is not a mirror field: it is set on the upstream credential and shared by every mirror using it. The details
+  panel shows the credential's limit, with its name, when this person can list credentials.
 
 Remove, restore, purge
 

@@ -471,6 +471,26 @@ export function useMirrorsMessages() {
           comment:
             "Value of the retention row in the details panel. The number is the retention period in days.",
         }),
+      factRateLimit: t({
+        id: "mirrors.fact-rate-limit",
+        message: "Upstream rate limit",
+        comment:
+          "Label in the details panel: the most requests a second Kurra sends to the upstream with the mirror's upstream credential.",
+      }),
+      rateLimitValue: (rate: number, burst: number, credential: string) =>
+        t({
+          id: "mirrors.rate-limit-value",
+          message: `${{ rate: format.number(rate) }} requests per second, up to ${{ burst: format.number(burst) }} at once, set on the credential ${credential} and shared by every mirror using it`,
+          comment:
+            "Value of the upstream rate limit row in the details panel. The first number is the rate, the second how many requests may go at once, the last placeholder the upstream credential's name.",
+        }),
+      rateLimitNone: (credential: string) =>
+        t({
+          id: "mirrors.rate-limit-none",
+          message: `None set on the credential ${credential}. The deployment's upstream limits apply.`,
+          comment:
+            "Value of the upstream rate limit row when the mirror's upstream credential has no rate limit. The placeholder is the credential's name. The deployment's limits are the ones the operator who runs Kurra sets.",
+        }),
       defaultNote: t({
         id: "mirrors.default-note",
         message:
