@@ -684,7 +684,7 @@ func run(version string, ed Edition) int {
 	// configured (enterprise), on every other instance too.
 	invalidationHub := invalidation.NewHub(rl.InvalidationBus, logger)
 	invalidationHub.SetSettings(settingsCache)
-	invalidationHub.SetRegistries(api.RegistryUpstreamCaches{Resolver: registryResolver, Gateway: gateway})
+	invalidationHub.SetRegistries(api.RegistryUpstreamCaches{Resolver: registryResolver, Gateway: gateway, Credentials: upstreamCredStore})
 	// authStore evicts its own verified tokens on any write through
 	// database; this tells the other instances to evict theirs.
 	invalidationHub.SetPrincipals(authStore)

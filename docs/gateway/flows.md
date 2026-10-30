@@ -228,6 +228,9 @@ upstream credential it uses, drops the copies that mirror holds, on every replic
 one is configured; otherwise on the replica that took the change, the others following within their lifetime), so the
 next request asks the new upstream and no stale-if-error copy from the old one is served. A request already resolved
 against the old upstream when the change lands is answered from it, but what it fetches is neither kept nor shared.
+Each replica caches the resolved credential for 10 s. A change of its secret, scheme or username drops that copy on
+every replica at once, with the same invalidation as the documents; any other edit, such as its allowed upstreams,
+reaches the other replicas within the 10 s.
 
 ```mermaid
 sequenceDiagram

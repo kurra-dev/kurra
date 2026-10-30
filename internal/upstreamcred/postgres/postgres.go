@@ -28,6 +28,8 @@ type Store struct {
 	// lastMarked debounces MarkUsed: credential id -> time.Time of the last
 	// write attempt on this instance.
 	lastMarked sync.Map
+
+	resolved resolveCache
 }
 
 // markUsedInterval is the debounce window for last_used_at, in memory and in
@@ -38,8 +40,12 @@ const markUsedInterval = time.Minute
 const markUsedTimeout = 3 * time.Second
 
 // New wraps an already-connected, already-migrated database.
-func New(database *bun.DB) *Store {
-	return &Store{db: database}
+func New(database *bun.DB, opts ...Option) *Store {
+	s := &Store{db: database, resolved: newResolveCache()}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 func (s *Store) Create(ctx context.Context, tenantID string, in upstreamcred.New) (upstreamcred.Credential, error) {
@@ -164,17 +170,27 @@ func (s *Store) writeLastUsed(ctx context.Context, tenantID, id string) error {
 	return err
 }
 
+// Resolve reads through a short-lived cache of the sealed row; see
+// DefaultResolveTTL.
 func (s *Store) Resolve(ctx context.Context, tenantID, id string) (upstreamcred.Resolved, error) {
-	row := new(dbCredential)
-	err := s.db.NewSelect().Model(row).
-		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", id, tenantID).Scan(ctx)
-	if errors.Is(err, sql.ErrNoRows) || isInvalidUUID(err) {
-		return upstreamcred.Resolved{}, upstreamcred.ErrNotFound
-	}
+	row, err := s.resolved.get(ctx, tenantID, id, s.loadResolved)
 	if err != nil {
 		return upstreamcred.Resolved{}, err
 	}
 	return row.toResolved()
+}
+
+func (s *Store) loadResolved(ctx context.Context, tenantID, id string) (dbCredential, error) {
+	row := new(dbCredential)
+	err := s.db.NewSelect().Model(row).
+		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", id, tenantID).Scan(ctx)
+	if errors.Is(err, sql.ErrNoRows) || isInvalidUUID(err) {
+		return dbCredential{}, upstreamcred.ErrNotFound
+	}
+	if err != nil {
+		return dbCredential{}, err
+	}
+	return *row, nil
 }
 
 // likeEscaper escapes the LIKE metacharacters for ESCAPE '!'.
@@ -241,6 +257,8 @@ func (s *Store) List(ctx context.Context, tenantID string, filter upstreamcred.L
 }
 
 func (s *Store) Update(ctx context.Context, tenantID, id string, u upstreamcred.Update) (upstreamcred.Credential, error) {
+	// After the write, whatever its outcome: a failed commit may have applied.
+	defer s.resolved.invalidate(tenantID)
 	if u.Secret != nil {
 		if err := upstreamcred.ValidateSecret(*u.Secret); err != nil {
 			return upstreamcred.Credential{}, err
@@ -359,6 +377,7 @@ func requireRegistriesWithin(ctx context.Context, tx bun.Tx, tenantID, id string
 }
 
 func (s *Store) Delete(ctx context.Context, tenantID, id string) error {
+	defer s.resolved.invalidate(tenantID)
 	return s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		// The row lock serialises with a registry being pointed at this
 		// credential: the database trigger takes a share lock on the row.
