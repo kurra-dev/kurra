@@ -52,7 +52,8 @@ const (
 type Store struct {
 	client        *awss3.Client
 	presignClient *awss3.PresignClient
-	uploader      *manager.Uploader //nolint:staticcheck // deprecated but deliberate — see New's doc comment above the constructor call below
+	uploader      *manager.Uploader       //nolint:staticcheck // deprecated but deliberate — see New's doc comment above the constructor call below
+	multipart     manager.UploadAPIClient // what Begin's uploads are sent through
 	bucket        string
 	presignTTL    time.Duration
 	// maxPresignTTL caps every presign; 0 means no cap beyond S3's own.
@@ -253,6 +254,7 @@ func newStore(p storeParams) *Store {
 		presignOpts.BaseEndpoint = &p.publicEndpoint
 		presignSource = awss3.New(presignOpts)
 	}
+	multipart := abortDetached{client}
 	return &Store{
 		client:        client,
 		presignClient: awss3.NewPresignClient(presignSource),
@@ -262,7 +264,8 @@ func newStore(p storeParams) *Store {
 		// Put needs without buffering a whole artifact in memory, and
 		// transfermanager isn't yet as battle-tested. Revisit if/when
 		// transfermanager stabilizes.
-		uploader:      manager.NewUploader(abortDetached{client}), //nolint:staticcheck // deprecated but deliberate — see comment above
+		uploader:      manager.NewUploader(multipart), //nolint:staticcheck // deprecated but deliberate — see comment above
+		multipart:     multipart,
 		bucket:        p.bucket,
 		presignTTL:    presignTTL,
 		maxPresignTTL: p.maxPresignTTL,
@@ -309,10 +312,10 @@ func nilIfEmpty(s string) *string {
 const abortTimeout = 30 * time.Second
 
 // abortDetached sends the abort of a failed multipart upload on a context the
-// failure did not cancel. The uploader aborts on the context of the Put, and
-// a Put fails most often because that context ended (a request body that
-// stalled or a client that went away); the abort would then fail too and
-// leave the uploaded parts stored.
+// failure did not cancel. The uploader (and a pending object) aborts on the
+// context of the write, and a write fails most often because that context
+// ended (a request body that stalled or a client that went away); the abort
+// would then fail too and leave the uploaded parts stored.
 type abortDetached struct{ manager.UploadAPIClient }
 
 func (a abortDetached) AbortMultipartUpload(ctx context.Context, in *awss3.AbortMultipartUploadInput, opts ...func(*awss3.Options)) (*awss3.AbortMultipartUploadOutput, error) {
@@ -742,4 +745,5 @@ var (
 	_ storage.RangeGetter          = (*Store)(nil)
 	_ storage.Copier               = (*Store)(nil)
 	_ storage.UploadSweeper        = (*Store)(nil)
+	_ storage.Committer            = (*Store)(nil)
 )

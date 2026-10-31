@@ -176,4 +176,5 @@ var (
 	_ storage.Copier      = (*Store)(nil)
 	_ storage.PrefixStore = (*Store)(nil)
 	_ storage.RangeGetter = (*Store)(nil)
+	_ storage.Committer   = (*Store)(nil)
 )
