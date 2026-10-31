@@ -60,9 +60,16 @@ Staging costs one copy per cold fetch, and it is kept because the alternatives c
 Measured against a local S3-compatible store (`BenchmarkStagedPutThenPromote`, no network latency, so real S3 will
 differ), the server-side copy takes about 0.55× as long as the write it follows (128 MiB: write 1.5 s, copy 0.85 s) and
 is about three times faster than copying by reading and writing (2.7 s). The copy is the cost that matters at scale, so
-it is recorded as the `cache.promote.duration` histogram (by ecosystem). A backend that can hold a finished upload back
-(S3 multipart) would avoid it, at the price of an extension every store has to implement (the abort of the uploads a
-crash leaves open is already done, above); revisit that only if the histogram shows the copy dominating a cold fetch.
+it is recorded as the `cache.promote.duration` histogram (by ecosystem).
+
+A store can also hold a write back until it is cleared: [`storage.Committer`](../../internal/storage/commit.go), which
+`storage/s3` and `storage/memstore` implement and the instrumented store forwards (found with `storage.CommitterOf`). Its
+parts upload as they arrive, and the object appears under its real key only at `Commit`, which returns its size and ETag;
+`Abort` discards it. S3 sends an object of one part (16 MiB, larger when the size needs more than 10,000 parts) as a
+single `PutObject` at `Commit`, and a larger one as a multipart upload completed at `Commit`. So there is no staging
+key, copy or delete: `BenchmarkCommit` counts 1 request plus the parts against the staged write's 3 plus the parts
+(1 MiB: 1 against 4; 128 MiB: 10 against 31). The cold fetch does not use it yet. A multipart upload that a crash
+leaves open is invisible to clients, and the upload sweep above aborts it.
 
 Every storage call first resolves the tenant's own store ([`storageFor`](../../internal/cache/storageresolver.go)). There
 is no store to fall back to for a tenant without one.

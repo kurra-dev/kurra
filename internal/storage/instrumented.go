@@ -2,6 +2,7 @@ package storage
 
 import (
 	"context"
+	"errors"
 	"io"
 	"time"
 
@@ -24,8 +25,10 @@ import (
 // served differently. A Presigner counts only when PresignerOf accepts it. Copier is always implemented, answering
 // ErrCopyUnsupported when nothing under the wrapper copies, which is what a
 // caller does without one. UploadSweeper is always implemented too, with no
-// open uploads when nothing under the wrapper has any. Anything else
-// (BucketChecker) is reached through Unwrap.
+// open uploads when nothing under the wrapper has any. Committer is always
+// implemented as a ConditionalCommitter, so CommitterOf finds it only when a
+// Committer is under the wrapper; its pending objects time every part,
+// commit and abort. Anything else (BucketChecker) is reached through Unwrap.
 //
 // tp/mp are never nil in practice — cmd/kurra always passes
 // internal/observability.Providers's fields, which are genuine no-ops when
@@ -275,6 +278,57 @@ func (s *instrumentedStore) Copy(ctx context.Context, src, dst string) error {
 	ctx, span, start := s.start(ctx, "storage.copy", attribute.String("key", dst), attribute.String("source", src))
 	err := c.Copy(ctx, src, dst)
 	s.record(ctx, "copy", start, span, err)
+	return err
+}
+
+var errNoCommitter = errors.New("storage: no Committer under the instrumented store")
+
+// Begin implements Committer with the first Committer under the wrapper.
+func (s *instrumentedStore) Begin(ctx context.Context, key string, size int64) (PendingObject, error) {
+	c, ok := CommitterOf(s.next)
+	if !ok {
+		return nil, errNoCommitter
+	}
+	p, err := c.Begin(ctx, key, size)
+	if err != nil {
+		return nil, err
+	}
+	return &timedPending{next: p, s: s, key: key}, nil
+}
+
+// CanCommit implements ConditionalCommitter.
+func (s *instrumentedStore) CanCommit() bool {
+	_, ok := CommitterOf(s.next)
+	return ok
+}
+
+// timedPending records every call of the pending object under it.
+type timedPending struct {
+	next PendingObject
+	s    *instrumentedStore
+	key  string
+}
+
+func (p *timedPending) PartSize() int64 { return p.next.PartSize() }
+
+func (p *timedPending) Part(ctx context.Context, n int, r io.ReadSeeker, size int64) error {
+	ctx, span, start := p.s.start(ctx, "storage.part", attribute.String("key", p.key), attribute.Int("part", n), attribute.Int64("size", size))
+	err := p.next.Part(ctx, n, r, size)
+	p.s.record(ctx, "part", start, span, err)
+	return err
+}
+
+func (p *timedPending) Commit(ctx context.Context, parts int) (ObjectInfo, error) {
+	ctx, span, start := p.s.start(ctx, "storage.commit", attribute.String("key", p.key), attribute.Int("parts", parts))
+	info, err := p.next.Commit(ctx, parts)
+	p.s.record(ctx, "commit", start, span, err)
+	return info, err
+}
+
+func (p *timedPending) Abort(ctx context.Context) error {
+	ctx, span, start := p.s.start(ctx, "storage.abort", attribute.String("key", p.key))
+	err := p.next.Abort(ctx)
+	p.s.record(ctx, "abort", start, span, err)
 	return err
 }
 

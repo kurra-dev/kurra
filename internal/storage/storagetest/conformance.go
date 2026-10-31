@@ -22,8 +22,9 @@ import (
 // Backend describes a storage backend for RunConformance: how to build a
 // store, and which behaviours the backend is expected to have. The suite
 // reaches the store only through storage.Store, storage.Presigner,
-// storage.Stater, storage.PrefixStore and storage.BucketChecker, and skips
-// the checks of an interface the store does not implement.
+// storage.Stater, storage.PrefixStore, storage.BucketChecker and
+// storage.Committer, and skips the checks of an interface the store does not
+// implement.
 type Backend struct {
 	// Name labels the run in test output.
 	Name string
@@ -99,6 +100,7 @@ func RunConformance(t *testing.T, b Backend) {
 	t.Helper()
 	t.Run("Store", func(t *testing.T) { runStoreChecks(t, b) })
 	t.Run("Presign", func(t *testing.T) { runPresignChecks(t, b) })
+	t.Run("Commit", func(t *testing.T) { runCommitChecks(t, b) })
 	for _, v := range b.Public {
 		t.Run("PublicEndpoint/"+v.Name, func(t *testing.T) { runPublicChecks(t, b, v) })
 	}
