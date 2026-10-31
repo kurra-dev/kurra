@@ -270,6 +270,14 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		c.AbortWithStatus(statusClientClosedRequest)
 		return false
 	}
+	// Not a health failure: this replica stopped the fill as it shut down.
+	// The client retries, and another replica serves it.
+	if errors.Is(err, cache.ErrFillStopped) {
+		slog.WarnContext(c.Request.Context(), "artifact fetch stopped by shutdown", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", PrincipalFrom(c).TenantID, "upstream_id", art.UpstreamID)
+		c.Header("Retry-After", strconv.Itoa(fillStoppedRetryAfter))
+		c.String(http.StatusServiceUnavailable, fillStoppedMessage+"\n")
+		return false
+	}
 	var relayed *registry.ErrUpstreamStatus
 	if errors.As(err, &relayed) && slices.Contains(relay, relayed.StatusCode) {
 		c.String(relayed.StatusCode, http.StatusText(relayed.StatusCode))
@@ -434,6 +442,13 @@ func writeUpstreamThrottled(c *gin.Context, status int, retryAfter time.Duration
 	c.Header("Retry-After", strconv.Itoa(secs))
 	c.String(status, "upstream is rate limiting kurra, retry later")
 }
+
+// A fill this replica stopped while shutting down is answered 503 with a short
+// Retry-After, so the client's retry reaches a replica that is serving.
+const (
+	fillStoppedMessage    = "kurra: this server is shutting down, retry"
+	fillStoppedRetryAfter = 1
+)
 
 // logCredentialUnavailable logs a configured-but-unresolvable upstream
 // credential (cache.ErrCredentialUnavailable). Not a health failure: the

@@ -138,11 +138,10 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 	}
 	c.sweepIfDue(now)
 
-	// context.WithoutCancel(ctx): the leader's ctx is what inner.Check
-	// actually runs under, and one caller disconnecting shouldn't abort a
-	// Blocklist lookup other coalesced callers are waiting on.
-	checkCtx := context.WithoutCancel(ctx)
-	return singleflightDoValue(ctx, c.group, key, func() (policy.Verdict, error) {
+	// The lookup runs on the group's context, which keeps ctx's values but not
+	// its cancellation: one caller disconnecting shouldn't abort a Blocklist
+	// lookup other coalesced callers are waiting on.
+	return singleflightDoValue(ctx, c.group, key, func(checkCtx context.Context) (policy.Verdict, error) {
 		gen := c.gen.Load()
 
 		verdict, err := c.inner.Check(checkCtx, principal, art)

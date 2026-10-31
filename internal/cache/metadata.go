@@ -83,11 +83,11 @@ func (g *Gateway) CachedMetadataUnder(principal auth.Principal, keyPrefix string
 // the storage-miss path's inflight group, there's no streaming-to-disk
 // hazard to avoid, and every coalesced caller needs the same fetched body
 // back, not just to know the fetch succeeded — see singleflightDoValue.
-// Runs on context.WithoutCancel(ctx) once past this point, same
-// reasoning as populate: it may be serving several coalesced callers at
-// once, so one of them disconnecting shouldn't abort it for the rest —
-// but its span still nests as a real child of the triggering request's
-// span (same trace ID), since WithoutCancel keeps ctx's trace context.
+// The fetch runs on the gateway's goroutines with ctx's values but not its
+// cancellation, same reasoning as populate: it may be serving several
+// coalesced callers at once, so one of them disconnecting shouldn't abort it
+// for the rest, and none of them is held by it — but its span still nests as
+// a real child of the triggering request's span (same trace ID).
 func (g *Gateway) FetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (statusCode int, body []byte, contentType string, err error) {
 	res, err := g.FetchMetadataLiveStale(ctx, principal, art, adapter)
 	if err != nil {
@@ -268,16 +268,15 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 		}
 	}
 
-	bgCtx := context.WithoutCancel(ctx)
 	var res metaFetchResult
 	var err error
 	floor := g.metaCache.floor(art.RegistryID)
 	if epoch, resolved := registries.EpochFromContext(ctx); resolved && epoch < floor {
 		// Resolved before the registry's upstream changed: answered alone,
 		// neither shared with nor kept for anyone else.
-		res, err = fetch(bgCtx)
+		res, err = fetch(context.WithoutCancel(ctx))
 	} else {
-		res, err = singleflightDoValue(ctx, g.metaGroup, metaFlightKey(key, floor), func() (metaFetchResult, error) { return fetch(bgCtx) })
+		res, err = singleflightDoValue(ctx, g.metaGroup, metaFlightKey(key, floor), fetch)
 	}
 	if err != nil {
 		g.recordMetadataResult(ctx, art.Ecosystem, "error")

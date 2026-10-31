@@ -76,8 +76,8 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 // FetchModeCacheFirst misses are coalesced through inflight, so N
 // simultaneous requests for the same cold artifact (e.g. a CI fleet all
 // restoring the same dependency at once) result in exactly one upstream
-// fetch — the rest wait for it to land in storage, then read it from
-// there like any other hit. FetchModeDirect deliberately does not
+// fetch, run apart from all of them — they wait for it to land in storage,
+// then read it from there like any other hit. FetchModeDirect deliberately does not
 // coalesce — see fetchDirect.
 func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode, opts DeliverOptions) (Delivery, error) {
 	// Tags ctx with the calling principal's organization so
@@ -146,21 +146,14 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 		return Delivery{Body: rc, Direct: true}, err
 	}
 
-	// context.WithoutCancel(ctx), not ctx itself or context.Background():
-	// populate may be serving several coalesced callers at once (see
-	// inflight below), so one of them disconnecting shouldn't abort the
-	// fetch out from under the others — but it keeps ctx's real trace
-	// context (values, including the active span), just not its
-	// Done()/cancellation. populate's own span therefore becomes a real
-	// child of the triggering request's span, same trace ID, rather than
-	// an independently-rooted trace merely linked back to it. Only the
-	// caller that actually wins the singleflight race and triggers
-	// populate is the one whose trace this ends up nested under — the
-	// others just wait on it, contributing no span of their own. See
-	// the architecture doc.
-	populateCtx := context.WithoutCancel(ctx)
-	if err := g.inflight.DoCtx(ctx, key, func() error {
-		return g.populateShared(populateCtx, store, key, principal, art, adapter)
+	// The fill runs on the gateway's goroutines, not this request's, with
+	// ctx's values (the trace, so populate's span is a child of the request
+	// that started it) but not its cancellation: this request, like every
+	// other one waiting on the fill, stops waiting when its own context ends,
+	// and the fill carries on for the rest, or to warm the cache if none is
+	// left. Only the fill stop context ends it early.
+	if err := g.inflight.DoCtx(ctx, key, func(fillCtx context.Context) error {
+		return g.populateShared(fillCtx, store, key, principal, art, adapter)
 	}); err != nil {
 		return Delivery{}, err
 	}

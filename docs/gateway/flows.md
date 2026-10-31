@@ -126,7 +126,7 @@ code, and the diagram keeps it.
 
 ```mermaid
 flowchart TD
-    start(["Miss: this caller won the coalescing slot for the key"]) --> exists{"Did the object appear<br/>while waiting?"}
+    start(["Miss: this caller started the fill for the key"]) --> exists{"Did the object appear<br/>while waiting?"}
     exists -- yes --> served(["Serve it. The controls below<br/>are not run again"])
     exists -- no --> rep
 
@@ -170,10 +170,15 @@ flowchart TD
 Things the diagram does not say on its own:
 
 - **Coalescing.** The slot is keyed by tenant and artifact. A hundred clients asking for one cold artifact trigger one
-  fetch; the rest wait and then read the stored object. They share its outcome: if the winner is refused, so are they.
-  The winner's fetch runs on a context that survives the winner disconnecting, so one impatient client cannot abort
-  work the others are waiting on. A waiter stops waiting when its own context ends, and a panic in the winner releases
-  the slot, so neither can wedge later requests for the artifact.
+  fetch; they all wait and then read the stored object. They share its outcome: if the fetch is refused, so are they.
+  The fetch runs on the gateway's own goroutines, not on the request that started it, and every request, that one
+  included, waits on its own context. A request whose client leaves returns at once, freeing its handler, connection
+  and tenant slot, and the fetch carries on for the others; one impatient client cannot abort work the others are
+  waiting on, nor be held by it. A fetch every request has left still runs to the end and stores the file for the next
+  request, bounded by the upstream and storage stall timeouts below; at shutdown it runs through the drain and is
+  stopped when the drain ends (`cache.ErrFillStopped`: a request still waiting gets `503` with `Retry-After: 1`, and
+  neither upstream health nor the backoff window counts it). A panic in the fetch gives every waiting request an error and releases the slot, so it
+  cannot wedge later requests for the artifact.
 - **Why the order.** Cheap, name-only checks come first so a refused artifact costs nothing upstream. The expected
   digest is read before the fetch so the bytes are held to it as they arrive. That read reuses the copy of the
   metadata the client's own request left in memory; when there is none it is a live metadata fetch, which goes through
@@ -284,6 +289,8 @@ sequenceDiagram
 - A document's body has the same 60 s between bytes as an artifact's. An upstream that sends the headers and then
   stops fails the fetch at that point instead of holding every request for the document, and the last good copy is
   served stale.
+- Identical requests are coalesced as a cold artifact fetch is: the fetch runs apart from them, each waits on its own
+  context, and one that leaves neither ends the fetch nor is held by it.
 - Ecosystems that opt in use `FetchMetadataLiveThrottled`, which also consults the upstream backoff window and known
   quota before the request and serves the last good copy while the upstream is asking to be left alone.
 - The cached copy is bounded in count and total bytes ([data-model.md](data-model.md#in-process-caches)). A stale copy
