@@ -157,7 +157,7 @@ export const effectiveSort = (s: CredentialsSearch) => ({
 const byText = (a: string, b: string) =>
   a.localeCompare(b, undefined, { sensitivity: "base" });
 
-/** What a column sorts a credential by; one never used, or without a username, has no value and sorts last. */
+/** What a column sorts a credential by; one never used, or without a username or rate limit, has no value and sorts last. */
 function sortValue(
   key: SortKey,
   usage: UsageMap,
@@ -169,6 +169,8 @@ function sortValue(
       return (c) => c.username;
     case "used":
       return (c) => usage.get(c.id)?.length ?? 0;
+    case "ratelimit":
+      return (c) => c.upstream_rate_limit?.requests_per_second ?? null;
     case "created":
       return (c) => new Date(c.created_at);
     case "updated":

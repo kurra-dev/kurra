@@ -35,7 +35,7 @@ Fields (`upstreamcred.Credential`, the whole response; the secret is write-only 
   credential, from every mirror that uses it, artifacts and metadata together. It only lowers kurra's rate: the deployment's limits still apply.
   Rate more than 0 and at most 10000 (fractions allowed), burst 1 to 10000 (left out: the rate rounded up); `null` on PATCH removes it; `422` on
   `upstream_rate_limit.requests_per_second` or `.burst`. Absent when unset. The add and edit forms have a rate and a burst field (both empty for
-  none); the details panel shows the limit; changes are audited with the new values.
+  none); the details panel and the ledger's Rate limit column show the limit; changes are audited with the new values.
 
 ### Endpoints and gates
 
@@ -75,8 +75,8 @@ person cannot open mirrors. A usage list that went stale is corrected by the ser
 
 ### Views and actions the page has
 
-1. **Ledger** of every credential: name, scheme, username, used by (mirror links), created, updated, row menu. Search (name, description,
-   username, scheme, the names of the mirrors using it), a Scheme filter (basic, bearer, raw) and a Use filter (in use, unused), sort by name (default), scheme, used by, updated, created. All of it in the URL.
+1. **Ledger** of every credential: name, scheme, username, used by (mirror links), rate limit, created, updated, row menu. Search (name, description,
+   username, scheme, the names of the mirrors using it), a Scheme filter (basic, bearer, raw) and a Use filter (in use, unused), sort by name (default), scheme, used by, rate limit (requests a second, none last), updated, created. All of it in the URL.
    Two more columns, "Secret rotated" and "Last used" ("Never used"), hidden by default (priority 3, the column chooser shows them).
    **Paged list** (a list that needs more than one page of 200): `q` and `scheme` go to the server (the search then covers name and
    description only, said by the placeholder), "Showing N of M" and a Load more button follow the table, and a sort other than name ascending or
@@ -139,11 +139,12 @@ on a pathname change, OVS-16): `?credential=<id>`, `?new=add`, `?edit=<id>`, `?r
   filters are removable chips with Clear all; typing replaces the history entry, filters push one.
 - **Ledger** (`Table variant="ledger"`, `scroll="self"`, `max-h-[36rem] isolate`: bounded, sticky header in its own stacking region, the fix
   for page-scroll tables). Name (a link that opens the drawer), Scheme (text), Username (mono), Used by (up to two mirror links then "+N more"
-  opening the drawer, "Not used" muted when none: the unused ones are the cleanup candidates), Created and Updated (shared `Timestamp`), row menu
+  opening the drawer, "Not used" muted when none: the unused ones are the cleanup candidates), Rate limit ("10/s, burst 10", the rate as
+  entered, "–" when none), Created and Updated (shared `Timestamp`), row menu
   (Open details, Copy name, Edit, Rotate secret, then Delete in danger, each unavailable with the permission named).
 - **Dialogs**: Add has five controls at most (CEF-01), Edit four, Rotate one. Each carries the tenant scope chip (G-50).
-- **Responsive**: priority 1 columns (name, actions) survive the narrowest widths; used by, scheme and username drop first at 1280-, the
-  timestamps last.
+- **Responsive**: priority 1 columns (name, actions) survive the narrowest widths; used by, scheme, username and rate limit drop first at
+  1280-, the timestamps last.
 
 ## Tests
 

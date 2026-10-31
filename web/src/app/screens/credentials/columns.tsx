@@ -55,7 +55,7 @@ const PLAIN_CLICK = (event: {
 /** How many mirror links the cell shows before "+N more" opens the inspector. */
 const SHOWN = 2;
 
-/** Name (identity), then how it signs in, who uses it, and when it was made and last changed. */
+/** Name (identity), then how it signs in, who uses it, its rate limit, and when it was made and last changed. */
 export function credentialColumns({
   messages: t,
   zone,
@@ -158,6 +158,20 @@ export function credentialColumns({
           </span>
         );
       },
+    },
+    {
+      id: "ratelimit",
+      header: t.colRateLimit,
+      priority: 3,
+      sortable: true,
+      width: 150,
+      cell: (c) =>
+        c.upstream_rate_limit
+          ? t.rateLimitCell(
+              c.upstream_rate_limit.requests_per_second,
+              c.upstream_rate_limit.burst,
+            )
+          : EMPTY_VALUE,
     },
     {
       id: "created",

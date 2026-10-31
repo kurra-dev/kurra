@@ -4208,6 +4208,12 @@ msgstr ""
 msgid "credentials.col-name"
 msgstr ""
 
+#. Column header: the most requests a second Kurra sends to an upstream with this credential.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.col-rate-limit"
+msgstr ""
+
 #. Column header: when the secret was created or last replaced by a rotation. A rename doesn't change it.
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
@@ -4680,6 +4686,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/credentials/credentials.messages.ts
 msgid "credentials.page-title"
+msgstr ""
+
+#. Table cell for an upstream rate limit: requests per second (/s), then how many requests may go at once. Keep it short.
+#. js-lingui-explicit-id
+#: src/app/screens/credentials/credentials.messages.ts
+msgid "credentials.rate-limit-cell"
 msgstr ""
 
 #. Helper text of the upstream rate limit field. The deployment's limits are the ones the operator who runs Kurra sets for every tenant.

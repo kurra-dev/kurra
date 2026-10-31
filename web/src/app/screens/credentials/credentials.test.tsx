@@ -958,6 +958,40 @@ describe("Credentials: upstream rate limit", () => {
       "5 requests per second, up to 10 at once, shared by every mirror using it",
     );
   });
+
+  it("has a column in the ledger, sorted by rate with none last", async () => {
+    stubRegistriesApi(
+      world({
+        credentials: CREDS.map((c) =>
+          c.id === "cr1"
+            ? {
+                ...c,
+                upstream_rate_limit: { requests_per_second: 10, burst: 10 },
+              }
+            : c.id === "cr2"
+              ? {
+                  ...c,
+                  upstream_rate_limit: { requests_per_second: 2.5, burst: 3 },
+                }
+              : { ...c },
+        ),
+      }),
+    );
+    renderPage(admin, { sort: "ratelimit", dir: "asc" });
+    const t = await table();
+    await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
+    const col = within(t)
+      .getAllByRole("columnheader")
+      .findIndex((h) => h.textContent?.includes("Rate limit"));
+    expect(col).toBeGreaterThan(0);
+    const cell = (name: string) =>
+      rowOf(t, name).querySelectorAll("[role=cell],[role=rowheader]")[col]
+        ?.textContent;
+    expect(cell("hub-login")).toBe("10/s, burst 10");
+    expect(cell("ghcr-token")).toBe("2.5/s, burst 3");
+    expect(cell("cargo-key")).toBe("–");
+    expect(await rowNames()).toEqual(["ghcr-token", "hub-login", "cargo-key"]);
+  });
 });
 
 describe("Credentials: rotate secret", () => {
