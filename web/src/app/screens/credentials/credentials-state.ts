@@ -7,6 +7,7 @@ export type SortKey =
   | "scheme"
   | "username"
   | "used"
+  | "ratelimit"
   | "created"
   | "updated"
   | "rotated"
@@ -17,6 +18,7 @@ const SORT_KEYS: readonly SortKey[] = [
   "scheme",
   "username",
   "used",
+  "ratelimit",
   "created",
   "updated",
   "rotated",

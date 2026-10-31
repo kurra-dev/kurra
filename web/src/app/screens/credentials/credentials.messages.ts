@@ -259,6 +259,19 @@ export function useCredentialsMessages() {
         message: "Used by",
         comment: "Column header: the mirrors that use the upstream credential.",
       }),
+      colRateLimit: t({
+        id: "credentials.col-rate-limit",
+        message: "Rate limit",
+        comment:
+          "Column header: the most requests a second Kurra sends to an upstream with this credential.",
+      }),
+      rateLimitCell: (rate: number, burst: number) =>
+        t({
+          id: "credentials.rate-limit-cell",
+          message: `${{ rate: format.number(rate) }}/s, burst ${{ burst: format.number(burst) }}`,
+          comment:
+            "Table cell for an upstream rate limit: requests per second (/s), then how many requests may go at once. Keep it short.",
+        }),
       colCreated: t({
         id: "credentials.col-created",
         message: "Created",
