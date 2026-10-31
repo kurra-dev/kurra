@@ -25,12 +25,12 @@ import (
 )
 
 // populate fetches art from adapter and writes it to storage under key.
-// ctx is fetchMode's context.WithoutCancel(ctx) — deliberately not the
-// triggering caller's own request context: populate may be serving
-// several coalesced callers at once (see fetchMode), and one of them
+// ctx is the coalesced fill's own context (see deliver) — deliberately not
+// the triggering caller's own request context: populate may be serving
+// several coalesced callers at once, and one of them
 // disconnecting shouldn't abort the fetch out from under the others —
 // nor discard work that's about to warm the cache for the next request
-// anyway. WithoutCancel keeps everything else ctx carries, though,
+// anyway. It keeps everything else the request's context carries, though,
 // trace context included, so populate's own span nests as a real child
 // of the triggering request's span — same trace ID — rather than an
 // independently-rooted trace merely linked back to it: an operator

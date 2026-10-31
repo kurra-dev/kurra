@@ -136,6 +136,9 @@ shorten that window. It is long because a cut download is fatal to several clien
 with nothing in flight still exits within seconds. Background jobs keep their own, shorter `KURRA_SHUTDOWN_TIMEOUT`
 (25 seconds), and the final writes get 5 seconds after the drain whenever it ends. A drain timeout of `0` gives requests
 `KURRA_SHUTDOWN_TIMEOUT` less 5 seconds instead. A download that starts during the grace counts as in flight too. A
+cold fill keeps running while the drain does, even once no request waits on it, and is stopped when the drain ends,
+within those final 5 seconds; a request still waiting on it then gets a `503` with `Retry-After: 1` before any byte of
+the file, or is reset like any other, and its retry reaches another pod. Neither counts against the upstream's health. A
 response whose handler has finished still counts as in flight until the client has the last of its data: on Linux the
 pod keeps the connection open until the kernel has delivered what is queued on it, inside the same window. A transfer
 still running at the end of the window is cut with a connection reset, so the client fails at once and retries. The

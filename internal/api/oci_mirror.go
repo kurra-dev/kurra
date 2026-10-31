@@ -206,6 +206,11 @@ func ociFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error) 
 	var backoff *cache.ErrUpstreamBackoff
 	var upstreamErr *registry.ErrUpstreamStatus
 	switch {
+	case errors.Is(err, cache.ErrFillStopped) && c.Request.Context().Err() == nil:
+		// Not the upstream's: this replica is shutting down.
+		slog.WarnContext(c.Request.Context(), "artifact fetch stopped by shutdown", "ecosystem", art.Ecosystem, "name", art.Name, "upstream_id", art.UpstreamID)
+		c.Header("Retry-After", strconv.Itoa(fillStoppedRetryAfter))
+		ociError(c, http.StatusServiceUnavailable, "UNAVAILABLE", "this server is shutting down; retry")
 	case errors.As(err, &quotaErr):
 		slog.WarnContext(c.Request.Context(), "upstream quota exhausted", "ecosystem", art.Ecosystem, "name", art.Name, "resetAt", quotaErr.Quota.ResetAt)
 		ociThrottled(c, http.StatusTooManyRequests, time.Until(quotaErr.Quota.ResetAt))

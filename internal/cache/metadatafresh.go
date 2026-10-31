@@ -135,8 +135,15 @@ func (g *Gateway) revalidateMetadata(ctx context.Context, key, registryID, ecosy
 		defer context.AfterFunc(g.stopCtx, cancel)()
 		ctx, span := g.tracer.Start(ctx, "cache.metadata_revalidate", trace.WithAttributes(attribute.String("ecosystem", ecosystem)))
 		defer span.End()
-		// Shared with a foreground request for the same key, if one starts.
-		if _, err := singleflightDoValue(ctx, g.metaGroup, metaFlightKey(key, g.metaCache.floor(registryID)), func() (metaFetchResult, error) { return fetch(ctx) }); err != nil {
+		// Shared with a foreground request for the same key, if one starts. A
+		// fetch this revalidation starts keeps its bounds.
+		bounded := func(fillCtx context.Context) (metaFetchResult, error) {
+			fillCtx, cancel := context.WithTimeout(fillCtx, metadataRevalidateTimeout)
+			defer cancel()
+			defer context.AfterFunc(g.stopCtx, cancel)()
+			return fetch(fillCtx)
+		}
+		if _, err := singleflightDoValue(ctx, g.metaGroup, metaFlightKey(key, g.metaCache.floor(registryID)), bounded); err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
 		}

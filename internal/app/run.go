@@ -646,6 +646,12 @@ func run(version string, ed Edition) int {
 	// the editions (see RateLimitBackends's doc comment).
 	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
+	// Coalesced fills run apart from the requests waiting on them, so they are
+	// stopped once the listeners have drained rather than at the signal, which
+	// leaves them the flush reserve to stop cleanly in.
+	fillCtx, stopFills := context.WithCancel(context.Background())
+	defer stopFills()
+
 	// The metadata budget is set here rather than in each edition's
 	// UpstreamOption, so it applies whichever backend that option picked. The
 	// in-flight caps are counted per replica in every edition.
@@ -655,6 +661,7 @@ func run(version string, ed Edition) int {
 		cache.WithUpstreamInflightTotal(inflightTotal),
 		cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached),
 		cache.WithMetadataFreshness(cfg.MetadataFreshness, cfg.MetadataStaleWhileRevalidate), cache.WithStopContext(ctx),
+		cache.WithFillStopContext(fillCtx),
 		cache.WithStorageWriteStallTimeout(cfg.StorageWriteStallTimeout))
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
@@ -1252,6 +1259,7 @@ func run(version string, ed Edition) int {
 		listenCtx, cancel := clock.CtxBefore(flushReserve, flushFloor)
 		defer cancel()
 		shutdownListeners(listenCtx, listeners...)
+		stopFills()
 		return 1
 	}
 
@@ -1372,7 +1380,11 @@ func run(version string, ed Edition) int {
 		// /readyz answers 503 from here on, before any listener stops.
 		ready.beginDrain()
 		stop() // restore default signal handling — a second SIGINT/SIGTERM forces an immediate exit rather than waiting out the drain below.
-		if drainListeners(cfg, clock, listeners...) {
+		clean := drainListeners(cfg, clock, listeners...)
+		// A fill keeps going while the drain does, even with nobody left
+		// waiting on it; it stops now, within the flush reserve.
+		stopFills()
+		if clean {
 			slog.Info("kurra stopped cleanly")
 		}
 

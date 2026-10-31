@@ -233,9 +233,12 @@ type Gateway struct {
 	backoffEvents         metric.Int64Counter
 
 	// goroutines runs the work a fetch leaves behind after its response, such
-	// as a direct-mode write that finishes after the client has its last byte.
-	// Never nil — see WithGoroutines.
+	// as a direct-mode write that finishes after the client has its last byte,
+	// and every coalesced fill. Never nil — see WithGoroutines.
 	goroutines *safego.Group
+	// fillStopCtx stops the coalesced fills when it ends — see
+	// WithFillStopContext.
+	fillStopCtx context.Context
 }
 
 // Option configures optional Gateway behavior. See New.
@@ -319,6 +322,27 @@ func WithGoroutines(g *safego.Group) Option {
 	}
 }
 
+// WithFillStopContext stops the coalesced fills (a cold file, a live metadata
+// document) still running when ctx ends. A fill runs apart from the requests
+// waiting on it and may outlive them all, so a server ends ctx once its
+// listeners have drained, not when shutdown begins. Without it fills are never
+// stopped. A nil ctx is ignored.
+func WithFillStopContext(ctx context.Context) Option {
+	return func(g *Gateway) {
+		if ctx != nil {
+			g.fillStopCtx = ctx
+		}
+	}
+}
+
+// goDetached starts a coalesced fill on g's goroutines under name, stopped by
+// g's fill stop context. Both are read per fill.
+func (g *Gateway) goDetached(name string) func(ctx context.Context, fn func(context.Context)) {
+	return func(ctx context.Context, fn func(context.Context)) {
+		goDetached(g.goroutines, name, g.fillStopCtx, ctx, fn)
+	}
+}
+
 // New returns a Gateway that resolves each tenant's store through buckets,
 // and applies any options. With no WithUpstreamRateLimit option, upstream
 // requests are still rate-limited, using package defaults — see
@@ -326,19 +350,20 @@ func WithGoroutines(g *safego.Group) Option {
 // WithUpstreamInflight and WithUpstreamInflightTotal set them.
 func New(buckets BucketResolver, opts ...Option) *Gateway {
 	g := &Gateway{
-		Buckets:   buckets,
-		inflight:  newSingleflightGroup(),
-		limiter:   newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
-		backoff:   newUpstreamBackoff(),
-		metaGroup: newSingleflightGroup(),
-		metaCache: newMetadataCache(defaultMetadataCacheSize),
-		stopCtx:   context.Background(),
+		Buckets:     buckets,
+		limiter:     newUpstreamLimiter(defaultUpstreamRate, defaultUpstreamBurst),
+		backoff:     newUpstreamBackoff(),
+		metaCache:   newMetadataCache(defaultMetadataCacheSize),
+		stopCtx:     context.Background(),
+		fillStopCtx: context.Background(),
 
 		inflightCaps: newUpstreamInflight(),
 
 		spoolBudget: newSpoolBudget(defaultSpoolBudgetBytes),
 		goroutines:  safego.NewGroup(slog.Default(), nil),
 	}
+	g.inflight = newSingleflightGroupOn(g.goDetached("cache.fill"))
+	g.metaGroup = newSingleflightGroupOn(g.goDetached("cache.metadata_fill"))
 	defaultObservability(g)
 	for _, opt := range opts {
 		opt(g)

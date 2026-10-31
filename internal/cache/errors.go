@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"context"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -16,6 +17,21 @@ import (
 // KMS error). The fetch fails closed: no upstream request is made, never an
 // anonymous fallback.
 var ErrCredentialUnavailable = errors.New("cache: upstream credential unavailable")
+
+// ErrFillStopped is returned to the requests waiting on a coalesced fill that
+// the fill stop context ended (see WithFillStopContext), as at shutdown. It
+// says nothing about the upstream: the request can be retried on another
+// replica. It matches context.Canceled too.
+var ErrFillStopped error = fillStopped{}
+
+type fillStopped struct{}
+
+func (fillStopped) Error() string { return "cache: fill stopped by the gateway" }
+
+func (fillStopped) Unwrap() error { return context.Canceled }
+
+// TransferTerminator names a stop of kurra's own as what ended the transfer.
+func (fillStopped) TransferTerminator() string { return "shutdown" }
 
 // ErrArtifactBlocked is returned when Gateway.Blocklist rejects an
 // artifact, either on a miss or a hit — nil by default (the gate is
