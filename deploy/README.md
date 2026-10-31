@@ -137,6 +137,27 @@ bucket belongs to one tenant, and a tenant with stored content can't be
 switched to a different bucket. See [docs/storage.md](../docs/storage.md)
 for both backends, a Kubernetes example and troubleshooting.
 
+A write that is killed midway (a pod killed during a cold fetch or a
+publish) can leave an incomplete multipart upload in the bucket: never
+readable, but its parts are stored and billed. Every 6 hours kurra aborts
+the ones under its own prefixes (the tenant's and each registry's) that
+were started more than a day ago; the credentials or role need
+`s3:ListBucketMultipartUploads` on the bucket and `s3:AbortMultipartUpload`
+on its objects for that. kurra never writes the bucket's lifecycle
+configuration, so also add an `AbortIncompleteMultipartUpload` rule of 1
+day to the bucket where the backend supports lifecycle rules. It covers
+what kurra cannot see, such as uploads under a deleted registry's prefix.
+On AWS S3:
+
+```sh
+aws s3api put-bucket-lifecycle-configuration --bucket BUCKET \
+  --lifecycle-configuration '{"Rules":[{"ID":"abort-incomplete-uploads","Status":"Enabled","Filter":{},"AbortIncompleteMultipartUpload":{"DaysAfterInitiation":1}}]}'
+```
+
+This replaces any lifecycle configuration the bucket already has: add the
+rule to the existing ones instead if there are any
+(`aws s3api get-bucket-lifecycle-configuration --bucket BUCKET`).
+
 Delivery mode is a per-registry setting and defaults to `proxy`: bytes
 stream through kurra. Nothing is redirected unless a registry is set to
 `redirect`, and then only large artifact files of ecosystems whose clients

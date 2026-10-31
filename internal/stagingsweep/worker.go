@@ -31,3 +31,28 @@ func (w *Worker) Work(ctx context.Context, _ *river.Job[Args]) error {
 	_, err := w.Job.Run(ctx)
 	return err
 }
+
+// UploadArgs is the periodic incomplete-upload sweep's River payload. Empty:
+// every run sweeps every tenant.
+type UploadArgs struct{}
+
+func (UploadArgs) Kind() string { return "storage.upload_sweep" }
+
+// InsertOpts allows 3 attempts, as Args does.
+func (UploadArgs) InsertOpts() river.InsertOpts {
+	return river.InsertOpts{MaxAttempts: 3}
+}
+
+// UploadWorker runs Job.AbortUploads as a River job.
+type UploadWorker struct {
+	river.WorkerDefaults[UploadArgs]
+
+	Job *Job
+}
+
+var _ river.Worker[UploadArgs] = (*UploadWorker)(nil)
+
+func (w *UploadWorker) Work(ctx context.Context, _ *river.Job[UploadArgs]) error {
+	_, err := w.Job.AbortUploads(ctx)
+	return err
+}

@@ -658,6 +658,8 @@ func trustPolicyJSON(assumerRoleARN, externalID string) string {
 // bucket, granting roleARN (the role their trust policy lets kurra assume)
 // access to it. s3:ListBucket on the bucket itself is what makes S3 answer
 // a missing key with 404 rather than 403, which every cache miss relies on.
+// The multipart actions let kurra find and abort the uploads a crashed write
+// left open.
 func bucketPolicyJSON(roleARN, bucketName string) string {
 	doc := map[string]any{
 		"Version": "2012-10-17",
@@ -666,14 +668,14 @@ func bucketPolicyJSON(roleARN, bucketName string) string {
 				"Sid":       "KurraListBucket",
 				"Effect":    "Allow",
 				"Principal": map[string]string{"AWS": roleARN},
-				"Action":    []string{"s3:ListBucket"},
+				"Action":    []string{"s3:ListBucket", "s3:ListBucketMultipartUploads"},
 				"Resource":  "arn:aws:s3:::" + bucketName,
 			},
 			{
 				"Sid":       "KurraObjects",
 				"Effect":    "Allow",
 				"Principal": map[string]string{"AWS": roleARN},
-				"Action":    []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject"},
+				"Action":    []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"},
 				"Resource":  "arn:aws:s3:::" + bucketName + "/*",
 			},
 		},
