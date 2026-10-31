@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -699,10 +700,10 @@ func TestBucketPolicyHasTwoStatements(t *testing.T) {
 		t.Fatalf("statements = %d, want 2:\n%s", len(parsed.Statement), doc)
 	}
 	list, objects := parsed.Statement[0], parsed.Statement[1]
-	if len(list.Action) != 1 || list.Action[0] != "s3:ListBucket" || list.Resource != "arn:aws:s3:::my-bucket" {
-		t.Fatalf("first statement = %+v, want s3:ListBucket on the bucket", list)
+	if !slices.Equal(list.Action, []string{"s3:ListBucket", "s3:ListBucketMultipartUploads"}) || list.Resource != "arn:aws:s3:::my-bucket" {
+		t.Fatalf("first statement = %+v, want the listings on the bucket", list)
 	}
-	if objects.Resource != "arn:aws:s3:::my-bucket/*" || len(objects.Action) != 3 {
+	if objects.Resource != "arn:aws:s3:::my-bucket/*" || !slices.Equal(objects.Action, []string{"s3:GetObject", "s3:PutObject", "s3:DeleteObject", "s3:AbortMultipartUpload"}) {
 		t.Fatalf("second statement = %+v, want the object actions on /*", objects)
 	}
 }

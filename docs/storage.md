@@ -108,7 +108,10 @@ Two ways in:
   so a deployment without AWS starts cleanly. `PUT` returns `trust_policy` (paste onto the role) and `bucket_policy`
   (paste onto the bucket). The bucket policy grants `s3:ListBucket` on the bucket, so a missing key answers `404` rather
   than `403` (every cache miss relies on that), and `s3:GetObject`, `s3:PutObject` and `s3:DeleteObject` on its
-  objects. Sessions last an hour and are refreshed early enough that no URL outlives them.
+  objects. It also grants `s3:ListBucketMultipartUploads` and `s3:AbortMultipartUpload`, so kurra can abort the
+  multipart uploads a crashed write left open ([deploy/README.md](../deploy/README.md#storage)); a bucket policy pasted
+  before these were added lacks them, and only that cleanup fails. Sessions last an hour and are refreshed early enough
+  that no URL outlives them.
 - **Access key** (`auth_mode: "static"`): any S3-compatible endpoint with an access key, which kurra stores encrypted.
 
 A bucket encrypted with **SSE-KMS** needs the role (or key) to have `kms:Decrypt` (and `kms:GenerateDataKey` to write)

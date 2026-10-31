@@ -532,6 +532,76 @@ func (s *Store) DeletePrefix(ctx context.Context, prefix string) (int, error) {
 	}
 }
 
+// uploadCursorSep joins the key and upload-id markers in an upload cursor; no
+// S3 key or upload id holds a NUL.
+const uploadCursorSep = "\x00"
+
+// ListIncompleteUploads implements storage.UploadSweeper with
+// ListMultipartUploads. The cursor carries S3's key and upload-id markers.
+func (s *Store) ListIncompleteUploads(ctx context.Context, prefix, cursor string, olderThan time.Time) (storage.UploadPage, error) {
+	if prefix == "" {
+		return storage.UploadPage{}, storage.ErrEmptyPrefix
+	}
+	in := &awss3.ListMultipartUploadsInput{
+		Bucket:     aws.String(s.bucket),
+		Prefix:     aws.String(prefix),
+		MaxUploads: aws.Int32(maxKeysPerRequest),
+	}
+	if key, id, _ := strings.Cut(cursor, uploadCursorSep); key != "" {
+		in.KeyMarker = aws.String(key)
+		in.UploadIdMarker = nilIfEmpty(id)
+	}
+	out, err := s.client.ListMultipartUploads(ctx, in)
+	if err != nil {
+		return storage.UploadPage{}, fmt.Errorf("storage/s3: list uploads under %s: %w", prefix, err)
+	}
+	var page storage.UploadPage
+	for _, u := range out.Uploads {
+		key, initiated := aws.ToString(u.Key), aws.ToTime(u.Initiated)
+		// The prefix is checked again so a backend that ignores it cannot
+		// hand over an upload that is not under it.
+		if !strings.HasPrefix(key, prefix) || initiated.IsZero() || !initiated.Before(olderThan) {
+			continue
+		}
+		page.Uploads = append(page.Uploads, storage.IncompleteUpload{Key: key, UploadID: aws.ToString(u.UploadId), Initiated: initiated})
+	}
+	if aws.ToBool(out.IsTruncated) {
+		nextKey, nextID := aws.ToString(out.NextKeyMarker), aws.ToString(out.NextUploadIdMarker)
+		if nextKey == "" && len(out.Uploads) > 0 {
+			last := out.Uploads[len(out.Uploads)-1]
+			nextKey, nextID = aws.ToString(last.Key), aws.ToString(last.UploadId)
+		}
+		// A marker that does not move would list the same page forever.
+		if next := nextKey + uploadCursorSep + nextID; nextKey != "" && next != cursor {
+			page.NextCursor = next
+		}
+	}
+	return page, nil
+}
+
+// AbortUpload implements storage.UploadSweeper with AbortMultipartUpload.
+func (s *Store) AbortUpload(ctx context.Context, key, uploadID string) error {
+	_, err := s.client.AbortMultipartUpload(ctx, &awss3.AbortMultipartUploadInput{
+		Bucket:   aws.String(s.bucket),
+		Key:      aws.String(key),
+		UploadId: aws.String(uploadID),
+	})
+	if err != nil && !isNoSuchUpload(err) {
+		return fmt.Errorf("storage/s3: abort upload of %s: %w", key, err)
+	}
+	return nil
+}
+
+// isNoSuchUpload reports an upload that was already completed or aborted.
+func isNoSuchUpload(err error) bool {
+	var typed *types.NoSuchUpload
+	if errors.As(err, &typed) {
+		return true
+	}
+	var apiErr smithy.APIError
+	return errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchUpload"
+}
+
 // Delete implements storage.Store. S3 already treats deleting a missing
 // key as success, matching Store's contract with no extra handling.
 func (s *Store) Delete(ctx context.Context, key string) error {
@@ -671,4 +741,5 @@ var (
 	_ storage.PrefixStore          = (*Store)(nil)
 	_ storage.RangeGetter          = (*Store)(nil)
 	_ storage.Copier               = (*Store)(nil)
+	_ storage.UploadSweeper        = (*Store)(nil)
 )

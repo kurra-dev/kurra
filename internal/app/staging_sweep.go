@@ -14,8 +14,12 @@ import (
 // stagingSweepInterval is how often abandoned staged files are looked for.
 const stagingSweepInterval = time.Hour
 
+// uploadSweepInterval is how often abandoned incomplete uploads are looked for.
+const uploadSweepInterval = 6 * time.Hour
+
 // newStagingSweepExtension schedules the removal of files a crashed fetch left
-// staged (internal/stagingsweep). It is storage housekeeping and checks no
+// staged, and the abort of uploads a crashed write left open
+// (internal/stagingsweep). It is storage housekeeping and checks no
 // entitlement.
 func newStagingSweepExtension(
 	reg *jobqueue.Registry,
@@ -28,4 +32,6 @@ func newStagingSweepExtension(
 
 	jobqueue.Register(reg, &stagingsweep.Worker{Job: job})
 	reg.AddPeriodic(stagingSweepInterval, func() river.JobArgs { return stagingsweep.Args{} })
+	jobqueue.Register(reg, &stagingsweep.UploadWorker{Job: job})
+	reg.AddPeriodic(uploadSweepInterval, func() river.JobArgs { return stagingsweep.UploadArgs{} })
 }

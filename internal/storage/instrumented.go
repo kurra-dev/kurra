@@ -23,8 +23,9 @@ import (
 // then, since callers feature-detect them and a backend without one is
 // served differently. A Presigner counts only when PresignerOf accepts it. Copier is always implemented, answering
 // ErrCopyUnsupported when nothing under the wrapper copies, which is what a
-// caller does without one. Anything else (BucketChecker) is reached through
-// Unwrap.
+// caller does without one. UploadSweeper is always implemented too, with no
+// open uploads when nothing under the wrapper has any. Anything else
+// (BucketChecker) is reached through Unwrap.
 //
 // tp/mp are never nil in practice — cmd/kurra always passes
 // internal/observability.Providers's fields, which are genuine no-ops when
@@ -233,6 +234,35 @@ func (s *instrumentedStore) Delete(ctx context.Context, key string) error {
 	ctx, span, start := s.start(ctx, "storage.delete", attribute.String("key", key))
 	err := s.next.Delete(ctx, key)
 	s.record(ctx, "delete", start, span, err)
+	return err
+}
+
+// ListIncompleteUploads implements UploadSweeper with the first UploadSweeper
+// under the wrapper; without one there is nothing open to list.
+func (s *instrumentedStore) ListIncompleteUploads(ctx context.Context, prefix, cursor string, olderThan time.Time) (UploadPage, error) {
+	u, ok := UploadSweeperOf(s.next)
+	if !ok {
+		if prefix == "" {
+			return UploadPage{}, ErrEmptyPrefix
+		}
+		return UploadPage{}, nil
+	}
+	ctx, span, start := s.start(ctx, "storage.list_uploads", attribute.String("prefix", prefix))
+	page, err := u.ListIncompleteUploads(ctx, prefix, cursor, olderThan)
+	s.record(ctx, "list_uploads", start, span, err)
+	return page, err
+}
+
+// AbortUpload implements UploadSweeper with the first UploadSweeper under the
+// wrapper; without one there is no upload to abort.
+func (s *instrumentedStore) AbortUpload(ctx context.Context, key, uploadID string) error {
+	u, ok := UploadSweeperOf(s.next)
+	if !ok {
+		return nil
+	}
+	ctx, span, start := s.start(ctx, "storage.abort_upload", attribute.String("key", key))
+	err := u.AbortUpload(ctx, key, uploadID)
+	s.record(ctx, "abort_upload", start, span, err)
 	return err
 }
 

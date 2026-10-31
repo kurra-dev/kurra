@@ -47,13 +47,22 @@ under its real name. Staged files left by a process that died midway are invisib
 ([`stagingsweep`](../../internal/stagingsweep/sweep.go)) removes any older than 6 hours, which is well past the longest a
 fetch may run; removing a registry's content removes them too.
 
+A write that is killed midway can also leave an **incomplete multipart upload**: nothing is readable at its key, but its
+parts stay stored and billed. Every 6 hours the same job lists the open uploads under the tenant's own prefix and under
+each of its active registries' prefixes, and aborts those started more than 24 hours ago (counted as
+`stagingsweep.uploads_aborted`). A day is far past the 2 hours a fetch may run, and past any realistic publish. Uploads
+under any other prefix in the bucket are never touched. kurra does not write the bucket's lifecycle configuration;
+an `AbortIncompleteMultipartUpload` rule of 1 day on the bucket is recommended as well
+([deploy/README.md](../../deploy/README.md#storage)), so uploads are cleaned up even under a deleted registry's prefix,
+which the sweep no longer lists, or while kurra is not running.
+
 Staging costs one copy per cold fetch, and it is kept because the alternatives cost more or give up the guarantee.
 Measured against a local S3-compatible store (`BenchmarkStagedPutThenPromote`, no network latency, so real S3 will
 differ), the server-side copy takes about 0.55× as long as the write it follows (128 MiB: write 1.5 s, copy 0.85 s) and
 is about three times faster than copying by reading and writing (2.7 s). The copy is the cost that matters at scale, so
 it is recorded as the `cache.promote.duration` histogram (by ecosystem). A backend that can hold a finished upload back
-(S3 multipart) would avoid it, at the price of an extension every store has to implement and an abort job for the uploads
-a crash leaves open; revisit that only if the histogram shows the copy dominating a cold fetch.
+(S3 multipart) would avoid it, at the price of an extension every store has to implement (the abort of the uploads a
+crash leaves open is already done, above); revisit that only if the histogram shows the copy dominating a cold fetch.
 
 Every storage call first resolves the tenant's own store ([`storageFor`](../../internal/cache/storageresolver.go)). There
 is no store to fall back to for a tenant without one.
