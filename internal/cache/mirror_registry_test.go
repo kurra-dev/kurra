@@ -41,7 +41,7 @@ func newHubGateway(t *testing.T) (*Gateway, *upstreamHostQuotaAdapter, *memQuota
 // many registries and tenants there are.
 func TestQuotaKey_AnonymousMirrorsShareOneBudgetAcrossTenants(t *testing.T) {
 	gw, adapter, quota := newHubGateway(t)
-	quota.set("dockerhub-quota:anonymous:registry-1.docker.io", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
+	quota.set("dockerhub-quota:anonymous:docker.io", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	for _, tenant := range []string{"tenant-a", "tenant-b"} {
 		_, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: tenant}, hubMirrorArtifact("reg-"+tenant, ""), adapter)
@@ -59,7 +59,7 @@ func TestQuotaKey_AnonymousMirrorsShareOneBudgetAcrossTenants(t *testing.T) {
 // anonymous budget does not stop it, and neither does another credential's.
 func TestQuotaKey_CredentialedMirrorHasItsOwnBudget(t *testing.T) {
 	gw, adapter, quota := newHubGateway(t)
-	quota.set("dockerhub-quota:anonymous:registry-1.docker.io", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
+	quota.set("dockerhub-quota:anonymous:docker.io", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 	quota.set("dockerhub-quota:credential:cred-other", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, hubMirrorArtifact("reg-1", "cred-1"), adapter); err != nil {
@@ -80,18 +80,18 @@ func TestQuotaKey_CredentialedMirrorHasItsOwnBudget(t *testing.T) {
 }
 
 // Two credentials for one upstream never wait on each other's rate limit,
-// and the anonymous bucket is the upstream host's own.
+// and the anonymous bucket is the upstream host's own, by its canonical key.
 func TestUpstreamRateKey_PerCredentialForMirrorRegistries(t *testing.T) {
 	gw, adapter, _ := newHubGateway(t)
-	if got := gw.upstreamRateKey(hubMirrorArtifact("r1", ""), adapter); got != "registry-1.docker.io" {
+	if got := gw.upstreamRateKey(hubMirrorArtifact("r1", ""), adapter); got != "docker.io" {
 		t.Errorf("anonymous key = %q", got)
 	}
 	a, b := gw.upstreamRateKey(hubMirrorArtifact("r1", "c1"), adapter), gw.upstreamRateKey(hubMirrorArtifact("r2", "c2"), adapter)
-	if a == b || a != "registry-1.docker.io#c1" {
+	if a == b || a != "docker.io#c1" {
 		t.Errorf("credential keys = %q, %q, want one distinct bucket per credential", a, b)
 	}
 	legacy := registry.Artifact{Ecosystem: "docker", UpstreamID: "u1"}
-	if got := gw.upstreamRateKey(legacy, adapter); got != "registry-1.docker.io" {
+	if got := gw.upstreamRateKey(legacy, adapter); got != "docker.io" {
 		t.Errorf("upstream row key = %q, want the host", got)
 	}
 }
@@ -183,7 +183,7 @@ func TestFetchMetadataLiveThrottled_ExhaustedQuotaServesStaleOrFails(t *testing.
 	if _, err := gw.FetchMetadataLiveThrottled(context.Background(), p, art, adapter); err != nil {
 		t.Fatal(err)
 	}
-	quota.set("dockerhub-quota:anonymous:registry-1.docker.io", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
+	quota.set("dockerhub-quota:anonymous:docker.io", UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 	// metaLinkAdapter has no UpstreamHost, so its quota key is the tenant's.
 	quota.set(quotaKey("t1", "docker"), UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 

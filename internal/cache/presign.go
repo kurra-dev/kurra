@@ -53,10 +53,11 @@ func (g *Gateway) resolveHit(ctx context.Context, principal auth.Principal, art 
 }
 
 // clearHit is what a found object goes through before it is served: the hit is
-// counted, the controls run, and the access is recorded.
+// counted, the controls run, and the access is recorded. The upstream checks
+// the controls make take the hit lane, never waiting behind misses.
 func (g *Gateway) clearHit(ctx context.Context, principal auth.Principal, art registry.Artifact, key string, adapter registry.Adapter) error {
 	recordCacheResult(ctx, g, art.Ecosystem, true)
-	if err := g.clearToServe(ctx, principal, art, key, adapter); err != nil {
+	if err := g.clearToServe(withHitLane(ctx), principal, art, key, adapter); err != nil {
 		return err
 	}
 	if g.Catalog != nil {

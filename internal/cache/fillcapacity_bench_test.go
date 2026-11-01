@@ -384,7 +384,7 @@ func BenchmarkColdFillCapacity(b *testing.B) {
 }
 
 func runFillCapacity(b *testing.B, store storage.Store, ca *capacityAdapter, fills int) {
-	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0), WithUpstreamInflight(0, 0, 0), WithUpstreamInflightTotal(0))
+	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0), WithUpstreamInflight(0, 0), WithUpstreamInflightTotal(0))
 	var adapter registry.Adapter = ca
 	if ca.content {
 		adapter = contentCapacityAdapter{ca}

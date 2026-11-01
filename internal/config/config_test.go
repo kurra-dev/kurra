@@ -319,13 +319,13 @@ func TestLoad_UpstreamRateLimits(t *testing.T) {
 }
 
 func TestLoad_UpstreamInflight(t *testing.T) {
-	for _, k := range []string{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "KURRA_UPSTREAM_QUEUE_WAIT", "KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL"} {
+	for _, k := range []string{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "KURRA_UPSTREAM_QUEUE_WAIT", "KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", "KURRA_UPSTREAM_FAIR_QUEUING", "KURRA_UPSTREAM_HOST_LIMITS"} {
 		t.Setenv(k, "")
 	}
 	c := Load()
-	if c.UpstreamMaxInflightPerHost != 64 || c.UpstreamMaxInflightPerTenant != 32 || c.UpstreamQueueWait != 5*time.Second {
-		t.Fatalf("defaults = %d per host, %d per tenant, %s wait; want 64, 32, 5s",
-			c.UpstreamMaxInflightPerHost, c.UpstreamMaxInflightPerTenant, c.UpstreamQueueWait)
+	if c.UpstreamMaxInflightPerHost != 64 || c.UpstreamQueueWait != 5*time.Second || !c.UpstreamFairQueuing || c.UpstreamHostLimits != nil {
+		t.Fatalf("defaults = %d per host, %s wait, fair queuing %v, host limits %v; want 64, 5s, on, none",
+			c.UpstreamMaxInflightPerHost, c.UpstreamQueueWait, c.UpstreamFairQueuing, c.UpstreamHostLimits)
 	}
 	if c.UpstreamMaxInflightTotal != UpstreamMaxInflightTotalFromMemory {
 		t.Fatalf("total unset = %d, want UpstreamMaxInflightTotalFromMemory", c.UpstreamMaxInflightTotal)
@@ -340,25 +340,25 @@ func TestLoad_UpstreamInflight(t *testing.T) {
 	}
 
 	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "0")
-	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "0")
 	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", "0")
 	t.Setenv("KURRA_UPSTREAM_QUEUE_WAIT", "0")
+	t.Setenv("KURRA_UPSTREAM_FAIR_QUEUING", "false")
 	c = Load()
 	if err := c.Validate(); err != nil {
 		t.Fatalf("all off: %v", err)
 	}
-	if c.UpstreamMaxInflightTotal != 0 {
-		t.Fatalf("total = %d, want 0 (off)", c.UpstreamMaxInflightTotal)
+	if c.UpstreamMaxInflightTotal != 0 || c.UpstreamFairQueuing {
+		t.Fatalf("total = %d, fair queuing %v; want 0 and off", c.UpstreamMaxInflightTotal, c.UpstreamFairQueuing)
 	}
 
 	for _, tc := range []struct{ key, value string }{
 		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "-1"},
 		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", "many"},
-		{"KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "-3"},
 		{"KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", "-1"},
 		{"KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", "lots"},
 		{"KURRA_UPSTREAM_QUEUE_WAIT", "-1s"},
 		{"KURRA_UPSTREAM_QUEUE_WAIT", "soon"},
+		{"KURRA_UPSTREAM_FAIR_QUEUING", "maybe"},
 	} {
 		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
 			t.Setenv(tc.key, tc.value)
@@ -366,6 +366,61 @@ func TestLoad_UpstreamInflight(t *testing.T) {
 				t.Fatalf("Validate() = %v, want an error naming %s", err, tc.key)
 			}
 		})
+	}
+}
+
+// KURRA_UPSTREAM_HOST_LIMITS is a JSON object of hosts to limits, each field
+// checked; a malformed value names the setting.
+func TestLoad_UpstreamHostLimits(t *testing.T) {
+	t.Setenv("KURRA_UPSTREAM_HOST_LIMITS", `{"ghcr.io": {"max_inflight": 16, "rps": 50, "burst": 100}, "Registry-1.Docker.io:443": {"cluster_max_inflight": 128}}`)
+	c := Load()
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]UpstreamHostLimit{
+		"ghcr.io":                  {MaxInflight: 16, RPS: 50, Burst: 100},
+		"Registry-1.Docker.io:443": {ClusterMaxInflight: 128},
+	}
+	if len(c.UpstreamHostLimits) != len(want) {
+		t.Fatalf("limits = %+v, want %+v", c.UpstreamHostLimits, want)
+	}
+	for host, l := range want {
+		if c.UpstreamHostLimits[host] != l {
+			t.Fatalf("%s = %+v, want %+v", host, c.UpstreamHostLimits[host], l)
+		}
+	}
+	for _, bad := range []string{
+		`[1]`,
+		`{"ghcr.io": {"max_inflight": "many"}}`,
+		`{"ghcr.io": {"max_inflite": 4}}`,
+		`{"ghcr.io": {"max_inflight": -1}}`,
+		`{"ghcr.io": {"max_inflight": 4, "cluster_max_inflight": 8}}`,
+		`{"ghcr.io": {"rps": 5}}`,
+		`{"ghcr.io": {"burst": 5}}`,
+		`{"https://ghcr.io": {"max_inflight": 4}}`,
+		`{"ghcr.io/v2": {"max_inflight": 4}}`,
+		`{"": {"max_inflight": 4}}`,
+		`{"ghcr.io": {}} {}`,
+	} {
+		t.Run(bad, func(t *testing.T) {
+			t.Setenv("KURRA_UPSTREAM_HOST_LIMITS", bad)
+			if err := Load().Validate(); err == nil || !strings.Contains(err.Error(), "KURRA_UPSTREAM_HOST_LIMITS") {
+				t.Fatalf("Validate() = %v, want an error naming KURRA_UPSTREAM_HOST_LIMITS", err)
+			}
+		})
+	}
+}
+
+// A retired setting still set is listed for a warning, and refuses nothing.
+func TestLoad_RemovedUpstreamSettings(t *testing.T) {
+	t.Setenv("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", "32")
+	t.Setenv("KURRA_UPSTREAM_QUEUE_PER_SLOT", "-3")
+	c := Load()
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(c.RemovedSettings, ","); got != "KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT,KURRA_UPSTREAM_QUEUE_PER_SLOT" {
+		t.Fatalf("removed settings = %q", got)
 	}
 }
 

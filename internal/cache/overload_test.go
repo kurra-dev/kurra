@@ -15,11 +15,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
-// A cold fetch past a cap's wait line is refused at once, not after the
-// queue wait, and holds nothing.
+// A cold fetch past a tenant's wait line toward a host, twice the host's cap,
+// is refused at once, not after the queue wait, and holds nothing.
 func TestUpstreamInflight_ABurstPastTheQueueIsRefusedAtOnce(t *testing.T) {
-	gw := inflightGateway(0, 1, time.Minute)
-	WithUpstreamQueue(2)(gw)
+	gw := inflightGateway(1, time.Minute)
 	held := newHeldAdapter()
 	p := auth.Principal{TenantID: "a"}
 	var dones []<-chan error
@@ -29,12 +28,13 @@ func TestUpstreamInflight_ABurstPastTheQueueIsRefusedAtOnce(t *testing.T) {
 			waitUntil(t, "the first holds the slot", func() bool { return held.fetches.Load() == 1 })
 		}
 	}
-	waitUntil(t, "two wait", func() bool { return gw.inflightCaps.slots.Waiting() == 2 })
+	waitUntil(t, "two wait", func() bool { return gw.inflightCaps.waiting() == 2 })
 
 	start := time.Now()
 	_, _, err := gw.FetchWithAdapter(context.Background(), p, coldArt("over"), held)
-	if !isBusy(err) || time.Since(start) > time.Second {
-		t.Fatalf("err = %v after %s, want ErrUpstreamBusy at once", err, time.Since(start))
+	var busy *ErrUpstreamBusy
+	if !errors.As(err, &busy) || busy.Reason != "tenant_queue_full" || time.Since(start) > time.Second {
+		t.Fatalf("err = %v after %s, want ErrUpstreamBusy for a full line at once", err, time.Since(start))
 	}
 	close(held.release)
 	for _, done := range dones {
@@ -42,24 +42,7 @@ func TestUpstreamInflight_ABurstPastTheQueueIsRefusedAtOnce(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	requireNoSlots(t, gw, "tenant:a:npm")
-}
-
-// A Retry-After is never before the wait it stands for, and the clients
-// refused together are told different ones.
-func TestJitteredRetryAfter_SpreadsFromTheWaitUp(t *testing.T) {
-	seen := map[time.Duration]bool{}
-	for range 200 {
-		got := JitteredRetryAfter(10 * time.Second)
-		requireRetryAfter(t, got, 10*time.Second)
-		seen[got] = true
-	}
-	if len(seen) < 3 {
-		t.Fatalf("200 refusals were told only %d different Retry-Afters", len(seen))
-	}
-	if got := JitteredRetryAfter(0); got != time.Second {
-		t.Fatalf("no wait: %s, want 1s", got)
-	}
+	requireNoSlots(t, gw)
 }
 
 // A request for a file whose fill is running joins it without asking storage

@@ -56,7 +56,7 @@ func (g *Gateway) fetchDirect(ctx context.Context, principal auth.Principal, sto
 		return nil, err
 	}
 
-	upstream, err := g.fetchUpstream(ctx, principal, art, adapter)
+	upstream, err := g.fetchUpstream(ctx, principal, art, adapter, nil)
 	if err != nil {
 		return nil, fmt.Errorf("cache: fetch upstream: %w", err)
 	}

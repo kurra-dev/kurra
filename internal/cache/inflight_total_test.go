@@ -95,59 +95,62 @@ func (a failingHostAdapter) Fetch(context.Context, registry.Artifact) (io.ReadCl
 	return nil, errors.New("upstream exploded")
 }
 
-func totalGateway(perHost, perTenant, total int, wait time.Duration) *Gateway {
-	return New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0),
-		WithUpstreamInflight(perHost, perTenant, wait), WithUpstreamInflightTotal(total))
+func totalGateway(perHost, total int, wait time.Duration, opts ...Option) *Gateway {
+	opts = append([]Option{WithUpstreamRateLimit(0, 0), WithUpstreamInflight(perHost, wait), WithUpstreamInflightTotal(total)}, opts...)
+	return New(storagetest.Shared{Store: memstore.New()}, opts...)
 }
 
 // The replica's cap bounds artifact bodies toward different hosts from
 // different tenants together: a fetch past it waits out the queue and is
 // refused without reaching its upstream, while a metadata read still goes out.
 func TestUpstreamInflight_TotalCapsAcrossHostsAndTenants(t *testing.T) {
-	gw := totalGateway(0, 0, 3, 30*time.Millisecond)
-	held := newHeldAdapter()
-	var dones []<-chan error
-	for i := range 3 {
-		adapter := hostHeldAdapter{held, fmt.Sprintf("h%d", i)}
-		dones = append(dones, fetchInBackground(gw, auth.Principal{TenantID: fmt.Sprintf("t%d", i)}, coldArt(fmt.Sprintf("a%d", i)), adapter))
-	}
-	waitUntil(t, "three bodies are open", func() bool { return held.fetches.Load() == 3 })
+	for _, fair := range []bool{true, false} {
+		t.Run(fmt.Sprint("fair queuing ", fair), func(t *testing.T) {
+			gw := totalGateway(0, 3, 30*time.Millisecond, WithUpstreamFairQueuing(fair))
+			held := newHeldAdapter()
+			var dones []<-chan error
+			for i := range 3 {
+				adapter := hostHeldAdapter{held, fmt.Sprintf("h%d", i)}
+				dones = append(dones, fetchInBackground(gw, auth.Principal{TenantID: fmt.Sprintf("t%d", i)}, coldArt(fmt.Sprintf("a%d", i)), adapter))
+			}
+			waitUntil(t, "three bodies are open", func() bool { return held.fetches.Load() == 3 })
 
-	other := hostHeldAdapter{held, "h3"}
-	start := time.Now()
-	_, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t3"}, coldArt("a3"), other)
-	requireBusy(t, err, time.Second)
-	if waited := time.Since(start); waited < 30*time.Millisecond {
-		t.Fatalf("refused after %s, before the queue wait ran out", waited)
-	}
-	if n := held.fetches.Load(); n != 3 {
-		t.Fatalf("upstream fetches = %d, want 3: a refused fetch must not reach it", n)
-	}
-	requireNoSlots(t, gw, "tenant:t3:h3", "host:h3")
+			other := hostHeldAdapter{held, "h3"}
+			start := time.Now()
+			_, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t3"}, coldArt("a3"), other)
+			requireBusy(t, err, 30*time.Millisecond)
+			if waited := time.Since(start); waited < 30*time.Millisecond {
+				t.Fatalf("refused after %s, before the queue wait ran out", waited)
+			}
+			if n := held.fetches.Load(); n != 3 {
+				t.Fatalf("upstream fetches = %d, want 3: a refused fetch must not reach it", n)
+			}
 
-	if _, err := gw.FetchMetadataLiveStale(context.Background(), auth.Principal{TenantID: "t3"}, registry.Artifact{Ecosystem: "npm", Name: "left-pad"}, other); err != nil {
-		t.Fatalf("metadata read beside a full replica cap: %v", err)
-	}
+			if _, err := gw.FetchMetadataLiveStale(context.Background(), auth.Principal{TenantID: "t3"}, registry.Artifact{Ecosystem: "npm", Name: "left-pad"}, other); err != nil {
+				t.Fatalf("metadata read beside a full replica cap: %v", err)
+			}
 
-	close(held.release)
-	for _, done := range dones {
-		if err := <-done; err != nil {
-			t.Fatal(err)
-		}
+			close(held.release)
+			for _, done := range dones {
+				if err := <-done; err != nil {
+					t.Fatal(err)
+				}
+			}
+			requireNoSlots(t, gw, upstreamTotalKey, "host:h3")
+		})
 	}
-	requireNoSlots(t, gw, upstreamTotalKey)
 }
 
 // Never more artifact bodies open than the replica's cap under many
 // concurrent cold fetches toward several hosts from several tenants, with
-// the per-host and per-tenant caps off, and none held once they are done.
+// the per-host caps off, and none held once they are done. Calls past the
+// replica's wait line are refused.
 func TestUpstreamInflight_TotalStaysUnderTheCap(t *testing.T) {
 	const totalCap = 4
-	gw := totalGateway(0, 0, totalCap, 5*time.Second)
-	WithUpstreamQueue(0)(gw) // every fetch queues, however many
+	gw := totalGateway(0, totalCap, 5*time.Second)
 	shared := &slowBodyAdapter{}
 	var wg sync.WaitGroup
-	for i := range 40 {
+	for i := range 8 * totalCap {
 		adapter := hostSlowAdapter{shared, fmt.Sprintf("h%d", i%3)}
 		p := auth.Principal{TenantID: fmt.Sprintf("t%d", i%5)}
 		wg.Go(func() {
@@ -173,70 +176,87 @@ func TestUpstreamInflight_TotalStaysUnderTheCap(t *testing.T) {
 // taken, the host's cap refuses before the replica's is reached, or the
 // caller gives up while queued.
 func TestUpstreamInflight_TotalNoLeakOnEveryExit(t *testing.T) {
-	gw := totalGateway(1, 1, 1, 0)
+	for _, fair := range []bool{true, false} {
+		t.Run(fmt.Sprint("fair queuing ", fair), func(t *testing.T) {
+			testTotalNoLeakOnEveryExit(t, WithUpstreamFairQueuing(fair))
+		})
+	}
+}
+
+func testTotalNoLeakOnEveryExit(t *testing.T, opt Option) {
+	gw := totalGateway(1, 1, 0, opt)
 	held := newHeldAdapter()
 	close(held.release)
 	a, b := hostHeldAdapter{held, "ha"}, hostHeldAdapter{held, "hb"}
 	pa, pb := auth.Principal{TenantID: "ta"}, auth.Principal{TenantID: "tb"}
-	keys := []string{upstreamTotalKey, "tenant:ta:ha", "host:ha", "tenant:tb:ha", "tenant:tb:hb", "host:hb"}
+	keys := []string{upstreamTotalKey, "host:ha", "host:hb"}
+	inUse := func(gw *Gateway) int64 {
+		if c := gw.inflightCaps; c.fair {
+			return c.artifact.Stats().Executing
+		}
+		n := int64(0)
+		for _, k := range keys {
+			n += int64(gw.inflightCaps.slots.InUse(k))
+		}
+		return n
+	}
 	requireFree := func(t *testing.T) {
 		t.Helper()
-		for _, k := range keys {
-			if n := gw.inflightCaps.slots.InUse(k); n != 0 {
-				t.Fatalf("%s slots held = %d, want 0", k, n)
-			}
+		if n := inUse(gw); n != 0 {
+			t.Fatalf("slots held = %d, want 0", n)
 		}
 	}
 
 	for i := range 200 {
 		art := coldArt(fmt.Sprintf("x%d", i))
 
-		rc, err := gw.fetchUpstream(context.Background(), pa, art, a)
+		rc, err := gw.fetchUpstream(context.Background(), pa, art, a, nil)
 		if err != nil {
 			t.Fatalf("iteration %d: %v", i, err)
 		}
 		_, _ = io.ReadAll(rc)
 		requireFree(t)
 
-		if _, err := gw.fetchUpstream(context.Background(), pa, art, failingHostAdapter{"ha"}); err == nil {
+		if _, err := gw.fetchUpstream(context.Background(), pa, art, failingHostAdapter{"ha"}, nil); err == nil {
 			t.Fatal("want the upstream's error")
 		}
 		requireFree(t)
 
-		hold, err := gw.fetchUpstream(context.Background(), pa, art, a)
+		hold, err := gw.fetchUpstream(context.Background(), pa, art, a, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := gw.fetchUpstream(context.Background(), pb, art, b); !isBusy(err) {
+		if _, err := gw.fetchUpstream(context.Background(), pb, art, b, nil); !isBusy(err) {
 			t.Fatalf("iteration %d: err = %v, want the replica cap's refusal", i, err)
 		}
-		if n := gw.inflightCaps.slots.InUse("tenant:tb:hb") + gw.inflightCaps.slots.InUse("host:hb"); n != 0 {
-			t.Fatalf("iteration %d: a refused call kept %d tenant/host slots", i, n)
-		}
-		if _, err := gw.fetchUpstream(context.Background(), pb, art, a); !isBusy(err) {
+		if _, err := gw.fetchUpstream(context.Background(), pb, art, a, nil); !isBusy(err) {
 			t.Fatalf("iteration %d: err = %v, want the host cap's refusal", i, err)
 		}
-		if n := gw.inflightCaps.slots.InUse(upstreamTotalKey); n != 1 {
-			t.Fatalf("iteration %d: total slots held = %d, want only the holder's", i, n)
+		want := int64(1)
+		if !gw.inflightCaps.fair {
+			want = 2 // the holder's host slot and its total slot
+		}
+		if n := inUse(gw); n != want {
+			t.Fatalf("iteration %d: slots held = %d, want only the holder's", i, n)
 		}
 		_ = hold.Close()
 		requireFree(t)
 	}
 
 	t.Run("cancelled while queued", func(t *testing.T) {
-		gw := totalGateway(1, 1, 1, 5*time.Second)
+		gw := totalGateway(1, 1, 5*time.Second, opt)
 		for i := range 50 {
-			hold, err := gw.fetchUpstream(context.Background(), pa, coldArt("held"), a)
+			hold, err := gw.fetchUpstream(context.Background(), pa, coldArt("held"), a, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
 			ctx, cancel := context.WithCancel(context.Background())
 			got := make(chan error, 1)
 			go func() {
-				_, err := gw.fetchUpstream(ctx, pb, coldArt("queued"), b)
+				_, err := gw.fetchUpstream(ctx, pb, coldArt("queued"), b, nil)
 				got <- err
 			}()
-			waitUntil(t, "the queued call holds its host's slot", func() bool { return gw.inflightCaps.slots.InUse("host:hb") == 1 })
+			waitUntil(t, "the call queues", func() bool { return gw.inflightCaps.waiting() == 1 })
 			cancel()
 			if err := <-got; !errors.Is(err, context.Canceled) || isBusy(err) {
 				t.Fatalf("iteration %d: err = %v, want the caller's cancellation", i, err)
@@ -265,12 +285,12 @@ func TestUpstreamInflight_TotalDefaultsFromTheMemoryLimit(t *testing.T) {
 		t.Fatalf("storage-direct fills under a 1 GiB limit = %d, want 8", n)
 	}
 
-	gw = totalGateway(0, 0, 0, 0)
+	gw = totalGateway(0, 0, 0)
 	held := newHeldAdapter()
 	close(held.release)
 	var bodies []io.ReadCloser
 	for i := range 100 {
-		rc, err := gw.fetchUpstream(context.Background(), auth.Principal{TenantID: "t"}, coldArt(fmt.Sprintf("x%d", i)), held)
+		rc, err := gw.fetchUpstream(context.Background(), auth.Principal{TenantID: "t"}, coldArt(fmt.Sprintf("x%d", i)), held, nil)
 		if err != nil {
 			t.Fatalf("fetch %d with every cap off: %v", i, err)
 		}

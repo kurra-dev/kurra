@@ -79,19 +79,26 @@ type Config struct {
 	UpstreamMetadataRateLimit float64
 	UpstreamMetadataRateBurst int
 
-	// UpstreamMaxInflightPerHost and UpstreamMaxInflightPerTenant cap the
-	// calls open at once toward one upstream host, in all and from one
-	// tenant, per replica and separately for artifacts and metadata; 0 turns
-	// a cap off. UpstreamQueueWait is how long a call waits for a slot before
-	// it is refused; 0 refuses at once. See cache.WithUpstreamInflight.
-	UpstreamMaxInflightPerHost   int
-	UpstreamMaxInflightPerTenant int
-	UpstreamQueueWait            time.Duration
-	// UpstreamQueuePerSlot bounds the calls waiting for each cap's slots at
-	// that many per slot; a call past it, or one the line ahead of which would
-	// take longer than UpstreamQueueWait to drain, is refused at once. 0 does not
-	// bound them. See cache.WithUpstreamQueue.
-	UpstreamQueuePerSlot int
+	// UpstreamMaxInflightPerHost caps the calls open at once toward one
+	// upstream host, per replica and separately for artifacts and metadata; 0
+	// turns the cap off. UpstreamQueueWait is how long a call waits for a slot
+	// before it is refused; 0 refuses at once. See cache.WithUpstreamInflight.
+	UpstreamMaxInflightPerHost int
+	UpstreamQueueWait          time.Duration
+	// UpstreamFairQueuing hands upstream slots out fairly between tenants,
+	// and pauses, breaks off from and adapts to a struggling upstream (on by
+	// default); off, each cap is a first-come line. See
+	// cache.WithUpstreamFairQueuing.
+	UpstreamFairQueuing        bool
+	upstreamFairQueuingInvalid bool
+	// UpstreamHostLimits overrides the caps and rate ceiling of individual
+	// upstream hosts (KURRA_UPSTREAM_HOST_LIMITS). See
+	// cache.WithUpstreamHostLimits.
+	UpstreamHostLimits    map[string]UpstreamHostLimit
+	upstreamHostLimitsErr error
+	// RemovedSettings lists the retired settings still set, for a warning at
+	// start.
+	RemovedSettings []string
 
 	// UpstreamMaxInflightTotal caps the artifact calls open at once on this
 	// replica, toward every host and from every tenant together, to bound
@@ -689,17 +696,17 @@ func (c Config) Validate() error {
 	if c.UpstreamMaxInflightPerHost < 0 {
 		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST must be 0 (no cap) or a whole number of calls, such as 64"))
 	}
-	if c.UpstreamMaxInflightPerTenant < 0 {
-		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT must be 0 (no cap) or a whole number of calls, such as 32"))
-	}
 	if c.UpstreamMaxInflightTotal < 0 && c.UpstreamMaxInflightTotal != UpstreamMaxInflightTotalFromMemory {
 		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL must be 0 (no cap) or a whole number of calls, such as 64; unset derives it from the memory limit"))
 	}
 	if c.UpstreamQueueWait < 0 {
 		errs = append(errs, errors.New("KURRA_UPSTREAM_QUEUE_WAIT must be a duration of zero or more, such as 5s; 0 refuses at once when no slot is free"))
 	}
-	if c.UpstreamQueuePerSlot < 0 {
-		errs = append(errs, errors.New("KURRA_UPSTREAM_QUEUE_PER_SLOT must be 0 (no bound) or a whole number of calls per slot, such as 8"))
+	if c.upstreamFairQueuingInvalid {
+		errs = append(errs, errors.New("KURRA_UPSTREAM_FAIR_QUEUING must be true or false"))
+	}
+	if c.upstreamHostLimitsErr != nil {
+		errs = append(errs, c.upstreamHostLimitsErr)
 	}
 	if c.ShutdownAcceptGrace < 0 {
 		errs = append(errs, errors.New("KURRA_SHUTDOWN_ACCEPT_GRACE must be a duration of zero or more, such as 5s"))
@@ -919,11 +926,12 @@ func Load() Config {
 		UpstreamMetadataRateLimit: getEnvFloat("KURRA_UPSTREAM_METADATA_RATE_LIMIT", 200.0),
 		UpstreamMetadataRateBurst: getEnvInt("KURRA_UPSTREAM_METADATA_RATE_BURST", 400),
 
-		UpstreamMaxInflightPerHost:   getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", 64),
-		UpstreamMaxInflightPerTenant: getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", 32),
-		UpstreamQueueWait:            getEnvDurationChecked("KURRA_UPSTREAM_QUEUE_WAIT", 5*time.Second),
-		UpstreamQueuePerSlot:         getEnvIntChecked("KURRA_UPSTREAM_QUEUE_PER_SLOT", 8),
-		UpstreamMaxInflightTotal:     getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", UpstreamMaxInflightTotalFromMemory),
+		UpstreamMaxInflightPerHost: getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", 64),
+		UpstreamQueueWait:          getEnvDurationChecked("KURRA_UPSTREAM_QUEUE_WAIT", 5*time.Second),
+		UpstreamMaxInflightTotal:   getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", UpstreamMaxInflightTotalFromMemory),
+		UpstreamFairQueuing:        getEnvBoolDefault("KURRA_UPSTREAM_FAIR_QUEUING", true),
+		upstreamFairQueuingInvalid: !envBoolValid("KURRA_UPSTREAM_FAIR_QUEUING"),
+		RemovedSettings:            removedSettingsSet(),
 
 		BootstrapTokenFile: getEnv("KURRA_BOOTSTRAP_TOKEN_FILE", "./bootstrap-admin-token"),
 		BootstrapTokenTTL:  getEnvDuration("KURRA_BOOTSTRAP_TOKEN_TTL", 24*time.Hour),
@@ -1093,6 +1101,7 @@ func Load() Config {
 		MetricsAddr:          getEnv("KURRA_METRICS_ADDR", ""),
 		RiverUIAddr:          getEnv("KURRA_RIVERUI_ADDR", ""),
 	}
+	cfg.UpstreamHostLimits, cfg.upstreamHostLimitsErr = parseUpstreamHostLimits(os.Getenv("KURRA_UPSTREAM_HOST_LIMITS"))
 	return cfg
 }
 

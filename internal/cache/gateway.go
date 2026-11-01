@@ -10,6 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
@@ -39,7 +40,7 @@ type Gateway struct {
 	// distinct cold artifacts are being requested from it at once.
 	limiter *upstreamLimiter
 	// inflightCaps bound how many calls to each upstream are open at once.
-	inflightCaps upstreamInflight
+	inflightCaps *upstreamInflight
 	// backoff holds per tenant+upstream windows opened by 429/503 answers.
 	backoff *upstreamBackoff
 
@@ -256,6 +257,9 @@ type Gateway struct {
 	upstreamFetchDuration metric.Float64Histogram
 	rateLimitWait         metric.Float64Histogram
 	inflightWait          metric.Float64Histogram
+	fqWait                metric.Float64Histogram
+	fqLockWait            metric.Float64Histogram
+	slotHeldWaiting       metric.Int64Counter
 	promoteDuration       metric.Float64Histogram
 	commitDuration        metric.Float64Histogram
 	fillActive            metric.Int64UpDownCounter
@@ -267,6 +271,9 @@ type Gateway struct {
 	fillDiscarded         metric.Int64Counter
 	spoolWriteDuration    metric.Float64Histogram
 	backoffEvents         metric.Int64Counter
+	// observed is set by WithObservability, so the dispatchers time their
+	// lock waits only when something records them.
+	observed bool
 
 	// goroutines runs the work a fetch leaves behind after its response, such
 	// as a direct-mode write that finishes after the client has its last byte,
@@ -383,7 +390,8 @@ func (g *Gateway) goDetached(name string) func(ctx context.Context, fn func(cont
 // and applies any options. With no WithUpstreamRateLimit option, upstream
 // requests are still rate-limited, using package defaults — see
 // defaultUpstreamRate — and the in-flight caps apply their defaults unless
-// WithUpstreamInflight and WithUpstreamInflightTotal set them.
+// WithUpstreamInflight, WithUpstreamInflightTotal and WithUpstreamHostLimits
+// set them.
 func New(buckets BucketResolver, opts ...Option) *Gateway {
 	g := &Gateway{
 		Buckets:     buckets,
@@ -409,6 +417,14 @@ func New(buckets BucketResolver, opts ...Option) *Gateway {
 	for _, opt := range opts {
 		opt(g)
 	}
+	var lockWait func(kind string) func(time.Duration)
+	if g.observed {
+		lockWait = func(kind string) func(time.Duration) {
+			attrs := metric.WithAttributes(attribute.String("dispatcher", kind))
+			return func(d time.Duration) { g.fqLockWait.Record(context.Background(), d.Seconds(), attrs) }
+		}
+	}
+	g.inflightCaps.start(lockWait)
 	return g
 }
 

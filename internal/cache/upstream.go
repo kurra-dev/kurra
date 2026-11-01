@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -53,11 +54,14 @@ func (g *Gateway) SelectHealthTracker(ctx context.Context, organizationID string
 // context.Background()-derived one — see populate's doc comment.
 //
 // The returned body holds the call's in-flight slot until it is read to its
-// end or closed.
-func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, error) {
+// end or closed. waiters, when set, counts the requests waiting on the fetch.
+// A failure before the body is reported for the host here; how the body
+// ends is for the caller to report (observeBody).
+func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, waiters *atomic.Int32) (io.ReadCloser, error) {
 	credAdapter, credentialed := adapter.(registry.CredentialedAdapter)
-	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true, Anonymous: !credentialed}
-	body, release, err := callUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (rc io.ReadCloser, err error) {
+	call := artifactCall(principal, art, adapter)
+	call.Anonymous, call.Waiters = !credentialed, waiters
+	body, release, sent, err := callUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (rc io.ReadCloser, err error) {
 		ctx, span := g.tracer.Start(ctx, "cache.fetch_upstream", trace.WithAttributes(
 			attribute.String("ecosystem", art.Ecosystem),
 			attribute.String("adapter", adapter.Name()),
@@ -79,9 +83,17 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 	})
 	if err != nil || body == nil {
 		release()
+		if sent {
+			g.observeHost(ctx, call, err)
+		}
 		return body, err
 	}
 	return &slotBody{ReadCloser: body, release: release}, nil
+}
+
+// artifactCall is the upstream call fetching art's bytes.
+func artifactCall(principal auth.Principal, art registry.Artifact, adapter registry.Adapter) UpstreamCall {
+	return UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Throttled: true}
 }
 
 // checkQuota refuses (ErrUpstreamQuotaExhausted) a call to an upstream whose
@@ -188,7 +200,7 @@ func (g *Gateway) waitUpstream(ctx context.Context, kind UpstreamKind, principal
 // budget of the credential the call goes out with.
 func (g *Gateway) waitUpstreamFor(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, own credentialBudget) error {
 	start := time.Now()
-	err := g.limiter.Wait(ctx, kind, principal.TenantID, g.upstreamRateKey(art, adapter), own)
+	err := g.limiter.Wait(ctx, kind, principal.TenantID, g.upstreamRateKey(art, adapter), upstreamHostKey(art, adapter), own)
 	g.rateLimitWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
 	return err
 }
@@ -224,17 +236,16 @@ func quotaKey(tenantID, upstream string) string {
 // anonymous pulls draw on one budget per egress address that all of them
 // share. Everything else is metered per tenant (see quotaKey).
 func (g *Gateway) quotaKeyFor(principal auth.Principal, art registry.Artifact, adapter registry.Adapter) string {
-	h, ok := adapter.(upstreamHoster)
-	if !ok {
+	if _, ok := adapter.(upstreamHoster); !ok {
 		return quotaKey(principal.TenantID, art.Ecosystem)
 	}
 	switch {
 	case art.RegistryID != "" && art.UpstreamCredentialID != "":
 		return "dockerhub-quota:credential:" + art.UpstreamCredentialID
 	case art.RegistryID != "":
-		return "dockerhub-quota:anonymous:" + h.UpstreamHost()
+		return "dockerhub-quota:anonymous:" + upstreamHostKey(art, adapter)
 	}
-	return quotaKey(principal.TenantID, h.UpstreamHost())
+	return quotaKey(principal.TenantID, upstreamHostKey(art, adapter))
 }
 
 // gatewayQuotaObserver implements registry.QuotaObserver, delegating
@@ -264,17 +275,34 @@ type upstreamHoster interface {
 }
 
 // upstreamRateKey returns the key g.limiter should bucket art's fetch
-// under: the adapter's specific upstream host if it knows one, falling
-// back to its ecosystem name (fine for every adapter but OCI's, which has
-// exactly one fixed upstream apiece). A mirror registry that authenticates
-// with an upstream credential gets that credential's own budget, so two
-// credentials for one upstream never wait on each other.
+// under: the upstream's host key (see upstreamHostKey). A mirror registry
+// that authenticates with an upstream credential gets that credential's own
+// budget, so two credentials for one upstream never wait on each other.
 func (g *Gateway) upstreamRateKey(art registry.Artifact, adapter registry.Adapter) string {
+	host := upstreamHostKey(art, adapter)
+	if caller := upstreamCaller(art, adapter); caller != "" {
+		return host + "#" + caller
+	}
+	return host
+}
+
+// upstreamCaller is who art's upstream sees calling: the mirror registry's
+// upstream credential, or "" for the anonymous egress every tenant shares.
+func upstreamCaller(art registry.Artifact, adapter registry.Adapter) string {
+	if _, ok := adapter.(upstreamHoster); ok && art.RegistryID != "" {
+		return art.UpstreamCredentialID
+	}
+	return ""
+}
+
+// upstreamHostKey is the canonical key of the upstream host art is fetched
+// from (registry.HostKey), falling back to its ecosystem for an adapter with
+// one fixed upstream. Unlike upstreamRateKey it does not split by
+// credential: the caps protect the host. An adapter has one key, whichever
+// of its hosts a file comes from.
+func upstreamHostKey(art registry.Artifact, adapter registry.Adapter) string {
 	if h, ok := adapter.(upstreamHoster); ok {
-		if art.RegistryID != "" && art.UpstreamCredentialID != "" {
-			return h.UpstreamHost() + "#" + art.UpstreamCredentialID
-		}
-		return h.UpstreamHost()
+		return registry.HostKey(h.UpstreamHost())
 	}
 	return art.Ecosystem
 }
