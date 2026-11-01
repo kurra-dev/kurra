@@ -223,40 +223,14 @@ func TestTwoConstraintObjective(t *testing.T) {
 // capacity.
 func checkAgainstReference(t *testing.T, tp topology, seed uint64, hold time.Duration) {
 	t.Helper()
-	cfg := Config{Total: tp.c, QueueWait: 5 * time.Second, Limits: map[string]HostLimit{}}
-	for h, p := range tp.p {
-		cfg.Limits[h] = HostLimit{MaxInflight: p}
-	}
-	cfg.PerHost = 1 // every host the topology names has its own cap
-	spec := simSpec{cfg: cfg, warm: 5 * time.Minute, measure: 15 * time.Minute, seed: seed, stagger: 20 * time.Second}
-	spec.tenantCount = 1
-	if tp.reserves {
-		spec.tenantCount = 2
-	}
+	holds := map[[2]string]time.Duration{}
 	for tn, byHost := range tp.demand {
-		for h, n := range byHost {
-			spec.flows = append(spec.flows, flowSpec{tenant: tn, host: h, clients: n, hold: hold})
+		for h := range byHost {
+			holds[[2]string{tn, h}] = hold
 		}
 	}
-	res, _ := runSim(t, spec)
-	perHost, perTenant := tp.reference()
-	if perTenant != nil {
-		tol := 0.05 * float64(tp.c)
-		for tn, want := range perTenant {
-			if got := res.tenantShare(spec, tn, ""); math.Abs(got-want) > tol {
-				t.Errorf("tenant %s holds %.2f in all, reference %.2f (± %.2f)", tn, got, want, tol)
-			}
-		}
-		return
-	}
-	for tn, byHost := range perHost {
-		for h, want := range byHost {
-			tol := 0.05 * float64(tp.p[h])
-			if got := res.tenantShare(spec, tn, h); math.Abs(got-want) > tol {
-				t.Errorf("tenant %s holds %.2f on %s, reference %.2f (± %.2f)", tn, got, h, want, tol)
-			}
-		}
-	}
+	res, spec := simTopology(t, tp, holds, nil, seed)
+	checkShares(t, tp, res, spec)
 }
 
 // Test 8: after a lone tenant has held its ceiling, a second converges to

@@ -200,9 +200,14 @@ func checkIdle(t testing.TB, d *Dispatcher) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.inUse != 0 || d.queued != 0 || d.startable != 0 || len(d.hosts) != 0 || len(d.scan) != 0 || len(d.orphaned) != 0 {
-		t.Errorf("inUse %d queued %d startable %d hosts %d scan %d orphaned %d, want all 0",
-			d.inUse, d.queued, d.startable, len(d.hosts), len(d.scan), len(d.orphaned))
+	if d.inUse != 0 || d.queued != 0 || d.startable != 0 || len(d.scan) != 0 || len(d.orphaned) != 0 {
+		t.Errorf("inUse %d queued %d startable %d scan %d orphaned %d, want all 0",
+			d.inUse, d.queued, d.startable, len(d.scan), len(d.orphaned))
+	}
+	for key, hq := range d.hosts {
+		if hq.inUse != 0 || hq.queued != 0 || hq.contrib != 0 || hq.capped || len(hq.ths) != 0 || hq.local.Len() != 0 || hq.nOrphans != 0 {
+			t.Errorf("idle host %s keeps state: %+v", key, hq)
+		}
 	}
 	for id, tn := range d.tenants {
 		if tn.held != 0 || tn.queued != 0 {

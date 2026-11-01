@@ -28,12 +28,12 @@ type flowSpec struct {
 }
 
 type simSpec struct {
-	cfg            Config
-	tenantCount    int
-	flows          []flowSpec
-	warm, measure  time.Duration
-	seed           uint64
-	stagger        time.Duration
+	cfg           Config
+	tenantCount   int
+	flows         []flowSpec
+	warm, measure time.Duration
+	seed          uint64
+	stagger       time.Duration
 	// probes run at their time from the start, on the clock.
 	probes []probe
 }
@@ -383,6 +383,17 @@ type topology struct {
 	reserves bool
 	// demand is each (tenant, host)'s clients.
 	demand map[string]map[string]int
+	// used, when set for a (tenant, host), replaces its demand: what a flow
+	// with fewer clients than its share actually held, since a client
+	// asking again only after its release can't keep its slot.
+	used map[string]map[string]float64
+}
+
+func (tp topology) demandOf(tn, h string) float64 {
+	if u, ok := tp.used[tn][h]; ok {
+		return u
+	}
+	return float64(tp.demand[tn][h])
 }
 
 func (tp topology) hostCaps() map[string]int {
@@ -422,21 +433,26 @@ func (tp topology) binding() bool {
 	return sum >= tp.totalHolders()
 }
 
+// pairCap is what tn may hold on h: its demand, under the host ceiling.
+func (tp topology) pairCap(tn, h string) float64 {
+	c := tp.demandOf(tn, h)
+	if tp.reserves {
+		c = min(c, float64((tp.p[h]+1)/2))
+	}
+	return c
+}
+
 // reference is the max-min fair allocation: per (tenant, host) when the
 // total doesn't bind, and per tenant across hosts when it does.
 func (tp topology) reference() (perHost map[string]map[string]float64, perTenant map[string]float64) {
 	caps := tp.hostCaps()
 	if !tp.binding() {
 		perHost = map[string]map[string]float64{}
-		for h, p := range tp.p {
+		for h := range tp.p {
 			demands := map[string]float64{}
 			for tn, byHost := range tp.demand {
-				if d := byHost[h]; d > 0 {
-					c := float64(d)
-					if tp.reserves {
-						c = min(c, float64((p+1)/2))
-					}
-					demands[tn] = c
+				if byHost[h] > 0 {
+					demands[tn] = tp.pairCap(tn, h)
 				}
 			}
 			for tn, v := range waterFill(float64(caps[h]), demands) {
@@ -449,35 +465,18 @@ func (tp topology) reference() (perHost map[string]map[string]float64, perTenant
 		return perHost, nil
 	}
 	n := network{tenantCap: map[string]float64{}, pairCap: map[string]map[string]float64{}, hostCap: map[string]float64{}, totalCap: float64(tp.totalHolders())}
-	hostsWithDemand := 0
-	for h := range tp.p {
-		for _, byHost := range tp.demand {
-			if byHost[h] > 0 {
-				hostsWithDemand++
-				break
-			}
-		}
-	}
 	for h := range tp.p {
 		n.hosts = append(n.hosts, h)
-		hc := float64(caps[h])
-		if hostsWithDemand > 1 {
-			hc = min(hc, float64((tp.c+1)/2))
-		}
-		n.hostCap[h] = hc
+		n.hostCap[h] = float64(caps[h])
 	}
 	sort.Strings(n.hosts)
 	for tn, byHost := range tp.demand {
 		n.tenants = append(n.tenants, tn)
 		n.pairCap[tn] = map[string]float64{}
 		total := 0.0
-		for h, d := range byHost {
-			c := float64(d)
-			if tp.reserves {
-				c = min(c, float64((tp.p[h]+1)/2))
-			}
-			n.pairCap[tn][h] = c
-			total += c
+		for h := range byHost {
+			n.pairCap[tn][h] = tp.pairCap(tn, h)
+			total += n.pairCap[tn][h]
 		}
 		if tp.reserves {
 			total = min(total, float64((tp.c+1)/2))
@@ -485,7 +484,78 @@ func (tp topology) reference() (perHost map[string]map[string]float64, perTenant
 		n.tenantCap[tn] = total
 	}
 	sort.Strings(n.tenants)
-	return nil, n.maxMin()
+	// A host takes more than half the total only while no other host could
+	// take more: cap each at half, then lift the cap of a host at it while
+	// every other host is full or has served all its demand.
+	share := float64((tp.c + 1) / 2)
+	shared := map[string]bool{}
+	if len(n.hosts) > 1 {
+		for _, h := range n.hosts {
+			shared[h] = true
+		}
+	}
+	for {
+		capped := network{tenants: n.tenants, hosts: n.hosts, tenantCap: n.tenantCap, pairCap: n.pairCap, hostCap: map[string]float64{}, totalCap: n.totalCap}
+		for _, h := range n.hosts {
+			capped.hostCap[h] = n.hostCap[h]
+			if shared[h] {
+				capped.hostCap[h] = min(n.hostCap[h], share)
+			}
+		}
+		totals := capped.maxMin()
+		onHost := capped.assign(totals)
+		lifted := false
+		for _, h := range n.hosts {
+			if !shared[h] || onHost[h] < share-1e-6 {
+				continue
+			}
+			othersDone := true
+			for _, g := range n.hosts {
+				demand := 0.0
+				for _, tn := range n.tenants {
+					demand += n.pairCap[tn][g]
+				}
+				if g != h && onHost[g] < min(capped.hostCap[g], demand)-1e-6 {
+					othersDone = false
+				}
+			}
+			if othersDone {
+				shared[h] = false
+				lifted = true
+			}
+		}
+		if !lifted {
+			return nil, totals
+		}
+	}
+}
+
+// assign is how much of x each host carries in one feasible assignment.
+func (n network) assign(x map[string]float64) map[string]float64 {
+	nt, nh := len(n.tenants), len(n.hosts)
+	src, agg, sink := 0, nt+nh+1, nt+nh+2
+	g := newFlowGraph(nt + nh + 3)
+	for i, t := range n.tenants {
+		g.add(src, 1+i, x[t])
+		for j, h := range n.hosts {
+			if c := n.pairCap[t][h]; c > 0 {
+				g.add(1+i, 1+nt+j, c)
+			}
+		}
+	}
+	hostEdge := make([]int, nh)
+	for j, h := range n.hosts {
+		hostEdge[j] = len(g.adj[1+nt+j])
+		g.add(1+nt+j, agg, n.hostCap[h])
+	}
+	g.add(agg, sink, n.totalCap)
+	g.maxFlow(src, sink)
+	out := map[string]float64{}
+	for j, h := range n.hosts {
+		e := g.adj[1+nt+j][hostEdge[j]]
+		out[h] = n.hostCap[h] - e.cap
+	}
+	return out
 }
 
 func TestReference_HandComputed(t *testing.T) {

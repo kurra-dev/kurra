@@ -108,6 +108,35 @@ func TestExits_PauseAfterGrantLetsItRun(t *testing.T) {
 	checkIdle(t, h.d)
 }
 
+// An idle host is kept for its next request, then forgotten at the hourly
+// rebase, with idle service records and the host table's reference.
+func TestIdleHostsSweptHourly(t *testing.T) {
+	h := newHarness(t, Config{PerHost: 2, QueueWait: time.Minute})
+	h.free(h.acquire(h.d, req("a", "x")))
+	h.d.mu.Lock()
+	kept := len(h.d.hosts)
+	h.d.mu.Unlock()
+	if kept != 1 {
+		t.Fatalf("%d hosts kept after the release, want the idle one", kept)
+	}
+	h.advance(rebaseEvery)
+	h.free(h.acquire(h.d, req("b", "y")))
+	h.d.mu.Lock()
+	_, x := h.d.hosts["x"]
+	_, a := h.d.tenants["a"]
+	h.d.mu.Unlock()
+	if x || a {
+		t.Errorf("after an hour idle: host x kept %v, tenant a kept %v; want both forgotten", x, a)
+	}
+	h.table.mu.Lock()
+	refs := h.table.hosts["x"].refs.Load()
+	h.table.mu.Unlock()
+	if refs != 0 {
+		t.Errorf("host x still referenced %d times", refs)
+	}
+	checkIdle(t, h.d)
+}
+
 // Test 13: with a queue wait of 0, what can't start now is refused.
 func TestExits_QueueWaitZero(t *testing.T) {
 	h := newHarness(t, Config{PerHost: 1})
