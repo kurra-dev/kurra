@@ -51,11 +51,14 @@ type HostTable struct {
 	paused   atomic.Int64
 	open     atomic.Int64
 	halfOpen atomic.Int64
+	cuts     atomic.Int64
 }
 
-// HostStats counts the hosts in each state, read without a lock.
+// HostStats counts the hosts in each state, and the times a host's adaptive
+// cap was halved, read without a lock.
 type HostStats struct {
 	Paused, Open, HalfOpen int64
+	AIMDReductions         int64
 }
 
 // minSweep is the size the host table grows to before idle hosts are
@@ -179,7 +182,25 @@ func (t *HostTable) notify(host string) {
 
 // Stats reads the host-state gauges.
 func (t *HostTable) Stats() HostStats {
-	return HostStats{Paused: t.paused.Load(), Open: t.open.Load(), HalfOpen: t.halfOpen.Load()}
+	return HostStats{Paused: t.paused.Load(), Open: t.open.Load(), HalfOpen: t.halfOpen.Load(), AIMDReductions: t.cuts.Load()}
+}
+
+// Refusal is what host's state answers a call to it as caller that takes no
+// dispatcher's slot: a *Busy while caller is paused there, for a pausable
+// call, or the breaker is open or half-open, since such a call is never the
+// probe; else nil.
+func (t *HostTable) Refusal(host, caller string, pausable bool) error {
+	t.mu.Lock()
+	hs := t.hosts[host]
+	t.mu.Unlock()
+	if hs == nil {
+		return nil
+	}
+	now := t.clock.Now()
+	if hs.halfOpenAt(now.UnixNano()) {
+		return &Busy{Reason: ReasonUpstreamUnavailable, RetryAfter: time.Second}
+	}
+	return hostRefusal(hs, caller, pausable, now)
 }
 
 // openAt reports whether the breaker refuses everything at now.
@@ -479,6 +500,7 @@ func (t *HostTable) aimdLocked(hs *hostState, o Outcome, now time.Time) bool {
 			hs.lastCut = now
 			if m := hs.m.Load(); m > mFloor {
 				hs.m.Store(max(mFloor, m/2))
+				t.cuts.Add(1)
 				changed = true
 			}
 		}
