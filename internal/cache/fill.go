@@ -5,7 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -116,8 +118,11 @@ type fillSession struct {
 	// state is the fill's own, read and written only by the fill.
 	state string
 
-	mu      sync.Mutex
-	subs    int // requests subscribed and not yet given the outcome
+	mu   sync.Mutex
+	subs int // requests subscribed and not yet given the outcome
+	// waiters mirrors subs, written under mu, for the upstream slot's queue
+	// to read without it.
+	waiters atomic.Int32
 	joined  int // every request that subscribed
 	ended   bool
 	outcome fillOutcome
@@ -173,7 +178,23 @@ func (s *fillSession) abandon() bool {
 }
 
 func newFillSession() *fillSession {
-	return &fillSession{done: make(chan struct{}), start: time.Now(), subs: 1, joined: 1}
+	s := &fillSession{done: make(chan struct{}), start: time.Now(), subs: 1, joined: 1}
+	s.waiters.Store(1)
+	return s
+}
+
+// syncWaitersLocked mirrors subs into waiters. s.mu must be held.
+func (s *fillSession) syncWaitersLocked() {
+	s.waiters.Store(int32(min(max(s.subs, 0), math.MaxInt32)))
+}
+
+// waitersCount is the count of requests waiting on s, for the upstream
+// call's queue; nil for no session.
+func (s *fillSession) waitersCount() *atomic.Int32 {
+	if s == nil {
+		return nil
+	}
+	return &s.waiters
 }
 
 // subscribe adds a waiting request, unless the session has ended or been
@@ -185,6 +206,7 @@ func (s *fillSession) subscribe() bool {
 		return false
 	}
 	s.subs++
+	s.syncWaitersLocked()
 	s.joined++
 	return true
 }
@@ -277,6 +299,7 @@ func (s *fillSession) wait(ctx context.Context) error {
 func (s *fillSession) unsubscribe() {
 	s.mu.Lock()
 	s.subs--
+	s.syncWaitersLocked()
 	if s.subs == 0 && s.idleCh != nil {
 		close(s.idleCh)
 		s.idleCh = nil
@@ -326,6 +349,7 @@ func (s *fillSession) result() fillResult {
 		r.body = body
 	}
 	s.subs--
+	s.syncWaitersLocked()
 	spool := s.dropSpoolLocked()
 	s.mu.Unlock()
 	spool.releaseIfSet()

@@ -277,7 +277,7 @@ func TestUpstreamLimiter_ALaterRefusalGivesEarlierTokensBack(t *testing.T) {
 		l := newUpstreamLimiter(rate, burst)
 		tb := l.backend.(*ratelimit.TokenBucket)
 		for i := range burst * globalCeilingFactor {
-			if err := l.Wait(context.Background(), UpstreamArtifact, "other-"+strconv.Itoa(i), "up", credentialBudget{}); err != nil {
+			if err := l.Wait(context.Background(), UpstreamArtifact, "other-"+strconv.Itoa(i), "up", "up", credentialBudget{}); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -286,7 +286,7 @@ func TestUpstreamLimiter_ALaterRefusalGivesEarlierTokensBack(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
-		if err := l.Wait(ctx, UpstreamArtifact, "t1", "up", own); err == nil {
+		if err := l.Wait(ctx, UpstreamArtifact, "t1", "up", "up", own); err == nil {
 			t.Fatal("the spent ceiling admitted t1")
 		}
 		left(t, tb, tenantKey, 2)
@@ -300,7 +300,7 @@ func TestUpstreamLimiter_ALaterRefusalGivesEarlierTokensBack(t *testing.T) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
 		defer cancel()
-		if err := l.Wait(ctx, UpstreamArtifact, "t1", "up", own); err == nil {
+		if err := l.Wait(ctx, UpstreamArtifact, "t1", "up", "up", own); err == nil {
 			t.Fatal("the spent tenant bucket admitted t1")
 		}
 		left(t, tb, ownKey, 2)

@@ -661,10 +661,12 @@ func run(version string, ed Edition) int {
 	// The metadata budget is set here rather than in each edition's
 	// UpstreamOption, so it applies whichever backend that option picked. The
 	// in-flight caps are counted per replica in every edition.
+	warnRemovedSettings(cfg)
 	gateway := cache.New(bucketResolver, rl.UpstreamOption,
 		cache.WithUpstreamMetadataRateLimit(cfg.UpstreamMetadataRateLimit, cfg.UpstreamMetadataRateBurst),
-		cache.WithUpstreamInflight(cfg.UpstreamMaxInflightPerHost, cfg.UpstreamMaxInflightPerTenant, cfg.UpstreamQueueWait),
-		cache.WithUpstreamInflightTotal(inflightTotal), cache.WithUpstreamQueue(cfg.UpstreamQueuePerSlot),
+		cache.WithUpstreamInflight(cfg.UpstreamMaxInflightPerHost, cfg.UpstreamQueueWait),
+		cache.WithUpstreamInflightTotal(inflightTotal), cache.WithUpstreamHostLimits(upstreamHostLimits(cfg)),
+		cache.WithUpstreamFairQueuing(cfg.UpstreamFairQueuing),
 		cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached),
 		cache.WithMetadataFreshness(cfg.MetadataFreshness, cfg.MetadataStaleWhileRevalidate), cache.WithStopContext(ctx),
 		cache.WithFillStopContext(fillCtx),
@@ -682,6 +684,15 @@ func run(version string, ed Edition) int {
 	gateway.Health = rl.Health
 	gateway.HealthDistributed = rl.HealthDistributed
 	gateway.Catalog = accessBatcher
+	// Fair queuing keeps a tenant to half of what it shares only while the
+	// deployment has a second tenant.
+	tenantCount := newTenantCounter()
+	countedTenancy := tenantCountHook{Store: tenancyStore, counter: tenantCount}
+	if gateway.UpstreamFairQueuing() {
+		background.Go(ctx, "cache.tenant_count", func(ctx context.Context) {
+			tenantCount.run(ctx, tenancyStore, gateway, tenantCountEvery)
+		})
+	}
 	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
 	// from EffectiveSettings — see cache.ResolveFetchMode and
 	// the architecture doc. Set here (rather than nearer SBOM's own wiring,
@@ -791,7 +802,7 @@ func run(version string, ed Edition) int {
 		NPMAdapter:         npmAdapter,
 		UpstreamHTTPClient: upstreamHTTPClient,
 		Catalog:            catalogStore,
-		Tenancy:            tenancyStore,
+		Tenancy:            countedTenancy,
 		Orgs:               orgStore,
 		RBAC:               rbacStore,
 		Sessions:           sessionStore,
@@ -1092,7 +1103,7 @@ func run(version string, ed Edition) int {
 		Gateway:               gateway,
 		Tokens:                tokenStore,
 		ServicePrincipals:     authStore,
-		Tenancy:               tenancyStore,
+		Tenancy:               countedTenancy,
 		Org:                   orgStore,
 		UpstreamCredentials:   upstreamCredStore,
 		Registries:            registryStore,

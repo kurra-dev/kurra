@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"sync"
@@ -343,13 +344,68 @@ func TestLease_AFailedHolderLetsAWaiterTryOnce(t *testing.T) {
 	}
 }
 
-// failingAfterRelease blocks, then fails.
-type failingAfterRelease struct{ *blockingAdapter }
+// failingAfterRelease blocks, then fails, with err when set.
+type failingAfterRelease struct {
+	*blockingAdapter
+	err error
+}
 
 func (a *failingAfterRelease) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
 	a.calls.Add(1)
 	<-a.release
+	if a.err != nil {
+		return nil, a.err
+	}
 	return nil, errors.New("upstream unreachable")
+}
+
+// A holder refused an upstream slot releases its lease as busy, and a waiter
+// watching it fetches for itself at once.
+func TestLease_ABusyHolderLetsAWaiterFetchAtOnce(t *testing.T) {
+	if got := outcomeOf(fmt.Errorf("cache: fetch upstream: %w", &ErrUpstreamBusy{Reason: "upstream_queue_wait"})); got.Status != OutcomeBusy {
+		t.Fatalf("outcome of a busy refusal = %+v, want busy", got)
+	}
+	store := memstore.New()
+	leaser := newWatchingLeaser()
+	blocked := &blockingAdapter{name: "npm", body: "unused", release: make(chan struct{})}
+	busy := &failingAfterRelease{blockingAdapter: blocked, err: &ErrUpstreamBusy{RetryAfter: time.Second, Reason: "upstream_queue_wait"}}
+	holder := replica(t, store, busy, leaser)
+	waiterUpstream := &fakeAdapter{name: "npm", body: "good bytes"}
+	waiter := replica(t, store, waiterUpstream, leaser)
+	waiter.leasePoll, waiter.leaseRecheck = time.Hour, time.Hour // only the notice wakes it
+
+	holderDone := make(chan error, 1)
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, busy, FetchModeCacheFirst) }()
+	for blocked.calls.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	waiterDone := make(chan error, 1)
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream, FetchModeCacheFirst) }()
+	time.Sleep(40 * time.Millisecond)
+	close(blocked.release)
+
+	if err := <-holderDone; !isBusy(err) {
+		t.Fatalf("holder: %v, want the busy refusal", err)
+	}
+	select {
+	case err := <-waiterDone:
+		if err != nil {
+			t.Fatalf("waiter: %v, want it to fetch for itself", err)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("the waiter never took over")
+	}
+	if waiterUpstream.calls != 1 {
+		t.Fatalf("the waiter made %d upstream calls, want 1", waiterUpstream.calls)
+	}
+	leaser.memLeaser.mu.Lock()
+	defer leaser.memLeaser.mu.Unlock()
+	for _, o := range leaser.outcomes {
+		if o.Status == OutcomeBusy {
+			return
+		}
+	}
+	t.Fatalf("outcomes published = %+v, want the holder's busy one", leaser.outcomes)
 }
 
 // An outcome belongs to the holder that published it. A refusal left by an

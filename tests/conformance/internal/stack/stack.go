@@ -453,9 +453,8 @@ func (s *Stack) startKurra(ctx context.Context, image string, leaf *pki.Leaf, li
 		"KURRA_BOOTSTRAP_TOKEN_FILE":         "/tmp/bootstrap-token",
 		"KURRA_SETTINGS_CACHE_TTL":           settingsCacheTTL.String(),
 		// Suites fan out far past the production in-flight caps.
-		"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST":   "1000",
-		"KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT": "1000",
-		"KURRA_UPSTREAM_QUEUE_WAIT":              "30s",
+		"KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST": "1000",
+		"KURRA_UPSTREAM_QUEUE_WAIT":            "30s",
 		// Scenarios change what the fixture answers and expect the next
 		// metadata request to see it.
 		"KURRA_METADATA_FRESHNESS": "0",

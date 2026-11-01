@@ -155,9 +155,24 @@ func TestCallUpstream_BackoffWindowFollowsTheOutcome(t *testing.T) {
 		t.Fatalf("a call that is not Throttled ignores the window, got %v", err)
 	}
 
+	// The queue's own pause for the caller holds until its window ends, even
+	// once the window before the slot has closed.
 	gw.backoff.clear(gw.upstreamRateKey(call.Artifact, adapter))
-	if _, err := CallUpstream(ctx, gw, call, ok); err != nil {
-		t.Fatalf("after the window closes: %v", err)
+	var paused *ErrUpstreamBackoff
+	if _, err := CallUpstream(ctx, gw, call, ok); !errors.As(err, &paused) || paused.StatusCode != http.StatusTooManyRequests || paused.RetryAfter <= 0 {
+		t.Fatalf("inside the queue's pause: %v, want the upstream's 429", err)
+	}
+
+	off, offAdapter := upstreamCallGateway(t)
+	off.inflightCaps.fair = false
+	if _, err := CallUpstream(ctx, off, upstreamCallFor(off, offAdapter, true), func(context.Context, *registry.Credential) (int, error) {
+		return 0, throttled429(call.Artifact)
+	}); err == nil {
+		t.Fatal("want the upstream's 429")
+	}
+	off.backoff.clear(off.upstreamRateKey(call.Artifact, offAdapter))
+	if _, err := CallUpstream(ctx, off, upstreamCallFor(off, offAdapter, true), ok); err != nil {
+		t.Fatalf("after the window closes, with fair queuing off: %v", err)
 	}
 }
 

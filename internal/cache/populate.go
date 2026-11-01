@@ -42,6 +42,9 @@ import (
 // generation included) as part of the very same trace. See
 // the architecture doc.
 func (g *Gateway) populate(ctx context.Context, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, s *fillSession) (err error) {
+	// A fill started while serving a hit is a miss of its own: its checks
+	// queue as a miss's do.
+	ctx = withoutHitLane(ctx)
 	ctx, span := g.tracer.Start(ctx, "cache.populate", trace.WithAttributes(
 		attribute.String("ecosystem", art.Ecosystem),
 		attribute.String("tenant_id", principal.TenantID),
@@ -68,13 +71,13 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return err
 	}
 
-	upstream, err := g.fetchUpstream(ctx, principal, art, adapter)
+	upstream, err := g.fetchUpstream(ctx, principal, art, adapter, s.waitersCount())
 	if err != nil {
 		return fmt.Errorf("cache: fetch upstream: %w", err)
 	}
 	size := registry.BodySize(upstream)
-	upstream = g.withIdleTimeout(upstream)
-	defer func() { _ = upstream.Close() }()
+	body := &bodyEnd{ReadCloser: g.withIdleTimeout(upstream)}
+	defer func() { _ = body.Close() }()
 	g.enterFillState(s, fillFilling)
 
 	// Each byte is written once, to the spool, hashed as it is, and sent to
@@ -86,7 +89,9 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		return err
 	}
 	defer w.close()
-	if err := w.copyFrom(upstream); err != nil {
+	err = w.copyFrom(body)
+	g.observeBody(ctx, artifactCall(principal, art, adapter), body.err)
+	if err != nil {
 		return err
 	}
 	// The checks, the commit and the records after it run for a bounded
