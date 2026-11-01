@@ -663,7 +663,8 @@ func TestFill_TheSpoolIsHeldUntilTheLastReaderCloses(t *testing.T) {
 }
 
 // A redirect after a fill presigns with the committed size, without asking
-// storage for it.
+// storage for it: the only Stats are the one that found the miss and the
+// fill's one look at the committed object's modification time.
 func TestFill_ARedirectUsesTheCommittedSize(t *testing.T) {
 	store := &statCountingPresignStore{PresignStore: storagetest.NewPresignStore()}
 	gw, group, _ := fillGateway(t, store)
@@ -674,8 +675,8 @@ func TestFill_ARedirectUsesTheCommittedSize(t *testing.T) {
 			t.Fatalf("delivery = %+v, err %v; want a redirect with the committed size", r.d, r.err)
 		}
 	})
-	if n := store.stats.Load(); n != 1 {
-		t.Fatalf("stats = %d, want only the one that found the miss", n)
+	if n := store.stats.Load(); n != 2 {
+		t.Fatalf("stats = %d, want the one that found the miss and the fill's one", n)
 	}
 }
 

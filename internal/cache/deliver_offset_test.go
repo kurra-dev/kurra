@@ -90,20 +90,20 @@ func TestCachedInfo(t *testing.T) {
 	}
 }
 
-// What Deliver returns with the body, with no request of its own, is the metadata Stat reports for a hit: the
-// modification time a resuming client is given as its validator. A filled miss carries what the commit returned: the
-// size and ETag, with no modification time.
+// What Deliver returns with the body is the metadata Stat reports: the modification time a resuming client is given
+// as its validator. A hit has it with no request of its own; a filled miss carries the commit's size and ETag and the
+// modification time storage reports for the committed object, so the same validator holds from the first answer on.
 func TestDeliver_CarriesTheObjectMetadataOfAHitAndOfAFilledMiss(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "0123456789"}
 	gw := robustnessGateway(t, memstore.New(), adapter)
 
 	miss, _ := deliverBody(t, gw, DeliverOptions{}, adapter)
-	if miss.Hit || !miss.Info.LastModified.IsZero() || miss.Info.Size != 10 || miss.Info.ETag == "" {
-		t.Fatalf("filled miss: hit = %v, info = %+v; want the commit's size and ETag", miss.Hit, miss.Info)
-	}
 	stat, found, err := gw.CachedInfo(context.Background(), robustnessPrincipal, robustnessArtifact)
 	if err != nil || !found {
 		t.Fatalf("CachedInfo: found = %v, err = %v", found, err)
+	}
+	if miss.Hit || !miss.Info.LastModified.Equal(stat.LastModified) || miss.Info.Size != 10 || miss.Info.ETag == "" {
+		t.Fatalf("filled miss: hit = %v, info = %+v; want the commit's size and ETag and the stored modification time %v", miss.Hit, miss.Info, stat.LastModified)
 	}
 
 	for _, offset := range []int64{0, 4} {

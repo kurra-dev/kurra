@@ -90,7 +90,7 @@ func (l *flushListener) reset() {
 	}
 	l.mu.Unlock()
 	for _, c := range held {
-		_ = c.TCPConn.SetLinger(0)
+		_ = c.SetLinger(0)
 		c.release()
 	}
 }
@@ -112,7 +112,7 @@ func (c *flushConn) Close() error {
 	if n, ok := c.l.unsent(c.TCPConn); !ok || n == 0 {
 		return c.TCPConn.Close()
 	}
-	_ = c.TCPConn.CloseWrite()
+	_ = c.CloseWrite()
 	c.l.mu.Lock()
 	c.l.pending[c] = struct{}{}
 	c.l.mu.Unlock()

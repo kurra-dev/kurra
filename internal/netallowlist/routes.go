@@ -169,8 +169,7 @@ func createEntryHandler(store Store, resolver *Resolver, profile api.ProfileReso
 			return
 		}
 		var req createEntryRequest
-		if err := c.ShouldBindJSON(&req); err != nil {
-			api.WriteError(c, http.StatusBadRequest, api.CodeBadRequest, "invalid request body")
+		if !api.BindJSON(c, &req) {
 			return
 		}
 		normalized, err := ParsePrefix(req.Prefix)

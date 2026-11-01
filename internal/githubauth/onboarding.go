@@ -449,7 +449,7 @@ func (h *Handler) AcceptInviteForUser(ctx context.Context, userID, inviteID stri
 		}
 	}()
 	// A consumed invite no longer counts as a seat, so the join is.
-	target, err := h.joinTenant(ctx, offer.Tenant, user.Email, offer.Invite.Role, true)
+	target, err := h.joinTenant(ctx, offer.Tenant, user.Email, offer.Invite.Role)
 	if err != nil {
 		return UserInvite{}, err
 	}

@@ -205,7 +205,7 @@ func (s *identityByUserStore) GetIdentityByUserID(ctx context.Context, userID st
 
 func TestJoinTenant_RefusesEmptyEmail(t *testing.T) {
 	h := &Handler{Tenancy: &userCountingTenancy{}}
-	_, err := h.joinTenant(context.Background(), tenancy.Tenant{ID: "t", OrganizationID: "o"}, "", tenancy.RolePublisher, true)
+	_, err := h.joinTenant(context.Background(), tenancy.Tenant{ID: "t", OrganizationID: "o"}, "", tenancy.RolePublisher)
 	if !errors.Is(err, ErrEmailRequired) || !strings.Contains(err.Error(), "verified email") {
 		t.Fatalf("err = %v, want ErrEmailRequired", err)
 	}
