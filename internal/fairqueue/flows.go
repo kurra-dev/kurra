@@ -174,16 +174,12 @@ func (d *Dispatcher) activateLocked(th *tenantHost, hq *hostQ) {
 	hq.ths[th] = struct{}{}
 }
 
-// settleIdleLocked takes th off its host once it neither holds nor queues,
-// and forgets the host once nothing is held or queued there.
+// settleIdleLocked takes th off its host once it neither holds nor queues.
+// An idle host is kept, for its next request, until the hourly sweep.
 func (d *Dispatcher) settleIdleLocked(th *tenantHost) {
-	hq := th.hq
 	if th.active && th.held == 0 && th.queued == 0 {
-		delete(hq.ths, th)
+		delete(th.hq.ths, th)
 		th.active, th.hq = false, nil
-	}
-	if hq != nil {
-		d.dropIfIdleLocked(hq)
 	}
 }
 
@@ -601,8 +597,14 @@ func (th *tenantHost) estimate(k int) time.Duration {
 }
 
 // rebaseLocked moves the epoch to now, scaling every u by f, and forgets
-// idle records whose service has decayed away.
+// idle hosts and the idle records whose service has decayed away.
 func (d *Dispatcher) rebaseLocked(now time.Time, f float64) {
+	for key, hq := range d.hosts {
+		if hq.inUse == 0 && hq.queued == 0 {
+			delete(d.hosts, key)
+			hq.hs.unref()
+		}
+	}
 	d.epoch, d.g = now, 1
 	for id, t := range d.tenants {
 		t.u *= f

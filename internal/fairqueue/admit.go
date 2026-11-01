@@ -15,7 +15,6 @@ const (
 func (d *Dispatcher) submitLocked(req Request, hs *hostState) (*entry, error) {
 	hq := d.hostQLocked(req.Host, hs)
 	if err := hostRefusal(hq.hs, req.Caller, d.now); err != nil {
-		d.dropIfIdleLocked(hq)
 		return nil, err
 	}
 	t := d.tenantLocked(req.Tenant)
@@ -41,16 +40,6 @@ func (d *Dispatcher) submitLocked(req Request, hs *hostState) (*entry, error) {
 	d.contribLocked(hq)
 	d.runLocked()
 	return e, nil
-}
-
-// dropIfIdleLocked forgets hq once nothing is held or queued there.
-func (d *Dispatcher) dropIfIdleLocked(hq *hostQ) {
-	if hq.inUse == 0 && hq.queued == 0 && d.hosts[hq.key] == hq {
-		delete(d.hosts, hq.key)
-		d.startable -= hq.contrib
-		hq.contrib = 0
-		hq.hs.unref()
-	}
 }
 
 // admitLocked checks req, arriving for th, against every bound and the wait

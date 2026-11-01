@@ -114,7 +114,8 @@ type Config struct {
 	// gives the dispatcher one of its own.
 	Hosts *HostTable
 	// LockWait, when set, is called with how long each wait for the
-	// dispatcher's lock took.
+	// dispatcher's lock took, on the real clock. It runs under the lock, so
+	// it must be quick, such as recording into a histogram.
 	LockWait func(time.Duration)
 }
 
