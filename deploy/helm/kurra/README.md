@@ -447,19 +447,21 @@ bucket from memory (`KURRA_FILL_DIRECT_MAX`) holds three parts of
 `KURRA_STORAGE_PART_SIZE_BYTES` (5 MiB), and those take an eighth of the Go
 memory limit; a fill held on the spool holds about 512 KiB, and those take
 the rest of half of it (`KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL`): 3 and 348 for a
-512Mi limit, 16 and 64 with no limit, and at most 1024. A tenant's fills
-toward every host together take at most half of it. A fill past a cap waits
-in a line at most eight times the cap's size (`KURRA_UPSTREAM_QUEUE_PER_SLOT`)
-for up to `KURRA_UPSTREAM_QUEUE_WAIT`. Past the line, when the line ahead would
-take longer than that wait to drain, or after the wait, it is answered `503`
-with a `Retry-After` of the wait or the drain if longer, spread so the clients
-refused together come back apart. The start-up
-log lines `upstream in-flight caps per replica` and `cold fill limits per
-replica` show the values; set them in `extraEnv` to override them (`0` turns
-the in-flight cap off). The per-host and per-tenant upstream caps are per pod
-as well, so each replica added opens up to that many more calls toward an
-upstream; the upstream rate limit, shared by every pod when Valkey is
-configured, is the cluster-wide politeness control.
+512Mi limit, 16 and 64 with no limit, and at most 1024. The slots are shared
+between tenants by fair queuing (`KURRA_UPSTREAM_FAIR_QUEUING`, on by
+default): while there are two or more tenants, a tenant's fills take at most
+half of a host and half of the pod, and a fill past a cap waits its tenant's
+turn for up to `KURRA_UPSTREAM_QUEUE_WAIT`. Refused, or after the wait, it is
+answered `503` with a `Retry-After` of the wait or its tenant's measured turn
+if longer, spread so the clients refused together come back apart. The
+start-up log lines `upstream in-flight caps per replica` and `cold fill limits
+per replica` show the values; set them in `extraEnv` to override them (`0`
+turns the in-flight cap off), and `KURRA_UPSTREAM_HOST_LIMITS` to give single
+hosts their own caps and rate. The per-host upstream cap is per pod as well,
+so each replica added opens up to that many more calls toward an upstream
+unless the host has a `cluster_max_inflight`; the upstream rate limit, shared
+by every pod when Valkey is configured, is the cluster-wide politeness
+control.
 
 ## Scaling out
 

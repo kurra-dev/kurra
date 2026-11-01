@@ -71,13 +71,15 @@ replicaCount: 1
 # (KURRA_FILL_DIRECT_MAX, three 5 MiB parts each) take an eighth of it,
 # and fills held on the spool (about 512 KiB each) the rest of half of it
 # (KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL): 3 and 348 for a 512Mi limit, 16 and
-# 64 with none. Calls past a cap wait in a line at most eight times its
-# size (KURRA_UPSTREAM_QUEUE_PER_SLOT) that drains within the queue wait,
-# and the rest are answered 503 with a spread Retry-After. The sum of
-# the cache.fill.active metric is the fills open on a pod: scale replicas
-# on it. The per-host and per-tenant upstream caps are per pod too, so more
-# replicas open more calls toward an upstream; the upstream rate limit,
-# shared across pods with Valkey, is the cluster-wide politeness control.
+# 64 with none. Calls past a cap are queued fairly between tenants, each
+# held to half of a host and of the pod while there are two or more, for up
+# to the queue wait, and the rest are answered 503 with a spread
+# Retry-After. The sum of the cache.fill.active metric is the fills open on
+# a pod: scale replicas on it. The per-host upstream cap is per pod too, so
+# more replicas open more calls toward an upstream unless the host has a
+# cluster_max_inflight in KURRA_UPSTREAM_HOST_LIMITS; the upstream rate
+# limit, shared across pods with Valkey, is the cluster-wide politeness
+# control.
 # -----------------------------------------------------------------------
 resources: {}
   # requests:

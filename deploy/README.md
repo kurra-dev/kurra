@@ -202,29 +202,42 @@ minutes. Artifact fetches and metadata reads (package documents, indexes,
 probes) have separate slots, so long downloads never hold up a revalidation;
 an upstream sees at most twice the host cap from one replica. The caps are
 counted per replica, also when Valkey is configured, so N replicas open up to
-N times the host cap toward one upstream. Each open artifact fill also holds
+N times the host cap toward one upstream. Without a shared replica count
+(always in the open-source edition) a `cluster_max_inflight` is per replica
+too: to hold a host to a cluster figure there, set its `max_inflight` to that
+figure divided by the replica count. Each open artifact fill also holds
 replica memory, about 512 KiB, or three parts for one sent to the bucket from
 memory, so a third cap, derived from the replica's memory limit, bounds the
-fills open on it across every host, and one tenant's at half of it. Calls
-wait for a slot in a line at most eight times each cap's size; one past the
-line, one the line ahead of which would take longer than the queue wait to
-drain, or one that waits that long, is answered `503` with a `Retry-After` of
-the queue wait or how long the line takes to drain if longer, spread so clients
-refused together come back apart, or a cached package document is served
-stale. With more than one replica, route each path to one pod (the Helm
-chart's `ingress.hashRouting`), so a cold file is fetched once rather than by
-every pod its clients reach. The rate limit is a politeness ceiling on top, for calls too
-short for the caps to bound; with Valkey its buckets are shared, so it is the
-cluster-wide politeness control. A mirror with its own upstream credential
-has its own rate budget.
+fills open on it across every host.
+
+The slots are handed out by fair queuing: each free slot goes to the tenant
+holding the fewest, then to its user or token and its mirror holding the
+fewest, so tenants share a host and the replica equally however long their
+downloads run. While the deployment has two or more tenants, one tenant holds
+at most half of a host and half of the replica, and an eighth of each is kept
+for tenants holding nothing there, so a quiet tenant's first request starts at
+once. A host that answers `429` or `503` is paused for that caller (its
+credential, or the anonymous egress) with everything queued for it; one that
+keeps failing is cut off by a breaker for 30 s at a time, with one probe let
+through; and its cap halves on `503`s and header timeouts, growing back a slot
+every 10 s. A call refused, or one that waits out the queue wait, is answered
+`503` with a `Retry-After` of the queue wait or its tenant's measured turn,
+spread so clients refused together come back apart, or a cached package
+document is served stale. With more than one replica, route each path to one
+pod (the Helm chart's `ingress.hashRouting`), so a cold file is fetched once
+rather than by every pod its clients reach. The rate limit is a politeness
+ceiling on top, for calls too short for the caps to bound; with Valkey its
+buckets are shared, so it is the cluster-wide politeness control. A mirror
+with its own upstream credential has its own rate budget.
 
 | Variable | Default | What it does |
 |---|---|---|
 | `KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST` | `64` | Most calls open at once toward one upstream host, all tenants together, per kind; `0` turns the cap off. |
-| `KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT` | `32` | Most calls open at once from one tenant toward one upstream host, per kind; `0` turns the cap off. A tenant queues on its own cap first, so it cannot hold the host's slots while it waits. |
-| `KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL` | from the memory limit | Most artifact calls open at once on this replica, every host and tenant together; metadata reads are not counted. Unset, it is the `KURRA_FILL_DIRECT_MAX` storage-direct fills plus as many 512 KiB spooled fills as fit in what they leave of half the Go memory limit (see `KURRA_MEMORY_LIMIT_RATIO`), from `16` to `1024`, or `64` with no limit: `348` for a 512 MiB container, `667` for a 1 GiB one. The value in effect is logged at start. `0` turns the cap off. A call queues on it last, so it holds no replica slot while it waits for its tenant's or host's. One tenant's calls toward every host together take at most half of it. |
+| `KURRA_UPSTREAM_HOST_LIMITS` | none | Per-host overrides, as a JSON object of hosts to limits, such as `{"ghcr.io": {"max_inflight": 16, "rps": 50, "burst": 100}}`: `max_inflight` replaces the per-host cap, `cluster_max_inflight` is a cap across the deployment divided between the live replicas instead, and `rps` with `burst` replace the shared rate ceiling toward the host, from every tenant together. Hosts are matched however they are spelled (case, `:443`, a trailing dot, `registry-1.docker.io` for `docker.io`). |
+| `KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL` | from the memory limit | Most artifact calls open at once on this replica, every host and tenant together; metadata reads are not counted. Unset, it is the `KURRA_FILL_DIRECT_MAX` storage-direct fills plus as many 512 KiB spooled fills as fit in what they leave of half the Go memory limit (see `KURRA_MEMORY_LIMIT_RATIO`), from `16` to `1024`, or `64` with no limit: `348` for a 512 MiB container, `667` for a 1 GiB one. The value in effect is logged at start. `0` turns the cap off. With two or more tenants, one tenant takes at most half of it. |
 | `KURRA_UPSTREAM_QUEUE_WAIT` | `5s` | How long a call waits for a free slot before it is refused; `0` refuses at once when none is free. |
-| `KURRA_UPSTREAM_QUEUE_PER_SLOT` | `8` | Most calls waiting for each cap, per slot of it; a call past that, or one the line ahead of which would take longer than `KURRA_UPSTREAM_QUEUE_WAIT` to drain, is refused at once. `0` does not bound the line. |
+| `KURRA_UPSTREAM_FAIR_QUEUING` | `true` | A kill switch: `false` makes each cap a first-come line, with no tenant isolation and no pause, breaker or adaptive cap in the queue. The backoff window before a call stays. |
+| `KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT`, `KURRA_UPSTREAM_QUEUE_PER_SLOT` | removed | No longer read; fair queuing's half-a-host ceiling and its queue bounds replace them. A warning is logged at start while either is set. |
 | `KURRA_UPSTREAM_RATE_LIMIT` / `KURRA_UPSTREAM_RATE_BURST` | `200` / `400` | Artifact fetches a tenant may start per second toward one upstream, and the burst; all tenants together get four times that. `0` turns it off. |
 | `KURRA_UPSTREAM_METADATA_RATE_LIMIT` / `KURRA_UPSTREAM_METADATA_RATE_BURST` | `200` / `400` | The same for metadata reads. |
 
