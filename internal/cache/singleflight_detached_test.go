@@ -200,7 +200,7 @@ func TestDeliver_TheFillStopContextStopsAFillMidway(t *testing.T) {
 	if store.Len() != 0 {
 		t.Fatalf("a stopped fill left %d object(s)", store.Len())
 	}
-	if _, ok := gw.inflight.calls.Load(storageKey(robustnessPrincipal, robustnessArtifact)); ok {
+	if _, ok := gw.fills.Load(storageKey(robustnessPrincipal, robustnessArtifact)); ok {
 		t.Fatal("the stopped fill still holds its key")
 	}
 }

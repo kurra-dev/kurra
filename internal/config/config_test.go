@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -322,8 +323,8 @@ func TestLoad_UpstreamInflight(t *testing.T) {
 		t.Setenv(k, "")
 	}
 	c := Load()
-	if c.UpstreamMaxInflightPerHost != 64 || c.UpstreamMaxInflightPerTenant != 16 || c.UpstreamQueueWait != 5*time.Second {
-		t.Fatalf("defaults = %d per host, %d per tenant, %s wait; want 64, 16, 5s",
+	if c.UpstreamMaxInflightPerHost != 64 || c.UpstreamMaxInflightPerTenant != 32 || c.UpstreamQueueWait != 5*time.Second {
+		t.Fatalf("defaults = %d per host, %d per tenant, %s wait; want 64, 32, 5s",
 			c.UpstreamMaxInflightPerHost, c.UpstreamMaxInflightPerTenant, c.UpstreamQueueWait)
 	}
 	if c.UpstreamMaxInflightTotal != UpstreamMaxInflightTotalFromMemory {
@@ -563,6 +564,46 @@ func TestValidate_StorageStallLimits(t *testing.T) {
 			c := Load()
 			if tc.key == "" && (c.StorageReadIdleTimeout != DefaultStorageReadIdleTimeout || c.StorageWriteStallTimeout != DefaultStorageWriteStallTimeout) {
 				t.Fatalf("defaults = %v, %v", c.StorageReadIdleTimeout, c.StorageWriteStallTimeout)
+			}
+			err := c.Validate()
+			switch {
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("Validate() = %v, want an error naming %s", err, tc.wantErr)
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("Validate() = %v, want nil", err)
+			}
+		})
+	}
+}
+
+func TestValidate_Spool(t *testing.T) {
+	cases := []struct {
+		name, key, env, wantErr string
+	}{
+		{"defaults", "", "", ""},
+		{"dir explicit", "KURRA_SPOOL_DIR", "/var/spool/kurra", ""},
+		{"dir relative", "KURRA_SPOOL_DIR", "spool", "KURRA_SPOOL_DIR"},
+		{"budget explicit", "KURRA_SPOOL_BUDGET_BYTES", "1073741824", ""},
+		{"budget zero", "KURRA_SPOOL_BUDGET_BYTES", "0", "KURRA_SPOOL_BUDGET_BYTES"},
+		{"budget unparseable", "KURRA_SPOOL_BUDGET_BYTES", "4GiB", "KURRA_SPOOL_BUDGET_BYTES"},
+		{"file cap explicit", "KURRA_SPOOL_MAX_FILE_BYTES", "536870912", ""},
+		{"file cap negative", "KURRA_SPOOL_MAX_FILE_BYTES", "-1", "KURRA_SPOOL_MAX_FILE_BYTES"},
+		{"file cap unparseable", "KURRA_SPOOL_MAX_FILE_BYTES", "big", "KURRA_SPOOL_MAX_FILE_BYTES"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, k := range []string{"KURRA_SPOOL_DIR", "KURRA_SPOOL_BUDGET_BYTES", "KURRA_SPOOL_MAX_FILE_BYTES"} {
+				t.Setenv(k, "")
+			}
+			if tc.key != "" {
+				t.Setenv(tc.key, tc.env)
+			}
+			c := Load()
+			if tc.key == "" && (c.SpoolDir != os.TempDir() || c.SpoolBudgetBytes != 4<<30 || c.SpoolMaxFileBytes != 1<<30) {
+				t.Fatalf("defaults = %q, %d, %d; want the temp directory, 4 GiB and 1 GiB", c.SpoolDir, c.SpoolBudgetBytes, c.SpoolMaxFileBytes)
+			}
+			if tc.key == "KURRA_SPOOL_DIR" && tc.wantErr == "" && c.SpoolDir != tc.env {
+				t.Fatalf("SpoolDir = %q, want %q", c.SpoolDir, tc.env)
 			}
 			err := c.Validate()
 			switch {

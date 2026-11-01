@@ -148,9 +148,7 @@ func assertRefusedAtOnce(t *testing.T, gw *Gateway, call UpstreamCall, timeout, 
 	if elapsed > 20*time.Millisecond {
 		t.Fatalf("refused after %v, want at once", elapsed)
 	}
-	if busy.RetryAfter != retryAfter {
-		t.Fatalf("RetryAfter = %v, want %v", busy.RetryAfter, retryAfter)
-	}
+	requireRetryAfter(t, busy.RetryAfter, retryAfter)
 }
 
 // Refused calls take nothing, so the next call is admitted on the schedule the

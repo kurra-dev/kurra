@@ -22,22 +22,47 @@ func TestUpstreamInflightTotalFor(t *testing.T) {
 	cases := []struct {
 		name     string
 		memLimit int64
+		part     int64
 		want     int
 	}{
-		{"no limit", math.MaxInt64, 64},
-		{"1 GiB", 1024 * mib, 51},
-		{"0.85 of a 512 MiB pod", 435 * mib, 21},
-		{"256 MiB is under the floor", 256 * mib, 16},
-		{"tiny", 1, 16},
-		{"zero", 0, 16},
-		{"4 GiB", 4096 * mib, 204},
-		{"exactly the floor", 2 * 16 * fillHeapBytes, 16},
-		{"one fill over the floor", 2 * 17 * fillHeapBytes, 17},
+		{"no limit", math.MaxInt64, DefaultFillPartBytes, 64},
+		{"1 GiB", 1024 * mib, DefaultFillPartBytes, 792},
+		{"1 GiB with 10 MiB parts", 1024 * mib, 10 * mib, 788},
+		{"0.85 of a 512 MiB pod", 435 * mib, DefaultFillPartBytes, 348},
+		{"256 MiB", 256 * mib, DefaultFillPartBytes, 198},
+		{"64 MiB is under the floor", 64 * mib, DefaultFillPartBytes, 16},
+		{"tiny", 1, DefaultFillPartBytes, 16},
+		{"zero", 0, DefaultFillPartBytes, 16},
+		{"4 GiB is over the ceiling", 4096 * mib, DefaultFillPartBytes, 1024},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := UpstreamInflightTotalFor(tc.memLimit); got != tc.want {
-				t.Fatalf("UpstreamInflightTotalFor(%d) = %d, want %d", tc.memLimit, got, tc.want)
+			if got := UpstreamInflightTotalFor(tc.memLimit, tc.part); got != tc.want {
+				t.Fatalf("UpstreamInflightTotalFor(%d, %d) = %d, want %d", tc.memLimit, tc.part, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestStorageDirectFillsFor(t *testing.T) {
+	const mib = 1 << 20
+	cases := []struct {
+		name     string
+		memLimit int64
+		part     int64
+		want     int
+	}{
+		{"no limit", math.MaxInt64, DefaultFillPartBytes, 16},
+		{"1 GiB", 1024 * mib, DefaultFillPartBytes, 8},
+		{"1 GiB with 10 MiB parts", 1024 * mib, 10 * mib, 4},
+		{"256 MiB", 256 * mib, DefaultFillPartBytes, 2},
+		{"64 MiB is under the floor", 64 * mib, DefaultFillPartBytes, 2},
+		{"4 GiB", 4096 * mib, DefaultFillPartBytes, 34},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := StorageDirectFillsFor(tc.memLimit, tc.part); got != tc.want {
+				t.Fatalf("StorageDirectFillsFor(%d, %d) = %d, want %d", tc.memLimit, tc.part, got, tc.want)
 			}
 		})
 	}
@@ -119,6 +144,7 @@ func TestUpstreamInflight_TotalCapsAcrossHostsAndTenants(t *testing.T) {
 func TestUpstreamInflight_TotalStaysUnderTheCap(t *testing.T) {
 	const totalCap = 4
 	gw := totalGateway(0, 0, totalCap, 5*time.Second)
+	WithUpstreamQueue(0)(gw) // every fetch queues, however many
 	shared := &slowBodyAdapter{}
 	var wg sync.WaitGroup
 	for i := range 40 {
@@ -232,8 +258,11 @@ func TestUpstreamInflight_TotalDefaultsFromTheMemoryLimit(t *testing.T) {
 	prev := debug.SetMemoryLimit(1 << 30)
 	gw := New(storagetest.Shared{Store: memstore.New()})
 	debug.SetMemoryLimit(prev)
-	if gw.inflightCaps.total != 51 {
-		t.Fatalf("total under a 1 GiB limit = %d, want 51", gw.inflightCaps.total)
+	if gw.inflightCaps.total != 792 {
+		t.Fatalf("total under a 1 GiB limit = %d, want 792", gw.inflightCaps.total)
+	}
+	if n := gw.directSlots.max; n != 8 {
+		t.Fatalf("storage-direct fills under a 1 GiB limit = %d, want 8", n)
 	}
 
 	gw = totalGateway(0, 0, 0, 0)

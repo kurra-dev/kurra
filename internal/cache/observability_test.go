@@ -143,9 +143,10 @@ func TestGateway_PopulateSpanIsChildOfTriggeringCaller(t *testing.T) {
 	}
 }
 
-// A cold fetch publishes its staged object once, and the time that took is
-// recorded, so the price of staging shows up on a dashboard.
-func TestGateway_RecordsPromoteDuration(t *testing.T) {
+// A cold fetch commits its object once, and the fill is measured: the commit
+// by kind, the fill by outcome, the request's wait, the requests per fill, and
+// the spool's bytes, none held once the reader is closed.
+func TestGateway_RecordsTheFill(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 	defer func() { _ = mp.Shutdown(context.Background()) }()
@@ -154,33 +155,74 @@ func TestGateway_RecordsPromoteDuration(t *testing.T) {
 	gw := New(storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp))
 
 	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-	for range 2 { // a miss, then a hit: only the miss promotes
-		if _, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter); err != nil {
+	for range 2 { // a miss, then a hit: only the miss commits
+		rc, _, err := gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, art, adapter)
+		if err != nil {
 			t.Fatal(err)
 		}
+		_ = rc.Close()
 	}
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatal(err)
 	}
+	metrics := map[string]metricdata.Aggregation{}
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
-			if m.Name != "cache.promote.duration" {
-				continue
-			}
-			h, ok := m.Data.(metricdata.Histogram[float64])
-			if !ok || len(h.DataPoints) != 1 {
-				t.Fatalf("promote.duration = %#v, want one histogram point", m.Data)
-			}
-			if h.DataPoints[0].Count != 1 {
-				t.Fatalf("promotions recorded = %d, want 1", h.DataPoints[0].Count)
-			}
-			if eco, _ := h.DataPoints[0].Attributes.Value("ecosystem"); eco.AsString() != "npm" {
-				t.Fatalf("ecosystem attribute = %q", eco.AsString())
-			}
-			return
+			metrics[m.Name] = m.Data
 		}
 	}
-	t.Fatal("cache.promote.duration was never recorded")
+	onePoint := func(name, attr, want string) {
+		t.Helper()
+		var count uint64
+		var attrs attribute.Set
+		switch h := metrics[name].(type) {
+		case metricdata.Histogram[float64]:
+			if len(h.DataPoints) != 1 {
+				t.Fatalf("%s = %#v, want one point", name, h)
+			}
+			count, attrs = h.DataPoints[0].Count, h.DataPoints[0].Attributes
+		case metricdata.Histogram[int64]:
+			if len(h.DataPoints) != 1 {
+				t.Fatalf("%s = %#v, want one point", name, h)
+			}
+			count, attrs = h.DataPoints[0].Count, h.DataPoints[0].Attributes
+		default:
+			t.Fatalf("%s = %#v, want a histogram", name, metrics[name])
+		}
+		if count != 1 {
+			t.Fatalf("%s recorded %d times, want 1", name, count)
+		}
+		if attr != "" {
+			if v, _ := attrs.Value(attribute.Key(attr)); v.AsString() != want {
+				t.Fatalf("%s %s = %q, want %q", name, attr, v.AsString(), want)
+			}
+		}
+	}
+	onePoint("cache.commit.duration", "kind", "put")
+	onePoint("cache.commit.duration", "ecosystem", "npm")
+	onePoint("cache.fill.duration", "outcome", "stored")
+	onePoint("cache.fill.wait", "outcome", "stored")
+	onePoint("cache.fill.subscribers", "", "")
+
+	active, ok := metrics["cache.fill.active"].(metricdata.Sum[int64])
+	if !ok {
+		t.Fatalf("cache.fill.active = %#v", metrics["cache.fill.active"])
+	}
+	for _, p := range active.DataPoints {
+		if p.Value != 0 {
+			state, _ := p.Attributes.Value("state")
+			t.Fatalf("%d fills still %s after the fill ended", p.Value, state.AsString())
+		}
+	}
+	spool, ok := metrics["cache.spool.bytes"].(metricdata.Gauge[int64])
+	if !ok || len(spool.DataPoints) != 2 {
+		t.Fatalf("cache.spool.bytes = %#v, want a filling and a serving point", metrics["cache.spool.bytes"])
+	}
+	for _, p := range spool.DataPoints {
+		if p.Value != 0 {
+			t.Fatalf("spool bytes = %d after the reader closed", p.Value)
+		}
+	}
 }

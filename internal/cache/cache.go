@@ -73,12 +73,12 @@ func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art r
 // doc comment. Where opts allow, a cached object is answered with a
 // presigned URL instead of its bytes; see DeliverOptions.
 //
-// FetchModeCacheFirst misses are coalesced through inflight, so N
-// simultaneous requests for the same cold artifact (e.g. a CI fleet all
-// restoring the same dependency at once) result in exactly one upstream
-// fetch, run apart from all of them — they wait for it to land in storage,
-// then read it from there like any other hit. FetchModeDirect deliberately does not
-// coalesce — see fetchDirect.
+// FetchModeCacheFirst misses are coalesced into one fill session per storage
+// key (see fillSession), so N simultaneous requests for the same cold artifact
+// (e.g. a CI fleet all restoring the same dependency at once) result in exactly
+// one upstream fetch, run apart from all of them: they wait for it to be
+// checked and committed to storage, then read it from the fill's local copy.
+// FetchModeDirect deliberately does not coalesce — see fetchDirect.
 func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode, opts DeliverOptions) (Delivery, error) {
 	// Tags ctx with the calling principal's organization so
 	// internal/registry/transport.go's dial-time/redirect-time checks
@@ -93,8 +93,16 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 	// which preserves values) they're passed.
 	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
 	g.markEcosystemActive(art.Ecosystem)
+	// A fill of the file already running answers this request too, and one
+	// that failed a moment ago answers it with that failure, without a
+	// request to storage. A Range request reads storage as usual.
+	key := storageKey(principal, art)
+	if mode != FetchModeDirect && opts.Offset == 0 {
+		if d, ok, err := g.joinRunningFill(ctx, principal, key, art, adapter, opts); ok {
+			return d, err
+		}
+	}
 	var store storage.Store
-	var key string
 	if opts.Redirect {
 		// A redirect needs the object's size, so it asks for it first.
 		hit, found, err := g.resolveHit(ctx, principal, art, adapter)
@@ -124,7 +132,6 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 		if store, err = g.storageFor(ctx, principal.TenantID); err != nil {
 			return Delivery{}, err
 		}
-		key = storageKey(principal, art)
 		rc, offset, err := openFrom(ctx, store, key, opts.Offset)
 		switch {
 		case err == nil:
@@ -151,27 +158,7 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 	// that started it) but not its cancellation: this request, like every
 	// other one waiting on the fill, stops waiting when its own context ends,
 	// and the fill carries on for the rest, or to warm the cache if none is
-	// left. Only the fill stop context ends it early.
-	if err := g.inflight.DoCtx(ctx, key, func(fillCtx context.Context) error {
-		return g.populateShared(fillCtx, store, key, principal, art, adapter)
-	}); err != nil {
-		return Delivery{}, err
-	}
-
-	// The object exists now, stored by this request or by the one this waited
-	// on. It is cleared against the policy as it stands now, like any other
-	// stored object, so a request that waited is held to the same controls
-	// as one that did not. A cache_first miss may then redirect like a hit.
-	if err := g.clearToServe(ctx, principal, art, key, adapter); err != nil {
-		return Delivery{}, err
-	}
-	if opts.Redirect {
-		if size, ok, err := statKey(ctx, store, key); err == nil && ok {
-			if p, ok := g.presignForDelivery(ctx, store, key, size, opts); ok {
-				return Delivery{Redirect: &p}, nil
-			}
-		}
-	}
-	rc, err := store.Get(ctx, key)
-	return Delivery{Body: rc, Info: infoOf(rc)}, err
+	// left. Only the fill stop context ends it early. Nothing of the file
+	// reaches this request before it has passed every check and is in storage.
+	return g.deliverFill(ctx, principal, store, key, art, adapter, opts)
 }

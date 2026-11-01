@@ -1,0 +1,7 @@
+secrets:
+  credentialEncryptionKey: "0000000000000000000000000000000000000000000000000000000000000001"
+  urlSigningKey: "0000000000000000000000000000000000000000000000000000000000000002"
+ingress:
+  enabled: true
+  annotations:
+    nginx.ingress.kubernetes.io/upstream-hash-by: "$host$request_uri"

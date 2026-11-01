@@ -186,7 +186,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		_ = resp.Body.Close()
 		return nil, registry.NewErrUpstreamStatus(art, resp)
 	}
-	return resp.Body, nil
+	return registry.WithSize(resp), nil
 }
 
 // sameOrigin reports whether two URLs share scheme and host.

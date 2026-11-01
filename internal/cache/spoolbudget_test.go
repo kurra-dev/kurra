@@ -3,13 +3,14 @@ package cache
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 )
 
 func spoolWith(t *testing.T, b *spoolBudget, size int) *contentSpool {
 	t.Helper()
-	s := newContentSpool(b)
+	s := newContentSpool("", b, defaultSpoolMaxFileBytes)
 	if s == nil {
 		t.Fatal("no spool")
 	}
@@ -84,7 +85,7 @@ func TestSpoolBudget_NeverExceededUnderConcurrency(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			s := newContentSpool(b)
+			s := newContentSpool("", b, defaultSpoolMaxFileBytes)
 			defer s.Close()
 			chunk := bytes.Repeat([]byte("z"), 100)
 			for range 50 {
@@ -114,5 +115,25 @@ func TestSpoolBudget_TheGatewayHasADefaultAndAnOption(t *testing.T) {
 	WithSpoolBudget(-1)(gw)
 	if gw.spoolBudget != nil {
 		t.Fatal("a negative budget should mean unlimited")
+	}
+}
+
+func TestSpool_DirAndPerFileCapHaveDefaultsAndOptions(t *testing.T) {
+	gw := New(nil)
+	if gw.spoolDir != "" || gw.spoolMaxFile != defaultSpoolMaxFileBytes {
+		t.Fatalf("defaults = %q, %d", gw.spoolDir, gw.spoolMaxFile)
+	}
+	dir := t.TempDir()
+	gw = New(nil, WithSpoolDir(dir), WithSpoolMaxFileBytes(1234))
+	if gw.spoolDir != dir || gw.spoolMaxFile != 1234 {
+		t.Fatalf("after the options = %q, %d", gw.spoolDir, gw.spoolMaxFile)
+	}
+	if s := gw.newSpool(); s == nil || filepath.Dir(s.f.Name()) != dir {
+		t.Fatalf("spool %v not in %s", s, dir)
+	} else {
+		s.Close()
+	}
+	if WithSpoolMaxFileBytes(0)(gw); gw.spoolMaxFile != defaultSpoolMaxFileBytes {
+		t.Fatalf("a zero cap = %d, want the default", gw.spoolMaxFile)
 	}
 }

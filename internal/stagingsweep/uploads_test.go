@@ -299,7 +299,13 @@ func TestAbortUploads_LiveUploadInProgressCompletes(t *testing.T) {
 		_, err := l.store.Put(context.Background(), key, body)
 		put <- err
 	}()
-	<-body.reached
+	select {
+	case <-body.reached:
+	case err := <-put:
+		t.Fatalf("the write ended before it was paused: %v", err)
+	case <-time.After(time.Minute):
+		t.Fatal("the write never reached its pause")
+	}
 	if open := l.open(t, registries.StoragePrefix(reg)); len(open) != 1 {
 		close(body.release)
 		t.Fatalf("open uploads %v, want the write in progress", open)

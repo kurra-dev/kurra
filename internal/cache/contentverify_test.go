@@ -276,7 +276,7 @@ func TestContentSpool(t *testing.T) {
 	}
 	none.Close()
 
-	s := newContentSpool(nil)
+	s := newContentSpool("", nil, defaultSpoolMaxFileBytes)
 	if s == nil {
 		t.Skip("no temp directory")
 	}
@@ -294,9 +294,9 @@ func TestContentSpool(t *testing.T) {
 	}
 
 	// A copy that overflowed is not a faithful one, and never fails the stream.
-	over := newContentSpool(nil)
+	over := newContentSpool("", nil, defaultSpoolMaxFileBytes)
 	defer over.Close()
-	over.n = maxSpoolBytes
+	over.n = over.max
 	if n, err := over.Write([]byte("more")); n != 4 || err != nil {
 		t.Fatalf("an overflowing write must still look like success: %d, %v", n, err)
 	}

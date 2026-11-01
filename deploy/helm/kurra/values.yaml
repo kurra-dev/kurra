@@ -66,10 +66,16 @@ replicaCount: 1
 # kurra sets the Go runtime's soft memory limit to 85% of it at start
 # (KURRA_MEMORY_LIMIT_RATIO; an explicit GOMEMLIMIT wins), so the garbage
 # collector keeps the heap under the limit rather than the pod being
-# OOM-killed; without one it sets nothing. The cap on cold artifact fills
-# open at once on a pod (KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL, about 10 MiB of
-# heap each) is derived from that limit: 21 for a 512Mi limit, 64 with
-# none. The per-host and per-tenant upstream caps are per pod too, so more
+# OOM-killed; without one it sets nothing. The caps on cold artifact fills
+# open at once on a pod are derived from that limit: storage-direct fills
+# (KURRA_FILL_DIRECT_MAX, three 5 MiB parts each) take an eighth of it,
+# and fills held on the spool (about 512 KiB each) the rest of half of it
+# (KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL): 3 and 348 for a 512Mi limit, 16 and
+# 64 with none. Calls past a cap wait in a line at most eight times its
+# size (KURRA_UPSTREAM_QUEUE_PER_SLOT) that drains within the queue wait,
+# and the rest are answered 503 with a spread Retry-After. The sum of
+# the cache.fill.active metric is the fills open on a pod: scale replicas
+# on it. The per-host and per-tenant upstream caps are per pod too, so more
 # replicas open more calls toward an upstream; the upstream rate limit,
 # shared across pods with Valkey, is the cluster-wide politeness control.
 # -----------------------------------------------------------------------
@@ -113,6 +119,17 @@ ingress:
   # (cert-manager.io/cluster-issuer: letsencrypt-prod) — this chart
   # never manages certificates itself, only passes these through.
   annotations: {}
+  # Sends every request for one path to one pod, by a hash of the request
+  # URI, on this ingress and the registry listener's (ingress-nginx's
+  # upstream-hash-by; an annotation of the same name above wins). With more
+  # than one replica, a cold file then has one fill in the deployment
+  # rather than one per pod its clients reach: without it, N replicas fetch
+  # a file wanted by a CI fleet up to N times from the upstream, and a burst
+  # of cold files costs more upstream traffic the more replicas there are.
+  # The fetch lease does the same across pods where it is licensed. Other
+  # ingress controllers ignore the annotation; give them their own
+  # consistent-hash setting on the request path to the same end.
+  hashRouting: true
   hosts:
     - host: kurra.example.com
       paths:
@@ -457,6 +474,38 @@ shutdown:
   acceptGrace: 5
   timeout: 25
   drainTimeout: 300
+
+# -----------------------------------------------------------------------
+# Spool — the local disk a cold file is held on while kurra fetches it,
+# checks it and serves it to every client waiting for it. It is written
+# once and read back through the page cache; nothing on it outlives the
+# pod. The chart mounts its own disk-backed emptyDir at mountPath
+# (KURRA_SPOOL_DIR), never `medium: Memory`: tmpfs pages count against the
+# pod's memory limit and cannot be reclaimed.
+# -----------------------------------------------------------------------
+spool:
+  mountPath: /var/spool/kurra
+  # The emptyDir's sizeLimit. Kubernetes evicts a pod whose emptyDir grows
+  # past it, so it must stay above budgetBytes.
+  sizeLimit: 6Gi
+  # KURRA_SPOOL_BUDGET_BYTES — the disk, in bytes, the files being fetched
+  # and checked may take between them. A fill waits up to KURRA_SPOOL_WAIT
+  # (5s) for room; after that, a file whose checks read its bytes (a
+  # content verifier, a package's own metadata, a build attestation) is
+  # answered 503 with Retry-After, and one checked only by its digest is
+  # sent to storage from memory instead. Keep it and serveBudgetBytes
+  # together below sizeLimit (the chart refuses to render otherwise when
+  # sizeLimit is in Mi or Gi); the difference covers the filesystem itself.
+  budgetBytes: 4294967296
+  # KURRA_SPOOL_SERVE_BUDGET_BYTES — the disk committed files may take while
+  # the clients that waited on them read them. A file with no room is read
+  # from storage instead, and a client reading for 30s, or while this is
+  # past four fifths full, reads the rest from storage.
+  serveBudgetBytes: 1073741824
+  # KURRA_SPOOL_MAX_FILE_BYTES — the largest file held on the spool whole. A
+  # larger one is stored without a local copy, so it is not checked on its
+  # bytes.
+  maxFileBytes: 1073741824
 
 # -----------------------------------------------------------------------
 # Security contexts — default to non-root, matching deploy/Dockerfile's

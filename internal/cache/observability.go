@@ -49,11 +49,85 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 			g.inflightWait = h
 		}
 		if h, err := meter.Float64Histogram("cache.promote.duration",
-			metric.WithDescription("Time to publish a checked object from its staging name to its key"),
+			metric.WithDescription("Time to publish a checked object from its staging name to its key, for a direct-mode fetch and a store that cannot commit"),
 			metric.WithUnit("s"),
 		); err == nil {
 			g.promoteDuration = h
 		}
+		if h, err := meter.Float64Histogram("cache.commit.duration",
+			metric.WithDescription("Time to commit a cold file to its key once its checks passed, by ecosystem and kind (put or multipart)"),
+			metric.WithUnit("s"),
+		); err == nil {
+			g.commitDuration = h
+		}
+		if c, err := meter.Int64UpDownCounter("cache.fill.active",
+			metric.WithDescription("Cold fills running, by state: queued (waiting for an upstream slot, the rate limit and the upstream's answer), waiting_peer, filling, waiting_check (fetched, waiting for a turn to be checked), checking or committing. Their sum is the fills open on the replica, the measure to scale replicas on"),
+		); err == nil {
+			g.fillActive = c
+		}
+		if h, err := meter.Float64Histogram("cache.fill.duration",
+			metric.WithDescription("Duration of a cold fill, by outcome: stored, stored_by_peer, refused or failed"),
+			metric.WithUnit("s"),
+		); err == nil {
+			g.fillDuration = h
+		}
+		if h, err := meter.Float64Histogram("cache.fill.wait",
+			metric.WithDescription("How long a request waited on a cold fill, by outcome: stored, stored_by_peer, refused, failed, or left when its client went first"),
+			metric.WithUnit("s"),
+		); err == nil {
+			g.fillWait = h
+		}
+		if h, err := meter.Int64Histogram("cache.fill.subscribers",
+			metric.WithDescription("Requests that waited on one cold fill, the one that started it included"),
+		); err == nil {
+			g.fillSubscribers = h
+		}
+		if c, err := meter.Int64Counter("cache.spool.refused",
+			metric.WithDescription("Cold fills the local spool could not hold, by ecosystem and kind: refused (answered 503) or storage_direct (sent to storage from memory)"),
+		); err == nil {
+			g.spoolRefused = c
+		}
+		if c, err := meter.Int64Counter("cache.refused",
+			metric.WithDescription("Requests refused for want of room on this replica, by ecosystem and reason: upstream_queue_full, upstream_queue_wait, upstream_rate_limit, spool_full, spool_never_fits, or remembered (the refusal of a file that can never be held, made a moment ago)"),
+		); err == nil {
+			g.refusals = c
+		}
+		if c, err := meter.Int64Counter("cache.fill.discarded",
+			metric.WithDescription("Bytes fetched from an upstream by cold fills that stored nothing, by ecosystem"),
+			metric.WithUnit("By"),
+		); err == nil {
+			g.fillDiscarded = c
+		}
+		if h, err := meter.Float64Histogram("cache.spool.write.duration",
+			metric.WithDescription("Time for one write of a cold file's bytes to the spool's disk"),
+			metric.WithUnit("s"),
+		); err == nil {
+			g.spoolWriteDuration = h
+		}
+		_, _ = meter.Int64ObservableGauge("cache.upstream_inflight.queued",
+			metric.WithDescription("Upstream calls waiting for an in-flight slot"),
+			metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+				o.Observe(g.inflightCaps.slots.Waiting())
+				return nil
+			}),
+		)
+		_, _ = meter.Int64ObservableGauge("cache.fill.slots",
+			metric.WithDescription("Cold fills holding a replica-wide slot, by kind: storage_direct (sent to storage from memory) or check (checking and committing)"),
+			metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+				o.Observe(int64(g.directSlots.inUse()), metric.WithAttributes(attribute.String("kind", "storage_direct")))
+				o.Observe(int64(g.checkSlots.inUse()), metric.WithAttributes(attribute.String("kind", "check")))
+				return nil
+			}),
+		)
+		_, _ = meter.Int64ObservableGauge("cache.spool.bytes",
+			metric.WithDescription("Bytes the spool budget holds for cold files, in memory and on local disk, by state: filling (being fetched and checked) or serving (committed and being read)"),
+			metric.WithUnit("By"),
+			metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+				o.Observe(g.spoolBudget.inUse(), metric.WithAttributes(attribute.String("state", "filling")))
+				o.Observe(g.spoolServing.Load(), metric.WithAttributes(attribute.String("state", "serving")))
+				return nil
+			}),
+		)
 		if c, err := meter.Int64Counter("cache.upstream_backoff",
 			metric.WithDescription("Upstream 429/503 backoff windows opened and fetches rejected by one, by ecosystem, status and event"),
 		); err == nil {
@@ -85,9 +159,24 @@ func defaultObservability(g *Gateway) {
 	g.rateLimitWait, _ = meter.Float64Histogram("cache.upstream_rate_limit.wait")
 	g.inflightWait, _ = meter.Float64Histogram("cache.upstream_inflight.wait")
 	g.promoteDuration, _ = meter.Float64Histogram("cache.promote.duration")
+	g.commitDuration, _ = meter.Float64Histogram("cache.commit.duration")
+	g.fillActive, _ = meter.Int64UpDownCounter("cache.fill.active")
+	g.fillDuration, _ = meter.Float64Histogram("cache.fill.duration")
+	g.fillWait, _ = meter.Float64Histogram("cache.fill.wait")
+	g.fillSubscribers, _ = meter.Int64Histogram("cache.fill.subscribers")
+	g.spoolRefused, _ = meter.Int64Counter("cache.spool.refused")
+	g.refusals, _ = meter.Int64Counter("cache.refused")
+	g.fillDiscarded, _ = meter.Int64Counter("cache.fill.discarded")
+	g.spoolWriteDuration, _ = meter.Float64Histogram("cache.spool.write.duration")
 	g.backoffEvents, _ = meter.Int64Counter("cache.upstream_backoff")
 	g.digestChanges, _ = meter.Int64Counter("cache.digest_changes")
 	g.reputationUnchecked, _ = meter.Int64Counter("cache.reputation_unchecked")
+}
+
+// countRefusal counts a request refused for want of room, for reason (see
+// cache.refused).
+func (g *Gateway) countRefusal(ctx context.Context, ecosystem, reason string) {
+	g.refusals.Add(ctx, 1, metric.WithAttributes(attribute.String("ecosystem", ecosystem), attribute.String("reason", reason)))
 }
 
 // recordCacheResult increments Gateway.cacheRequests (label: ecosystem,

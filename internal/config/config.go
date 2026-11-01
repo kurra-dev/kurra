@@ -8,6 +8,7 @@ import (
 	"math"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -86,6 +87,11 @@ type Config struct {
 	UpstreamMaxInflightPerHost   int
 	UpstreamMaxInflightPerTenant int
 	UpstreamQueueWait            time.Duration
+	// UpstreamQueuePerSlot bounds the calls waiting for each cap's slots at
+	// that many per slot; a call past it, or one the line ahead of which would
+	// take longer than UpstreamQueueWait to drain, is refused at once. 0 does not
+	// bound them. See cache.WithUpstreamQueue.
+	UpstreamQueuePerSlot int
 
 	// UpstreamMaxInflightTotal caps the artifact calls open at once on this
 	// replica, toward every host and from every tenant together, to bound
@@ -245,6 +251,47 @@ type Config struct {
 	// bucket may go without taking more of it, or without finishing once it
 	// has all of it, before the write is abandoned. Greater than zero.
 	StorageWriteStallTimeout time.Duration
+
+	// SpoolDir is the local directory a cold file is held in while it is
+	// fetched, checked and served to the requests waiting on it. An
+	// absolute path; the system's temp directory when unset.
+	SpoolDir string
+
+	// SpoolBudgetBytes is the disk, in bytes, the files held in SpoolDir may
+	// take between them. A file whose checks read its bytes is answered 503
+	// while it is full. Greater than zero, and below the size of the volume
+	// SpoolDir is on.
+	SpoolBudgetBytes int64
+
+	// SpoolMaxFileBytes is the largest file held in SpoolDir whole; a larger
+	// one is stored without a local copy, so it is not checked on its bytes.
+	// Greater than zero.
+	SpoolMaxFileBytes int64
+
+	// SpoolServeBudgetBytes is the disk, in bytes, committed files may hold
+	// in SpoolDir while the requests that waited on them read them, apart
+	// from SpoolBudgetBytes; a file with no room is read from storage, and
+	// readers move to storage once it is past four fifths full. Greater than
+	// zero; with SpoolBudgetBytes, below the size of the volume.
+	SpoolServeBudgetBytes int64
+
+	// SpoolWait is how long a cold fill waits for room in SpoolBudgetBytes,
+	// when it starts and while it runs, before it is sent to storage from
+	// memory or answered 503. Zero does not wait.
+	SpoolWait time.Duration
+
+	// FillDirectMax caps the cold fills on this replica that send a file to
+	// storage from memory, three parts each, when the spool cannot hold it;
+	// 0 derives it from the Go memory limit. FillPartWorkers is the parts one
+	// fill sends at once. StoragePartSizeBytes is the part size, 0 for S3's
+	// 5 MiB minimum. See cache.WithFillParts.
+	FillDirectMax        int
+	FillPartWorkers      int
+	StoragePartSizeBytes int64
+	// FillMaxChecking caps the cold fills on this replica that check and
+	// commit their file at once, once it has arrived; 0 is four per CPU, at
+	// least 16. See cache.WithFillChecks.
+	FillMaxChecking int
 
 	// HTTPWriteIdleTimeout is how long one write of a streamed artifact body
 	// may wait on a client that has stopped reading before the connection is
@@ -643,13 +690,16 @@ func (c Config) Validate() error {
 		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST must be 0 (no cap) or a whole number of calls, such as 64"))
 	}
 	if c.UpstreamMaxInflightPerTenant < 0 {
-		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT must be 0 (no cap) or a whole number of calls, such as 16"))
+		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT must be 0 (no cap) or a whole number of calls, such as 32"))
 	}
 	if c.UpstreamMaxInflightTotal < 0 && c.UpstreamMaxInflightTotal != UpstreamMaxInflightTotalFromMemory {
 		errs = append(errs, errors.New("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL must be 0 (no cap) or a whole number of calls, such as 64; unset derives it from the memory limit"))
 	}
 	if c.UpstreamQueueWait < 0 {
 		errs = append(errs, errors.New("KURRA_UPSTREAM_QUEUE_WAIT must be a duration of zero or more, such as 5s; 0 refuses at once when no slot is free"))
+	}
+	if c.UpstreamQueuePerSlot < 0 {
+		errs = append(errs, errors.New("KURRA_UPSTREAM_QUEUE_PER_SLOT must be 0 (no bound) or a whole number of calls per slot, such as 8"))
 	}
 	if c.ShutdownAcceptGrace < 0 {
 		errs = append(errs, errors.New("KURRA_SHUTDOWN_ACCEPT_GRACE must be a duration of zero or more, such as 5s"))
@@ -668,6 +718,33 @@ func (c Config) Validate() error {
 	}
 	if c.StorageWriteStallTimeout <= 0 {
 		errs = append(errs, errors.New("KURRA_STORAGE_WRITE_STALL_TIMEOUT must be a duration greater than zero, such as 2m"))
+	}
+	if !filepath.IsAbs(c.SpoolDir) {
+		errs = append(errs, fmt.Errorf("KURRA_SPOOL_DIR must be an absolute path, such as /var/spool/kurra; got %q", c.SpoolDir))
+	}
+	if c.SpoolBudgetBytes <= 0 {
+		errs = append(errs, fmt.Errorf("KURRA_SPOOL_BUDGET_BYTES must be a byte count greater than zero, such as %d", DefaultSpoolBudgetBytes))
+	}
+	if c.SpoolMaxFileBytes <= 0 {
+		errs = append(errs, fmt.Errorf("KURRA_SPOOL_MAX_FILE_BYTES must be a byte count greater than zero, such as %d", DefaultSpoolMaxFileBytes))
+	}
+	if c.SpoolServeBudgetBytes <= 0 {
+		errs = append(errs, fmt.Errorf("KURRA_SPOOL_SERVE_BUDGET_BYTES must be a byte count greater than zero, such as %d", DefaultSpoolServeBudgetBytes))
+	}
+	if c.SpoolWait < 0 {
+		errs = append(errs, errors.New("KURRA_SPOOL_WAIT must be a duration of zero or more, such as 5s"))
+	}
+	if c.FillDirectMax < 0 {
+		errs = append(errs, errors.New("KURRA_FILL_DIRECT_MAX must be 0 (derived from the memory limit) or a count greater than zero"))
+	}
+	if c.FillMaxChecking < 0 {
+		errs = append(errs, errors.New("KURRA_FILL_MAX_CHECKING must be 0 (four per CPU) or a count greater than zero"))
+	}
+	if c.FillPartWorkers <= 0 {
+		errs = append(errs, fmt.Errorf("KURRA_FILL_PART_WORKERS must be a count greater than zero, such as %d", DefaultFillPartWorkers))
+	}
+	if c.StoragePartSizeBytes < 0 {
+		errs = append(errs, errors.New("KURRA_STORAGE_PART_SIZE_BYTES must be 0 (S3's 5 MiB minimum) or a byte count"))
 	}
 	if c.HTTPMaxHeaderBytes < MinHTTPMaxHeaderBytes {
 		errs = append(errs, fmt.Errorf("KURRA_HTTP_MAX_HEADER_BYTES must be a byte count of at least %d, such as %d", MinHTTPMaxHeaderBytes, DefaultHTTPMaxHeaderBytes))
@@ -843,8 +920,9 @@ func Load() Config {
 		UpstreamMetadataRateBurst: getEnvInt("KURRA_UPSTREAM_METADATA_RATE_BURST", 400),
 
 		UpstreamMaxInflightPerHost:   getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST", 64),
-		UpstreamMaxInflightPerTenant: getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", 16),
+		UpstreamMaxInflightPerTenant: getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT", 32),
 		UpstreamQueueWait:            getEnvDurationChecked("KURRA_UPSTREAM_QUEUE_WAIT", 5*time.Second),
+		UpstreamQueuePerSlot:         getEnvIntChecked("KURRA_UPSTREAM_QUEUE_PER_SLOT", 8),
 		UpstreamMaxInflightTotal:     getEnvIntChecked("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", UpstreamMaxInflightTotalFromMemory),
 
 		BootstrapTokenFile: getEnv("KURRA_BOOTSTRAP_TOKEN_FILE", "./bootstrap-admin-token"),
@@ -905,6 +983,17 @@ func Load() Config {
 
 		StorageReadIdleTimeout:   getEnvDurationChecked("KURRA_STORAGE_READ_IDLE_TIMEOUT", DefaultStorageReadIdleTimeout),
 		StorageWriteStallTimeout: getEnvDurationChecked("KURRA_STORAGE_WRITE_STALL_TIMEOUT", DefaultStorageWriteStallTimeout),
+
+		SpoolDir:          getEnv("KURRA_SPOOL_DIR", os.TempDir()),
+		SpoolBudgetBytes:  getEnvInt64Checked("KURRA_SPOOL_BUDGET_BYTES", DefaultSpoolBudgetBytes),
+		SpoolMaxFileBytes: getEnvInt64Checked("KURRA_SPOOL_MAX_FILE_BYTES", DefaultSpoolMaxFileBytes),
+
+		SpoolServeBudgetBytes: getEnvInt64Checked("KURRA_SPOOL_SERVE_BUDGET_BYTES", DefaultSpoolServeBudgetBytes),
+		SpoolWait:             getEnvDurationChecked("KURRA_SPOOL_WAIT", DefaultSpoolWait),
+		FillDirectMax:         getEnvIntChecked("KURRA_FILL_DIRECT_MAX", 0),
+		FillPartWorkers:       getEnvIntChecked("KURRA_FILL_PART_WORKERS", DefaultFillPartWorkers),
+		StoragePartSizeBytes:  getEnvInt64Checked("KURRA_STORAGE_PART_SIZE_BYTES", 0),
+		FillMaxChecking:       getEnvIntChecked("KURRA_FILL_MAX_CHECKING", 0),
 
 		MetadataFreshness:            getEnvDurationChecked("KURRA_METADATA_FRESHNESS", DefaultMetadataFreshness),
 		MetadataStaleWhileRevalidate: getEnvDurationChecked("KURRA_METADATA_STALE_WHILE_REVALIDATE", DefaultMetadataStaleWhileRevalidate),
@@ -1063,6 +1152,19 @@ func getEnvIntChecked(key string, fallback int) int {
 	return i
 }
 
+// getEnvInt64Checked is getEnvIntChecked for a 64-bit count.
+func getEnvInt64Checked(key string, fallback int64) int64 {
+	v, ok := os.LookupEnv(key)
+	if !ok || v == "" {
+		return fallback
+	}
+	i, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		return -1
+	}
+	return i
+}
+
 // getEnvBytes reads a positive byte count; unset, unparseable or <= 0 falls back.
 func getEnvBytes(key string, fallback int64) int64 {
 	v, ok := os.LookupEnv(key)
@@ -1185,6 +1287,24 @@ const (
 	// DefaultStorageWriteStallTimeout covers a bucket taking one upload part
 	// at a crawl, or finishing a large multipart upload.
 	DefaultStorageWriteStallTimeout = 2 * time.Minute
+)
+
+// Defaults of the local spool cold files are held in.
+const (
+	// DefaultSpoolBudgetBytes and DefaultSpoolServeBudgetBytes leave room on
+	// the chart's 6 GiB spool volume for files still being unlinked and for
+	// the filesystem itself.
+	DefaultSpoolBudgetBytes      int64 = 4 << 30
+	DefaultSpoolServeBudgetBytes int64 = 1 << 30
+	// DefaultSpoolMaxFileBytes is far above any package file; container layers
+	// above it are judged by their digests alone.
+	DefaultSpoolMaxFileBytes int64 = 1 << 30
+	// DefaultFillPartWorkers is the parts one cold fill sends to storage at
+	// once.
+	DefaultFillPartWorkers = 4
+	// DefaultSpoolWait matches the upstream queue wait: a fill waits as long
+	// for room as for an upstream slot.
+	DefaultSpoolWait = 5 * time.Second
 )
 
 // DefaultMemoryLimitRatio leaves the rest of the container's limit for memory

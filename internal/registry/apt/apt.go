@@ -239,11 +239,11 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 }
 
 func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *registry.Credential) (io.ReadCloser, error) {
-	resp, err := a.get(ctx, art, cred)
+	resp, err := a.get(ctx, art, cred) //nolint:bodyclose // the caller closes the body WithSize returns
 	if err != nil {
 		return nil, err
 	}
-	return resp.Body, nil
+	return registry.WithSize(resp), nil
 }
 
 // get starts a GET for art and returns the response when it is a 200.

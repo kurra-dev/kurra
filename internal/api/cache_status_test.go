@@ -84,8 +84,9 @@ func TestWriteRedirect_CacheStatus(t *testing.T) {
 		c, _ := gin.CreateTestContext(rec)
 		c.Request = httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/npm/m/x/-/x-1.0.0.tgz", nil)
 
-		writeRedirect(c, Deps{}, auth.Principal{}, registry.Artifact{Ecosystem: "npm"},
-			cache.PresignedHit{Presigned: storage.Presigned{URL: "https://storage.example/x?sig=1"}}, hit)
+		writeRedirect(c, Deps{}, auth.Principal{}, registry.Artifact{Ecosystem: "npm"}, cache.Delivery{
+			Hit: hit, Redirect: &cache.PresignedHit{Presigned: storage.Presigned{URL: "https://storage.example/x?sig=1"}},
+		})
 
 		want := "MISS"
 		if hit {

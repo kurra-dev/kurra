@@ -178,7 +178,16 @@ handle it (a 307 to a short-lived presigned URL). See
 | `KURRA_MEMORY_LIMIT_RATIO` | `0.85` | Share of the container's memory limit (cgroup v2 `memory.max` or v1 `memory.limit_in_bytes`) set at start as the Go runtime's soft memory limit, so the garbage collector keeps the heap under the limit instead of the container being OOM-killed. From `0` (off) to `1`. Nothing is set without a container limit, and an explicit `GOMEMLIMIT` always wins. |
 | `KURRA_HTTP_IDLE_TIMEOUT` | `120s` | How long every listener keeps an idle keep-alive connection open. Keep it above the upstream keep-alive timeout of the proxy in front of kurra (nginx and AWS ALB 60s, Traefik 90s): a proxy that reuses a connection kurra has just closed answers that request 502. |
 | `KURRA_STORAGE_READ_IDLE_TIMEOUT` | `30s` | How long a read of a stored object (a cache hit, a hosted file) may wait for the bucket to send more of it before the read fails and the client's download is cut off; greater than zero. A bucket that slows down is waited for; one that stops sending is not. |
-| `KURRA_STORAGE_WRITE_STALL_TIMEOUT` | `2m` | How long a write of a fetched file to the bucket may go without taking more bytes, or without finishing once it has them all, before it is abandoned; greater than zero. The fetch fails (and is retried by the next request) instead of holding every request waiting for that file. Time spent waiting on the upstream or a slow client does not count. |
+| `KURRA_STORAGE_WRITE_STALL_TIMEOUT` | `2m` | How long a write of a fetched file to the bucket may go without taking more bytes, or without finishing once it has them all, before it is abandoned; greater than zero. It applies to each part uploaded while the file is fetched and to the commit after its checks. The fetch fails (`503` with `Retry-After`, and is retried by the next request) instead of holding every request waiting for that file. Time spent waiting on the upstream or a slow client does not count. |
+| `KURRA_SPOOL_DIR` | the system temp directory | Absolute path of the local directory a cold file is written to once as it arrives: its checks read it there, its parts are uploaded from it, and the requests waiting on it are served from it once it is committed. Created at start if missing. Give it its own disk-backed volume (the Helm chart mounts an `emptyDir` at `/var/spool/kurra`), not tmpfs, whose pages count against the memory limit. |
+| `KURRA_SPOOL_BUDGET_BYTES` | `4294967296` (4 GiB) | What the files being fetched and checked may hold between them, in bytes, counting the capacity of their memory buffers and what is on disk; greater than zero, and with `KURRA_SPOOL_SERVE_BUDGET_BYTES` below the size of the volume. A fill waits up to `KURRA_SPOOL_WAIT` for room; after that, a file whose checks read its bytes (a content verifier, a package's own metadata, a build attestation) is answered `503` with `Retry-After`, and one held only to its digest goes to the bucket from a few parts in memory instead (at most `KURRA_FILL_DIRECT_MAX` such fetches per replica). |
+| `KURRA_SPOOL_SERVE_BUDGET_BYTES` | `1073741824` (1 GiB) | What committed files may hold in `KURRA_SPOOL_DIR` while the clients that waited on them read them; greater than zero. A file with no room is read from the bucket instead, and a client that has read for 30s, or reads while this is past four fifths full, reads the rest from the bucket. |
+| `KURRA_SPOOL_WAIT` | `5s` | How long a fill waits for room in `KURRA_SPOOL_BUDGET_BYTES`, when it starts and while it runs; `0` does not wait. A running fill gets room ahead of a new one. |
+| `KURRA_SPOOL_MAX_FILE_BYTES` | `1073741824` (1 GiB) | The largest file spooled whole; greater than zero. A larger one is stored without a local copy, so it is not checked on its bytes. |
+| `KURRA_FILL_DIRECT_MAX` | from the memory limit | Most fills on this replica at once that send their file to the bucket from memory, three parts each. Unset or `0`, as many as take an eighth of the Go memory limit, at least `2`, or `16` with no limit: `3` for a 512 MiB container. |
+| `KURRA_FILL_PART_WORKERS` | `4` | Parts one fill uploads at once; greater than zero. |
+| `KURRA_STORAGE_PART_SIZE_BYTES` | `0` (5 MiB) | Part size of a fill's upload; anything under S3's 5 MiB minimum is that minimum. Larger parts mean fewer requests and more memory per storage-direct fill. |
+| `KURRA_FILL_MAX_CHECKING` | `0` (four per CPU, at least 16) | Most fills on this replica checking and committing their file at once, once it has arrived; the rest wait their turn with their bytes held. |
 | `KURRA_HTTP_MAX_HEADER_BYTES` | `131072` | Largest request line plus headers one request may carry, in bytes, at least `4096`; a larger request is answered 431. The default is twice what common front proxies pass on (Envoy 60 KiB, AWS ALB 64 KB). |
 | `KURRA_HTTP_WRITE_IDLE_TIMEOUT` | `90s` | How long one write of a streamed artifact may wait on a client that has stopped reading before kurra cuts the connection; greater than zero. It bounds each write, not the download, so a slow client that keeps reading is never cut. Keep it above the upstream (60s) and storage (`KURRA_STORAGE_READ_IDLE_TIMEOUT`, 30s) stall limits, so a stalled source is reported as itself rather than as the client. A stalled client otherwise holds a request, a storage read and a slot of its tenant's concurrency limit until the connection dies. |
 | `KURRA_HTTP_BODY_IDLE_TIMEOUT` | `60s` | How long a request body (an upload, a publish, an OCI blob chunk) may go without sending a byte before kurra fails the read, answers 408 Request Timeout and closes the connection; greater than zero. It bounds a stall, not the whole upload: an upload of any size takes as long as it needs while bytes keep arriving. Small JSON and form bodies also keep their own 30s limit for the whole body. kurra sets no overall read timeout, so leave the ingress's own read timeout for uploads unset or long (Traefik's `respondingTimeouts.readTimeout` cuts any upload that takes longer as a whole). |
@@ -194,11 +203,17 @@ probes) have separate slots, so long downloads never hold up a revalidation;
 an upstream sees at most twice the host cap from one replica. The caps are
 counted per replica, also when Valkey is configured, so N replicas open up to
 N times the host cap toward one upstream. Each open artifact fill also holds
-replica memory, about 10 MiB of upload buffers for a file of 5 MiB or more,
-so a third cap, derived from the replica's memory limit, bounds the fills open
-on it across every host. A call that waits longer than the queue wait for a
-slot is answered `503` with `Retry-After`, or a cached package document is
-served stale. The rate limit is a politeness ceiling on top, for calls too
+replica memory, about 512 KiB, or three parts for one sent to the bucket from
+memory, so a third cap, derived from the replica's memory limit, bounds the
+fills open on it across every host, and one tenant's at half of it. Calls
+wait for a slot in a line at most eight times each cap's size; one past the
+line, one the line ahead of which would take longer than the queue wait to
+drain, or one that waits that long, is answered `503` with a `Retry-After` of
+the queue wait or how long the line takes to drain if longer, spread so clients
+refused together come back apart, or a cached package document is served
+stale. With more than one replica, route each path to one pod (the Helm
+chart's `ingress.hashRouting`), so a cold file is fetched once rather than by
+every pod its clients reach. The rate limit is a politeness ceiling on top, for calls too
 short for the caps to bound; with Valkey its buckets are shared, so it is the
 cluster-wide politeness control. A mirror with its own upstream credential
 has its own rate budget.
@@ -206,9 +221,10 @@ has its own rate budget.
 | Variable | Default | What it does |
 |---|---|---|
 | `KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST` | `64` | Most calls open at once toward one upstream host, all tenants together, per kind; `0` turns the cap off. |
-| `KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT` | `16` | Most calls open at once from one tenant toward one upstream host, per kind; `0` turns the cap off. A tenant queues on its own cap first, so it cannot hold the host's slots while it waits. |
-| `KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL` | from the memory limit | Most artifact calls open at once on this replica, every host and tenant together; metadata reads are not counted. Unset, it is half the Go memory limit (see `KURRA_MEMORY_LIMIT_RATIO`) divided by 10 MiB, at least `16`, or `64` with no limit: `21` for a 512 MiB container, `43` for a 1 GiB one. The value in effect is logged at start. `0` turns the cap off. A call queues on it last, so it holds no replica slot while it waits for its tenant's or host's. |
+| `KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT` | `32` | Most calls open at once from one tenant toward one upstream host, per kind; `0` turns the cap off. A tenant queues on its own cap first, so it cannot hold the host's slots while it waits. |
+| `KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL` | from the memory limit | Most artifact calls open at once on this replica, every host and tenant together; metadata reads are not counted. Unset, it is the `KURRA_FILL_DIRECT_MAX` storage-direct fills plus as many 512 KiB spooled fills as fit in what they leave of half the Go memory limit (see `KURRA_MEMORY_LIMIT_RATIO`), from `16` to `1024`, or `64` with no limit: `348` for a 512 MiB container, `667` for a 1 GiB one. The value in effect is logged at start. `0` turns the cap off. A call queues on it last, so it holds no replica slot while it waits for its tenant's or host's. One tenant's calls toward every host together take at most half of it. |
 | `KURRA_UPSTREAM_QUEUE_WAIT` | `5s` | How long a call waits for a free slot before it is refused; `0` refuses at once when none is free. |
+| `KURRA_UPSTREAM_QUEUE_PER_SLOT` | `8` | Most calls waiting for each cap, per slot of it; a call past that, or one the line ahead of which would take longer than `KURRA_UPSTREAM_QUEUE_WAIT` to drain, is refused at once. `0` does not bound the line. |
 | `KURRA_UPSTREAM_RATE_LIMIT` / `KURRA_UPSTREAM_RATE_BURST` | `200` / `400` | Artifact fetches a tenant may start per second toward one upstream, and the burst; all tenants together get four times that. `0` turns it off. |
 | `KURRA_UPSTREAM_METADATA_RATE_LIMIT` / `KURRA_UPSTREAM_METADATA_RATE_BURST` | `200` / `400` | The same for metadata reads. |
 

@@ -142,6 +142,25 @@ func TestCommit_OnePartIsOnePut(t *testing.T) {
 	}
 }
 
+// The configured part size is used, kept at or above S3's minimum, and still
+// grown for an object that needs larger parts to fit.
+func TestCommit_PartSizeFromConfig(t *testing.T) {
+	for _, tc := range []struct {
+		configured, size, want int64
+	}{
+		{0, 1000, commitPartSize},
+		{8 << 20, 1000, 8 << 20},
+		{1 << 20, 1000, minCommitPartSize},
+		{8 << 20, 200 << 30, (200<<30 + storage.MaxParts - 1) / storage.MaxParts},
+	} {
+		s := fakeCommitStore(&commitFake{})
+		s.commitPartSize = tc.configured
+		if got := begin(t, s, tc.size).PartSize(); got != tc.want {
+			t.Errorf("configured %d, size %d: part size %d, want %d", tc.configured, tc.size, got, tc.want)
+		}
+	}
+}
+
 func TestCommit_MultipartListsThePartsInOrder(t *testing.T) {
 	f := &commitFake{}
 	p := begin(t, fakeCommitStore(f), 2*commitPartSize+5)

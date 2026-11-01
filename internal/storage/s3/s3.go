@@ -54,8 +54,10 @@ type Store struct {
 	presignClient *awss3.PresignClient
 	uploader      *manager.Uploader       //nolint:staticcheck // deprecated but deliberate — see New's doc comment above the constructor call below
 	multipart     manager.UploadAPIClient // what Begin's uploads are sent through
-	bucket        string
-	presignTTL    time.Duration
+	// commitPartSize is the part size of Begin's uploads (Config.CommitPartSize).
+	commitPartSize int64
+	bucket         string
+	presignTTL     time.Duration
 	// maxPresignTTL caps every presign; 0 means no cap beyond S3's own.
 	maxPresignTTL time.Duration
 	creds         aws.CredentialsProvider
@@ -107,6 +109,11 @@ type Config struct {
 	// bucket to send more of it. 0 = defaultReadIdleTimeout; negative = none.
 	ReadIdleTimeout time.Duration
 
+	// CommitPartSize is the part size of a write held back until it is
+	// committed (storage.Committer), raised where an object needs larger
+	// parts to fit. 0 = S3's 5 MiB minimum, as is anything under it.
+	CommitPartSize int64
+
 	// RestrictEndpointToSafeHosts routes every S3 call through a client
 	// with registry.SafeDialContext and registry.CheckSafeRedirect instead
 	// of the shared unguarded pool — the same dial-time/redirect-time
@@ -146,7 +153,8 @@ func New(ctx context.Context, cfg Config) (*Store, error) {
 	return newStore(storeParams{
 		bucket: cfg.Bucket, region: cfg.Region, endpoint: cfg.Endpoint, publicEndpoint: cfg.PublicEndpoint,
 		forcePathStyle: cfg.ForcePathStyle, creds: provider, presignTTL: cfg.PresignTTL, readIdle: cfg.ReadIdleTimeout,
-		network: storeNetwork{restrict: cfg.RestrictEndpointToSafeHosts, allowPrivate: cfg.AllowPrivateEndpoint},
+		commitPartSize: cfg.CommitPartSize,
+		network:        storeNetwork{restrict: cfg.RestrictEndpointToSafeHosts, allowPrivate: cfg.AllowPrivateEndpoint},
 	}), nil
 }
 
@@ -164,6 +172,8 @@ type AssumeRoleConfig struct {
 	PresignTTL time.Duration // 0 = defaultPresignTTL; capped at maxAssumedRolePresignTTL
 	// ReadIdleTimeout is Config.ReadIdleTimeout.
 	ReadIdleTimeout time.Duration
+	// CommitPartSize is Config.CommitPartSize.
+	CommitPartSize int64
 	// STSClient is the interface (not the concrete *sts.Client) so tests
 	// can substitute a fake without a network dependency — see
 	// s3_test.go. A real *sts.Client satisfies it directly.
@@ -195,7 +205,7 @@ func NewAssumeRole(cfg AssumeRoleConfig) *Store {
 	return newStore(storeParams{
 		bucket: cfg.Bucket, region: cfg.Region, publicEndpoint: cfg.PublicEndpoint,
 		forcePathStyle: cfg.ForcePathStyle, creds: provider, presignTTL: ttl, maxPresignTTL: maxAssumedRolePresignTTL,
-		credsRefreshWindow: window, readIdle: cfg.ReadIdleTimeout,
+		credsRefreshWindow: window, readIdle: cfg.ReadIdleTimeout, commitPartSize: cfg.CommitPartSize,
 	})
 }
 
@@ -212,6 +222,7 @@ type storeParams struct {
 	presignTTL, maxPresignTTL                time.Duration
 	credsRefreshWindow                       time.Duration
 	readIdle                                 time.Duration
+	commitPartSize                           int64
 	network                                  storeNetwork
 	// client overrides the one network picks, for tests.
 	client *httpClient
@@ -264,12 +275,13 @@ func newStore(p storeParams) *Store {
 		// Put needs without buffering a whole artifact in memory, and
 		// transfermanager isn't yet as battle-tested. Revisit if/when
 		// transfermanager stabilizes.
-		uploader:      manager.NewUploader(multipart), //nolint:staticcheck // deprecated but deliberate — see comment above
-		multipart:     multipart,
-		bucket:        p.bucket,
-		presignTTL:    presignTTL,
-		maxPresignTTL: p.maxPresignTTL,
-		creds:         p.creds,
+		uploader:       manager.NewUploader(multipart), //nolint:staticcheck // deprecated but deliberate — see comment above
+		multipart:      multipart,
+		commitPartSize: p.commitPartSize,
+		bucket:         p.bucket,
+		presignTTL:     presignTTL,
+		maxPresignTTL:  p.maxPresignTTL,
+		creds:          p.creds,
 
 		credsRefreshWindow: p.credsRefreshWindow,
 		presignHost:        presignHostOf(p),

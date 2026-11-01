@@ -100,6 +100,15 @@ spec:
               value: {{ printf "%ds" (int .Values.shutdown.acceptGrace) | quote }}
             - name: KURRA_SHUTDOWN_DRAIN_TIMEOUT
               value: {{ printf "%ds" (int .Values.shutdown.drainTimeout) | quote }}
+            # -- The spool volume mounted below (see values.yaml's `spool`).
+            - name: KURRA_SPOOL_DIR
+              value: {{ .Values.spool.mountPath | quote }}
+            - name: KURRA_SPOOL_BUDGET_BYTES
+              value: {{ include "kurra.spoolBudgetBytes" . | quote }}
+            - name: KURRA_SPOOL_MAX_FILE_BYTES
+              value: {{ .Values.spool.maxFileBytes | int64 | quote }}
+            - name: KURRA_SPOOL_SERVE_BUDGET_BYTES
+              value: {{ .Values.spool.serveBudgetBytes | int64 | quote }}
             {{- with .Values.env.trustedProxies }}
             - name: KURRA_TRUSTED_PROXIES
               value: {{ join "," . | quote }}
@@ -166,8 +175,9 @@ spec:
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           {{- $registryTLS := and .Values.registryListener.enabled .Values.registryListener.tls.secretName }}
-          {{- if or .Values.tls.enabled $registryTLS .Values.extraVolumeMounts }}
           volumeMounts:
+            - name: spool
+              mountPath: {{ .Values.spool.mountPath }}
             {{- if .Values.tls.enabled }}
             - name: tls
               mountPath: {{ .Values.tls.mountPath }}
@@ -181,9 +191,12 @@ spec:
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          {{- end }}
-      {{- if or .Values.tls.enabled $registryTLS .Values.extraVolumes }}
       volumes:
+        # Disk-backed, not medium: Memory, whose pages count against the
+        # pod's memory limit.
+        - name: spool
+          emptyDir:
+            sizeLimit: {{ .Values.spool.sizeLimit }}
         {{- if .Values.tls.enabled }}
         - name: tls
           secret:
@@ -197,7 +210,6 @@ spec:
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
-      {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
