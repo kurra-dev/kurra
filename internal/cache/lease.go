@@ -30,6 +30,17 @@ type FetchLeaser interface {
 	Outcome(ctx context.Context, holder string) (Outcome, bool, error)
 }
 
+// OutcomeWatcher is a FetchLeaser that tells a waiting replica when an attempt
+// publishes its outcome, so a waiter need not poll the lease store for it.
+type OutcomeWatcher interface {
+	// WatchOutcome returns a channel closed once the attempt named holder
+	// has published its outcome, perhaps before the call, and stop, to call
+	// once the caller no longer watches. The channel may also close when the
+	// watcher cannot tell, or never close if a notice was lost, so the caller
+	// still reads Outcome and looks again now and then.
+	WatchOutcome(holder string) (published <-chan struct{}, stop func())
+}
+
 // FetchLease is a held lease.
 type FetchLease interface {
 	// Extend pushes the lease's expiry out to ttl from now. It reports false
@@ -162,29 +173,45 @@ func isPolicyRefusal(err error) bool {
 }
 
 const (
-	defaultLeaseTTL     = 60 * time.Second
-	defaultLeasePoll    = 250 * time.Millisecond
-	defaultLeaseMaxWait = 5 * time.Minute
-	// storageCheckEvery is how many polls of the lease store pass between looks
-	// at storage. The lease store answers cheaply and says how the holder ended;
-	// a look at storage is only a safety net for an outcome that was lost.
-	storageCheckEvery = 8
+	defaultLeaseTTL  = 60 * time.Second
+	defaultLeasePoll = 250 * time.Millisecond
+	// defaultLeaseRecheck is how often a waiter told of outcomes looks at the
+	// lease store anyway, for a notice that was lost or a holder that died.
+	defaultLeaseRecheck = 5 * time.Second
 )
 
-// populateShared is populate under the deployment-wide lease: the replica that
-// takes it fetches, the others wait for how that attempt ends. Every failure of
-// the lease itself falls back to fetching, because a lease store that is down
-// must cost some duplicate fetches, not the ability to serve.
-func (g *Gateway) populateShared(ctx context.Context, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) error {
-	if g.Leaser == nil {
-		return g.populate(ctx, store, key, principal, art, adapter)
-	}
-	ttl, poll, maxWait := durationOr(g.leaseTTL, defaultLeaseTTL), durationOr(g.leasePoll, defaultLeasePoll), durationOr(g.leaseMaxWait, defaultLeaseMaxWait)
-	deadline := time.Now().Add(maxWait)
+// errFillAbandoned ends a fill that was waiting on another replica's attempt
+// once no request waits on it: that attempt stores the file without it.
+var errFillAbandoned = errors.New("cache: no request waits on the fill")
 
-	// watching is the attempt this replica is waiting on.
-	watching := ""
-	for polls := 1; ; polls++ {
+// populateShared is populate under the deployment-wide lease: the replica that
+// takes it fetches, the others wait for how that attempt ends, for as long as
+// the holder keeps its lease and a request waits here. A lease store that
+// tells waiters of outcomes (OutcomeWatcher) wakes them; otherwise they poll
+// it. Every failure of the lease itself falls back to fetching, because a
+// lease store that is down must cost some duplicate fetches, not the ability
+// to serve. Returning nil without having stored the file through s means a
+// peer stored it.
+//
+// Without a lease the fill table is the only coordination, and a fill that
+// committed a moment ago is found there, so storage is not asked first. With
+// one, another replica may have committed the file just before this one took
+// the lease, so storage is asked when this replica fetches without having
+// watched a holder end.
+func (g *Gateway) populateShared(ctx context.Context, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, s *fillSession) error {
+	if g.Leaser == nil {
+		return g.populate(ctx, store, key, principal, art, adapter, s)
+	}
+	ttl, poll, recheck := durationOr(g.leaseTTL, defaultLeaseTTL), durationOr(g.leasePoll, defaultLeasePoll), durationOr(g.leaseRecheck, defaultLeaseRecheck)
+	watcher, _ := g.Leaser.(OutcomeWatcher)
+
+	// watching is the attempt this replica is waiting on, and watched the one
+	// whose notice it listens for on published.
+	watching, watched := "", ""
+	var published <-chan struct{}
+	stopWatch := func() {}
+	defer func() { stopWatch() }()
+	for {
 		prev := watching
 		if prev != "" {
 			if done, err := g.peerOutcome(ctx, prev, art); done {
@@ -195,7 +222,7 @@ func (g *Gateway) populateShared(ctx context.Context, store storage.Store, key s
 		lease, ok, holder, err := g.Leaser.Acquire(ctx, key, ttl)
 		if err != nil {
 			slog.WarnContext(ctx, "fetch lease unavailable, fetching without it", "ecosystem", art.Ecosystem, "err", err)
-			return g.populate(ctx, store, key, principal, art, adapter)
+			return g.populateUnlessStored(ctx, store, key, principal, art, adapter, s)
 		}
 		if ok {
 			// The attempt waited on may have ended between the check above and
@@ -209,21 +236,52 @@ func (g *Gateway) populateShared(ctx context.Context, store storage.Store, key s
 					return perr
 				}
 			}
-			return g.populateHolding(ctx, lease, ttl, store, key, principal, art, adapter)
+			return g.populateHolding(ctx, lease, ttl, prev == "", store, key, principal, art, adapter, s)
 		}
 		watching = holder
+		g.enterFillState(s, fillWaitingPeer)
+		if watcher != nil && watched != holder {
+			stopWatch()
+			published, stopWatch = watcher.WatchOutcome(holder)
+			watched = holder
+			// The outcome may have been published before the watch began.
+			continue
+		}
 
-		if polls%storageCheckEvery == 0 {
-			if exists, err := store.Exists(ctx, key); err == nil && exists {
-				return nil
+		wait := poll
+		if published != nil {
+			wait = recheck
+		}
+		t := time.NewTimer(wait/2 + rand.N(wait)) //nolint:gosec // jitter, not security
+		select {
+		case <-published:
+			// Read at the top; a later notice needs a new watch.
+			stopWatch()
+			published, stopWatch, watched = nil, func() {}, ""
+		case <-t.C:
+		case <-s.idle():
+			if s.abandon() {
+				t.Stop()
+				return errFillAbandoned
 			}
+		case <-ctx.Done():
+			t.Stop()
+			return ctx.Err()
 		}
-		if time.Now().After(deadline) {
-			slog.WarnContext(ctx, "another replica held the fetch lease too long, fetching anyway", "ecosystem", art.Ecosystem)
-			return g.populate(ctx, store, key, principal, art, adapter)
-		}
-		time.Sleep(poll/2 + rand.N(poll)) //nolint:gosec // jitter, not security
+		t.Stop()
 	}
+}
+
+// populateUnlessStored is populate, unless the file is already in storage.
+func (g *Gateway) populateUnlessStored(ctx context.Context, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, s *fillSession) error {
+	exists, err := store.Exists(ctx, key)
+	if err != nil {
+		return storageFailure("check", err)
+	}
+	if exists {
+		return nil
+	}
+	return g.populate(ctx, store, key, principal, art, adapter, s)
 }
 
 // peerOutcome reports whether the attempt named holder has ended in a way that
@@ -245,8 +303,9 @@ func (g *Gateway) peerOutcome(ctx context.Context, holder string, art registry.A
 }
 
 // populateHolding runs populate while keeping lease alive, and releases it
-// with how the attempt ended.
-func (g *Gateway) populateHolding(ctx context.Context, lease FetchLease, ttl time.Duration, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (err error) {
+// with how the attempt ended, before s's subscribers are woken. checkFirst asks
+// storage for the file before fetching it.
+func (g *Gateway) populateHolding(ctx context.Context, lease FetchLease, ttl time.Duration, checkFirst bool, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, s *fillSession) (err error) {
 	stop := make(chan struct{})
 	renewed := make(chan struct{})
 	go func() {
@@ -269,7 +328,10 @@ func (g *Gateway) populateHolding(ctx context.Context, lease FetchLease, ttl tim
 		defer cancel()
 		lease.Release(releaseCtx, outcomeOf(err))
 	}()
-	return g.populate(ctx, store, key, principal, art, adapter)
+	if checkFirst {
+		return g.populateUnlessStored(ctx, store, key, principal, art, adapter, s)
+	}
+	return g.populate(ctx, store, key, principal, art, adapter, s)
 }
 
 func durationOr(d, def time.Duration) time.Duration {

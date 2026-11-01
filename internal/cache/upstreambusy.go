@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -60,12 +61,37 @@ func (g *Gateway) waitUpstreamBounded(ctx context.Context, kind UpstreamKind, pr
 	case err == nil:
 		return nil
 	case errors.As(err, &tooLong):
-		return &ErrUpstreamBusy{Artifact: art, RetryAfter: ceilSecond(tooLong.Wait)}
+		g.countRefusal(ctx, art.Ecosystem, "upstream_rate_limit")
+		return &ErrUpstreamBusy{Artifact: art, RetryAfter: JitteredRetryAfter(tooLong.Wait)}
 	case limit > 0 && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
 		// A backend that slept until the bound rather than refusing up front.
-		return &ErrUpstreamBusy{Artifact: art, RetryAfter: limit}
+		g.countRefusal(ctx, art.Ecosystem, "upstream_rate_limit")
+		return &ErrUpstreamBusy{Artifact: art, RetryAfter: JitteredRetryAfter(limit)}
 	}
 	return err
+}
+
+// maxRetryAfter bounds a Retry-After drawn from an estimate.
+const maxRetryAfter = time.Minute
+
+// retryAfterFor is the Retry-After for a request refused while the work ahead
+// of it is expected to take wait, at most a minute (fallback when there is no
+// estimate).
+func retryAfterFor(wait, fallback time.Duration) time.Duration {
+	if wait <= 0 {
+		wait = fallback
+	}
+	return JitteredRetryAfter(min(wait, maxRetryAfter))
+}
+
+// JitteredRetryAfter is a Retry-After of d to one and a half times d, in
+// whole seconds of at least one, so the clients refused together come back
+// spread out, none before d.
+func JitteredRetryAfter(d time.Duration) time.Duration {
+	if d <= 0 {
+		return time.Second
+	}
+	return ceilSecond(d + rand.N(d/2+1)) //nolint:gosec // jitter, not security
 }
 
 // ceilSecond rounds d up to a whole second, at least one: the unit of a

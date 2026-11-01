@@ -348,7 +348,7 @@ func (m *nugetMirror) servePackage(c *gin.Context, reg registries.Registry, id, 
 		return
 	}
 	if d.Redirect != nil {
-		writeRedirect(c, m.deps, principal, art, *d.Redirect, d.Hit)
+		writeRedirect(c, m.deps, principal, art, d)
 		return
 	}
 	defer func() { _ = d.Body.Close() }()

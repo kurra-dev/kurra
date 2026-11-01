@@ -78,11 +78,12 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
    them. (Two lookups can still touch the upstream first: the minimum-age gate may read a publish time, and the
    expected-digest lookup may read the registry's metadata. Both spend the upstream's rate budget and credential like any
    metadata read.)
-3. **Content-keyed controls run before the first byte is served.** On a cold fetch the bytes are written under a
-   staging name that nothing serves from, hashed and checked (integrity, registry signature, attestation, the
-   package's own facts), and only then take their real name. No request, concurrent or later, can be handed a file that
-   is about to be refused, and a refused file whose cleanup fails is still never served. The one exception is `direct`
-   fetch mode, which trades those controls for latency; see [Fetch modes](flows.md#fetch-modes).
+3. **Content-keyed controls run before the first byte is served.** On a cold fetch the bytes are written once to a
+   local spool, hashed and checked (integrity, registry signature, attestation, the package's own facts), and only
+   then committed to storage under their real name; until then nothing is readable there, and no status line or byte
+   reaches a client. No request, concurrent or later, can be handed a file that is about to be refused, and a refused
+   file is never stored. The one exception is `direct` fetch mode, which trades those controls for latency; see
+   [Fetch modes](flows.md#fetch-modes).
 4. **Controls also govern what was cached before they tightened.** A cache hit re-runs reputation, the blocklist,
    minimum age, and the signature and attestation policies. Raising a threshold after a file was cached stops it being
    served. So does every other way to reach a stored object: a `HEAD`, a cold fetch and a request that waited on one all
@@ -113,7 +114,7 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
 | Hit / miss | Whether the artifact's object exists in the tenant's bucket under its storage key |
 | Gate | A control that can refuse a request. Gates are listed in [controls.md](controls.md) |
 | Verdict | A gate's decision: allow, warn or block, with reasons |
-| Fetch mode | `cache_first` (store, check, then serve) or `direct` (stream while storing); a tenant setting |
+| Fetch mode | `cache_first` (fetch, check, store, then serve) or `direct` (stream while storing); a tenant setting |
 | Delivery mode | `proxy` (kurra streams) or `redirect` (307 to a presigned storage URL); a registry setting |
 | Principal | The authenticated caller: tenant, role, permissions and any token restrictions |
 | Facts | What a package file states that its name does not: a `.deb`'s epoch, an RPM's or Alpine package's source package |

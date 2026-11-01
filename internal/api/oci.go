@@ -494,7 +494,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 		return
 	}
 	if d.Redirect != nil {
-		writeRedirect(c, deps, principal, art, *d.Redirect, d.Hit)
+		writeRedirect(c, deps, principal, art, d)
 		return
 	}
 	rc, hit := d.Body, d.Hit
@@ -555,7 +555,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 	}
 
 	recordStreamUsage(c, deps, principal.TenantID, string(eco), n, hit)
-	recordHealthSuccess(c, deps, principal, art, hit)
+	recordHealthSuccess(c, deps, principal, art, hit || d.HealthReported)
 }
 
 // writeOCIBlobHead answers a blob HEAD with its size and digest and no body.

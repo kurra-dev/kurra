@@ -66,14 +66,16 @@ sequenceDiagram
             G-->>H: bytes
         end
     else miss
-        G->>G: take the per-key coalescing slot
+        G->>G: join the key's fill session, or start one
         G->>G: controls that need only the name
         G->>U: fetch (credential, rate limit, backoff, quota)
         U-->>G: bytes
-        G->>S: store while hashing
+        G->>G: write once to the spool, hashing
+        G->>S: upload parts as they fill
         G->>G: controls that need the file
-        G->>S: open the object
-        G-->>H: bytes
+        G->>S: commit the object
+        G->>G: controls again, for this request
+        G-->>H: bytes, from the spool
     end
     H-->>C: 200 stream, or 307 to the presigned URL
     H->>H: record usage, metered by bytes streamed (a cut transfer too) or redirected
@@ -126,9 +128,7 @@ code, and the diagram keeps it.
 
 ```mermaid
 flowchart TD
-    start(["Miss: this caller started the fill for the key"]) --> exists{"Did the object appear<br/>while waiting?"}
-    exists -- yes --> served(["Serve it. The controls below<br/>are not run again"])
-    exists -- no --> rep
+    start(["Miss: a new fill session for the key"]) --> rep
 
     subgraph pre["Before the artifact is requested: name and version, plus metadata reads"]
         rep["Reputation"] --> bl["Blocklist<br/>manual override, then automatic verdicts"]
@@ -141,17 +141,18 @@ flowchart TD
     end
 
     rl --> fetch["adapter.Fetch"]
-    fetch --> put["Stream through a tee:<br/>store.Put, three hashes, a spool file"]
+    fetch --> put["Write once to the spool, hashing;<br/>upload each part as it fills"]
 
-    subgraph post["After the bytes are stored, before the first byte is served"]
+    subgraph post["After the last byte, before the object exists or a byte is served"]
         put --> integ{"Digest matches<br/>the expected one?"}
         integ -- yes --> sig["Registry signature:<br/>verify, keep the record, apply policy"]
         sig --> att["Build attestation:<br/>verify, keep the record, apply policy"]
         att --> facts["Blocklist again, on what the<br/>file states about itself"]
     end
 
-    facts --> rec["Catalog row, signature and<br/>attestation records"]
-    rec --> ok(["Serve"])
+    facts --> commit["Commit: the object appears<br/>under its key"]
+    commit --> rec["Catalog row, signature and<br/>attestation records"]
+    rec --> ok(["Wake the waiting requests: each is cleared<br/>again and served from the spool"])
 
     rep -->|block, or error| x403(["403: not fetched"])
     bl -->|block| x451a(["451: not fetched"])
@@ -161,24 +162,55 @@ flowchart TD
     qu -->|known exhausted| x429
     cr -->|configured but unresolvable| x502b(["502: not contacted,<br/>no anonymous fallback"])
     fetch -->|upstream error| x502c(["502, or a relayed status<br/>such as a probed 404"])
-    integ -->|no| x502d(["502: staged file discarded"])
-    sig -->|block| x451b(["451: staged file discarded"])
+    put -->|spool full, or a part not stored| x503(["503 with Retry-After:<br/>upload aborted"])
+    integ -->|no| x502d(["502: upload aborted, nothing stored"])
+    sig -->|block| x451b(["451: upload aborted, nothing stored"])
     att -->|block| x451b
     facts -->|block| x451b
+    commit -->|fails| x503
 ```
 
 Things the diagram does not say on its own:
 
-- **Coalescing.** The slot is keyed by tenant and artifact. A hundred clients asking for one cold artifact trigger one
-  fetch; they all wait and then read the stored object. They share its outcome: if the fetch is refused, so are they.
-  The fetch runs on the gateway's own goroutines, not on the request that started it, and every request, that one
-  included, waits on its own context. A request whose client leaves returns at once, freeing its handler, connection
-  and tenant slot, and the fetch carries on for the others; one impatient client cannot abort work the others are
-  waiting on, nor be held by it. A fetch every request has left still runs to the end and stores the file for the next
-  request, bounded by the upstream and storage stall timeouts below; at shutdown it runs through the drain and is
-  stopped when the drain ends (`cache.ErrFillStopped`: a request still waiting gets `503` with `Retry-After: 1`, and
-  neither upstream health nor the backoff window counts it). A panic in the fetch gives every waiting request an error and releases the slot, so it
-  cannot wedge later requests for the artifact.
+- **Coalescing.** Each storage key has one fill session ([`fill.go`](../../internal/cache/fill.go)). A hundred
+  clients asking for one cold artifact trigger one fetch; they all subscribe to it and are woken once the file is
+  committed. They share its outcome: if the fetch is refused, so are they. The fetch runs on the gateway's own
+  goroutines, not on the request that started it, and every request, that one included, waits on its own context. A
+  request whose client leaves returns at once, freeing its handler, connection and tenant slot, and the fetch carries
+  on for the others; one impatient client cannot abort work the others are waiting on, nor be held by it. A fetch every
+  request has left still runs to the end and stores the file for the next request, bounded by the upstream and storage
+  stall timeouts below; at shutdown it runs through the drain and is stopped when the drain ends
+  (`cache.ErrFillStopped`: its upload is aborted, the fetch lease is released as failed, a request still waiting gets
+  `503` with `Retry-After: 1`, and neither upstream health nor the backoff window counts it). A panic in the fetch gives
+  every waiting request an error and frees the key, so it cannot wedge later requests for the artifact. Upstream
+  health is recorded once per fetch, by one of the requests that waited on it. A committed session stays in the table
+  for 30 seconds, so a request that missed just before the commit reads the stored object instead of fetching it again;
+  storage is not asked whether the object appeared meanwhile, except by a replica that takes the
+  [fetch lease](data-model.md) without having watched another replica's attempt end.
+- **The spool.** The upstream body is written once, at the upstream's pace, to a file in `KURRA_SPOOL_DIR` (a file of
+  256 KiB or less stays in memory unless a check reads it from disk), and the three hashes are computed over exactly
+  the bytes written. The checks that read the file's bytes read that file, the
+  parts uploaded to storage are sections of it, and the requests waiting on the fill are served from it, with the
+  committed size as their `Content-Length` (and no `Last-Modified`: the next request is a hit and gets it). The file is
+  removed when the fill ends and its disk is given back when the last request reading it closes. The files being
+  fetched share `KURRA_SPOOL_BUDGET_BYTES`, counted by the capacity of what holds them (a 32 KiB or 256 KiB buffer, then
+  the file and its write buffer), and a fill reserves what its file needs before the first byte when the upstream
+  says its size. A fill waits up to `KURRA_SPOOL_WAIT` (5 s) for room, a running one ahead of a new one, and a new one
+  is admitted only while a tenth of the budget is left for the running ones; a tenant holding half takes more only
+  while a quarter is free, when another wants some. Past the wait, a file whose checks read its bytes (a content
+  verifier, a package's own metadata, a build attestation) is answered `503` with `Retry-After` and released to other
+  replicas as a failed attempt, never a refusal, and one whose checks do not read them goes to storage from a few parts
+  in memory instead (at most `KURRA_FILL_DIRECT_MAX` such fetches per replica), giving its spool back once the parts
+  read from it are sent, and is read back from storage once committed. A file larger than `KURRA_SPOOL_MAX_FILE_BYTES`
+  is stored the same way, without being checked on its bytes, from its first byte when its size is known. A committed
+  file moves to `KURRA_SPOOL_SERVE_BUDGET_BYTES` while its requests read it (or is read from storage when that has no
+  room), and a request that has read for 30 s, or reads while it is past four fifths full, reads the rest from storage
+  where the stored object is still the one committed. A write the disk refuses fails the fetch with `503`. A fill of a
+  file that can never be held answers the requests for it with that refusal for a minute, and a request for a file
+  whose fill is running joins it without asking storage first.
+- **Checking and committing.** Once its file has arrived, a fill waits for one of `KURRA_FILL_MAX_CHECKING` turns
+  (four per CPU) to run its checks and commit; the catalog and signature records written after the commit share a
+  10 s deadline, since the waiting requests wait for them.
 - **Why the order.** Cheap, name-only checks come first so a refused artifact costs nothing upstream. The expected
   digest is read before the fetch so the bytes are held to it as they arrive. That read reuses the copy of the
   metadata the client's own request left in memory; when there is none it is a live metadata fetch, which goes through
@@ -186,20 +218,26 @@ Things the diagram does not say on its own:
   fetch fails, because storing unverified bytes would put them in front of
   every later client. If the adapter publishes no digest for the file, or the metadata names none, the fetch proceeds
   without one.
-- **A waiter is checked again.** A request that held the coalescing slot after another request had already stored the
-  object, and the followers of a fetch, run `clearToServe` on the stored object against the policy as it stands when
-  they are served, rather than inheriting the first request's results.
-- **Staging.** The stream is written to a staging key (`<registry>/.pending/<random>/...`) and copied to its real key
-  only after every check below has passed. A refused file never has its real name, so it cannot be served even if
-  removing the staged copy fails; a leftover staged file is invisible to clients and is removed by an hourly sweep once it
-  is 6 hours old (or with the registry's content). A stall is bounded: the upstream has 60 s to start answering and 60 s between bytes
-  (`WithUpstreamIdleTimeout`), a body must run at least 4 KiB/s over the last minute once 30 s have been spent waiting
-  on it, and no body may take more than 2 h. Only time spent waiting on the upstream counts toward the first two, so a
-  slow client or a slow storage write is not blamed on the upstream. The write to storage is bounded too: one that goes
-  `KURRA_STORAGE_WRITE_STALL_TIMEOUT` (2 min) without taking more bytes, or without finishing after the last, is
-  abandoned with `storage.ErrWriteStalled`, failing the fill and every request coalesced on it and releasing the fetch
-  lease for another attempt.
-- **What "refused" means.** The staged file is discarded before anyone is served and no catalog row is written. What
+- **A waiter is checked again.** Every request woken by a fill, and one that finds a fill committed a moment ago, runs
+  `clearToServe` on the stored object against the policy as it stands when it is served, rather than inheriting the
+  first request's results.
+- **Commit after the checks.** The parts are uploaded as the file arrives, but the object appears under its key only
+  when it is committed (a single `PutObject` for a file of one part, a completed multipart upload otherwise), and the
+  fill commits only after every check below has passed; every other path aborts the upload. So nothing is readable
+  at the key before the file is cleared, a refused file is never stored, and there is no staging key, copy, delete or
+  read-back. An upload a crash leaves open is invisible to clients and removed by the upload sweep
+  ([data-model.md](data-model.md)). The requests waiting are woken once the object and its catalog row exist, so a
+  cold `200` still means the file is stored. A store that cannot commit (a test double) is written from the spool to
+  a staging key (`<registry>/.pending/<random>/...`) after the checks and copied to its real key. A stall is bounded:
+  the upstream has 60 s to start answering and 60 s between bytes (`WithUpstreamIdleTimeout`), a body must run at least
+  4 KiB/s over the last minute once 30 s have been spent waiting on it, and no body may take more than 2 h. Only time
+  spent waiting on the upstream counts toward the first two, so a slow client or a slow storage write is not blamed on
+  the upstream, and since the upstream is read into the spool, a slow storage write no longer slows its reading
+  either. The writes to storage are bounded too: a part, or the commit, that goes `KURRA_STORAGE_WRITE_STALL_TIMEOUT`
+  (2 min, plus a second per 100 parts for the commit) without reading more bytes, or without finishing after the
+  last, is abandoned with `storage.ErrWriteStalled`, failing the fill and every request waiting on it with `503` and
+  releasing the fetch lease for another attempt.
+- **What "refused" means.** The upload is aborted before anyone is served and no catalog row is written. What
   the next request does depends on the gate. A blocklist refusal stores a verdict, so the next request stops at the
   name-only checks without fetching. Signature and attestation refusals store nothing, so the next request
   fetches and checks the file again.
@@ -393,11 +431,11 @@ the organization sets for the ecosystem: the organization's pin applies instead.
 
 | | `cache_first` | `direct` |
 | --- | --- | --- |
-| A miss | Store, check, then serve | Stream to the client while storing in the background |
+| A miss | Fetch, check, store, then serve | Stream to the client while storing in the background |
 | Coalescing | One fetch for all concurrent callers | None: each caller fetches |
 | Reputation, blocklist, minimum age | Before the fetch | Before the fetch |
-| Signature and attestation policy | After the file is stored, from a fresh record | Before the fetch, with no record kept |
-| Expected digest | Checked after storing, before serving | Checked at end of stream; a mismatch fails the read and nothing is cached |
+| Signature and attestation policy | Once the file has arrived, before it is stored, from a fresh record | Before the fetch, with no record kept |
+| Expected digest | Checked once the file has arrived, before it is stored | Checked at end of stream; a mismatch fails the read and nothing is cached |
 | Package-facts re-check | Run | **Not run**: the client already has the bytes |
 | Catalog row | Written | **Not written** |
 | Redirect | Possible once stored | Not possible: bytes are already flowing |

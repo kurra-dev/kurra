@@ -119,7 +119,7 @@ func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art regi
 		slog.WarnContext(c.Request.Context(), "artifact copy interrupted", "ecosystem", art.Ecosystem, "name", art.Name, "err", copyErr)
 		return
 	}
-	recordHealthSuccess(c, deps, principal, art, hit)
+	recordHealthSuccess(c, deps, principal, art, hit || d.HealthReported)
 }
 
 // recordStreamUsage meters a streamed response once: the bytes actually
@@ -248,6 +248,14 @@ func recordHealthFailure(c *gin.Context, deps Deps, principal auth.Principal, ar
 	}
 }
 
+// recordFetchHealthFailure is recordHealthFailure for a fetch that failed
+// with err, unless another request waiting on the same fill records it.
+func recordFetchHealthFailure(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, err error) {
+	if !cache.HealthReported(err) {
+		recordHealthFailure(c, deps, principal, art)
+	}
+}
+
 // statusClientClosedRequest is the status recorded for a request whose client
 // went away before it was answered (nginx's convention).
 const statusClientClosedRequest = 499
@@ -292,6 +300,21 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		slog.ErrorContext(c.Request.Context(), "tenant storage unavailable", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", PrincipalFrom(c).TenantID, "err", err)
 		c.Header("Retry-After", strconv.Itoa(storageUnavailableRetryAfter))
 		c.String(http.StatusServiceUnavailable, storageUnavailableMessage+"\n")
+		return false
+	}
+	// Not a health failure: this replica had no local disk to check the file
+	// on, or storage did not take it. Nothing was stored, and a retry may
+	// succeed here or on another replica.
+	if errors.Is(err, cache.ErrSpoolFull) {
+		slog.WarnContext(c.Request.Context(), "artifact fetch refused: no room on local disk to check it", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", PrincipalFrom(c).TenantID, "err", err)
+		c.Header("Retry-After", fillRetryAfterHeader())
+		c.String(http.StatusServiceUnavailable, spoolFullMessage+"\n")
+		return false
+	}
+	if errors.Is(err, cache.ErrStorageWrite) {
+		slog.ErrorContext(c.Request.Context(), "artifact fetch failed: storage did not take the file", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", PrincipalFrom(c).TenantID, "upstream_id", art.UpstreamID, "err", err)
+		c.Header("Retry-After", fillRetryAfterHeader())
+		c.String(http.StatusServiceUnavailable, storageWriteMessage+"\n")
 		return false
 	}
 	var disabled *cache.ErrEcosystemDisabled
@@ -346,7 +369,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	if errors.Is(err, cache.ErrIntegrity) {
 		slog.ErrorContext(c.Request.Context(), "artifact refused: bytes do not match the protocol checksum",
 			"ecosystem", art.Ecosystem, "name", art.Name, "upstream_id", art.UpstreamID, "err", err)
-		recordHealthFailure(c, deps, PrincipalFrom(c), art)
+		recordFetchHealthFailure(c, deps, PrincipalFrom(c), art, err)
 		message := integrityMessage(art)
 		var mismatch *cache.ErrContentMismatch
 		if errors.As(err, &mismatch) {
@@ -414,7 +437,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		slog.ErrorContext(c.Request.Context(), "artifact fetch failed: upstream returned non-200",
 			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID,
 			"status_code", upstreamErr.StatusCode, "likely_bad_credential", upstreamErr.StatusCode == http.StatusUnauthorized || upstreamErr.StatusCode == http.StatusForbidden)
-		recordHealthFailure(c, deps, principal, art)
+		recordFetchHealthFailure(c, deps, principal, art, err)
 		c.String(http.StatusBadGateway, "fetch failed")
 		return false
 	}
@@ -429,7 +452,7 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	// report; still worth the same tenant_id/upstream_id fields so it's
 	// findable alongside the typed case above.
 	slog.ErrorContext(c.Request.Context(), "artifact fetch failed", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
-	recordHealthFailure(c, deps, principal, art)
+	recordFetchHealthFailure(c, deps, principal, art, err)
 	c.String(http.StatusBadGateway, "fetch failed")
 	return false
 }
@@ -449,6 +472,20 @@ const (
 	fillStoppedMessage    = "kurra: this server is shutting down, retry"
 	fillStoppedRetryAfter = 1
 )
+
+// A fill that had no local disk to check its file on, or whose file storage
+// did not take, stored nothing and is answered 503 for the client to retry.
+const (
+	spoolFullMessage    = "kurra: no room to check this file right now, retry"
+	storageWriteMessage = "kurra: storage did not take this file, retry"
+	fillRetryAfter      = 5 * time.Second
+)
+
+// fillRetryAfterHeader is the Retry-After of a fill that stored nothing:
+// fillRetryAfter, spread so the clients refused together come back apart.
+func fillRetryAfterHeader() string {
+	return strconv.Itoa(int(cache.JitteredRetryAfter(fillRetryAfter) / time.Second))
+}
 
 // logCredentialUnavailable logs a configured-but-unresolvable upstream
 // credential (cache.ErrCredentialUnavailable). Not a health failure: the

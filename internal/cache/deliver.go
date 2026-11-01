@@ -38,16 +38,23 @@ type Delivery struct {
 	Hit bool
 	// Direct reports a direct-mode miss: Body is the upstream response,
 	// checked as it is read, and a check that fails at its end fails the read.
-	// Any other Body is read from storage, where it was checked whole first.
+	// Any other Body was checked whole before it was returned: read from
+	// storage, or on a cache_first miss from the fill's local copy of the file
+	// it committed.
 	Direct bool
 	// Offset is where Body starts in the object: DeliverOptions.Offset when
 	// that was honoured, else 0 for the whole object.
 	Offset int64
 	// Info is the object's metadata when the store returned it with the read,
-	// without a request of its own (storage.InfoReader); the zero value if not.
+	// without a request of its own (storage.InfoReader), or what the commit
+	// returned for a miss read from the fill's copy (no LastModified); the
+	// zero value if not.
 	Info storage.ObjectInfo
 	// Redirect is set when the client should fetch from storage instead.
 	Redirect *PresignedHit
+	// HealthReported is set on a miss served by a fill whose upstream health
+	// another request waiting on the same fill reports (see HealthReported).
+	HealthReported bool
 }
 
 // infoOf is the metadata the store returned with rc, if it did.

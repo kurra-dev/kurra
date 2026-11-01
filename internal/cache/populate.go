@@ -24,7 +24,9 @@ import (
 	"github.com/kurra-dev/kurra/internal/storage"
 )
 
-// populate fetches art from adapter and writes it to storage under key.
+// populate fetches art from adapter and commits it to storage under key once
+// every check has passed, leaving s what the commit returned and, where the
+// file is still on local disk, its spool for s's subscribers to read.
 // ctx is the coalesced fill's own context (see deliver) — deliberately not
 // the triggering caller's own request context: populate may be serving
 // several coalesced callers at once, and one of them
@@ -38,7 +40,7 @@ import (
 // filled the cache (and, transitively, whatever it triggered — SBOM
 // generation included) as part of the very same trace. See
 // the architecture doc.
-func (g *Gateway) populate(ctx context.Context, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (err error) {
+func (g *Gateway) populate(ctx context.Context, store storage.Store, key string, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, s *fillSession) (err error) {
 	ctx, span := g.tracer.Start(ctx, "cache.populate", trace.WithAttributes(
 		attribute.String("ecosystem", art.Ecosystem),
 		attribute.String("tenant_id", principal.TenantID),
@@ -50,17 +52,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 		}
 		span.End()
 	}()
-
-	// Re-check: a prior populate for this exact key may have completed
-	// (and been evicted from inflight) between fetch's own Exists check
-	// and this goroutine winning the singleflight race.
-	exists, err := store.Exists(ctx, key)
-	if err != nil {
-		return storageFailure("check", err)
-	}
-	if exists {
-		return nil
-	}
+	g.enterFillState(s, fillQueued)
 
 	// Checked before spending an upstream fetch on an artifact that's
 	// just going to be rejected anyway — neither of these depends on the
@@ -79,53 +71,37 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	if err != nil {
 		return fmt.Errorf("cache: fetch upstream: %w", err)
 	}
-	body := &readFailure{ReadCloser: g.withIdleTimeout(upstream)}
-	upstream = body
+	size := registry.BodySize(upstream)
+	upstream = g.withIdleTimeout(upstream)
 	defer func() { _ = upstream.Close() }()
+	g.enterFillState(s, fillFilling)
 
-	// Hashed once, uniformly, regardless of ecosystem — every fetched
-	// artifact already streams through here on its way to storage, so
-	// there's nothing ecosystem-specific to key the hashing off of. Only
-	// meaningful once store.Put has read tee to completion below.
-	h256, h1, h512 := sha256.New(), sha1.New(), sha512.New() //nolint:gosec // see the crypto/sha1 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-sha1
-	hashes := io.MultiWriter(h256, h1, h512)
-	// A file judged on its own bytes is also copied to a temp file as it passes.
-	spool := g.newSpoolFor(adapter, art)
-	defer spool.Close()
-	if spool != nil {
-		hashes = io.MultiWriter(hashes, spool)
-	}
-	tee := io.TeeReader(upstream, hashes)
-
-	// The bytes are written under a name nothing serves from and only take
-	// key once every check below has passed, so no request can be handed a
-	// file that is about to be refused, and a refused file whose removal
-	// fails is still never served.
-	staged := pendingKey(key)
-	promoted := false
-	defer func() {
-		if !promoted {
-			cleanupCtx, cancel := context.WithTimeout(ctx, stagedCleanupTimeout)
-			defer cancel()
-			if derr := store.Delete(cleanupCtx, staged); derr != nil {
-				slog.ErrorContext(ctx, "could not remove a staged file", "ecosystem", art.Ecosystem, "tenant_id", principal.TenantID, "key", staged, "err", derr)
-			}
-		}
-	}()
-
-	size, err := g.watchedPut(ctx, store, staged, tee)
+	// Each byte is written once, to the spool, hashed as it is, and sent to
+	// storage in parts that take key only at the commit below, once every
+	// check has passed: no request can be handed a file that is about to be
+	// refused, and a refused file leaves nothing readable.
+	w, err := g.newFillWriter(ctx, store, key, principal.TenantID, adapter, art, size)
 	if err != nil {
-		// A write that ended because the upstream's body failed is the
-		// upstream's failure, not storage's.
-		if body.err != nil {
-			return fmt.Errorf("cache: fetch upstream: %w", body.err)
-		}
-		return storageFailure("write", err)
+		return err
 	}
+	defer w.close()
+	if err := w.copyFrom(upstream); err != nil {
+		return err
+	}
+	// The checks, the commit and the records after it run for a bounded
+	// number of fills at once; the rest wait their turn with their bytes held.
+	g.enterFillState(s, fillWaitingCheck)
+	releaseCheck, err := g.takeCheckSlot(ctx, principal.TenantID)
+	if err != nil {
+		return err
+	}
+	defer releaseCheck()
+	g.enterFillState(s, fillChecking)
+	spool, digests := w.spooled(), w.digests()
 
-	err = checkSHA256(art, h256.Sum(nil))
+	err = checkSHA256(art, digests.sha256)
 	if err == nil {
-		err = checkSHA512(art, h512.Sum(nil))
+		err = checkSHA512(art, digests.sha512)
 	}
 	if err != nil {
 		slog.ErrorContext(ctx, "upstream bytes failed integrity check, not cached", "ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
@@ -135,7 +111,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// The bytes now match the digest the upstream signed, so the signature
 	// judged here covers exactly what was stored. A policy refusal removes
 	// the file before it gets a catalog row.
-	sig, judged, err := g.verifySignature(ctx, principal, art, adapter, spool, &fileDigests{sha1: h1.Sum(nil), sha256: h256.Sum(nil), sha512: h512.Sum(nil)})
+	sig, judged, err := g.verifySignature(ctx, principal, art, adapter, spool, digests)
 	if err != nil {
 		slog.ErrorContext(ctx, "upstream bytes refused: a definitive verification failed, not cached", "ecosystem", art.Ecosystem, "name", art.Name, "version", art.Version, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "err", err)
 		return err
@@ -171,11 +147,33 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 			return err
 		}
 	}
-	if err := g.promote(ctx, store, staged, key, art.Ecosystem); err != nil {
-		return storageFailure("write", err)
+	// Every check has passed: the file takes its key.
+	g.enterFillState(s, fillCommitting)
+	info, err := w.commit()
+	if err != nil {
+		return err
 	}
-	promoted = true
 
+	// The records after the commit are best effort, and the requests waiting
+	// on the fill wait for them, so together they get a deadline.
+	recordCtx, cancelRecords := context.WithTimeout(ctx, durationOr(g.recordTimeout, fillRecordTimeout))
+	defer cancelRecords()
+	if g.Catalog != nil {
+		sha256Hex := hex.EncodeToString(digests.sha256)
+		sha1Hex := hex.EncodeToString(digests.sha1)
+		sri := "sha512-" + base64.StdEncoding.EncodeToString(digests.sha512)
+		g.reportDigestChange(recordCtx, principal, art, key, sha256Hex)
+		if err := g.Catalog.RecordCache(recordCtx, principal.TenantID, key, catalogArtifact(facts), info.Size, sha256Hex, sha1Hex, sri); err != nil {
+			recordBestEffortError(ctx, err)
+		}
+	}
+	// After the catalog row exists: the record is kept on it.
+	if judged {
+		g.saveSignature(recordCtx, principal, key, sig)
+	}
+	if attJudged {
+		g.saveAttestation(recordCtx, principal, key, att)
+	}
 	// Only docker/helm ever warrant an SBOM — every other ecosystem's
 	// adapter never sets g.Jobs to anything but nil in the first place,
 	// but the ecosystem check is cheap enough to keep here too rather
@@ -185,23 +183,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	if g.Jobs != nil && (art.Ecosystem == string(ecosystem.Docker) || art.Ecosystem == string(ecosystem.Helm)) {
 		g.Jobs.Trigger(ctx, principal, art)
 	}
-
-	if g.Catalog != nil {
-		sha256Hex := hex.EncodeToString(h256.Sum(nil))
-		sha1Hex := hex.EncodeToString(h1.Sum(nil))
-		sri := "sha512-" + base64.StdEncoding.EncodeToString(h512.Sum(nil))
-		g.reportDigestChange(ctx, principal, art, key, sha256Hex)
-		if err := g.Catalog.RecordCache(ctx, principal.TenantID, key, catalogArtifact(facts), size, sha256Hex, sha1Hex, sri); err != nil {
-			recordBestEffortError(ctx, err)
-		}
-	}
-	// After the catalog row exists: the record is kept on it.
-	if judged {
-		g.saveSignature(ctx, principal, key, sig)
-	}
-	if attJudged {
-		g.saveAttestation(ctx, principal, key, att)
-	}
+	s.setStored(info, w.handOff(), g.spoolLeaveFor(ctx, store, key, info.ETag))
 	return nil
 }
 

@@ -19,9 +19,9 @@ import (
 
 // stallingPutStore takes the first readFirst bytes of a write and then stops
 // answering until the write is abandoned; while healthy is set it writes
-// normally.
+// normally. It cannot commit, so a cold fill stages and promotes.
 type stallingPutStore struct {
-	*memstore.Store
+	storage.Store
 	readFirst int64
 	healthy   atomic.Bool
 }
@@ -127,9 +127,10 @@ func TestPopulate_AStalledS3UploadIsAbandoned(t *testing.T) {
 }
 
 // slowPutStore takes a write a byte at a time, pausing between bytes for less
-// than the stall timeout.
+// than the stall timeout. It cannot commit, so a cold fill stages and
+// promotes.
 type slowPutStore struct {
-	*memstore.Store
+	storage.Store
 	pause time.Duration
 }
 

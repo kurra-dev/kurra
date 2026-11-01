@@ -9,13 +9,13 @@ BENCHTIME ?= 1s
 BASE      ?= origin/main
 BENCH_DIR := $(BIN_DIR)/bench
 BENCHSTAT ?= go run golang.org/x/perf/cmd/benchstat@v0.0.0-20261009192801-be2c69fb417e
-BENCH_FLAGS = -test.run '^$$' -test.bench '$(BENCH)' -test.benchmem -test.count 1 -test.benchtime $(BENCHTIME)
+BENCH_FLAGS = -test.run '^$$' -test.bench '$(BENCH)' -test.benchmem -test.count 1 -test.benchtime $(BENCHTIME) -test.timeout $(GO_TEST_TIMEOUT)
 
 .PHONY: bench
 bench: ## Run one package's benchmarks: PKG=./internal/cache (required), BENCH=regex, COUNT=6, BENCHTIME=1s; output in bin/bench/head.txt
 	@test -n "$(PKG)" || { echo "set PKG, e.g. PKG=./internal/cache"; exit 1; }
 	@mkdir -p $(BENCH_DIR)
-	$(TEST_ENV) go test $(GO_TAGS_FLAG) -run '^$$' -bench '$(BENCH)' -benchmem -count $(COUNT) -benchtime $(BENCHTIME) $(PKG) | tee $(BENCH_DIR)/head.txt
+	$(TEST_ENV) go test -timeout $(GO_TEST_TIMEOUT) $(GO_TAGS_FLAG) -run '^$$' -bench '$(BENCH)' -benchmem -count $(COUNT) -benchtime $(BENCHTIME) $(PKG) | tee $(BENCH_DIR)/head.txt
 
 # Both sides are compiled once and then run alternately, COUNT rounds, so
 # drift in machine load lands on both instead of skewing one.

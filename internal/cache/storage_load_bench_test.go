@@ -57,8 +57,13 @@ func BenchmarkHit_StorageInstrumentation(b *testing.B) {
 }
 
 // spoolBenchAdapter serves a fixed body and checks every file on its bytes, so
-// each miss copies the file to a temp spool for the check to read back.
-type spoolBenchAdapter struct{ body []byte }
+// each miss copies the file to a temp spool for the check to read back. With
+// files set, each check also counts the files in dir, the temp directory.
+type spoolBenchAdapter struct {
+	body  []byte
+	dir   string
+	files *loadtest.Counter
+}
 
 func (a spoolBenchAdapter) Name() string { return "go" }
 
@@ -73,15 +78,27 @@ func (a spoolBenchAdapter) VerifyContent(_ context.Context, _ registry.Artifact,
 	if _, err := os.ReadFile(content.Path); err != nil {
 		return registry.Verification{State: registry.VerificationUnverifiable, Reason: err.Error()}
 	}
+	if a.files != nil {
+		if entries, err := os.ReadDir(a.dir); err == nil {
+			a.files.Add(int64(len(entries)))
+		}
+	}
 	return registry.Verification{State: registry.VerificationVerified, Scheme: registry.SchemeChecksumDatabase}
 }
 
 // BenchmarkMiss_ContentSpool is a cold miss of a file checked on its bytes:
-// fetched, spooled to a temp file, stored, and judged from the spool.
+// fetched, spooled to a temp file, stored, and judged from the spool. With one
+// worker, spool-files/op is the temp files a miss holds while it is checked.
 func BenchmarkMiss_ContentSpool(b *testing.B) {
-	adapter := spoolBenchAdapter{body: bytes.Repeat([]byte("z"), 256<<10)}
 	for _, workers := range []int{1, 16} {
 		b.Run(fmt.Sprintf("workers=%d", workers), func(b *testing.B) {
+			dir := b.TempDir()
+			b.Setenv("TMPDIR", dir)
+			var files loadtest.Counter
+			adapter := spoolBenchAdapter{body: bytes.Repeat([]byte("z"), 256<<10), dir: dir}
+			if workers == 1 {
+				adapter.files = &files
+			}
 			store := memstore.New()
 			gw := robustnessGateway(b, store, adapter)
 			gw.Signatures = signature.New(nil)
@@ -97,6 +114,9 @@ func BenchmarkMiss_ContentSpool(b *testing.B) {
 				_ = rc.Close()
 				return store.Delete(ctx, storageKey(robustnessPrincipal, art))
 			})
+			if adapter.files != nil {
+				files.ReportPerOp(b, "spool-files/op")
+			}
 		})
 	}
 }

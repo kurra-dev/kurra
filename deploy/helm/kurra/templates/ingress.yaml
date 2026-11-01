@@ -5,9 +5,8 @@ metadata:
   name: {{ include "kurra.fullname" . }}
   labels:
     {{- include "kurra.labels" . | nindent 4 }}
-  {{- with .Values.ingress.annotations }}
-  annotations:
-    {{- toYaml . | nindent 4 }}
+  {{- with include "kurra.ingressAnnotations" (dict "annotations" .Values.ingress.annotations "hashRouting" .Values.ingress.hashRouting) }}
+  {{- . | nindent 2 }}
   {{- end }}
 spec:
   {{- if .Values.ingress.className }}

@@ -10,7 +10,7 @@ import (
 // buffer, is the spooled file byte for byte once the spool is ready, and
 // readying it twice changes nothing.
 func TestContentSpool_HoldsTheWholeStream(t *testing.T) {
-	s := newContentSpool(nil)
+	s := newContentSpool("", nil, defaultSpoolMaxFileBytes)
 	if s == nil {
 		t.Skip("no temp directory")
 	}
@@ -40,7 +40,7 @@ func TestContentSpool_HoldsTheWholeStream(t *testing.T) {
 
 // Writes that do not fill the buffer still reach the file when it is read.
 func TestContentSpool_FlushesAShortStream(t *testing.T) {
-	s := newContentSpool(nil)
+	s := newContentSpool("", nil, defaultSpoolMaxFileBytes)
 	if s == nil {
 		t.Skip("no temp directory")
 	}

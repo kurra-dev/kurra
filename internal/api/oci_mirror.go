@@ -211,6 +211,11 @@ func ociFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error) 
 		slog.WarnContext(c.Request.Context(), "artifact fetch stopped by shutdown", "ecosystem", art.Ecosystem, "name", art.Name, "upstream_id", art.UpstreamID)
 		c.Header("Retry-After", strconv.Itoa(fillStoppedRetryAfter))
 		ociError(c, http.StatusServiceUnavailable, "UNAVAILABLE", "this server is shutting down; retry")
+	case (errors.Is(err, cache.ErrSpoolFull) || errors.Is(err, cache.ErrStorageWrite)) && c.Request.Context().Err() == nil:
+		// Not the upstream's: nothing was stored, and a retry may succeed.
+		slog.WarnContext(c.Request.Context(), "artifact fetch failed before it was stored", "ecosystem", art.Ecosystem, "name", art.Name, "upstream_id", art.UpstreamID, "err", err)
+		c.Header("Retry-After", fillRetryAfterHeader())
+		ociError(c, http.StatusServiceUnavailable, "UNAVAILABLE", "the blob could not be stored right now; retry")
 	case errors.As(err, &quotaErr):
 		slog.WarnContext(c.Request.Context(), "upstream quota exhausted", "ecosystem", art.Ecosystem, "name", art.Name, "resetAt", quotaErr.Quota.ResetAt)
 		ociThrottled(c, http.StatusTooManyRequests, time.Until(quotaErr.Quota.ResetAt))
@@ -225,23 +230,23 @@ func ociFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error) 
 	case errors.As(err, &upstreamErr) && (upstreamErr.StatusCode == http.StatusUnauthorized || upstreamErr.StatusCode == http.StatusForbidden):
 		slog.ErrorContext(c.Request.Context(), "oci upstream refused the request: likely a bad upstream credential",
 			"name", art.Name, "tenant_id", PrincipalFrom(c).TenantID, "upstream_id", art.UpstreamID, "status_code", upstreamErr.StatusCode)
-		recordHealthFailure(c, deps, PrincipalFrom(c), art)
+		recordFetchHealthFailure(c, deps, PrincipalFrom(c), art, err)
 		ociError(c, http.StatusForbidden, "DENIED", "upstream registry denied access; check this mirror's upstream credential")
 	case errors.Is(err, ociregistry.ErrDigestMismatch) || errors.Is(err, cache.ErrIntegrity):
 		slog.ErrorContext(c.Request.Context(), "oci upstream bytes do not match their digest, refused",
 			"name", art.Name, "path", art.Path, "tenant_id", PrincipalFrom(c).TenantID, "upstream_id", art.UpstreamID, "err", err)
-		recordHealthFailure(c, deps, PrincipalFrom(c), art)
+		recordFetchHealthFailure(c, deps, PrincipalFrom(c), art, err)
 		ociError(c, http.StatusBadGateway, "DIGEST_INVALID", "the upstream registry sent bytes that do not match their digest")
 	case errors.Is(err, cache.ErrCredentialUnavailable):
 		logCredentialUnavailable(c, art, err)
 		ociError(c, http.StatusBadGateway, "UNAVAILABLE", "upstream credential unavailable")
 	case errors.Is(err, registry.ErrTooLarge):
 		slog.WarnContext(c.Request.Context(), "oci upstream answer too large", "name", art.Name, "path", art.Path, "err", err)
-		recordHealthFailure(c, deps, PrincipalFrom(c), art)
+		recordFetchHealthFailure(c, deps, PrincipalFrom(c), art, err)
 		ociError(c, http.StatusBadGateway, "UNAVAILABLE", "the upstream registry's answer is too large")
 	case errors.As(err, &upstreamErr):
 		slog.ErrorContext(c.Request.Context(), "oci upstream returned an error", "name", art.Name, "tenant_id", PrincipalFrom(c).TenantID, "status_code", upstreamErr.StatusCode)
-		recordHealthFailure(c, deps, PrincipalFrom(c), art)
+		recordFetchHealthFailure(c, deps, PrincipalFrom(c), art, err)
 		ociError(c, http.StatusBadGateway, "UNAVAILABLE", "the upstream registry returned an error")
 	default:
 		// Policy and bucket errors and network failures keep the shared

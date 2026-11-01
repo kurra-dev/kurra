@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -167,20 +168,23 @@ func TestLease_FailsOpenWhenTheLeaseStoreErrors(t *testing.T) {
 	}
 }
 
-// A waiter does not wait for ever on a holder that keeps its lease.
-func TestLease_AWaiterGivesUpWaitingAfterTheBound(t *testing.T) {
+// A waiter waits on a holder that keeps its lease for as long as a request
+// waits on it, never fetching the file itself, and stops once none does.
+func TestLease_AWaiterStopsOnceNoRequestWaits(t *testing.T) {
 	leaser := newMemLeaser()
 	key := storageKey(robustnessPrincipal, robustnessArtifact)
-	leaser.held[key] = "stuck replica"
+	leaser.held[key] = "slow replica"
 	adapter := &fakeAdapter{name: "npm", body: "bytes"}
 	gw := replica(t, memstore.New(), adapter, leaser)
-	gw.leaseMaxWait = 50 * time.Millisecond
 
-	if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
-		t.Fatalf("fetch: %v", err)
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, _, err := gw.FetchWithAdapter(ctx, robustnessPrincipal, robustnessArtifact, adapter); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("err = %v, want the request's deadline", err)
 	}
-	if adapter.calls != 1 {
-		t.Fatalf("upstream calls = %d, want 1 once the wait ran out", adapter.calls)
+	waitUntil(t, "the fill stops waiting", func() bool { return gw.fills.Len() == 0 })
+	if adapter.calls != 0 {
+		t.Fatalf("upstream calls = %d, want none while the holder keeps its lease", adapter.calls)
 	}
 }
 
@@ -451,23 +455,154 @@ func TestLease_AStoredOutcomeEndsTheWaitWithoutPollingStorage(t *testing.T) {
 	}
 }
 
-// The waiter checks storage only now and then, as a safety net, not on every poll.
-func TestLease_AWaiterPollsTheLeaseStoreMoreOftenThanStorage(t *testing.T) {
+// A waiter asks the lease store, never storage, while it waits.
+func TestLease_AWaiterDoesNotAskStorageWhileItWaits(t *testing.T) {
 	store := &existsCountingStore{Store: memstore.New()}
 	leaser := newMemLeaser()
 	key := storageKey(robustnessPrincipal, robustnessArtifact)
 	leaser.held[key] = "slow holder"
 	adapter := &fakeAdapter{name: "npm", body: "bytes"}
 	gw := replica(t, store, adapter, leaser)
-	gw.leaseMaxWait = 300 * time.Millisecond
 
-	_ = fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst)
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	_, _, _ = gw.FetchWithAdapter(ctx, robustnessPrincipal, robustnessArtifact, adapter)
+	waitUntil(t, "the fill stops waiting", func() bool { return gw.fills.Len() == 0 })
+	leaser.mu.Lock()
 	polls := leaser.acquires
+	leaser.mu.Unlock()
 	if polls < 10 {
 		t.Fatalf("only %d polls of the lease store in 300ms", polls)
 	}
-	// populate itself checks storage once; the waiting adds one per storageCheckEvery polls.
-	if got := int(store.n.Load()); got > polls/storageCheckEvery+3 {
-		t.Fatalf("%d storage checks for %d lease polls: the waiter is polling storage on every pass", got, polls)
+	if got := store.n.Load(); got != 0 {
+		t.Fatalf("%d storage checks while waiting on the holder, want none", got)
+	}
+}
+
+// watchingLeaser is memLeaser telling waiters of outcomes, and counting the
+// calls made to it.
+type watchingLeaser struct {
+	*memLeaser
+	calls    atomic.Int32
+	mu       sync.Mutex
+	watchers map[string][]chan struct{}
+}
+
+func newWatchingLeaser() *watchingLeaser {
+	return &watchingLeaser{memLeaser: newMemLeaser(), watchers: map[string][]chan struct{}{}}
+}
+
+func (w *watchingLeaser) Acquire(ctx context.Context, key string, ttl time.Duration) (FetchLease, bool, string, error) {
+	w.calls.Add(1)
+	lease, ok, holder, err := w.memLeaser.Acquire(ctx, key, ttl)
+	if ok {
+		lease = &notifyingLease{FetchLease: lease, w: w, holder: holder}
+	}
+	return lease, ok, holder, err
+}
+
+func (w *watchingLeaser) Outcome(ctx context.Context, holder string) (Outcome, bool, error) {
+	w.calls.Add(1)
+	return w.memLeaser.Outcome(ctx, holder)
+}
+
+func (w *watchingLeaser) WatchOutcome(holder string) (<-chan struct{}, func()) {
+	c := make(chan struct{})
+	w.mu.Lock()
+	w.watchers[holder] = append(w.watchers[holder], c)
+	w.mu.Unlock()
+	return c, func() {}
+}
+
+// publish wakes holder's watchers, as the lease store does on a release.
+func (w *watchingLeaser) publish(holder string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	for _, c := range w.watchers[holder] {
+		close(c)
+	}
+	delete(w.watchers, holder)
+}
+
+type notifyingLease struct {
+	FetchLease
+	w      *watchingLeaser
+	holder string
+}
+
+func (l *notifyingLease) Release(ctx context.Context, o Outcome) {
+	l.FetchLease.Release(ctx, o)
+	l.w.publish(l.holder)
+}
+
+// A waiter on a lease store that tells it of outcomes is woken by the
+// holder's, not by polling, and asks the store a handful of times.
+func TestLease_AWatcherIsWokenByTheOutcome(t *testing.T) {
+	store := memstore.New()
+	leaser := newWatchingLeaser()
+	upstream := &blockingAdapter{name: "npm", body: "bytes", release: make(chan struct{})}
+	holder, waiter := replica(t, store, upstream, leaser), replica(t, store, upstream, leaser)
+	holder.leasePoll, waiter.leasePoll = time.Minute, time.Minute
+	holder.leaseRecheck, waiter.leaseRecheck = time.Minute, time.Minute
+
+	holderDone := make(chan error, 1)
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	for upstream.calls.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	waiterDone := make(chan error, 1)
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	time.Sleep(100 * time.Millisecond)
+	close(upstream.release)
+	if err := <-holderDone; err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case err := <-waiterDone:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiter was not woken by the outcome")
+	}
+	if n := upstream.calls.Load(); n != 1 {
+		t.Fatalf("upstream calls = %d, want 1", n)
+	}
+	if n := leaser.calls.Load(); n > 8 {
+		t.Fatalf("%d calls to the lease store for one fill and one waiter, want a handful", n)
+	}
+}
+
+// A notice that never comes is covered by looking again now and then.
+func TestLease_AWatcherLooksAgainWithoutANotice(t *testing.T) {
+	leaser := newWatchingLeaser()
+	key := storageKey(robustnessPrincipal, robustnessArtifact)
+	leaser.held[key] = "holder-lost"
+	adapter := &fakeAdapter{name: "npm", body: "bytes"}
+	store := memstore.New()
+	gw := replica(t, store, adapter, leaser)
+	gw.leasePoll, gw.leaseRecheck = time.Minute, 20*time.Millisecond
+
+	done := make(chan error, 1)
+	go func() { done <- fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst) }()
+	time.Sleep(30 * time.Millisecond)
+	// The holder stored the file and published its outcome; the notice is lost.
+	if _, err := store.Put(context.Background(), key, strings.NewReader("bytes")); err != nil {
+		t.Fatal(err)
+	}
+	leaser.memLeaser.mu.Lock()
+	delete(leaser.held, key)
+	leaser.outcomes["holder-lost"] = Outcome{Status: OutcomeStored}
+	leaser.memLeaser.mu.Unlock()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("the waiter never looked again")
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("upstream calls = %d, want the holder's outcome honoured", adapter.calls)
 	}
 }

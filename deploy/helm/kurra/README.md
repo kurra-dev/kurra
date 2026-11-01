@@ -404,7 +404,7 @@ other proxies ignore it.
 
 | Response | `X-Accel-Buffering` | Why |
 |---|---|---|
-| A mirror artifact read from storage: a cache hit, or a `cache_first` miss once stored | `yes` | kurra checked the bytes whole before the first one left; nginx can take the body as fast as kurra sends it and feed a slow client itself, so the pod is free sooner and a rollout does not cut what nginx already holds |
+| A mirror artifact checked whole before its first byte: a cache hit, or a `cache_first` miss once committed to storage (read back from the pod's spool) | `yes` | kurra checked the bytes whole before the first one left; nginx can take the body as fast as kurra sends it and feed a slow client itself, so the pod is free sooner and a rollout does not cut what nginx already holds |
 | A hosted file (whole or ranged), a console download | `yes` | the same |
 | A mirror miss in `direct` fetch mode | `no` | kurra checks the body as it streams and cuts the connection when a check (digest, signature policy, blocklist) fails at the end; nginx must pass the body on as it arrives so the client sees the cut, and kurra then sends at the client's pace |
 | Anything else (metadata, errors, `HEAD`, redirects, uploads) | not sent | the proxy's own setting applies |
@@ -442,16 +442,72 @@ memory limit` shows the value. Without a container limit nothing is set. A
 `GOMEMLIMIT` in `extraEnv` always wins, and a ratio of 0 turns this off.
 
 The limit also sizes how many cold artifact fills a pod keeps open at once,
-toward every upstream host from every tenant together: each holds about
-10 MiB of heap while it streams into the bucket, so the cap is half the Go
-memory limit's worth of fills, at least 16 (21 for a 512Mi limit), or 64 with
-no limit. A fill past it waits up to `KURRA_UPSTREAM_QUEUE_WAIT` and is then
-answered `503` with `Retry-After`. The start-up log line `upstream in-flight
-caps per replica` shows the value; set `KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL` in
-`extraEnv` to override it (`0` turns it off). The per-host and per-tenant
-upstream caps are per pod as well, so each replica added opens up to that many
-more calls toward an upstream; the upstream rate limit, shared by every pod
-when Valkey is configured, is the cluster-wide politeness control.
+toward every upstream host from every tenant together. A fill sent to the
+bucket from memory (`KURRA_FILL_DIRECT_MAX`) holds three parts of
+`KURRA_STORAGE_PART_SIZE_BYTES` (5 MiB), and those take an eighth of the Go
+memory limit; a fill held on the spool holds about 512 KiB, and those take
+the rest of half of it (`KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL`): 3 and 348 for a
+512Mi limit, 16 and 64 with no limit, and at most 1024. A tenant's fills
+toward every host together take at most half of it. A fill past a cap waits
+in a line at most eight times the cap's size (`KURRA_UPSTREAM_QUEUE_PER_SLOT`)
+for up to `KURRA_UPSTREAM_QUEUE_WAIT`. Past the line, when the line ahead would
+take longer than that wait to drain, or after the wait, it is answered `503`
+with a `Retry-After` of the wait or the drain if longer, spread so the clients
+refused together come back apart. The start-up
+log lines `upstream in-flight caps per replica` and `cold fill limits per
+replica` show the values; set them in `extraEnv` to override them (`0` turns
+the in-flight cap off). The per-host and per-tenant upstream caps are per pod
+as well, so each replica added opens up to that many more calls toward an
+upstream; the upstream rate limit, shared by every pod when Valkey is
+configured, is the cluster-wide politeness control.
+
+## Scaling out
+
+A cold file is fetched once per pod that is asked for it, and its waiting
+clients are woken together once it is stored, so the cost of a burst of cold
+files grows with the files, not the clients asking for them, as long as each
+file's requests reach one pod. `ingress.hashRouting` (on by default) makes
+ingress-nginx send every request for one path to one pod; with another
+controller, give it a consistent hash on the request path. Without it, a file
+a CI fleet pulls through N pods is fetched from the upstream up to N times.
+The licensed fetch lease does the same across pods without help from the
+ingress. Scale replicas on the sum of `cache.fill.active` per pod (the fills
+open on it), and watch `cache.refused` (by reason) and
+`cache.upstream_inflight.queued` for a pod that is short of slots or spool.
+
+## Spool
+
+A cold artifact is written once to the pod's spool as it arrives from the
+upstream: its checks read it there, its parts are uploaded to the bucket from
+it, and once every check has passed and the object is committed, every client
+waiting for it is served from it (a file of 256 KiB or less stays in memory
+unless a check reads it from disk). The chart mounts a disk-backed `emptyDir` for
+it at `spool.mountPath` (`/var/spool/kurra`, passed as `KURRA_SPOOL_DIR`) with
+`spool.sizeLimit` (default `6Gi`). It is never `medium: Memory`: tmpfs pages
+count against the pod's memory limit and cannot be reclaimed, so a spool there
+competes with the Go heap.
+
+`spool.budgetBytes` (default 4 GiB, passed as `KURRA_SPOOL_BUDGET_BYTES`) is
+what the files being fetched and checked may take between them, counting the
+capacity of their memory buffers as well as what is on disk.
+`spool.serveBudgetBytes` (default 1 GiB, `KURRA_SPOOL_SERVE_BUDGET_BYTES`) is
+what committed files may take while their clients read them: a file with no
+room there is read from the bucket instead, and a client that has read for
+30s, or reads while it is past four fifths full, reads the rest from the
+bucket. Keep the two together below `spool.sizeLimit`, or the volume fills and
+Kubernetes evicts the pod; the chart refuses to render budgets at or above a
+`sizeLimit` given in `Mi` or `Gi`. A fill waits up to `KURRA_SPOOL_WAIT` (5s)
+for room, the ones already running before new ones, and one tenant holding
+half the budget takes more only while a quarter is free when other tenants
+want some. After that, a file whose checks read its bytes (a content
+verifier, a package's own metadata, a build attestation) is answered `503`
+with `Retry-After`, and one whose checks do not read its bytes (a container
+layer, held to its digest) goes to the bucket from a few parts held in memory
+instead, before its first byte when the upstream says its size.
+`spool.maxFileBytes` (default 1 GiB, `KURRA_SPOOL_MAX_FILE_BYTES`) is the
+largest file spooled whole; a larger one is stored without a local copy, so
+it is not checked on its bytes. Watch `cache.spool.bytes`,
+`cache.spool.refused` and `cache.spool.write.duration` to size them.
 
 ## Verification
 

@@ -277,6 +277,7 @@ func run(version string, ed Edition) int {
 	slog.SetDefault(logger)
 	configureMemoryLimit(cfg)
 	inflightTotal := upstreamInflightTotal(cfg)
+	directMax := fillDirectMax(cfg)
 
 	// ctx is canceled on SIGINT/SIGTERM — covers startup (a slow migration
 	// can be interrupted too, not just the server loop below) through to
@@ -542,7 +543,7 @@ func run(version string, ed Edition) int {
 	// (validated by PUT .../bucket, not here).
 	stsSource := &bucket.LazySTS{Region: cfg.AWSRegion}
 	storeClients := bucket.NewClientCache(stsSource, cfg.PresignTTL, bucket.WithInstrumentation(providers.TracerProvider, providers.MeterProvider),
-		bucket.WithStorageReadIdleTimeout(cfg.StorageReadIdleTimeout))
+		bucket.WithStorageReadIdleTimeout(cfg.StorageReadIdleTimeout), bucket.WithStoragePartSize(cfg.StoragePartSizeBytes))
 	bucketResolver := bucket.NewResolver(bucketStore, storeClients)
 	// Its own Tester, not a reuse of the resolver's clients: a connectivity
 	// probe must never share the cached per-tenant client.
@@ -651,6 +652,11 @@ func run(version string, ed Edition) int {
 	// leaves them the flush reserve to stop cleanly in.
 	fillCtx, stopFills := context.WithCancel(context.Background())
 	defer stopFills()
+	// Every cold fill holds its file here, so a directory that cannot be used
+	// would fail them all.
+	if err := os.MkdirAll(cfg.SpoolDir, 0o700); err != nil {
+		log.Fatalf("spool directory: %v", err)
+	}
 
 	// The metadata budget is set here rather than in each edition's
 	// UpstreamOption, so it applies whichever backend that option picked. The
@@ -658,11 +664,15 @@ func run(version string, ed Edition) int {
 	gateway := cache.New(bucketResolver, rl.UpstreamOption,
 		cache.WithUpstreamMetadataRateLimit(cfg.UpstreamMetadataRateLimit, cfg.UpstreamMetadataRateBurst),
 		cache.WithUpstreamInflight(cfg.UpstreamMaxInflightPerHost, cfg.UpstreamMaxInflightPerTenant, cfg.UpstreamQueueWait),
-		cache.WithUpstreamInflightTotal(inflightTotal),
+		cache.WithUpstreamInflightTotal(inflightTotal), cache.WithUpstreamQueue(cfg.UpstreamQueuePerSlot),
 		cache.WithObservability(providers.TracerProvider, providers.MeterProvider), cache.WithEntitlement(entitlementChecker), cache.WithGoroutines(detached),
 		cache.WithMetadataFreshness(cfg.MetadataFreshness, cfg.MetadataStaleWhileRevalidate), cache.WithStopContext(ctx),
 		cache.WithFillStopContext(fillCtx),
-		cache.WithStorageWriteStallTimeout(cfg.StorageWriteStallTimeout))
+		cache.WithStorageWriteStallTimeout(cfg.StorageWriteStallTimeout),
+		cache.WithSpoolDir(cfg.SpoolDir), cache.WithSpoolBudget(cfg.SpoolBudgetBytes), cache.WithSpoolMaxFileBytes(cfg.SpoolMaxFileBytes),
+		cache.WithSpoolServeBudget(cfg.SpoolServeBudgetBytes),
+		cache.WithSpoolWait(waitOrOff(cfg.SpoolWait)), cache.WithFillParts(directMax, cfg.FillPartWorkers),
+		cache.WithFillChecks(cfg.FillMaxChecking))
 	gateway.UpstreamCredentials = upstreamCredStore
 	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters

@@ -18,12 +18,25 @@ import (
 )
 
 const (
-	// commitPartSize is a Committer upload's part size, unless the object
-	// needs larger parts to fit in storage.MaxParts.
-	commitPartSize = 16 << 20
+	// commitPartSize is a Committer upload's part size when Config sets none,
+	// unless the object needs larger parts to fit in storage.MaxParts. S3's
+	// smallest part leaves the least to send once the checks pass, so a cold
+	// miss's first byte comes soonest.
+	commitPartSize = minCommitPartSize
+	// minCommitPartSize is S3's smallest part but the last.
+	minCommitPartSize = 5 << 20
 	// partsInFlight bounds the UploadParts one pending object sends at once.
 	partsInFlight = 4
 )
+
+// commitPartSizeOr is n as a part size: commitPartSize for 0, and at least
+// minCommitPartSize.
+func commitPartSizeOr(n int64) int64 {
+	if n == 0 {
+		return commitPartSize
+	}
+	return max(n, minCommitPartSize)
+}
 
 // commitTimeout bounds CompleteMultipartUpload, which has no header timeout
 // (slowHeaderOps), by how many parts it assembles.
@@ -40,7 +53,7 @@ func (s *Store) Begin(_ context.Context, key string, size int64) (storage.Pendin
 		api:      s.multipart,
 		bucket:   s.bucket,
 		key:      key,
-		partSize: storage.PartSizeFor(size, commitPartSize),
+		partSize: storage.PartSizeFor(size, commitPartSizeOr(s.commitPartSize)),
 		sem:      make(chan struct{}, partsInFlight),
 		stop:     stop,
 		cancel:   cancel,

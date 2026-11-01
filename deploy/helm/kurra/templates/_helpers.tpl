@@ -139,3 +139,47 @@ A non-empty image.digest is appended (repository:tag@sha256:...).
 {{- printf "%s:%s" .Values.image.repository $tag -}}
 {{- end -}}
 {{- end -}}
+
+{{/*
+spool.budgetBytes, refused unless it and spool.serveBudgetBytes together are
+below the spool volume's sizeLimit (checked when sizeLimit is a whole number
+of Mi or Gi): budgets at or past it let the volume fill, and Kubernetes
+evicts the pod.
+*/}}
+{{- define "kurra.spoolBudgetBytes" -}}
+{{- $budget := .Values.spool.budgetBytes | int64 -}}
+{{- $serve := .Values.spool.serveBudgetBytes | int64 -}}
+{{- $size := toString .Values.spool.sizeLimit -}}
+{{- $limit := 0 -}}
+{{- if regexMatch "^[0-9]+Gi$" $size -}}
+{{- $limit = mul (trimSuffix "Gi" $size | int64) 1073741824 -}}
+{{- else if regexMatch "^[0-9]+Mi$" $size -}}
+{{- $limit = mul (trimSuffix "Mi" $size | int64) 1048576 -}}
+{{- end -}}
+{{- if le $budget 0 -}}
+{{- fail "spool.budgetBytes must be a byte count greater than zero" -}}
+{{- end -}}
+{{- if le $serve 0 -}}
+{{- fail "spool.serveBudgetBytes must be a byte count greater than zero" -}}
+{{- end -}}
+{{- if and (gt $limit 0) (ge (add $budget $serve) $limit) -}}
+{{- fail (printf "spool.budgetBytes (%d) and spool.serveBudgetBytes (%d) together must be below spool.sizeLimit (%s)" $budget $serve $size) -}}
+{{- end -}}
+{{- $budget -}}
+{{- end -}}
+
+{{/*
+The annotations of an ingress: annotations, with the ingress-nginx
+annotation that sends every request for one path to one pod when
+ingress.hashRouting is on. annotations win where they set it too.
+*/}}
+{{- define "kurra.ingressAnnotations" -}}
+{{- $annotations := .annotations | default dict -}}
+{{- if .hashRouting -}}
+{{- $annotations = merge (dict) $annotations (dict "nginx.ingress.kubernetes.io/upstream-hash-by" "$request_uri") -}}
+{{- end -}}
+{{- with $annotations -}}
+annotations:
+  {{- toYaml . | nindent 2 }}
+{{- end -}}
+{{- end -}}

@@ -71,21 +71,22 @@ func deliverOptions(c *gin.Context, deps Deps, principal auth.Principal, art reg
 	}
 }
 
-// writeRedirect answers with a 307 to a presigned storage URL: no body, no
-// caching of the redirect itself, and any reputation warning header already
-// set stays on it. The bytes are metered as redirected, with the object's
-// real size, and the host that signed the URL is logged (never the URL,
-// which is a bearer credential).
-func writeRedirect(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, p cache.PresignedHit, hit bool) {
+// writeRedirect answers d, a delivery with a Redirect, with a 307 to the
+// presigned storage URL: no body, no caching of the redirect itself, and any
+// reputation warning header already set stays on it. The bytes are metered as
+// redirected, with the object's real size, and the host that signed the URL is
+// logged (never the URL, which is a bearer credential).
+func writeRedirect(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, d cache.Delivery) {
+	p := *d.Redirect
 	c.Header("Location", p.URL)
 	c.Header("Cache-Control", "no-store")
-	setArtifactCacheStatus(c, hit)
+	setArtifactCacheStatus(c, d.Hit)
 	c.AbortWithStatus(http.StatusTemporaryRedirect)
 	ctx, cancel := postResponseContext(c.Request.Context())
 	defer cancel()
 	slog.InfoContext(ctx, "artifact redirected to storage", "ecosystem", art.Ecosystem, "name", art.Name, "presign_host", p.Host, "size", p.Size)
-	recordRedirectUsage(ctx, deps, principal.TenantID, art.Ecosystem, p.Size, hit)
-	recordHealthSuccess(c, deps, principal, art, hit)
+	recordRedirectUsage(ctx, deps, principal.TenantID, art.Ecosystem, p.Size, d.Hit)
+	recordHealthSuccess(c, deps, principal, art, d.Hit || d.HealthReported)
 }
 
 // recordRedirectUsage meters a redirected request: bytes_redirected where the
@@ -189,7 +190,7 @@ func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, ada
 		return
 	}
 	if d.Redirect != nil {
-		writeRedirect(c, deps, principal, art, *d.Redirect, d.Hit)
+		writeRedirect(c, deps, principal, art, d)
 		return
 	}
 	defer func() { _ = d.Body.Close() }()

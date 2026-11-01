@@ -395,7 +395,7 @@ func composerServeDist(c *gin.Context, deps Deps, reg registries.Registry, art r
 		return
 	}
 	if d.Redirect != nil {
-		writeRedirect(c, deps, principal, art, *d.Redirect, d.Hit)
+		writeRedirect(c, deps, principal, art, d)
 		return
 	}
 	defer func() { _ = d.Body.Close() }()

@@ -93,7 +93,7 @@ func signedBy(adapter registry.Adapter, art registry.Artifact) (registry.Signatu
 // vouches for the file only when the integrity it signs names those bytes,
 // so a verified signature whose integrity names other bytes is recorded
 // invalid. nil (judging before the bytes are read) skips the binding.
-func (g *Gateway) verifySignature(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool *contentSpool, digests *fileDigests) (signature.Record, bool, error) {
+func (g *Gateway) verifySignature(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool spooledFile, digests *fileDigests) (signature.Record, bool, error) {
 	if g.Signatures == nil {
 		return signature.Record{}, false, nil
 	}

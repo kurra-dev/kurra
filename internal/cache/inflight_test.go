@@ -101,8 +101,15 @@ func requireBusy(t *testing.T, err error, retryAfter time.Duration) {
 	if !errors.As(err, &busy) {
 		t.Fatalf("err = %v, want ErrUpstreamBusy", err)
 	}
-	if busy.RetryAfter != retryAfter {
-		t.Fatalf("RetryAfter = %s, want %s", busy.RetryAfter, retryAfter)
+	requireRetryAfter(t, busy.RetryAfter, retryAfter)
+}
+
+// requireRetryAfter fails t unless got is a jittered Retry-After of want: from
+// want to one and a half times it, in whole seconds.
+func requireRetryAfter(t *testing.T, got, want time.Duration) {
+	t.Helper()
+	if got < ceilSecond(want) || got > ceilSecond(want+want/2) || got%time.Second != 0 {
+		t.Fatalf("RetryAfter = %s, want %s to %s", got, ceilSecond(want), ceilSecond(want+want/2))
 	}
 }
 
@@ -423,6 +430,7 @@ func (c *credentialedFake) FetchWithCredential(ctx context.Context, art registry
 func TestUpstreamInflight_ConcurrentFetchesStayUnderTheCap(t *testing.T) {
 	const tenantCap = 4
 	gw := inflightGateway(0, tenantCap, 5*time.Second)
+	WithUpstreamQueue(0)(gw) // every fetch queues, however many
 	adapter := &slowBodyAdapter{}
 	p := auth.Principal{TenantID: "a"}
 	var wg sync.WaitGroup

@@ -4,7 +4,10 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"runtime"
+	"runtime/debug"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/metric"
@@ -16,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/safego"
+	"github.com/kurra-dev/kurra/internal/shardmap"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/telemetry"
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
@@ -28,9 +32,9 @@ type Gateway struct {
 	releasedAtMu   sync.Mutex
 	releasedAtMemo map[string]releasedAtEntry
 
-	// inflight coalesces concurrent misses for the same storage key into
-	// one upstream fetch — see fetch's doc comment.
-	inflight *singleflightGroup
+	// fills holds the fill session of each storage key being fetched cold,
+	// and of each committed a moment ago — see fillSession.
+	fills *shardmap.Map[*fillSession]
 	// limiter caps how often each upstream is hit, regardless of how many
 	// distinct cold artifacts are being requested from it at once.
 	limiter *upstreamLimiter
@@ -40,9 +44,9 @@ type Gateway struct {
 	backoff *upstreamBackoff
 
 	// metaGroup coalesces concurrent FetchMetadataLive calls for the same
-	// tenant+artifact into one upstream fetch — see that method. A
-	// separate group from inflight: it coalesces around a produced value
-	// (the fetched body), not just success/failure.
+	// tenant+artifact into one upstream fetch — see that method. It
+	// coalesces around a produced value (the fetched body), where fills
+	// coalesce around a stored file.
 	metaGroup *singleflightGroup
 	// metaCache remembers the last ETag+body FetchMetadataLive saw per
 	// tenant+artifact, so a later call can send If-None-Match — see
@@ -73,13 +77,36 @@ type Gateway struct {
 	// WithUpstreamMaxWait.
 	upstreamMaxWait time.Duration
 
-	// spoolBudget bounds the temp disk concurrent fetches use between them to
-	// hold files while they are checked; nil is no limit — see WithSpoolBudget.
-	spoolBudget *spoolBudget
+	// spoolBudget bounds the disk concurrent fetches use between them to hold
+	// files while they are checked and served; nil is no limit — see
+	// WithSpoolBudget. spoolDir and spoolMaxFile are where they are held and
+	// the largest one held whole (WithSpoolDir, WithSpoolMaxFileBytes);
+	// spoolWait how long a fill waits for room (WithSpoolWait); spoolServing
+	// is the bytes held by committed files being read, counted against
+	// serveBudget instead (WithSpoolServeBudget).
+	spoolBudget  *spoolBudget
+	serveBudget  *spoolBudget
+	spoolDir     string
+	spoolMaxFile int64
+	spoolWait    time.Duration
+	spoolServing atomic.Int64
+	// directSlots counts the storage-direct fills running, shared by the
+	// tenants; partWorkers bounds the parts one fill sends at once — see
+	// WithFillParts.
+	directSlots *tenantSlots
+	partWorkers int
+	// checkSlots counts the fills checking and committing, shared by the
+	// tenants — see WithFillChecks. recordTimeout overrides
+	// fillRecordTimeout, for tests.
+	checkSlots    *tenantSlots
+	recordTimeout time.Duration
+	// spoolServeFor overrides how long a reader keeps a committed file's
+	// spool (spoolServeFor), for tests.
+	spoolServeFor time.Duration
 
 	// Leaser, when set, makes the replicas of a deployment agree on who
 	// fetches a cold artifact — see FetchLeaser. leaseTTL, leasePoll and
-	// leaseMaxWait override its timing, for tests.
+	// leaseRecheck override its timing, for tests.
 	// OnDigestChange, when set, receives a DigestChange in place of the
 	// default log line.
 	OnDigestChange func(context.Context, DigestChange)
@@ -91,7 +118,7 @@ type Gateway struct {
 	Leaser       FetchLeaser
 	leaseTTL     time.Duration
 	leasePoll    time.Duration
-	leaseMaxWait time.Duration
+	leaseRecheck time.Duration
 
 	// UpstreamCredentials resolves the shared credential a mirror
 	// registry references (Artifact.UpstreamCredentialID). A mirror that
@@ -230,6 +257,15 @@ type Gateway struct {
 	rateLimitWait         metric.Float64Histogram
 	inflightWait          metric.Float64Histogram
 	promoteDuration       metric.Float64Histogram
+	commitDuration        metric.Float64Histogram
+	fillActive            metric.Int64UpDownCounter
+	fillDuration          metric.Float64Histogram
+	fillWait              metric.Float64Histogram
+	fillSubscribers       metric.Int64Histogram
+	spoolRefused          metric.Int64Counter
+	refusals              metric.Int64Counter
+	fillDiscarded         metric.Int64Counter
+	spoolWriteDuration    metric.Float64Histogram
 	backoffEvents         metric.Int64Counter
 
 	// goroutines runs the work a fetch leaves behind after its response, such
@@ -359,10 +395,15 @@ func New(buckets BucketResolver, opts ...Option) *Gateway {
 
 		inflightCaps: newUpstreamInflight(),
 
-		spoolBudget: newSpoolBudget(defaultSpoolBudgetBytes),
-		goroutines:  safego.NewGroup(slog.Default(), nil),
+		fills:        shardmap.New[*fillSession](shardmap.DefaultShards),
+		spoolBudget:  newSpoolBudget(defaultSpoolBudgetBytes),
+		serveBudget:  newSpoolBudget(defaultSpoolServeBudgetBytes),
+		spoolMaxFile: defaultSpoolMaxFileBytes,
+		directSlots:  newTenantSlots(StorageDirectFillsFor(debug.SetMemoryLimit(-1), DefaultFillPartBytes)),
+		partWorkers:  defaultPartWorkers,
+		checkSlots:   newTenantSlots(defaultFillChecksFor(runtime.GOMAXPROCS(0))),
+		goroutines:   safego.NewGroup(slog.Default(), nil),
 	}
-	g.inflight = newSingleflightGroupOn(g.goDetached("cache.fill"))
 	g.metaGroup = newSingleflightGroupOn(g.goDetached("cache.metadata_fill"))
 	defaultObservability(g)
 	for _, opt := range opts {

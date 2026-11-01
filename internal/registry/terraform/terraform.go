@@ -181,7 +181,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		_ = resp.Body.Close()
 		return nil, registry.NewErrUpstreamStatus(art, resp)
 	}
-	return resp.Body, nil
+	return registry.WithSize(resp), nil
 }
 
 // do requests target, with cred only when target is on the registry's origin.

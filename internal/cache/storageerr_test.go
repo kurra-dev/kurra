@@ -8,11 +8,13 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 )
 
-// failingPutStore fails every write after reading what it was given.
-type failingPutStore struct{ *memstore.Store }
+// failingPutStore fails every write after reading what it was given. It
+// cannot commit, so a cold fill stages and promotes.
+type failingPutStore struct{ storage.Store }
 
 var errDiskFull = errors.New("disk full")
 
@@ -42,8 +44,8 @@ func TestPopulate_AFailedWriteIsAStorageFailure(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "tarball"}
 	gw := robustnessGateway(t, failingPutStore{memstore.New()}, adapter)
 	_, _, err := gw.FetchWithAdapter(context.Background(), robustnessPrincipal, robustnessArtifact, adapter)
-	if !errors.Is(err, ErrStorage) || !errors.Is(err, errDiskFull) {
-		t.Fatalf("got %v, want a storage failure", err)
+	if !errors.Is(err, ErrStorage) || !errors.Is(err, ErrStorageWrite) || !errors.Is(err, errDiskFull) {
+		t.Fatalf("got %v, want a storage write failure", err)
 	}
 	var term interface{ TransferTerminator() string }
 	if !errors.As(err, &term) || term.TransferTerminator() != "storage" {

@@ -57,8 +57,10 @@ func (s StaticSTS) AssumeRoleClient(context.Context) (stscreds.AssumeRoleAPIClie
 // storeOptions are a built store's settings that are not the bucket's own.
 type storeOptions struct {
 	presignTTL time.Duration
-	// readIdle is s3store.Config.ReadIdleTimeout.
+	// readIdle is s3store.Config.ReadIdleTimeout, and partSize its
+	// CommitPartSize.
 	readIdle time.Duration
+	partSize int64
 }
 
 // newStore is a package-level var so tests can substitute a fake without a
@@ -78,6 +80,7 @@ var newStore = func(ctx context.Context, stsSource STSSource, o storeOptions, b 
 			SecretAccessKey: b.SecretAccessKey,
 			PresignTTL:      o.presignTTL,
 			ReadIdleTimeout: o.readIdle,
+			CommitPartSize:  o.partSize,
 			// The endpoint is tenant-supplied: every dial is re-checked
 			// against netguard, so DNS re-pointed at a loopback, private or
 			// metadata address after the config was saved is refused.
@@ -103,6 +106,7 @@ var newStore = func(ctx context.Context, stsSource STSSource, o storeOptions, b 
 			PublicEndpoint:  b.PublicEndpoint,
 			PresignTTL:      o.presignTTL,
 			ReadIdleTimeout: o.readIdle,
+			CommitPartSize:  o.partSize,
 			STSClient:       client,
 		}), nil
 	}
@@ -149,6 +153,12 @@ func WithInstrumentation(tp trace.TracerProvider, mp metric.MeterProvider) Clien
 // for the bucket to send more of it; zero is the store's default.
 func WithStorageReadIdleTimeout(d time.Duration) ClientCacheOption {
 	return func(c *ClientCache) { c.opts.readIdle = d }
+}
+
+// WithStoragePartSize sets the part size of a cold file's write to storage;
+// zero, and anything under S3's 5 MiB minimum, is that minimum.
+func WithStoragePartSize(n int64) ClientCacheOption {
+	return func(c *ClientCache) { c.opts.partSize = n }
 }
 
 // NewClientCache returns a ClientCache using stsSource (kurra's own shared

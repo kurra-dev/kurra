@@ -3,6 +3,7 @@ package cache
 import (
 	"context"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -48,6 +49,8 @@ func newCountingStore(rtt time.Duration) countingStore {
 // storageOps counts storage requests by operation.
 type storageOps struct {
 	get, getRange, exists, stat, put, copy, del, list loadtest.Counter
+	// The requests of a multipart upload.
+	create, uploadPart, complete, abort loadtest.Counter
 }
 
 func (o *storageOps) each(fn func(name string, c *loadtest.Counter)) {
@@ -59,6 +62,10 @@ func (o *storageOps) each(fn func(name string, c *loadtest.Counter)) {
 	fn("copy", &o.copy)
 	fn("delete", &o.del)
 	fn("list", &o.list)
+	fn("create-upload", &o.create)
+	fn("upload-part", &o.uploadPart)
+	fn("complete-upload", &o.complete)
+	fn("abort-upload", &o.abort)
 }
 
 // total is every request counted so far.
@@ -134,6 +141,73 @@ func (s countingStore) DeletePrefix(ctx context.Context, prefix string) (int, er
 	s.ops.del.Add(1)
 	time.Sleep(s.rtt)
 	return s.Store.DeletePrefix(ctx, prefix)
+}
+
+// Begin counts a Committer's writes as S3 sends them: part 1 is held back
+// until a second part arrives, so an object of one part is a single PUT at
+// Commit and a larger one a multipart upload.
+func (s countingStore) Begin(ctx context.Context, key string, size int64) (storage.PendingObject, error) {
+	p, err := s.Store.Begin(ctx, key, size)
+	if err != nil {
+		return nil, err
+	}
+	return &countingPending{PendingObject: p, s: s}, nil
+}
+
+type countingPending struct {
+	storage.PendingObject
+	s countingStore
+
+	mu        sync.Mutex
+	multipart bool
+	held      bool // part 1 is waiting for a second part or Commit
+}
+
+func (p *countingPending) request(c *loadtest.Counter) {
+	c.Add(1)
+	time.Sleep(p.s.rtt)
+}
+
+func (p *countingPending) Part(ctx context.Context, n int, r io.ReadSeeker, size int64) error {
+	p.mu.Lock()
+	if n == 1 && !p.multipart {
+		p.held = true
+		p.mu.Unlock()
+		return p.PendingObject.Part(ctx, n, r, size)
+	}
+	create, held := !p.multipart, p.held
+	p.multipart, p.held = true, false
+	p.mu.Unlock()
+	if create {
+		p.request(&p.s.ops.create)
+	}
+	if held {
+		p.request(&p.s.ops.uploadPart)
+	}
+	p.request(&p.s.ops.uploadPart)
+	return p.PendingObject.Part(ctx, n, r, size)
+}
+
+func (p *countingPending) Commit(ctx context.Context, parts int) (storage.ObjectInfo, error) {
+	p.mu.Lock()
+	multipart := p.multipart
+	p.mu.Unlock()
+	if multipart {
+		p.request(&p.s.ops.complete)
+	} else {
+		p.request(&p.s.ops.put)
+	}
+	return p.PendingObject.Commit(ctx, parts)
+}
+
+func (p *countingPending) Abort(ctx context.Context) error {
+	p.mu.Lock()
+	multipart := p.multipart
+	p.mu.Unlock()
+	if multipart {
+		p.request(&p.s.ops.abort)
+	}
+	return p.PendingObject.Abort(ctx)
 }
 
 func benchHit(b *testing.B, opts DeliverOptions) {

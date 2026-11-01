@@ -18,9 +18,10 @@ import (
 )
 
 const (
-	// maxSpoolBytes bounds the temp file a module archive is held in while it
-	// is checked; a file larger than this is stored but not checked.
-	maxSpoolBytes = 1 << 30
+	// defaultSpoolMaxFileBytes bounds one spooled file unless
+	// WithSpoolMaxFileBytes sets otherwise; a file larger than this is stored
+	// but not checked on its bytes.
+	defaultSpoolMaxFileBytes = 1 << 30
 	// contentVerifyTimeout bounds one check, which may ask a remote log.
 	contentVerifyTimeout = 90 * time.Second
 	// spoolBufferBytes batches the small writes a stream arrives in into
@@ -68,6 +69,7 @@ type contentSpool struct {
 	f      *os.File
 	w      *bufio.Writer
 	n      int64
+	max    int64
 	failed bool
 	// budget is the bytes shared by every spool; held is what this one has
 	// taken from it. A nil budget is no limit.
@@ -75,15 +77,22 @@ type contentSpool struct {
 	held   int64
 }
 
-// newContentSpool opens a temp file, or returns nil when it cannot. Its bytes
-// are counted against budget.
-func newContentSpool(budget *spoolBudget) *contentSpool {
-	f, err := os.CreateTemp("", "kurra-verify-*")
+// newContentSpool opens a temp file in dir ("" for the system's), or returns
+// nil when it cannot. Its bytes are counted against budget, and it stops being
+// a faithful copy past maxBytes.
+func newContentSpool(dir string, budget *spoolBudget, maxBytes int64) *contentSpool {
+	f, err := os.CreateTemp(dir, "kurra-verify-*")
 	if err != nil {
 		slog.Warn("verify: cannot spool a file to check it", "err", err)
 		return nil
 	}
-	return &contentSpool{f: f, w: bufio.NewWriterSize(f, spoolBufferBytes), budget: budget}
+	return &contentSpool{f: f, w: bufio.NewWriterSize(f, spoolBufferBytes), max: maxBytes, budget: budget}
+}
+
+// newSpool is newContentSpool in the gateway's spool directory, under its
+// budget and per-file cap.
+func (g *Gateway) newSpool() *contentSpool {
+	return newContentSpool(g.spoolDir, g.spoolBudget, g.spoolMaxFile)
 }
 
 // fail marks the spool as no longer a faithful copy, and gives back its disk
@@ -98,17 +107,38 @@ func (s *contentSpool) fail() {
 // newSpoolFor returns a spool when art will be checked or described on its
 // bytes, else nil.
 func (g *Gateway) newSpoolFor(adapter registry.Adapter, art registry.Artifact) *contentSpool {
+	if !g.judgesBytes(adapter, art) {
+		return nil
+	}
+	return g.newSpool()
+}
+
+// judgesBytes reports whether a check of art reads its file from disk: a
+// describer, or with records kept, a content verifier or a build attestation.
+func (g *Gateway) judgesBytes(adapter registry.Adapter, art registry.Artifact) bool {
 	if _, describes := describerFor(adapter, art); describes {
-		return newContentSpool(g.spoolBudget)
+		return true
 	}
 	if g.Signatures == nil {
-		return nil
+		return false
 	}
 	_, judged := contentVerifierFor(adapter, art)
-	if !judged && !attestable(adapter, art) {
-		return nil
+	return judged || attestable(adapter, art)
+}
+
+// spooledFile is a file's bytes on local disk, for the checks that read them.
+// ready flushes it and returns its path, or false when it is not a faithful
+// copy of the file.
+type spooledFile interface {
+	ready() (string, bool)
+}
+
+// readyPath is s.ready, false for no file at all.
+func readyPath(s spooledFile) (string, bool) {
+	if s == nil {
+		return "", false
 	}
-	return newContentSpool(g.spoolBudget)
+	return s.ready()
 }
 
 // VerifyPopulated judges art, whose bytes were just stored by PopulateFromBytes,
@@ -125,7 +155,7 @@ func (g *Gateway) VerifyPopulated(ctx context.Context, principal auth.Principal,
 	if !ok {
 		return
 	}
-	spool := newContentSpool(g.spoolBudget)
+	spool := g.newSpool()
 	if spool == nil {
 		return
 	}
@@ -188,13 +218,13 @@ func (g *Gateway) withOrgTrustRoot(ctx context.Context, principal auth.Principal
 // verifyAttestation judges art's build attestation from the spooled file, for
 // the second record kept with it. It never refuses: ok is false when there is
 // nothing to judge.
-func (g *Gateway) verifyAttestation(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, bool) {
+func (g *Gateway) verifyAttestation(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, spool spooledFile) (signature.Record, bool) {
 	if g.Signatures == nil || !attestable(adapter, art) {
 		return signature.Record{}, false
 	}
 	ctx = g.withOrgTrustRoot(ctx, principal)
 	av := adapter.(registry.AttestationVerifier)
-	path, ready := spool.ready()
+	path, ready := readyPath(spool)
 	if !ready {
 		return g.Signatures.Judge(registry.Verification{
 			State:  registry.VerificationUnverifiable,
@@ -228,7 +258,7 @@ func (s *contentSpool) Write(p []byte) (int, error) {
 	if s == nil || s.failed {
 		return len(p), nil
 	}
-	if s.n+int64(len(p)) > maxSpoolBytes || !s.budget.reserve(int64(len(p))) {
+	if s.n+int64(len(p)) > s.max || !s.budget.reserve(int64(len(p))) {
 		s.fail()
 		return len(p), nil
 	}
@@ -267,15 +297,15 @@ func (s *contentSpool) Close() {
 }
 
 // judgeContent has cv judge the spooled file and returns the record to keep.
-func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) signature.Record {
+func (g *Gateway) judgeContent(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, adapter registry.Adapter, spool spooledFile) signature.Record {
 	rec, _ := g.judgeContentVerdict(ctx, principal, cv, art, adapter, spool)
 	return rec
 }
 
 // judgeContentVerdict is judgeContent, and the verification the record was made
 // from, for a caller that refuses a definitive one.
-func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, adapter registry.Adapter, spool *contentSpool) (signature.Record, registry.Verification) {
-	path, ok := spool.ready()
+func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Principal, cv registry.ContentVerifier, art registry.Artifact, adapter registry.Adapter, spool spooledFile) (signature.Record, registry.Verification) {
+	path, ok := readyPath(spool)
 	if !ok {
 		v := registry.Verification{
 			State:  registry.VerificationUnverifiable,
@@ -342,7 +372,7 @@ func (g *Gateway) judgeStored(ctx context.Context, principal auth.Principal, key
 	}
 	defer func() { _ = rc.Close() }()
 
-	spool := newContentSpool(g.spoolBudget)
+	spool := g.newSpool()
 	if spool == nil {
 		return unverifiable("the cached file could not be read to check it")
 	}
@@ -366,12 +396,12 @@ func describerFor(adapter registry.Adapter, art registry.Artifact) (registry.Con
 // described is art with the facts its own spooled file states, for its
 // catalog row. A file that cannot be read back is recorded without them, and
 // marked so a check that needs them knows they are missing.
-func described(ctx context.Context, adapter registry.Adapter, art registry.Artifact, spool *contentSpool) registry.Artifact {
+func described(ctx context.Context, adapter registry.Adapter, art registry.Artifact, spool spooledFile) registry.Artifact {
 	cd, ok := describerFor(adapter, art)
 	if !ok {
 		return art
 	}
-	path, ready := spool.ready()
+	path, ready := readyPath(spool)
 	if !ready {
 		art.FactsUnreadable = true
 		return art

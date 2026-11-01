@@ -39,13 +39,33 @@ Which optional segments are present depends on the adapter. Real examples from a
   the OCI ones sets it), then `<registry-id>/<CacheKey>` for an artifact that has a registry, and `<tenant-id>/<CacheKey>`
   for one that has none.
 
-A cold fetch is first written to a **staging key**, `<registry-id>/.pending/<random>/<rest of the key>`, and takes its
-real key only once every check has passed ([`pendingKey`](../../internal/cache/pending.go),
-[`storage.Promote`](../../internal/storage/copy.go): a server-side copy where the store has one, a read and write
-otherwise). Nothing serves from a staging key, so a file that is refused, or whose cleanup fails, never becomes visible
-under its real name. Staged files left by a process that died midway are invisible to clients. An hourly job
-([`stagingsweep`](../../internal/stagingsweep/sweep.go)) removes any older than 6 hours, which is well past the longest a
-fetch may run; removing a registry's content removes them too.
+A cold fetch is **committed** under its real key only once every check has passed, through
+[`storage.Committer`](../../internal/storage/commit.go), which `storage/s3` and `storage/memstore` implement and the
+instrumented store forwards (found with `storage.CommitterOf`). The fill writes the upstream body once to its local
+spool ([`fillSpool`](../../internal/cache/fillspool.go)) and uploads each part from a section of it as it fills, up to
+4 at once ([`partUploader`](../../internal/cache/fillparts.go)); nothing is readable at the key until `Commit`, which
+returns the object's size and ETag, and every path that does not commit calls `Abort`. S3 sends an object of one part
+(5 MiB by default, S3's smallest, `s3.Config.CommitPartSize`, larger when the object needs more than 10,000 parts) as a
+single `PutObject` at `Commit`, and a larger one as a multipart upload completed at `Commit`. So a cold miss of one
+part makes 2 storage requests (the read that missed, and the commit) where staging made 7, a larger one adds its parts
+and the upload's create and complete, and the bytes cross to storage once: no staging key, copy, delete or read-back,
+since the requests that waited are served from the spool. The commit is 1 request plus the parts against the staged
+write's 3 plus the parts (1 MiB: 1 against 4; 128 MiB at 5 MiB parts: 28 against 31). The small part keeps what is
+left to send once the checks pass small: against a local S3-compatible store with the upstream sending at 64 MiB/s
+(`BenchmarkMiss_LiveTTFB`), 5 MiB parts gave the first byte of a 16, 64 and 128 MiB miss sooner than staging did
+(525, 1378 and 2540 ms against 572, 1639 and 2971), and 8 or 16 MiB parts did not at every size.
+`BenchmarkMiss_Sizes` counts the whole miss. The time a commit takes is recorded as
+`cache.commit.duration` (by ecosystem and kind, `put` or `multipart`). A fill the spool cannot hold that is judged only
+by its digests sends its parts from memory instead, and its requests read the committed object back from storage.
+
+Two writes still go to a **staging key**, `<registry-id>/.pending/<random>/<rest of the key>`, and take their real key
+only once checked ([`pendingKey`](../../internal/cache/pending.go), [`storage.Promote`](../../internal/storage/copy.go): a
+server-side copy where the store has one, a read and write otherwise): a `direct`-mode fetch, written as it streams to
+the client, and a cold fetch to a store that cannot commit. The time that promotion takes is recorded as
+`cache.promote.duration` (by ecosystem). Nothing serves from a staging key, so a file that is refused, or whose cleanup
+fails, never becomes visible under its real name. Staged files left by a process that died midway are invisible to
+clients. An hourly job ([`stagingsweep`](../../internal/stagingsweep/sweep.go)) removes any older than 6 hours, which is
+well past the longest a fetch may run; removing a registry's content removes them too.
 
 A write that is killed midway can also leave an **incomplete multipart upload**: nothing is readable at its key, but its
 parts stay stored and billed. Every 6 hours the same job lists the open uploads under the tenant's own prefix and under
@@ -56,20 +76,11 @@ an `AbortIncompleteMultipartUpload` rule of 1 day on the bucket is recommended a
 ([deploy/README.md](../../deploy/README.md#storage)), so uploads are cleaned up even under a deleted registry's prefix,
 which the sweep no longer lists, or while kurra is not running.
 
-Staging costs one copy per cold fetch, and it is kept because the alternatives cost more or give up the guarantee.
-Measured against a local S3-compatible store (`BenchmarkStagedPutThenPromote`, no network latency, so real S3 will
-differ), the server-side copy takes about 0.55× as long as the write it follows (128 MiB: write 1.5 s, copy 0.85 s) and
-is about three times faster than copying by reading and writing (2.7 s). The copy is the cost that matters at scale, so
-it is recorded as the `cache.promote.duration` histogram (by ecosystem).
-
-A store can also hold a write back until it is cleared: [`storage.Committer`](../../internal/storage/commit.go), which
-`storage/s3` and `storage/memstore` implement and the instrumented store forwards (found with `storage.CommitterOf`). Its
-parts upload as they arrive, and the object appears under its real key only at `Commit`, which returns its size and ETag;
-`Abort` discards it. S3 sends an object of one part (16 MiB, larger when the size needs more than 10,000 parts) as a
-single `PutObject` at `Commit`, and a larger one as a multipart upload completed at `Commit`. So there is no staging
-key, copy or delete: `BenchmarkCommit` counts 1 request plus the parts against the staged write's 3 plus the parts
-(1 MiB: 1 against 4; 128 MiB: 10 against 31). The cold fetch does not use it yet. A multipart upload that a crash
-leaves open is invisible to clients, and the upload sweep above aborts it.
+Staging cost a copy per write. Measured against a local S3-compatible store (`BenchmarkStagedPutThenPromote`, no network
+latency, so real S3 will differ), the server-side copy takes about 0.55× as long as the write it follows (128 MiB:
+write 1.5 s, copy 0.85 s) and is about three times faster than copying by reading and writing (2.7 s). A multipart
+upload that a crash leaves open, from a commit or a staged write, is invisible to clients, and the upload sweep above
+aborts it.
 
 Every storage call first resolves the tenant's own store ([`storageFor`](../../internal/cache/storageresolver.go)). There
 is no store to fall back to for a tenant without one.

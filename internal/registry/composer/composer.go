@@ -139,7 +139,7 @@ func (a *Adapter) fetch(ctx context.Context, art registry.Artifact, cred *regist
 		_ = resp.Body.Close()
 		return nil, distStatusError(art, resp)
 	}
-	return resp.Body, nil
+	return registry.WithSize(resp), nil
 }
 
 // sameOrigin reports whether u has the repository's scheme and host (port
