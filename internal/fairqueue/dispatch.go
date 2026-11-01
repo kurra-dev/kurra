@@ -45,41 +45,61 @@ func (d *Dispatcher) pickLocked() bool {
 	share := (c + 1) / 2
 
 	var best, overShare *tenantHost
+	var bestReserve, overReserve bool
+	skips, held := int64(0), int64(0)
 	for _, hq := range d.scan {
 		if hq.skipGen == d.runGen {
 			continue
 		}
-		th := d.offerLocked(hq, binding, totalReserve)
+		th, reserve, heldBack := d.offerLocked(hq, binding, totalReserve)
 		switch {
 		case th == nil:
+			if heldBack {
+				held++
+			} else {
+				skips++
+			}
 		case binding && hq.inUse >= share:
 			// A host holding its share of the total takes more only when no
 			// other host wants it.
-			overShare = th
+			overShare, overReserve = th, reserve
 		case best == nil || (binding && totalLess(th, best)) || (!binding && localLess(th, best)):
-			best = th
+			best, bestReserve = th, reserve
 		}
 	}
+	if skips > 0 {
+		d.hostSkips.Add(skips)
+	}
+	if held > 0 {
+		d.reserveFull.Add(held)
+	}
 	if best == nil {
-		best = overShare
+		best, bestReserve = overShare, overReserve
 	}
 	if best == nil {
 		return false
 	}
 	hq := best.hq
 	e := best.nextLocked()
-	if busy := hostRefusal(hq.hs, e.caller, d.now); busy != nil {
+	if busy := hostRefusal(hq.hs, e.caller, e.pausable, d.now); busy != nil {
 		d.removeLocked(e)
 		d.settleLocked(e, stateRefused, busy)
 		return true
 	}
 	if e.orphaned() && hq.othersWaiting(best) {
 		d.orphanLocked(e)
+		d.orphanDefers.Add(1)
 		return true
 	}
 	if !d.takeProbeLocked(hq, e) {
 		hq.skipGen = d.runGen
 		return true
+	}
+	if binding {
+		d.totalBinding.Add(1)
+	}
+	if bestReserve {
+		d.reserveStarts.Add(1)
 	}
 	d.startLocked(e)
 	return true
@@ -88,31 +108,33 @@ func (d *Dispatcher) pickLocked() bool {
 // offerLocked is hq's candidate: none while it is full or cut off; the top
 // of the total order, if light on the replica, while the total is inside its
 // reserve; the top of the local order, if light on hq, while hq is inside
-// its own; else the top of the order the regime picks by.
-func (d *Dispatcher) offerLocked(hq *hostQ, binding, totalReserve bool) *tenantHost {
+// its own; else the top of the order the regime picks by. reserve is set for
+// a candidate a reserve let through, and heldBack when a reserve kept the
+// top back.
+func (d *Dispatcher) offerLocked(hq *hostQ, binding, totalReserve bool) (th *tenantHost, reserve, heldBack bool) {
 	if hq.hs.openAt(d.nowNs) || hq.hs.halfOpenAt(d.nowNs) && hq.hs.probe.Load() != 0 {
-		return nil
+		return nil, false, false
 	}
 	p := hq.pEff
 	if p > 0 && hq.inUse >= p {
-		return nil
+		return nil, false, false
 	}
 	if totalReserve {
 		if top := hq.total.top(); top != nil && d.lightTotal(top.t) {
-			return top
+			return top, true, false
 		}
-		return nil
+		return nil, false, true
 	}
 	if p > 0 && hq.inUse >= p-d.nHost(hq) {
 		if top := hq.local.top(); top != nil && d.lightHost(top) {
-			return top
+			return top, true, false
 		}
-		return nil
+		return nil, false, true
 	}
 	if binding {
-		return hq.total.top()
+		return hq.total.top(), false, false
 	}
-	return hq.local.top()
+	return hq.local.top(), false, false
 }
 
 // othersWaiting reports whether a tenant other than th's waits on hq below
@@ -197,7 +219,7 @@ func (d *Dispatcher) startOrphanLocked() bool {
 		return false
 	}
 	hq := best.th.hq
-	if busy := hostRefusal(hq.hs, best.caller, d.now); busy != nil {
+	if busy := hostRefusal(hq.hs, best.caller, best.pausable, d.now); busy != nil {
 		d.removeLocked(best)
 		d.settleLocked(best, stateRefused, busy)
 		return true
@@ -251,7 +273,7 @@ func (d *Dispatcher) refuseHostLocked(hq *hostQ) {
 		refused = append(refused, e)
 	}
 	for _, e := range refused {
-		if busy := hostRefusal(hq.hs, e.caller, d.now); busy != nil {
+		if busy := hostRefusal(hq.hs, e.caller, e.pausable, d.now); busy != nil {
 			d.removeLocked(e)
 			d.settleLocked(e, stateRefused, busy)
 		}

@@ -29,6 +29,9 @@ type Request struct {
 	// Caller is what the upstream sees: a credential id, or "" for the
 	// anonymous egress. Pauses are per host and caller.
 	Caller string
+	// Unpaused is set for a call that does not honour throttling: no pause
+	// holds it back, as none of its outcomes opens one.
+	Unpaused bool
 	// Waiters is how many clients wait on the call's result; nil counts as
 	// one. A call nobody waits on any more defers to other tenants' calls.
 	Waiters *atomic.Int32
@@ -117,11 +120,33 @@ type Config struct {
 	// dispatcher's lock took, on the real clock. It runs under the lock, so
 	// it must be quick, such as recording into a histogram.
 	LockWait func(time.Duration)
+	// Lane keeps LaneOf(P) of each host's configured cap P out of the
+	// dispatcher, for a lane of its own beside it, so the two together
+	// never pass P.
+	Lane bool
 }
 
-// Stats is the dispatcher's gauges, read without its lock.
+// LaneOf is the lane kept out of a configured cap of p: an eighth, at least
+// one, and none below a cap of two, which has no room for both.
+func LaneOf(p int) int {
+	if p < 2 {
+		return 0
+	}
+	return max(1, p/8)
+}
+
+// Stats is the dispatcher's gauges and counters, read without its lock.
 type Stats struct {
-	Waiting, Executing int64
+	// Waiting, Executing and ActiveTenants are gauges: the requests queued and
+	// holding slots, and the tenants doing either.
+	Waiting, Executing, ActiveTenants int64
+	// HostSkips counts hosts with requests waiting that a pick passed over,
+	// cut off or full; TotalBinding the starts made while the replica total
+	// bound; ReserveStarts the starts a reserve let through; ReserveFull the
+	// picks a reserve held a host's or the replica's top back; CeilingHolds
+	// the times a tenant with requests waiting reached a ceiling; and
+	// OrphanDeferrals the requests nobody waits on that stood aside.
+	HostSkips, TotalBinding, ReserveStarts, ReserveFull, CeilingHolds, OrphanDeferrals int64
 }
 
 const (
@@ -165,7 +190,12 @@ type Dispatcher struct {
 	served     uint64
 	runGen     uint64
 
-	waitingG, executingG atomic.Int64
+	active int // tenants holding or queueing
+
+	waitingG, executingG, activeG atomic.Int64
+	hostSkips, totalBinding       atomic.Int64
+	reserveStarts, reserveFull    atomic.Int64
+	ceilingHolds, orphanDefers    atomic.Int64
 
 	// onStart, when set by a test, sees each request as it starts; deferRuns
 	// lets a test queue a batch before any of it is dispatched.
@@ -198,9 +228,14 @@ func New(clock eventclock.Clock, cfg Config) *Dispatcher {
 	return d
 }
 
-// Stats reads the waiting and executing gauges.
+// Stats reads the gauges and counters.
 func (d *Dispatcher) Stats() Stats {
-	return Stats{Waiting: d.waitingG.Load(), Executing: d.executingG.Load()}
+	return Stats{
+		Waiting: d.waitingG.Load(), Executing: d.executingG.Load(), ActiveTenants: d.activeG.Load(),
+		HostSkips: d.hostSkips.Load(), TotalBinding: d.totalBinding.Load(),
+		ReserveStarts: d.reserveStarts.Load(), ReserveFull: d.reserveFull.Load(),
+		CeilingHolds: d.ceilingHolds.Load(), OrphanDeferrals: d.orphanDefers.Load(),
+	}
 }
 
 func (d *Dispatcher) lock() {
@@ -216,6 +251,7 @@ func (d *Dispatcher) lock() {
 func (d *Dispatcher) unlock() {
 	d.waitingG.Store(int64(d.queued))
 	d.executingG.Store(int64(d.inUse))
+	d.activeG.Store(int64(d.active))
 	d.mu.Unlock()
 }
 
@@ -232,7 +268,7 @@ func (d *Dispatcher) Acquire(ctx context.Context, req Request) (release func(), 
 	}
 	hs := d.table.ref(req.Host)
 	if d.cfg.Total <= 0 && d.configuredCap(req.Host) == 0 {
-		err := hostRefusal(hs, req.Caller, d.clock.Now())
+		err := hostRefusal(hs, req.Caller, !req.Unpaused, d.clock.Now())
 		hs.unref()
 		if err != nil {
 			return noRelease, err
@@ -283,11 +319,15 @@ func (d *Dispatcher) Acquire(ctx context.Context, req Request) (release func(), 
 	return noRelease, e.err
 }
 
-// hostRefusal is the refusal host's state gives caller at now, if any.
-func hostRefusal(hs *hostState, caller string, now time.Time) error {
+// hostRefusal is the refusal host's state gives caller at now, if any; a
+// call that is not pausable is held back only by the breaker.
+func hostRefusal(hs *hostState, caller string, pausable bool, now time.Time) error {
 	ns := now.UnixNano()
 	if hs.openAt(ns) {
 		return &Busy{Reason: ReasonUpstreamUnavailable, RetryAfter: time.Duration(hs.openUntil.Load() - ns)}
+	}
+	if !pausable {
+		return nil
 	}
 	if w, ok := hs.pausedFor(caller, ns); ok {
 		return &Busy{Reason: ReasonUpstreamBackoff, RetryAfter: time.Duration(w.until - ns), Status: w.status}
@@ -374,9 +414,20 @@ func (d *Dispatcher) SetReplicas(n int) {
 	d.runLocked()
 }
 
-// configuredCap is host's cap before adaptation, P_cfg: its cluster-wide cap
-// divided between the replicas, else its own cap, else the default.
+// configuredCap is host's cap before adaptation, P_cfg, less the lane when
+// the dispatcher keeps one out.
 func (d *Dispatcher) configuredCap(host string) int {
+	p := d.ConfiguredCap(host)
+	if d.cfg.Lane {
+		p -= LaneOf(p)
+	}
+	return p
+}
+
+// ConfiguredCap is host's cap before adaptation and before any lane: its
+// cluster-wide cap divided between the replicas, else its own cap, else the
+// default; 0 is no cap.
+func (d *Dispatcher) ConfiguredCap(host string) int {
 	if lim, ok := d.cfg.Limits[host]; ok {
 		if lim.ClusterMaxInflight > 0 {
 			r := int(d.replicas.Load())
