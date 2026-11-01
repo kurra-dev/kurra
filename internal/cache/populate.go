@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"time"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -158,6 +159,7 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// on the fill wait for them, so together they get a deadline.
 	recordCtx, cancelRecords := context.WithTimeout(ctx, durationOr(g.recordTimeout, fillRecordTimeout))
 	defer cancelRecords()
+	info.LastModified = committedLastModified(recordCtx, store, key, info)
 	if g.Catalog != nil {
 		sha256Hex := hex.EncodeToString(digests.sha256)
 		sha1Hex := hex.EncodeToString(digests.sha1)
@@ -185,6 +187,23 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	}
 	s.setStored(info, w.handOff(), g.spoolLeaveFor(ctx, store, key, info.ETag))
 	return nil
+}
+
+// committedLastModified is when storage says the object committed as info was
+// last modified, for the Last-Modified the requests waiting on its fill are
+// given: a client that resumes with If-Range on it (apt does) then matches the
+// stored object. A commit does not say, so it costs one Stat per fill, not per
+// request; zero when the store cannot say, or now holds another object.
+func committedLastModified(ctx context.Context, store storage.Store, key string, info storage.ObjectInfo) time.Time {
+	st, ok := store.(storage.Stater)
+	if !ok {
+		return time.Time{}
+	}
+	got, err := st.Stat(ctx, key)
+	if err != nil || (info.ETag != "" && got.ETag != "" && got.ETag != info.ETag) {
+		return time.Time{}
+	}
+	return got.LastModified
 }
 
 // PopulateFromBytes is populate's tail (store, hash, RecordCache) for a

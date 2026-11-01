@@ -191,7 +191,8 @@ Things the diagram does not say on its own:
   256 KiB or less stays in memory unless a check reads it from disk), and the three hashes are computed over exactly
   the bytes written. The checks that read the file's bytes read that file, the
   parts uploaded to storage are sections of it, and the requests waiting on the fill are served from it, with the
-  committed size as their `Content-Length` (and no `Last-Modified`: the next request is a hit and gets it). The file is
+  committed size as their `Content-Length`, its ETag, and the `Last-Modified` storage reports for it (one `Stat` per
+  fill), so a client that resumes with `If-Range` on it, as apt does, matches the stored object. The file is
   removed when the fill ends and its disk is given back when the last request reading it closes. The files being
   fetched share `KURRA_SPOOL_BUDGET_BYTES`, counted by the capacity of what holds them (a 32 KiB or 256 KiB buffer, then
   the file and its write buffer), and a fill reserves what its file needs before the first byte when the upstream

@@ -929,7 +929,7 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 	if err := h.refuseSSOLinkedEmail(ctx, tenant.OrganizationID, email); err != nil {
 		return "", "", err
 	}
-	user, err := h.joinTenant(ctx, tenant, email, h.Config.DefaultRole, true)
+	user, err := h.joinTenant(ctx, tenant, email, h.Config.DefaultRole)
 	if err != nil {
 		return "", "", err
 	}
@@ -973,39 +973,18 @@ func (h *Handler) VerifiedEmailSince(ctx context.Context, userID string) (time.T
 }
 
 // joinTenant finds or creates the organization's user for email and
-// grants role in tenant. Refuses an empty email. With a MemberStore the
-// seat limit is enforced when enforceSeats is set; otherwise (and for
-// stores without one) it falls back to the plain upsert.
-func (h *Handler) joinTenant(ctx context.Context, tenant tenancy.Tenant, email string, role tenancy.Role, enforceSeats bool) (tenancy.User, error) {
+// grants role in tenant, within the organization's seat limit. Refuses an
+// empty email.
+func (h *Handler) joinTenant(ctx context.Context, tenant tenancy.Tenant, email string, role tenancy.Role) (tenancy.User, error) {
 	if email == "" {
 		return tenancy.User{}, ErrEmailRequired
 	}
 	p := tenancy.AddMemberParams{OrganizationID: tenant.OrganizationID, TenantID: tenant.ID, Email: email, Role: role}
-	if enforceSeats {
-		user, err := tenancy.AddMemberWithinLimit(ctx, h.Tenancy, h.Entitlement, p)
-		if errors.Is(err, tenancy.ErrMemberExists) {
-			return h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
-		}
-		return user, err
+	user, err := tenancy.AddMemberWithinLimit(ctx, h.Tenancy, h.Entitlement, p)
+	if errors.Is(err, tenancy.ErrMemberExists) {
+		return h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
 	}
-	if ms, ok := h.Tenancy.(tenancy.MemberStore); ok {
-		user, err := ms.AddMember(ctx, p)
-		if errors.Is(err, tenancy.ErrMemberExists) {
-			return h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
-		}
-		return user, err
-	}
-	user, err := h.Tenancy.GetUserByEmail(ctx, tenant.OrganizationID, email)
-	if errors.Is(err, tenancy.ErrNotFound) {
-		user, err = h.Tenancy.CreateUser(ctx, tenant.OrganizationID, email)
-	}
-	if err != nil {
-		return tenancy.User{}, err
-	}
-	if _, err := h.Tenancy.AddMembership(ctx, user.ID, tenant.ID, role); err != nil {
-		return tenancy.User{}, err
-	}
-	return user, nil
+	return user, err
 }
 
 // provisionFromInvite lands a brand-new GitHub identity in invite's
@@ -1034,7 +1013,7 @@ func (h *Handler) provisionFromInvite(ctx context.Context, subject, email string
 		}
 	}()
 	// A consumed invite no longer counts as a seat, so the join is.
-	user, err := h.joinTenant(ctx, tenant, email, invite.Role, true)
+	user, err := h.joinTenant(ctx, tenant, email, invite.Role)
 	if err != nil {
 		return "", "", err
 	}

@@ -49,7 +49,7 @@ type adminRequest struct {
 
 // registerAdminRoutes registers the admin-API endpoints that remove, restore
 // and purge hosted Go content, next to the upload route. Removal needs
-// go:delete, restore registries:admin, purge registries:hard_delete.
+// permission go:delete, restore registries:admin, purge registries:hard_delete.
 func (e *Handler) registerAdminRoutes(modules *gin.RouterGroup, regs RegistryLookup) {
 	remove := api.RequireAdminPermission(rbac.PermissionGoDelete)
 	restore := api.RequireAdminPermission(rbac.PermissionRegistriesAdmin)
