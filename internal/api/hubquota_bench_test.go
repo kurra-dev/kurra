@@ -54,6 +54,8 @@ type hubSpec struct {
 	limit      int
 	headDigest bool
 	rtt        time.Duration
+	// throttle is a caller every manifest request of which is answered 429.
+	throttle string
 }
 
 // hubStream is one tenant's clients: parallel runners, each pulling pulls
@@ -147,6 +149,12 @@ func (h *fakeHub) serve(w http.ResponseWriter, r *http.Request) {
 		h.challenges.Add(1)
 		w.Header().Set("WWW-Authenticate", fmt.Sprintf(`Bearer realm="%s/token",service="fakehub",scope="repository:%s:pull"`, h.srv.URL, repo))
 		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	if caller == h.spec.throttle {
+		h.throttled.Add(1)
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
 		return
 	}
 	body, digest := hubManifest(repo, ref)

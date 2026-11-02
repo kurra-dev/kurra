@@ -176,6 +176,27 @@ func (g *Gateway) CheckPoliciesForBytes(ctx context.Context, principal auth.Prin
 	return true, g.checkPolicyGates(ctx, principal, art, storageKey(principal, art), adapter)
 }
 
+// CheckPoliciesForResolved is CheckPoliciesForBytes for the manifest a tag was
+// just confirmed to still name (MetadataResponse.Confirmed), body being this
+// tenant's copy of it: a verdict kept for the digest is judged as it stands,
+// so its signatures are not looked up again, and body is judged only when none
+// is kept. recorded is also true when a verdict is kept with no policy
+// configured: there is nothing to record again.
+func (g *Gateway) CheckPoliciesForResolved(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, body []byte) (recorded bool, err error) {
+	if g.Signatures == nil {
+		return g.CheckPoliciesForBytes(ctx, principal, art, adapter, body)
+	}
+	key := storageKey(principal, art)
+	rec, found, err := g.Signatures.StoredFor(ctx, signatureScope(principal, art), key)
+	if err != nil || !found || staleAttestationRecord(rec, schemeFor(adapter, art)) {
+		return g.CheckPoliciesForBytes(ctx, principal, art, adapter, body)
+	}
+	if g.Signature == nil && g.Attestation == nil {
+		return true, nil
+	}
+	return true, g.checkPolicyGates(ctx, principal, art, key, adapter)
+}
+
 // attestable reports whether adapter can verify a build attestation for art.
 func attestable(adapter registry.Adapter, art registry.Artifact) bool {
 	av, ok := adapter.(registry.AttestationVerifier)

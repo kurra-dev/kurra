@@ -142,6 +142,33 @@ func TestGateway_ConcurrentTagPullsStopAtTheLastPull(t *testing.T) {
 	}
 }
 
+// A tag revalidated with a HEAD sets the count from the HEAD's headers
+// without spending a pull.
+func TestGateway_ARevalidatingHeadResyncs(t *testing.T) {
+	h := newMeteredHub(t, 100)
+	h.gets.Store(60) // others on the egress have pulled 60
+	store := quota.NewMemStore()
+	gw, a := hubGateway(t, h, store)
+	key := anonymousKey(a)
+	ctx := context.Background()
+	if _, err := gw.FetchMetadataLiveThrottled(ctx, auth.Principal{TenantID: "t1"}, tagArt("t1", "latest"), a); err != nil {
+		t.Fatal(err)
+	}
+	if got := quotatest.Remaining(t, store, key); got != 39 {
+		t.Fatalf("after the GET, remaining %d, want 39", got)
+	}
+	h.gets.Store(70)
+	if _, err := gw.FetchMetadataLiveThrottled(ctx, auth.Principal{TenantID: "t1"}, tagArt("t1", "latest"), a); err != nil {
+		t.Fatal(err)
+	}
+	if h.heads.Load() != 1 || h.gets.Load() != 70 {
+		t.Fatalf("revalidating sent %d HEADs and spent %d pulls", h.heads.Load(), h.gets.Load()-70)
+	}
+	if got := quotatest.Remaining(t, store, key); got != 30 {
+		t.Fatalf("after the HEAD, remaining %d, want 30", got)
+	}
+}
+
 // A tenant refused for its share of an anonymous limit is refused before it
 // takes a slot, as quota_share in cache.refused; a credentialed mirror of the
 // same hub is not shared.
