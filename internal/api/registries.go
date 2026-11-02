@@ -59,12 +59,9 @@ type createRegistryRequest struct {
 	// match one, else the bundle is recorded as failed; the signer is the
 	// workflow its certificate names, else its source repository, else its
 	// subject. Changing the list is audited. A Docker mirror accepts "blob_fetch_mode":
-	// "cache_first" (the default: a layer is downloaded and checked against
-	// policy before it is served) or "direct" (the layer is streamed to the
-	// client while it is stored, so on the first pull of a layer the digest,
-	// signature and attestation checks run at the end of the stream, not
-	// before the first byte; a layer that fails one is not stored; changing
-	// it is audited). A Helm
+	// "cache_first", the only mode: a layer is downloaded and checked against
+	// policy before it is served. The retired "direct" is still accepted and
+	// means the same; a mirror that stores it reports "cache_first". A Helm
 	// registry accepts "oci": true, which gives it a hostname for helm push
 	// and helm pull oci:// (without it the registry is a path-addressed
 	// classic chart repository at /helm/{slug}/ only; either way a hosted
@@ -459,9 +456,6 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		if req.StrictMode != nil {
 			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, created, " strict_mode="+strconv.FormatBool(*req.StrictMode))
 		}
-		if created.Ecosystem == ecosystem.Docker && registries.DockerBlobFetchMode(created.Settings) != registries.BlobFetchCacheFirst {
-			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, created, " blob_fetch_mode="+registries.DockerBlobFetchMode(created.Settings))
-		}
 		auditDeliveryMode(c, deps, registries.Registry{}, created)
 		if created.Ecosystem == ecosystem.Helm {
 			auditHelmMirrorSettings(c, deps, registries.Registry{}, created)
@@ -757,10 +751,6 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, updated, changedFields(req))
 		if req.StrictMode != nil {
 			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, updated, " strict_mode="+strconv.FormatBool(*req.StrictMode))
-		}
-		if mode := registries.DockerBlobFetchMode(updated.Settings); updated.Ecosystem == ecosystem.Docker &&
-			mode != registries.DockerBlobFetchMode(current.Settings) {
-			recordRegistryAudit(c, deps, audit.ActionRegistryBlobFetchMode, updated, " blob_fetch_mode="+mode)
 		}
 		auditDeliveryMode(c, deps, current, updated)
 		if updated.Ecosystem == ecosystem.Helm {

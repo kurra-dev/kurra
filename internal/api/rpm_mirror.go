@@ -380,7 +380,7 @@ func rpmBuildDeniedLocations(c *gin.Context, deps Deps, principal auth.Principal
 	var raw io.ReadCloser
 	if m := rpmHashedRepodata.FindStringSubmatch(primaryPath); m != nil {
 		primaryArt.ExpectedSHA256 = m[1]
-		raw, _, err = deps.Gateway.FetchWithAdapterAndMode(ctx, principal, primaryArt, adapter)
+		raw, _, err = deps.Gateway.FetchWithAdapter(ctx, principal, primaryArt, adapter)
 		if err != nil {
 			return nil, err
 		}

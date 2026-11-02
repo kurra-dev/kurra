@@ -6,7 +6,6 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"errors"
-	"fmt"
 	"io"
 	"testing"
 	"time"
@@ -24,40 +23,30 @@ func sha256Hex(s string) string {
 
 func TestGatewayFetch_ExpectedSHA256(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
-	for _, mode := range []FetchMode{FetchModeCacheFirst, FetchModeDirect} {
-		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			// mismatch: error, nothing stored
-			store := memstore.New()
-			adapter := &fakeAdapter{name: "cargo", body: "tampered"}
-			gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-			art := registry.Artifact{Ecosystem: "cargo", Name: "foo", Version: "1.0.0", Path: "foo-1.0.0.crate", ExpectedSHA256: sha256Hex("genuine")}
+	// mismatch: refused before any byte is served, nothing stored
+	store := memstore.New()
+	adapter := &fakeAdapter{name: "cargo", body: "tampered"}
+	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+	art := registry.Artifact{Ecosystem: "cargo", Name: "foo", Version: "1.0.0", Path: "foo-1.0.0.crate", ExpectedSHA256: sha256Hex("genuine")}
 
-			rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, mode)
-			if err == nil { // direct mode surfaces the mismatch while reading
-				_, err = io.ReadAll(rc)
-				_ = rc.Close()
-			}
-			if !errors.Is(err, ErrIntegrity) {
-				t.Fatalf("err = %v, want ErrIntegrity", err)
-			}
-			waitStoreEmpty(t, store)
-
-			// match: cached (own key, so direct mode's async cleanup of the
-			// failed Put above can't race it)
-			art.Version, art.Path = "1.0.1", "foo-1.0.1.crate"
-			good := &fakeAdapter{name: "cargo", body: "genuine"}
-			gw2 := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-			rc, _, err = gw2.fetchMode(context.Background(), principal, art, good, mode)
-			if err != nil {
-				t.Fatalf("matching fetch: %v", err)
-			}
-			if _, err := io.ReadAll(rc); err != nil {
-				t.Fatalf("matching read: %v", err)
-			}
-			_ = rc.Close()
-			waitStoreLen(t, store, 1)
-		})
+	if _, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("err = %v, want ErrIntegrity", err)
 	}
+	waitStoreEmpty(t, store)
+
+	// match: cached
+	art.Version, art.Path = "1.0.1", "foo-1.0.1.crate"
+	good := &fakeAdapter{name: "cargo", body: "genuine"}
+	gw2 := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+	rc, _, err := gw2.FetchWithAdapter(context.Background(), principal, art, good)
+	if err != nil {
+		t.Fatalf("matching fetch: %v", err)
+	}
+	if _, err := io.ReadAll(rc); err != nil {
+		t.Fatalf("matching read: %v", err)
+	}
+	_ = rc.Close()
+	waitStoreLen(t, store, 1)
 }
 
 func sha512Hex(s string) string {
@@ -65,41 +54,33 @@ func sha512Hex(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// A file named by its sha512 is held to it the same way, in both fetch modes.
+// A file named by its sha512 is held to it the same way.
 func TestGatewayFetch_ExpectedSHA512(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
-	for _, mode := range []FetchMode{FetchModeCacheFirst, FetchModeDirect} {
-		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			store := memstore.New()
-			adapter := &fakeAdapter{name: "apt", body: "tampered"}
-			gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-			art := registry.Artifact{Ecosystem: "apt", Path: "dists/x/main/binary-amd64/by-hash/SHA512/a", ExpectedSHA512: sha512Hex("genuine")}
+	store := memstore.New()
+	adapter := &fakeAdapter{name: "apt", body: "tampered"}
+	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+	art := registry.Artifact{Ecosystem: "apt", Path: "dists/x/main/binary-amd64/by-hash/SHA512/a", ExpectedSHA512: sha512Hex("genuine")}
 
-			rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, mode)
-			if err == nil {
-				_, err = io.ReadAll(rc)
-				_ = rc.Close()
-			}
-			var mismatch *ErrIntegrityMismatch
-			if !errors.Is(err, ErrIntegrity) || !errors.As(err, &mismatch) || mismatch.Algorithm != "sha512" {
-				t.Fatalf("err = %v, want a sha512 ErrIntegrity", err)
-			}
-			waitStoreEmpty(t, store)
-
-			art.Path = "dists/x/main/binary-amd64/by-hash/SHA512/b"
-			good := &fakeAdapter{name: "apt", body: "genuine"}
-			gw2 := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-			rc, _, err = gw2.fetchMode(context.Background(), principal, art, good, mode)
-			if err != nil {
-				t.Fatalf("matching fetch: %v", err)
-			}
-			if _, err := io.ReadAll(rc); err != nil {
-				t.Fatalf("matching read: %v", err)
-			}
-			_ = rc.Close()
-			waitStoreLen(t, store, 1)
-		})
+	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
+	var mismatch *ErrIntegrityMismatch
+	if !errors.Is(err, ErrIntegrity) || !errors.As(err, &mismatch) || mismatch.Algorithm != "sha512" {
+		t.Fatalf("err = %v, want a sha512 ErrIntegrity", err)
 	}
+	waitStoreEmpty(t, store)
+
+	art.Path = "dists/x/main/binary-amd64/by-hash/SHA512/b"
+	good := &fakeAdapter{name: "apt", body: "genuine"}
+	gw2 := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+	rc, _, err := gw2.FetchWithAdapter(context.Background(), principal, art, good)
+	if err != nil {
+		t.Fatalf("matching fetch: %v", err)
+	}
+	if _, err := io.ReadAll(rc); err != nil {
+		t.Fatalf("matching read: %v", err)
+	}
+	_ = rc.Close()
+	waitStoreLen(t, store, 1)
 }
 
 func TestGatewayPopulateFromBytes_ExpectedSHA256(t *testing.T) {
@@ -124,7 +105,7 @@ func TestGatewayPopulateFromBytes_ExpectedSHA256(t *testing.T) {
 
 func waitStoreEmpty(t *testing.T, store *memstore.Store) { t.Helper(); waitStoreLen(t, store, 0) }
 
-// waitStoreLen tolerates direct mode's background Put settling.
+// waitStoreLen tolerates a fill's commit settling after its readers return.
 func waitStoreLen(t *testing.T, store *memstore.Store, want int) {
 	t.Helper()
 	deadline := time.After(2 * time.Second)

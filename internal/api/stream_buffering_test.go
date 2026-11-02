@@ -99,8 +99,7 @@ func TestDeliveredStream_Buffering(t *testing.T) {
 		want Buffering
 	}{
 		{"hit", cache.Delivery{Hit: true}, BufferingAllowed},
-		{"cache_first miss, read back from storage", cache.Delivery{}, BufferingAllowed},
-		{"direct miss", cache.Delivery{Direct: true}, BufferingOff},
+		{"miss, read once committed", cache.Delivery{}, BufferingAllowed},
 		{"tailed miss", cache.Delivery{Tail: true}, BufferingOff},
 	} {
 		if got := deliveredStream(art, tc.d).Buffering; got != tc.want {
@@ -131,35 +130,31 @@ func getHint(t *testing.T, url, rangeSpec string) (int, string, []byte) {
 	return resp.StatusCode, resp.Header.Get(accelBufferingHeader), body
 }
 
-// A mirror artifact: yes when it is read from storage (a cache_first miss
-// once stored, then a hit), no when a direct-mode miss streams it from the
-// upstream.
+// A mirror artifact the client does not check against a digest it holds is
+// hinted yes, a miss once committed as well as a hit, whatever the tenant's
+// fetch_mode says: the retired direct means the same.
 func TestStreamPath_MirrorBufferingHint(t *testing.T) {
-	t.Run("cache_first", func(t *testing.T) {
-		deps := Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
-		srv := serveCargoThrough(t, deps, cargoStreamMirror(t, streamPathBody, 0))
-		for _, what := range []string{"miss", "hit"} {
-			status, hint, body := getHint(t, srv.URL+"/cargo/x", "")
-			if status != http.StatusOK || !bytes.Equal(body, streamPathBody) {
-				t.Fatalf("%s: status %d, %d bytes", what, status, len(body))
+	for name, s := range map[string]map[string]any{
+		"default":            nil,
+		"stored direct mode": {settings.KeyFetchMode: "direct"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			deps := Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
+			if s != nil {
+				deps.Gateway.Settings = fakeSettingsResolver{settings: s}
 			}
-			if hint != "yes" {
-				t.Fatalf("%s: X-Accel-Buffering = %q, want yes", what, hint)
+			srv := serveCargoThrough(t, deps, cargoStreamMirror(t, streamPathBody, 0))
+			for _, what := range []string{"miss", "hit"} {
+				status, hint, body := getHint(t, srv.URL+"/cargo/x", "")
+				if status != http.StatusOK || !bytes.Equal(body, streamPathBody) {
+					t.Fatalf("%s: status %d, %d bytes", what, status, len(body))
+				}
+				if hint != "yes" {
+					t.Fatalf("%s: X-Accel-Buffering = %q, want yes", what, hint)
+				}
 			}
-		}
-	})
-	t.Run("direct", func(t *testing.T) {
-		deps := Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
-		deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{settings.KeyFetchMode: "direct"}}
-		srv := serveCargoThrough(t, deps, cargoStreamMirror(t, streamPathBody, 0))
-		status, hint, body := getHint(t, srv.URL+"/cargo/x", "")
-		if status != http.StatusOK || !bytes.Equal(body, streamPathBody) {
-			t.Fatalf("status %d, %d bytes", status, len(body))
-		}
-		if hint != "no" {
-			t.Fatalf("X-Accel-Buffering = %q, want no", hint)
-		}
-	})
+		})
+	}
 }
 
 // A hosted file is hinted yes, whole or ranged; one storage cannot open is

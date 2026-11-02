@@ -386,7 +386,7 @@ func composerServeDist(c *gin.Context, deps Deps, reg registries.Registry, art r
 	if c.Request.Method == http.MethodHead && writeHeadFromStat(c, deps, principal, art, adapter) {
 		return
 	}
-	d, err := deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, deps, principal, art, registries.RouteArtifact, nil))
+	d, err := deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, deps, principal, art, registries.RouteArtifact))
 	if composerDistRateLimited(c, reg, principal, err) {
 		return
 	}

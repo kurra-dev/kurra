@@ -179,30 +179,30 @@ func ModulePassthrough(settings map[string]any) string {
 }
 
 // SettingBlobFetchMode is how a Docker mirror fetches a layer it does not have
-// yet. It overrides the tenant's fetch_mode, but not one the organization sets
-// (fetch_mode, or fetch_mode_overrides for docker): that applies instead.
+// yet. Every layer is fetched once, checked and stored before it is served,
+// whatever the setting says; it is kept so registries that set it still
+// validate.
 const SettingBlobFetchMode = "blob_fetch_mode"
 
 // Blob fetch modes.
 const (
 	// BlobFetchCacheFirst downloads the layer into storage and runs every
-	// check before the first byte reaches the client (the default).
+	// check before the first byte reaches the client (the only mode).
 	BlobFetchCacheFirst = "cache_first"
-	// BlobFetchDirect streams the layer to the client while it is stored. The
-	// checks that need the whole layer (its digest, signature and attestation)
-	// run at the end of the stream, so the client has the bytes before they
-	// finish; a layer that fails one ends the stream with an error and is not
-	// stored.
+	// BlobFetchDirect is retired. It is still accepted, for ever, and means
+	// the same as cache_first; a registry that stores it reports cache_first.
 	BlobFetchDirect = "direct"
 )
 
-// DockerBlobFetchMode is the blob fetch mode in settings, cache_first when
-// unset.
-func DockerBlobFetchMode(settings map[string]any) string {
-	if m, _ := settings[SettingBlobFetchMode].(string); m != "" {
-		return m
+// effectiveSettings is settings as a response reports them: a retired value
+// is reported as the one it now means. settings itself is never changed.
+func effectiveSettings(eco ecosystem.Ecosystem, settings map[string]any) map[string]any {
+	if eco != ecosystem.Docker || settings[SettingBlobFetchMode] != BlobFetchDirect {
+		return settings
 	}
-	return BlobFetchCacheFirst
+	out := maps.Clone(settings)
+	out[SettingBlobFetchMode] = BlobFetchCacheFirst
+	return out
 }
 
 // Settings of a hosted Docker registry's garbage collection.
@@ -265,8 +265,9 @@ func validateDockerSettings(kind Kind, settings map[string]any) error {
 			if kind != KindMirror {
 				return &SettingsError{Key: key, Message: "applies to mirror registries only"}
 			}
+			// direct is retired but still accepted; only cache_first is offered.
 			if m, ok := value.(string); !ok || (m != BlobFetchCacheFirst && m != BlobFetchDirect) {
-				return &SettingsError{Key: key, Message: "must be one of " + BlobFetchCacheFirst + ", " + BlobFetchDirect}
+				return &SettingsError{Key: key, Message: "must be " + BlobFetchCacheFirst}
 			}
 		case SettingGCGraceHours, SettingUntaggedRetentionDays:
 			if err := validateGCSetting(kind, key, value); err != nil {

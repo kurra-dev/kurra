@@ -103,8 +103,8 @@ func TestCachedEffectiveSettings_AnInvalidationDuringALookupIsNotUndone(t *testi
 
 func TestCachedEffectiveSettings_OrgSettingsReturnsOnlyTheOrganizationsKeys(t *testing.T) {
 	stores := &liveStores{
-		tenant: map[string]any{"tenant_key": "t", "fetch_mode": "direct"},
-		orgSet: map[string]any{"fetch_mode": "cache_first"},
+		tenant: map[string]any{"tenant_key": "t", "delivery_mode": "redirect"},
+		orgSet: map[string]any{"delivery_mode": "proxy"},
 	}
 	cache := newLiveCache(stores)
 	ctx := context.Background()
@@ -113,7 +113,7 @@ func TestCachedEffectiveSettings_OrgSettingsReturnsOnlyTheOrganizationsKeys(t *t
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got["fetch_mode"] != "cache_first" {
+	if len(got) != 1 || got["delivery_mode"] != "proxy" {
 		t.Fatalf("OrgSettings = %v, want only the organization's keys", got)
 	}
 

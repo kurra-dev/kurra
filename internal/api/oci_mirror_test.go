@@ -240,43 +240,22 @@ func refusalOf(rec *httptest.ResponseRecorder, aborted bool) int {
 	return rec.Code
 }
 
-// Blob misses are fetched cache-first by default: a layer whose bytes do not
-// match the digest it was requested by is refused before the first byte is
-// served (502). A mirror that opts into direct mode streams the layer and
-// refuses at the end of the stream, by cutting the connection.
-func TestOCIMirror_BlobFetchModeDefaultsToCacheFirstAndDirectVerifiesAtEndOfStream(t *testing.T) {
+// A layer that matches its digest is served whatever the mirror's
+// blob_fetch_mode says, the retired direct included. The mismatched case is
+// TestOCIMirror_StoredDirectModeIsServedByTheFill.
+func TestOCIMirror_EveryBlobFetchModeServesAMatchingLayer(t *testing.T) {
 	reg := ociMirrorRegistry()
 	reg.UpstreamCredentialID = ""
 	good := ociDigestOf("layer-bytes")
-	bad := ociDigestOf("other-bytes")
 
 	stubOCIAdapterFactory(t, &fakeOCIAdapter{ecosystem: "docker", body: "layer-bytes"})
-	newDeps := func() Deps { deps, _, _ := newOCITestDeps(t); return deps }
-
-	// A layer that matches its digest is served in every mode.
 	for _, settings := range []map[string]any{nil, {"blob_fetch_mode": "direct"}, {"blob_fetch_mode": "cache_first"}} {
+		deps, _, _ := newOCITestDeps(t)
 		reg.Settings = settings
-		rec, aborted := serveOCIHostAborting(newDeps(), reg, ociGetReq("/v2/library/alpine/blobs/"+good))
+		rec, aborted := serveOCIHostAborting(deps, reg, ociGetReq("/v2/library/alpine/blobs/"+good))
 		if aborted || rec.Code != http.StatusOK || rec.Body.String() != "layer-bytes" {
 			t.Fatalf("settings %v, matching digest = %d %q (aborted %v), want 200", settings, rec.Code, rec.Body, aborted)
 		}
-	}
-
-	reg.Settings = nil
-	rec, aborted := serveOCIHostAborting(newDeps(), reg, ociGetReq("/v2/library/alpine/blobs/"+bad))
-	if aborted || rec.Code != http.StatusBadGateway || !strings.Contains(rec.Body.String(), "DIGEST_INVALID") {
-		t.Fatalf("default mirror = %d %q (aborted %v), want the layer refused before serving (502 DIGEST_INVALID)", rec.Code, rec.Body, aborted)
-	}
-
-	reg.Settings = map[string]any{"blob_fetch_mode": "direct"}
-	if rec, aborted = serveOCIHostAborting(newDeps(), reg, ociGetReq("/v2/library/alpine/blobs/"+bad)); !aborted {
-		t.Fatalf("direct mirror = %d %q, want the connection cut at the end of the stream", rec.Code, rec.Body)
-	}
-
-	reg.Settings = map[string]any{"blob_fetch_mode": "cache_first"}
-	rec, aborted = serveOCIHostAborting(newDeps(), reg, ociGetReq("/v2/library/alpine/blobs/"+bad))
-	if aborted || rec.Code != http.StatusBadGateway {
-		t.Fatalf("explicit cache_first = %d (aborted %v), want 502", rec.Code, aborted)
 	}
 }
 

@@ -33,18 +33,16 @@ func (s failClosedSettings) EffectiveSettings(context.Context, string) (map[stri
 func TestBlocklistLookupError_FailsClosedWhenTheTenantAsks(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		mode FetchMode
 		warm bool
 	}{
-		{"cold, cache first", FetchModeCacheFirst, false},
-		{"cold, direct", FetchModeDirect, false},
-		{"already cached", FetchModeCacheFirst, true},
+		{"cold", false},
+		{"already cached", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			adapter := &fakeAdapter{name: "npm", body: "bytes"}
 			gw := robustnessGateway(t, memstore.New(), adapter)
 			if tc.warm {
-				if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+				if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -52,7 +50,7 @@ func TestBlocklistLookupError_FailsClosedWhenTheTenantAsks(t *testing.T) {
 			gw.Settings = failClosedSettings{on: true}
 			calls := adapter.calls
 
-			err := fetchFor(gw, robustnessArtifact, adapter, tc.mode)
+			err := fetchFor(gw, robustnessArtifact, adapter)
 			if !errors.As(err, new(*ErrBlocklistUnavailable)) {
 				t.Fatalf("err = %v, want ErrBlocklistUnavailable", err)
 			}
@@ -70,7 +68,7 @@ func TestBlocklistLookupError_FailsOpenByDefault(t *testing.T) {
 	gw := robustnessGateway(t, memstore.New(), adapter)
 	gw.Blocklist = erroringChecker{}
 	gw.Settings = failClosedSettings{on: false}
-	if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+	if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
 }
@@ -159,7 +157,7 @@ func TestBlocklistLookupError_UnreadableSettingsFailOpen(t *testing.T) {
 	gw := robustnessGateway(t, memstore.New(), adapter)
 	gw.Blocklist = erroringChecker{}
 	gw.Settings = fakeSettingsResolver{err: errors.New("settings unavailable")}
-	if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+	if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
 }

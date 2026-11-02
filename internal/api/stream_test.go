@@ -385,21 +385,18 @@ func TestStreamPath_WireHitStorageBreak(t *testing.T) {
 	requireOutcome(t, collect, map[string]int64{"none/last": int64(len(streamPathBody)), "storage/data": cutAt})
 }
 
-// A direct-mode miss whose upstream drops part way is cut, and the bytes sent
-// before the drop are metered.
-func TestStreamPath_DirectMissUpstreamBreak(t *testing.T) {
-	usage := &usagetest.Store{}
-	mp, collect := outcomeMeter(t)
-	deps := Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: usage, MeterProvider: mp}
+// A miss whose upstream drops part way sends the client none of it, though
+// the tenant's fetch_mode still says direct: the fill never commits, so the
+// request is refused before its first byte.
+func TestStreamPath_StoredDirectMissUpstreamBreakSendsNothing(t *testing.T) {
+	deps := Deps{Gateway: cache.New(storagetest.Shared{Store: memstore.New()}), Usage: &usagetest.Store{}}
 	deps.Gateway.Settings = fakeSettingsResolver{settings: map[string]any{settings.KeyFetchMode: "direct"}}
 	srv := serveCargoThrough(t, deps, cargoStreamMirror(t, streamPathBody, cutAt))
 
-	status, body, readErr := fetchThrough(t, srv.URL+"/cargo/x", "", "")
-	requireCutTransfer(t, status, body, readErr, len(streamPathBody))
-	if got := lastUsage(t, usageBytes(usage), 1); got != cutAt {
-		t.Fatalf("usage metered %d bytes, want the %d sent", got, cutAt)
+	status, body, _ := fetchThrough(t, srv.URL+"/cargo/x", "", "")
+	if status == http.StatusOK || len(body) >= cutAt {
+		t.Fatalf("status %d with %d bytes, want a refusal carrying none of the file", status, len(body))
 	}
-	requireOutcome(t, collect, map[string]int64{"upstream/data": cutAt})
 }
 
 // A cached OCI blob whose storage read breaks part way is cut, and the bytes

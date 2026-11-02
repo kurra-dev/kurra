@@ -31,7 +31,7 @@ func primedGateway(t *testing.T, store storage.Store) (*Gateway, *fakeAdapter) {
 	t.Helper()
 	adapter := &fakeAdapter{name: "npm", body: "0123456789"}
 	gw := robustnessGateway(t, store, adapter)
-	if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+	if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 		t.Fatalf("priming fetch: %v", err)
 	}
 	return gw, adapter

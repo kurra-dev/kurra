@@ -150,18 +150,18 @@ func (f fakeSettingsResolver) EffectiveSettings(ctx context.Context, tenantID st
 }
 
 // slowAdapter serves its body through an io.Pipe in two chunks, the
-// second gated behind release — so a direct-mode test can observe partial
-// delivery (bytes the client has read so far) before the "upstream"
-// finishes sending. A plain strings.Reader would let TeeReader/io.Copy
-// drain it in one shot, defeating the point of a streaming test.
+// second gated behind release — so a test can observe what a request gets
+// while the "upstream" is still sending.
 type slowAdapter struct {
 	name    string
 	release chan struct{} // closed to let the second chunk go out
+	calls   atomic.Int32
 }
 
 func (a *slowAdapter) Name() string { return a.name }
 
 func (a *slowAdapter) Fetch(ctx context.Context, art registry.Artifact) (io.ReadCloser, error) {
+	a.calls.Add(1)
 	pr, pw := io.Pipe()
 	go func() {
 		pw.Write([]byte("first-chunk-"))
@@ -643,140 +643,66 @@ func TestGatewayFetch_UpstreamIDScopesCacheKeyAndCredential(t *testing.T) {
 	}
 }
 
-// TestGatewayFetch_ModeResolvedFromSettings checks that
-// FetchWithAdapterAndMode consults Gateway.Settings to pick a mode, while
-// FetchWithAdapter (the unconditional entry point) ignores it entirely.
-func TestGatewayFetch_ModeResolvedFromSettings(t *testing.T) {
-	store := memstore.New()
+// A tenant whose settings still say direct, by default or for the
+// ecosystem, is served by the fill like any other: concurrent misses of one
+// cold file make one upstream fetch, and none of them gets a byte before the
+// file is checked and stored.
+func TestGatewayFetch_DirectSettingIsServedByTheFill(t *testing.T) {
+	for name, settings := range map[string]map[string]any{
+		"fetch_mode":           {"fetch_mode": "direct"},
+		"fetch_mode_overrides": {"fetch_mode": "cache_first", "fetch_mode_overrides": map[string]any{"npm": "direct"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			store := memstore.New()
+			adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
+			gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
+			gw.Settings = fakeSettingsResolver{settings: settings}
+			principal := auth.Principal{TenantID: "t1"}
+			art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+			key := storageKey(principal, art)
 
-	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
-	close(adapter.release) // don't actually exercise streaming here, just which path ran
+			const requests = 100
+			type result struct {
+				body   string
+				hit    bool
+				stored bool
+				err    error
+			}
+			results := make(chan result, requests)
+			for range requests {
+				go func() {
+					rc, hit, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
+					if err != nil {
+						results <- result{err: err}
+						return
+					}
+					stored, _ := store.Exists(context.Background(), key)
+					body, err := io.ReadAll(rc)
+					_ = rc.Close()
+					results <- result{body: string(body), hit: hit, stored: stored, err: err}
+				}()
+			}
 
-	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	gw.Settings = fakeSettingsResolver{settings: map[string]any{"fetch_mode": "direct"}}
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
+			select {
+			case r := <-results:
+				t.Fatalf("a request was answered (%+v) before the upstream finished sending", r)
+			case <-time.After(50 * time.Millisecond):
+			}
+			close(adapter.release)
 
-	rc, hit, err := gw.FetchWithAdapterAndMode(context.Background(), principal, art, adapter)
-	if err != nil {
-		t.Fatalf("FetchWithAdapterAndMode: %v", err)
-	}
-	body, _ := io.ReadAll(rc)
-	rc.Close()
-	if hit || string(body) != "first-chunk-second-chunk" {
-		t.Fatalf("unexpected result: hit=%v body=%q", hit, body)
-	}
-
-	// Give the direct-mode background Put a moment to land, then confirm
-	// it's actually in storage (not just streamed to the client).
-	for range 100 {
-		if exists, _ := store.Exists(context.Background(), "t1/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"); exists {
-			break
-		}
-		time.Sleep(time.Millisecond)
-	}
-	if exists, _ := store.Exists(context.Background(), "t1/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"); !exists {
-		t.Fatal("expected the direct-mode fetch to still populate storage in the background")
-	}
-}
-
-// TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes checks the
-// actual point of direct mode: the caller can read bytes as they arrive,
-// before the upstream response — and so the background storage write —
-// has finished.
-func TestGatewayFetch_DirectModeStreamsBeforeStorageCompletes(t *testing.T) {
-	store := memstore.New()
-
-	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
-
-	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-
-	rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
-	if err != nil {
-		t.Fatalf("fetchMode: %v", err)
-	}
-	defer rc.Close()
-
-	buf := make([]byte, len("first-chunk-"))
-	if _, err := io.ReadFull(rc, buf); err != nil {
-		t.Fatalf("read first chunk: %v", err)
-	}
-	if string(buf) != "first-chunk-" {
-		t.Fatalf("unexpected first chunk: %q", buf)
-	}
-
-	// The upstream hasn't sent the second chunk yet, so storage can't
-	// possibly hold the complete artifact — the whole point of streaming.
-	key := "t1/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"
-	if exists, _ := store.Exists(context.Background(), key); exists {
-		t.Fatal("expected storage to not yet have the complete artifact")
-	}
-
-	close(adapter.release)
-	rest, err := io.ReadAll(rc)
-	if err != nil {
-		t.Fatalf("read rest: %v", err)
-	}
-	if string(rest) != "second-chunk" {
-		t.Fatalf("unexpected remainder: %q", rest)
-	}
-}
-
-// TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact checks
-// that closing the returned reader before it's fully consumed (a client
-// disconnect) never leaves a truncated entry that a later fetch would
-// serve as if it were the complete artifact.
-func TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact(t *testing.T) {
-	store := memstore.New()
-
-	adapter := &slowAdapter{name: "npm", release: make(chan struct{})}
-
-	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Path: "left-pad-1.0.0.tgz"}
-
-	rc, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
-	if err != nil {
-		t.Fatalf("fetchMode: %v", err)
-	}
-
-	buf := make([]byte, len("first-chunk-"))
-	if _, err := io.ReadFull(rc, buf); err != nil {
-		t.Fatalf("read first chunk: %v", err)
-	}
-	rc.Close() // abort before the second chunk ever arrives
-	close(adapter.release)
-
-	key := "t1/npm/left-pad/1.0.0/left-pad-1.0.0.tgz"
-	deadline := time.After(2 * time.Second)
-	for {
-		if exists, _ := store.Exists(context.Background(), key); !exists {
-			break // never landed, or was cleaned up — either is correct
-		}
-		select {
-		case <-deadline:
-			t.Fatal("a truncated entry is still present in storage after an aborted direct-mode fetch")
-		case <-time.After(time.Millisecond):
-		}
-	}
-
-	// A subsequent Fetch must be a real (successful) miss, not a hit
-	// serving whatever partial bytes leaked through.
-	adapter2 := &fakeAdapter{name: "npm", body: "full-artifact"}
-	gw2 := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	rc2, hit, err := gw2.FetchWithAdapter(context.Background(), principal, art, adapter2)
-	if err != nil {
-		t.Fatalf("follow-up Fetch: %v", err)
-	}
-	body, _ := io.ReadAll(rc2)
-	rc2.Close()
-	if hit {
-		t.Fatal("expected a miss, not a hit on truncated/leftover data")
-	}
-	if string(body) != "full-artifact" {
-		t.Fatalf("unexpected body: %q", body)
+			for range requests {
+				r := <-results
+				if r.err != nil || r.body != "first-chunk-second-chunk" {
+					t.Fatalf("body %q, err %v", r.body, r.err)
+				}
+				if !r.hit && !r.stored {
+					t.Fatal("a miss was answered before its file was stored")
+				}
+			}
+			if n := adapter.calls.Load(); n != 1 {
+				t.Fatalf("upstream fetches = %d, want 1 for %d concurrent requests", n, requests)
+			}
+		})
 	}
 }
 
@@ -797,7 +723,7 @@ func (f fakeBlocklistChecker) Check(ctx context.Context, principal auth.Principa
 }
 
 // TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream is checkBlocklist's
-// core safety property on a cache_first-mode miss (populate): a
+// core safety property on a miss (populate): a
 // Block verdict must stop the request before adapter.Fetch is ever
 // invoked — a denylisted package must never reach upstream at all, let
 // alone be served.
@@ -831,7 +757,7 @@ func TestGatewayFetch_BlocklistBlocked_NeverCallsUpstream(t *testing.T) {
 }
 
 // TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo checks the
-// hit-path half of checkBlocklist (fetchMode's hit branch): an artifact
+// hit-path half of checkBlocklist (deliver's hit branch): an artifact
 // that was cached before it was isolated/denylisted must stop being
 // served, not silently continue serving stale cached bytes forever.
 func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T) {
@@ -856,39 +782,6 @@ func TestGatewayFetch_BlocklistBlocked_BlocksAnAlreadyCachedHitToo(t *testing.T)
 	var blocked *ErrArtifactBlocked
 	if !errors.As(err, &blocked) {
 		t.Fatalf("expected an ErrArtifactBlocked on the now-isolated cached hit, got %v", err)
-	}
-}
-
-// TestGatewayFetch_DirectModeBlocklistGated is the regression test for
-// the bug fetchDirect's doc comment now documents: an isolated/
-// denylisted artifact must not stream straight through to
-// the caller just because a tenant's fetch_mode is "direct". Unlike
-// the checks that need the full artifact bytes (run at the end of the
-// stream in direct mode), Blocklist is a name/version lookup with no such
-// excuse, and fetchMode's hit branch/populate already enforce it —
-// fetchDirect must too.
-func TestGatewayFetch_DirectModeBlocklistGated(t *testing.T) {
-	store := memstore.New()
-
-	adapter := &fakeAdapter{name: "npm", body: "should-never-be-fetched"}
-
-	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
-	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Reasons: []string{"synthetic test verdict"}}}
-	principal := auth.Principal{TenantID: "t1"}
-	art := registry.Artifact{Ecosystem: "npm", Name: "isolated-pkg", Version: "1.0.0", Path: "isolated-pkg-1.0.0.tgz"}
-
-	_, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
-	var blocked *ErrArtifactBlocked
-	if !errors.As(err, &blocked) {
-		t.Fatalf("expected an ErrArtifactBlocked from a direct-mode miss, got %v", err)
-	}
-	if adapter.calls != 0 {
-		t.Fatalf("expected adapter never called for an isolated artifact, got %d calls", adapter.calls)
-	}
-
-	key := storageKey(principal, art)
-	if exists, _ := store.Exists(context.Background(), key); exists {
-		t.Fatal("expected the blocked artifact to not be left in storage")
 	}
 }
 
@@ -953,7 +846,7 @@ func TestGatewayFetch_ReputationBlocked_NeverCallsUpstream(t *testing.T) {
 }
 
 // TestGatewayFetch_ReputationBlocked_BlocksAnAlreadyCachedHitToo checks
-// the hit-path half of checkReputation (fetchMode's hit branch) — an
+// the hit-path half of checkReputation (deliver's hit branch) — an
 // artifact that was cached before Reputation flagged it must stop being
 // served, the same "block already-cached content" property
 // checkBlocklist has.

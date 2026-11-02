@@ -38,7 +38,7 @@ func TestDeliver_AStreamedHitCostsOneStorageRequest(t *testing.T) {
 	store := &callCountingStore{Store: memstore.New()}
 	adapter := &fakeAdapter{name: "npm", body: "bytes"}
 	gw := robustnessGateway(t, store, adapter)
-	if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+	if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 		t.Fatalf("priming fetch: %v", err)
 	}
 

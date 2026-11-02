@@ -31,7 +31,7 @@ func TestValidateSettings_Helm(t *testing.T) {
 		{"an unknown signature policy", registries.KindHosted, map[string]any{"signature_policy": "optional"}, false},
 		{"a signature policy that is not text", registries.KindHosted, map[string]any{"signature_policy": true}, false},
 		{"a signature policy on a mirror", registries.KindMirror, map[string]any{"signature_policy": "verify"}, false},
-		{"unknown setting", registries.KindHosted, map[string]any{"blob_fetch_mode": "direct"}, false},
+		{"unknown setting", registries.KindHosted, map[string]any{"blob_fetch_mode": "cache_first"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
