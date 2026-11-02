@@ -7,7 +7,6 @@ import (
 	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used
 	"time"
 
-	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/fairqueue"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -41,25 +40,29 @@ func WithUpstreamMaxWait(d time.Duration) Option {
 	return func(g *Gateway) { g.upstreamMaxWait = d }
 }
 
-// waitUpstreamBounded waits for a token of kind (and of own, the budget of
-// the credential the call goes out with), answering ErrUpstreamBusy at
-// once when the limiter's next turn comes after the bound or ctx's deadline,
-// with RetryAfter set to that turn. Without it a burst of different cold
-// artifacts queues every request behind the limit, each holding a goroutine,
-// an upload slot and a client that has usually gone by the time its turn
-// comes.
-func (g *Gateway) waitUpstreamBounded(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, own credentialBudget) error {
-	limit := g.upstreamMaxWait
-	if limit == 0 {
-		limit = defaultUpstreamMaxWait
+// upstreamWaitBound is how long a call's rate-limit waits may take in all;
+// negative is as long as its context allows.
+func (g *Gateway) upstreamWaitBound() time.Duration {
+	if g.upstreamMaxWait == 0 {
+		return defaultUpstreamMaxWait
 	}
+	return g.upstreamMaxWait
+}
+
+// waitUpstreamBounded runs wait, a wait for rate-limit tokens for art, for at
+// most limit (none when negative), answering ErrUpstreamBusy at once when the
+// limiter's next turn comes after limit or ctx's deadline, with RetryAfter set
+// to that turn. Without it a burst of different cold artifacts queues every
+// request behind the limit, each holding a goroutine, an upload slot and a
+// client that has usually gone by the time its turn comes.
+func (g *Gateway) waitUpstreamBounded(ctx context.Context, art registry.Artifact, limit time.Duration, wait func(context.Context) error) error {
 	waitCtx := ctx
 	if limit > 0 {
 		var cancel context.CancelFunc
 		waitCtx, cancel = context.WithTimeout(ctx, limit)
 		defer cancel()
 	}
-	err := g.waitUpstreamFor(waitCtx, kind, principal, art, adapter, own)
+	err := wait(waitCtx)
 	var tooLong *ratelimit.WaitTooLongError
 	switch {
 	case err == nil:
@@ -70,9 +73,9 @@ func (g *Gateway) waitUpstreamBounded(ctx context.Context, kind UpstreamKind, pr
 	case limit > 0 && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
 		// A backend that slept until the bound rather than refusing up front.
 		g.countRefusal(ctx, art.Ecosystem, RefusedRateLimit)
-		return &ErrUpstreamBusy{Artifact: art, RetryAfter: limit, Reason: RefusedRateLimit}
+		return &ErrUpstreamBusy{Artifact: art, RetryAfter: g.upstreamWaitBound(), Reason: RefusedRateLimit}
 	}
-	return err
+	return fmt.Errorf("cache: rate limit: %w", err)
 }
 
 // Reasons of an ErrUpstreamBusy a response treats apart: the rate limit

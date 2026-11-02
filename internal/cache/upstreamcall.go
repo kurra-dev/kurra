@@ -2,9 +2,8 @@ package cache
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/netguard"
@@ -38,18 +37,24 @@ type UpstreamCall struct {
 	// a cold fill counts its subscribers; nil counts as one. A queued call
 	// nobody waits on any more stands aside for other tenants' calls.
 	Waiters *atomic.Int32
+
+	// holdsSlot is whether the caller already holds a slot of the call's
+	// kind toward its host while it makes the call.
+	holdsSlot bool
 }
 
 // CallUpstream runs do against an upstream under the gateway's protections,
 // in this order: the tenant's organization is tagged on the context (for the
 // private-network allowlist at dial time); for a Throttled call, the backoff
 // window and the known quota are checked, so an upstream that asked to be left
-// alone is not contacted; a slot is taken under the in-flight caps and held
-// until do returns; the per-upstream rate limit is waited on; the mirror's
-// credential is resolved, and a configured credential that cannot be resolved
-// fails the call rather than going out anonymously; do runs; and, for a
-// Throttled call, a throttling answer opens the backoff window and a success
-// closes it. How do's request ended is reported for the host's state.
+// alone is not contacted; the mirror's credential is resolved, and a
+// configured credential that cannot be resolved fails the call rather than
+// going out anonymously; the credential's and the tenant's rate limits are
+// waited on; a slot is taken under the in-flight caps and held until do
+// returns; the host's rate ceiling is waited on if it had no token before the
+// slot; do runs; and, for a Throttled call, a throttling answer opens the
+// backoff window and a success closes it. How do's request ended is reported
+// for the host's state. A call refused a slot gives its tokens back.
 //
 // do receives the context to use (carrying the quota observer) and the
 // credential, nil when the mirror has none. What do returns must not stream
@@ -120,10 +125,38 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 			return g.beforeHitLane(ctx, call, host, lane)
 		}
 	}
-	// The slot comes before the rate limit, so a token is only spent on a
-	// call that goes out.
+	// The credential is resolved before the rate limit: its own limit is the
+	// first bucket the call waits on, and one that cannot be resolved spends
+	// no token.
+	var resolved *upstreamcred.Resolved
+	var cred *registry.Credential
+	if !call.Anonymous {
+		var err error
+		if resolved, cred, err = g.lookupCredential(ctx, p, art); err != nil {
+			return ctx, nil, noRelease, err
+		}
+	}
+	own := credentialBudgetOf(resolved)
+	lb := g.limiter.bucketsFor(call.Kind, p.TenantID, g.upstreamRateKey(art, adapter), host, own)
+	if call.holdsSlot && g.limiter.waitsOnCallerBuckets(call.Kind, own) && g.inflightCaps.capped(call.Kind, host) {
+		g.slotHeldWaiting.Add(ctx, 1)
+	}
+	// The credential's and tenant's tokens come before the slot, so no slot
+	// is held waiting for them; the ceiling's, when it is not there now, after
+	// it. A call refused a slot gives its tokens back, so a token is only
+	// spent on a call that goes out.
+	bound, start := g.upstreamWaitBound(), time.Now()
+	err := g.waitUpstreamBounded(ctx, art, bound, func(ctx context.Context) error { return g.limiter.waitCaller(ctx, lb) })
+	waited := time.Since(start)
+	if err != nil {
+		g.recordRateLimitWait(ctx, art, waited)
+		return ctx, nil, noRelease, err
+	}
+	ceiling := g.limiter.allowCeiling(lb)
 	release, err := g.acquireUpstreamSlot(ctx, call, host)
 	if err != nil {
+		g.limiter.refundCall(lb, ceiling)
+		g.recordRateLimitWait(ctx, art, waited)
 		return ctx, nil, noRelease, err
 	}
 	handed := false
@@ -132,27 +165,20 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 			release()
 		}
 	}()
-	// The credential is resolved before the rate limit: its own limit is the
-	// first bucket the call waits on, and one that cannot be resolved spends
-	// no token.
-	var resolved *upstreamcred.Resolved
-	var cred *registry.Credential
-	if !call.Anonymous {
-		if resolved, cred, err = g.lookupCredential(ctx, p, art); err != nil {
+	if !ceiling {
+		if bound > 0 {
+			bound = max(bound-waited, time.Nanosecond)
+		}
+		start = time.Now()
+		err = g.waitUpstreamBounded(ctx, art, bound, func(ctx context.Context) error { return g.limiter.waitCeiling(ctx, lb) })
+		waited += time.Since(start)
+		if err != nil {
+			g.limiter.refundCall(lb, false)
+			g.recordRateLimitWait(ctx, art, waited)
 			return ctx, nil, noRelease, err
 		}
 	}
-	own := credentialBudgetOf(resolved)
-	if g.limiter.waitsOnCallerBuckets(call.Kind, own) && g.inflightCaps.capped(call.Kind, host) {
-		g.slotHeldWaiting.Add(ctx, 1)
-	}
-	if err := g.waitUpstreamBounded(ctx, call.Kind, p, art, adapter, own); err != nil {
-		var busy *ErrUpstreamBusy
-		if errors.As(err, &busy) {
-			return ctx, nil, noRelease, err
-		}
-		return ctx, nil, noRelease, fmt.Errorf("cache: rate limit: %w", err)
-	}
+	g.recordRateLimitWait(ctx, art, waited)
 	if cred != nil {
 		g.markCredentialUsed(p, art)
 	}

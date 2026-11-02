@@ -15,7 +15,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
-// countingLimiter is a TokenBucket that records the key of every Wait.
+// countingLimiter is a TokenBucket that records the key of every Wait and
+// Allow.
 type countingLimiter struct {
 	*ratelimit.TokenBucket
 	mu   sync.Mutex
@@ -23,13 +24,22 @@ type countingLimiter struct {
 }
 
 func (c *countingLimiter) Wait(ctx context.Context, key string, rate, burst float64) error {
-	c.mu.Lock()
-	c.keys = append(c.keys, key)
-	c.mu.Unlock()
+	c.record(key)
 	return c.TokenBucket.Wait(ctx, key, rate, burst)
 }
 
-func (c *countingLimiter) waited() []string {
+func (c *countingLimiter) Allow(key string, rate, burst float64) (bool, time.Duration, int) {
+	c.record(key)
+	return c.TokenBucket.Allow(key, rate, burst)
+}
+
+func (c *countingLimiter) record(key string) {
+	c.mu.Lock()
+	c.keys = append(c.keys, key)
+	c.mu.Unlock()
+}
+
+func (c *countingLimiter) called() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return append([]string(nil), c.keys...)
@@ -239,8 +249,8 @@ func TestUpstreamLimiter_NoCredentialLimitNoExtraBackendCall(t *testing.T) {
 			if (err != nil) != (tc.credential == "gone") {
 				t.Fatalf("err = %v", err)
 			}
-			if got := backend.waited(); strings.Join(got, ",") != strings.Join(tc.want, ",") {
-				t.Fatalf("backend waits = %v, want %v", got, tc.want)
+			if got := backend.called(); strings.Join(got, ",") != strings.Join(tc.want, ",") {
+				t.Fatalf("backend calls = %v, want %v", got, tc.want)
 			}
 		})
 	}
