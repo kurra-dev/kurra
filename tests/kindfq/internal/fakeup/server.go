@@ -94,6 +94,9 @@ type request struct {
 func (s *Server) begin(w http.ResponseWriter, r *http.Request, rq *request) (done func(), proceed bool) {
 	rq.rule, rq.cfg = s.State.match(rq.host, rq.identity, rq.class)
 	s.Rec.Count(rq.host, rq.identity, rq.class, 1)
+	if rq.class != ClassToken && rq.class != ClassPing {
+		s.Rec.Call(rq.host, rq.source)
+	}
 	since, remain, waiting, watched := s.State.whileWaiting(rq.host, rq.identity)
 	switch {
 	case waiting:

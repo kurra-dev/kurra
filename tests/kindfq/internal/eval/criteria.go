@@ -804,22 +804,34 @@ func (r *Run) c6(c *Criterion, ref *Run) {
 	for _, s := range r.Scrapes {
 		ips[s.Pod] = s.IP
 	}
-	worst, windows := 0, 0
+	// A probe whose bearer token expired is three arrivals (the 401, the
+	// token, the call); the fake counts the calls alone where it can.
+	counted := "arrivals"
+	for _, src := range r.Sources {
+		for _, b := range src {
+			if b.Counts["calls"] > 0 {
+				counted = "calls"
+			}
+		}
+	}
+	worst, worstAll, windows := 0, 0, 0
 	for pod, t := range opened {
 		src := r.Sources[fakeup.SeriesKey{Host: host, Identity: ips[pod]}]
 		from := t/1000 + 2
 		for w := from; w+30 <= r.doneSec(); w += 30 {
-			cnt := int64(0)
+			cnt, all := int64(0), int64(0)
 			for s := w; s < w+30; s++ {
 				if b := src[s]; b != nil {
-					cnt += b.Counts["arrivals"]
+					cnt += b.Counts[counted]
+					all += b.Counts["arrivals"]
 				}
 			}
 			windows++
 			worst = max(worst, int(cnt))
+			worstAll = max(worstAll, int(all))
 		}
 	}
-	c.check("at most one probe per window", worst <= 1, fmt.Sprintf("most arrivals in a 30 s window after the breaker opened: %d (%d windows over %d pods; first open %ds after the fault)", worst, windows, len(opened), (minOpen(opened)-start)/1000), "<= 1")
+	c.check("at most one probe per window", worst <= 1, fmt.Sprintf("most %s in a 30 s window after the breaker opened: %d (%d with token fetches and challenges; %d windows over %d pods; first open %ds after the fault)", counted, worst, worstAll, windows, len(opened), (minOpen(opened)-start)/1000), "<= 1")
 }
 
 func minOpen(m map[string]int64) int64 {

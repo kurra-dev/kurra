@@ -166,6 +166,14 @@ func (r *Recorder) Arrival(host, addr string) {
 	r.get(r.sources, SeriesKey{host, addr}).bucket(r.now().Unix()).count("arrivals", 1)
 }
 
+// Call records an authorised artifact or metadata request from addr: an
+// arrival that is not a token fetch, a ping or a 401 challenge.
+func (r *Recorder) Call(host, addr string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.get(r.sources, SeriesKey{host, addr}).bucket(r.now().Unix()).count("calls", 1)
+}
+
 // Open records a call of group starting; the returned func records its end.
 func (r *Recorder) Open(host, identity, group string) func() {
 	r.mu.Lock()
