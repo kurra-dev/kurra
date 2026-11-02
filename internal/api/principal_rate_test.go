@@ -141,6 +141,24 @@ func TestPrincipalLimits_TheRateReserveCountsTokens(t *testing.T) {
 	}
 }
 
+// A principal alone is never held out of the rate's reserve by its own
+// refusals while it was quiet.
+func TestPrincipalLimits_ALonePrincipalLosesNoTokens(t *testing.T) {
+	l, clock := newTestPrincipalLimits()
+	h := newRateHolder(t, l, 8)
+	h.askN("ci", 8)
+	clock.advance(principalWantWindow)
+	// Quiet now, CI is refused by the empty bucket.
+	if reason := reasonOf(h.ask("ci")); reason != rejectRPS {
+		t.Fatalf("at an empty bucket: %q", reason)
+	}
+	for range 6 {
+		h.tokens.Refund("t1", slowRPS, 8)
+	}
+	// Recent again after two, it takes the bucket down to nothing.
+	h.askN("ci", 6)
+}
+
 // A request rate of 0 or less is off: the bucket reports nothing left, and
 // the reserve is not applied.
 func TestPrincipalLimits_NoRateSkipsTheReserve(t *testing.T) {

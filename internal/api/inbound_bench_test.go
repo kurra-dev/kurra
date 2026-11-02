@@ -172,6 +172,8 @@ type inboundRun struct {
 	ciTokens map[string][]string
 	sides    map[string]*inboundSide
 	elapsed  time.Duration
+	// principals counts the requests parked and resumed.
+	principals *PrincipalLimits
 }
 
 func runInbound(b *testing.B, c inboundCase) {
@@ -223,15 +225,18 @@ func runInboundOnce(b *testing.B, c inboundCase) *inboundRun {
 		Usage:                       &usagetest.Store{},
 		RateLimitTokens:             ratelimit.NewTokenBucket(),
 		RateLimitConcurrency:        ratelimit.NewConcurrencyLimiter(),
+		RateLimitPrincipals:         NewPrincipalLimits(),
 		RateLimitDefaultRPS:         c.rps,
 		RateLimitDefaultBurst:       c.burst,
 		RateLimitDefaultConcurrency: c.concurrency,
 	}
+	run.principals = deps.RateLimitPrincipals
 
 	// The hits are fetched through a handler of their own limits, so the
 	// run starts with the tenant's full.
 	warm := deps
 	warm.RateLimitTokens, warm.RateLimitConcurrency = ratelimit.NewTokenBucket(), ratelimit.NewConcurrencyLimiter()
+	warm.RateLimitPrincipals = NewPrincipalLimits()
 	warmHandler := NewOCIHostHandler(warm)
 	for i := range inboundHits {
 		digest := upstream.layer("hit-" + strconv.Itoa(i))
@@ -360,6 +365,9 @@ func reportInbound(b *testing.B, run *inboundRun) {
 		s.served.Report(b, name+"-served")
 	}
 	b.ReportMetric(float64(run.upstream.fetches.Load()), "upstream-fetches")
+	b.ReportMetric(float64(run.principals.parks.Load()), "parked")
+	b.ReportMetric(float64(run.principals.resumes.Load()), "resumed")
+	b.ReportMetric(float64(run.principals.parkRefusals.Load()), "queue-full")
 }
 
 // BenchmarkInbound runs the inbound limit cases.
