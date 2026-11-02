@@ -498,8 +498,9 @@ With `redirect`:
 - **Always streamed through kurra:** the simple index pages, `<file>.metadata`,
   `<file>.asc`, provenance, every `HEAD`, small files, and everything when the
   tenant's store cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
-  redirected like a hit. In `direct` mode the miss streams to the client.
+- **Mirror misses:** a miss is fetched, stored and then redirected like a hit,
+  unless it is a large file pip reads as it arrives (see [the digest-pinned
+  tail](../gateway/flows.md#the-digest-pinned-tail)), which streams.
 - An unauthenticated request is `401` and a reserved or refused name is `403`,
   never a redirect.
 
@@ -520,7 +521,7 @@ metered as `bytes_redirected`, streamed bytes as `bytes_served`.
   scope; simple-index live-proxy in PEP 691 JSON or PEP 503 HTML (Accept
   negotiated, converted either way) with file-URL rewriting for any file
   host the upstream's index names; cache-through file and `.metadata` fetch
-  with the same coalescing/fetch-mode/credential support every ecosystem gets
+  with the same coalescing/checks/credential support every ecosystem gets
   from `cache.Gateway`; reserved and ever-hosted names refused (403).
 - Hosted namespace and trust: strict mode (default on), reservations, the
   ever-hosted record that feeds the mirrors' deny list, the public-name

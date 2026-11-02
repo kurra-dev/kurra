@@ -479,8 +479,7 @@ With `redirect`:
 - **Always streamed through kurra:** everything under `repodata/`
   (`repomd.xml`, its signature and key, the generated metadata), every `HEAD`,
   small packages, and everything when the tenant's store cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
-  redirected like a hit. In `direct` mode the miss streams to the client.
+- **Mirror misses:** a miss is fetched, stored and then redirected like a hit.
 - An unauthenticated request is `401` and a denied package is `403`, never a
   redirect.
 

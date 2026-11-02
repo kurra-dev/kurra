@@ -528,8 +528,7 @@ With `redirect`:
 - **Always streamed through kurra:** checksum files (`.sha1`, `.md5`, `.sha256`,
   `.sha512`), signatures (`.asc`), POMs and `maven-metadata.xml`, every `HEAD`,
   small files, and everything when the tenant's store cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
-  redirected like a hit. In `direct` mode the miss streams to the client.
+- **Mirror misses:** a miss is fetched, stored and then redirected like a hit.
 - An unauthenticated request is `401` and a reserved group or artifact is `403`,
   never a redirect.
 

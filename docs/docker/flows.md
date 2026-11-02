@@ -69,7 +69,7 @@ sequenceDiagram
 
     Docker->>H: GET /v2/library/alpine/manifests/sha256:<digest>
     H->>H: repository reserved? (explicit reservations only)
-    H->>GW: FetchWithAdapterAndMode(artifact scoped to the mirror registry)
+    H->>GW: FetchWithAdapter(artifact scoped to the mirror registry)
     GW->>Q: Get(quota key: the mirror's credential, else the shared anonymous budget)
     alt already known exhausted
         Q-->>GW: exhausted

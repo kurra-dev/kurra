@@ -58,10 +58,10 @@ left to send once the checks pass small: against a local S3-compatible store wit
 `cache.commit.duration` (by ecosystem and kind, `put` or `multipart`). A fill the spool cannot hold that is judged only
 by its digests sends its parts from memory instead, and its requests read the committed object back from storage.
 
-Two writes still go to a **staging key**, `<registry-id>/.pending/<random>/<rest of the key>`, and take their real key
+One write still goes to a **staging key**, `<registry-id>/.pending/<random>/<rest of the key>`, and takes its real key
 only once checked ([`pendingKey`](../../internal/cache/pending.go), [`storage.Promote`](../../internal/storage/copy.go): a
-server-side copy where the store has one, a read and write otherwise): a `direct`-mode fetch, written as it streams to
-the client, and a cold fetch to a store that cannot commit. The time that promotion takes is recorded as
+server-side copy where the store has one, a read and write otherwise): a cold fetch to a store that cannot commit. The
+retired `direct` fetch mode no longer writes one. The time that promotion takes is recorded as
 `cache.promote.duration` (by ecosystem). Nothing serves from a staging key, so a file that is refused, or whose cleanup
 fails, never becomes visible under its real name. Staged files left by a process that died midway are invisible to
 clients. An hourly job ([`stagingsweep`](../../internal/stagingsweep/sweep.go)) removes any older than 6 hours, which is

@@ -371,9 +371,8 @@ With `redirect`:
 - **Always streamed through kurra:** the compact index (`versions`, `names`,
   `info/<gem>`), the legacy specs routes, every `HEAD`, small gems, and
   everything when the tenant's store cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, checked against
-  the info checksum, stored and then redirected like a hit. In `direct` mode the
-  miss streams to the client.
+- **Mirror misses:** a miss is fetched, checked against the info checksum,
+  stored and then redirected like a hit.
 - An unauthenticated request is `401` and a reserved or ever-hosted gem is
   `403`, never a redirect.
 

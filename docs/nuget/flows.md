@@ -34,7 +34,7 @@ sequenceDiagram
     Dn->>CG: GET /nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
     CG->>CG: lowercase id and version, bind the file name to them
     CG->>DN: MirrorDenied(tenant, nuget, id)
-    CG->>GW: FetchWithAdapterAndMode(artifact under the registry's storage prefix)
+    CG->>GW: Deliver(artifact under the registry's storage prefix)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss

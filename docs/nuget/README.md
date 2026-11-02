@@ -467,8 +467,7 @@ With `redirect`:
 - **Always streamed through kurra:** `.nuspec` files, the service index, version
   lists, registration documents, search and autocomplete, every `HEAD`, small
   packages, and everything when the tenant's store cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
-  redirected like a hit. In `direct` mode the miss streams to the client.
+- **Mirror misses:** a miss is fetched, stored and then redirected like a hit.
 - An unauthenticated request is `401` and a reserved id is `404`, never a
   redirect.
 
