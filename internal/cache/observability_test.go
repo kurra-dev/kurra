@@ -98,8 +98,8 @@ func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
 }
 
 // The fair-queuing gauges and counters are read at scrape: a held slot shows
-// as executing on the artifact dispatcher, a refusal under its reason, and a
-// token wait begun with a slot held is counted.
+// as executing on the artifact dispatcher, a refusal under its reason, and no
+// token wait begun with a slot held.
 func TestGateway_RecordsFairQueueMetrics(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
@@ -154,8 +154,8 @@ func TestGateway_RecordsFairQueueMetrics(t *testing.T) {
 	for _, dp := range sumDataPoints(t, &rm, "cache.upstream_fq.slot_held_waiting") {
 		waits += dp.Value
 	}
-	if waits != 1 {
-		t.Errorf("token waits begun with a slot held = %d, want 1", waits)
+	if waits != 0 {
+		t.Errorf("token waits begun with a slot held = %d, want none: the tokens come before the slot", waits)
 	}
 }
 

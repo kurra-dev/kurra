@@ -201,8 +201,12 @@ func (g *Gateway) waitUpstream(ctx context.Context, kind UpstreamKind, principal
 func (g *Gateway) waitUpstreamFor(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, own credentialBudget) error {
 	start := time.Now()
 	err := g.limiter.Wait(ctx, kind, principal.TenantID, g.upstreamRateKey(art, adapter), upstreamHostKey(art, adapter), own)
-	g.rateLimitWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	g.recordRateLimitWait(ctx, art, time.Since(start))
 	return err
+}
+
+func (g *Gateway) recordRateLimitWait(ctx context.Context, art registry.Artifact, d time.Duration) {
+	g.rateLimitWait.Record(ctx, d.Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
 }
 
 // ProbeExists asks art's upstream, through adapter, whether it serves art's
