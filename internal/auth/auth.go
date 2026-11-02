@@ -120,6 +120,28 @@ func (p Principal) Actor() string {
 // followed by its id.
 const ServicePrincipalActorPrefix = "service_principal:"
 
+type clientAddressKey struct{}
+
+// WithClientAddress carries the address of a request's client, which stands
+// for a principal that names nobody (see PrincipalKey).
+func WithClientAddress(ctx context.Context, addr string) context.Context {
+	return context.WithValue(ctx, clientAddressKey{}, addr)
+}
+
+// PrincipalKey is who p is to the limits a tenant's principals share: its
+// Actor, so every token of a user or service principal counts as one, or for
+// a principal that names nobody, the client address ctx carries
+// ("client:<addr>"). Empty when there is neither.
+func PrincipalKey(ctx context.Context, p Principal) string {
+	if a := p.Actor(); a != "" {
+		return a
+	}
+	if addr, _ := ctx.Value(clientAddressKey{}).(string); addr != "" {
+		return "client:" + addr
+	}
+	return ""
+}
+
 // RegistryScope is whether a token reaches every registry in its tenant or
 // only a chosen few.
 type RegistryScope string

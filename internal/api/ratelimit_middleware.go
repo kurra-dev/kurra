@@ -125,22 +125,45 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, o
 	}
 
 	if allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst)); !allowed {
-		recordRateLimitRejection(c, deps, "rps")
+		recordRateLimitRejection(c, deps, rejectRPS)
 		onLimited(c, retryAfter, burst, remaining)
 		return false, func() {}
 	}
 
-	acquired, release := tokenConcurrency.TryAcquire(tenantID, concurrency)
-	if !acquired {
-		recordRateLimitRejection(c, deps, "concurrency")
-		onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
+	if deps.RateLimitPrincipals == nil {
+		acquired, release := tokenConcurrency.TryAcquire(tenantID, concurrency)
+		if !acquired {
+			recordRateLimitRejection(c, deps, rejectConcurrency)
+			onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
+			return false, func() {}
+		}
+		return true, release
+	}
+	slot, refused := deps.RateLimitPrincipals.acquire(tenantID, inboundPrincipal(c, principal), tokenConcurrency, concurrency)
+	if refused != nil {
+		recordRateLimitRejection(c, deps, refused.reason)
+		onLimited(c, refused.retryAfter, burst, refused.remaining)
 		return false, func() {}
 	}
-	return true, release
+	return true, slot.done
+}
+
+// inboundPrincipal is who principal is to its tenant's shared limits. A
+// principal that names nobody is its client's address, as the trusted proxies
+// report it, which the request's context then carries for the limits further
+// on.
+func inboundPrincipal(c *gin.Context, principal auth.Principal) string {
+	if principal.Actor() == "" {
+		c.Request = c.Request.WithContext(auth.WithClientAddress(c.Request.Context(), c.ClientIP()))
+	}
+	return auth.PrincipalKey(c.Request.Context(), principal)
 }
 
 // recordRateLimitRejection increments Deps.RateLimitRejections (label:
-// reason — "rps" or "concurrency", a bounded 2-value set). Deliberately
+// reason, a bounded set: "rps" and "concurrency" for the tenant's own limits,
+// "principal_rps" and "principal_concurrency" for a principal held to its
+// share of them, and "queue_full" for a request waiting on a fill beyond the
+// tenant's or principal's parked cap). Deliberately
 // never tenant ID: a rejected request's tenant identity belongs on the
 // request's trace span (see setPrincipal in auth_middleware.go), not an
 // unbounded Prometheus label — see the architecture doc.
