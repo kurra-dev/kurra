@@ -480,7 +480,8 @@ func (w *fillWriter) close() {
 // direct fills on this replica at once from memory rather than from the spool
 // (each holding three parts), and at most workers parts of one fill at once.
 // A tenant running half the storage-direct fills starts another only while a
-// quarter or more are free. Zero or negative keeps a value's default: direct
+// quarter or more are free. A storage-direct fill is still checked before it
+// commits; it is not a fetch mode. Zero or negative keeps a value's default: direct
 // from StorageDirectFillsFor the Go memory limit New finds, workers 4.
 func WithFillParts(direct, workers int) Option {
 	return func(g *Gateway) {

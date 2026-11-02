@@ -105,15 +105,12 @@ func writeHeadFromStat(c *gin.Context, deps Deps, principal auth.Principal, art 
 func streamFetched(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, rc io.Reader, d cache.Delivery) {
 	hit := d.Hit
 	setArtifactCacheStatus(c, hit)
-	// Direct fetch mode streams the body while hashing and verifying it, so an
-	// integrity mismatch, a policy refusal (signature/attestation under
-	// `require`) or a blocklist hit surfaces only at EOF, after the status and
-	// leading bytes are committed; StreamBody cuts the connection on it, as on
-	// any failed copy, so the client sees a failed transfer rather than a
-	// trusted artifact, and asks a buffering proxy to pass the cut on. A
-	// tailed miss is cut the same way when its fill does not commit.
-	// Cache-first catches the same refusals before the first byte and answers
-	// them with a status instead.
+	// A tailed miss is read while its fill runs, so a check that fails at the
+	// fill's end surfaces only at EOF, after the status and leading bytes are
+	// committed; StreamBody cuts the connection on it, as on any failed copy,
+	// so the client sees a failed transfer rather than a trusted artifact,
+	// and asks a buffering proxy to pass the cut on. Any other miss is
+	// checked before the first byte and refused with a status instead.
 	n, copyErr := StreamBody(c, rc, deliveredStream(art, d))
 	recordStreamUsage(c, deps, principal.TenantID, art.Ecosystem, n, hit)
 	if copyErr != nil {
