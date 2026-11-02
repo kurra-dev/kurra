@@ -26,6 +26,14 @@ func WithInboundSlot(ctx context.Context, s InboundSlot) context.Context {
 	return context.WithValue(ctx, inboundSlotKey{}, s)
 }
 
+// IsInboundSlotKey reports whether key is the one a context answers its
+// request's InboundSlot for, for a slot that is its request's context itself
+// rather than a value WithInboundSlot adds.
+func IsInboundSlotKey(key any) bool {
+	_, ok := key.(inboundSlotKey)
+	return ok
+}
+
 func inboundSlotOf(ctx context.Context) InboundSlot {
 	s, _ := ctx.Value(inboundSlotKey{}).(InboundSlot)
 	return s

@@ -53,7 +53,7 @@ func (p *parker) parkN(principal string, n int) []*inboundSlot {
 }
 
 func (p *parker) tenant() *limitTenant {
-	t, _ := p.l.tenants.Load("t1")
+	t, _ := p.l.tenant("t1")
 	return t
 }
 
