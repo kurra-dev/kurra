@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/settings"
 )
@@ -144,7 +146,23 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, o
 		onLimited(c, refused.retryAfter, burst, refused.remaining)
 		return false, func() {}
 	}
+	if slot.t != nil {
+		c.Request = c.Request.WithContext(cache.WithInboundSlot(c.Request.Context(), slot))
+	}
 	return true, slot.done
+}
+
+// writeParkRefused answers a request waiting on a fill that its tenant's or
+// principal's parked cap refused, as the concurrency limit refuses one. It
+// reports whether err was that refusal.
+func writeParkRefused(c *gin.Context, deps Deps, err error) bool {
+	var refused *inboundRefusal
+	if !errors.As(err, &refused) {
+		return false
+	}
+	recordRateLimitRejection(c, deps, refused.reason)
+	writeRateLimited(c, refused.retryAfter, refused.limit, refused.remaining)
+	return true
 }
 
 // inboundPrincipal is who principal is to its tenant's shared limits. A

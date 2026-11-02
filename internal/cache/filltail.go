@@ -168,6 +168,17 @@ func (s *fillSession) takeTail() (*fillTail, bool) {
 	return s.tail, reported
 }
 
+// offersTail reports whether s has a tail a request may take now.
+func (s *fillSession) offersTail() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.ended || s.tail == nil {
+		return false
+	}
+	ended, _ := s.tail.stopped()
+	return !ended
+}
+
 // stopTail ends s's tail, if it offered one, once s has ended.
 func (s *fillSession) stopTail() {
 	s.mu.Lock()

@@ -295,8 +295,10 @@ func (g *Gateway) servingPressed() bool {
 // takes the session's tail once one is offered, held (see takeTail), and says
 // whether another request reports the upstream's health. A request that stops
 // waiting is no longer subscribed; one tailing stays subscribed until its
-// reader lets the session go.
-func (s *fillSession) waitOrTail(ctx context.Context, tail bool) (*fillTail, bool, error) {
+// reader lets the session go. A request that parked its inbound slot (see
+// park) takes one again before it tails, or once the file is committed, and
+// stays parked for a fill that did not commit.
+func (s *fillSession) waitOrTail(ctx context.Context, tail bool, slot InboundSlot) (*fillTail, bool, error) {
 	var offered <-chan struct{}
 	if tail {
 		offered = s.tailCh
@@ -304,19 +306,56 @@ func (s *fillSession) waitOrTail(ctx context.Context, tail bool) (*fillTail, boo
 	for {
 		select {
 		case <-s.done:
+			if slot != nil && s.committed() {
+				if err := slot.Reacquire(ctx); err != nil {
+					s.unsubscribe()
+					return nil, false, err
+				}
+			}
 			return nil, false, nil
 		case <-offered:
-			if t, reported := s.takeTail(); t != nil {
-				return t, reported, nil
-			}
 			// No tail: the fill has none, or lost it, and this request waits
 			// for the commit.
 			offered = nil
+			if !s.offersTail() {
+				continue
+			}
+			if slot != nil {
+				if err := slot.Reacquire(ctx); err != nil {
+					s.unsubscribe()
+					return nil, false, err
+				}
+			}
+			if t, reported := s.takeTail(); t != nil {
+				return t, reported, nil
+			}
+			// The tail ended while this request waited for its slot.
+			if err := s.park(slot); err != nil {
+				return nil, false, err
+			}
 		case <-ctx.Done():
 			s.unsubscribe()
 			return nil, false, ctx.Err()
 		}
 	}
+}
+
+// park hands a subscriber's inbound slot back while the fill has nothing for
+// it, unless the fill has ended. A refused park stops the subscriber waiting.
+func (s *fillSession) park(slot InboundSlot) error {
+	if slot == nil {
+		return nil
+	}
+	select {
+	case <-s.done:
+		return nil
+	default:
+	}
+	if err := slot.Park(); err != nil {
+		s.unsubscribe()
+		return err
+	}
+	return nil
 }
 
 func (s *fillSession) unsubscribe() {
@@ -451,9 +490,17 @@ func (g *Gateway) forgetFill(key string, s *fillSession) {
 	})
 }
 
-// deliverFill answers a cache_first miss of key from its fill session.
+// deliverFill answers a cache_first miss of key from its fill session. The
+// request's inbound slot is parked first, so a request its parked cap refuses
+// starts no fill.
 func (g *Gateway) deliverFill(ctx context.Context, principal auth.Principal, store storage.Store, key string, art registry.Artifact, adapter registry.Adapter, opts DeliverOptions) (Delivery, error) {
+	slot := inboundSlotOf(ctx)
 	for fresh := false; ; fresh = true {
+		if slot != nil {
+			if err := slot.Park(); err != nil {
+				return Delivery{}, err
+			}
+		}
 		s, created, committed, failed := g.joinFill(key, fresh)
 		if failed != nil {
 			g.countRefusal(ctx, art.Ecosystem, "remembered")
@@ -462,6 +509,11 @@ func (g *Gateway) deliverFill(ctx context.Context, principal auth.Principal, sto
 		if committed {
 			// Stored after this request looked: it is read like any stored
 			// object, unless it has gone again, when a new fill is started.
+			if slot != nil {
+				if err := slot.Reacquire(ctx); err != nil {
+					return Delivery{}, err
+				}
+			}
 			d, found, err := g.serveFilled(ctx, principal, store, key, art, adapter, opts, nil, storage.ObjectInfo{Size: -1})
 			if found || err != nil {
 				return d, err
@@ -473,7 +525,7 @@ func (g *Gateway) deliverFill(ctx context.Context, principal auth.Principal, sto
 				g.runFill(fillCtx, s, store, key, principal, art, adapter)
 			})
 		}
-		return g.awaitFill(ctx, s, principal, store, key, art, adapter, opts)
+		return g.awaitFill(ctx, s, principal, store, key, art, adapter, opts, slot)
 	}
 }
 
@@ -481,10 +533,11 @@ func (g *Gateway) deliverFill(ctx context.Context, principal auth.Principal, sto
 // committed file is cleared against the policy as it stands now, for this
 // request, like any other stored object: a request that waited is held to the
 // same controls as one that did not. A request that may tail the fill (see
-// mayTail) is answered from its spool once the first bytes are there.
-func (g *Gateway) awaitFill(ctx context.Context, s *fillSession, principal auth.Principal, store storage.Store, key string, art registry.Artifact, adapter registry.Adapter, opts DeliverOptions) (Delivery, error) {
+// mayTail) is answered from its spool once the first bytes are there. slot is
+// the request's inbound slot, parked while it waits.
+func (g *Gateway) awaitFill(ctx context.Context, s *fillSession, principal auth.Principal, store storage.Store, key string, art registry.Artifact, adapter registry.Adapter, opts DeliverOptions, slot InboundSlot) (Delivery, error) {
 	start := time.Now()
-	t, reported, err := s.waitOrTail(ctx, opts.tail)
+	t, reported, err := s.waitOrTail(ctx, opts.tail, slot)
 	if err != nil {
 		g.fillWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("outcome", "left")))
 		return Delivery{}, err
