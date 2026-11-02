@@ -670,15 +670,19 @@ func (r *Run) c5(c *Criterion) {
 			first := got[0]
 			hi := math.Ceil(1.2*ra) + 1
 			c.check("first Retry-After within [RA, 1.2 RA]", first.ra >= ra && first.ra <= hi, fmt.Sprintf("%.0f s (upstream's %.0f s)", first.ra, ra), fmt.Sprintf("[%.0f, %.0f]", ra, hi))
-			// The first refusal relays the upstream's own Retry-After; those
-			// after it give what is left of kurra's window (the upstream's
-			// plus up to a fifth of jitter), so each one's time plus its
-			// Retry-After names the same end.
+			// The first refusal relays the upstream's own Retry-After, as do
+			// those of calls already on their way, answered within the grace
+			// of it; those after give what is left of kurra's window (the
+			// upstream's plus up to a fifth of jitter), so each one's time
+			// plus its Retry-After names the same end.
 			tol := r.tol("c5_ra_tol_s", 1.5)
 			var ends []float64
 			worstRA := 0.0
-			for i, g := range got[1:] {
-				if float64(g.t-first.t)/1000 > 1.2*ra || (i > 0 && float64(g.t)/1000 > ends[0]-0.5) {
+			for _, g := range got[1:] {
+				if g.t-first.t <= grace {
+					continue
+				}
+				if float64(g.t-first.t)/1000 > 1.2*ra || (len(ends) > 0 && float64(g.t)/1000 > ends[0]-0.5) {
 					break
 				}
 				ends = append(ends, float64(g.t)/1000+g.ra)
