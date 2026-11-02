@@ -61,6 +61,9 @@ type Scenario struct {
 	// Faults is the fault timeline, relative to the load phase's start.
 	Faults []FaultStep `json:"faults,omitempty"`
 	Sides  []Side      `json:"sides"`
+	// FreshPods restarts kurra before the run: a host's breaker and adaptive
+	// cap outlive a run in the pods, and a fault run leaves them changed.
+	FreshPods bool `json:"fresh_pods,omitempty"`
 	// Requires lists what the deployment must have: "enterprise", "valkey",
 	// "devquota", "fq_off"; the runner refuses a mismatch.
 	Requires []string `json:"requires,omitempty"`

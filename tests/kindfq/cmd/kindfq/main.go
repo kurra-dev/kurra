@@ -275,6 +275,17 @@ func (a *app) run(ctx context.Context, args []string) error {
 	if err := post(ctx, fakeAdmin+"/admin/reset?images=1"); err != nil {
 		return fmt.Errorf("reset the fake upstream: %w", err)
 	}
+	if sc.FreshPods {
+		log.Printf("restarting the kurra pods")
+		if out, err := a.k.Run(ctx, "-n", "kurra", "rollout", "restart", "deployment/kurra"); err != nil {
+			return fmt.Errorf("restart kurra: %w: %s", err, out)
+		}
+		if out, err := a.k.Run(ctx, "-n", "kurra", "rollout", "status", "deployment/kurra", "--timeout=300s"); err != nil {
+			return fmt.Errorf("wait for kurra: %w: %s", err, out)
+		}
+		// HAProxy finds the new pods by DNS and health checks them first.
+		time.Sleep(15 * time.Second)
+	}
 	if err := a.applyTenantSettings(ctx, st, sc); err != nil {
 		return err
 	}

@@ -2,6 +2,7 @@
   "name": "breaker-before",
   "description": "oci-b is black-holed before headers from +30 s: every call to it hangs until kurra's 60 s response-header timeout, so the breaker opens after about a minute. CI pulls from oci-b, CI2 (with waiters) from oci-a. Compare with breaker-ref (KFQ_REF).",
   "criteria": [6, 1, 8],
+  "fresh_pods": true,
   "duration": "330s",
   "tenants": {
     "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},

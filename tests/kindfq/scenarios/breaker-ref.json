@@ -2,6 +2,7 @@
   "name": "breaker-ref",
   "description": "The no-fault reference for the breaker runs: CI pulls from oci-b, CI2 from oci-a with more demand than it is given, nothing is black-holed. Pass it as KFQ_REF to breaker-before and breaker-after.",
   "criteria": [1, 8],
+  "fresh_pods": true,
   "duration": "330s",
   "tenants": {
     "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},

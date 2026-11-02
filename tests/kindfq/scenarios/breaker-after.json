@@ -2,6 +2,7 @@
   "name": "breaker-after",
   "description": "oci-b stalls after headers from +30 s: it answers 200, sends 64 KiB of the body and then nothing, so each call fails on kurra's stalled-body detection. CI pulls from oci-b, CI2 (with waiters) from oci-a. Compare with breaker-ref (KFQ_REF).",
   "criteria": [6, 1, 8],
+  "fresh_pods": true,
   "duration": "330s",
   "tenants": {
     "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
