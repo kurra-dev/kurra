@@ -69,8 +69,8 @@ func TestCheckEcosystemEnabled_NilSettings_NeverBlocks(t *testing.T) {
 
 // TestCheckEcosystemEnabled_SettingsLookupError_FailsOpen confirms a
 // settings-resolution hiccup doesn't itself start blocking every
-// request — same fail-open posture ResolveFetchMode's own lookup-error
-// path already takes (distinct from checkReputationGate, which
+// request — same fail-open posture the other settings readers' own
+// lookup-error paths take (distinct from checkReputationGate, which
 // deliberately fails *closed* on its own engine error — a settings
 // outage isn't a security signal the way a reputation-check failure is).
 func TestCheckEcosystemEnabled_SettingsLookupError_FailsOpen(t *testing.T) {

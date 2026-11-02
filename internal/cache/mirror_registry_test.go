@@ -97,9 +97,8 @@ func TestUpstreamRateKey_PerCredentialForMirrorRegistries(t *testing.T) {
 }
 
 // A layer whose bytes do not hash to the digest it was asked for is refused
-// before the first byte in cache-first mode. Direct mode hands the caller a
-// stream and refuses at its end: the read fails.
-func TestFetchMode_CacheFirstRefusesBeforeServingAndDirectAtEndOfStream(t *testing.T) {
+// before the first byte.
+func TestFetch_RefusesAMismatchedLayerBeforeServing(t *testing.T) {
 	adapter := &fakeAdapter{name: "docker", body: "layer"}
 	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
 	principal := auth.Principal{TenantID: "t1"}
@@ -107,34 +106,23 @@ func TestFetchMode_CacheFirstRefusesBeforeServingAndDirectAtEndOfStream(t *testi
 	good := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:good", ExpectedSHA256: hex.EncodeToString(sum[:])}
 	bad := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Path: "blobs/sha256:bad", ExpectedSHA256: strings.Repeat("0", 64)}
 
-	// A matching digest is served in both modes, so the failures below are the
-	// mismatch and nothing else.
-	for _, mode := range []FetchMode{FetchModeCacheFirst, FetchModeDirect} {
-		rc, _, err := gw.fetchMode(context.Background(), principal, good, adapter, mode)
-		if err != nil {
-			t.Fatalf("mode %d, matching digest: %v", mode, err)
-		}
-		body, readErr := io.ReadAll(rc)
-		_ = rc.Close()
-		if readErr != nil || string(body) != "layer" {
-			t.Fatalf("mode %d, matching digest: body %q, read error %v", mode, body, readErr)
-		}
+	// A matching digest is served, so the failure below is the mismatch and
+	// nothing else.
+	rc, _, err := gw.FetchWithAdapter(context.Background(), principal, good, adapter)
+	if err != nil {
+		t.Fatalf("matching digest: %v", err)
+	}
+	body, readErr := io.ReadAll(rc)
+	_ = rc.Close()
+	if readErr != nil || string(body) != "layer" {
+		t.Fatalf("matching digest: body %q, read error %v", body, readErr)
 	}
 
-	if rc, _, err := gw.fetchMode(context.Background(), principal, bad, adapter, FetchModeCacheFirst); !errors.Is(err, ErrIntegrity) {
+	if rc, _, err := gw.FetchWithAdapter(context.Background(), principal, bad, adapter); !errors.Is(err, ErrIntegrity) {
 		if err == nil {
 			_ = rc.Close()
 		}
-		t.Fatalf("cache-first mode: error = %v, want a refusal before any byte is served", err)
-	}
-	rc, hit, err := gw.fetchMode(context.Background(), principal, bad, adapter, FetchModeDirect)
-	if err != nil || hit {
-		t.Fatalf("direct mode: hit = %v, err = %v, want a stream", hit, err)
-	}
-	_, readErr := io.ReadAll(rc)
-	_ = rc.Close()
-	if !errors.Is(readErr, ErrIntegrity) {
-		t.Fatalf("direct mode: read error = %v, want the integrity refusal at the end of the stream", readErr)
+		t.Fatalf("error = %v, want a refusal before any byte is served", err)
 	}
 }
 

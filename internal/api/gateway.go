@@ -150,8 +150,8 @@ func checkEcosystemEnabled(c *gin.Context, deps Deps, principal auth.Principal, 
 	}
 	settings, err := deps.Gateway.Settings.EffectiveSettings(c.Request.Context(), principal.TenantID)
 	if err != nil {
-		// Fails open, same posture ResolveFetchMode's own lookup-error
-		// path takes — a settings-lookup hiccup shouldn't itself start
+		// Fails open, same posture the gateway's own settings readers
+		// take — a settings-lookup hiccup shouldn't itself start
 		// blocking every request for an ecosystem nobody actually
 		// disabled.
 		return true
@@ -172,7 +172,7 @@ const reputationWarningHeader = "X-Kurra-Security-Warning"
 // should continue. A Malicious verdict (or a detection-engine error —
 // fail-secure, see the typosquatting design) writes the 403 itself and returns
 // false; a Suspicious verdict sets reputationWarningHeader and returns
-// true. deps.Gateway.Deliver/FetchWithAdapterAndMode still enforce
+// true. deps.Gateway.Deliver/FetchWithAdapter still enforce
 // Block on their own regardless (see cache.Gateway.checkReputation), so a
 // verdict that changes between this pre-check and the actual fetch can't
 // slip a since-blocked artifact through just because this ran first.
@@ -351,9 +351,9 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		return false
 	}
 	// Defense-in-depth: checkReputationGate already runs this same check
-	// before Deliver/FetchWithAdapterAndMode is ever called, so this branch only
+	// before Deliver/FetchWithAdapter is ever called, so this branch only
 	// fires if a verdict changed between the two calls, or a caller
-	// reaches FetchWithAdapter directly. See the typosquatting design.
+	// reaches the gateway without it. See the typosquatting design.
 	var reputationBlocked *cache.ErrReputationBlocked
 	if errors.As(err, &reputationBlocked) {
 		slog.WarnContext(c.Request.Context(), "artifact blocked: typosquat/name-abuse risk", "ecosystem", art.Ecosystem, "name", art.Name, "reasons", reputationBlocked.Verdict.Reasons)

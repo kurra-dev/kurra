@@ -5,8 +5,9 @@
 //
 // This file is the front door: the Fetch* entry points and deliver. The rest
 // of the package is laid out by concern: gateway.go (the Gateway, its options
-// and New), populate.go (a cold fetch), direct.go (streaming a fetch while it
-// is stored), upstream.go (every call to an upstream), metadata.go (live
+// and New), populate.go (a cold fetch), fill.go and filltail.go (the one fill
+// session every miss of a file shares), upstream.go (every call to an
+// upstream), metadata.go (live
 // metadata), gates.go and namechecks.go (the controls), errors.go and
 // collaborators.go (the types a Gateway exchanges with its callers and its
 // wired-in services).
@@ -28,58 +29,24 @@ import (
 // return reports whether this was a cache hit, so the caller can record
 // usage accordingly. The adapter is chosen per request: an upstream is a
 // tenant's own registry, so one ecosystem name ("docker", "helm") can map to
-// a different upstream for every tenant. Always uses FetchModeCacheFirst,
-// ignoring Gateway.Settings — see FetchWithAdapterAndMode.
+// a different upstream for every tenant.
 func (g *Gateway) FetchWithAdapter(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
-	return g.fetchMode(ctx, principal, art, adapter, FetchModeCacheFirst)
-}
-
-// FetchWithAdapterAndMode is FetchWithAdapter with the fetch mode resolved
-// from principal's tenant's effective settings (via Gateway.Settings)
-// instead of always FetchModeCacheFirst. Falls back to FetchModeCacheFirst
-// if Gateway.Settings is nil or the lookup fails.
-func (g *Gateway) FetchWithAdapterAndMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
-	return g.fetchWithMode(ctx, principal, art, adapter)
-}
-
-func (g *Gateway) fetchWithMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (io.ReadCloser, bool, error) {
-	return g.fetchMode(ctx, principal, art, adapter, g.tenantFetchMode(ctx, principal, art))
-}
-
-// tenantFetchMode is the fetch mode principal's tenant's settings pick for
-// art. A lookup error falls back to the safe default rather than failing the
-// request — same posture as a credential lookup failure in fetchUpstream.
-func (g *Gateway) tenantFetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact) FetchMode {
-	if g.Settings != nil {
-		if settings, err := g.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil {
-			return ResolveFetchMode(settings, art.Ecosystem)
-		}
-	}
-	return FetchModeCacheFirst
-}
-
-// fetchMode is deliver for a caller that always wants the bytes. A
-// caller-chosen mode never reaches it from outside the package: Deliver is the
-// only path that accepts one, and it applies the organization's pin.
-func (g *Gateway) fetchMode(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode) (io.ReadCloser, bool, error) {
-	d, err := g.deliver(ctx, principal, art, adapter, mode, DeliverOptions{})
+	d, err := g.deliver(ctx, principal, art, adapter, DeliverOptions{})
 	return d.Body, d.Hit, err
 }
 
 // deliver checks storage for art first (resolveHit: governance and the
-// access record); on a miss, it either populates storage from adapter
-// before serving (FetchModeCacheFirst) or streams upstream directly while
-// populating storage in the background (FetchModeDirect) — see FetchMode's
-// doc comment. Where opts allow, a cached object is answered with a
-// presigned URL instead of its bytes; see DeliverOptions.
+// access record); on a miss, it populates storage from adapter before
+// serving. Where opts allow, a cached object is answered with a presigned URL
+// instead of its bytes; see DeliverOptions.
 //
-// FetchModeCacheFirst misses are coalesced into one fill session per storage
-// key (see fillSession), so N simultaneous requests for the same cold artifact
-// (e.g. a CI fleet all restoring the same dependency at once) result in exactly
-// one upstream fetch, run apart from all of them: they wait for it to be
-// checked and committed to storage, then read it from the fill's local copy.
-// FetchModeDirect deliberately does not coalesce — see fetchDirect.
-func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode FetchMode, opts DeliverOptions) (Delivery, error) {
+// Every miss is coalesced into one fill session per storage key (see
+// fillSession), so N simultaneous requests for the same cold artifact (e.g. a
+// CI fleet all restoring the same dependency at once) result in exactly one
+// upstream fetch, run apart from all of them: they wait for it to be checked
+// and committed to storage, then read it from the fill's local copy, or tail
+// it when their client checks the bytes (see Delivery.Tail).
+func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, opts DeliverOptions) (Delivery, error) {
 	// Tags ctx with the calling principal's organization so
 	// internal/registry/transport.go's dial-time/redirect-time checks
 	// (which run on one shared *http.Client with no other per-request
@@ -88,16 +55,16 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 	// netguard.ContextWithOrgID's doc and
 	// the private network allowlist design. Every Fetch*/
 	// FetchWithAdapter* entry point funnels through here, so tagging it
-	// once at this single choke point covers all of them; fetchDirect/
-	// populate below inherit it via the ctx (or context.WithoutCancel(ctx),
-	// which preserves values) they're passed.
+	// once at this single choke point covers all of them; the fill below
+	// inherits it via the ctx (or context.WithoutCancel(ctx), which
+	// preserves values) it's passed.
 	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
 	g.markEcosystemActive(art.Ecosystem)
 	// A fill of the file already running answers this request too, and one
 	// that failed a moment ago answers it with that failure, without a
 	// request to storage. A Range request reads storage as usual.
 	key := storageKey(principal, art)
-	if mode != FetchModeDirect && opts.Offset == 0 {
+	if opts.Offset == 0 {
 		if d, ok, err := g.joinRunningFill(ctx, principal, key, art, adapter, opts); ok {
 			return d, err
 		}
@@ -145,13 +112,6 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 		}
 	}
 	recordCacheResult(ctx, g, art.Ecosystem, false)
-
-	if mode == FetchModeDirect {
-		// The bytes are on their way to the client as they are stored;
-		// there is nothing to redirect to yet.
-		rc, err := g.fetchDirect(ctx, principal, store, key, art, adapter)
-		return Delivery{Body: rc, Direct: true}, err
-	}
 
 	// The fill runs on the gateway's goroutines, not this request's, with
 	// ctx's values (the trace, so populate's span is a child of the request

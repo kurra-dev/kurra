@@ -1,6 +1,8 @@
 package registries_test
 
 import (
+	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
@@ -8,6 +10,7 @@ import (
 )
 
 // The blob fetch mode is a setting of Docker mirrors only, with fixed values.
+// The retired direct is still accepted.
 func TestValidateSettings_Docker(t *testing.T) {
 	cases := []struct {
 		name     string
@@ -15,7 +18,7 @@ func TestValidateSettings_Docker(t *testing.T) {
 		settings map[string]any
 		ok       bool
 	}{
-		{"direct on a mirror", registries.KindMirror, map[string]any{"blob_fetch_mode": "direct"}, true},
+		{"retired direct on a mirror", registries.KindMirror, map[string]any{"blob_fetch_mode": "direct"}, true},
 		{"cache first on a mirror", registries.KindMirror, map[string]any{"blob_fetch_mode": "cache_first"}, true},
 		{"none", registries.KindMirror, nil, true},
 		{"hosted with none", registries.KindHosted, nil, true},
@@ -58,11 +61,46 @@ func TestDockerGCSettingsDefaults(t *testing.T) {
 	}
 }
 
-func TestDockerBlobFetchModeDefault(t *testing.T) {
-	if got := registries.DockerBlobFetchMode(nil); got != registries.BlobFetchCacheFirst {
-		t.Errorf("default = %q, want cache_first", got)
+// A refused value offers cache_first only.
+func TestValidateSettings_DockerOffersCacheFirstOnly(t *testing.T) {
+	err := registries.ValidateSettings(ecosystem.Docker, registries.KindMirror, map[string]any{"blob_fetch_mode": "stream"})
+	var se *registries.SettingsError
+	if !errors.As(err, &se) || se.Message != "must be cache_first" {
+		t.Fatalf("err = %v, want one that offers cache_first only", err)
 	}
-	if got := registries.DockerBlobFetchMode(map[string]any{"blob_fetch_mode": "direct"}); got != registries.BlobFetchDirect {
-		t.Errorf("mode = %q, want direct", got)
+}
+
+// A mirror that stores the retired direct reports cache_first, the mode it
+// now means, and its stored settings are left as they are.
+func TestRegistryMarshalJSON_ReportsTheEffectiveBlobFetchMode(t *testing.T) {
+	report := func(t *testing.T, r registries.Registry) any {
+		t.Helper()
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var m struct {
+			Settings map[string]any `json:"settings"`
+		}
+		if err := json.Unmarshal(b, &m); err != nil {
+			t.Fatal(err)
+		}
+		return m.Settings["blob_fetch_mode"]
+	}
+	stored := map[string]any{"blob_fetch_mode": "direct"}
+	r := registries.Registry{Ecosystem: ecosystem.Docker, Kind: registries.KindMirror, Settings: stored}
+	if got := report(t, r); got != registries.BlobFetchCacheFirst {
+		t.Fatalf("reported blob_fetch_mode = %v, want cache_first", got)
+	}
+	if stored["blob_fetch_mode"] != "direct" {
+		t.Fatal("the registry's own settings were changed")
+	}
+	r.Settings = map[string]any{"blob_fetch_mode": "cache_first"}
+	if got := report(t, r); got != registries.BlobFetchCacheFirst {
+		t.Fatalf("reported blob_fetch_mode = %v, want cache_first", got)
+	}
+	r.Settings = map[string]any{}
+	if got := report(t, r); got != nil {
+		t.Fatalf("reported blob_fetch_mode = %v, want none for a mirror that sets none", got)
 	}
 }

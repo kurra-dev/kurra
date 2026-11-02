@@ -39,7 +39,7 @@ func fetchWithCatalog(t *testing.T, cat priorDigestCatalog, adapter registry.Ada
 	if mutate != nil {
 		mutate(gw)
 	}
-	if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+	if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
 	mu.Lock()

@@ -83,6 +83,22 @@ func TestCheck_EnumValuesAreChecked(t *testing.T) {
 	}
 }
 
+// direct is retired: it is still accepted, for ever, but no longer offered.
+func TestCheck_RetiredFetchModeIsAcceptedButNotOffered(t *testing.T) {
+	if problems, _ := Check(map[string]any{KeyFetchMode: "direct", KeyFetchModeOverrides: map[string]any{"npm": "direct"}}); len(problems) != 0 {
+		t.Fatalf("problems = %v, want direct accepted", problems)
+	}
+	problems, _ := Check(map[string]any{KeyFetchMode: "sideways"})
+	if len(problems) != 1 || strings.Contains(problems[0].Message, "direct") {
+		t.Fatalf("problems = %v, want one that offers cache_first only", problems)
+	}
+	for _, d := range Definitions() {
+		if d.Key == KeyFetchMode && slices.Contains(d.Enum, "direct") {
+			t.Fatalf("fetch_mode offers %v, want direct left out", d.Enum)
+		}
+	}
+}
+
 func TestFloorExceptions_OrgOnlyEnum(t *testing.T) {
 	if !IsOrgOnly(KeyFloorExceptions) {
 		t.Fatal("floor_exceptions must be settable only by an organization")

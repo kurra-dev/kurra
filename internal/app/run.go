@@ -702,20 +702,15 @@ func run(version string, ed Edition) int {
 			tenantCount.run(ctx, tenancyStore, gateway, tenantCountEvery)
 		})
 	}
-	// FetchMode (cache_first vs. direct) is resolved per tenant/ecosystem
-	// from EffectiveSettings — see cache.ResolveFetchMode and
-	// the architecture doc. Set here (rather than nearer SBOM's own wiring,
-	// where this used to live) since newProvenanceExtension below also
-	// needs it, and runs before the hosted npm handler is built.
+	// Set here (rather than nearer SBOM's own wiring, where this used to
+	// live) since newProvenanceExtension below also needs it, and runs
+	// before the hosted npm handler is built.
 	tenancy.SetSettingsCacheTTL(cfg.SettingsCacheTTL)
 	// One cache of effective settings for the whole process: the gateway and
 	// the advisory block extensions read through it, and a settings write
 	// evicts from it (through invalidationHub) so a change applies at once
 	// instead of when each reader's own copy expires.
 	settingsCache := tenancy.NewCachedEffectiveSettings(tenancyStore, orgStore)
-	// The gateway needs the organization's own view to keep a registry's
-	// forced fetch mode below an organization pin.
-	var _ cache.OrgSettingsResolver = settingsCache
 	gateway.Settings = settingsCache
 	// Cache invalidations are applied here and, when KURRA_VALKEY_ADDR is
 	// configured (enterprise), on every other instance too.

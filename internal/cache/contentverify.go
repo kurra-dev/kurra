@@ -104,15 +104,6 @@ func (s *contentSpool) fail() {
 	s.held = 0
 }
 
-// newSpoolFor returns a spool when art will be checked or described on its
-// bytes, else nil.
-func (g *Gateway) newSpoolFor(adapter registry.Adapter, art registry.Artifact) *contentSpool {
-	if !g.judgesBytes(adapter, art) {
-		return nil
-	}
-	return g.newSpool()
-}
-
 // judgesBytes reports whether a check of art reads its file from disk: a
 // describer, or with records kept, a content verifier or a build attestation.
 func (g *Gateway) judgesBytes(adapter registry.Adapter, art registry.Artifact) bool {

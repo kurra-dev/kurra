@@ -36,7 +36,7 @@ func (fillStopped) TransferTerminator() string { return "shutdown" }
 // ErrArtifactBlocked is returned when Gateway.Blocklist rejects an
 // artifact, either on a miss or a hit — nil by default (the gate is
 // disabled, so this never fires out of the box; see the architecture doc).
-// A populate-path block (miss) is not left in storage; a fetchMode-path
+// A populate-path block (miss) is not left in storage; a hit-path
 // block (hit) leaves the existing blob alone — see BlocklistChecker's doc.
 type ErrArtifactBlocked struct {
 	Artifact registry.Artifact

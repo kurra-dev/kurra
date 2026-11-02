@@ -85,7 +85,7 @@ func fakeArtifact() registry.Artifact {
 
 // TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter is the
 // core safety property at the HTTP layer: a Malicious verdict must
-// short-circuit before Gateway.FetchWithAdapterAndMode — and therefore the
+// short-circuit before Gateway.FetchWithAdapter — and therefore the
 // adapter — is ever reached.
 func TestCheckReputationGate_Block_Returns403AndNeverCallsAdapter(t *testing.T) {
 	adapter := poisonAdapter{t: t, name: "pypi"}

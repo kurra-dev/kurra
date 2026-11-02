@@ -65,7 +65,7 @@ func refuseUnsatisfiableRange(c *gin.Context, size int64, lastModified time.Time
 // it the response is chunked, and a client cannot tell a download that was cut
 // from one that finished: pip, which resumes a cut download on its own, gives up
 // when it does not know the size. The store returns the size with the read; a
-// body that comes with none (a direct-mode fetch still being stored) is sent
+// body that comes with none (from a store that does not return it) is sent
 // without a length, as before. Call it only for a body streamed unchanged and
 // whole; a ranged answer sets its own.
 func setContentLength(c *gin.Context, d cache.Delivery) {

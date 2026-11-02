@@ -173,21 +173,6 @@ func TestGatewayFetch_AgeBlocked_BlocksAnAlreadyCachedHit(t *testing.T) {
 	}
 }
 
-func TestGatewayFetch_AgeBlocked_DirectModeGated(t *testing.T) {
-	adapter := &fakeAdapter{name: "npm", body: "should-never-be-fetched"}
-	gw, principal, art := ageGateway(adapter, memstore.New())
-	gw.Age = fakeAgeChecker{verdict: AgeVerdict{Blocked: true, Reason: "too new"}}
-
-	_, _, err := gw.fetchMode(context.Background(), principal, art, adapter, FetchModeDirect)
-	var blocked *ErrAgeBlocked
-	if !errors.As(err, &blocked) {
-		t.Fatalf("want ErrAgeBlocked from a direct-mode miss, got %v", err)
-	}
-	if adapter.calls != 0 {
-		t.Fatalf("adapter called %d times, want 0", adapter.calls)
-	}
-}
-
 // A checker that errors fails secure, unlike Blocklist.
 func TestGatewayFetch_AgeCheckError_FailsSecure(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "should-never-be-fetched"}

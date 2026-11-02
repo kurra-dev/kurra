@@ -202,32 +202,3 @@ func TestPopulate_ASlowUpstreamDoesNotTripTheWriteWatchdog(t *testing.T) {
 		t.Fatal("the fetch never finished")
 	}
 }
-
-// In direct mode a stalled write fails the client's stream at the stall
-// timeout instead of holding it for ever.
-func TestFetchDirect_AStalledWriteFailsTheStream(t *testing.T) {
-	store := &stallingPutStore{Store: memstore.New(), readFirst: 1}
-	adapter := &fakeAdapter{name: "npm", body: string(bytes.Repeat([]byte("x"), 64<<10))}
-	gw := robustnessGateway(t, store, adapter)
-	WithStorageWriteStallTimeout(100 * time.Millisecond)(gw)
-
-	done := make(chan error, 1)
-	go func() {
-		rc, _, err := gw.fetchMode(context.Background(), robustnessPrincipal, robustnessArtifact, adapter, FetchModeDirect)
-		if err != nil {
-			done <- err
-			return
-		}
-		defer func() { _ = rc.Close() }()
-		_, err = io.ReadAll(rc)
-		done <- err
-	}()
-	select {
-	case err := <-done:
-		if !errors.Is(err, storage.ErrWriteStalled) {
-			t.Fatalf("got %v, want storage.ErrWriteStalled", err)
-		}
-	case <-time.After(3 * time.Second):
-		t.Fatal("the client's stream is still held by a stalled write")
-	}
-}

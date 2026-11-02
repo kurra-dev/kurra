@@ -13,6 +13,14 @@ import (
 // The interfaces below are the optional collaborators a Gateway is wired with.
 // Each is nil by default, which disables what it provides.
 
+// SettingsResolver resolves a tenant's effective settings — satisfied by
+// tenancy.CachedEffectiveSettings. A narrow seam so internal/cache doesn't
+// need to depend on internal/org or internal/tenancy's Store types, just
+// the one method it actually calls.
+type SettingsResolver interface {
+	EffectiveSettings(ctx context.Context, tenantID string) (map[string]any, error)
+}
+
 // ReputationChecker evaluates a not-yet-fetched artifact's name for
 // typo-squatting/name-abuse risk — see the typosquatting design. Distinct from
 // BlocklistChecker (a manual admin decision): this runs pre-fetch,

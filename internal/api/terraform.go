@@ -701,7 +701,7 @@ func serveTerraformMirrorHead(c *gin.Context, deps Deps, principal auth.Principa
 	if writeHeadFromStat(c, deps, principal, art, adapter) {
 		return
 	}
-	rc, _, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
+	rc, _, err := deps.Gateway.FetchWithAdapter(c.Request.Context(), principal, art, adapter)
 	if !handleFetchError(c, deps, art, err) {
 		return
 	}

@@ -144,8 +144,8 @@ func (g *Gateway) fetchMetadataRevalidated(ctx context.Context, principal auth.P
 }
 
 func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, throttled, revalidate bool) (MetadataResponse, error) {
-	// See fetchMode's identical comment: this is FetchMetadataLive's own
-	// adapter-touching entry point, not funneled through fetchMode, so it
+	// See deliver's identical comment: this is FetchMetadataLive's own
+	// adapter-touching entry point, not funneled through deliver, so it
 	// needs the same org tag applied independently.
 	ctx = netguard.ContextWithOrgID(ctx, principal.OrganizationID)
 	if err := g.checkEcosystemEnabled(ctx, principal, art); err != nil {
