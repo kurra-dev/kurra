@@ -3,6 +3,7 @@ package eval
 import (
 	"testing"
 
+	"github.com/kurra-dev/kurra/tests/kindfq/internal/collect"
 	"github.com/kurra-dev/kurra/tests/kindfq/internal/fakeup"
 	"github.com/kurra-dev/kurra/tests/kindfq/internal/result"
 	"github.com/kurra-dev/kurra/tests/kindfq/internal/scenario"
@@ -170,6 +171,33 @@ func TestC11ParkedAndStreaming(t *testing.T) {
 	for _, ch := range c.Checks {
 		if ch.Name == "light principal resumes in the first round" && ch.Status != Fail {
 			t.Fatalf("dev resuming in the second round passed: %+v", ch)
+		}
+	}
+}
+
+func TestC13LockWaitFromBuckets(t *testing.T) {
+	const name = "kurra_cache_upstream_fq_lock_wait_seconds"
+	scrape := func(tms int64, under1ms, total float64) collect.Scrape {
+		m := map[string]float64{name + "_sum": total * 50e-6, name + "_count": total}
+		for _, d := range []string{"artifact", "metadata"} {
+			pre := name + `_bucket{dispatcher="` + d + `",otel_scope_name="kurra/cache",le="`
+			m[pre+`1e-05"}`] = under1ms / 4
+			m[pre+`0.001"}`] = under1ms / 2
+			m[pre+`0.01"}`] = total / 2
+			m[pre+`+Inf"}`] = total / 2
+		}
+		return collect.Scrape{TMS: tms, Pod: "p", Metrics: m}
+	}
+	for _, tc := range []struct {
+		under float64
+		want  string
+	}{{995, Pass}, {980, Fail}} {
+		r := newRun(1)
+		r.Scrapes = []collect.Scrape{scrape(t0*1000, 0, 0), scrape((t0+30)*1000, tc.under, 1000)}
+		c := Criterion{}
+		r.c13(&c)
+		if c.Checks[0].Status != tc.want {
+			t.Errorf("%v of 1000 waits under 1 ms: %+v, want %s", tc.under, c.Checks[0], tc.want)
 		}
 	}
 }

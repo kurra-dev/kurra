@@ -320,6 +320,89 @@ func (r *Run) counterDelta(name string, fromMS, toMS int64, match ...string) (fl
 	return total, found
 }
 
+// buckets is a histogram's cumulative counts by upper bound.
+type buckets map[float64]float64
+
+func (b buckets) has(le float64) bool {
+	_, ok := b[le]
+	return ok
+}
+
+func (b buckets) at(le float64) float64 { return b[le] }
+
+// quantile is the upper bound of the bucket holding quantile q; +Inf when
+// it is beyond the last finite bound.
+func (b buckets) quantile(q float64) float64 {
+	les := make([]float64, 0, len(b))
+	for le := range b {
+		les = append(les, le)
+	}
+	sort.Float64s(les)
+	total := b[math.Inf(1)]
+	for _, le := range les {
+		if b[le] >= q*total {
+			return le
+		}
+	}
+	return math.Inf(1)
+}
+
+func fmtBound(le float64) string {
+	switch {
+	case math.IsInf(le, 1):
+		return "+Inf"
+	case le < 0.001:
+		return fmt.Sprintf("%.1f us", le*1e6)
+	default:
+		return fmt.Sprintf("%.1f ms", le*1e3)
+	}
+}
+
+// bucketDeltas is a histogram's bucket counts gained over [from, to] ms,
+// summed over pods and every other label; a series a pod first exposes
+// during the window counts from 0.
+func (r *Run) bucketDeltas(name string, fromMS, toMS int64) buckets {
+	out := buckets{}
+	for _, ss := range r.podScrapes() {
+		var first, last map[string]float64
+		for _, s := range ss {
+			if s.TMS < fromMS || s.TMS > toMS {
+				continue
+			}
+			if first == nil {
+				first = s.Metrics
+			}
+			last = s.Metrics
+		}
+		for k, v := range last {
+			base, labels, _ := strings.Cut(k, "{")
+			if base != name {
+				continue
+			}
+			le, ok := labelValue(labels, "le")
+			if !ok {
+				continue
+			}
+			bound, err := strconv.ParseFloat(le, 64)
+			if err != nil {
+				continue
+			}
+			out[bound] += v - first[k]
+		}
+	}
+	return out
+}
+
+// labelValue finds name="value" in a sample's label text.
+func labelValue(labels, name string) (string, bool) {
+	_, rest, ok := strings.Cut(","+labels, ","+name+`="`)
+	if !ok {
+		return "", false
+	}
+	v, _, ok := strings.Cut(rest, `"`)
+	return v, ok
+}
+
 func objKey(o fakeup.ObjectStat) string { return o.Host + "|" + o.Key }
 
 func (r *Run) objects() map[string]fakeup.ObjectStat {
