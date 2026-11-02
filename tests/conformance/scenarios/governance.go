@@ -179,10 +179,10 @@ func governanceScenarios() []*engine.Scenario {
 			},
 		},
 		{
-			Name:        "governance-block-enforced-in-direct-fetch-mode",
+			Name:        "governance-block-enforced-with-stored-direct-fetch-mode",
 			Category:    "governance",
 			Profile:     "enterprise",
-			Description: "Streaming straight from the upstream (fetch_mode=direct) does not let a manually blocked package past the block.",
+			Description: "A tenant whose fetch_mode still says the retired direct is served by the fill, so a manually blocked package is refused before its bytes are fetched.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				c.Settings(map[string]any{"fetch_mode": "direct"})
