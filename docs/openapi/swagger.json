@@ -7125,7 +7125,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: bad slug, hostname, ecosystem, kind or upstream, a hostname whose DNS does not show it belongs to the registry, or an unknown credential",
+                        "description": "validation_error: bad slug, hostname, ecosystem, kind or upstream, a hostname whose DNS does not show it belongs to the registry, an unknown credential, or a Docker Hub mirror with no credential where the deployment requires one",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -7331,7 +7331,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: immutable field sent, no fields given, an invalid value, a hostname change without confirm_hostname_change, or a hostname whose DNS does not show it belongs to the registry",
+                        "description": "validation_error: immutable field sent, no fields given, an invalid value, a hostname change without confirm_hostname_change, a hostname whose DNS does not show it belongs to the registry, or a Docker Hub mirror left with no credential where the deployment requires one",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

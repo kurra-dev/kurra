@@ -54,6 +54,11 @@ type Edition interface {
 	// offers its own.
 	Ceilings() entitlement.Ceilings
 
+	// RequireDockerHubCredential reports whether a Docker Hub mirror must
+	// reference an upstream credential to be created or saved, so no new one
+	// draws on the anonymous pull limit every tenant of the deployment shares.
+	RequireDockerHubCredential() bool
+
 	// RegisterMigrations adds the edition's own migrations to the shared set.
 	// It runs before db.Migrate.
 	RegisterMigrations()
@@ -234,6 +239,10 @@ func (BaseEdition) Entitlement(context.Context, config.Config, *audit.Logger) en
 
 // Ceilings implements Edition: the unlicensed open-source limits.
 func (BaseEdition) Ceilings() entitlement.Ceilings { return entitlement.DefaultCeilings }
+
+// RequireDockerHubCredential implements Edition: an anonymous Docker Hub
+// mirror is allowed, and shares the anonymous limit fairly.
+func (BaseEdition) RequireDockerHubCredential() bool { return false }
 
 // RegisterMigrations implements Edition.
 func (BaseEdition) RegisterMigrations() {}
