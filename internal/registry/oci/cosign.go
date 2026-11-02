@@ -52,6 +52,14 @@ func (a *Adapter) VerifiesContent(art registry.Artifact) bool {
 	return strings.HasPrefix(art.Path, "manifests/") && digestRef.MatchString(strings.TrimPrefix(art.Path, "manifests/"))
 }
 
+var _ registry.ClientVerifier = (*Adapter)(nil)
+
+// ClientVerifies implements registry.ClientVerifier: a client fetches a blob
+// by its digest and checks the bytes against it.
+func (a *Adapter) ClientVerifies(art registry.Artifact) bool {
+	return strings.HasPrefix(art.Path, "blobs/") && digestRef.MatchString(strings.TrimPrefix(art.Path, "blobs/")) && art.ExpectedSHA256 != ""
+}
+
 // signatureManifest is the part of a signature image's manifest that is read.
 type signatureManifest struct {
 	ArtifactType string `json:"artifactType"`
