@@ -711,13 +711,23 @@ func (r *Run) c5(c *Criterion) {
 				// which replica answered them.
 				tol += 0.2 * ra
 			}
+			// A 429 the upstream sends once its own window has passed opens
+			// the next window; refusals from then on belong to that one.
+			nextOpen := int64(math.MaxInt64)
+			sort.Slice(raRefusals, func(i, j int) bool { return raRefusals[i] < raRefusals[j] })
+			for _, t := range raRefusals {
+				if t >= raRefusals[0]+int64(ra*1000) {
+					nextOpen = t
+					break
+				}
+			}
 			var ends []float64
 			worstRA := 0.0
 			for _, g := range got[1:] {
 				if g.t-first.t <= grace {
 					continue
 				}
-				if float64(g.t-first.t)/1000 > 1.2*ra || (len(ends) > 0 && float64(g.t)/1000 > ends[0]-0.5) {
+				if float64(g.t-first.t)/1000 > 1.2*ra || (len(ends) > 0 && float64(g.t)/1000 > ends[0]-0.5) || g.t >= nextOpen {
 					break
 				}
 				ends = append(ends, float64(g.t)/1000+g.ra)
