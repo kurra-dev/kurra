@@ -174,7 +174,8 @@ Things the diagram does not say on its own:
 
 - **Coalescing.** Each storage key has one fill session ([`fill.go`](../../internal/cache/fill.go)). A hundred
   clients asking for one cold artifact trigger one fetch; they all subscribe to it and are woken once the file is
-  committed. They share its outcome: if the fetch is refused, so are they. The fetch runs on the gateway's own
+  committed (or, for a file they may [tail](#the-digest-pinned-tail), once its first bytes are on the spool). They
+  share its outcome: if the fetch is refused, so are they. The fetch runs on the gateway's own
   goroutines, not on the request that started it, and every request, that one included, waits on its own context. A
   request whose client leaves returns at once, freeing its handler, connection and tenant slot, and the fetch carries
   on for the others; one impatient client cannot abort work the others are waiting on, nor be held by it. A fetch every
@@ -247,6 +248,88 @@ Things the diagram does not say on its own:
   blocklist is asked again with what it states. This is why a vulnerable package is refused on its first pull rather
   than the second. If the file cannot be read, the check is made anyway, marked as such, and the tenant's fail-closed
   setting decides. See [controls.md](controls.md#package-facts-re-check).
+
+### The digest-pinned tail
+
+Holding every byte until the commit means the first client of a large cold file gets nothing until the whole file has
+arrived and passed its checks, and clients give up on a long silent wait. So there is one narrow exception: a request
+may read the fill's spool as the bytes arrive (tail it) when all of these hold.
+
+- **The client checks the bytes** against a digest it already holds, one that did not come from these bytes. The
+  adapter says so per file (`registry.ClientVerifier`), with the digest the fill looked up:
+
+  | Ecosystem | Tailed | Why the client checks it |
+  | --- | --- | --- |
+  | Docker, Helm (OCI) | A blob fetched by digest | The digest it asked for |
+  | apt | An index file named by its hash (`by-hash`) | The signed `Release` lists the hash |
+  | npm | A tarball whose packument gives `integrity` | `dist.integrity` |
+  | PyPI | A file whose index link gives a hash | `#sha256=` on the link |
+  | Cargo | A `.crate` whose index entry gives `cksum` | The index's `cksum` |
+  | Go | A module `.zip` | `go.sum` or the checksum database |
+  | Terraform | A provider archive | The version's `SHA256SUMS` and the lock file |
+  | Maven, NuGet, RubyGems, Composer, Helm repositories, RPM, Alpine | Never | No independent digest the client enforces (Maven only warns on a `.sha1` mismatch) |
+
+- **Nothing reads facts from the file before it is served** (a `.deb`, `.rpm` or `.apk` is always read for its own
+  metadata, so a distribution package is never tailed), and **no `require` signature or attestation policy** applies
+  to it for the tenant. A check of kurra's own that only refuses a file failing it, such as the Go checksum database or
+  a PyPI attestation that is recorded but not required, still runs before the commit, and cuts the tails short when it
+  fails.
+- **The size is known** (the upstream sent a `Content-Length`) and is over 256 KiB; a file small enough to stay in the
+  spool's memory arrives too soon for a tail to matter.
+- **The request is a GET of the whole file**, with no `Range` and no resume offset (a range request keeps the usual
+  path, and is served whole once the file is committed), and not a HEAD.
+
+How it works:
+
+- **The fill is unchanged.** It writes at the upstream's pace, runs every check after the last byte, and commits only
+  once they pass. A tailing request reads the spool file on its own, so a slow client never slows the fill.
+- **The fill is pinned to the spool.** It is admitted to `KURRA_SPOOL_BUDGET_BYTES` as any fill is, waiting up to
+  `KURRA_SPOOL_WAIT`, with no exemption from the tenant-share rule, but its cap is the spool's admission limit rather
+  than `KURRA_SPOOL_MAX_FILE_BYTES`, and its file is on disk from the first byte. If no room comes in time, it goes to
+  storage from memory as any other fill does, says so before its first byte, and its requests wait for the commit.
+  Once admitted it never goes to storage from memory part way: a disk that refuses it fails the fill.
+- **What a tail reads.** The fill makes its bytes readable at least every 200 ms or 256 KiB while it writes (an
+  upstream that stalls can leave up to 256 KiB unread until it sends more). The answer states the upstream's
+  `Content-Length`, carries `X-Accel-Buffering: no`, and has no `Last-Modified`. The file's last byte is held back
+  until the commit. Before its first byte, each request runs the name and version controls (ecosystem enabled,
+  reputation, blocklist, minimum age) for its own principal, as a request served after the commit does.
+- **A fill that does not commit** (a failed digest, content check or blocklist re-check, a refused or failed commit, a
+  full disk, the fill stopping) ends every tailing stream with an error, short of its stated length, and the
+  connection is cut; nothing is stored. The client's own digest check would refuse those bytes anyway. The fill's
+  storage key then has no tail for an hour, so the next fill runs as any other and can still store the file.
+- **After the commit,** a tail still reading 30 s later reads the rest from storage, as a request served from the
+  spool does, and the spool is given back.
+- **Requests that may not tail** the same fill (a range, an internal read) wait for the commit, as before.
+
+### Client-timeout envelope
+
+A request that cannot tail (its client does not check the file, a policy or a content check applies, or the fill
+found no spool room) gets no byte until the whole file has arrived, been checked and been committed. The largest cold
+file a client waits for is roughly its timeout times the upstream's rate, less the check and commit (a few seconds for
+a multipart commit of a large file):
+
+| Client | Timeout on a silent wait | At 5 MB/s | At 20 MB/s |
+| --- | --- | --- | --- |
+| pip | 15 s socket timeout (`--timeout`) | 75 MB | 300 MB |
+| apt | `Acquire::http::Timeout`, 120 s | 600 MB | 2.4 GB |
+| npm | `fetch-timeout`, 5 min | 1.5 GB | 6 GB |
+| containerd | `image_pull_progress_timeout`, 5 min | 1.5 GB | 6 GB |
+
+A proxy in front can be tighter still: Envoy Gateway's route timeout is 15 s by default and bounds the whole
+response, tailed or not, so it is raised (or turned off) for kurra's routes. Raise the client's timeout, or the
+upstream's rate, for anything larger.
+
+### Sizing the spool for tails
+
+A tail needs its whole file admitted to the spool. A tenant holding half the budget is refused more once three
+quarters is in use and another tenant wants room, so to tail a file of size L while the other fills use U, the budget
+`B` (`KURRA_SPOOL_BUDGET_BYTES`, and the spool volume behind it) should be
+
+    B ≥ 4/3 × (L + U)
+
+For example, to tail 2 GiB layers while the other fills hold up to 1 GiB, B ≥ 4/3 × 3 GiB = 4 GiB, the default. To
+tail 4 GiB layers alongside 2 GiB of other fills, set B to 8 GiB. With the spool otherwise idle, a file up to the
+admission limit (nine tenths of B) is tailed; under contention, about half of B.
 
 ## Package documents (live metadata)
 
@@ -441,6 +524,7 @@ the organization sets for the ecosystem: the organization's pin applies instead.
 | Catalog row | Written | **Not written** |
 | Redirect | Possible once stored | Not possible: bytes are already flowing |
 
-`direct` is the one place the "content-keyed controls run before the first byte" invariant does not hold. It exists for
+`direct` is the one place the "content-keyed controls run before the first byte" invariant does not hold, apart from
+the narrow [digest-pinned tail](#the-digest-pinned-tail), where the client checks the bytes itself. It exists for
 tenants who accept that trade for first-byte latency. Name-keyed controls still run, because they need no bytes and
 `fetch_mode` is a performance setting, not a governance bypass.
