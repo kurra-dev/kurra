@@ -224,7 +224,8 @@ every 10 s. A call refused, or one that waits out the queue wait, is answered
 `503` with a `Retry-After` of the queue wait or its tenant's measured turn,
 spread so clients refused together come back apart, or a cached package
 document is served stale. With more than one replica, route each path to one
-pod (the Helm chart's `ingress.hashRouting`), so a cold file is fetched once
+pod (the Helm chart's `ingress.hashRouting`; see
+[Routing and affinity](#routing-and-affinity)), so a cold file is fetched once
 rather than by every pod its clients reach. The rate limit is a politeness
 ceiling on top, for calls too short for the caps to bound; with Valkey its
 buckets are shared, so it is the cluster-wide politeness control. A mirror
@@ -399,6 +400,201 @@ serving only when it is released
 - An unlicensed deployment allows 3 custom hostnames per registry (the
   primary and replaced ones that still serve; the platform hostname is free).
   A license can raise that.
+
+## Routing and affinity
+
+With more than one replica, the proxy in front of kurra should send every
+request for one file to one pod. A cold file is then fetched from the upstream
+once, and every client waiting for it is served from that pod. Without it, a
+file pulled through N pods is fetched up to N times. Without a license, this
+routing is the only thing that keeps a cold file to one upstream fetch across
+replicas. With a license, the fetch lease does that across pods without help
+from the proxy, and hash routing only raises each pod's local hit rate.
+
+The proxy must pick the pod itself. One that forwards to the Service's cluster
+IP lets kube-proxy spread the connections again. Every controller below sends
+to pod endpoints by default.
+
+### The Helm chart
+
+`ingress.hashRouting` (default `true`) adds
+`nginx.ingress.kubernetes.io/upstream-hash-by: "$request_uri"` to the chart's
+Ingress, and to the registry listener's Ingress when that is enabled. An
+annotation of the same name in `ingress.annotations` or
+`registryListener.ingress.annotations` wins. Only ingress-nginx reads it; other
+controllers ignore it and need their own setting from the table below.
+
+### The hash key
+
+Hash on host plus path, without the query string: `$host$uri` in nginx. The
+chart's default, `$request_uri`, is path plus query, with no host. To key on
+the host as well, set the annotation on both Ingresses:
+
+```yaml
+ingress:
+  annotations:
+    nginx.ingress.kubernetes.io/upstream-hash-by: "$host$uri"
+registryListener:
+  ingress:
+    annotations:
+      nginx.ingress.kubernetes.io/upstream-hash-by: "$host$uri"
+```
+
+- **Why the host:** the registry listener and custom hostnames serve the same
+  paths for different registries (`/v2/library/node/manifests/22` on every
+  Docker mirror). On the path alone each file still reaches one pod, but every
+  registry's copy of a popular path lands on the same pod. A registry reached
+  under two hostnames is hashed to up to two pods, one per name.
+- **Why not the query:** no ecosystem keys a cached artifact by its query
+  string. Queries carry listing and search parameters (OCI tag pages and
+  referrers, NuGet search), and including them only moves requests between
+  pods.
+
+Where a proxy hashes only one value, use the path.
+
+### ingress-nginx
+
+ingress-nginx was retired in March 2026, with no further releases or security
+fixes ([Kubernetes blog, 2025-11-11](https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/);
+[statement from the Steering and Security Response Committees, 2026-01-29](https://kubernetes.io/blog/2026/01/29/ingress-nginx-statement/)).
+Existing deployments keep working, and the chart's annotation keeps working
+wherever the controller is still run. Elsewhere, use your controller's own
+setting.
+
+### By implementation
+
+| Implementation | Path hashing | Bounded load | Timeout to set |
+|---|---|---|---|
+| [ingress-nginx](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/#custom-nginx-upstream-hashing) (retired) | `upstream-hash-by: "$host$uri"` | no | [`proxy-read-timeout`](https://kubernetes.github.io/ingress-nginx/user-guide/nginx-configuration/annotations/#custom-timeouts) (60 s by default) |
+| [NGINX Gateway Fabric](https://docs.nginx.com/nginx-gateway-fabric/traffic-management/upstream-settings/) | `UpstreamSettingsPolicy` with `loadBalancingMethod: "hash consistent"` and `hashMethodKey: "$uri"`; one variable only, so no host | no | [`ProxySettingsPolicy`](https://docs.nginx.com/nginx-gateway-fabric/traffic-management/proxy-settings/) `timeout.read` (2.6 and later; nginx's default is 60 s). HTTPRoute `timeouts` are [not supported](https://docs.nginx.com/nginx-gateway-fabric/overview/gateway-api-compatibility/). |
+| [Kong](https://developer.konghq.com/kubernetes-ingress-controller/load-balancing/) | `KongUpstreamPolicy` with `algorithm: consistent-hashing` and [`hashOn.input: path`](https://developer.konghq.com/kubernetes-ingress-controller/reference/custom-resources/#kongupstreamhash): the path, without host or query | no | [`konghq.com/read-timeout`](https://developer.konghq.com/kubernetes-ingress-controller/reference/annotations/#konghq-com-read-timeout) on the Service, in milliseconds (60000 by default) |
+| [Envoy Gateway](https://gateway.envoyproxy.io/docs/tasks/traffic/load-balancing/) | `BackendTrafficPolicy` `loadBalancer.consistentHash` with [`type: Headers`](https://gateway.envoyproxy.io/docs/api/extension_types/#consistenthash) on `:authority` and `:path`: unverified¹ | no | HTTPRoute [`timeouts.request` and `timeouts.backendRequest`](https://gateway.envoyproxy.io/docs/tasks/traffic/http-timeouts/) (15 s by default) |
+| [Istio](https://istio.io/latest/docs/reference/config/networking/destination-rule/#LoadBalancerSettings-ConsistentHashLB) | `DestinationRule` `consistentHash.httpHeaderName: ":path"`: unverified¹; one header only, so no host | no | none: a route has [no timeout by default](https://istio.io/latest/docs/reference/config/networking/virtual-service/#HTTPRoute-timeout) |
+| [Traefik](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/service/) | client IP only (`strategy: hrw`), which keeps a client on one pod, not a file | no | none for downloads ([`responseHeaderTimeout`](https://doc.traefik.io/traefik/reference/routing-configuration/http/load-balancing/serverstransport/) is 0 s by default); the entry point's [`respondingTimeouts.readTimeout`](https://doc.traefik.io/traefik/reference/install-configuration/entrypoints/) (60 s by default) bounds a whole upload |
+| [Cilium](https://docs.cilium.io/en/stable/network/servicemesh/ingress-to-gateway/nginx-annotations-migration/) | none: `upstream-hash-by` is not yet supported, and its Envoy clusters are round robin | no | HTTPRoute `timeouts.request` and `timeouts.backendRequest`, or the Ingress annotation [`ingress.cilium.io/request-timeout`](https://docs.cilium.io/en/stable/network/servicemesh/ingress/); set it explicitly² |
+| [HAProxy](https://docs.haproxy.org/3.2/configuration.html#4.2-balance) | `balance uri path-only`, or `balance hash base` for host plus path, with [`hash-type consistent`](https://docs.haproxy.org/3.2/configuration.html#4.2-hash-type) | [`hash-balance-factor`](https://docs.haproxy.org/3.2/configuration.html#4.2-hash-balance-factor) | [`timeout server`](https://docs.haproxy.org/3.2/configuration.html#4.2-timeout%20server) and `timeout client` |
+| Raw Envoy | a `RING_HASH` or `MAGLEV` cluster, with [`hash_policy` headers](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/route/v3/route_components.proto#envoy-v3-api-msg-config-route-v3-routeaction-hashpolicy-header) `:authority` and `:path` (a `regex_rewrite` strips the query) | [`hash_balance_factor`](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/cluster/v3/cluster.proto#envoy-v3-api-field-config-cluster-v3-cluster-commonlbconfig-consistenthashinglbconfig-hash-balance-factor) | the route's [`timeout`](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/route/v3/route_components.proto#envoy-v3-api-field-config-route-v3-routeaction-timeout) (15 s by default, `0s` turns it off) and [`idle_timeout`](https://www.envoyproxy.io/docs/envoy/latest/api-v3/config/route/v3/route_components.proto#envoy-v3-api-field-config-route-v3-routeaction-idle-timeout) (the [stream idle timeout](https://www.envoyproxy.io/docs/envoy/latest/api-v3/extensions/filters/network/http_connection_manager/v3/http_connection_manager.proto#envoy-v3-api-field-extensions-filters-network-http-connection-manager-v3-httpconnectionmanager-stream-idle-timeout) is 5 min by default) |
+
+¹ Both pass the header name unchanged to Envoy's header hash policy, but
+neither documents hashing on a pseudo-header such as `:path`; test it before
+relying on it. `:path` includes the query string, and neither exposes Envoy's
+`regex_rewrite` to strip it.
+
+² Cilium's docs give an Ingress no limit by default, but a route with no
+timeout set is generated without one, which Envoy reads as 15 s. This is
+unverified on a running cluster, so set the timeout.
+
+### Timeouts
+
+Every route in front of kurra needs a timeout longer than a cold fill. A
+request that cannot tail its fill gets no byte until the whole file has been
+fetched, checked and stored; the
+[client-timeout envelope](../docs/gateway/flows.md#client-timeout-envelope)
+gives the largest file a client waits for. A proxy has one of two kinds of
+timeout:
+
+- **A read timeout** (nginx's `proxy-read-timeout`, NGINX Gateway Fabric's
+  `timeout.read`, Kong's `read-timeout`, HAProxy's `timeout server`) bounds the
+  gap between two reads, so it bounds only that silent wait. Set it above the
+  slowest cold fetch of a large file you expect; the Helm chart's
+  [ingress guidance](helm/kurra/README.md#ingress-buffering-and-timeouts) uses
+  600 s.
+- **A request timeout** (Envoy's route `timeout`, Gateway API's
+  `timeouts.request` and `timeouts.backendRequest`) bounds the whole response,
+  so it also bounds a long download at the client's pace, tailed or not. Envoy
+  Gateway's default of 15 s turns every cold fill over 15 s into a `504`. Set
+  both to `0s` (no limit) on kurra's routes, or above the longest whole
+  download. kurra bounds a stalled client or upload itself
+  (`KURRA_HTTP_WRITE_IDLE_TIMEOUT`, `KURRA_HTTP_BODY_IDLE_TIMEOUT`).
+
+```yaml
+# an HTTPRoute rule
+rules:
+  - backendRefs:
+      - name: kurra
+        port: 80
+    timeouts:
+      request: 0s
+      backendRequest: 0s
+```
+
+### Bounded load
+
+A load bound (HAProxy's `hash-balance-factor`, Envoy's `hash_balance_factor`)
+caps each pod at a percentage of the average load and sends the overflow to
+another pod. The clients waiting on one cold file are such a load, so the
+overflow of one hot object reaches a second pod, which starts its own fill of
+the same object: a second upstream fetch. Without a license, use a high factor
+(150 to 200) or none. With a license, the second pod waits on the first pod's
+fetch through the fetch lease, so a bound costs no extra upstream fetch.
+
+### HAProxy example
+
+HAProxy picks pods by resolving a headless Service, so add one beside the
+chart's (match the selector to your release):
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: kurra-pods
+spec:
+  clusterIP: None
+  selector:
+    app.kubernetes.io/name: kurra
+    app.kubernetes.io/instance: kurra
+  ports:
+    - name: http
+      port: 8080
+    - name: registry
+      port: 8443
+```
+
+```
+resolvers cluster
+    parse-resolv-conf
+
+defaults
+    mode http
+    option forwardfor
+    option httpchk GET /readyz
+    timeout connect 5s
+    timeout http-request 30s
+    timeout client 10m
+    timeout server 10m
+
+frontend main
+    bind :8080
+    default_backend kurra
+
+frontend registries
+    bind :8443
+    default_backend kurra-registries
+
+backend kurra
+    balance uri path-only
+    hash-type consistent
+    # hash-balance-factor 200
+    server-template kurra 10 kurra-pods.kurra.svc.cluster.local:8080 check resolvers cluster init-addr none
+
+backend kurra-registries
+    balance hash base
+    hash-type consistent
+    # hash-balance-factor 200
+    server-template kurra 10 kurra-pods.kurra.svc.cluster.local:8443 check port 8080 resolvers cluster init-addr none
+```
+
+- The main listener serves one hostname, so `balance uri path-only` is enough
+  there. The registry listener serves many, so it hashes `base`, the `Host`
+  header plus the path without the query (`balance hash` needs HAProxy 2.6 or
+  later).
+- `server-template` sets the most replicas HAProxy will use (10 here). The
+  health check reads `/readyz` on port 8080 for both backends.
+- `timeout server` is the read timeout above. `hash-balance-factor` goes in a
+  `backend` or `defaults` section only.
+- Add `ssl crt` to the binds to terminate TLS here (Docker clients need TLS for
+  the registry hostnames), and list HAProxy in `KURRA_TRUSTED_PROXIES` so
+  kurra believes its `X-Forwarded-For`.
 
 ## Image tags
 

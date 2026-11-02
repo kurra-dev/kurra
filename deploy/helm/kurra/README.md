@@ -471,7 +471,8 @@ clients are woken together once it is stored, so the cost of a burst of cold
 files grows with the files, not the clients asking for them, as long as each
 file's requests reach one pod. `ingress.hashRouting` (on by default) makes
 ingress-nginx send every request for one path to one pod; with another
-controller, give it a consistent hash on the request path. Without it, a file
+controller, give it a consistent hash on the request path (see
+[Routing and affinity](../../README.md#routing-and-affinity)). Without it, a file
 a CI fleet pulls through N pods is fetched from the upstream up to N times.
 The licensed fetch lease does the same across pods without help from the
 ingress. Scale replicas on the sum of `cache.fill.active` per pod (the fills

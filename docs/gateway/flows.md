@@ -326,7 +326,8 @@ a multipart commit of a large file):
 | containerd | `image_pull_progress_timeout`, 5 min | 1.5 GB | 6 GB |
 
 A proxy in front can be tighter still: Envoy Gateway's route timeout is 15 s by default and bounds the whole
-response, tailed or not, so it is raised (or turned off) for kurra's routes. Raise the client's timeout, or the
+response, tailed or not, so it is raised (or turned off) for kurra's routes (see
+[Routing and affinity](../../deploy/README.md#routing-and-affinity)). Raise the client's timeout, or the
 upstream's rate, for anything larger.
 
 ### Sizing the spool for tails
