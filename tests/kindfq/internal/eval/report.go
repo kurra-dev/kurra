@@ -251,6 +251,9 @@ func (r *Run) nodeStats() NodeStats {
 
 func nodeStatsOf(samples []collect.NodeSample, from, to int64) NodeStats {
 	ns := NodeStats{Allocatable: "12 CPU, 7.75 GiB (kind node)"}
+	// The kubelet refreshes its CPU counters every 10 to 15 s, so rates are
+	// taken over windows of at least 15 s, never between two scrapes.
+	const window = 15000
 	var prev *collect.NodeSample
 	var cpus, kcpus, fcpus, lcpus []float64
 	for i := range samples {
@@ -268,14 +271,19 @@ func nodeStatsOf(samples []collect.NodeSample, from, to int64) NodeStats {
 			}
 		}
 		ns.KurraMemMaxGiB = math.Max(ns.KurraMemMaxGiB, kmem/(1<<30))
-		if prev != nil {
-			dt := float64(s.TMS-prev.TMS) / 1000
-			if dt > 0 {
-				cpus = append(cpus, (s.CPU["node"]-prev.CPU["node"])/dt)
-				kcpus = append(kcpus, (prefixSum(s.CPU, "kurra/")-prefixSum(prev.CPU, "kurra/"))/dt)
-				fcpus = append(fcpus, (prefixSum(s.CPU, "kindfq/fakeup")-prefixSum(prev.CPU, "kindfq/fakeup"))/dt)
-				lcpus = append(lcpus, (prefixSum(s.CPU, "kindfq/kfq-loadgen")-prefixSum(prev.CPU, "kindfq/kfq-loadgen"))/dt)
-			}
+		if prev == nil {
+			prev = s
+			continue
+		}
+		if s.TMS-prev.TMS < window {
+			continue
+		}
+		dt := float64(s.TMS-prev.TMS) / 1000
+		cpus = append(cpus, (s.CPU["node"]-prev.CPU["node"])/dt)
+		kcpus = append(kcpus, (prefixSum(s.CPU, "kurra/")-prefixSum(prev.CPU, "kurra/"))/dt)
+		fcpus = append(fcpus, (prefixSum(s.CPU, "kindfq/fakeup")-prefixSum(prev.CPU, "kindfq/fakeup"))/dt)
+		if l := prefixSum(s.CPU, "kindfq/kfq-loadgen") - prefixSum(prev.CPU, "kindfq/kfq-loadgen"); l >= 0 {
+			lcpus = append(lcpus, l/dt)
 		}
 		prev = s
 	}
