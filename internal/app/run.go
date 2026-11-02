@@ -1237,6 +1237,8 @@ func run(version string, ed Edition) int {
 
 		TenantRestoreHooks: ext.TenantRestoreHooks,
 
+		RequireDockerHubCredential: ed.RequireDockerHubCredential(),
+
 		TracerProvider: providers.TracerProvider,
 		MeterProvider:  providers.MeterProvider,
 
