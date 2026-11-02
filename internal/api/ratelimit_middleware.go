@@ -11,7 +11,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/settings"
 )
@@ -60,11 +59,11 @@ func resolveTenantLimits(effective map[string]any, defaultRPS float64, defaultBu
 // AdminTenantRateLimit instead, which writes the APIError envelope.
 func TenantRateLimit(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimited)
+		ok, release := admitTenantRequest(c, deps, PrincipalFrom(c), writeRateLimited)
 		if !ok {
 			return
 		}
-		defer release()
+		defer release.done()
 		c.Next()
 	}
 }
@@ -73,14 +72,27 @@ func TenantRateLimit(deps Deps) gin.HandlerFunc {
 // contributing/api.md §4. Never registered on an ecosystem route.
 func AdminTenantRateLimit(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimitedJSON)
+		ok, release := admitTenantRequest(c, deps, PrincipalFrom(c), writeRateLimitedJSON)
 		if !ok {
 			return
 		}
-		defer release()
+		defer release.done()
 		c.Next()
 	}
 }
+
+// inboundRelease gives an admitted request's place back once it has ended.
+// An interface rather than a func, so a slot is one without a closure
+// allocated for it.
+type inboundRelease interface{ done() }
+
+// releaseFunc is a release func as an inboundRelease.
+type releaseFunc func()
+
+func (f releaseFunc) done() { f() }
+
+// noRelease is the release of a request that holds nothing.
+var noRelease inboundRelease = releaseFunc(func() {})
 
 // rateLimitWriter writes a 429 response once the Retry-After/X-RateLimit-*
 // headers are already set — see writeRateLimited (ecosystem, plain text)
@@ -105,6 +117,13 @@ type rateLimitWriter func(c *gin.Context, retryAfter time.Duration, limit, remai
 // this dispatch belongs here and not inside the Limiter/Concurrency
 // implementations themselves.
 func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, onLimited rateLimitWriter) (ok bool, release func()) {
+	ok, r := admitTenantRequest(c, deps, principal, onLimited)
+	return ok, r.done
+}
+
+// admitTenantRequest is checkTenantRateLimit, with the release as an
+// inboundRelease, never nil.
+func admitTenantRequest(c *gin.Context, deps Deps, principal auth.Principal, onLimited rateLimitWriter) (bool, inboundRelease) {
 	tenantID := principal.TenantID
 	rps, burst, concurrency := deps.RateLimitDefaultRPS, deps.RateLimitDefaultBurst, deps.RateLimitDefaultConcurrency
 	if deps.Gateway != nil && deps.Gateway.Settings != nil {
@@ -130,26 +149,30 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, o
 		if allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst)); !allowed {
 			recordRateLimitRejection(c, deps, rejectRPS)
 			onLimited(c, retryAfter, burst, remaining)
-			return false, func() {}
+			return false, noRelease
 		}
 		acquired, release := tokenConcurrency.TryAcquire(tenantID, concurrency)
 		if !acquired {
 			recordRateLimitRejection(c, deps, rejectConcurrency)
 			onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
-			return false, func() {}
+			return false, noRelease
 		}
-		return true, release
+		return true, releaseFunc(release)
 	}
 	slot, refused := deps.RateLimitPrincipals.admit(tenantID, inboundPrincipal(c, principal), tokens, tokenConcurrency, rps, burst, concurrency)
 	if refused != nil {
 		recordRateLimitRejection(c, deps, refused.reason)
 		onLimited(c, refused.retryAfter, burst, refused.remaining)
-		return false, func() {}
+		return false, noRelease
 	}
-	if slot.t != nil {
-		c.Request = c.Request.WithContext(cache.WithInboundSlot(c.Request.Context(), slot))
+	if slot == nil {
+		return true, noRelease
 	}
-	return true, slot.done
+	// The slot is the request's context from here, so the fills it waits on
+	// can park it.
+	slot.Context = c.Request.Context()
+	c.Request = c.Request.WithContext(slot)
+	return true, slot
 }
 
 // writeParkRefused answers a request waiting on a fill that its tenant's or

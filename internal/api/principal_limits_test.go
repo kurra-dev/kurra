@@ -1,16 +1,19 @@
 package api
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 )
 
@@ -161,6 +164,86 @@ func TestPrincipalLimits_TheReserveIsOfTheEffectiveLimit(t *testing.T) {
 	h.takeN("dev", 5)
 }
 
+// Racing requests of a heavy principal, held out of the reserve, never take
+// the tenant past L - R, however they interleave with their releases, while a
+// light principal's still reach L.
+func TestPrincipalLimits_RacingHeavyRequestsStayBelowTheReserve(t *testing.T) {
+	const limit, reserve = 8, 2
+	l, _ := newTestPrincipalLimits()
+	backend := ratelimit.NewConcurrencyLimiter()
+	take := func(principal string) *inboundSlot {
+		s, _ := l.admit("t1", principal, ratelimit.NewTokenBucket(), backend, 0, 0, limit)
+		return s
+	}
+	// The developer is refused at a full tenant: CI is held out from now on.
+	full := make([]*inboundSlot, limit)
+	for i := range full {
+		full[i] = take("ci")
+	}
+	if take("dev") != nil {
+		t.Fatal("the developer was given a slot of a full tenant")
+	}
+	for _, s := range full {
+		s.done()
+	}
+
+	var wg sync.WaitGroup
+	var over atomic.Int64
+	for range 16 {
+		wg.Go(func() {
+			for range 500 {
+				if s := take("ci"); s != nil {
+					if n := backend.InUse("t1"); n > limit-reserve {
+						over.Add(1)
+					}
+					s.done()
+				}
+			}
+		})
+	}
+	wg.Wait()
+	if n := over.Load(); n != 0 {
+		t.Fatalf("CI alone took the tenant past L - R %d times", n)
+	}
+	held := make([]*inboundSlot, 0, limit)
+	for range limit - reserve {
+		held = append(held, take("ci"))
+	}
+	for range reserve {
+		s := take("dev")
+		if s == nil {
+			t.Fatal("the developer was refused the reserve")
+		}
+		held = append(held, s)
+	}
+	if n := backend.InUse("t1"); n != limit {
+		t.Fatalf("in use = %d, want %d", n, limit)
+	}
+	for _, s := range held {
+		s.done()
+	}
+}
+
+// A slot is its request's context: it answers the request context's values
+// and ends with it. That a fill finds it there is
+// TestOCIMirror_PullsBeyondTheParkedCapAreRefusedWithoutAFill.
+func TestInboundSlot_IsItsRequestsContext(t *testing.T) {
+	type key struct{}
+	parent, cancel := context.WithCancel(context.WithValue(context.Background(), key{}, "v"))
+	s := &inboundSlot{Context: parent}
+	if s.Value(key{}) != "v" || cache.IsInboundSlotKey(key{}) {
+		t.Fatal("the slot does not answer its request context's values")
+	}
+	child, stop := context.WithCancel(s)
+	defer stop()
+	cancel()
+	select {
+	case <-child.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("a context below the slot did not end with the request's")
+	}
+}
+
 // halvedConcurrency holds a key to half the limit it is given, as a replica
 // of two does.
 type halvedConcurrency struct{ *ratelimit.ConcurrencyLimiter }
@@ -191,7 +274,7 @@ func TestPrincipalLimits_SweepForgetsIdlePrincipals(t *testing.T) {
 	h.giveBack("dev", 1)
 	clock.advance(principalIdle + time.Second)
 	l.sweep(clock.now())
-	tenant, ok := l.tenants.Load("t1")
+	tenant, ok := l.tenant("t1")
 	if !ok {
 		t.Fatal("the tenant was forgotten while CI holds a slot")
 	}
@@ -201,12 +284,12 @@ func TestPrincipalLimits_SweepForgetsIdlePrincipals(t *testing.T) {
 	h.giveBack("ci", 1)
 	clock.advance(principalIdle + time.Second)
 	l.sweep(clock.now())
-	if _, ok := l.tenants.Load("t1"); ok {
+	if _, ok := l.tenant("t1"); ok {
 		t.Fatal("the tenant was kept with no principal left")
 	}
 	// A request after the sweep finds a new tenant, not the forgotten one.
 	h.takeN("ci", 1)
-	if tenant2, _ := l.tenants.Load("t1"); tenant2 == tenant || tenant2.gone {
+	if tenant2, _ := l.tenant("t1"); tenant2 == tenant || tenant2.gone {
 		t.Fatal("a request after the sweep used the forgotten tenant")
 	}
 }
@@ -289,7 +372,7 @@ func TestTenantRateLimit_FortyTokensOfOneServicePrincipalAreOnePrincipal(t *test
 	if code := get("dev"); code != http.StatusOK {
 		t.Fatalf("the developer's request with CI at its limit: %d, want 200", code)
 	}
-	state, _ := deps.RateLimitPrincipals.tenants.Load("t1")
+	state, _ := deps.RateLimitPrincipals.tenant("t1")
 	state.mu.Lock()
 	n, ci := len(state.principals), state.principals[auth.ServicePrincipalActorPrefix+"ci"]
 	state.mu.Unlock()
@@ -351,7 +434,7 @@ func TestTenantRateLimit_AnonymousClientsAreKeyedByClientAddress(t *testing.T) {
 			t.Fatalf("from %s (forwarded %q): %d %q, want 200 %q", tc.remote, tc.forwarded, rec.Code, rec.Body.String(), tc.want)
 		}
 	}
-	state, _ := deps.RateLimitPrincipals.tenants.Load("t1")
+	state, _ := deps.RateLimitPrincipals.tenant("t1")
 	state.mu.Lock()
 	defer state.mu.Unlock()
 	for _, key := range []string{"client:192.0.2.5", "client:198.51.100.9", "client:192.0.2.6"} {

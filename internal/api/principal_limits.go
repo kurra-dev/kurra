@@ -8,8 +8,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
-	"github.com/kurra-dev/kurra/internal/shardmap"
 )
 
 // A tenant's inbound limits are shared between its principals (a user, a
@@ -58,7 +58,9 @@ const (
 // process with NewPrincipalLimits and share it between every route; with
 // none, a tenant's limits are not shared out and nothing parks.
 type PrincipalLimits struct {
-	tenants   *shardmap.Map[*limitTenant]
+	// tenants maps a tenant id to its *limitTenant. A sync.Map, as every
+	// request of a tenant reads the same key and a read takes no lock.
+	tenants   sync.Map
 	nextSweep atomic.Int64 // unix nanoseconds
 	// now is the clock; nil is time.Now.
 	now func() time.Time
@@ -69,7 +71,16 @@ type PrincipalLimits struct {
 
 // NewPrincipalLimits returns a PrincipalLimits that has seen no request.
 func NewPrincipalLimits() *PrincipalLimits {
-	return &PrincipalLimits{tenants: shardmap.New[*limitTenant](shardmap.DefaultShards)}
+	return &PrincipalLimits{}
+}
+
+// tenant is tenantID's state, if it has any.
+func (l *PrincipalLimits) tenant(tenantID string) (*limitTenant, bool) {
+	t, ok := l.tenants.Load(tenantID)
+	if !ok {
+		return nil, false
+	}
+	return t.(*limitTenant), true
 }
 
 func (l *PrincipalLimits) clock() time.Time {
@@ -196,8 +207,12 @@ type inboundRefusal struct {
 func (e *inboundRefusal) Error() string { return "api: refused by the inbound limits: " + e.reason }
 
 // inboundSlot is a request's place in its tenant's inbound concurrency, and
-// the cache.InboundSlot its context carries. Its fields are t's, under t.mu.
+// the cache.InboundSlot its context carries. It is that context too: Context
+// is the request's context before it, set once before the slot is shared, and
+// Value answers the slot for cache's key, so carrying the slot allocates
+// nothing more. Its other fields are t's, under t.mu.
 type inboundSlot struct {
+	context.Context
 	t        *limitTenant
 	p        *limitPrincipal
 	tenantID string
@@ -206,6 +221,14 @@ type inboundSlot struct {
 	burst    int
 	release  func() // the backend's, while a slot is held
 	parked   bool
+}
+
+// Value is s for cache's inbound slot key, else the request context's value.
+func (s *inboundSlot) Value(key any) any {
+	if cache.IsInboundSlotKey(key) {
+		return cache.InboundSlot(s)
+	}
+	return s.Context.Value(key)
 }
 
 // reserveOf is the reserve of an effective concurrency limit: a quarter,
@@ -250,9 +273,9 @@ func (l *PrincipalLimits) lock(tenantID, principal string, now time.Time) (*limi
 	var t *limitTenant
 	for {
 		var ok bool
-		if t, ok = l.tenants.Load(tenantID); !ok {
-			var loaded bool
-			t, loaded = l.tenants.LoadOrStore(tenantID, &limitTenant{l: l, principals: map[string]*limitPrincipal{}})
+		if t, ok = l.tenant(tenantID); !ok {
+			v, loaded := l.tenants.LoadOrStore(tenantID, &limitTenant{l: l, principals: map[string]*limitPrincipal{}})
+			t = v.(*limitTenant)
 			if !loaded {
 				l.sweepIfDue(now)
 			}
@@ -276,13 +299,16 @@ func (l *PrincipalLimits) lock(tenantID, principal string, now time.Time) (*limi
 // concurrency from slots for principal, each under its reserve rule. An
 // admitted request costs tokens one call, Allow; a principal held out of the
 // rate's reserve costs a second, the Refund. A rate of 0 or less, or a
-// concurrency of 0 or less, is that limit off.
+// concurrency of 0 or less, is that limit off; with the concurrency off an
+// admitted request holds no slot, nil.
 func (l *PrincipalLimits) admit(tenantID, principal string, tokens ratelimit.Limiter, slots ratelimit.Concurrency, rps float64, burst, limit int) (*inboundSlot, *inboundRefusal) {
 	allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst))
 	if rps <= 0 && limit <= 0 {
-		return &inboundSlot{}, nil
+		return nil, nil
 	}
 	now := l.clock()
+	// Made before the lock, so the tenant's other requests do not wait on it.
+	slot := &inboundSlot{tenantID: tenantID, backend: slots, limit: limit, burst: burst}
 	t, p := l.lock(tenantID, principal, now)
 	if refused := t.rate(p, allowed, retryAfter, remaining, rps, burst, now); refused != nil {
 		t.mu.Unlock()
@@ -293,9 +319,10 @@ func (l *PrincipalLimits) admit(tenantID, principal string, tokens ratelimit.Lim
 	}
 	defer t.mu.Unlock()
 	if limit <= 0 {
-		return &inboundSlot{}, nil
+		return nil, nil
 	}
-	return t.acquire(&inboundSlot{t: t, p: p, tenantID: tenantID, backend: slots, limit: limit, burst: burst}, now)
+	slot.t, slot.p = t, p
+	return t.acquire(slot, now)
 }
 
 // rate decides on p's token, which the tenant's bucket gave (allowed, with
@@ -322,34 +349,37 @@ func (t *limitTenant) rate(p *limitPrincipal, allowed bool, retryAfter time.Dura
 	return &inboundRefusal{reason: rejectPrincipalRPS, retryAfter: max(wait, time.Second), remaining: remaining}
 }
 
-// acquire takes a slot for s under the reserve rule on the cap its backend
-// holds its limit to. t.mu must be held.
+// acquire takes a slot for s under the reserve rule (mayTake) on the cap its
+// backend holds its limit to. t.mu must be held. The backend's TryAcquire
+// refuses at that cap itself, so the tenant's slots in use are read only for
+// the one case the rule needs more: a heavy principal while a light one wants.
 func (t *limitTenant) acquire(s *inboundSlot, now time.Time) (*inboundSlot, *inboundRefusal) {
 	eff := s.backend.Limit(s.limit)
 	reserve := reserveOf(eff)
-	inUse := s.backend.InUse(s.tenantID)
-	if t.mayTake(s.p, inUse, eff, reserve, now) {
-		if ok, release := s.backend.TryAcquire(s.tenantID, s.limit); ok {
-			s.p.held++
-			s.release = release
-			return s, nil
+	if s.p.held >= reserve && t.lightWanting(s.p, now) {
+		if inUse := s.backend.InUse(s.tenantID); inUse >= eff-reserve {
+			reason := rejectConcurrency
+			if inUse < eff {
+				reason = rejectPrincipalConcurrency
+			}
+			return nil, &inboundRefusal{reason: reason, retryAfter: rateLimitConcurrencyRetryAfter}
 		}
-		inUse = eff
+	}
+	if ok, release := s.backend.TryAcquire(s.tenantID, s.limit); ok {
+		s.p.held++
+		s.release = release
+		return s, nil
 	}
 	if s.p.held < reserve {
 		t.slotWants.note(s.p, now)
 	}
-	reason := rejectConcurrency
-	if inUse < eff {
-		reason = rejectPrincipalConcurrency
-	}
-	return nil, &inboundRefusal{reason: reason, retryAfter: rateLimitConcurrencyRetryAfter}
+	return nil, &inboundRefusal{reason: rejectConcurrency, retryAfter: rateLimitConcurrencyRetryAfter}
 }
 
 // done gives s's slot back, or its place among the parked, once the request
-// has ended.
+// has ended. A nil s held nothing.
 func (s *inboundSlot) done() {
-	if s.t == nil {
+	if s == nil || s.t == nil {
 		return
 	}
 	t := s.t
@@ -362,7 +392,9 @@ func (s *inboundSlot) done() {
 		s.release()
 		s.release = nil
 		s.p.held--
-		t.dispatch(t.l.clock())
+		if len(t.waiting) > 0 {
+			t.dispatch(t.l.clock())
+		}
 	}
 }
 
@@ -537,7 +569,8 @@ func (l *PrincipalLimits) sweepIfDue(now time.Time) {
 // sweep forgets the principals that have held nothing for principalIdle, and
 // the tenants left with none.
 func (l *PrincipalLimits) sweep(now time.Time) {
-	l.tenants.DeleteFunc(func(_ string, t *limitTenant) bool {
+	l.tenants.Range(func(id, v any) bool {
+		t := v.(*limitTenant)
 		t.mu.Lock()
 		defer t.mu.Unlock()
 		for key, p := range t.principals {
@@ -545,10 +578,12 @@ func (l *PrincipalLimits) sweep(now time.Time) {
 				delete(t.principals, key)
 			}
 		}
-		if len(t.principals) > 0 {
-			return false
+		if len(t.principals) == 0 {
+			// Under t.mu, so a request that finds t gone looks again only
+			// once it has left the map.
+			t.gone = true
+			l.tenants.CompareAndDelete(id, t)
 		}
-		t.gone = true
 		return true
 	})
 }
