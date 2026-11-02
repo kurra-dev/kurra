@@ -59,3 +59,20 @@ func TestScaleAndSpecs(t *testing.T) {
 		t.Fatalf("%d tags with %d layers, want 3 with 7", len(specs), n)
 	}
 }
+
+func TestSizeSpread(t *testing.T) {
+	im := ImageSet{Name: "x", Host: "oci-a", Layers: 1000, LayerSize: 1000, SizeSpread: 0.5}
+	var sum, lo, hi int64 = 0, 1 << 62, 0
+	for l := range im.Layers {
+		s := im.layerSize(l)
+		sum += s
+		lo, hi = min(lo, s), max(hi, s)
+	}
+	if mean := sum / int64(im.Layers); mean < 990 || mean > 1010 || lo < 500 || hi > 1500 || lo > 520 || hi < 1480 {
+		t.Fatalf("mean %d, range [%d, %d]; want 1000 over [500, 1500]", mean, lo, hi)
+	}
+	// The first few layers, which a short run uses, already spread widely.
+	if a, b := im.layerSize(0), im.layerSize(1); a == b || a-b < 300 && b-a < 300 {
+		t.Fatalf("layers 0 and 1: %d and %d", a, b)
+	}
+}

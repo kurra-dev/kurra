@@ -6,6 +6,7 @@ package scenario
 import (
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"sort"
 	"strconv"
@@ -52,6 +53,9 @@ type Scenario struct {
 	Tenants map[string]TenantSettings `json:"tenants,omitempty"`
 	// Hosts are the fake upstream's host configs, applied before the run.
 	Hosts map[string]fakeup.HostConfig `json:"hosts,omitempty"`
+	// Rules are the fake upstream's rules by host from the start, the
+	// warm-up included; a fault step on the host replaces them.
+	Rules map[string][]*fakeup.Rule `json:"rules,omitempty"`
 	// Images are the generated image sets.
 	Images []ImageSet `json:"images,omitempty"`
 	// Faults is the fault timeline, relative to the load phase's start.
@@ -80,6 +84,9 @@ type ImageSet struct {
 	Tags      int    `json:"tags,omitempty"`
 	Layers    int    `json:"layers"`
 	LayerSize int64  `json:"layer_size"`
+	// SizeSpread spreads the layers' sizes evenly over LayerSize x (1 ±
+	// SizeSpread), so fills started together do not all end together.
+	SizeSpread float64 `json:"size_spread,omitempty"`
 	// Stable keeps the repository the same across runs (kfq/stable/<name>),
 	// for objects meant to be warm from a previous run.
 	Stable bool `json:"stable,omitempty"`
@@ -259,6 +266,9 @@ func (s *Scenario) Validate() error {
 		if im.Name == "" || im.Host == "" || im.Layers <= 0 {
 			return fmt.Errorf("image set %q needs a name, a host and layers", im.Name)
 		}
+		if im.SizeSpread < 0 || im.SizeSpread >= 1 {
+			return fmt.Errorf("image set %q: size_spread must be in [0, 1)", im.Name)
+		}
 		sets[im.Name] = true
 	}
 	for _, side := range s.Sides {
@@ -315,11 +325,22 @@ func (im ImageSet) Specs(run string) []fakeup.ImageSpec {
 		// Each tag has its own layers, except that the set's layers are
 		// split over its tags so a set of L layers is L objects in all.
 		for l := t; l < im.Layers; l += tags {
-			spec.Layers = append(spec.Layers, fakeup.LayerSpec{Seed: seed + "/" + im.Name + "/" + strconv.Itoa(l), Size: im.LayerSize})
+			spec.Layers = append(spec.Layers, fakeup.LayerSpec{Seed: seed + "/" + im.Name + "/" + strconv.Itoa(l), Size: im.layerSize(l)})
 		}
 		out = append(out, spec)
 	}
 	return out
+}
+
+// layerSize is layer l's size: LayerSize, or with SizeSpread a point of a
+// low-discrepancy sequence over the spread, so any run of layers covers it
+// evenly and the mean stays LayerSize.
+func (im ImageSet) layerSize(l int) int64 {
+	if im.SizeSpread <= 0 {
+		return im.LayerSize
+	}
+	frac := math.Mod(float64(l)*0.6180339887498949, 1)
+	return max(1, int64(float64(im.LayerSize)*(1-im.SizeSpread+2*im.SizeSpread*frac)))
 }
 
 // Setup is what the runner created in kurra, as the load generator needs it.
