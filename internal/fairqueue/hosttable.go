@@ -63,11 +63,13 @@ type HostStats struct {
 }
 
 // Pause is a window a throttled outcome opened for one caller on a host,
-// until Until, capped at the longest a window may run.
+// until Until, capped at the longest a window may run. Level is its place in
+// the caller's escalation: 1 for the first window in a row.
 type Pause struct {
 	Host, Caller string
 	Status       int
 	Until        time.Time
+	Level        int
 }
 
 // OnPause calls fn, outside the table's lock, each time a throttled outcome
@@ -315,8 +317,10 @@ func (t *HostTable) Observe(host, caller string, o Outcome) {
 
 // SetPause opens caller's pause on host until until, as another replica
 // reported it: capped at maxWindow from now, kept if a longer one is open,
-// and never escalating the schedule.
-func (t *HostTable) SetPause(host, caller string, status int, until time.Time) {
+// and not jittered again. The caller's escalation takes level when it is
+// higher, without a step of its own, so the next window opened here is one
+// level up; a level of 0 leaves it as it is.
+func (t *HostTable) SetPause(host, caller string, status int, until time.Time, level int) {
 	now := t.clock.Now()
 	until = minTime(until, now.Add(maxWindow))
 	if !until.After(now) {
@@ -325,6 +329,7 @@ func (t *HostTable) SetPause(host, caller string, status int, until time.Time) {
 	t.mu.Lock()
 	hs := t.entryLocked(host)
 	r := t.recLocked(hs, caller)
+	r.fails = max(r.fails, level)
 	changed := false
 	if !r.active || until.After(r.until) {
 		t.pauseLocked(hs, r, status, until, now)
@@ -440,7 +445,7 @@ func (t *HostTable) throttleLocked(hs *hostState, caller string, status int, ret
 	r.fails++
 	until := now.Add(t.backoffWindow(retryAfter, r.fails))
 	t.pauseLocked(hs, r, status, until, now)
-	return true, &Pause{Host: hs.key, Caller: caller, Status: status, Until: minTime(until, now.Add(maxWindow))}
+	return true, &Pause{Host: hs.key, Caller: caller, Status: status, Until: minTime(until, now.Add(maxWindow)), Level: r.fails}
 }
 
 // backoffWindow is retryAfter when given, else defaultBackoff doubled per
