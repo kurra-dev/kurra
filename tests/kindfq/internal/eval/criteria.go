@@ -1132,29 +1132,77 @@ func (r *Run) c10(c *Criterion) {
 		p := pull{tenant: s.Tenant, t: rec.Sent, miss: rec.Cache != "HIT"}
 		if rec.OK() {
 			pulls = append(pulls, p)
-		} else if cl := Class(rec); cl == "upstream_busy" || cl == "upstream_throttled" {
+		} else if cl := Class(rec); cl == "upstream_busy" || cl == "upstream_throttled" || cl == "quota_share" {
 			refused = append(refused, p)
 		}
 	}
-	viol := 0
+	// Active, as kurra counts it: a tenant that sent a pull upstream or was
+	// refused in the last twelfth of the window.
+	var activity []pull
+	for _, p := range pulls {
+		if p.miss {
+			activity = append(activity, p)
+		}
+	}
+	activity = append(activity, refused...)
+	// The hub's window is rolling and its headers give no reset time, so kurra
+	// learns that pulls have aged out only from its next answer (a HEAD's
+	// included); and the last units may be taken by GETs already in flight.
+	// A refusal counts against kurra when the hub's last answer before it,
+	// with the GETs sent from then until a second after the refusal, still
+	// left a pull; the hub's own count at that instant is reported beside it.
+	var answered []int64
+	for t, b := range series {
+		if b.Counts["manifest_get"] > 0 || b.Counts["manifest_head"] > 0 {
+			answered = append(answered, t)
+		}
+	}
+	sort.Slice(answered, func(i, j int) bool { return answered[i] < answered[j] })
+	known := func(sec int64) (int, bool) {
+		i := sort.Search(len(answered), func(i int) bool { return answered[i] >= sec })
+		if i == 0 {
+			return 0, false
+		}
+		a := answered[i-1]
+		n := used(a)
+		for _, x := range times {
+			if x > a && x <= sec+1 {
+				n++
+			}
+		}
+		return n, true
+	}
+	viol, raw := 0, 0
 	for _, f := range refused {
 		w := int64(window) * 1000
 		active := map[string]bool{f.tenant: true}
-		use := 0
-		for _, p := range pulls {
+		for _, p := range activity {
 			if f.t-p.t < w/12 && p.t <= f.t {
 				active[p.tenant] = true
 			}
-			if p.tenant == f.tenant && p.miss && p.t <= f.t && f.t-p.t < w {
+		}
+		// Requests sent within 100 ms of each other reach the ledger in
+		// either order, across replicas, so a pull sent just after the
+		// refusal may have taken the unit first.
+		use := 0
+		for _, p := range pulls {
+			if p.tenant == f.tenant && p.miss && p.t <= f.t+100 && f.t-p.t < w {
 				use++
 			}
 		}
 		share := int(math.Ceil(float64(limit) / float64(len(active))))
-		if use < share && used(f.t/1000) < limit {
+		if use >= share {
+			continue
+		}
+		if used(f.t/1000) < limit {
+			raw++
+		}
+		if n, ok := known(f.t / 1000); !ok || n < limit {
 			viol++
 		}
 	}
-	c.check("no tenant under its share refused while quota remains", viol == 0, fmt.Sprintf("%d of %d refusals", viol, len(refused)), "0")
+	c.check("no tenant under its share refused while quota remains", viol == 0,
+		fmt.Sprintf("%d of %d refusals while the hub's last answer, less the GETs in flight, left a pull; %d while the hub's own count had one left at that second", viol, len(refused), raw), "0")
 
 	// Repeated pulls of a tag: one GET per tenant, then none.
 	tenantsPerTag := map[string]map[string]bool{}
