@@ -1,0 +1,23 @@
+# Layered over deploy/kind/values.yaml for the fair-queuing validation runs.
+# kindfq.sh adds the image, replicas, secret, spool budget and the generated
+# extraEnv (values-env.yaml in its state directory) on top.
+image:
+  repository: kurra-kfq
+  pullPolicy: Never
+env:
+  # Prometheus metrics and pprof on a second listener, scraped through the
+  # API server's pod proxy.
+  metricsAddr: ":9090"
+resources:
+  requests:
+    cpu: 250m
+    memory: 256Mi
+  limits:
+    cpu: "2"
+    memory: 640Mi
+# Rollouts between configurations should not wait minutes for a drain.
+shutdown:
+  drainTimeout: 15
+lifecycle:
+  preStop:
+    sleepSeconds: 2
