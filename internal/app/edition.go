@@ -55,8 +55,10 @@ type Edition interface {
 	Ceilings() entitlement.Ceilings
 
 	// RequireDockerHubCredential reports whether a Docker Hub mirror must
-	// reference an upstream credential to be created or saved, so no new one
-	// draws on the anonymous pull limit every tenant of the deployment shares.
+	// reference an upstream credential to be created or have its upstream or
+	// credential changed, and whether the default Docker Hub mirror, which has
+	// none, is left out of a tenant's defaults, so no new one draws on the
+	// anonymous pull limit every tenant of the deployment shares.
 	RequireDockerHubCredential() bool
 
 	// RegisterMigrations adds the edition's own migrations to the shared set.

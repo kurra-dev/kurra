@@ -861,9 +861,11 @@ type Deps struct {
 	// EditionSaaS, reported on the entitlements response. Empty means OSS.
 	Edition string `wire:"optional"`
 
-	// RequireDockerHubCredential refuses (422) to create or save a Docker Hub
-	// mirror that references no upstream credential. Existing ones keep
-	// working, on the shared anonymous limit.
+	// RequireDockerHubCredential refuses (422) to create a Docker Hub mirror
+	// that references no upstream credential, or to change one's upstream or
+	// credential so that it references none, and leaves the default Docker Hub
+	// mirror out of a new tenant's defaults. Existing ones keep working, on
+	// the shared anonymous limit, and other changes to them are accepted.
 	RequireDockerHubCredential bool `wire:"optional"`
 
 	// Jobs backs the background job routes. In a test, nil answers them

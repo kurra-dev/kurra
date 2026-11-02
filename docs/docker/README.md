@@ -417,10 +417,14 @@ credential budget or a setting.
 - **Add a credential state.** The seeded Docker Hub mirror is anonymous and
   keeps working. Its registry resource carries `credential_recommended: true`
   and a warning until an upstream credential is attached, and neither once one
-  is. Where the edition requires it (the hosted service), a Docker Hub mirror
-  cannot be created or saved without a credential: `422` on
-  `upstream_credential_id`, in the same words. Anonymous ones that exist keep
-  working on the shared budget, and the console keeps flagging them.
+  is. Where the edition requires it (the hosted service), a new tenant gets no
+  Docker Hub default mirror, and a Docker Hub mirror cannot be created without
+  a credential, nor have its `upstream_url` or `upstream_credential_id`
+  changed so that it is left without one: `422` on `upstream_credential_id`,
+  in the same words. Anonymous ones that exist keep working on the shared
+  budget, any other change to them is accepted, and the console keeps
+  flagging them. The left-out default is not recorded, so a tenant would get
+  it if the requirement were lifted.
 - **Blob misses.** A layer that is not cached is fetched once for every
   client pulling it, checked against policy and stored before it is served
   (`blob_fetch_mode: cache_first`, the only mode). A client that pulls the

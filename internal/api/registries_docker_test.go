@@ -115,10 +115,11 @@ func TestRegistries_DockerHubMirrorReportsCredentialState(t *testing.T) {
 }
 
 // Where the deployment requires it (SaaS), a Docker Hub mirror cannot be
-// created or saved without an upstream credential: 422 on
-// upstream_credential_id, in the Docker Hub advisory's words. An existing
-// anonymous one keeps working, and saving it with a credential is accepted.
-// Elsewhere (OSS, enterprise) an anonymous Docker Hub mirror is allowed.
+// created without an upstream credential, nor have its upstream or credential
+// changed so that it has none: 422 on upstream_credential_id, in the Docker
+// Hub advisory's words. An existing anonymous one keeps working, and any other
+// change to it is accepted. Elsewhere (OSS, enterprise) an anonymous Docker
+// Hub mirror is allowed.
 func TestRegistries_DockerHubMirrorCredentialRequirement(t *testing.T) {
 	anonymousHub := map[string]any{"ecosystem": "docker", "kind": "mirror", "slug": "hub", "upstream_url": "https://registry-1.docker.io"}
 	refused := func(rec *httptest.ResponseRecorder) bool {
@@ -131,6 +132,16 @@ func TestRegistries_DockerHubMirrorCredentialRequirement(t *testing.T) {
 		if rec := e.do(http.MethodPost, registriesPath, "tok-admin", anonymousHub); refused(rec) != required {
 			t.Fatalf("required=%v: create an anonymous Docker Hub mirror = %d %s", required, rec.Code, rec.Body.String())
 		}
+		other, err := e.store.Create(t.Context(), registries.Registry{
+			TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror, Slug: "elsewhere",
+			UpstreamURL: "https://93.184.216.34",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rec := e.do(http.MethodPatch, registriesPath+"/"+other.ID, "tok-admin", map[string]any{"upstream_url": "https://registry-1.docker.io"}); refused(rec) != required {
+			t.Fatalf("required=%v: point an anonymous mirror at Docker Hub = %d %s", required, rec.Code, rec.Body.String())
+		}
 		r, err := e.store.Create(t.Context(), registries.Registry{
 			TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror, Slug: "old-hub",
 			UpstreamURL: "https://registry-1.docker.io",
@@ -139,8 +150,10 @@ func TestRegistries_DockerHubMirrorCredentialRequirement(t *testing.T) {
 			t.Fatal(err)
 		}
 		path := registriesPath + "/" + r.ID
-		if rec := e.do(http.MethodPatch, path, "tok-admin", map[string]any{"display_name": "Hub"}); refused(rec) != required || (!required && rec.Code != http.StatusOK) {
-			t.Fatalf("required=%v: save an anonymous Docker Hub mirror = %d %s", required, rec.Code, rec.Body.String())
+		for _, change := range []map[string]any{{"display_name": "Hub"}, {"retention_days": 7}} {
+			if rec := e.do(http.MethodPatch, path, "tok-admin", change); rec.Code != http.StatusOK {
+				t.Fatalf("required=%v: change %v of an anonymous Docker Hub mirror = %d %s", required, change, rec.Code, rec.Body.String())
+			}
 		}
 		cred, err := e.creds.Create(t.Context(), "t1", upstreamcred.New{
 			Name: "hub", Scheme: "basic", Username: "u", Secret: "s", AllowedUpstreams: []string{"https://registry-1.docker.io"},
