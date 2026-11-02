@@ -108,7 +108,7 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 			g.fqLockWait = h
 		}
 		if c, err := meter.Int64Counter("cache.upstream_fq.slot_held_waiting",
-			metric.WithDescription("Upstream calls that began waiting for a credential's or tenant's rate-limit token while holding an upstream slot"),
+			metric.WithDescription("Upstream calls that began waiting for a credential's rate-limit token while already holding an upstream slot"),
 		); err == nil {
 			g.slotHeldWaiting = c
 		}

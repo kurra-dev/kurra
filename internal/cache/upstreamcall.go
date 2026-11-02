@@ -49,10 +49,10 @@ type UpstreamCall struct {
 // window and the known quota are checked, so an upstream that asked to be left
 // alone is not contacted; the mirror's credential is resolved, and a
 // configured credential that cannot be resolved fails the call rather than
-// going out anonymously; the credential's and the tenant's rate limits are
-// waited on; a slot is taken under the in-flight caps and held until do
-// returns; the host's rate ceiling is waited on if it had no token before the
-// slot; do runs; and, for a Throttled call, a throttling answer opens the
+// going out anonymously; the credential's rate limit is waited on; a slot is
+// taken under the in-flight caps and held until do returns; the tenant's rate
+// limit and the host's rate ceiling are waited on if they had no token before
+// the slot; do runs; and, for a Throttled call, a throttling answer opens the
 // backoff window and a success closes it. How do's request ended is reported
 // for the host's state. A call refused a slot gives its tokens back.
 //
@@ -138,24 +138,28 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 	}
 	own := credentialBudgetOf(resolved)
 	lb := g.limiter.bucketsFor(call.Kind, p.TenantID, g.upstreamRateKey(art, adapter), host, own)
-	if call.holdsSlot && g.limiter.waitsOnCallerBuckets(call.Kind, own) && g.inflightCaps.capped(call.Kind, host) {
+	if call.holdsSlot && lb.ownKey != "" && g.inflightCaps.capped(call.Kind, host) {
 		g.slotHeldWaiting.Add(ctx, 1)
 	}
-	// The credential's and tenant's tokens come before the slot, so no slot
-	// is held waiting for them; the ceiling's, when it is not there now, after
-	// it. A call refused a slot gives its tokens back, so a token is only
-	// spent on a call that goes out.
+	// The credential's token comes before the slot, so no slot is held
+	// waiting for it. The tenant's and the ceiling's are taken before the slot
+	// only if they are there now, and otherwise waited for once the call holds
+	// one, so a tenant's and a host's tokens go out in the dispatcher's order.
+	// A tenant waiting on its own bucket holds no ceiling token. A call
+	// refused a slot gives its tokens back, so a token is only spent on a call
+	// that goes out.
 	bound, start := g.upstreamWaitBound(), time.Now()
-	err := g.waitUpstreamBounded(ctx, art, bound, func(ctx context.Context) error { return g.limiter.waitCaller(ctx, lb) })
+	err := g.waitUpstreamBounded(ctx, art, bound, func(ctx context.Context) error { return g.limiter.waitOwn(ctx, lb) })
 	waited := time.Since(start)
 	if err != nil {
 		g.recordRateLimitWait(ctx, art, waited)
 		return ctx, nil, noRelease, err
 	}
-	ceiling := g.limiter.allowCeiling(lb)
+	tenant := g.limiter.allowTenant(lb)
+	ceiling := tenant && g.limiter.allowCeiling(lb)
 	release, err := g.acquireUpstreamSlot(ctx, call, host)
 	if err != nil {
-		g.limiter.refundCall(lb, ceiling)
+		g.limiter.refundCall(lb, tenant, ceiling)
 		g.recordRateLimitWait(ctx, art, waited)
 		return ctx, nil, noRelease, err
 	}
@@ -166,14 +170,19 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 		}
 	}()
 	if !ceiling {
-		if bound > 0 {
-			bound = max(bound-waited, time.Nanosecond)
-		}
 		start = time.Now()
-		err = g.waitUpstreamBounded(ctx, art, bound, func(ctx context.Context) error { return g.limiter.waitCeiling(ctx, lb) })
+		err = g.waitUpstreamBounded(ctx, art, bound, func(ctx context.Context) error {
+			if !tenant {
+				if err := g.limiter.waitTenant(ctx, lb); err != nil {
+					return err
+				}
+				tenant = true
+			}
+			return g.limiter.waitCeiling(ctx, lb)
+		})
 		waited += time.Since(start)
 		if err != nil {
-			g.limiter.refundCall(lb, false)
+			g.limiter.refundCall(lb, tenant, false)
 			g.recordRateLimitWait(ctx, art, waited)
 			return ctx, nil, noRelease, err
 		}
