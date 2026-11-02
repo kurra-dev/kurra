@@ -41,6 +41,7 @@ const (
 type HostTable struct {
 	clock  eventclock.Clock
 	jitter func() float64
+	opened func(Pause)
 
 	mu          sync.Mutex
 	hosts       map[string]*hostState
@@ -60,6 +61,19 @@ type HostStats struct {
 	Paused, Open, HalfOpen int64
 	AIMDReductions         int64
 }
+
+// Pause is a window a throttled outcome opened for one caller on a host,
+// until Until, capped at the longest a window may run.
+type Pause struct {
+	Host, Caller string
+	Status       int
+	Until        time.Time
+}
+
+// OnPause calls fn, outside the table's lock, each time a throttled outcome
+// opens a caller's pause on a host: not when one already open grows, nor for
+// one SetPause opens. It is set before the table is used.
+func (t *HostTable) OnPause(fn func(Pause)) { t.opened = fn }
 
 // minSweep is the size the host table grows to before idle hosts are
 // forgotten.
@@ -254,6 +268,7 @@ func (t *HostTable) Observe(host, caller string, o Outcome) {
 	hs := t.entryLocked(host)
 	t.advanceLocked(hs, now)
 	changed := false
+	var opened *Pause
 	switch o.Kind {
 	case OK:
 		hs.fails = 0
@@ -276,8 +291,11 @@ func (t *HostTable) Observe(host, caller string, o Outcome) {
 			}
 		}
 	case Throttled:
-		if o.Pausable && t.throttleLocked(hs, caller, o.Status, o.RetryAfter, now) {
-			changed = true
+		if o.Pausable {
+			var grew bool
+			if grew, opened = t.throttleLocked(hs, caller, o.Status, o.RetryAfter, now); grew {
+				changed = true
+			}
 		}
 	}
 	if hs.phase == phaseHalfOpen && hs.probe.Swap(0) != 0 {
@@ -289,6 +307,9 @@ func (t *HostTable) Observe(host, caller string, o Outcome) {
 	t.mu.Unlock()
 	if changed {
 		t.notify(host)
+	}
+	if opened != nil && t.opened != nil {
+		t.opened(*opened)
 	}
 }
 
@@ -397,27 +418,29 @@ func (t *HostTable) recLocked(hs *hostState, caller string) *pauseRec {
 }
 
 // throttleLocked opens caller's pause from a throttled outcome, and reports
-// whether the window opened or grew. The schedule escalates once per window:
-// a throttle inside an open window only extends it to a longer Retry-After.
-func (t *HostTable) throttleLocked(hs *hostState, caller string, status int, retryAfter time.Duration, now time.Time) bool {
+// whether the window opened or grew, and the window when it opened. The
+// schedule escalates once per window: a throttle inside an open window only
+// extends it to a longer Retry-After.
+func (t *HostTable) throttleLocked(hs *hostState, caller string, status int, retryAfter time.Duration, now time.Time) (bool, *Pause) {
 	r := t.recLocked(hs, caller)
 	if r.active {
 		if retryAfter <= 0 {
-			return false
+			return false, nil
 		}
 		until := now.Add(min(retryAfter, maxWindow))
 		if !until.After(r.until) {
-			return false
+			return false, nil
 		}
 		t.pauseLocked(hs, r, status, until, now)
-		return true
+		return true, nil
 	}
 	if now.After(r.until.Add(maxWindow)) {
 		r.fails = 0 // long enough since the last window to start over
 	}
 	r.fails++
-	t.pauseLocked(hs, r, status, now.Add(t.backoffWindow(retryAfter, r.fails)), now)
-	return true
+	until := now.Add(t.backoffWindow(retryAfter, r.fails))
+	t.pauseLocked(hs, r, status, until, now)
+	return true, &Pause{Host: hs.key, Caller: caller, Status: status, Until: minTime(until, now.Add(maxWindow))}
 }
 
 // backoffWindow is retryAfter when given, else defaultBackoff doubled per

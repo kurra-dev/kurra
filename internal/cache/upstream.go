@@ -283,8 +283,12 @@ type upstreamHoster interface {
 // that authenticates with an upstream credential gets that credential's own
 // budget, so two credentials for one upstream never wait on each other.
 func (g *Gateway) upstreamRateKey(art registry.Artifact, adapter registry.Adapter) string {
-	host := upstreamHostKey(art, adapter)
-	if caller := upstreamCaller(art, adapter); caller != "" {
+	return rateKey(upstreamHostKey(art, adapter), upstreamCaller(art, adapter))
+}
+
+// rateKey is the rate and backoff key of caller's calls to host.
+func rateKey(host, caller string) string {
+	if caller != "" {
 		return host + "#" + caller
 	}
 	return host
