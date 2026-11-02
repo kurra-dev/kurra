@@ -582,6 +582,10 @@ func runContentionOnce(b *testing.B, c fqCase) *fqRun {
 	if c.idleTimeout > 0 {
 		opts = append(opts, WithUpstreamIdleTimeout(c.idleTimeout))
 	}
+	// KURRA_UPSTREAM_FAIR_QUEUING=false runs the cases with the kill switch off.
+	if os.Getenv("KURRA_UPSTREAM_FAIR_QUEUING") == "false" {
+		opts = append(opts, WithUpstreamFairQueuing(false))
+	}
 	if c.fresh > 0 {
 		opts = append(opts, WithMetadataFreshness(c.fresh, 0))
 	}
