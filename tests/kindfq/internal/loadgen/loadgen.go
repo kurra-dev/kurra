@@ -81,6 +81,11 @@ func Run(ctx context.Context, cfg *Config) (*result.Loadgen, error) {
 			return nil, fmt.Errorf("configure fake host %s: %w", name, err)
 		}
 	}
+	for name, rules := range sc.Rules {
+		if err := r.adminJSON(ctx, http.MethodPut, "/admin/hosts/"+name+"/rules", rules, nil); err != nil {
+			return nil, fmt.Errorf("set fake host %s rules: %w", name, err)
+		}
+	}
 	for _, im := range sc.Images {
 		var resp struct {
 			Images []fakeup.ImageInfo `json:"images"`

@@ -1,6 +1,6 @@
 {
   "name": "core-8x",
-  "description": "Core run at 8x the host cap: CI and CI2 each ask for 256 distinct cold 4 MiB layers per replica from oci-a (16 s holds at 256 KiB/s); DEV makes a cold request every few seconds and reads hits at 40/s. At N=3 this is the 1,000-client lock-wait run.",
+  "description": "Core run at 8x the host cap: CI and CI2 each ask for 256 distinct cold layers per replica from oci-a, 2 to 6 MiB (8 to 24 s holds at 256 KiB/s, so fills started together end apart); DEV, served unpaced so it stays light, makes a cold request every few seconds and reads hits at 40/s. At N=3 this is the 1,000-client lock-wait run.",
   "criteria": [1, 2, 3, 7, 8, 9, 13, 14],
   "duration": "200s",
   "tenants": {
@@ -10,9 +10,12 @@
   "hosts": {
     "oci-a": {"kind": "oci", "byte_rate": 262144, "header_delay_ms": 20}
   },
+  "rules": {
+    "oci-a": [{"identities": ["kfq-dev"], "byte_rate": 0}]
+  },
   "images": [
-    {"name": "ci-cold", "host": "oci-a", "tags": 50, "layers": 6000, "layer_size": 4194304},
-    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 6000, "layer_size": 4194304},
+    {"name": "ci-cold", "host": "oci-a", "tags": 50, "layers": 6000, "layer_size": 4194304, "size_spread": 0.5},
+    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 6000, "layer_size": 4194304, "size_spread": 0.5},
     {"name": "dev-cold", "host": "oci-a", "layers": 60, "layer_size": 4194304},
     {"name": "dev-hits", "host": "oci-a", "layers": 16, "layer_size": 1048576}
   ],
@@ -26,6 +29,6 @@
     {"name": "dev-hits", "tenant": "DEV", "principal": "user", "mirror": "oci-a", "runners": 16, "mode": "open", "rate": 40,
      "requests": [{"kind": "blob_hit", "images": "dev-hits"}]}
   ],
-  "eval": {"hold_s": 16, "heavy": ["ci", "ci2"], "light": "dev-cold", "hits": "dev-hits", "host": "oci-a",
+  "eval": {"hold_s": 24, "heavy": ["ci", "ci2"], "light": "dev-cold", "hits": "dev-hits", "host": "oci-a",
            "overload": "ci", "capacity": 28, "steady_from_s": 60, "steady_to_s": 184}
 }

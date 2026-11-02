@@ -13,9 +13,9 @@
     "oci-b": {"kind": "oci", "byte_rate": 524288, "header_delay_ms": 20}
   },
   "images": [
-    {"name": "ci-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 4194304},
-    {"name": "mid-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 4194304},
-    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 8000, "layer_size": 4194304}
+    {"name": "ci-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 4194304, "size_spread": 0.5},
+    {"name": "mid-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 4194304, "size_spread": 0.5},
+    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 8000, "layer_size": 4194304, "size_spread": 0.5}
   ],
   "sides": [
     {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-b", "runners_per_replica": 48, "timeout": "300s",
@@ -25,5 +25,5 @@
     {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 64, "timeout": "300s",
      "requests": [{"kind": "blob_cold", "images": "ci2-cold"}], "retry": {"max_attempts": 20, "honour_retry_after": true, "max_wait": "60s"}}
   ],
-  "eval": {"hold_s": 8}
+  "eval": {"hold_s": 12}
 }
