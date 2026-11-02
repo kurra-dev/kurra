@@ -60,8 +60,8 @@ func TestPauseShare_PublishesTheWindowsItOpens(t *testing.T) {
 	before := time.Now()
 	gw.observeHost(ctx, call, throttledAfter(art, time.Hour))
 	p := <-pauses.published
-	if p.Host != "npm" || p.Caller != "" || p.Status != http.StatusTooManyRequests {
-		t.Fatalf("published %+v, want npm's anonymous 429", p)
+	if p.Host != "npm" || p.Caller != "" || p.Status != http.StatusTooManyRequests || p.Level != 1 {
+		t.Fatalf("published %+v, want npm's anonymous 429 at the first level", p)
 	}
 	if p.Until.Before(before.Add(maxBackoff)) || p.Until.After(time.Now().Add(maxBackoff)) {
 		t.Fatalf("published until %s, want capped at %s from now", p.Until, maxBackoff)
@@ -77,8 +77,8 @@ func TestPauseShare_PublishesTheWindowsItOpens(t *testing.T) {
 	<-pauses.published
 	time.Sleep(30 * time.Millisecond)
 	gw.observeHost(ctx, shortCall, throttledAfter(short, 10*time.Millisecond))
-	if p := <-pauses.published; p.Host != "pypi" {
-		t.Fatalf("published %+v, want pypi's next window", p)
+	if p := <-pauses.published; p.Host != "pypi" || p.Level != 2 {
+		t.Fatalf("published %+v, want pypi's next window, one level up", p)
 	}
 	// A call that doesn't honour throttling opens no window to share.
 	unthrottled := call
@@ -179,6 +179,47 @@ func TestPauseShare_AppliesAReceivedWindow(t *testing.T) {
 	pauses.nothingPublished(t, "for a throttle inside a received window")
 	if st := gw.backoff.m["npm"]; st.fails != 0 {
 		t.Fatalf("the backoff escalated to %d from a received window", st.fails)
+	}
+}
+
+// A received window's level is taken by the backoff and the host table when
+// higher, without a step or a second jitter, so this replica's next window
+// opens one level up and is published at it; a lower level, or none, from a
+// replica that doesn't send one, leaves the schedule as it is.
+func TestPauseShare_TakesAReceivedLevel(t *testing.T) {
+	gw := inflightGateway(2, time.Minute)
+	pauses := newFakePauses()
+	gw.Pauses = pauses
+	art, held := coldArt("a"), newHeldAdapter()
+	call := artifactCall(auth.Principal{TenantID: "a"}, art, held)
+	ctx := context.Background()
+
+	until := time.Now().Add(80 * time.Millisecond)
+	gw.applyPause(UpstreamPause{Host: "npm", Status: http.StatusTooManyRequests, Until: until, Level: 3})
+	gw.applyPause(UpstreamPause{Host: "npm", Status: http.StatusTooManyRequests, Until: until, Level: 1})
+	gw.applyPause(UpstreamPause{Host: "npm", Status: http.StatusTooManyRequests, Until: until})
+	if st := gw.backoff.m["npm"]; st.fails != 3 || !st.until.Equal(until) {
+		t.Fatalf("backoff %+v, want level 3 until %s as given", st, until)
+	}
+	pauses.nothingPublished(t, "for a received window")
+
+	time.Sleep(time.Until(until) + 10*time.Millisecond)
+	opened := time.Now()
+	gw.observeHost(ctx, call, throttledAfter(art, 0))
+	gw.observeUpstream("a", art, held, throttledAfter(art, 0))
+	p := <-pauses.published
+	want := defaultBackoff << 3
+	if p.Level != 4 || p.Until.Before(opened.Add(want)) || p.Until.After(time.Now().Add(want+want/5)) {
+		t.Fatalf("published %+v, want level 4 for %s and its jitter", p, want)
+	}
+	if st := gw.backoff.m["npm"]; st.fails != 4 {
+		t.Fatalf("the backoff is at level %d, want 4", st.fails)
+	}
+
+	// An older replica's window carries no level and adopts none.
+	gw.applyPause(UpstreamPause{Host: "pypi", Status: http.StatusTooManyRequests, Until: time.Now().Add(time.Minute)})
+	if st := gw.backoff.m["pypi"]; st.fails != 0 {
+		t.Fatalf("a window without a level set the backoff to level %d", st.fails)
 	}
 }
 
