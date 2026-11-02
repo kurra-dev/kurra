@@ -238,6 +238,9 @@ type EvalParams struct {
 	// expected concurrent upstream slots (32 per replica).
 	Overload string `json:"overload,omitempty"`
 	Capacity int    `json:"capacity,omitempty"`
+	// OfferedX is the offered load in multiples of the host cap; criterion
+	// 14's goodput holds at 8x, so below that it is reported, not checked.
+	OfferedX float64 `json:"offered_x,omitempty"`
 	// SteadyFromS and SteadyToS bound the steady window, seconds into the
 	// load phase.
 	SteadyFromS float64 `json:"steady_from_s,omitempty"`
