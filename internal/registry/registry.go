@@ -422,3 +422,20 @@ type HeadAdapter interface {
 	// anonymous request.
 	Head(ctx context.Context, a Artifact, cred *Credential) (Head, error)
 }
+
+// TagAdapter is implemented by a MetadataAdapter whose documents named by a
+// mutable tag can be resolved to their content digest without being fetched
+// (OCI: a HEAD of a tag's manifest reads Docker-Content-Digest), so a copy
+// already held is revalidated without fetching it again.
+type TagAdapter interface {
+	MetadataAdapter
+	// IsTag reports whether a names a document by a tag.
+	IsTag(a Artifact) bool
+	// ByDigest is a's document named by its digest.
+	ByDigest(a Artifact, digest string) Artifact
+	// ResolveTag asks the upstream for the digest and size of a's document,
+	// without its body. digest is "" when the upstream did not say, or did
+	// not answer 200, and the document is fetched to find out; a 429 or 503
+	// is an *ErrUpstreamStatus. cred is nil for an anonymous request.
+	ResolveTag(ctx context.Context, a Artifact, cred *Credential) (digest string, size int64, err error)
+}

@@ -98,3 +98,69 @@ func TestOCIMirror_AnonymousShareRefusal(t *testing.T) {
 		t.Fatalf("the hub was sent %d GETs, want 4", got)
 	}
 }
+
+// A tag pulled again once its copy is past its freshness costs the hub one
+// HEAD and no GET while it names the same manifest; a client's own HEAD of it
+// is answered from that HEAD and the size of the copy held.
+func TestOCIMirror_ATagPulledAgainCostsOneHead(t *testing.T) {
+	e := newHubEnv(t, hubSpec{headDigest: true}, nil, "a")
+	path := "/v2/a/app/manifests/v1"
+	first := e.do("a", http.MethodGet, path)
+	if first.Code != http.StatusOK {
+		t.Fatalf("first pull = %d %s", first.Code, first.Body)
+	}
+	again := e.do("a", http.MethodGet, path)
+	if again.Code != http.StatusOK || again.Body.String() != first.Body.String() {
+		t.Fatalf("pulled again = %d %q, want the same manifest", again.Code, again.Body)
+	}
+	if gets, heads := e.hub.gets.Load(), e.hub.heads.Load(); gets != 1 || heads != 1 {
+		t.Fatalf("hub sent %d GETs and %d HEADs, want 1 and 1", gets, heads)
+	}
+
+	head := e.do("a", http.MethodHead, path)
+	_, digest := hubManifest("a/app", "v1")
+	if head.Code != http.StatusOK || head.Header().Get("Docker-Content-Digest") != digest ||
+		head.Header().Get("Content-Length") != strconv.Itoa(first.Body.Len()) || head.Body.Len() != 0 {
+		t.Fatalf("client HEAD = %d %v %q", head.Code, head.Header(), head.Body)
+	}
+	if gets, heads := e.hub.gets.Load(), e.hub.heads.Load(); gets != 1 || heads != 2 {
+		t.Fatalf("after the client's HEAD the hub sent %d GETs and %d HEADs, want 1 and 2", gets, heads)
+	}
+}
+
+// A hub whose HEAD names no digest has its tag fetched again.
+func TestOCIMirror_ATagWhoseHeadNamesNoDigestIsFetched(t *testing.T) {
+	e := newHubEnv(t, hubSpec{headDigest: false}, nil, "a")
+	for range 2 {
+		if rec := e.do("a", http.MethodGet, "/v2/a/app/manifests/v1"); rec.Code != http.StatusOK {
+			t.Fatalf("pull = %d %s", rec.Code, rec.Body)
+		}
+	}
+	if gets, heads := e.hub.gets.Load(), e.hub.heads.Load(); gets != 2 || heads != 1 {
+		t.Fatalf("hub sent %d GETs and %d HEADs, want 2 and 1", gets, heads)
+	}
+}
+
+// A 429 to the anonymous egress holds back every anonymous mirror of that hub,
+// without asking it again, and not a mirror with its own credential.
+func TestOCIMirror_AnAnonymous429HoldsBackOnlyAnonymousCallers(t *testing.T) {
+	e := newHubEnv(t, hubSpec{headDigest: true, throttle: "anonymous"}, nil, "a", "b", "paid")
+	reg := e.regs["paid"]
+	reg.UpstreamCredentialID = "cred-1"
+	e.regs["paid"] = reg
+	e.deps.Gateway.UpstreamCredentials = fixedCredentials{}
+
+	if rec := e.do("a", http.MethodGet, "/v2/a/app/manifests/v1"); rec.Code != http.StatusTooManyRequests {
+		t.Fatalf("anonymous pull the hub throttled = %d, want 429", rec.Code)
+	}
+	sent := e.hub.throttled.Load() + e.hub.gets.Load() + e.hub.heads.Load()
+	if rec := e.do("b", http.MethodGet, "/v2/b/app/manifests/v1"); rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") == "" {
+		t.Fatalf("another tenant's anonymous pull = %d, want 429 with Retry-After", rec.Code)
+	}
+	if now := e.hub.throttled.Load() + e.hub.gets.Load() + e.hub.heads.Load(); now != sent {
+		t.Fatal("the hub was asked again while it held the anonymous egress back")
+	}
+	if rec := e.do("paid", http.MethodGet, "/v2/paid/app/manifests/v1"); rec.Code != http.StatusOK {
+		t.Fatalf("a credentialed pull = %d %s, want it unaffected", rec.Code, rec.Body)
+	}
+}

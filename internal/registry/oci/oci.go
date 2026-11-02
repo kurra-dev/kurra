@@ -30,6 +30,7 @@ import (
 	"regexp"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -56,6 +57,10 @@ type Adapter struct {
 	// chart's provenance file is verified against. Nil means the adapter is
 	// not bound to a registry and checks no provenance file.
 	Keys signingkeys.Provider
+
+	// Tokens keeps the bearer tokens the upstream's token endpoint hands out;
+	// nil shares one cache with every other adapter.
+	Tokens *TokenCache
 
 	// memo keeps for a moment what was read to find a manifest's signatures.
 	memo sigMemo
@@ -145,11 +150,20 @@ func (a *Adapter) fetchResponseWith(ctx context.Context, art registry.Artifact, 
 // and a HEAD only marks its place, so its answer's quota headers resync the
 // count. The challenge and the retry with a token are one request to the
 // count; the 401 that asks for a token is not a pull.
+//
+// A token the endpoint handed out for the same repository, host and
+// credential is sent on the first request while it is valid (see TokenCache),
+// so the request is sent once; a 401 to it drops it and runs the exchange.
 func (a *Adapter) requestResponse(ctx context.Context, method string, art registry.Artifact, cred *registry.Credential, extra http.Header) (*http.Response, error) {
 	url := a.resourceURL(art)
 	client := a.Client
 	if client == nil {
 		client = http.DefaultClient
+	}
+	tokens, tokenKey := a.tokens(), tokenKey(a.Upstream, art, cred)
+	first := cred
+	if token, ok := tokens.get(tokenKey); ok {
+		first = &registry.Credential{Scheme: "bearer", Token: token}
 	}
 
 	var ticket registry.QuotaTicket
@@ -174,14 +188,18 @@ func (a *Adapter) requestResponse(ctx context.Context, method string, art regist
 		return nil, err
 	}
 
-	resp, err := a.doResourceRequest(ctx, method, client, url, art, cred, extra)
+	resp, err := a.doResourceRequest(ctx, method, client, url, art, first, extra)
 	if err != nil {
 		return failed(err)
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
+		if first != cred {
+			tokens.drop(tokenKey)
+		}
 		if challenge, ok := parseBearerChallenge(resp.Header.Get("WWW-Authenticate")); ok {
 			_ = resp.Body.Close()
-			if token, tokErr := a.exchangeBearerToken(ctx, client, challenge, art, cred); tokErr == nil && token != "" {
+			if token, lifetime, tokErr := a.exchangeBearerToken(ctx, client, challenge, art, cred); tokErr == nil && token != "" {
+				tokens.put(tokenKey, token, lifetime)
 				bearerCred := registry.Credential{Scheme: "bearer", Token: token}
 				wrote.Store(false)
 				resp, err = a.doResourceRequest(ctx, method, client, url, art, &bearerCred, extra)
@@ -306,6 +324,47 @@ func (a *Adapter) FetchMetadata(ctx context.Context, art registry.Artifact, cred
 	}, nil
 }
 
+// IsTag implements registry.TagAdapter: a manifest named by a tag rather than
+// a digest.
+func (a *Adapter) IsTag(art registry.Artifact) bool {
+	ref, ok := strings.CutPrefix(art.Path, "manifests/")
+	return ok && ref != "" && !strings.Contains(ref, ":")
+}
+
+// ByDigest implements registry.TagAdapter.
+func (a *Adapter) ByDigest(art registry.Artifact, digest string) registry.Artifact {
+	art.Path, art.Version = "manifests/"+digest, ""
+	return art
+}
+
+// sha256DigestPattern matches a "sha256:<hex>" digest.
+var sha256DigestPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
+
+// ResolveTag implements registry.TagAdapter with a HEAD of the tag's manifest,
+// which a registry that meters pulls does not count as one. It asks with the
+// same Accept as a GET, so the digest is the one a GET would return. The
+// distribution spec makes Docker-Content-Digest on a HEAD a SHOULD: without
+// one, digest is "".
+func (a *Adapter) ResolveTag(ctx context.Context, art registry.Artifact, cred *registry.Credential) (string, int64, error) {
+	resp, err := a.requestResponse(ctx, http.MethodHead, art, cred, nil)
+	if err != nil {
+		return "", -1, err
+	}
+	_ = resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusTooManyRequests, http.StatusServiceUnavailable:
+		return "", -1, registry.NewErrUpstreamStatus(art, resp)
+	default:
+		return "", -1, nil
+	}
+	digest := resp.Header.Get("Docker-Content-Digest")
+	if !sha256DigestPattern.MatchString(digest) {
+		return "", -1, nil
+	}
+	return digest, resp.ContentLength, nil
+}
+
 // verifyManifestDigest checks body against the sha256 digest the upstream
 // claimed and against the one in the path, when either is a sha256 digest.
 func verifyManifestDigest(art registry.Artifact, claimed string, body []byte) error {
@@ -373,6 +432,8 @@ func parseBearerChallenge(header string) (bearerChallenge, bool) {
 type tokenResponse struct {
 	Token       string `json:"token"`
 	AccessToken string `json:"access_token"`
+	// ExpiresIn is the token's lifetime in seconds.
+	ExpiresIn int `json:"expires_in"`
 }
 
 // exchangeBearerToken hits challenge's realm for a bearer token, per the
@@ -380,8 +441,9 @@ type tokenResponse struct {
 // the token endpoint itself, not to the resource being fetched — that's
 // the whole point of the challenge dance. A nil cred still makes the
 // request, unauthenticated, which is exactly what earns a public Docker
-// Hub image its anonymous pull-scoped token.
-func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, c bearerChallenge, art registry.Artifact, cred *registry.Credential) (string, error) {
+// Hub image its anonymous pull-scoped token. lifetime is the token's, zero
+// when the endpoint gave none.
+func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, c bearerChallenge, art registry.Artifact, cred *registry.Credential) (token string, lifetime time.Duration, err error) {
 	scope := c.scope
 	if scope == "" {
 		// Not every registry echoes scope back on the challenge; when it
@@ -392,7 +454,7 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 
 	reqURL, err := url.Parse(c.realm)
 	if err != nil {
-		return "", fmt.Errorf("oci: parsing token realm %q: %w", c.realm, err)
+		return "", 0, fmt.Errorf("oci: parsing token realm %q: %w", c.realm, err)
 	}
 	// The realm is the upstream's own value, not kurra's — the
 	// distribution-spec protocol legitimately allows it to name a
@@ -413,7 +475,7 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 	// a clearer error message, using the same ctx-carried org ID rather
 	// than a second, independent source of truth.
 	if !netguard.IsSafeHostContext(ctx, reqURL.Hostname()) {
-		return "", fmt.Errorf("oci: token realm %q is not a safe fetch target", c.realm)
+		return "", 0, fmt.Errorf("oci: token realm %q is not a safe fetch target", c.realm)
 	}
 	if cred != nil && !a.realmMayReceiveCredential(reqURL) {
 		cred = nil
@@ -427,7 +489,7 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL.String(), nil)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	if cred != nil {
 		registry.ApplyCredential(req, *cred)
@@ -435,21 +497,22 @@ func (a *Adapter) exchangeBearerToken(ctx context.Context, client *http.Client, 
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("oci: token request to %s: %w", c.realm, err)
+		return "", 0, fmt.Errorf("oci: token request to %s: %w", c.realm, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("oci: token request to %s: status %d", c.realm, resp.StatusCode)
+		return "", 0, fmt.Errorf("oci: token request to %s: status %d", c.realm, resp.StatusCode)
 	}
 
 	var tr tokenResponse
 	if err := json.NewDecoder(resp.Body).Decode(&tr); err != nil {
-		return "", fmt.Errorf("oci: decoding token response from %s: %w", c.realm, err)
+		return "", 0, fmt.Errorf("oci: decoding token response from %s: %w", c.realm, err)
 	}
+	lifetime = time.Duration(tr.ExpiresIn) * time.Second
 	if tr.Token != "" {
-		return tr.Token, nil
+		return tr.Token, lifetime, nil
 	}
-	return tr.AccessToken, nil
+	return tr.AccessToken, lifetime, nil
 }
 
 // realmMayReceiveCredential reports whether the stored credential may be
@@ -480,4 +543,5 @@ var (
 	_ registry.Adapter             = (*Adapter)(nil)
 	_ registry.CredentialedAdapter = (*Adapter)(nil)
 	_ registry.MetadataAdapter     = (*Adapter)(nil)
+	_ registry.TagAdapter          = (*Adapter)(nil)
 )
