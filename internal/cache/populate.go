@@ -84,11 +84,33 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// storage in parts that take key only at the commit below, once every
 	// check has passed: no request can be handed a file that is about to be
 	// refused, and a refused file leaves nothing readable.
-	w, err := g.newFillWriter(ctx, store, key, principal.TenantID, adapter, art, size)
+	// The one exception: a file whose client checks it against a digest it
+	// already holds may be tailed by the requests waiting on the fill (see
+	// mayTail), and a fill that does not commit cuts them short.
+	w, err := g.newFillWriter(ctx, store, key, principal.TenantID, adapter, art, size, g.mayTail(ctx, principal, key, art, adapter, size))
 	if err != nil {
+		s.noTail()
 		return err
 	}
 	defer w.close()
+	if w.pinned {
+		tail := newFillTail(s, w.spool, size)
+		w.spool.tail = tail
+		// Before the upload is aborted, which can take a while: the tails stop
+		// at once, and the next fill of the file has none.
+		defer func() {
+			if !w.committed {
+				why := err
+				if why == nil {
+					why = errNotCommitted
+				}
+				tail.stop(why)
+				g.turnTailOff(key)
+			}
+		}()
+	} else {
+		s.noTail()
+	}
 	err = w.copyFrom(body)
 	g.observeBody(ctx, artifactCall(principal, art, adapter), body.err)
 	if err != nil {

@@ -129,10 +129,17 @@ type fillSession struct {
 	err     error
 	// stored, info and spool are what a committed fill leaves: its metadata
 	// from the commit, and its bytes while a subscriber may still read them.
-	stored bool
-	info   storage.ObjectInfo
-	spool  *fillSpool
-	leave  spoolLeave
+	stored   bool
+	storedAt time.Time
+	info     storage.ObjectInfo
+	spool    *fillSpool
+	leave    spoolLeave
+	// tailCh is closed once the fill knows whether requests may tail it: tail
+	// is set when a pinned fill's first bytes are readable, and stays nil for
+	// a fill with no tail, or one that lost it before its first byte.
+	tailCh      chan struct{}
+	tail        *fillTail
+	tailDecided bool
 	// reported is set once one subscriber has been given the outcome to
 	// report the upstream's health from.
 	reported bool
@@ -178,7 +185,7 @@ func (s *fillSession) abandon() bool {
 }
 
 func newFillSession() *fillSession {
-	s := &fillSession{done: make(chan struct{}), start: time.Now(), subs: 1, joined: 1}
+	s := &fillSession{done: make(chan struct{}), tailCh: make(chan struct{}), start: time.Now(), subs: 1, joined: 1}
 	s.waiters.Store(1)
 	return s
 }
@@ -242,7 +249,7 @@ func (s *fillSession) recentFailure() error {
 func (s *fillSession) setStored(info storage.ObjectInfo, spool *fillSpool, leave spoolLeave) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.stored, s.info, s.spool, s.leave = true, info, spool, leave
+	s.stored, s.storedAt, s.info, s.spool, s.leave = true, time.Now(), info, spool, leave
 }
 
 // spoolLeaveFor is how a reader of the file committed under key with etag
@@ -284,15 +291,31 @@ func (g *Gateway) servingPressed() bool {
 	return b != nil && b.inUse() > b.limit/5*4
 }
 
-// wait blocks until the session ends or ctx does. A request that stops
-// waiting is no longer subscribed.
-func (s *fillSession) wait(ctx context.Context) error {
-	select {
-	case <-s.done:
-		return nil
-	case <-ctx.Done():
-		s.unsubscribe()
-		return ctx.Err()
+// waitOrTail blocks until the session ends or ctx does; with tail set, it also
+// takes the session's tail once one is offered, held (see takeTail), and says
+// whether another request reports the upstream's health. A request that stops
+// waiting is no longer subscribed; one tailing stays subscribed until its
+// reader lets the session go.
+func (s *fillSession) waitOrTail(ctx context.Context, tail bool) (*fillTail, bool, error) {
+	var offered <-chan struct{}
+	if tail {
+		offered = s.tailCh
+	}
+	for {
+		select {
+		case <-s.done:
+			return nil, false, nil
+		case <-offered:
+			if t, reported := s.takeTail(); t != nil {
+				return t, reported, nil
+			}
+			// No tail: the fill has none, or lost it, and this request waits
+			// for the commit.
+			offered = nil
+		case <-ctx.Done():
+			s.unsubscribe()
+			return nil, false, ctx.Err()
+		}
 	}
 }
 
@@ -457,12 +480,18 @@ func (g *Gateway) deliverFill(ctx context.Context, principal auth.Principal, sto
 // awaitFill waits on s for this request and answers it with the outcome. A
 // committed file is cleared against the policy as it stands now, for this
 // request, like any other stored object: a request that waited is held to the
-// same controls as one that did not.
+// same controls as one that did not. A request that may tail the fill (see
+// mayTail) is answered from its spool once the first bytes are there.
 func (g *Gateway) awaitFill(ctx context.Context, s *fillSession, principal auth.Principal, store storage.Store, key string, art registry.Artifact, adapter registry.Adapter, opts DeliverOptions) (Delivery, error) {
 	start := time.Now()
-	if err := s.wait(ctx); err != nil {
+	t, reported, err := s.waitOrTail(ctx, opts.tail)
+	if err != nil {
 		g.fillWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("outcome", "left")))
 		return Delivery{}, err
+	}
+	if t != nil {
+		g.fillWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("outcome", "tailing")))
+		return g.serveTail(ctx, t, principal, art, adapter, reported)
 	}
 	r := s.result()
 	g.fillWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("outcome", r.outcome.String())))
@@ -585,6 +614,8 @@ func (g *Gateway) finishFill(key string, s *fillSession, err error) {
 	close(s.done)
 	s.mu.Unlock()
 	spool.releaseIfSet()
+	// A tail still waiting for the commit learns the outcome now.
+	s.stopTail()
 
 	ctx := context.Background()
 	g.enterFillState(s, "")

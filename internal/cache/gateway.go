@@ -36,6 +36,9 @@ type Gateway struct {
 	// fills holds the fill session of each storage key being fetched cold,
 	// and of each committed a moment ago — see fillSession.
 	fills *shardmap.Map[*fillSession]
+	// tailOffUntil holds, for each storage key whose pinned fill did not
+	// commit, until when its fills have no tail (see turnTailOff).
+	tailOffUntil *shardmap.Map[time.Time]
 	// limiter caps how often each upstream is hit, regardless of how many
 	// distinct cold artifacts are being requested from it at once.
 	limiter *upstreamLimiter
@@ -408,6 +411,7 @@ func New(buckets BucketResolver, opts ...Option) *Gateway {
 		inflightCaps: newUpstreamInflight(),
 
 		fills:        shardmap.New[*fillSession](shardmap.DefaultShards),
+		tailOffUntil: shardmap.New[time.Time](shardmap.DefaultShards),
 		spoolBudget:  newSpoolBudget(defaultSpoolBudgetBytes),
 		serveBudget:  newSpoolBudget(defaultSpoolServeBudgetBytes),
 		spoolMaxFile: defaultSpoolMaxFileBytes,
