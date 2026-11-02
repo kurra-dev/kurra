@@ -101,6 +101,53 @@ type UpstreamQuota interface {
 	Observe(ctx context.Context, key string, headers http.Header)
 }
 
+// QuotaLedger is an UpstreamQuota that counts units out as requests are sent,
+// so requests sent together cannot spend past the last one, and sets its
+// count from each answer without counting twice what is still on its way.
+// Every refusal is an *ErrUpstreamQuotaExhausted, its Artifact left for the
+// caller to fill in.
+type QuotaLedger interface {
+	UpstreamQuota
+	// Admit is Reserve's check without taking a unit.
+	Admit(ctx context.Context, key string, claim QuotaClaim) error
+	// Reserve takes one unit of key for claim, in one step with the check
+	// that claim may take it.
+	Reserve(ctx context.Context, key string, claim QuotaClaim) (QuotaReservation, error)
+	// Position is where key's count stands, for a request that takes no unit
+	// but whose answer reports the quota.
+	Position(ctx context.Context, key string) QuotaReservation
+	// Settle ends a request of key: a reserved unit of one that was not sent
+	// is given back, and its answer's headers set the count.
+	Settle(ctx context.Context, key string, claim QuotaClaim, s QuotaSettlement)
+}
+
+// QuotaClaim is who takes a unit of a quota.
+type QuotaClaim struct {
+	Tenant string
+	// Shared is a key every tenant draws on (an upstream's anonymous egress).
+	Shared bool
+}
+
+// QuotaReservation is where one request stands in its quota's count.
+type QuotaReservation struct {
+	Seq, Settled, Bucket int64
+	// Tracked is false when the ledger could not place the request.
+	Tracked bool
+}
+
+// QuotaSettlement is how one request of a quota ended.
+type QuotaSettlement struct {
+	Reservation QuotaReservation
+	// Reserved is whether it took a unit, Sent whether the upstream counted
+	// it.
+	Reserved, Sent bool
+	// Inflight is how many of the key's reservations this replica has on
+	// their way.
+	Inflight int64
+	// Headers are its answer's, nil for none.
+	Headers http.Header
+}
+
 // HealthTracker records passive success/failure observations from real
 // upstream traffic and summarizes them over a trailing window — the
 // concrete implementation lives outside this package (internal/health),

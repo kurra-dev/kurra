@@ -25,9 +25,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync/atomic"
 
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -137,6 +139,12 @@ func (a *Adapter) fetchResponseWith(ctx context.Context, art registry.Artifact, 
 // requestResponse is fetchResponseWith for any method; a HEAD answers whether a
 // resource exists without a body, and without counting as a pull on a registry
 // that meters them.
+//
+// A manifest request takes a ticket from the context's registry.QuotaReserver
+// just before it is sent: a GET reserves one pull, refused when none is left,
+// and a HEAD only marks its place, so its answer's quota headers resync the
+// count. The challenge and the retry with a token are one request to the
+// count; the 401 that asks for a token is not a pull.
 func (a *Adapter) requestResponse(ctx context.Context, method string, art registry.Artifact, cred *registry.Credential, extra http.Header) (*http.Response, error) {
 	url := a.resourceURL(art)
 	client := a.Client
@@ -144,18 +152,41 @@ func (a *Adapter) requestResponse(ctx context.Context, method string, art regist
 		client = http.DefaultClient
 	}
 
+	var ticket registry.QuotaTicket
+	if reserver, ok := registry.QuotaReserverFromContext(ctx); ok && strings.HasPrefix(art.Path, "manifests/") {
+		if method == http.MethodGet {
+			var err error
+			if ticket, err = reserver.Reserve(ctx); err != nil {
+				return nil, err
+			}
+		} else {
+			ticket = reserver.Mark(ctx)
+		}
+	}
+	var wrote atomic.Bool
+	if ticket != nil {
+		ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{WroteRequest: func(httptrace.WroteRequestInfo) { wrote.Store(true) }})
+	}
+	failed := func(err error) (*http.Response, error) {
+		if ticket != nil {
+			ticket.Settle(nil, wrote.Load())
+		}
+		return nil, err
+	}
+
 	resp, err := a.doResourceRequest(ctx, method, client, url, art, cred, extra)
 	if err != nil {
-		return nil, err
+		return failed(err)
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
 		if challenge, ok := parseBearerChallenge(resp.Header.Get("WWW-Authenticate")); ok {
 			_ = resp.Body.Close()
 			if token, tokErr := a.exchangeBearerToken(ctx, client, challenge, art, cred); tokErr == nil && token != "" {
 				bearerCred := registry.Credential{Scheme: "bearer", Token: token}
+				wrote.Store(false)
 				resp, err = a.doResourceRequest(ctx, method, client, url, art, &bearerCred, extra)
 				if err != nil {
-					return nil, err
+					return failed(err)
 				}
 			}
 			// A failed/empty token exchange falls through with the
@@ -166,7 +197,9 @@ func (a *Adapter) requestResponse(ctx context.Context, method string, art regist
 	// Reported regardless of status — a 429's headers (Retry-After plus,
 	// on Docker Hub, RateLimit-Remaining: 0) are exactly the signal
 	// registry.QuotaObserver exists to capture.
-	if observer, ok := registry.QuotaObserverFromContext(ctx); ok {
+	if ticket != nil {
+		ticket.Settle(resp.Header, resp.StatusCode != http.StatusUnauthorized)
+	} else if observer, ok := registry.QuotaObserverFromContext(ctx); ok {
 		observer.ObserveQuota(resp.Header)
 	}
 	return resp, nil
