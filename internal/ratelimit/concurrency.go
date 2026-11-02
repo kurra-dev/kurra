@@ -43,12 +43,14 @@ func (c *ConcurrencyLimiter) TryAcquire(key string, max int) (ok bool, release f
 	}
 
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	if c.inUse[key] >= max {
+		c.mu.Unlock()
 		return false, func() {}
 	}
 	c.inUse[key]++
+	c.mu.Unlock()
 
+	// Made after the lock, so the key's other callers do not wait on it.
 	var released bool
 	release = func() {
 		c.mu.Lock()
