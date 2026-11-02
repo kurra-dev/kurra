@@ -303,9 +303,13 @@ func (r *Run) c2Samples(c *Criterion, a, b, host string, from, to int64, tol flo
 			}
 		}
 	}
+	at := ""
+	if longest > 0 {
+		at = fmt.Sprintf(" from +%.1fs", float64(longestAt-r.Loadgen.StartMS)/1000)
+	}
 	c.check("concurrency back within 1 slot (per replica) of the max-min share within 2 holds", longest <= limit,
-		fmt.Sprintf("longest stretch off by more than %.0f: %.1f s from +%.1fs; %d of %d samples off; deviation p50 %.1f p95 %.1f max %.1f",
-			tol, float64(longest)/1000, float64(longestAt-r.Loadgen.StartMS)/1000, offFor, len(pts), pct(all, 50), pct(all, 95), maxf(all)),
+		fmt.Sprintf("longest stretch off by more than %.0f: %.1f s%s; %d of %d samples off; deviation p50 %.1f p95 %.1f max %.1f",
+			tol, float64(longest)/1000, at, offFor, len(pts), pct(all, 50), pct(all, 95), maxf(all)),
 		fmt.Sprintf("<= %.0f s (2 holds)", float64(limit)/1000))
 }
 
