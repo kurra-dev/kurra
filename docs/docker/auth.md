@@ -66,11 +66,13 @@ sent to the upstream.
 
 ## Docker Hub quota is separate from auth
 
-The `RateLimit-*`/`Retry-After` signal `cache.UpstreamQuota` tracks (see
-[data-model.md](data-model.md)) is Docker Hub telling kurra the pull budget is
-used up, per credential when the mirror has one and per upstream, shared by all
-anonymous mirrors, when it has not. It short-circuits a request before it is
-sent, on the live routes (tags, tag manifests, referrers) as well as on cached
-fetches; the client gets `429` `TOOMANYREQUESTS` with `Retry-After`, and for an
-anonymous Docker Hub mirror the detail says to add a Docker Hub credential. A
-request that does reach Docker Hub goes through the same fetch path either way.
+The pull count kurra keeps from the `RateLimit-*`/`Retry-After` signal (see
+[data-model.md](data-model.md)) is per credential when the mirror has one and
+per upstream, shared fairly by all anonymous mirrors, when it has not. A pull
+it has no unit for is refused before it is sent, on the live routes (tags, tag
+manifests, referrers) as well as on cached fetches; the client gets `429`
+`TOOMANYREQUESTS` with `Retry-After`, and for an anonymous Docker Hub mirror
+the detail says to add a Docker Hub credential. A request that does reach
+Docker Hub goes through the same fetch path either way. The bearer token the
+challenge is exchanged for is kept for the repository, host and credential
+until shortly before it expires, so later requests skip the exchange.
