@@ -105,7 +105,7 @@ func (s *Server) begin(w http.ResponseWriter, r *http.Request, rq *request) (don
 	case watched:
 		s.State.event(Event{T: s.Now().UnixMilli(), Host: rq.host, Identity: rq.identity, Source: rq.source, Kind: "arrival", Class: rq.class})
 	}
-	done = s.Rec.Open(rq.host, rq.identity, groupOf(rq.class))
+	done = s.Rec.OpenFrom(rq.host, rq.identity, rq.source, groupOf(rq.class))
 	delay := rq.cfg.HeaderDelayMS
 	if rq.class == ClassToken || rq.class == ClassPing {
 		delay = 0

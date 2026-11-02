@@ -828,7 +828,31 @@ func (r *Run) c6(c *Criterion, ref *Run) {
 	limit := n * ceilHalf(total)
 	slack := int(r.tol("c1_slack_per_replica", 1)) * n
 	peak, at, _ := r.maxOpen(host, "*", fakeup.GroupBlob, start/1000, r.doneSec(), limit)
-	c.check("black-holed host holds at most ceil(C/2) per replica", peak <= limit+slack, fmt.Sprintf("max %d open at +%ds", peak, at-r.loadStart()), fmt.Sprintf("<= %d (+%d slack)", limit, slack))
+	// Where the fake counts open calls per source, each replica is held to
+	// its own ceil(C/2): the sum over replicas can pass N x ceil(C/2) when
+	// one replica's other host has no waiters and the work-conserving pick
+	// lends the black-holed host more there.
+	perPod, podPeak, podAt, podIP := false, 0, int64(0), ""
+	for k, secs := range r.Sources {
+		if k.Host != host {
+			continue
+		}
+		for s, b := range secs {
+			if v, ok := b.Max[fakeup.GroupBlob]; ok {
+				perPod = true
+				if s >= start/1000 && v > podPeak {
+					podPeak, podAt, podIP = v, s, k.Identity
+				}
+			}
+		}
+	}
+	if perPod {
+		lim, sl := ceilHalf(total), int(r.tol("c1_slack_per_replica", 1))
+		c.check("black-holed host holds at most ceil(C/2) per replica", podPeak <= lim+sl,
+			fmt.Sprintf("max %d open from one replica (%s) at +%ds; %d from all at +%ds", podPeak, podIP, podAt-r.loadStart(), peak, at-r.loadStart()), fmt.Sprintf("<= %d (+%d slack) per replica", lim, sl))
+	} else {
+		c.check("black-holed host holds at most ceil(C/2) per replica", peak <= limit+slack, fmt.Sprintf("max %d open at +%ds", peak, at-r.loadStart()), fmt.Sprintf("<= %d (+%d slack)", limit, slack))
+	}
 
 	if side := ev.OtherSide; side != "" {
 		ok, _, _ := latency(r.sideRecords(side))
