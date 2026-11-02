@@ -242,7 +242,8 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
   "registry.blob_fetch_mode": msg({
     id: "activity.action.registry-blob-fetch-mode",
     message: "Fetch mode changed",
-    comment: "Name of an event in the activity feed.",
+    comment:
+      "Name of an event in the activity feed. No longer recorded: it names events from before the Direct fetch mode of a Docker mirror was retired.",
   }),
   "registry.delivery_mode": msg({
     id: "activity.action.registry-delivery-mode",
