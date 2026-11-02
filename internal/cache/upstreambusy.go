@@ -87,6 +87,10 @@ const (
 	RefusedUnavailable = string(fairqueue.ReasonUpstreamUnavailable)
 )
 
+// RefusedQuotaShare is cache.refused's reason for a tenant refused because it
+// has used its fair share of an anonymous upstream quota others are owed.
+const RefusedQuotaShare = "quota_share"
+
 // maxRetryAfter bounds a Retry-After drawn from an estimate.
 const maxRetryAfter = time.Minute
 

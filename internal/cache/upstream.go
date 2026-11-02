@@ -306,11 +306,15 @@ func (q *callQuota) attach(ctx context.Context) context.Context {
 	return ctx
 }
 
-// refused completes a refusal of the ledger's with the call's artifact.
-func (q *callQuota) refused(_ context.Context, err error) error {
+// refused completes a refusal of the ledger's with the call's artifact, and
+// counts one for want of a fair share as cache.refused's quota_share.
+func (q *callQuota) refused(ctx context.Context, err error) error {
 	var exhausted *ErrUpstreamQuotaExhausted
 	if errors.As(err, &exhausted) {
 		exhausted.Artifact = q.art
+		if exhausted.Share {
+			q.g.countRefusal(ctx, q.art.Ecosystem, RefusedQuotaShare)
+		}
 	}
 	return err
 }

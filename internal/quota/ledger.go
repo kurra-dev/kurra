@@ -107,13 +107,15 @@ type keyState struct {
 	// seq is the last sequence handed out, settled how many reservations
 	// have settled.
 	seq, settled int64
+	// tenants is each tenant's use of a shared key.
+	tenants map[string]*tenantUse
 }
 
 // known reports whether an answer has set the count.
 func (s *keyState) known() bool { return s.has }
 
 // reserve is Reserve on s.
-func (s *keyState) reserve(take bool, now time.Time) Outcome {
+func (s *keyState) reserve(claim Claim, take bool, now time.Time) Outcome {
 	if s.known() && s.q.Remaining <= 0 {
 		switch {
 		case !now.Before(s.q.ResetAt) && s.q.Limit > 0:
@@ -121,12 +123,35 @@ func (s *keyState) reserve(take bool, now time.Time) Outcome {
 			// back until an answer says otherwise.
 			s.q.Remaining, s.zero = s.q.Limit, false
 		case s.zero && now.Before(s.q.ResetAt):
+			s.refused(claim, now)
 			return Outcome{Refused: RefusedExhausted, RetryAt: s.q.ResetAt, Quota: s.q}
 		case s.seq > s.settled:
+			s.refused(claim, now)
 			return Outcome{Refused: RefusedExhausted, RetryAt: now.Add(settleRetry), Quota: s.q}
 		}
 		// Nothing in flight, and the upstream never said none was left: this
 		// one goes, and its answer sets the count.
+	}
+	var use *tenantUse
+	var c shareClock
+	if claim.Shared {
+		c = newShareClock(now, claim.Window)
+		if s.tenants == nil {
+			s.tenants = map[string]*tenantUse{}
+		}
+		prune(s.tenants, c)
+		if use = s.tenants[claim.Tenant]; use == nil {
+			use = &tenantUse{}
+			s.tenants[claim.Tenant] = use
+		}
+		// The share applies once an answer has given the limit.
+		if s.known() && s.q.Limit > 0 {
+			share, owed := share(s.tenants, claim.Tenant, s.q.Limit, c)
+			if use.used(c) >= share && s.q.Remaining-1 < owed {
+				s.refused(claim, now)
+				return Outcome{Refused: RefusedShare, RetryAt: use.below(c, share), Quota: s.q}
+			}
+		}
 	}
 	if !take {
 		return Outcome{Quota: s.q}
@@ -136,7 +161,27 @@ func (s *keyState) reserve(take bool, now time.Time) Outcome {
 	if s.known() {
 		s.q.Remaining--
 	}
+	if use != nil {
+		r.Bucket = c.cur
+		use.add(c.cur)
+		use.active = now
+	}
 	return Outcome{Reservation: r, Quota: s.q}
+}
+
+// refused counts a refused tenant of a shared key active: it still wants its
+// share.
+func (s *keyState) refused(claim Claim, now time.Time) {
+	if !claim.Shared {
+		return
+	}
+	if s.tenants == nil {
+		s.tenants = map[string]*tenantUse{}
+	}
+	if s.tenants[claim.Tenant] == nil {
+		s.tenants[claim.Tenant] = &tenantUse{}
+	}
+	s.tenants[claim.Tenant].active = now
 }
 
 // position is Position on s.
@@ -145,9 +190,12 @@ func (s *keyState) position() Reservation {
 }
 
 // settle is Settle on s.
-func (s *keyState) settle(st Settlement) {
+func (s *keyState) settle(claim Claim, st Settlement) {
 	if st.Reserved {
 		s.settled++
+		if !st.Sent && claim.Shared && s.tenants[claim.Tenant] != nil {
+			s.tenants[claim.Tenant].remove(st.Reservation.Bucket)
+		}
 		if !st.Sent && s.known() {
 			s.q.Remaining++
 			if s.q.Limit > 0 {

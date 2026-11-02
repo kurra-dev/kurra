@@ -73,7 +73,7 @@ func (a Adapter) reserve(ctx context.Context, key string, claim cache.QuotaClaim
 	if out.Refused != RefusedNone {
 		snap := snapshot(out.Quota, now)
 		snap.Exhausted, snap.ResetAt = true, out.RetryAt
-		return cache.QuotaReservation{}, &cache.ErrUpstreamQuotaExhausted{Quota: snap}
+		return cache.QuotaReservation{}, &cache.ErrUpstreamQuotaExhausted{Quota: snap, Share: out.Refused == RefusedShare}
 	}
 	return toCache(out.Reservation, true), nil
 }

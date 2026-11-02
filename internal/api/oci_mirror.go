@@ -195,6 +195,24 @@ func ociThrottled(c *gin.Context, status int, retryAfter time.Duration) {
 	ociError(c, status, code, message)
 }
 
+// ociQuotaRefused answers a pull refused by the upstream quota kurra counts:
+// spent, or, on an anonymous egress, this tenant's fair share of it used while
+// what is left is owed to others.
+func ociQuotaRefused(c *gin.Context, quotaErr *cache.ErrUpstreamQuotaExhausted) {
+	if !quotaErr.Share {
+		ociThrottled(c, http.StatusTooManyRequests, time.Until(quotaErr.Quota.ResetAt))
+		return
+	}
+	secs := max(int((time.Until(quotaErr.Quota.ResetAt)+time.Second-1)/time.Second), 1)
+	c.Header("Retry-After", strconv.Itoa(secs))
+	upstream := "an upstream"
+	if m, ok := ociMirrorFrom(c); ok && m.anonymousHub() {
+		upstream = "a Docker Hub"
+	}
+	ociError(c, http.StatusTooManyRequests, "TOOMANYREQUESTS",
+		"this tenant has used its share of the limit for anonymous pulls that every tenant of this upstream shares; add "+upstream+" credential to this mirror, or retry later")
+}
+
 // ociFetchError answers a failed fetch from the upstream in the distribution
 // spec's error shape. It never relays anything of the upstream's answer but
 // its status: an upstream 401 or 403 is kurra's own credential being refused
@@ -217,8 +235,8 @@ func ociFetchError(c *gin.Context, deps Deps, art registry.Artifact, err error) 
 		c.Header("Retry-After", fillRetryAfterHeader())
 		ociError(c, http.StatusServiceUnavailable, "UNAVAILABLE", "the blob could not be stored right now; retry")
 	case errors.As(err, &quotaErr):
-		slog.WarnContext(c.Request.Context(), "upstream quota exhausted", "ecosystem", art.Ecosystem, "name", art.Name, "resetAt", quotaErr.Quota.ResetAt)
-		ociThrottled(c, http.StatusTooManyRequests, time.Until(quotaErr.Quota.ResetAt))
+		slog.WarnContext(c.Request.Context(), "upstream quota exhausted", "ecosystem", art.Ecosystem, "name", art.Name, "resetAt", quotaErr.Quota.ResetAt, "share", quotaErr.Share)
+		ociQuotaRefused(c, quotaErr)
 	case errors.As(err, &backoff):
 		slog.WarnContext(c.Request.Context(), "upstream backing off, not contacted", "ecosystem", art.Ecosystem, "name", art.Name, "status_code", backoff.StatusCode)
 		ociThrottled(c, backoff.StatusCode, backoff.RetryAfter)

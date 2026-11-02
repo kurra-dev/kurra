@@ -102,10 +102,10 @@ func (m *MemStore) Set(_ context.Context, key string, q Quota) error {
 }
 
 // Reserve implements Ledger.
-func (m *MemStore) Reserve(_ context.Context, key string, _ Claim, take bool, now time.Time) (Outcome, error) {
+func (m *MemStore) Reserve(_ context.Context, key string, claim Claim, take bool, now time.Time) (Outcome, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.state(key).reserve(take, now), nil
+	return m.state(key).reserve(claim, take, now), nil
 }
 
 // Position implements Ledger.
@@ -116,10 +116,10 @@ func (m *MemStore) Position(_ context.Context, key string) (Reservation, error) 
 }
 
 // Settle implements Ledger.
-func (m *MemStore) Settle(_ context.Context, key string, _ Claim, st Settlement) error {
+func (m *MemStore) Settle(_ context.Context, key string, claim Claim, st Settlement) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.state(key).settle(st)
+	m.state(key).settle(claim, st)
 	return nil
 }
 

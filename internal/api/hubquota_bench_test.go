@@ -91,10 +91,10 @@ type fakeHub struct {
 	issued map[string]string // token to caller
 }
 
-func newFakeHub(b *testing.B, spec hubSpec) *fakeHub {
+func newFakeHub(tb testing.TB, spec hubSpec) *fakeHub {
 	h := &fakeHub{spec: spec, pulled: map[string]int{}, issued: map[string]string{}}
 	h.srv = httptest.NewServer(http.HandlerFunc(h.serve))
-	b.Cleanup(h.srv.Close)
+	tb.Cleanup(h.srv.Close)
 	return h
 }
 
