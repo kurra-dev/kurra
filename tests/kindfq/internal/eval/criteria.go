@@ -363,7 +363,8 @@ func (r *Run) demand(side string) map[int64]float64 {
 func latency(recs []result.Record, kinds ...string) (ok []result.Record, errRate float64, finals int) {
 	bad := 0
 	for _, rec := range recs {
-		if !rec.Final || !hasKind(rec.Kind, kinds) {
+		// An open-loop arrival with every client busy never reached kurra.
+		if !rec.Final || !hasKind(rec.Kind, kinds) || rec.Err == "client_saturated" {
 			continue
 		}
 		finals++
@@ -639,19 +640,28 @@ func (r *Run) c5(c *Criterion) {
 			first := got[0]
 			hi := math.Ceil(1.2*ra) + 1
 			c.check("first Retry-After within [RA, 1.2 RA]", first.ra >= ra && first.ra <= hi, fmt.Sprintf("%.0f s (upstream's %.0f s)", first.ra, ra), fmt.Sprintf("[%.0f, %.0f]", ra, hi))
+			// The first refusal relays the upstream's own Retry-After; those
+			// after it give what is left of kurra's window (the upstream's
+			// plus up to a fifth of jitter), so each one's time plus its
+			// Retry-After names the same end.
 			tol := r.tol("c5_ra_tol_s", 1.5)
-			bad, checked := 0, 0
-			for _, g := range got[1:] {
-				el := float64(g.t-first.t) / 1000
-				if el > first.ra {
+			var ends []float64
+			worstRA := 0.0
+			for i, g := range got[1:] {
+				if float64(g.t-first.t)/1000 > 1.2*ra || (i > 0 && float64(g.t)/1000 > ends[0]-0.5) {
 					break
 				}
-				checked++
-				if math.Abs(g.ra-(first.ra-el)) > tol && g.ra > 1 {
-					bad++
-				}
+				ends = append(ends, float64(g.t)/1000+g.ra)
+				worstRA = math.Max(worstRA, g.ra)
 			}
-			c.check("successive Retry-Afters fall by the time elapsed", bad == 0, fmt.Sprintf("%d of %d inside the first window off by more than %.1f s", bad, checked, tol), "0")
+			if len(ends) == 0 {
+				c.add("successive Retry-Afters fall by the time elapsed", Skip, "no second refusal inside the first window", "")
+			} else {
+				spread := maxf(ends) - pct(ends, 0)
+				c.check("successive Retry-Afters fall by the time elapsed", spread <= tol && worstRA <= hi,
+					fmt.Sprintf("%d refusals inside the first window name one end to within %.1f s; the largest Retry-After %.0f s", len(ends), spread, worstRA),
+					fmt.Sprintf("within %.1f s, none above %.0f", tol, hi))
+			}
 		}
 	}
 
@@ -1106,13 +1116,17 @@ func (r *Run) c11(c *Criterion) {
 	from := r.Loadgen.StartMS - 60000
 	qf, found := r.counterDelta("kurra_ratelimit_rejections_total", from, math.MaxInt64, `reason="queue_full"`)
 	all, _ := r.counterDelta("kurra_ratelimit_rejections_total", from, math.MaxInt64)
+	conc, _ := r.counterDelta("kurra_ratelimit_rejections_total", from, math.MaxInt64, `reason="concurrency"`)
+	// Requests that arrive together before any of them has parked find
+	// every slot taken and are refused for concurrency; the parked cap's
+	// queue_full must refuse the rest once requests park.
 	ok := refusedQF > 0 && failed == 0
 	qfs := "not exported"
 	if found || all > 0 {
-		qfs = fmt.Sprintf("%.0f of %.0f", qf, all)
-		ok = ok && qf >= 0.9*all
+		qfs = fmt.Sprintf("%.0f of %.0f (concurrency %.0f)", qf, all, conc)
+		ok = ok && qf > 0
 	}
-	c.check("the rest get 429 queue_full", ok, fmt.Sprintf("%d client 429s; queue_full in kurra's rejections: %s; %d failed otherwise", refusedQF, qfs, failed), "429 queue_full, nothing else")
+	c.check("the rest get 429 queue_full", ok, fmt.Sprintf("%d client 429s; queue_full in kurra's rejections: %s; %d failed otherwise", refusedQF, qfs, failed), "429s, queue_full among them, nothing else")
 	if ev.Resume != "" {
 		var firsts []int64
 		for _, rec := range r.sideRecords(parked) {
