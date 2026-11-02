@@ -89,7 +89,7 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 			g.spoolRefused = c
 		}
 		if c, err := meter.Int64Counter("cache.refused",
-			metric.WithDescription("Requests refused for want of room on this replica, by ecosystem and reason: upstream_queue_full, upstream_queue_wait, tenant_queue_full, host_queue_full, wait_estimate, evicted, upstream_backoff (the upstream throttles the caller), upstream_unavailable (the host's breaker is open), upstream_rate_limit, hit_lane_full, hit_lane_tokens, spool_full, spool_never_fits, or remembered (the refusal of a file that can never be held, made a moment ago)"),
+			metric.WithDescription("Requests refused for want of room on this replica, by ecosystem and reason: upstream_queue_full, upstream_queue_wait, tenant_queue_full, host_queue_full, wait_estimate, evicted, upstream_backoff (the upstream throttles the caller), upstream_unavailable (the host's breaker is open), upstream_rate_limit, hit_lane_full, hit_lane_tokens, spool_full, spool_never_fits, remembered (the refusal of a file that can never be held, made a moment ago), or quota_share (the tenant has used its fair share of an anonymous upstream pull limit others are owed)"),
 		); err == nil {
 			g.refusals = c
 		}

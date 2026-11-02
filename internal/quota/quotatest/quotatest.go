@@ -31,6 +31,10 @@ func Ledger(t *testing.T, newLedger func(t *testing.T) quota.Ledger) {
 		{"a spent count lets one request find out once nothing is in flight", spentCountProbes},
 		{"a key never answered for is not counted down", unknownKeyAllows},
 		{"a check takes nothing", checkTakesNothing},
+		{"the fair share follows its reference model", shareReferenceModel},
+		{"a tenant that spent first under a larger share waits while the others take what is left", spentFirst},
+		{"an idle tenant's claim lapses", idleClaimLapses},
+		{"a refunded pull is not counted against the tenant's share", refundedPullIsNotUse},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -63,7 +67,9 @@ func Seed(t *testing.T, l quota.Ledger, key string, limit, remaining int) {
 // Settle settles s on key, failing the test on a store error.
 func Settle(t *testing.T, l quota.Ledger, key string, claim quota.Claim, s quota.Settlement) {
 	t.Helper()
-	s.Now = Now
+	if s.Now.IsZero() {
+		s.Now = Now
+	}
 	if err := l.Settle(context.Background(), key, claim, s); err != nil {
 		t.Fatal(err)
 	}

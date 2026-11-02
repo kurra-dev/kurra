@@ -15,6 +15,10 @@ import (
 	"testing"
 	"time"
 
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
+
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/quota"
@@ -23,6 +27,7 @@ import (
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
+	"github.com/kurra-dev/kurra/internal/upstreamcred"
 )
 
 // meteredHub is a registry that allows limit manifest GETs and reports what
@@ -135,4 +140,70 @@ func TestGateway_ConcurrentTagPullsStopAtTheLastPull(t *testing.T) {
 	if h.gets.Load() != 10 || ok.Load() != 10 || refused.Load() != 30 {
 		t.Fatalf("hub sent %d GETs; served %d, refused %d; want 10, 10, 30", h.gets.Load(), ok.Load(), refused.Load())
 	}
+}
+
+// A tenant refused for its share of an anonymous limit is refused before it
+// takes a slot, as quota_share in cache.refused; a credentialed mirror of the
+// same hub is not shared.
+func TestGateway_ShareRefusalIsCounted(t *testing.T) {
+	h := newMeteredHub(t, 4)
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	gw, a := hubGateway(t, h, quota.NewMemStore(), cache.WithObservability(tracenoop.NewTracerProvider(), mp))
+	gw.UpstreamCredentials = staticCredentials{}
+	ctx := context.Background()
+	fetch := func(tenant, tag string) error {
+		_, err := gw.FetchMetadataLiveThrottled(ctx, auth.Principal{TenantID: tenant}, tagArt(tenant, tag), a)
+		return err
+	}
+	for _, step := range []struct{ tenant, tag string }{{"a", "1"}, {"b", "1"}, {"a", "2"}} {
+		if err := fetch(step.tenant, step.tag); err != nil {
+			t.Fatal(err)
+		}
+	}
+	err := fetch("a", "3")
+	if exhausted, ok := errors.AsType[*cache.ErrUpstreamQuotaExhausted](err); !ok || !exhausted.Share || exhausted.Artifact.Name != "a/app" {
+		t.Fatalf("a's third pull = %v, want refused for its share", err)
+	}
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(ctx, &rm); err != nil {
+		t.Fatal(err)
+	}
+	if got := refusedFor(rm, cache.RefusedQuotaShare); got != 1 {
+		t.Fatalf("cache.refused{reason=quota_share} = %d, want 1", got)
+	}
+	if h.gets.Load() != 3 {
+		t.Fatalf("hub sent %d GETs, want 3", h.gets.Load())
+	}
+
+	paid := tagArt("a", "4")
+	paid.UpstreamCredentialID = "cred"
+	if _, err := gw.FetchMetadataLiveThrottled(ctx, auth.Principal{TenantID: "a"}, paid, a); err != nil {
+		t.Fatalf("a credentialed pull = %v, want it outside the anonymous share", err)
+	}
+}
+
+// staticCredentials resolves every upstream credential to a bearer token.
+type staticCredentials struct{}
+
+func (staticCredentials) Resolve(_ context.Context, _, id string) (upstreamcred.Resolved, error) {
+	return upstreamcred.Resolved{Credential: upstreamcred.Credential{ID: id, Scheme: "bearer"}, Secret: "secret-" + id}, nil
+}
+
+func refusedFor(rm metricdata.ResourceMetrics, reason string) int64 {
+	var n int64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			sum, ok := m.Data.(metricdata.Sum[int64])
+			if m.Name != "cache.refused" || !ok {
+				continue
+			}
+			for _, dp := range sum.DataPoints {
+				if v, _ := dp.Attributes.Value("reason"); v.AsString() == reason {
+					n += dp.Value
+				}
+			}
+		}
+	}
+	return n
 }

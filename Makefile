@@ -9,6 +9,8 @@
 #   EDITION=oss|enterprise|saas   which build (Go tags, compose profile)
 #   E=npm,pypi                    which ecosystems a test target runs
 #   DEVLOGIN=1                    the dev-only login build (run)
+#   DEVQUOTA=1                    the build that honours KURRA_DEV_QUOTA_WINDOW, a shorter
+#                                 Docker Hub share window for test runs (build, run)
 #   STACK=isolated                the throwaway test stack (test-full)
 #   V=11 S=cache-hit CAT=cache    which client versions / scenarios / categories
 #                                 test-conformance runs (E= picks ecosystems);
@@ -53,8 +55,9 @@ MAIN_PKG_enterprise := ./enterprise/cmd/kurra
 MAIN_PKG_saas       := ./enterprise/cmd/kurra-saas
 MAIN_PKG             = $(MAIN_PKG_$(EDITION))
 
-# DEVLOGIN adds the dev-only login endpoint (internal/devlogin) to any edition.
-GO_TAGS      = $(GO_TAGS_$(EDITION))$(if $(DEVLOGIN),$(if $(GO_TAGS_$(EDITION)),$(comma))devlogin)
+# DEVLOGIN adds the dev-only login endpoint (internal/devlogin) to any edition,
+# DEVQUOTA the share window override (internal/quota).
+GO_TAGS      = $(subst $(space),$(comma),$(strip $(GO_TAGS_$(EDITION)) $(if $(DEVLOGIN),devlogin) $(if $(DEVQUOTA),devquota)))
 GO_TAGS_FLAG = $(if $(GO_TAGS),-tags $(GO_TAGS))
 # golangci-lint takes --build-tags where go takes -tags.
 LINT_TAGS_FLAG = $(if $(GO_TAGS),--build-tags $(GO_TAGS))
