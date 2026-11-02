@@ -63,7 +63,8 @@ const spoolSmallBytes = 32 << 10
 //
 // A file that fits in spoolBufferBytes stays in memory, and the spool file is
 // created only when the bytes outgrow it or a check asks for a path: most
-// package files never touch the disk. Everything the spool holds counts
+// package files never touch the disk. A pinned fill's file, which requests
+// tail (see fillTail), is created before its first byte. Everything the spool holds counts
 // against the spool budget until the last reader closes: the capacity of its
 // memory and write buffers, not just the bytes in them, and the bytes on disk.
 type fillSpool struct {
@@ -97,6 +98,10 @@ type fillSpool struct {
 	partial bool
 	// serving counts the bytes of the spools being read after their commit.
 	serving *atomic.Int64
+	// tail, set for a pinned fill, is told what each flush makes readable;
+	// flushedAt is when the last flush was.
+	tail      *fillTail
+	flushedAt time.Time
 
 	mu sync.Mutex
 	// held is what is taken from budget. The fill alone changes it while it
@@ -339,6 +344,24 @@ func (s *fillSpool) flush() error {
 	if err := s.w.Flush(); err != nil {
 		return &spoolError{err}
 	}
+	if s.tail != nil {
+		s.flushedAt = time.Now()
+		s.tail.advance(s.n)
+	}
+	return nil
+}
+
+// flushForTail makes what a pinned fill wrote readable by its tails: what the
+// write buffer has passed to the file at once, and the rest once
+// tailFlushEvery has passed since the last flush.
+func (s *fillSpool) flushForTail() error {
+	if s.tail == nil || s.w == nil {
+		return nil
+	}
+	if time.Since(s.flushedAt) >= tailFlushEvery {
+		return s.flush()
+	}
+	s.tail.advance(s.n - int64(s.w.Buffered()))
 	return nil
 }
 
@@ -416,6 +439,18 @@ func (s *fillSpool) reader(size int64, leave spoolLeave) *spoolReader {
 	s.refs++
 	s.mu.Unlock()
 	return &spoolReader{sr: s.section(0, size), s: s, leave: leave, opened: time.Now()}
+}
+
+// hold takes one more hold on the spool for a request tailing it, unless the
+// spool has been let go.
+func (s *fillSpool) hold() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.discarded || s.refs == 0 {
+		return false
+	}
+	s.refs++
+	return true
 }
 
 // unlink removes the file's name, if there is a file. Readers already holding

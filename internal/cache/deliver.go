@@ -29,6 +29,15 @@ type DeliverOptions struct {
 	// resuming a download. Deliver honours it only when it streams a hit from a
 	// store that can read from an offset; Delivery.Offset says what it did.
 	Offset int64
+	// NoTail keeps a miss waiting for its fill's commit even when its client
+	// checks the bytes (see Delivery.Tail): a request for a range, which a
+	// tail does not serve, or a HEAD, which has no first byte to hurry.
+	NoTail bool
+
+	// tail lets a miss tail its fill (see mayTail). Deliver sets it; an
+	// internal caller of deliver, which is no client checking the bytes,
+	// never does.
+	tail bool
 }
 
 // Delivery is how Deliver answers: either Body (close it) or Redirect.
@@ -38,10 +47,15 @@ type Delivery struct {
 	Hit bool
 	// Direct reports a direct-mode miss: Body is the upstream response,
 	// checked as it is read, and a check that fails at its end fails the read.
-	// Any other Body was checked whole before it was returned: read from
-	// storage, or on a cache_first miss from the fill's local copy of the file
-	// it committed.
+	// Any other Body was checked whole before it was returned, unless Tail is
+	// set: read from storage, or on a cache_first miss from the fill's local
+	// copy of the file it committed.
 	Direct bool
+	// Tail reports a miss read from its fill's local copy while the fill
+	// runs, for a client that checks the bytes against a digest it already
+	// holds. A fill that does not commit fails the read before the last byte,
+	// short of Info.Size.
+	Tail bool
 	// Offset is where Body starts in the object: DeliverOptions.Offset when
 	// that was honoured, else 0 for the whole object.
 	Offset int64
@@ -72,6 +86,7 @@ func (g *Gateway) Deliver(ctx context.Context, principal auth.Principal, art reg
 	if opts.Mode != nil && !g.fetchModePinned(ctx, principal.TenantID, art.Ecosystem) {
 		mode = *opts.Mode
 	}
+	opts.tail = opts.Offset == 0 && !opts.NoTail
 	return g.deliver(ctx, principal, art, adapter, mode, opts)
 }
 
