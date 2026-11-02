@@ -1251,15 +1251,22 @@ func (r *Run) c13(c *Criterion) {
 		return
 	}
 	mean := sum / cnt
-	// The histogram has OTel's default buckets (0, 5 s, ...), which cannot
-	// place a p99 below 1 ms; Markov's inequality bounds the share above
-	// 1 ms by mean / 1 ms instead.
-	bound := mean / 0.001
-	st := Pass
-	if bound > 0.01 {
-		st = Inconclusive
+	if b := r.bucketDeltas("kurra_cache_upstream_fq_lock_wait_seconds_bucket", from, to); b.has(0.001) {
+		under, total := b.at(0.001), b.at(math.Inf(1))
+		p99, p999 := b.quantile(0.99), b.quantile(0.999)
+		c.check("lock_wait p99 under 1 ms", total > 0 && under >= 0.99*total,
+			fmt.Sprintf("p99 <= %s, p99.9 <= %s; %.3f%% of %.0f waits above 1 ms; mean %.2f us", fmtBound(p99), fmtBound(p999), 100*(total-under)/max(total, 1), total, mean*1e6),
+			"p99 < 1 ms (from the histogram's buckets)")
+	} else {
+		// Without sub-millisecond buckets, Markov's inequality bounds the
+		// share above 1 ms by mean / 1 ms.
+		bound := mean / 0.001
+		st := Pass
+		if bound > 0.01 {
+			st = Inconclusive
+		}
+		c.add("lock_wait p99 under 1 ms", st, fmt.Sprintf("mean %.2f us over %.0f waits, so at most %.2f%% above 1 ms", mean*1e6, cnt, bound*100), "mean <= 10 us (proves p99 < 1 ms)")
 	}
-	c.add("lock_wait p99 under 1 ms", st, fmt.Sprintf("mean %.2f us over %.0f waits, so at most %.2f%% above 1 ms", mean*1e6, cnt, bound*100), "mean <= 10 us (proves p99 < 1 ms)")
 	cst := Pass
 	if float64(conc) < want {
 		cst = Inconclusive
