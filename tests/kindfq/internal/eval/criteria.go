@@ -998,6 +998,12 @@ func (r *Run) c10(c *Criterion) {
 		peak = max(peak, i-j+1)
 	}
 	c.check("anonymous manifest GETs within the limit per window", peak <= limit, fmt.Sprintf("most in any %ds window: %d (of %d in all)", window, peak, len(times)), fmt.Sprintf("<= %d", limit))
+	var s429, during int64
+	for _, b := range series {
+		s429 += b.Counts["s429"]
+		during += b.Counts["while_waiting"]
+	}
+	c.add("requests inside a 429 window", Info, fmt.Sprintf("the hub answered %d anonymous requests 429; %d arrived while it had told kurra to wait", s429, during), "")
 
 	// A tenant refused for want of upstream room while it is under its share
 	// and the fake still had pulls left.
