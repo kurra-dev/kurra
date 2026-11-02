@@ -176,21 +176,25 @@ func (r *Recorder) Call(host, addr string) {
 
 // Open records a call of group starting; the returned func records its end.
 func (r *Recorder) Open(host, identity, group string) func() {
-	r.mu.Lock()
-	now := r.now()
-	r.get(r.series, SeriesKey{host, "*"}).change(group, 1, now)
-	r.get(r.series, SeriesKey{host, identity}).change(group, 1, now)
-	r.mu.Unlock()
-	var once sync.Once
-	return func() {
-		once.Do(func() {
-			r.mu.Lock()
-			now := r.now()
-			r.get(r.series, SeriesKey{host, "*"}).change(group, -1, now)
-			r.get(r.series, SeriesKey{host, identity}).change(group, -1, now)
-			r.mu.Unlock()
-		})
+	return r.OpenFrom(host, identity, "", group)
+}
+
+// OpenFrom is Open, also counted under the source address when one is
+// given, so each replica's open calls can be read apart.
+func (r *Recorder) OpenFrom(host, identity, source, group string) func() {
+	change := func(d int) {
+		r.mu.Lock()
+		now := r.now()
+		r.get(r.series, SeriesKey{host, "*"}).change(group, d, now)
+		r.get(r.series, SeriesKey{host, identity}).change(group, d, now)
+		if source != "" {
+			r.get(r.sources, SeriesKey{host, source}).change(group, d, now)
+		}
+		r.mu.Unlock()
 	}
+	change(1)
+	var once sync.Once
+	return func() { once.Do(func() { change(-1) }) }
 }
 
 // Sample is every identity's open artifact calls at one instant, per host.
