@@ -7331,7 +7331,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: immutable field sent, no fields given, an invalid value, a hostname change without confirm_hostname_change, a hostname whose DNS does not show it belongs to the registry, or a Docker Hub mirror left with no credential where the deployment requires one",
+                        "description": "validation_error: immutable field sent, no fields given, an invalid value, a hostname change without confirm_hostname_change, a hostname whose DNS does not show it belongs to the registry, or a change of upstream_url or upstream_credential_id that leaves a Docker Hub mirror with no credential where the deployment requires one",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }

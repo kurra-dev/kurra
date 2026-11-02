@@ -694,7 +694,7 @@ func seedDefaultRegistries(ctx context.Context, deps Deps, tenantID string) {
 	if deps.Registries == nil {
 		return
 	}
-	if _, err := registries.EnsureSeedMirrors(ctx, deps.Registries, tenantID); err != nil {
+	if _, err := registries.EnsureSeedMirrors(ctx, deps.Registries, tenantID, registries.SkipAnonymousDockerHub(deps.RequireDockerHubCredential)); err != nil {
 		slog.ErrorContext(ctx, "seed default registries for new tenant", "tenant_id", tenantID, "error", err)
 	}
 }
