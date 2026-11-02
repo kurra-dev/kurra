@@ -40,8 +40,9 @@ func WithUpstreamMaxWait(d time.Duration) Option {
 	return func(g *Gateway) { g.upstreamMaxWait = d }
 }
 
-// upstreamWaitBound is how long a call's rate-limit waits may take in all;
-// negative is as long as its context allows.
+// upstreamWaitBound is how long a call may wait for rate-limit tokens, before
+// its slot and again once it holds one; negative is as long as its context
+// allows.
 func (g *Gateway) upstreamWaitBound() time.Duration {
 	if g.upstreamMaxWait == 0 {
 		return defaultUpstreamMaxWait

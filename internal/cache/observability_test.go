@@ -155,7 +155,7 @@ func TestGateway_RecordsFairQueueMetrics(t *testing.T) {
 		waits += dp.Value
 	}
 	if waits != 0 {
-		t.Errorf("token waits begun with a slot held = %d, want none: the tokens come before the slot", waits)
+		t.Errorf("token waits begun with a slot held = %d, want none", waits)
 	}
 }
 
