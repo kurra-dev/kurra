@@ -98,6 +98,37 @@ func TestPause_Published(t *testing.T) {
 	}
 }
 
+// OnPause hears of each window a throttle opens, capped, and not of one that
+// grows, a throttle inside one, or one SetPause opens; a window SetPause
+// opened doesn't escalate the schedule.
+func TestPause_OnPause(t *testing.T) {
+	h := newHarness(t, Config{PerHost: 2, QueueWait: time.Minute})
+	var heard []Pause
+	h.table.OnPause(func(p Pause) { heard = append(heard, p) })
+
+	h.d.Observe("x", "cred", throttle(time.Hour))
+	h.d.Observe("x", "cred", throttle(0))
+	h.d.Observe("x", "cred", throttle(2*time.Hour))
+	want := Pause{Host: "x", Caller: "cred", Status: 429, Until: start.Add(maxWindow)}
+	if len(heard) != 1 || heard[0] != want {
+		t.Fatalf("heard %+v, want only %+v", heard, want)
+	}
+
+	h.table.SetPause("y", "", 503, start.Add(time.Minute))
+	h.d.Observe("y", "", throttle(0))
+	if len(heard) != 1 {
+		t.Fatalf("heard %+v of a published pause or a throttle inside it", heard[1:])
+	}
+	h.advance(time.Minute)
+	h.d.Observe("y", "", throttle(0))
+	if b := h.acquire(h.d, req("a", "y")).busy(); b == nil || b.RetryAfter != defaultBackoff {
+		t.Errorf("the first window after a published one: %+v, want %s", b, defaultBackoff)
+	}
+	if len(heard) != 2 || heard[1].Host != "y" || !heard[1].Until.Equal(h.clk.Now().Add(defaultBackoff)) {
+		t.Errorf("heard %+v, want the window y's own throttle opened", heard)
+	}
+}
+
 // Test 21: the breaker.
 func TestBreaker(t *testing.T) {
 	// P = 4, C = 0, queue wait 1 minute.
