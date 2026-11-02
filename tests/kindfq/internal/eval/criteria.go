@@ -592,9 +592,16 @@ func (r *Run) c5(c *Criterion) {
 	}
 	ra := float64(ev.RetryAfterS)
 	grace := int64(r.tol("c5_grace_ms", 500))
+	// Without a shared pause (no Valkey) each replica learns of the throttle
+	// from its own refusal, so each keeps its own window: arrivals are then
+	// checked against the window of the replica that sent them.
+	perReplica := !r.Deploy.Valkey && r.N() > 1
 	var refusals []int64
 	var raRefusals []int64
 	viol, arrivals := 0, []int64{}
+	type window struct{ from, to int64 }
+	own := map[string]window{}
+	srcRefusals, srcArrivals := map[string][]int64{}, map[string][]int64{}
 	for _, e := range r.Events {
 		if e.Host != host || e.Identity != x {
 			continue
@@ -604,25 +611,39 @@ func (r *Run) c5(c *Criterion) {
 			refusals = append(refusals, e.T)
 			if e.RetryAfterS > 0 {
 				raRefusals = append(raRefusals, e.T)
+				if w := own[e.Source]; e.T >= w.to {
+					own[e.Source] = window{e.T, e.T + int64(e.RetryAfterS)*1000}
+				}
+			} else {
+				srcRefusals[e.Source] = append(srcRefusals[e.Source], e.T)
 			}
-		case "while_waiting":
-			// Calls already on their way when the first refusal landed
-			// arrive just after it, and a burst's last refusal extends the
-			// window by the burst's spread: neither edge is a violation.
-			if e.Class != fakeup.ClassToken && e.SinceMS > grace && e.RemainMS > grace {
+		case "while_waiting", "arrival":
+			if perReplica {
+				w := own[e.Source]
+				if e.Class != fakeup.ClassToken && e.T-w.from > grace && w.to-e.T > grace {
+					viol++
+				}
+			} else if e.Kind == "while_waiting" && e.Class != fakeup.ClassToken && e.SinceMS > grace && e.RemainMS > grace {
+				// Calls already on their way when the first refusal landed
+				// arrive just after it, and a burst's last refusal extends
+				// the window by the burst's spread: neither edge is a
+				// violation.
 				viol++
 			}
 			arrivals = append(arrivals, e.T)
-		case "arrival":
-			arrivals = append(arrivals, e.T)
+			srcArrivals[e.Source] = append(srcArrivals[e.Source], e.T)
 		}
 	}
 	if len(refusals) == 0 {
 		c.add("storm", Fail, "the fake upstream refused nothing to "+x, "")
 		return
 	}
+	scope := "the identity's window"
+	if perReplica {
+		scope = "the sending replica's own window (no shared pause without Valkey)"
+	}
 	c.check("no requests reach the upstream on the paused caller during its window", viol == 0,
-		fmt.Sprintf("%d arrivals more than %d ms into a window (%d refusals sent)", viol, grace, len(refusals)), "0")
+		fmt.Sprintf("%d arrivals more than %d ms into %s (%d refusals sent)", viol, grace, scope, len(refusals)), "0")
 
 	// The unaffected credential keeps its throughput during the storm.
 	stormFrom, stormTo := refusals[0], refusals[len(refusals)-1]+int64(ra*1000)
@@ -684,6 +705,12 @@ func (r *Run) c5(c *Criterion) {
 			// upstream's plus up to a fifth of jitter), so each one's time
 			// plus its Retry-After names the same end.
 			tol := r.tol("c5_ra_tol_s", 1.5)
+			if perReplica {
+				// Each replica's window has its own jitter, up to a fifth
+				// of the upstream's Retry-After, and clients cannot tell
+				// which replica answered them.
+				tol += 0.2 * ra
+			}
 			var ends []float64
 			worstRA := 0.0
 			for _, g := range got[1:] {
@@ -707,7 +734,8 @@ func (r *Run) c5(c *Criterion) {
 		}
 	}
 
-	// Without a Retry-After the window doubles once per burst.
+	// Without a Retry-After the window doubles once per burst: per replica
+	// when each keeps its own.
 	noRA := []int64{}
 	raSet := map[int64]bool{}
 	for _, t := range raRefusals {
@@ -718,12 +746,27 @@ func (r *Run) c5(c *Criterion) {
 			noRA = append(noRA, t)
 		}
 	}
-	bs := bursts(noRA, 1000)
-	if len(bs) >= 3 {
+	groups := map[string][2][]int64{"": {noRA, arrivals}}
+	if perReplica {
+		groups = map[string][2][]int64{}
+		for src, ts := range srcRefusals {
+			groups[src] = [2][]int64{ts, srcArrivals[src]}
+		}
+	}
+	srcs := make([]string, 0, len(groups))
+	for src := range groups {
+		srcs = append(srcs, src)
+	}
+	sort.Strings(srcs)
+	var parts []string
+	bad, most := 0, 0
+	for _, src := range srcs {
+		bs := bursts(groups[src][0], 1000)
+		most = max(most, len(bs))
 		var gaps []float64
 		for _, b := range bs {
 			next := int64(0)
-			for _, a := range arrivals {
+			for _, a := range groups[src][1] {
 				if a > b[1]+grace {
 					next = a
 					break
@@ -733,16 +776,22 @@ func (r *Run) c5(c *Criterion) {
 				gaps = append(gaps, float64(next-b[0])/1000)
 			}
 		}
-		bad := 0
 		for i := 1; i < len(gaps); i++ {
 			ratio := gaps[i] / gaps[i-1]
 			if gaps[i] < 290 && (ratio < 1.5 || ratio > 2.6) {
 				bad++
 			}
 		}
-		c.check("the window escalates once per burst", bad == 0, fmt.Sprintf("%d bursts, windows %s s", len(bs), floats(gaps)), "each about twice the last")
+		name := src
+		if name == "" {
+			name = "all"
+		}
+		parts = append(parts, fmt.Sprintf("%s: %d bursts, windows %s s", name, len(bs), floats(gaps)))
+	}
+	if most >= 3 {
+		c.check("the window escalates once per burst", bad == 0, strings.Join(parts, "; "), "each about twice the last")
 	} else {
-		c.add("escalation", Skip, fmt.Sprintf("%d bursts without a Retry-After (needs 3)", len(bs)), "")
+		c.add("escalation", Skip, fmt.Sprintf("at most %d bursts without a Retry-After (needs 3)", most), "")
 	}
 }
 
