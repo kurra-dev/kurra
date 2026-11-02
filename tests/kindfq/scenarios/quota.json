@@ -1,0 +1,31 @@
+{
+  "name": "quota",
+  "description": "The anonymous pull quota: four tenants pull tags through anonymous mirrors of the Hub-like host, which allows 100 manifest GETs per 6 minutes (the share window is shortened to match with KFQ_QUOTA_WINDOW=6m). CI and CI2 pull new tags fast, DEV and MID slowly; every tag is pulled again and again.",
+  "requires": ["devquota"],
+  "criteria": [10],
+  "duration": "780s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "CI2": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "hub": {"kind": "oci", "header_delay_ms": 20, "ratelimit": {"limit": 100, "window_s": 360, "enforce": true}}
+  },
+  "images": [
+    {"name": "ci-tags", "host": "hub", "tags": 300, "layers": 300, "layer_size": 4096},
+    {"name": "ci2-tags", "host": "hub", "tags": 300, "layers": 300, "layer_size": 4096},
+    {"name": "dev-tags", "host": "hub", "tags": 20, "layers": 20, "layer_size": 4096},
+    {"name": "mid-tags", "host": "hub", "tags": 40, "layers": 40, "layer_size": 4096}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "hub", "runners": 10, "think": "1s",
+     "requests": [{"kind": "manifest_tag", "images": "ci-tags"}], "retry": {"max_attempts": 2, "honour_retry_after": true, "max_wait": "30s"}},
+    {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "hub", "runners": 10, "think": "1s",
+     "requests": [{"kind": "manifest_tag", "images": "ci2-tags"}], "retry": {"max_attempts": 2, "honour_retry_after": true, "max_wait": "30s"}},
+    {"name": "dev", "tenant": "DEV", "principal": "user", "mirror": "hub", "runners": 1, "think": "10s",
+     "requests": [{"kind": "manifest_tag", "images": "dev-tags"}]},
+    {"name": "mid", "tenant": "MID", "principal": "sp", "mirror": "hub", "runners": 2, "think": "5s",
+     "requests": [{"kind": "manifest_tag", "images": "mid-tags"}]}
+  ],
+  "eval": {"quota_limit": 100, "quota_window_s": 360}
+}

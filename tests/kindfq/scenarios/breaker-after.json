@@ -1,0 +1,32 @@
+{
+  "name": "breaker-after",
+  "description": "oci-b stalls after headers from +30 s: it answers 200, sends 64 KiB of the body and then nothing, so each call fails on kurra's stalled-body detection. CI pulls from oci-b, CI2 (with waiters) from oci-a. Compare with breaker-ref (KFQ_REF).",
+  "criteria": [6, 1, 8],
+  "duration": "330s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "CI2": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "MID": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 1048576, "header_delay_ms": 20},
+    "oci-b": {"kind": "oci", "byte_rate": 1048576, "header_delay_ms": 20}
+  },
+  "images": [
+    {"name": "ci-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 8388608},
+    {"name": "mid-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 8388608},
+    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 8000, "layer_size": 8388608}
+  ],
+  "faults": [
+    {"at": "30s", "host": "oci-b", "rules": [{"classes": ["blob_get"], "blackhole": "after_headers", "stall_after_bytes": 65536}]}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-b", "runners_per_replica": 48, "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci-cold"}], "retry": {"max_attempts": 3, "honour_retry_after": true, "max_wait": "60s"}},
+    {"name": "mid", "tenant": "MID", "principal": "sp", "mirror": "oci-b", "runners_per_replica": 48, "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "mid-cold"}], "retry": {"max_attempts": 3, "honour_retry_after": true, "max_wait": "60s"}},
+    {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 64, "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci2-cold"}], "retry": {"max_attempts": 20, "honour_retry_after": true, "max_wait": "60s"}}
+  ],
+  "eval": {"hold_s": 8, "fault_host": "oci-b", "other_host": "oci-a", "other_side": "ci2"}
+}

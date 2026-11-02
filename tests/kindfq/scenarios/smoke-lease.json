@@ -1,0 +1,24 @@
+{
+  "name": "smoke-lease",
+  "description": "Smoke for multi-replica runs: CI and CI2 runners in groups of 4 ask for the same cold layer at once, so round robin spreads each object over the replicas; with the enterprise fetch lease each object is still fetched once. Small and short; for checking the tooling.",
+  "criteria": [1, 8, 9],
+  "duration": "60s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "CI2": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 1048576, "header_delay_ms": 20}
+  },
+  "images": [
+    {"name": "ci-shared", "host": "oci-a", "tags": 10, "layers": 1000, "layer_size": 2097152},
+    {"name": "ci2-shared", "host": "oci-a", "tags": 10, "layers": 1000, "layer_size": 2097152}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 8, "timeout": "120s",
+     "requests": [{"kind": "blob_shared", "images": "ci-shared", "fanout": 4}], "retry": {"max_attempts": 5, "honour_retry_after": true, "max_wait": "20s"}},
+    {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 8, "timeout": "120s",
+     "requests": [{"kind": "blob_shared", "images": "ci2-shared", "fanout": 4}], "retry": {"max_attempts": 5, "honour_retry_after": true, "max_wait": "20s"}}
+  ],
+  "eval": {"hold_s": 2}
+}
