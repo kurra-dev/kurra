@@ -124,13 +124,12 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, o
 		// already assigned above — never fail the request over this.
 	}
 
-	if allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst)); !allowed {
-		recordRateLimitRejection(c, deps, rejectRPS)
-		onLimited(c, retryAfter, burst, remaining)
-		return false, func() {}
-	}
-
 	if deps.RateLimitPrincipals == nil {
+		if allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst)); !allowed {
+			recordRateLimitRejection(c, deps, rejectRPS)
+			onLimited(c, retryAfter, burst, remaining)
+			return false, func() {}
+		}
 		acquired, release := tokenConcurrency.TryAcquire(tenantID, concurrency)
 		if !acquired {
 			recordRateLimitRejection(c, deps, rejectConcurrency)
@@ -139,7 +138,7 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, o
 		}
 		return true, release
 	}
-	slot, refused := deps.RateLimitPrincipals.acquire(tenantID, inboundPrincipal(c, principal), tokenConcurrency, concurrency)
+	slot, refused := deps.RateLimitPrincipals.admit(tenantID, inboundPrincipal(c, principal), tokens, tokenConcurrency, rps, burst, concurrency)
 	if refused != nil {
 		recordRateLimitRejection(c, deps, refused.reason)
 		onLimited(c, refused.retryAfter, burst, refused.remaining)
