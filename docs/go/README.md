@@ -478,8 +478,10 @@ With `redirect`:
 - **Always streamed through kurra:** `.info`, `.mod`, `@v/list`, `@latest`,
   checksum database requests, every `HEAD`, small zips, and everything when the
   tenant's store cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
-  redirected like a hit. In `direct` mode the miss streams to the client.
+- **Mirror misses:** a miss is fetched, stored and then redirected like a hit,
+  unless it is a large module zip the go command reads as it arrives (see [the
+  digest-pinned tail](../gateway/flows.md#the-digest-pinned-tail)), which
+  streams.
 - An unauthenticated request is `401` and a reserved module path is `403`,
   never a redirect.
 

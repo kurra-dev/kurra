@@ -56,12 +56,13 @@ always stream through kurra:
 - `HEAD` (a URL is signed for `GET` only);
 - indexes, metadata, manifests, checksum files and signatures;
 - objects under the minimum size;
-- a mirror miss fetched in `direct` fetch mode (the bytes go to the client while they are stored);
+- a mirror miss that is tailed (the bytes go to a client that checks their digest while the fill runs; see
+  [the digest-pinned tail](gateway/flows.md#the-digest-pinned-tail));
 - anything when the tenant's storage can't presign;
 - anything for a client known to mishandle a redirect, recognised by its `User-Agent`: today only Yarn 1 on npm
   registries, which would send its registry token to storage too. Its bytes are metered as served.
 
-A mirror miss in `cache_first` mode is fetched, checked and stored first, and then redirected like a hit.
+A mirror miss is fetched, checked and stored first, and then redirected like a hit, unless it is tailed.
 
 | Ecosystem | Kind | Redirects | Always proxied | Note |
 |---|---|---|---|---|
@@ -153,8 +154,7 @@ What the client does next depends on what it can resume:
   with `206`, so a client that retries from the byte it reached downloads only the rest. The Docker daemon does, and so
   do apt, which sends the `Last-Modified` kurra gave as `If-Range`, and pip, which resumes only when the response told
   it the size. kurra honours an `If-Range` only when it matches exactly and sends the whole file for any other
-  validator. A file that is not cached yet, or is still being stored in `direct` fetch mode, is sent whole and, in
-  `direct` mode, without a length.
+  validator. A file that is not cached yet is sent whole, from the fill, once committed or as it is tailed.
 
 What the clients do on their own, as measured by cutting a download midway (npm 11.19, pip 26.2, Maven 3.9 with
 Resolver 1.9, Go 1.27, Terraform 1.16, apk-tools 2.14; kurra cannot change any of it):
@@ -171,16 +171,16 @@ Resolver 1.9, Go 1.27, Terraform 1.16, apk-tools 2.14; kurra cannot change any o
 For the clients that fail, a transfer that is cut stays cut, so the remedies are the ones below: let it finish
 before the pod stops, or take the pod out of it with `redirect`. A retry of the whole command, such as a CI step
 retry, starts from byte 0 and lands on a healthy pod.
-- **A mirror miss in `cache_first` mode** is fetched upstream before the first byte reaches the client, so a pod that
+- **A mirror miss** is fetched upstream before the first byte reaches the client, unless it is tailed, so a pod that
   stops during the fetch discards it and the retry starts the fetch again.
 - **`redirect`** takes the pod out of the transfer once it has answered the `307`: the client downloads from storage,
   and rotating pods does not touch it, nor a resumed `Range` request, which storage answers too. Only cached files of
   at least `KURRA_REDIRECT_MIN_BYTES` redirect (see above), so manifests and misses still stream.
 - **A buffering proxy** in front of kurra (nginx, ingress-nginx) can take a body off the pod faster than the client
   reads it. kurra sends `X-Accel-Buffering: yes` on bodies it checked whole before the first byte (cache hits,
-  `cache_first` misses once stored, hosted files, console downloads), so the proxy holds them and a pod that stops
-  afterwards cuts nothing, and `X-Accel-Buffering: no` on `direct`-mode misses, which it checks as they stream and cuts
-  when a check fails at the end, so that cut reaches the client. The proxy then needs a drain at least as long as
+  misses once stored, hosted files, console downloads), so the proxy holds them and a pod that stops
+  afterwards cuts nothing, and `X-Accel-Buffering: no` on tailed misses, which stream before the fill's checks end and
+  are cut when a check fails at the end, so that cut reaches the client. The proxy then needs a drain at least as long as
   kurra's when it is rolled; see the
   [chart README](../deploy/helm/kurra/README.md#ingress-buffering-and-timeouts) for the ingress-nginx settings.
 

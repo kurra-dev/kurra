@@ -33,7 +33,7 @@ sequenceDiagram
 
     Mvn->>CG: GET /maven/maven-central/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
     CG->>CG: deny list, then mavenParsePath -> name "com.google.code.gson:gson", version "2.10.1"
-    CG->>GW: FetchWithAdapterAndMode(artifact, adapter built from the registry row)
+    CG->>GW: Deliver(artifact, adapter built from the registry row)
     alt cache hit
         GW-->>CG: bytes from <registry-id>/... in storage
     else cache miss

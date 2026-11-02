@@ -492,8 +492,7 @@ With `redirect`:
   `.deb` files, because kurra reads each package's control file before serving
   it (see [The deny list](#the-deny-list)). Redirect applies again once nothing
   is denied.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
-  redirected like a hit. In `direct` mode the miss streams to the client.
+- **Mirror misses:** a miss is fetched, stored and then redirected like a hit.
 - An unauthenticated request is `401` and a denied package is `403`, never a
   redirect.
 

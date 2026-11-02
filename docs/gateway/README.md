@@ -32,7 +32,7 @@ flowchart LR
 
     subgraph gw["internal/cache  Gateway"]
         hit["Hit path<br/>resolveHit"]
-        miss["Miss path<br/>populate or fetchDirect"]
+        miss["Miss path<br/>the fill: populate"]
         live["Live metadata<br/>FetchMetadataLive"]
     end
 
@@ -82,8 +82,10 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
    local spool, hashed and checked (integrity, registry signature, attestation, the package's own facts), and only
    then committed to storage under their real name; until then nothing is readable there, and no status line or byte
    reaches a client. No request, concurrent or later, can be handed a file that is about to be refused, and a refused
-   file is never stored. The one exception is `direct` fetch mode, which trades those controls for latency; see
-   [Fetch modes](flows.md#fetch-modes).
+   file is never stored. The one exception is the digest-pinned tail, where a client that checks the bytes against a
+   digest it already holds reads them while the fill runs, and every tail is cut short if the fill does not commit;
+   see [the digest-pinned tail](flows.md#the-digest-pinned-tail). The retired `direct` fetch mode is no exception any
+   more: it means `cache_first` (see [Fetch modes](flows.md#fetch-modes)).
 4. **Controls also govern what was cached before they tightened.** A cache hit re-runs reputation, the blocklist,
    minimum age, and the signature and attestation policies. Raising a threshold after a file was cached stops it being
    served. So does every other way to reach a stored object: a `HEAD`, a cold fetch and a request that waited on one all
@@ -114,7 +116,7 @@ These are the properties the design exists to hold. [controls.md](controls.md) s
 | Hit / miss | Whether the artifact's object exists in the tenant's bucket under its storage key |
 | Gate | A control that can refuse a request. Gates are listed in [controls.md](controls.md) |
 | Verdict | A gate's decision: allow, warn or block, with reasons |
-| Fetch mode | `cache_first` (fetch, check, store, then serve) or `direct` (stream while storing); a tenant setting |
+| Fetch mode | `cache_first`: fetch once, check, store, then serve; a tenant setting with no other choice. The retired `direct` is still accepted and means the same |
 | Delivery mode | `proxy` (kurra streams) or `redirect` (307 to a presigned storage URL); a registry setting |
 | Principal | The authenticated caller: tenant, role, permissions and any token restrictions |
 | Facts | What a package file states that its name does not: a `.deb`'s epoch, an RPM's or Alpine package's source package |
