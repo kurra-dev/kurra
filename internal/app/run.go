@@ -1221,6 +1221,7 @@ func run(version string, ed Edition) int {
 		RateLimitConcurrency:            rl.TenantConcurrency,
 		RateLimitTokensDistributed:      rl.TenantTokensDistributed,
 		RateLimitConcurrencyDistributed: rl.TenantConcurrencyDistributed,
+		RateLimitPrincipals:             api.NewPrincipalLimits(),
 		RateLimitDefaultRPS:             cfg.TenantRateLimit,
 		RateLimitDefaultBurst:           cfg.TenantRateBurst,
 		RateLimitDefaultConcurrency:     cfg.TenantConcurrencyLimit,

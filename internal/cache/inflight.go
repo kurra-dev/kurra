@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/eventclock"
 	"github.com/kurra-dev/kurra/internal/fairqueue"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
@@ -332,7 +333,7 @@ func (g *Gateway) acquireFair(ctx context.Context, call UpstreamCall, host, kind
 		})
 	}
 	release, err := d.Acquire(ctx, fairqueue.Request{
-		Tenant: p.TenantID, Principal: p.Actor(), Mirror: mirrorOf(art), Host: host,
+		Tenant: p.TenantID, Principal: auth.PrincipalKey(ctx, p), Mirror: mirrorOf(art), Host: host,
 		Caller: upstreamCaller(art, call.Adapter), Unpaused: !call.Throttled, Waiters: call.Waiters,
 	})
 	g.fqWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(

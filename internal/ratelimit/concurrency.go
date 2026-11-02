@@ -6,6 +6,11 @@ import "sync"
 // Limiter's doc comment (tokenbucket.go) for why this exists.
 type Concurrency interface {
 	TryAcquire(key string, max int) (ok bool, release func())
+	// InUse is how many of key's slots are held here.
+	InUse(key string) int
+	// Limit is the cap a TryAcquire of limit holds a key to here; limit <= 0
+	// is no cap.
+	Limit(limit int) int
 }
 
 // ConcurrencyLimiter caps the number of simultaneously in-flight callers
@@ -59,3 +64,13 @@ func (c *ConcurrencyLimiter) TryAcquire(key string, max int) (ok bool, release f
 	}
 	return true, release
 }
+
+// InUse is how many of key's slots are held.
+func (c *ConcurrencyLimiter) InUse(key string) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.inUse[key]
+}
+
+// Limit is limit: a key is held to the max TryAcquire is given.
+func (c *ConcurrencyLimiter) Limit(limit int) int { return limit }
