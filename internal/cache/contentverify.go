@@ -213,7 +213,7 @@ func (g *Gateway) verifyAttestation(ctx context.Context, principal auth.Principa
 	if g.Signatures == nil || !attestable(adapter, art) {
 		return signature.Record{}, false
 	}
-	ctx = g.withOrgTrustRoot(ctx, principal)
+	ctx = g.withQuota(g.withOrgTrustRoot(ctx, principal), principal, art, adapter)
 	av := adapter.(registry.AttestationVerifier)
 	path, ready := readyPath(spool)
 	if !ready {
@@ -307,6 +307,9 @@ func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Princi
 	}
 	ctx, cancel := context.WithTimeout(g.withOrgTrustRoot(ctx, principal), contentVerifyTimeout)
 	defer cancel()
+	// The verifier's metered requests (a signature manifest's GET) take their
+	// units of the upstream's quota as any other.
+	ctx = g.withQuota(ctx, principal, art, adapter)
 	// The verifier's requests hold their in-flight slots until it returns.
 	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true}
 	var slotsMu sync.Mutex
