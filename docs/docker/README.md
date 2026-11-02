@@ -117,13 +117,17 @@ never reused: image references in manifests and lock files carry it.
 - **Registry lifecycle**: an admin removal makes the registry a `404` at once;
   a restore brings it back with its content; a purge deletes its objects and
   metadata rows.
-- **Docker Hub rate-limit awareness**: `RateLimit-Limit`/`RateLimit-Remaining`/
-  `Retry-After` headers on every Docker Hub response are parsed and stored, and
-  once a budget is known to be exhausted kurra fails fast before calling the
-  upstream again (see [Mirror registries](#mirror-registries) for what a budget
-  is).
-- **HA-safe rate limiting**: the per-upstream token bucket and the quota store
-  can run backed by Valkey so replicas share one view.
+- **Docker Hub pull counting**: every manifest `GET` is a Docker Hub pull, so
+  kurra counts one out of the budget just before sending it, after its
+  upstream slot, and refuses it when none is left; blob requests and `HEAD`s
+  count nothing. The `RateLimit-Limit`/`RateLimit-Remaining`/`Retry-After`
+  headers of every answer, `HEAD`s included, set the count again (see
+  [Mirror registries](#mirror-registries) for what a budget is and how the
+  anonymous one is shared).
+- **HA-safe rate limiting**: the per-upstream token bucket and the pull count
+  can run backed by Valkey so replicas share one view; there, the check and
+  the count of a pull are one script, so two replicas cannot both send the
+  last one.
 - kurra's own outbound fetch for a mirror runs the challenge-response flow
   against the real upstream (`registry/oci.Adapter`): anonymous when the
   mirror references no credential, credentialed against the realm otherwise.
@@ -354,26 +358,69 @@ credential budget or a setting.
   trusting a compromised one.
 
 - **Last good copy.** A tag-addressed manifest, a tag listing and a referrers
-  listing are fetched conditionally and the last good answer is kept in memory.
-  When the upstream is down, times out or answers `429`/`5xx`, that copy is
-  served with `Warning`, `Age` and `X-Kurra-Stale` headers instead of the
-  failure; a `404`, `401` or `403` drops it. It is kept per tenant and per
-  registry and is lost on restart.
+  listing are kept in memory as last answered. When the upstream is down,
+  times out or answers `429`/`5xx`, that copy is served with `Warning`, `Age`
+  and `X-Kurra-Stale` headers instead of the failure; a `404`, `401` or `403`
+  drops it. It is kept per tenant and per registry and is lost on restart.
+- **Tags are revalidated with a `HEAD`.** A tag's manifest within its freshness
+  (`KURRA_METADATA_FRESHNESS`) is served from memory. Past it, in the
+  foreground or while it is served stale and revalidated, kurra sends a `HEAD`
+  of the tag with the `GET`'s `Accept` and reads `Docker-Content-Digest`, which
+  Docker Hub does not count as a pull. When this tenant holds that digest's
+  manifest, in memory under this tag or in storage by its digest whatever tag
+  it came under, it is served with no `GET`: the registry signature and build
+  attestation policies judge it from the verdict kept for that digest, and the
+  tag is recorded as on any pull. A tag moved to a manifest not held, or an
+  upstream whose `HEAD` names no digest (the distribution spec makes the header
+  a SHOULD), is fetched with a `GET`, never a conditional one, since Docker Hub
+  does not say whether a `304` counts as a pull. A client's own `HEAD` of a tag
+  is answered from the upstream's `HEAD` and the size of the copy held, or by a
+  `GET` when none is held. Every OCI mirror works this way.
+- **Bearer tokens are kept.** The token a registry's token endpoint hands out
+  is used for later requests to the same repository until 30 s before its
+  `expires_in` (60 s when it gives none), so a request after the first is sent
+  once instead of a `401`, a token exchange and the retry. Tokens are kept by
+  upstream host, credential id, a hash of the credential's secret and scope: a
+  rotated credential mints its own. A kept token the registry refuses is
+  dropped and exchanged again.
 - **Credentials and budgets.** A mirror with an upstream credential is metered
-  under that credential: its own quota record and its own rate-limit bucket. A
+  under that credential: its own pull count and its own rate-limit bucket. A
   mirror without one is anonymous, and anonymous pulls draw on one budget per
   upstream shared by every anonymous mirror of every tenant, because Docker
   Hub meters them per egress address (100 per 6 hours, one per architecture of
-  a multi-arch image). When that budget is spent, every pull route answers
-  `429` `TOOMANYREQUESTS` with `Retry-After` and the detail "add a Docker Hub
-  credential to this mirror", without calling the upstream. A `429` or `503`
-  from the upstream itself opens a backoff window of its `Retry-After`: until
-  it ends the upstream is not called, cached content is still served, and
-  tags are served from the last good copy.
+  a multi-arch image). Pulls are counted out as they are sent, signature and
+  referrer manifests included, and each answer sets the count again: what the
+  header says is left, less every pull still on its way or sent since, so pulls
+  sent together never go past the last one. When the count runs out without
+  the upstream having said so, one pull goes once nothing is in flight, to find
+  out; the others are refused for a second. When the budget is spent, every
+  pull route answers `429` `TOOMANYREQUESTS` with `Retry-After` and the detail
+  "add a Docker Hub credential to this mirror", without calling the upstream.
+  A `429` or `503` from the upstream itself opens a backoff window of its
+  `Retry-After` for its caller only (that credential, or the anonymous egress):
+  until it ends the upstream is not called for it, cached content is still
+  served, and tags are served from the last good copy.
+- **The anonymous budget is shared fairly.** Each tenant's pulls on an
+  anonymous budget are counted over a trailing 6 hours, in 24 buckets of 15
+  minutes. The active tenants are those that pulled or were refused in the last
+  30 minutes, and the one asking; each one's share is the limit divided between
+  them, rounded up. A tenant under its share pulls while anything is left. One
+  at or over it pulls only while what is left, less this pull, covers what the
+  other active tenants are still owed, so it takes only what nobody is owed and
+  nothing nobody claims is held back. When less is left than is owed (a tenant
+  spent earlier under a larger share), the tenants under their share take it
+  first come, each up to its share. A tenant refused for its share gets `429`
+  with a `Retry-After` of when enough of its oldest pulls leave the window, at
+  most 6 hours, and the detail says to add a credential; it is counted as
+  `quota_share` in `cache.refused`. The share applies once an answer has given
+  the limit.
 - **Add a credential state.** The seeded Docker Hub mirror is anonymous and
   keeps working. Its registry resource carries `credential_recommended: true`
   and a warning until an upstream credential is attached, and neither once one
-  is.
+  is. Where the edition requires it (the hosted service), a Docker Hub mirror
+  cannot be created or saved without a credential: `422` on
+  `upstream_credential_id`, in the same words. Anonymous ones that exist keep
+  working on the shared budget, and the console keeps flagging them.
 - **Blob misses.** A layer that is not cached is fetched once for every
   client pulling it, checked against policy and stored before it is served
   (`blob_fetch_mode: cache_first`, the only mode). A client that pulls the
@@ -449,10 +496,13 @@ kurra. Redirected bytes are metered as `bytes_redirected`, streamed bytes as
   mirror's upstream credential yet.
 - The shared anonymous budget is keyed by upstream host, not by egress address:
   a deployment with several egress addresses shares one record across them.
-- A tag `HEAD` on a mirror is a conditional `GET` of the manifest upstream, not
-  an upstream `HEAD`, so it can count against Docker Hub's pull limit; kurra
-  does not cache the upstream's bearer tokens, so every cache miss and every
-  live route exchanges a token first.
+- A multi-arch pull counts two pulls (the index and the platform's manifest)
+  where Docker Hub counts one; the next answer sets the count right.
+- Without Valkey, each replica counts its own pulls: replicas sharing an
+  egress can together send more than its budget until their answers say so.
+- The count leans low while many pulls are in flight, so near the end of a
+  budget a burst can be refused for a second though Docker Hub has a few
+  pulls left.
 - No SLSA/in-toto provenance ingestion on a mirror (it accepts no pushes); a
   hosted registry stores attestations as ordinary manifests and serves them
   through the referrers API.
