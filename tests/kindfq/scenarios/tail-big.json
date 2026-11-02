@@ -1,0 +1,26 @@
+{
+  "name": "tail-big",
+  "description": "A 400 MiB blob by digest (scaled from 2 GiB) at 20 MiB/s beside CI's contention (32 cold 8 MiB fills on oci-b). Deployed with KFQ_SPOOL_BUDGET=1610612736 (1.5 GiB, the rule's 2 x 400 MiB plus the concurrent fills) it must tail; deployed with KFQ_SPOOL_BUDGET=858993459 (0.8 GiB, the 4 GiB default's ratio to 2 GiB) the run records whether it fell back to commit-wait.",
+  "criteria": [12],
+  "duration": "90s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 20971520, "header_delay_ms": 20},
+    "oci-b": {"kind": "oci", "byte_rate": 1048576, "header_delay_ms": 20}
+  },
+  "images": [
+    {"name": "blob-400", "host": "oci-a", "layers": 1, "layer_size": 419430400},
+    {"name": "ci-cold", "host": "oci-b", "tags": 20, "layers": 2000, "layer_size": 8388608}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-b", "runners": 32, "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci-cold"}], "retry": {"max_attempts": 10, "honour_retry_after": true, "max_wait": "30s"}},
+    {"name": "blob-a", "tenant": "DEV", "principal": "user", "mirror": "oci-a", "runners": 1, "iterations": 1, "start": "10s", "timeout": "200s",
+     "requests": [{"kind": "blob_shared", "images": "blob-400"}]},
+    {"name": "blob-b", "tenant": "DEV", "principal": "user", "mirror": "oci-a", "runners": 1, "iterations": 1, "start": "15s", "timeout": "200s",
+     "requests": [{"kind": "blob_shared", "images": "blob-400"}]}
+  ],
+  "eval": {"tail": {"blob-a": "rule", "blob-b": "rule"}, "tail_within_s": 2}
+}

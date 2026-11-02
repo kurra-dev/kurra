@@ -1,0 +1,29 @@
+{
+  "name": "smoke-storm",
+  "description": "Smoke: oci-a answers CI's credential 429 with Retry-After 10 s for 30 s, then 429 without Retry-After for 45 s, while CI2 keeps pulling. Small and short; for checking the tooling.",
+  "criteria": [1, 5, 8],
+  "duration": "110s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "CI2": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 1048576, "header_delay_ms": 20}
+  },
+  "images": [
+    {"name": "ci-cold", "host": "oci-a", "tags": 4, "layers": 600, "layer_size": 1048576},
+    {"name": "ci2-cold", "host": "oci-a", "tags": 4, "layers": 600, "layer_size": 1048576}
+  ],
+  "faults": [
+    {"at": "15s", "host": "oci-a", "rules": [{"identities": ["kfq-ci"], "status": 429, "retry_after_s": 10, "duration_s": 30}]},
+    {"at": "55s", "host": "oci-a", "rules": [{"identities": ["kfq-ci"], "status": 429, "duration_s": 45}]},
+    {"at": "100s", "host": "oci-a", "rules": []}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners": 20,
+     "requests": [{"kind": "blob_cold", "images": "ci-cold"}], "retry": {"max_attempts": 3, "honour_retry_after": true, "max_wait": "30s"}},
+    {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "oci-a", "runners": 20,
+     "requests": [{"kind": "blob_cold", "images": "ci2-cold"}], "retry": {"max_attempts": 3, "honour_retry_after": true}}
+  ],
+  "eval": {"hold_s": 1, "heavy": ["ci", "ci2"], "fault_host": "oci-a", "retry_after_s": 10, "paused_identity": "kfq-ci", "unaffected_identity": "kfq-ci2"}
+}

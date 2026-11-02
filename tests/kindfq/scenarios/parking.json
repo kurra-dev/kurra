@@ -1,0 +1,22 @@
+{
+  "name": "parking",
+  "description": "Parking: 500 CI runners and a developer of the same tenant ask at once for one cold 50 MiB layer, with the tenant's inbound concurrency L = 20. oci-a holds its headers 15 s, so the fill has no byte and nobody can resume until then; then 25 s at 2 MiB/s. At most 4L park, at most L stream, the rest get 429 queue_full, the developer resumes in the first round, and every parked client is served.",
+  "criteria": [11, 8, 9],
+  "duration": "120s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 20}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 2097152, "header_delay_ms": 15000}
+  },
+  "images": [
+    {"name": "one-layer", "host": "oci-a", "layers": 1, "layer_size": 52428800}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners": 500, "iterations": 1, "timeout": "110s",
+     "requests": [{"kind": "blob_shared", "images": "one-layer"}]},
+    {"name": "dev", "tenant": "CI", "principal": "user", "mirror": "oci-a", "runners": 2, "iterations": 1, "start": "2s", "timeout": "110s",
+     "requests": [{"kind": "blob_shared", "images": "one-layer"}]}
+  ],
+  "eval": {"hold_s": 25, "parked": "ci", "resume": "dev", "inbound_limit": 20}
+}
