@@ -194,16 +194,15 @@ beforeAll(() => {
 });
 
 describe("settings", () => {
-  it("says on the fetch mode that Direct checks the layer at the end of the stream", () => {
+  it("offers Cache first as the only fetch mode and says Direct is retired", () => {
     const [mode] = settingFields("docker", "mirror", {});
     if (mode?.type !== "select") throw new Error("expected a select");
     expect(mode.label).toBe("Fetch mode");
-    expect(mode.options.map((o) => o.label)).toEqual([
-      "Cache first (default)",
-      "Direct (checked at end of stream)",
+    expect(mode.options.map((o) => [o.value, o.label])).toEqual([
+      ["cache_first", "Cache first"],
     ]);
-    expect(mode.help).toMatch(/checked at the end of the stream/);
-    expect(mode.help).not.toMatch(/skips/);
+    expect(mode.help).toMatch(/Direct mode is retired/);
+    expect(mode.help).not.toMatch(/end of the stream/);
   });
 
   it("offers the advisory release on apt and rpm mirrors", () => {
@@ -927,12 +926,12 @@ describe("keys the server accepts", () => {
       id: "m",
       ecosystem: "docker",
       kind: "mirror",
-      settings: { blob_fetch_mode: "direct", gc_grace_hours: 48 },
+      settings: { blob_fetch_mode: "cache_first", gc_grace_hours: 48 },
     });
     expect(
       mergeSettings(r, settingFields("docker", "mirror", r.settings, ctx), {
         delivery_mode: "redirect",
       }),
-    ).toEqual({ blob_fetch_mode: "direct", delivery_mode: "redirect" });
+    ).toEqual({ blob_fetch_mode: "cache_first", delivery_mode: "redirect" });
   });
 });

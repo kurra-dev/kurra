@@ -592,30 +592,19 @@ function ecosystemFields(
           help: t({
             id: "registry-common.settings.fetch-mode-help",
             message:
-              "Cache first stores a layer, then checks it against policy before serving it. Direct streams the first pull of a layer while it is stored, so the layer's digest, signature and attestation are checked at the end of the stream, not before the first byte. A layer that fails a check is not cached and the pull fails. If the organization sets a fetch mode, that applies instead. Changes to this setting are recorded in the audit log.",
+              "Each layer is fetched once, stored and checked against policy before it is served. Direct mode is retired: a mirror that chose it is served the same way, and reports Cache first.",
             comment:
-              "Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first and Direct are the two option names.",
+              "Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first is the only option name; Direct is the name of a mode that no longer exists.",
           }),
-          options: opts(
-            [
-              "cache_first",
-              t({
-                id: "registry-common.settings.fetch-mode-cache-first",
-                message: "Cache first (default)",
-                comment:
-                  "Option of the fetch mode setting: store the layer before serving it.",
-              }),
-            ],
-            [
-              "direct",
-              t({
-                id: "registry-common.settings.fetch-mode-direct",
-                message: "Direct (checked at end of stream)",
-                comment:
-                  "Option of the fetch mode setting: stream the layer from the upstream. The checks run once the stream ends, which the label must say.",
-              }),
-            ],
-          ),
+          options: opts([
+            "cache_first",
+            t({
+              id: "registry-common.settings.fetch-mode-cache-first",
+              message: "Cache first",
+              comment:
+                "Option of the fetch mode setting, its only one: store and check the layer before serving it.",
+            }),
+          ]),
           default: "cache_first",
         },
       ];
