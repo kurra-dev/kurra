@@ -19,7 +19,7 @@ kindfq-bin:
 	@go build -o $(KINDFQ_BIN) ./tests/kindfq/cmd/kindfq
 
 .PHONY: kind-fq-deploy
-kind-fq-deploy: kindfq-bin ## Switch the kind stack to one validation configuration and create its tenants: KFQ_EDITION=oss|enterprise KFQ_IMAGE=head|base KFQ_REPLICAS=1 KFQ_ROUTING=haproxy|roundrobin|traefik KFQ_TOTAL=64 KFQ_FQ=on|off KFQ_SPOOL_BUDGET=bytes KFQ_QUOTA_WINDOW=6m (images cached by commit)
+kind-fq-deploy: kindfq-bin ## Switch the kind stack to one validation configuration and create its tenants: KFQ_EDITION=oss|enterprise KFQ_IMAGE=head|base KFQ_REPLICAS=1 KFQ_ROUTING=haproxy|roundrobin|traefik KFQ_TOTAL=64 KFQ_FQ=on|off KFQ_SPOOL_BUDGET=bytes KFQ_QUOTA_WINDOW=6m (images cached by source trees)
 	tests/kindfq/kindfq.sh deploy
 	$(KINDFQ_BIN) setup
 

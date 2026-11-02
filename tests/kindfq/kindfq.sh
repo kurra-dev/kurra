@@ -25,6 +25,7 @@
 #   KFQ_VALKEY []           1 sets KURRA_VALKEY_ADDR (default: 1 for enterprise, else off)
 #   KFQ_MEMORY [640Mi]      kurra's memory limit
 #   KFQ_TENANT_CONCURRENCY []  KURRA_TENANT_CONCURRENCY_LIMIT, the deployment default
+#   KFQ_DB_CONNS [60/N]     KURRA_DB_MAX_OPEN_CONNS per replica (the stack's Postgres allows 100)
 #   KFQ_EXTRA_ENV []        more kurra env, NAME=value pairs separated by spaces
 #   KIND_CLUSTER [kurra-kind], KIND_WORK [the main checkout's deploy/kind/.work]
 set -euo pipefail
@@ -144,13 +145,16 @@ tree_suffix() {
 }
 
 build_kurra() {
-  local ctx="$ROOT" ent_commit="" suffix=""
+  local ctx="$ROOT" ent_commit="" suffix="" ref=HEAD content
   if [ "$KFQ_IMAGE" = "base" ]; then
-    KURRA_COMMIT="$(git rev-parse --short=12 "$KFQ_BASE_REF")"
+    ref="$KFQ_BASE_REF"
   else
-    KURRA_COMMIT="$(git rev-parse --short=12 HEAD)"
     suffix="$(tree_suffix)"
   fi
+  KURRA_COMMIT="$(git rev-parse --short=12 "$ref")"
+  # Tagged by the trees the image is built from, not the commit, so a commit
+  # that touches only tests or docs reuses the image.
+  content="$(git ls-tree "$ref" -- cmd internal web go.mod go.sum docs/openapi deploy/Dockerfile | shasum -a 256 | cut -c1-12)"
   if [ "$KFQ_EDITION" = "enterprise" ]; then
     if [ "$KFQ_IMAGE" = "base" ]; then
       ent_commit="$(git rev-parse "${KFQ_BASE_REF}:enterprise" | cut -c1-8)"
@@ -158,7 +162,7 @@ build_kurra() {
       ent_commit="$(git -C enterprise rev-parse --short=8 HEAD)"
     fi
   fi
-  KURRA_TAG="kurra-kfq:${KFQ_EDITION}-${KURRA_COMMIT}${ent_commit:+-e$ent_commit}${suffix}"
+  KURRA_TAG="kurra-kfq:${KFQ_EDITION}-t${content}${ent_commit:+-e$ent_commit}${suffix}"
   [ "$KFQ_DEVQUOTA" != "1" ] || KURRA_TAG="${KURRA_TAG}-dq"
   if docker image inspect "$KURRA_TAG" >/dev/null 2>&1; then
     echo "==> Reusing ${KURRA_TAG}"
@@ -234,6 +238,12 @@ ensure_db() {
 ENV_PAIRS=()
 env_pairs() {
   ENV_PAIRS=("KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL=${KFQ_TOTAL}")
+  # The stack's Postgres allows 100 connections and keeps its data on an
+  # emptyDir, so it cannot be restarted with more; the replicas' request
+  # pools share 60 of them, the rest is left for River and the others.
+  local conns="${KFQ_DB_CONNS:-$((60 / KFQ_REPLICAS))}"
+  [ "$conns" -ge 6 ] || conns=6
+  ENV_PAIRS+=("KURRA_DB_MAX_OPEN_CONNS=${conns}" "KURRA_DB_MAX_IDLE_CONNS=${conns}")
   [ -z "$KFQ_PER_HOST" ] || ENV_PAIRS+=("KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST=${KFQ_PER_HOST}")
   [ -z "$KFQ_HOST_LIMITS" ] || ENV_PAIRS+=("KURRA_UPSTREAM_HOST_LIMITS=${KFQ_HOST_LIMITS}")
   [ -z "$KFQ_QUEUE_WAIT" ] || ENV_PAIRS+=("KURRA_UPSTREAM_QUEUE_WAIT=${KFQ_QUEUE_WAIT}")
