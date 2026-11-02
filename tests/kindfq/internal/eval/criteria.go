@@ -446,21 +446,28 @@ func (r *Run) c3(c *Criterion, base *Run) {
 		}
 	}
 	var probe, contended []startLat
+	var refused []string
 	for _, rec := range r.sideRecords(light) {
 		if rec.Kind != scenario.KindBlobCold || rec.Attempt != 1 {
 			continue
 		}
+		isContended := rec.Sent >= heavyStart+int64(2*r.holdS()*1000)
 		o, ok := objs[host+"|"+rec.Key]
 		if !ok || o.FirstGetMS == 0 {
+			if isContended {
+				refused = append(refused, Class(rec))
+			}
 			continue
 		}
 		sl := startLat{rec.Sent, o.FirstGetMS - rec.Sent}
 		if rec.Sent < heavyStart {
 			probe = append(probe, sl)
-		} else if rec.Sent >= heavyStart+int64(2*r.holdS()*1000) {
+		} else if isContended {
 			contended = append(contended, sl)
 		}
 	}
+	c.check("every contended cold request of the light side reaches the upstream", len(refused) == 0,
+		fmt.Sprintf("%d reached it, %d did not: %v", len(contended), len(refused), countStrings(refused)), "none refused")
 	rtt := r.tol("c3_rtt_ms", 100)
 	if len(contended) == 0 {
 		c.add("first cold request under contention", Fail, "no cold request of the light side reached the upstream after the heavy tenants saturated it", "")
@@ -477,12 +484,31 @@ func (r *Run) c3(c *Criterion, base *Run) {
 			fmt.Sprintf("reached the upstream %d ms after it was sent (%s), heavy tenants holding %.0f slots then; all contended: p50 %.0f max %.0f ms",
 				first.lat, refName, held, pct(lats(contended), 50), maxf(lats(contended))),
 			fmt.Sprintf("<= probe + %.0f ms", rtt))
+		// The light side stays light, so each of its requests is a light
+		// tenant's first and the reserve should start it at once.
+		late := 0
+		for _, sl := range contended {
+			if float64(sl.lat) > ref+rtt {
+				late++
+			}
+		}
+		c.check("every contended cold request starts within one upstream round trip", late == 0,
+			fmt.Sprintf("%d of %d later; p50 %.0f p90 %.0f max %.0f ms", late, len(contended), pct(lats(contended), 50), pct(lats(contended), 90), maxf(lats(contended))),
+			fmt.Sprintf("<= probe + %.0f ms", rtt))
 	}
 	r.compareHits(c, base, r.Scenario.Eval.Hits, false)
 }
 
 type startLat struct {
 	sent, lat int64
+}
+
+func countStrings(v []string) map[string]int {
+	out := map[string]int{}
+	for _, s := range v {
+		out[s]++
+	}
+	return out
 }
 
 func lats(v []startLat) []float64 {
