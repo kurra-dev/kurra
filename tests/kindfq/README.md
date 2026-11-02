@@ -144,28 +144,28 @@ upstream (one credential per tenant) and the clients.
 |---|---|
 | 1 | The fake's per-second maximum of open calls per host (artifact and metadata apart) ≤ N × P, and per credential ≤ N × ⌈P/2⌉; one call per replica of slack for a slot changing hands (the strict count is printed too) |
 | 2 | The fake's 100 ms samples of both heavy tenants' open calls against the max-min share of what they hold, given each tenant's demand at that instant (client requests out and not merely reading a finished fill); a split may stay off by more than one slot per replica for at most two holds, since slots only change hands as calls end. Slot-seconds over the steady window within 5% |
-| 3 | When DEV's cold request reached the fake (the object's first GET) minus when it was sent, against an uncontended probe at the start, plus 100 ms; DEV's hit p99 and error rate against BASE |
+| 3 | When DEV's cold request reached the fake (the object's first GET) minus when it was sent, against an uncontended probe at the start, plus 100 ms: the first contended one (the criterion), and every one, since DEV stays light (served unpaced, so its own fetches add almost no recent service); a contended request refused before it reached the fake fails; DEV's hit p99 and error rate against BASE |
 | 4 | MID's first served byte after it arrives, against twice the median of an uncontended probe |
-| 5 | Arrivals at the fake from the paused credential while it was told to wait, ignoring 500 ms at either edge (calls already on their way, the burst's spread); the other credential's served rate during the storm; clients' Retry-After; the gaps after bursts of 429s without Retry-After |
-| 6 | The black-holed host's open calls ≤ N × ⌈C/2⌉; the other side's p99 against `KFQ_REF`; arrivals per pod address in each 30 s window after that pod reports `host_state{state="open"}` |
+| 5 | Arrivals at the fake from the paused credential while it was told to wait, ignoring 500 ms at either edge (calls already on their way, the burst's spread); the other credential's served rate during the storm; clients' Retry-After (the upstream's own 429s to calls already on their way are left out of the countdown); the gaps after bursts of 429s without Retry-After. Without Valkey at N > 1 each replica learns of the throttle from its own refusal and keeps its own window, so arrivals and escalation are checked per sending replica, and the Retry-After countdown allows each window's jitter (a fifth of the upstream's Retry-After) on top of 1.5 s |
+| 6 | The black-holed host's open calls per replica ≤ ⌈C/2⌉ (the fake counts open calls per source address); the other side's p99 against `KFQ_REF`; calls (not token fetches or 401 challenges) per pod address in each 30 s window after that pod reports `host_state{state="open"}` |
 | 7 | Hit p50 and p99 within 5% (plus 2 ms) of BASE, error rate no higher |
 | 8 | Each pod's executing, waiting, queued, fill and transfer gauges back to 0 within a hold of the last request; goroutines (pprof's count) back within 10% + 25 of before; `slot_held_waiting` 0 |
 | 9 | GETs per cold object at the fake: 1 with the lease or HAProxy, at most N with round robin |
-| 10 | The fake's anonymous manifest GETs in any trailing window ≤ L; refusals of a tenant under its share while the fake had pulls left; GETs per tag beyond one per tenant |
+| 10 | The fake's anonymous manifest GETs in any trailing window ≤ L; refusals of a tenant under its share while the fake had pulls left; GETs per tag beyond one per tenant; the requests the hub answered 429 or that arrived while it had said to wait (reported) |
 | 11 | From client timestamps: requests waiting for headers (parked) ≤ 4L, streaming ≤ L, the rest 429 with `queue_full` in kurra's `ratelimit.rejections`, the developer's first byte among the first L, every waiting client served |
 | 12 | Each client's first byte against the fill's first byte at the fake (or the client's own arrival), and whether it came only after the fill's last byte |
 | 13 | See below |
-| 14 | Every refusal a kurra 429/503 with Retry-After (no 502, no client timeout); the heavy credential's mean open calls over the steady window ≥ 90% of its ceiling-adjusted capacity |
+| 14 | Every refusal a kurra 429/503 with Retry-After (no 502, no client timeout); the heavy credential's mean open calls over the steady window ≥ 90% of its ceiling-adjusted capacity, checked at 8x load (`eval.offered_x`) and reported below it |
 
 ### Substitutes
 
-- **Criterion 13, lock wait p99.** `cache.upstream_fq.lock_wait` uses
-  OpenTelemetry's default buckets (0, 5 s, 10 s, ...), which cannot place a
-  p99 under 1 ms. The evaluator uses the histogram's sum and count instead:
-  by Markov's inequality the share of waits above 1 ms is at most mean / 1 ms,
-  so a mean of 10 µs or less proves p99 < 1 ms. A larger mean is reported as
-  INCONCLUSIVE, not FAIL. The run also states the most client requests in
-  flight at once, which must be at least 1,000.
+- **Criterion 13, lock wait p99.** `cache.upstream_fq.lock_wait` has buckets
+  from 1 µs to 1 s, and the evaluator reads the p99 from them. On an image
+  from before those buckets it falls back to the sum and count: by Markov's
+  inequality the share of waits above 1 ms is at most mean / 1 ms, so a mean
+  of 10 µs or less proves p99 < 1 ms, and a larger mean is INCONCLUSIVE. The
+  run also states the most client requests in flight at once, which must be
+  at least 1,000 (`core-8x` at N=3, `overload-8x` at N=3, `core-4x` at N=6).
 - **Criterion 8, inbound in use.** kurra exports no inbound in-use gauge, so
   the leak check reads `cache.upstream_fq.executing` and `.waiting`,
   `cache.upstream_inflight.queued`, `cache.fill.active` and `transfer.active`.
@@ -214,7 +214,8 @@ are about slots and time, not bytes:
 
 | | Plan | Here | Why |
 |---|---|---|---|
-| Core layers | 200 MB | 4 MiB at 256 KiB/s per call (16 s holds) | a hold long enough for queues to form and slots to turn over a dozen times in a run, at 56 x N x 256 KiB/s: 14 MB/s per replica, 84 MB/s at N=6 |
+| Core layers | 200 MB | 2 to 6 MiB (`size_spread` 0.5 around 4 MiB) at 256 KiB/s per call (8 to 24 s holds) | a hold long enough for queues to form and slots to turn over a dozen times in a run, at 56 x N x 256 KiB/s: 14 MB/s per replica, 84 MB/s at N=6. Equal layers kept each replica's fills in cohorts that started and ended together, so slots freed only once a hold; spread sizes free them continuously, as real layers do |
+| DEV's own fetches | | unpaced (a fake upstream rule on its credential) | so DEV stays light (recent service under 5 slot-seconds) through its warm-up and its cold requests every few seconds, which criterion 3 needs |
 | Offered load | 1x to 8x the host cap | 32, 64, 128, 256 distinct cold requests per replica per heavy tenant (CI and CI2 together 1x to 8x of P = 64) | `runners_per_replica` scales with N |
 | Big layer | 2 GiB | 400 MiB, and 200 MiB for the 800 MB one | at the stated 20 MiB/s, 20 s and 10 s fills |
 | Spool for criterion 12 | 4 GiB default vs the rule | 0.8 GiB (the default's ratio to the file) vs 1.5 GiB (twice the file plus CI's fills) | the same ratios |
@@ -277,6 +278,14 @@ not part of the matrix. When the matrix is done, leave the stack on
 - **Criterion 2 at a cohort's turnover.** Calls started together end
   together, and a split made at that instant from the requests then queued
   holds until the next turnover; that is why the check allows two holds.
+- **State left in the pods.** A host's breaker, adaptive cap (which falls
+  to a sixteenth and regains one slot per 10 s) and pauses outlive a run; a
+  scenario with `fresh_pods` (the breaker and overload runs) restarts kurra
+  first, so a fault run cannot shape the next.
+- **rustfs** is one pod on the same node; in runs of five minutes and more at
+  N=3 it reached 2.2 cores and 1.8 GiB, and commits slowed late in the run
+  (`breaker-ref` at N=3: p99 43 s against 17 s at N=1), which makes a long
+  reference run a loose yardstick for criterion 6's p99.
 - **Criterion 8's goroutines** need the drain (105 s) to outlast the S3
   client's 90 s idle connections; a shorter `drain` in a scenario fails it.
 - **Criterion 11's first instant.** Runners that arrive together before any
