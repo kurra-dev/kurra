@@ -14,7 +14,7 @@
   ],
   "sides": [
     {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners": 500, "iterations": 1, "timeout": "110s",
-     "requests": [{"kind": "blob_shared", "images": "one-layer"}]},
+     "requests": [{"kind": "blob_shared", "images": "one-layer"}], "retry": {"max_attempts": 4, "honour_retry_after": true, "max_wait": "5s"}},
     {"name": "dev", "tenant": "CI", "principal": "user", "mirror": "oci-a", "runners": 2, "iterations": 1, "start": "2s", "timeout": "110s",
      "requests": [{"kind": "blob_shared", "images": "one-layer"}]}
   ],

@@ -9,13 +9,13 @@
     "MID": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
   },
   "hosts": {
-    "oci-a": {"kind": "oci", "byte_rate": 1048576, "header_delay_ms": 20},
-    "oci-b": {"kind": "oci", "byte_rate": 1048576, "header_delay_ms": 20}
+    "oci-a": {"kind": "oci", "byte_rate": 524288, "header_delay_ms": 20},
+    "oci-b": {"kind": "oci", "byte_rate": 524288, "header_delay_ms": 20}
   },
   "images": [
-    {"name": "ci-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 8388608},
-    {"name": "mid-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 8388608},
-    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 8000, "layer_size": 8388608}
+    {"name": "ci-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 4194304},
+    {"name": "mid-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 4194304},
+    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 8000, "layer_size": 4194304}
   ],
   "faults": [
     {"at": "30s", "host": "oci-b", "rules": [{"blackhole": "before_headers", "hold_s": 900}]}
