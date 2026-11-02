@@ -57,7 +57,7 @@ func newLimitHolder(t *testing.T, l *PrincipalLimits, limit int) *limitHolder {
 // when it was given one.
 func (h *limitHolder) take(principal string) string {
 	h.t.Helper()
-	s, refused := h.l.acquire("t1", principal, h.backend, h.limit)
+	s, refused := h.l.admit("t1", principal, ratelimit.NewTokenBucket(), h.backend, 0, 0, h.limit)
 	if refused != nil {
 		return refused.reason
 	}
@@ -298,9 +298,8 @@ func TestTenantRateLimit_FortyTokensOfOneServicePrincipalAreOnePrincipal(t *test
 	}
 	close(holds["ci-0"])
 	close(holds["ci-1"])
-	reasons := rejectionReasons(t, reader)
-	if len(reasons) != 33 || reasons[0] != rejectConcurrency || reasons[1] != rejectPrincipalConcurrency {
-		t.Fatalf("rejections = %v, want one %s then 32 %s", reasons, rejectConcurrency, rejectPrincipalConcurrency)
+	if got := countReasons(rejectionReasons(t, reader)); len(got) != 2 || got[rejectConcurrency] != 1 || got[rejectPrincipalConcurrency] != 32 {
+		t.Fatalf("rejections = %v, want one %s and 32 %s", got, rejectConcurrency, rejectPrincipalConcurrency)
 	}
 }
 

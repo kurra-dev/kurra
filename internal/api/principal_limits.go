@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -17,6 +18,11 @@ import (
 // unless no principal holding fewer than R has wanted one in the last
 // principalWantWindow. A tenant with one principal, or with nobody light
 // wanting, loses nothing.
+//
+// The request rate keeps a quarter of the burst, Q, the same way: a principal
+// that took Q or more tokens in the last principalWantWindow takes one that
+// leaves fewer than Q in the tenant's bucket only while no principal that took
+// fewer was refused one in that window. Otherwise its token is refunded.
 
 const (
 	// principalWantWindow is how long a light principal refused a slot, or
@@ -34,11 +40,13 @@ const (
 const (
 	rejectRPS                  = "rps"
 	rejectConcurrency          = "concurrency"
+	rejectPrincipalRPS         = "principal_rps"
 	rejectPrincipalConcurrency = "principal_concurrency"
 )
 
 // PrincipalLimits keeps, per tenant, what each principal holds of the
-// tenant's inbound concurrency on this replica. Build one per process with
+// tenant's inbound concurrency on this replica, and how many of the tenant's
+// request tokens it took lately. Build one per process with
 // NewPrincipalLimits and share it between every route; with none, a tenant's
 // limits are not shared out.
 type PrincipalLimits struct {
@@ -70,12 +78,54 @@ type limitTenant struct {
 	// lightWanted is when a principal holding fewer than the reserve was
 	// last refused a slot.
 	lightWanted time.Time
+	// lightRefused is when a principal that took fewer than a quarter of the
+	// burst in the window was last refused a token.
+	lightRefused time.Time
 }
 
-// limitPrincipal is what one principal of a tenant holds.
+// limitPrincipal is what one principal of a tenant holds, and the tokens it
+// took lately.
 type limitPrincipal struct {
-	held int
-	seen time.Time
+	held   int
+	tokens tokenWindow
+	seen   time.Time
+}
+
+// tokenWindow counts tokens taken over the last principalWantWindow, a second
+// at a time.
+type tokenWindow struct {
+	last int64 // the unix second counted in n[last%len(n)]
+	n    [10]int32
+}
+
+// roll forgets the seconds before the window that ends at sec.
+func (w *tokenWindow) roll(sec int64) {
+	if sec <= w.last {
+		return
+	}
+	if sec-w.last >= int64(len(w.n)) {
+		w.n = [10]int32{}
+	} else {
+		for s := w.last + 1; s <= sec; s++ {
+			w.n[s%int64(len(w.n))] = 0
+		}
+	}
+	w.last = sec
+}
+
+func (w *tokenWindow) add(now time.Time) {
+	sec := now.Unix()
+	w.roll(sec)
+	w.n[sec%int64(len(w.n))]++
+}
+
+func (w *tokenWindow) count(now time.Time) int {
+	w.roll(now.Unix())
+	total := 0
+	for _, n := range w.n {
+		total += int(n)
+	}
+	return total
 }
 
 // inboundRefusal is a request the inbound limits refused, for the response's
@@ -144,16 +194,59 @@ func (l *PrincipalLimits) lock(tenantID, principal string, now time.Time) (*limi
 	return t, p
 }
 
-// acquire takes one of tenantID's slots for principal from backend, under the
-// reserve rule on the cap backend holds limit to. A slot of limit <= 0 holds
-// nothing.
-func (l *PrincipalLimits) acquire(tenantID, principal string, backend ratelimit.Concurrency, limit int) (*inboundSlot, *inboundRefusal) {
-	if limit <= 0 {
+// admit takes a token of tenantID's request rate from tokens and a slot of its
+// concurrency from slots for principal, each under its reserve rule. An
+// admitted request costs tokens one call, Allow; a principal held out of the
+// rate's reserve costs a second, the Refund. A rate of 0 or less, or a
+// concurrency of 0 or less, is that limit off.
+func (l *PrincipalLimits) admit(tenantID, principal string, tokens ratelimit.Limiter, slots ratelimit.Concurrency, rps float64, burst, limit int) (*inboundSlot, *inboundRefusal) {
+	allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst))
+	if rps <= 0 && limit <= 0 {
 		return &inboundSlot{}, nil
 	}
 	now := l.clock()
 	t, p := l.lock(tenantID, principal, now)
+	if refused := t.rate(p, allowed, retryAfter, remaining, rps, burst, now); refused != nil {
+		t.mu.Unlock()
+		if r, ok := tokens.(ratelimit.Refunder); ok && refused.reason == rejectPrincipalRPS {
+			r.Refund(tenantID, rps, float64(burst))
+		}
+		return nil, refused
+	}
 	defer t.mu.Unlock()
+	if limit <= 0 {
+		return &inboundSlot{}, nil
+	}
+	return t.acquire(tenantID, p, slots, limit, now)
+}
+
+// rate decides on p's token, which the tenant's bucket gave (allowed, with
+// remaining left) or not. t.mu must be held.
+func (t *limitTenant) rate(p *limitPrincipal, allowed bool, retryAfter time.Duration, remaining int, rps float64, burst int, now time.Time) *inboundRefusal {
+	if rps <= 0 {
+		return nil
+	}
+	quarter := (max(burst, 0) + 3) / 4
+	recent := p.tokens.count(now)
+	if !allowed {
+		if recent < quarter {
+			t.lightRefused = now
+		}
+		return &inboundRefusal{reason: rejectRPS, retryAfter: retryAfter}
+	}
+	// Counted even when it is refunded below, so a principal that keeps
+	// asking stays heavy.
+	p.tokens.add(now)
+	if remaining >= quarter || recent < quarter || now.Sub(t.lightRefused) >= principalWantWindow {
+		return nil
+	}
+	wait := time.Duration(math.Ceil(float64(quarter-remaining)/rps)) * time.Second
+	return &inboundRefusal{reason: rejectPrincipalRPS, retryAfter: max(wait, time.Second), remaining: remaining}
+}
+
+// acquire takes one of the tenant's slots for p from backend, under the
+// reserve rule on the cap backend holds limit to. t.mu must be held.
+func (t *limitTenant) acquire(tenantID string, p *limitPrincipal, backend ratelimit.Concurrency, limit int, now time.Time) (*inboundSlot, *inboundRefusal) {
 	eff := backend.Limit(limit)
 	reserve := reserveOf(eff)
 	inUse := backend.InUse(tenantID)
