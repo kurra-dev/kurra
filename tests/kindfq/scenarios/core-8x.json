@@ -30,5 +30,5 @@
      "requests": [{"kind": "blob_hit", "images": "dev-hits"}]}
   ],
   "eval": {"hold_s": 24, "heavy": ["ci", "ci2"], "light": "dev-cold", "hits": "dev-hits", "host": "oci-a",
-           "overload": "ci", "capacity": 28, "steady_from_s": 60, "steady_to_s": 184}
+           "overload": "ci", "capacity": 28, "offered_x": 8, "steady_from_s": 60, "steady_to_s": 184}
 }

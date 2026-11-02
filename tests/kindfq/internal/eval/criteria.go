@@ -210,7 +210,7 @@ func (r *Run) c2(c *Criterion) {
 	// those.
 	da := r.demand(r.Scenario.Eval.Heavy[0])
 	db := r.demand(r.Scenario.Eval.Heavy[1])
-	var dev, sa, sb, sumBoth float64
+	var dev, sa, sb, sumBoth, fairA, fairB float64
 	worst, within := int64(0), 0
 	var worstMsg string
 	tol := r.tol("c2_slots", 1) * n
@@ -222,6 +222,10 @@ func (r *Run) c2(c *Criterion) {
 		sa += ba.Sum["blob"]
 		sb += bb.Sum["blob"]
 		sumBoth += ba.Sum["blob"] + bb.Sum["blob"]
+		held := ba.Sum["blob"] + bb.Sum["blob"]
+		fsa := math.Min(da[t], math.Max(held/2, held-db[t]))
+		fairA += fsa
+		fairB += held - fsa
 		va, vb := float64(ba.Max["blob"]), float64(bb.Max["blob"])
 		avail := va + vb
 		fa := math.Min(da[t], math.Max(avail/2, avail-db[t]))
@@ -242,9 +246,13 @@ func (r *Run) c2(c *Criterion) {
 			fmt.Sprintf("worst %.2f off at +%ds (%s); %d of %.0f s within; mean %s %.1f, %s %.1f, together %.1f, from +%ds", dev, worst-r.loadStart(), worstMsg, within, secs, a, sa/secs, b, sb/secs, sumBoth/secs, from-r.loadStart()),
 			fmt.Sprintf("<= %.0f", tol))
 	}
+	// Against the max-min split of what the two held, given what each asked
+	// for: equal halves while both ask for more than half, where this is the
+	// plain |a - b| / max(a, b).
 	diff := math.Abs(sa-sb) / math.Max(sa, sb)
-	c.check("slot-seconds within 5%", diff <= r.tol("c2_slot_seconds", 0.05),
-		fmt.Sprintf("%s %.0f, %s %.0f slot-s (%.1f%% apart)", a, sa, b, sb, diff*100), "<= 5%")
+	off := (math.Abs(sa-fairA) + math.Abs(sb-fairB)) / math.Max(math.Max(fairA, fairB), 1)
+	c.check("slot-seconds within 5% of the max-min split", off <= r.tol("c2_slot_seconds", 0.05),
+		fmt.Sprintf("%s %.0f, %s %.0f slot-s (%.1f%% apart); max-min given demand %.0f / %.0f, %.1f%% off", a, sa, b, sb, diff*100, fairA, fairB, off*100), "<= 5%")
 }
 
 // c2Samples compares the two tenants' open calls at the same instants (the
@@ -1401,7 +1409,11 @@ func (r *Run) c14(c *Criterion) {
 			ok++
 		}
 	}
-	c.check("goodput within 10% of the ceiling-adjusted capacity", held >= want*(1-r.tol("c14_rel", 0.10)),
-		fmt.Sprintf("%s held %.1f upstream slots on average over %ds, %.1f served/s", id, held, to-from+1, float64(ok)/float64(to-from+1)),
-		fmt.Sprintf(">= 90%% of %.0f (%d per replica)", want, capacity))
+	msg := fmt.Sprintf("%s held %.1f upstream slots on average over %ds (%.0f%%), %.1f served/s", id, held, to-from+1, 100*held/want, float64(ok)/float64(to-from+1))
+	wantMsg := fmt.Sprintf(">= 90%% of %.0f (%d per replica)", want, capacity)
+	if x := r.Scenario.Eval.OfferedX; x > 0 && x < 8 {
+		c.add("goodput (checked at 8x load)", Info, fmt.Sprintf("at %.0fx: %s", x, msg), wantMsg)
+		return
+	}
+	c.check("goodput within 10% of the ceiling-adjusted capacity", held >= want*(1-r.tol("c14_rel", 0.10)), msg, wantMsg)
 }
