@@ -151,7 +151,7 @@ upstream (one credential per tenant) and the clients.
 | 7 | Hit p50 and p99 within 5% (plus 2 ms) of BASE, error rate no higher |
 | 8 | Each pod's executing, waiting, queued, fill and transfer gauges back to 0 within a hold of the last request; goroutines (pprof's count) back within 10% + 25 of before; `slot_held_waiting` 0 |
 | 9 | GETs per cold object at the fake: 1 with the lease or HAProxy, at most N with round robin |
-| 10 | The fake's anonymous manifest GETs in any trailing window ≤ L; refusals of a tenant under its share while the fake had pulls left; GETs per tag beyond one per tenant; the requests the hub answered 429 or that arrived while it had said to wait (reported) |
+| 10 | The fake's anonymous manifest GETs in any trailing window ≤ L; refusals (`quota_share` and exhausted) of a tenant under its share, active tenants counted as kurra counts them (sent a pull upstream or refused in the last twelfth of the window), while the hub's last answer before the refusal, less the GETs sent until a second after it, left a pull (kurra learns of pulls aging out of the hub's rolling window only from an answer; the hub's own instant count is reported too), with 100 ms allowed for request ordering across replicas; GETs per tag beyond one per tenant; the requests the hub answered 429 or that arrived while it had said to wait (reported) |
 | 11 | From client timestamps: requests waiting for headers (parked) ≤ 4L, streaming ≤ L, the rest 429 with `queue_full` in kurra's `ratelimit.rejections`, the developer's first byte among the first L, every waiting client served |
 | 12 | Each client's first byte against the fill's first byte at the fake (or the client's own arrival), and whether it came only after the fill's last byte |
 | 13 | See below |
