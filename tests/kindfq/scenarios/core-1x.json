@@ -1,0 +1,34 @@
+{
+  "name": "core-1x",
+  "description": "Core run at 1x the host cap: CI and CI2 each ask for 32 distinct cold layers per replica from oci-a, 2 to 6 MiB (8 to 24 s holds at 256 KiB/s, so fills started together end apart); DEV, served unpaced so it stays light, makes a cold request every few seconds and reads hits at 40/s.",
+  "criteria": [1, 2, 3, 7, 8, 9, 13, 14],
+  "duration": "200s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "CI2": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 262144, "header_delay_ms": 20}
+  },
+  "rules": {
+    "oci-a": [{"identities": ["kfq-dev"], "byte_rate": 0}]
+  },
+  "images": [
+    {"name": "ci-cold", "host": "oci-a", "tags": 50, "layers": 6000, "layer_size": 4194304, "size_spread": 0.5},
+    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 6000, "layer_size": 4194304, "size_spread": 0.5},
+    {"name": "dev-cold", "host": "oci-a", "layers": 60, "layer_size": 4194304},
+    {"name": "dev-hits", "host": "oci-a", "layers": 16, "layer_size": 1048576}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 32, "start": "20s", "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci-cold"}], "retry": {"max_attempts": 20, "honour_retry_after": true, "max_wait": "60s"}},
+    {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 32, "start": "20s", "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci2-cold"}], "retry": {"max_attempts": 20, "honour_retry_after": true, "max_wait": "60s"}},
+    {"name": "dev-cold", "tenant": "DEV", "principal": "user", "mirror": "oci-a", "runners": 1, "think": "5s", "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "dev-cold"}]},
+    {"name": "dev-hits", "tenant": "DEV", "principal": "user", "mirror": "oci-a", "runners": 16, "mode": "open", "rate": 40,
+     "requests": [{"kind": "blob_hit", "images": "dev-hits"}]}
+  ],
+  "eval": {"hold_s": 24, "heavy": ["ci", "ci2"], "light": "dev-cold", "hits": "dev-hits", "host": "oci-a",
+           "overload": "ci", "capacity": 28, "offered_x": 1, "steady_from_s": 60, "steady_to_s": 184}
+}

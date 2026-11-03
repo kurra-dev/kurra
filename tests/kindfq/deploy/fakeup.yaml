@@ -1,0 +1,74 @@
+# The fake upstream: one pod serving every virtual host, chosen by the Host
+# header's first label. Each host has its own Service so kurra knows it by its
+# own name (the OCI token realm must be the upstream's own host).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fakeup
+  namespace: kindfq
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: fakeup}
+  template:
+    metadata:
+      labels: {app: fakeup}
+    spec:
+      containers:
+        - name: agent
+          # kindfq.sh sets the built image's tag (kfq-agent:<sha>).
+          image: kfq-agent:placeholder
+          imagePullPolicy: Never
+          args: ["fakeup", "-listen", ":5000", "-admin", ":9000", "-results", "/data/results"]
+          ports:
+            - {name: upstream, containerPort: 5000}
+            - {name: admin, containerPort: 9000}
+          readinessProbe:
+            httpGet: {path: /healthz, port: admin}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 500m, memory: 128Mi}
+            limits: {cpu: "2", memory: 768Mi}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 4Gi
+---
+apiVersion: v1
+kind: Service
+metadata: {name: oci-a, namespace: kindfq}
+spec:
+  selector: {app: fakeup}
+  ports: [{name: http, port: 80, targetPort: upstream}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: oci-b, namespace: kindfq}
+spec:
+  selector: {app: fakeup}
+  ports: [{name: http, port: 80, targetPort: upstream}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: hub, namespace: kindfq}
+spec:
+  selector: {app: fakeup}
+  ports: [{name: http, port: 80, targetPort: upstream}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: npm, namespace: kindfq}
+spec:
+  selector: {app: fakeup}
+  ports: [{name: http, port: 80, targetPort: upstream}]
+---
+apiVersion: v1
+kind: Service
+metadata: {name: fakeup-admin, namespace: kindfq}
+spec:
+  selector: {app: fakeup}
+  ports: [{name: admin, port: 9000, targetPort: admin}]

@@ -1,0 +1,25 @@
+{
+  "name": "ceiling",
+  "description": "CI alone asks for twice the replica cap of distinct cold layers of 4 to 12 MiB on oci-a for 3 minutes (scaled from 10); then MID arrives with short npm tarball fetches. MID's first service must come within 2x a short hold, timed by an uncontended probe at the start.",
+  "criteria": [4, 1, 8],
+  "duration": "250s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 524288, "header_delay_ms": 20},
+    "npm": {"kind": "npm", "header_delay_ms": 50}
+  },
+  "images": [
+    {"name": "ci-cold", "host": "oci-a", "tags": 50, "layers": 8000, "layer_size": 8388608, "size_spread": 0.5}
+  ],
+  "sides": [
+    {"name": "mid-probe", "tenant": "MID", "principal": "sp", "mirror": "npm", "runners": 1, "iterations": 5, "think": "1s",
+     "requests": [{"kind": "npm_tarball", "package": "kfq-probe", "size": 65536}]},
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 128, "start": "10s", "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci-cold"}], "retry": {"max_attempts": 20, "honour_retry_after": true, "max_wait": "60s"}},
+    {"name": "mid", "tenant": "MID", "principal": "sp", "mirror": "npm", "runners": 20, "start": "190s", "duration": "50s", "think": "500ms",
+     "requests": [{"kind": "npm_tarball", "package": "kfq-mid", "size": 65536}]}
+  ],
+  "eval": {"hold_s": 24, "light": "mid", "probe": "mid-probe"}
+}

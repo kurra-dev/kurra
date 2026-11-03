@@ -88,13 +88,70 @@ func TestPause(t *testing.T) {
 // shortens a longer one.
 func TestPause_Published(t *testing.T) {
 	h := newHarness(t, Config{PerHost: 2, QueueWait: time.Minute})
-	h.table.SetPause("x", "", 503, start.Add(time.Hour))
+	h.table.SetPause("x", "", 503, start.Add(time.Hour), 0)
 	if b := h.acquire(h.d, req("a", "x")).busy(); b == nil || b.Status != 503 || b.RetryAfter != maxWindow {
 		t.Errorf("published pause: %+v, want 503 capped at %s", b, maxWindow)
 	}
-	h.table.SetPause("x", "", 503, start.Add(time.Minute))
+	h.table.SetPause("x", "", 503, start.Add(time.Minute), 0)
 	if b := h.acquire(h.d, req("a", "x")).busy(); b == nil || b.RetryAfter != maxWindow {
 		t.Errorf("a shorter published pause replaced a longer one: %+v", b)
+	}
+}
+
+// A published pause's level is taken when higher, without a step of its own
+// or a second jitter, so the next window opened here is one level up; a
+// lower level, or none, leaves the schedule as it is; and a success after
+// the window starts it over, as it does an own level.
+func TestPause_PublishedLevel(t *testing.T) {
+	h := newHarness(t, Config{PerHost: 2, QueueWait: time.Minute})
+	h.table.jitter = func() float64 { return 1 }
+	var heard []Pause
+	h.table.OnPause(func(p Pause) { heard = append(heard, p) })
+	window := func(level int) time.Duration {
+		d := defaultBackoff << (level - 1)
+		return d + d/5
+	}
+
+	h.d.Observe("x", "", throttle(0))
+	if len(heard) != 1 || heard[0].Level != 1 || !heard[0].Until.Equal(start.Add(window(1))) {
+		t.Fatalf("heard %+v, want the first level's window", heard)
+	}
+
+	h.table.SetPause("y", "", 429, start.Add(10*time.Second), 3)
+	if b := h.acquire(h.d, req("a", "y")).busy(); b == nil || b.RetryAfter != 10*time.Second {
+		t.Fatalf("published level-3 pause: %+v, want 10 s as given, jittered by its publisher alone", b)
+	}
+	h.d.Observe("y", "", throttle(0))
+	if len(heard) != 1 {
+		t.Fatalf("heard %+v of a throttle inside a published pause", heard[1:])
+	}
+	h.table.SetPause("y", "", 429, start.Add(5*time.Second), 1)
+	h.table.SetPause("y", "", 429, start.Add(5*time.Second), 0)
+	h.advance(10 * time.Second)
+	h.d.Observe("y", "", throttle(0))
+	if len(heard) != 2 || heard[1].Level != 4 || !heard[1].Until.Equal(h.clk.Now().Add(window(4))) {
+		t.Fatalf("heard %+v, want y's next window at level 4", heard[1:])
+	}
+
+	// Taken while this replica's own longer window is open: the window stays,
+	// the level rises.
+	h.table.SetPause("y", "", 429, h.clk.Now().Add(time.Second), 6)
+	if b := h.acquire(h.d, req("a", "y")).busy(); b == nil || b.RetryAfter != window(4) {
+		t.Fatalf("a shorter published pause replaced the open one: %+v", b)
+	}
+	h.advance(window(4))
+	h.d.Observe("y", "", throttle(0))
+	if got := heard[len(heard)-1]; got.Level != 7 {
+		t.Fatalf("heard %+v, want level 7 after a published 6", got)
+	}
+
+	// A success outside a window starts an adopted level over.
+	h.table.SetPause("z", "", 429, h.clk.Now().Add(time.Second), 5)
+	h.advance(time.Second)
+	h.d.Observe("z", "", Outcome{Kind: OK})
+	h.d.Observe("z", "", throttle(0))
+	if got := heard[len(heard)-1]; got.Host != "z" || got.Level != 1 {
+		t.Fatalf("heard %+v, want z's first level after a success", got)
 	}
 }
 
@@ -109,12 +166,12 @@ func TestPause_OnPause(t *testing.T) {
 	h.d.Observe("x", "cred", throttle(time.Hour))
 	h.d.Observe("x", "cred", throttle(0))
 	h.d.Observe("x", "cred", throttle(2*time.Hour))
-	want := Pause{Host: "x", Caller: "cred", Status: 429, Until: start.Add(maxWindow)}
+	want := Pause{Host: "x", Caller: "cred", Status: 429, Until: start.Add(maxWindow), Level: 1}
 	if len(heard) != 1 || heard[0] != want {
 		t.Fatalf("heard %+v, want only %+v", heard, want)
 	}
 
-	h.table.SetPause("y", "", 503, start.Add(time.Minute))
+	h.table.SetPause("y", "", 503, start.Add(time.Minute), 0)
 	h.d.Observe("y", "", throttle(0))
 	if len(heard) != 1 {
 		t.Fatalf("heard %+v of a published pause or a throttle inside it", heard[1:])

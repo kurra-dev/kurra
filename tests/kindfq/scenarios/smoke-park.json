@@ -1,0 +1,22 @@
+{
+  "name": "smoke-park",
+  "description": "Smoke: 200 CI runners and a developer of the same tenant ask for one cold 20 MiB layer at once, with the tenant's inbound concurrency L = 20; oci-a holds its headers 10 s so nobody resumes before then. Small and short; for checking the tooling.",
+  "criteria": [8, 9, 11],
+  "duration": "60s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 20}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 2097152, "header_delay_ms": 10000}
+  },
+  "images": [
+    {"name": "one-layer", "host": "oci-a", "layers": 1, "layer_size": 20971520}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners": 200, "iterations": 1, "timeout": "50s",
+     "requests": [{"kind": "blob_shared", "images": "one-layer"}], "retry": {"max_attempts": 4, "honour_retry_after": true, "max_wait": "5s"}},
+    {"name": "dev", "tenant": "CI", "principal": "user", "mirror": "oci-a", "runners": 2, "iterations": 1, "start": "1s", "timeout": "50s",
+     "requests": [{"kind": "blob_shared", "images": "one-layer"}]}
+  ],
+  "eval": {"hold_s": 10, "parked": "ci", "resume": "dev", "inbound_limit": 20}
+}

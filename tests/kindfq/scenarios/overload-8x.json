@@ -1,0 +1,21 @@
+{
+  "name": "overload-8x",
+  "description": "Overload: CI alone (beside DORMANT) asks for 8x the host cap of distinct cold layers of 2 to 6 MiB per replica (8 to 24 s holds at 256 KiB/s), retrying with Retry-After. Refusals must be kurra's own with Retry-After, and CI must hold its ceiling, 32 per replica.",
+  "criteria": [14, 1, 8, 13],
+  "fresh_pods": true,
+  "duration": "200s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 262144, "header_delay_ms": 20}
+  },
+  "images": [
+    {"name": "ci-cold", "host": "oci-a", "tags": 50, "layers": 6000, "layer_size": 4194304, "size_spread": 0.5}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 512, "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci-cold"}], "retry": {"max_attempts": 30, "honour_retry_after": true, "max_wait": "60s"}}
+  ],
+  "eval": {"hold_s": 24, "overload": "ci", "steady_from_s": 40, "steady_to_s": 184}
+}
