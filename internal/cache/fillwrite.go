@@ -62,6 +62,11 @@ var fillReadBuffers = sync.Pool{New: func() any {
 // stored without being checked on its bytes, as before the spool held the
 // whole file.
 //
+// A fill that requests may tail (see mayTail) is pinned to the spool once it
+// is admitted: its cap is the spool's admission limit rather than the per-file
+// cap, its file is on disk from the start, and it never goes storage-direct
+// part way, failing instead. One that is not admitted is filled as any other.
+//
 // A store that cannot commit (no storage.Committer) is written from the spool
 // to a staging key after the checks, and promoted.
 type fillWriter struct {
@@ -78,8 +83,10 @@ type fillWriter struct {
 	parts    *partUploader
 	partSize int64
 
-	// direct is set once the rest of the file goes to storage from memory.
+	// direct is set once the rest of the file goes to storage from memory;
+	// pinned while the whole file stays on the spool for its tails.
 	direct bool
+	pinned bool
 	slot   bool
 	buf    []byte        // the part being filled in memory
 	bufs   chan struct{} // one per part held in memory
@@ -108,8 +115,9 @@ type fillWriter struct {
 
 // newFillWriter starts the fill of a file of size bytes, -1 when the
 // upstream did not say. A file known to be larger than one spool holds goes
-// to storage from memory from its first byte.
-func (g *Gateway) newFillWriter(ctx context.Context, store storage.Store, key, tenant string, adapter registry.Adapter, art registry.Artifact, size int64) (*fillWriter, error) {
+// to storage from memory from its first byte, unless pin asks for the spool
+// and it admits the file.
+func (g *Gateway) newFillWriter(ctx context.Context, store storage.Store, key, tenant string, adapter registry.Adapter, art registry.Artifact, size int64, pin bool) (*fillWriter, error) {
 	spool := newFillSpool(g.spoolDir, g.spoolBudget, g.spoolMaxFile, size, &g.spoolServing)
 	spool.tenant, spool.writeTime = tenant, g.spoolWriteDuration
 	w := &fillWriter{
@@ -129,11 +137,22 @@ func (g *Gateway) newFillWriter(ctx context.Context, store storage.Store, key, t
 	}
 	// A file with no room on the spool is sent to storage from memory, or
 	// refused, before its first byte.
+	wait := durationOrNegative(g.spoolWait, defaultSpoolWait)
+	admitted := pin && spool.admit(ctx, wait)
 	var err error
 	switch {
+	case admitted:
+		w.pinned = true
+		spool.max = math.MaxInt64
+		if g.spoolBudget != nil {
+			spool.max = g.spoolBudget.admitLimit()
+		}
+		if err = spool.toDisk(); errors.Is(err, errSpoolOverBudget) {
+			err = ErrSpoolFull
+		}
 	case size > g.spoolMaxFile:
 		err = w.goDirect(true)
-	case !spool.admit(ctx, durationOrNegative(g.spoolWait, defaultSpoolWait)):
+	case pin || !spool.admit(ctx, wait):
 		err = w.goDirect(false)
 		if w.needsBytes && errors.Is(err, ErrSpoolFull) && g.spoolBudget != nil && spoolNeed(size) > g.spoolBudget.admitLimit() {
 			err = errSpoolNeverFits
@@ -185,6 +204,11 @@ func (w *fillWriter) write(p []byte) error {
 		if err := w.put(chunk); err != nil {
 			return err
 		}
+		if w.pinned {
+			if err := w.spool.flushForTail(); err != nil {
+				return err
+			}
+		}
 		_, _ = w.h256.Write(chunk)
 		_, _ = w.h1.Write(chunk)
 		_, _ = w.h512.Write(chunk)
@@ -209,6 +233,10 @@ func (w *fillWriter) put(chunk []byte) error {
 		overCap := errors.Is(err, errSpoolOverCap)
 		if !overCap && !errors.Is(err, errSpoolOverBudget) {
 			return err
+		}
+		if w.pinned {
+			w.g.countRefusal(w.ctx, w.ecosystem, "spool_full")
+			return ErrSpoolFull
 		}
 		if err := w.goDirect(overCap); err != nil {
 			if errors.Is(err, ErrSpoolFull) {

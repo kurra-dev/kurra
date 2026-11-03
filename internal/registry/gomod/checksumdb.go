@@ -254,6 +254,17 @@ func (a *Adapter) checksumDB() *ChecksumDB {
 	return nil
 }
 
+var _ registry.ClientVerifier = (*Adapter)(nil)
+
+// ClientVerifies implements registry.ClientVerifier: the go command checks a
+// module's zip against go.sum or the checksum database. A module it is told
+// not to look up there, with no go.sum line yet, is trusted on first download;
+// the checksum database check of kurra's own still runs before the zip is
+// stored.
+func (a *Adapter) ClientVerifies(art registry.Artifact) bool {
+	return art.Path == "zip" && art.Version != ""
+}
+
 // VerifiesContent implements registry.ContentVerifier: a module's zip and
 // go.mod have a hash in the checksum database; .info has none.
 func (a *Adapter) VerifiesContent(art registry.Artifact) bool {

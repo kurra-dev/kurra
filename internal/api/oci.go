@@ -471,7 +471,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 		mode = &forced
 	}
 	// A HEAD never redirects: a presigned URL is signed for GET.
-	opts := cache.DeliverOptions{Mode: mode}
+	opts := cache.DeliverOptions{Mode: mode, NoTail: true}
 	if !head {
 		opts = deliverOptions(c, deps, principal, art, registries.RouteArtifact, mode)
 	}
