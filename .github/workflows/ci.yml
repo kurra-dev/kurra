@@ -321,9 +321,11 @@ jobs:
 
       - run: make test-functional
 
-      - name: kurra logs (on failure)
+      - name: kurra and devseed logs (on failure)
         if: failure()
-        run: make dev-logs N=400
+        run: |
+          make dev-logs N=400
+          make dev-logs N=100 SVC=devseed
 
       - name: dev-down (cleanup)
         if: always()
