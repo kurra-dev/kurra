@@ -180,6 +180,9 @@ func main() {
 	if err := os.WriteFile(tokenFilePath, []byte(token.Plaintext), 0o600); err != nil {
 		log.Fatalf("write %s: %v", tokenFilePath, err)
 	}
+	if err := matchOwner(tokenFilePath, "."); err != nil {
+		log.Printf("%s keeps this process's owner: %v", tokenFilePath, err)
+	}
 
 	// An invite belongs to the GitHub account that has the login now, so the
 	// login is resolved to its id; offline, there is no one to invite.

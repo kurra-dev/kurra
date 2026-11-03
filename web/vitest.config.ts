@@ -10,6 +10,9 @@ export default mergeConfig(
       environment: "jsdom",
       globals: true,
       setupFiles: "./src/test/setup.ts",
+      // The default 5 s is what the slowest screen cases take on a loaded
+      // two-core CI runner; see setup.ts for the matching testing-library wait.
+      testTimeout: 20_000,
       // e2e/ is Playwright's own suite (playwright.config.ts), not Vitest's.
       exclude: ["**/node_modules/**", "e2e/**", ".visual/**"],
       // One worker per core starved the timer-driven cases (tooltip and menu delays, the 300 ms loading flag racing a

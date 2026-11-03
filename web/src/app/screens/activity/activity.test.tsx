@@ -262,7 +262,11 @@ describe("table", () => {
     });
     renderActivity();
     const table = await screen.findByRole("table", { name: t.tableLabel });
-    await within(table).findByText(localTime("2026-09-29T10:01:00Z"));
+    // In a UTC browser the local text equals the hidden UTC description, so
+    // the query names the <time> element.
+    await within(table).findByText(localTime("2026-09-29T10:01:00Z"), {
+      selector: "time",
+    });
     expect(within(table).getByText("Registry created")).toBeInTheDocument();
     expect(within(table).getAllByText("ada@acme.test").length).toBeGreaterThan(
       0,
@@ -273,10 +277,9 @@ describe("table", () => {
     expect(within(table).getByText(t.organizationLevel)).toBeInTheDocument();
     expect(within(table).getByText(t.systemActor)).toBeInTheDocument();
     expect(
-      within(table).getByText(localTime("2026-09-29T10:01:00Z")).tagName,
-    ).toBe("TIME");
-    expect(
-      within(table).getByText(localTime("2026-09-29T10:01:00Z")),
+      within(table).getByText(localTime("2026-09-29T10:01:00Z"), {
+        selector: "time",
+      }),
     ).toHaveAttribute("datetime", "2026-09-29T10:01:00.000Z");
   });
 
@@ -868,6 +871,7 @@ describe("time", () => {
     const table = await screen.findByRole("table", { name: t.tableLabel });
     const time = await within(table).findByText(
       localTime("2026-09-29T10:01:00Z"),
+      { selector: "time" },
     );
     expect(time).toHaveAttribute("dateTime", "2026-09-29T10:01:00.000Z");
     expect(time).toHaveAccessibleDescription("2026-09-29 10:01:00 UTC");
