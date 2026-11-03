@@ -12,7 +12,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
 # Every RubyGems URL carries a registry slug.
-slug="$(functional_mirror rubygems https://rubygems.org)"
+functional_mirror rubygems https://rubygems.org
+slug="$FUNCTIONAL_SLUG"
 mirror="${KURRA_CLIENT_BASE_URL}/rubygems/${slug}"
 
 bundle_install() {

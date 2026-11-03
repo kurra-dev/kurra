@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-slug="$(functional_mirror go https://proxy.golang.org)"
+functional_mirror go https://proxy.golang.org
+slug="$FUNCTIONAL_SLUG"
 mirror="${KURRA_BASE_URL}/go/${slug}"
 
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \

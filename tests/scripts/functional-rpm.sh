@@ -39,6 +39,7 @@ assert_cache_hit rpm
 
 echo "4. a removed registry is gone"
 delete_registry "$registry_id"
+wait_for_removal
 if dnf_download "$slug" >/dev/null 2>&1; then
   echo "dnf unexpectedly succeeded against a removed registry" >&2
   exit 1

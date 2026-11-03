@@ -9,7 +9,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
 basic="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
-slug="$(functional_mirror maven https://repo1.maven.org/maven2)"
+functional_mirror maven https://repo1.maven.org/maven2
+slug="$FUNCTIONAL_SLUG"
 mirror="${KURRA_BASE_URL}/maven/${slug}"
 
 assert_status 200 -H "Authorization: ${basic}" \

@@ -48,6 +48,7 @@ assert_cache_hit apk
 
 echo "5. a removed registry is gone"
 delete_registry "$registry_id"
+wait_for_removal
 if apk_install "$slug" >/dev/null 2>&1; then
   echo "apk unexpectedly succeeded against a removed registry" >&2
   exit 1
