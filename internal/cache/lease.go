@@ -62,6 +62,9 @@ const (
 	// OutcomeFailed: the attempt failed for a reason of its own (the upstream
 	// was unreachable, say). Another attempt may do better.
 	OutcomeFailed OutcomeStatus = "failed"
+	// OutcomeBusy: the holder had no upstream slot for the attempt. A replica
+	// with room may do better at once.
+	OutcomeBusy OutcomeStatus = "busy"
 )
 
 // RefusalKind says what kind of check refused a file, so a waiter can report it
@@ -110,6 +113,8 @@ func outcomeOf(err error) Outcome {
 		return Outcome{Status: OutcomeRefused, Kind: RefusalIntegrity, Reason: err.Error()}
 	case isPolicyRefusal(err):
 		return Outcome{Status: OutcomeRefused, Kind: RefusalPolicy, Reason: refusalReason(err)}
+	case errors.As(err, new(*ErrUpstreamBusy)):
+		return Outcome{Status: OutcomeBusy}
 	}
 	return Outcome{Status: OutcomeFailed}
 }

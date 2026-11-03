@@ -1101,7 +1101,7 @@ func TestGatewayFetch_QuotaExhaustedShortCircuitsBeforeUpstream(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 
-	key := quotaKey("t1", "registry-1.docker.io")
+	key := quotaKey("t1", "docker.io")
 	quotaStore.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	_, _, err := gw.FetchWithAdapter(context.Background(), principal, art, adapter)
@@ -1127,7 +1127,7 @@ func TestGatewayFetch_QuotaNotYetExhaustedDoesNotBlock(t *testing.T) {
 	principal := auth.Principal{TenantID: "t1"}
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 
-	key := quotaKey("t1", "registry-1.docker.io")
+	key := quotaKey("t1", "docker.io")
 	// Not exhausted: must not block even though a snapshot is on record.
 	quotaStore.set(key, UpstreamQuotaSnapshot{Exhausted: false, Remaining: 5, ResetAt: time.Now().Add(time.Hour)})
 
@@ -1149,7 +1149,7 @@ func TestGatewayFetch_QuotaKeyedPerTenant(t *testing.T) {
 	gw := New(storagetest.Shared{Store: store}, WithUpstreamRateLimit(0, 0))
 	quotaStore := newMemQuota()
 	gw.Quota = quotaStore
-	quotaStore.set(quotaKey("tenant-a", "registry-1.docker.io"), UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
+	quotaStore.set(quotaKey("tenant-a", "docker.io"), UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
 	// tenant-a is exhausted...
@@ -1209,7 +1209,7 @@ func newQuotaDispatchGateway(t *testing.T) (*Gateway, *upstreamHostQuotaAdapter,
 func TestGatewayFetch_LicensedOrgUsesDistributedQuota(t *testing.T) {
 	gw, adapter, _, distributed := newQuotaDispatchGateway(t)
 	gw.Entitlement = &fakeQuotaEntitlement{licensed: true}
-	key := quotaKey("t1", "registry-1.docker.io")
+	key := quotaKey("t1", "docker.io")
 	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
@@ -1223,7 +1223,7 @@ func TestGatewayFetch_LicensedOrgUsesDistributedQuota(t *testing.T) {
 func TestGatewayFetch_UnlicensedOrgUsesLocalQuota(t *testing.T) {
 	gw, adapter, _, distributed := newQuotaDispatchGateway(t)
 	gw.Entitlement = &fakeQuotaEntitlement{licensed: false}
-	key := quotaKey("t1", "registry-1.docker.io")
+	key := quotaKey("t1", "docker.io")
 	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)}) // must NOT be consulted
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}
@@ -1238,7 +1238,7 @@ func TestGatewayFetch_UnlicensedOrgUsesLocalQuota(t *testing.T) {
 func TestGatewayFetch_QuotaEntitlementLookupErrorFallsBackToLocal(t *testing.T) {
 	gw, adapter, _, distributed := newQuotaDispatchGateway(t)
 	gw.Entitlement = &fakeQuotaEntitlement{err: errors.New("entitlement store unavailable")}
-	key := quotaKey("t1", "registry-1.docker.io")
+	key := quotaKey("t1", "docker.io")
 	distributed.set(key, UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)}) // must NOT be consulted
 
 	art := registry.Artifact{Ecosystem: "docker", Name: "library/alpine", Version: "latest", Path: "manifests/latest"}

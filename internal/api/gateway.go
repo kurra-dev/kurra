@@ -419,8 +419,9 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	var busyErr *cache.ErrUpstreamBusy
 	if errors.As(err, &busyErr) {
 		slog.WarnContext(c.Request.Context(), "upstream limits saturated, request not queued",
-			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID, "retry_after", busyErr.RetryAfter)
-		writeUpstreamThrottled(c, http.StatusServiceUnavailable, busyErr.RetryAfter)
+			"ecosystem", art.Ecosystem, "name", art.Name, "tenant_id", principal.TenantID, "upstream_id", art.UpstreamID,
+			"reason", busyErr.Reason, "retry_after", busyErr.RetryAfter)
+		writeBusy(c, busyErr)
 		return false
 	}
 	var upstreamErr *registry.ErrUpstreamStatus
@@ -456,6 +457,33 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 	c.String(http.StatusBadGateway, "fetch failed")
 	return false
 }
+
+// writeBusy answers a request kurra held back from its upstream with 503 and
+// the refusal's Retry-After, spread once here so the clients refused together
+// come back apart, never sooner than kurra asked. A queueing refusal's is at
+// most a minute and the open breaker's at most its longest window.
+func writeBusy(c *gin.Context, busy *cache.ErrUpstreamBusy) {
+	retryAfter := cache.JitteredRetryAfter(busy.RetryAfter)
+	limit := busyMaxRetryAfter
+	switch busy.Reason {
+	case cache.RefusedUnavailable:
+		limit = busyUnavailableMaxRetryAfter
+	case cache.RefusedRateLimit:
+		limit = 0 // the limiter's own turn, however far
+	}
+	if limit > 0 && retryAfter > limit {
+		retryAfter = max(limit, busy.RetryAfter)
+	}
+	c.Header("Retry-After", strconv.Itoa(int((retryAfter+time.Second-1)/time.Second)))
+	c.String(http.StatusServiceUnavailable, "upstream is rate limiting kurra, retry later")
+}
+
+// The longest Retry-After writeBusy spreads a queueing refusal's to, and an
+// open breaker's.
+const (
+	busyMaxRetryAfter            = time.Minute
+	busyUnavailableMaxRetryAfter = 5 * time.Minute
+)
 
 // writeUpstreamThrottled answers a client whose fetch hit a throttling
 // upstream with the upstream's own 429/503 plus Retry-After (whole

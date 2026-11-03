@@ -317,27 +317,41 @@ func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Princi
 	ctx, cancel := context.WithTimeout(g.withOrgTrustRoot(ctx, principal), contentVerifyTimeout)
 	defer cancel()
 	// The verifier's requests hold their in-flight slots until it returns.
+	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true}
 	var slotsMu sync.Mutex
 	var slots []func()
-	defer func() {
+	release := func() {
 		slotsMu.Lock()
 		defer slotsMu.Unlock()
 		for _, release := range slots {
 			release()
 		}
-	}()
+		slots = nil
+	}
+	defer release()
 	v := cv.VerifyContent(ctx, art, registry.ContentFile{
 		Path: path,
 		Credential: func(ctx context.Context) (*registry.Credential, error) {
 			// The verifier makes its own request next, so it is asked to
 			// stay within the same protections as any other upstream read.
-			_, cred, release, err := g.beforeUpstream(ctx, UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true})
-			slotsMu.Lock()
-			slots = append(slots, release)
-			slotsMu.Unlock()
+			_, cred, release, err := g.beforeUpstream(ctx, call)
+			if err == nil {
+				slotsMu.Lock()
+				slots = append(slots, release)
+				slotsMu.Unlock()
+			}
 			return cred, err
 		},
 	})
+	// Only a verdict the verifier reached says the upstream answered; one it
+	// could not reach says nothing it can tell apart from its own failures.
+	slotsMu.Lock()
+	sent := len(slots) > 0
+	slotsMu.Unlock()
+	release()
+	if sent && v.State != registry.VerificationUnverifiable {
+		g.observeHost(ctx, call, nil)
+	}
 	if v.Scheme == "" {
 		v.Scheme = cv.VerificationScheme()
 	}

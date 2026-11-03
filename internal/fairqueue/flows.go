@@ -52,6 +52,7 @@ type tenantHost struct {
 
 	localIdx, totalIdx int // in hq's heaps; -1 when out
 	active             bool
+	atCeiling          bool // kept out of the heaps by a ceiling
 }
 
 type principal struct {
@@ -102,15 +103,16 @@ const (
 )
 
 type entry struct {
-	d       *Dispatcher
-	seq     uint64
-	th      *tenantHost
-	pid     string
-	p       *principal // resolved while it queues in a FIFO, and once it starts
-	f       *fifo
-	mirror  string
-	caller  string
-	waiters *atomic.Int32
+	d        *Dispatcher
+	seq      uint64
+	th       *tenantHost
+	pid      string
+	p        *principal // resolved while it queues in a FIFO, and once it starts
+	f        *fifo
+	mirror   string
+	caller   string
+	pausable bool
+	waiters  *atomic.Int32
 
 	state entryState
 	err   error
@@ -229,7 +231,13 @@ func (d *Dispatcher) placeLocked(th *tenantHost) {
 	if hq == nil {
 		return
 	}
-	want := th.waiting > 0 && !d.atCeilingLocked(th)
+	want := th.waiting > 0
+	held := want && d.atCeilingLocked(th)
+	if held && !th.atCeiling {
+		d.ceilingHolds.Add(1)
+	}
+	th.atCeiling = held
+	want = want && !held
 	switch in := th.localIdx >= 0; {
 	case want && !in:
 		heap.Push(&hq.local, th)
@@ -415,10 +423,23 @@ func (th *tenantHost) oldestHead() uint64 {
 // countLocked adds delta to the queued counts e is part of.
 func (d *Dispatcher) countLocked(e *entry, delta int) {
 	th := e.th
+	before := th.t.held + th.t.queued
 	th.queued += delta
 	th.t.queued += delta
 	th.hq.queued += delta
 	d.queued += delta
+	d.activeLocked(before, th.t.held+th.t.queued)
+}
+
+// activeLocked counts a tenant whose held and queued requests went from
+// before to after into or out of the active tenants.
+func (d *Dispatcher) activeLocked(before, after int) {
+	switch {
+	case before == 0 && after > 0:
+		d.active++
+	case before > 0 && after == 0:
+		d.active--
+	}
 }
 
 // orphanLocked moves e from its FIFO to its host's orphan list, by arrival.
@@ -555,6 +576,7 @@ func (d *Dispatcher) finishLocked(e *entry) bool {
 	tg := tau * d.g
 	t.u += tg
 	t.held--
+	d.activeLocked(t.held+t.queued+1, t.held+t.queued)
 	th.u += tg
 	th.held--
 	if e.p.held--; e.p.held == 0 && len(e.p.fifos) == 0 {

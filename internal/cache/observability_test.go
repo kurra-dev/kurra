@@ -97,6 +97,68 @@ func TestGateway_RecordsCacheHitMissMetrics(t *testing.T) {
 	}
 }
 
+// The fair-queuing gauges and counters are read at scrape: a held slot shows
+// as executing on the artifact dispatcher, a refusal under its reason, and a
+// token wait begun with a slot held is counted.
+func TestGateway_RecordsFairQueueMetrics(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	mp := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+	defer func() { _ = mp.Shutdown(context.Background()) }()
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithObservability(sdktrace.NewTracerProvider(), mp), WithUpstreamInflight(1, 0))
+	held := newHeldAdapter()
+	close(held.release)
+	p := auth.Principal{TenantID: "a"}
+	rc, err := gw.fetchUpstream(context.Background(), p, coldArt("x"), held, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rc.Close() }()
+	if _, err := gw.fetchUpstream(context.Background(), p, coldArt("y"), held, nil); !isBusy(err) {
+		t.Fatalf("err = %v, want ErrUpstreamBusy", err)
+	}
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(context.Background(), &rm); err != nil {
+		t.Fatal(err)
+	}
+	gauge := func(name, dispatcher string) int64 {
+		for _, sm := range rm.ScopeMetrics {
+			for _, m := range sm.Metrics {
+				if g, ok := m.Data.(metricdata.Gauge[int64]); ok && m.Name == name {
+					for _, dp := range g.DataPoints {
+						if d, _ := attrString(dp, "dispatcher"); d == dispatcher {
+							return dp.Value
+						}
+					}
+				}
+			}
+		}
+		t.Fatalf("no %s for %s", name, dispatcher)
+		return 0
+	}
+	if n := gauge("cache.upstream_fq.executing", "artifact"); n != 1 {
+		t.Errorf("artifact executing = %d, want 1", n)
+	}
+	if n := gauge("cache.upstream_fq.executing", "metadata"); n != 0 {
+		t.Errorf("metadata executing = %d, want 0", n)
+	}
+	refused := map[string]int64{}
+	for _, dp := range sumDataPoints(t, &rm, "cache.refused") {
+		reason, _ := attrString(dp, "reason")
+		refused[reason] += dp.Value
+	}
+	if refused["upstream_queue_wait"] != 1 {
+		t.Errorf("refusals = %v, want one upstream_queue_wait", refused)
+	}
+	var waits int64
+	for _, dp := range sumDataPoints(t, &rm, "cache.upstream_fq.slot_held_waiting") {
+		waits += dp.Value
+	}
+	if waits != 1 {
+		t.Errorf("token waits begun with a slot held = %d, want 1", waits)
+	}
+}
+
 func TestGateway_PopulateSpanIsChildOfTriggeringCaller(t *testing.T) {
 	store := memstore.New()
 

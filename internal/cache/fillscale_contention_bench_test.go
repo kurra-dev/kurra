@@ -586,6 +586,12 @@ func runContentionOnce(b *testing.B, c fqCase) *fqRun {
 		opts = append(opts, WithMetadataFreshness(c.fresh, 0))
 	}
 	gw := New(storagetest.Shared{Store: newScaleStore()}, opts...)
+	// The deployment's tenant count, as its poll reports it at start.
+	tenants := map[string]bool{}
+	for _, st := range c.streams {
+		tenants[st.tenant] = true
+	}
+	gw.SetUpstreamTenantCount(len(tenants))
 	if c.credentials != nil {
 		gw.UpstreamCredentials = fqCredentials(c.credentials)
 	}
@@ -720,7 +726,8 @@ func (r *fqRun) kindOf(ctx context.Context, err error) (string, time.Duration) {
 	case ctx.Err() != nil:
 		return "cut", -1
 	case errors.As(err, &busy):
-		return "busy", busy.RetryAfter
+		// Spread as the response that carries it is.
+		return "busy", JitteredRetryAfter(busy.RetryAfter)
 	case errors.As(err, &backoff):
 		return "backoff", backoff.RetryAfter
 	case errors.As(err, &quota):

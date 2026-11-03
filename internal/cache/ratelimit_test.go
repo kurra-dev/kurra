@@ -48,12 +48,12 @@ func TestUpstreamLimiter_GlobalCeilingCapsAllTenants(t *testing.T) {
 	ctx := context.Background()
 
 	for i := 0; i < int(globalCeilingFactor); i++ {
-		if err := l.Wait(ctx, UpstreamArtifact, "tenant-"+strconv.Itoa(i), "registry.example", credentialBudget{}); err != nil {
+		if err := l.Wait(ctx, UpstreamArtifact, "tenant-"+strconv.Itoa(i), "registry.example", "registry.example", credentialBudget{}); err != nil {
 			t.Fatal(err)
 		}
 	}
 	start := time.Now()
-	if err := l.Wait(ctx, UpstreamArtifact, "tenant-extra", "registry.example", credentialBudget{}); err != nil {
+	if err := l.Wait(ctx, UpstreamArtifact, "tenant-extra", "registry.example", "registry.example", credentialBudget{}); err != nil {
 		t.Fatal(err)
 	}
 	if elapsed := time.Since(start); elapsed < 100*time.Millisecond {
@@ -80,7 +80,7 @@ func TestUpstreamLimiter_ACeilingRefusalGivesTheTenantTokenBack(t *testing.T) {
 			l := newUpstreamLimiter(rate, burst)
 			tb := l.backend.(*ratelimit.TokenBucket)
 			for i := range burst * globalCeilingFactor {
-				if err := l.Wait(context.Background(), UpstreamArtifact, "other-"+strconv.Itoa(i), "up", credentialBudget{}); err != nil {
+				if err := l.Wait(context.Background(), UpstreamArtifact, "other-"+strconv.Itoa(i), "up", "up", credentialBudget{}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -91,7 +91,7 @@ func TestUpstreamLimiter_ACeilingRefusalGivesTheTenantTokenBack(t *testing.T) {
 
 			ctx, cancel := ctxFor()
 			defer cancel()
-			if err := l.Wait(ctx, UpstreamArtifact, "t1", "up", credentialBudget{}); err == nil {
+			if err := l.Wait(ctx, UpstreamArtifact, "t1", "up", "up", credentialBudget{}); err == nil {
 				t.Fatal("the spent ceiling admitted t1")
 			}
 			for i := range 2 {
@@ -148,7 +148,10 @@ func assertRefusedAtOnce(t *testing.T, gw *Gateway, call UpstreamCall, timeout, 
 	if elapsed > 20*time.Millisecond {
 		t.Fatalf("refused after %v, want at once", elapsed)
 	}
-	requireRetryAfter(t, busy.RetryAfter, retryAfter)
+	// The base turn, which the response spreads.
+	if busy.RetryAfter <= retryAfter-time.Second || busy.RetryAfter > retryAfter || busy.Reason != RefusedRateLimit {
+		t.Fatalf("RetryAfter = %s (%s), want the turn of %s", busy.RetryAfter, busy.Reason, retryAfter)
+	}
 }
 
 // Refused calls take nothing, so the next call is admitted on the schedule the

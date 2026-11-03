@@ -532,9 +532,9 @@ func runScaleOnce(b *testing.B, sh scaleShape) *scaleRun {
 		case sh.limits:
 			opts = append(opts, WithUpstreamInflightTotal(scalePodCap), WithFillParts(scalePodDirect, 0))
 		case sh.total > 0:
-			opts = append(opts, WithUpstreamRateLimit(0, 0), WithUpstreamInflight(0, 0, sh.runFor), WithUpstreamInflightTotal(sh.total))
+			opts = append(opts, WithUpstreamRateLimit(0, 0), WithUpstreamInflight(0, sh.runFor), WithUpstreamInflightTotal(sh.total))
 		default:
-			opts = append(opts, WithUpstreamRateLimit(0, 0), WithUpstreamInflight(0, 0, 0), WithUpstreamInflightTotal(0))
+			opts = append(opts, WithUpstreamRateLimit(0, 0), WithUpstreamInflight(0, 0), WithUpstreamInflightTotal(0))
 		}
 		gw := New(storagetest.Shared{Store: store}, opts...)
 		if leaser != nil {
