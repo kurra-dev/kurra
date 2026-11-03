@@ -118,7 +118,12 @@ func TestGateway_ConcurrentTagPullsStopAtTheLastPull(t *testing.T) {
 	h.rtt = 20 * time.Millisecond
 	store := quota.NewMemStore()
 	gw, a := hubGateway(t, h, store)
-	quotatest.Seed(t, store, anonymousKey(a), 10, 10)
+	// The gateway reserves at the wall clock, so the seeded window must still
+	// be open now; quotatest.Now's would have reset the count.
+	now := time.Now()
+	quotatest.Settle(t, store, anonymousKey(a), quotatest.Solo, quota.Settlement{
+		Now: now, Answer: &quota.Quota{Limit: 10, Remaining: 10, ResetAt: now.Add(time.Hour), ObservedAt: now},
+	})
 
 	var ok, refused atomic.Int64
 	var wg sync.WaitGroup

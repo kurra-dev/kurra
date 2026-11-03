@@ -288,7 +288,7 @@ func TestAuth_CredentialStyles(t *testing.T) {
 
 		bearer := request(router, http.MethodGet, path, "", nil, header("Authorization", "Bearer "+tokenA))
 		requireStatus(t, bearer, http.StatusOK)
-		bearerPut := request(router, http.MethodPut, hostedURL+"/"+filePath("2.0.0", "billing-2.0.0.pom"), "", []byte("<p/>"), header("Authorization", "Bearer "+tokenA))
+		bearerPut := request(router, http.MethodPut, hostedURL+"/"+filePath("2.0.0", "billing-2.0.0.pom"), "", []byte("<project/>"), header("Authorization", "Bearer "+tokenA))
 		requireStatus(t, bearerPut, http.StatusCreated)
 
 		requireStatus(t, request(router, http.MethodGet, path, "", nil, nil), http.StatusUnauthorized)
@@ -399,7 +399,7 @@ func TestAudit_DeploySuccessAndRefusals(t *testing.T) {
 		if ev.Name != "com.acme:billing" || ev.Version != "2.0.0" || !actorIs(ev, "reader") {
 			t.Errorf("the refused deploy names %q %q by %q", ev.Name, ev.Version, ev.Actor)
 		}
-		mustPut(t, router, filePath("3.0.0", "billing-3.0.0.pom"), []byte("<p/>"))
+		mustPut(t, router, filePath("3.0.0", "billing-3.0.0.pom"), []byte("<project/>"))
 		refused("another principal's staged version", http.StatusConflict, hosted.OutcomeConflict, "another principal", func() *httptest.ResponseRecorder {
 			return request(router, http.MethodPut, hostedURL+"/"+filePath("3.0.0", "billing-3.0.0.jar"), tokenB, []byte("x"), nil)
 		})
@@ -456,7 +456,7 @@ func TestAudit_AdminRemovalAndPromotion(t *testing.T) {
 		gov := withGovernance(e)
 		router := e.router()
 		admin := "/api/v1/tenants/" + e.tenant + "/registries/" + e.hosted + "/maven-packages/com.acme/billing/"
-		mustPut(t, router, filePath("1.0.0", "billing-1.0.0.pom"), []byte("<p/>"))
+		mustPut(t, router, filePath("1.0.0", "billing-1.0.0.pom"), []byte("<project/>"))
 		gov.reset()
 
 		rec := adminRequest(router, http.MethodPost, admin+"1.0.0:promote", tokenA)

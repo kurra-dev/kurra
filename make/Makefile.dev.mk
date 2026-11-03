@@ -61,7 +61,10 @@ DEV_TLS_CERT_OK = [ -f deploy/dev-tls/cert.pem ] && [ -f deploy/dev-tls/key.pem 
 	&& openssl x509 -in deploy/dev-tls/cert.pem -noout -ext extendedKeyUsage 2>/dev/null | grep -q 'TLS Web Server Authentication'
 
 # Not listed in `make help`: setup-dev runs it, and CI calls it directly.
-# RESET=1 throws the cert (and its macOS trust) away first.
+# RESET=1 throws the cert (and its macOS trust) away first. The key is
+# world-readable because the container reads it through a bind mount as
+# uid 10001, which on Linux keeps the host's ownership; it only ever signs
+# localhost.
 .PHONY: dev-tls-cert
 dev-tls-cert:
 	@if [ -n "$(RESET)" ]; then \
@@ -86,7 +89,7 @@ dev-tls-cert:
 			-addext "basicConstraints=critical,CA:FALSE" \
 			-addext "keyUsage=critical,digitalSignature,keyEncipherment" \
 			-addext "extendedKeyUsage=serverAuth" >/dev/null 2>&1; \
-		chmod 600 deploy/dev-tls/key.pem; \
+		chmod 644 deploy/dev-tls/key.pem; \
 		echo "==> Generated deploy/dev-tls/cert.pem ($(DEV_TLS_SAN)). Run 'make setup-dev' to trust it,"; \
 		echo "    and 'make dev-restart' if the dev stack is already up."; \
 	fi
@@ -175,6 +178,11 @@ dev-up: $(DEV_UP_DEPS_$(EDITION)) ## Start the full local dev stack (docker comp
 		echo "  Persona switcher: 'make webnew-app-dev', then sign in as any role at"; \
 		echo "  https://localhost:5174/dashboard/dev-signin.html (see web/README.md)"; \
 	fi
+
+.PHONY: dev-logs
+dev-logs: ## Show the dev stack's kurra log (SVC= another service, N= last lines, default 200) — what CI prints when the functional job fails
+	@$(if $(DEV_SVC),,$(DEV_NO_STACK))
+	KURRA_DEV_LICENSE_PUBLIC_KEY= $(DEV_COMPOSE) $(DEV_UP_PROFILES_$(EDITION)) logs --no-color --tail=$(or $(N),200) $(or $(SVC),$(DEV_SVC))
 
 .PHONY: dev-down
 dev-down: ## Stop the whole local dev stack — OSS, enterprise, personas and the optional Jaeger (docker compose down — keeps volumes, so fixtures/data persist)

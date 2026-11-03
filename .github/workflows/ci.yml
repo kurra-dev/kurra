@@ -321,6 +321,10 @@ jobs:
 
       - run: make test-functional
 
+      - name: kurra logs (on failure)
+        if: failure()
+        run: make dev-logs N=400
+
       - name: dev-down (cleanup)
         if: always()
         run: make dev-down

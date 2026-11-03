@@ -39,6 +39,7 @@ var unguardedClientAllowed = map[string]string{
 	"internal/githubauth/githubauth.go":           "fixed vendor host (github.com), not tenant-influenced",
 	"internal/telemetry/telemetry.go":             "operator-configured telemetry endpoint",
 	"internal/storage/storagetest/conformance.go": "test support",
+	"internal/storage/s3/transport.go":            "the S3 SDK's own clients, dialing through registry.DialControl, SafeDialContext and PrivateAwareDialContext",
 	"internal/osvingest/client.go":                "fixed vendor host (OSV bucket)",
 
 	"enterprise/internal/saas/checkout.go":                      "fixed vendor host (Stripe)",
@@ -213,8 +214,17 @@ func TestGuardedConstructorsAreTheOnlyDialContextSetters(t *testing.T) {
 		}
 	}
 	for _, rel := range found {
-		if rel != "internal/registry/transport.go" && rel != "internal/storage/storagetest/conformance.go" {
+		if !dialContextAllowed[rel] {
 			t.Errorf("%s sets a DialContext; clients must come from registry.NewUpstreamHTTPClient or NewPrivateAwareHTTPClient", rel)
 		}
 	}
+}
+
+// dialContextAllowed holds the files that may install a DialContext: the
+// guarded constructors, test support, and the storage transport, which
+// installs the same guarded dialers on the S3 SDK's clients.
+var dialContextAllowed = map[string]bool{
+	"internal/registry/transport.go":              true,
+	"internal/storage/storagetest/conformance.go": true,
+	"internal/storage/s3/transport.go":            true,
 }
