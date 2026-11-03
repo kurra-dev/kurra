@@ -53,7 +53,7 @@ function legacyCopy(text: string, anchor: HTMLElement | null): boolean {
   area.setAttribute("aria-hidden", "true");
   area.style.cssText =
     "position:absolute;top:0;left:0;width:1px;height:1px;opacity:0;pointer-events:none";
-  let ok = false;
+  let ok: boolean;
   try {
     host.appendChild(area);
     area.select();
@@ -204,7 +204,7 @@ export function CopyControl(props: CopyControlProps) {
   const showTip = () => {
     const el = own.current;
     if (!el) return;
-    let focused = false;
+    let focused: boolean;
     try {
       focused = document.activeElement === el && el.matches(":focus-visible");
     } catch {

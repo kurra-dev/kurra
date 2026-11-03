@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Redirect delivery when things go wrong, with a real npm 10 client (node:20)
+# Redirect delivery when things go wrong, with a real npm 10 client (node:22)
 # against one hosted npm registry of the isolated stack. The per-ecosystem
 # scripts cover the working path; this one covers the failure modes:
 #   the redirect itself: a 307 with Cache-Control: no-store to a URL signed
@@ -26,7 +26,7 @@ if [ "$MX_STACK" != isolated ]; then
   exit 2
 fi
 
-NPM_IMG="node:20"
+NPM_IMG="node:22"
 mx_pull "$NPM_IMG"
 mx_init
 

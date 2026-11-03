@@ -1,5 +1,13 @@
 import { createRef, type ReactNode } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 import { act, renderHook, screen, waitFor } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
@@ -16,8 +24,8 @@ import {
 } from "./index";
 import { createStaticKbdRegistry, specimenBindings } from "./kbd.fixtures";
 
-let errors: ReturnType<typeof vi.spyOn>;
-let warns: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
+let warns: MockInstance<typeof console.warn>;
 beforeEach(() => {
   resetWarnOnce();
   errors = vi.spyOn(console, "error").mockImplementation(() => {});

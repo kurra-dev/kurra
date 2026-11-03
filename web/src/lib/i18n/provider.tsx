@@ -78,7 +78,7 @@ export function I18nProvider({
   const load = useCallback(
     async (next: string) => {
       wantedRef.current = next;
-      let messages: Record<string, unknown> = {};
+      let messages: Record<string, unknown>;
       try {
         messages =
           next === SOURCE_LOCALE ? {} : await loadMessages(next, loaders);

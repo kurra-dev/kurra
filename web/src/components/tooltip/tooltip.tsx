@@ -112,6 +112,7 @@ export function Tooltip({
   });
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const [text, setText] = useState("");
+  const [contentId, setContentId] = useState("");
   const descriptionId = useId();
   const triggerRef = useRef(trigger);
   triggerRef.current = trigger;
@@ -151,10 +152,21 @@ export function Tooltip({
       trigger,
       setTrigger,
       setText,
+      contentId,
+      setContentId,
       request,
       longPress,
     }),
-    [kind, resolved, descriptionId, layer, trigger, request, longPress],
+    [
+      kind,
+      resolved,
+      descriptionId,
+      layer,
+      trigger,
+      contentId,
+      request,
+      longPress,
+    ],
   );
 
   return (
@@ -235,6 +247,22 @@ export function TooltipTrigger({ children }: TooltipTriggerProps) {
           }
         : {};
 
+  // Radix appends the tip's id to aria-describedby while open. A name tip stays undescribed and an explanation keeps
+  // its persistent description (TIP-06): after each open or close, drop that id and leave the rest as the trigger
+  // set it.
+  const { open } = ctx.layer;
+  const { contentId, describedBy, descriptionId } = ctx;
+  useLayoutEffect(() => {
+    if (!el || describedBy === "open") return;
+    const ids = (el.getAttribute("aria-describedby") ?? "")
+      .split(/\s+/)
+      .filter((id) => id && id !== contentId);
+    if (describedBy === "always" && !ids.includes(descriptionId))
+      ids.push(descriptionId);
+    if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+    else el.removeAttribute("aria-describedby");
+  }, [el, open, contentId, describedBy, descriptionId]);
+
   const needsTab =
     kind === "truncated" &&
     truncated &&
@@ -314,7 +342,15 @@ export function TooltipContent({
 }: TooltipContentProps) {
   const ctx = useTooltipContext("TooltipContent");
   const container = useOverlayContainer();
-  const { setText, trigger, kind } = ctx;
+  const { setText, setContentId, trigger, kind } = ctx;
+  const registerContent = useCallback(
+    (node: HTMLDivElement | null) => setContentId(node?.id ?? ""),
+    [setContentId],
+  );
+  const contentRef = useMergedRef<HTMLDivElement>(
+    ref as React.Ref<HTMLDivElement>,
+    registerContent,
+  );
 
   useLayoutEffect(() => {
     setText(typeof children === "string" ? children : "");
@@ -358,7 +394,7 @@ export function TooltipContent({
       <RadixTooltip.Content
         {...props}
         {...ctx.layer.surfaceProps}
-        ref={ref}
+        ref={contentRef}
         data-slot="tooltip-content"
         data-variant={kind}
         side={side}

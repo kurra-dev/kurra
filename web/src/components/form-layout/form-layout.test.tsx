@@ -6,7 +6,15 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 
 import { Button } from "@/components/button";
 import { Field, FieldLabel } from "@/components/field";
@@ -42,8 +50,8 @@ import {
   formLayoutSectionVariants,
 } from "./form-layout.variants";
 
-let errors: ReturnType<typeof vi.spyOn>;
-let warns: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
+let warns: MockInstance<typeof console.warn>;
 beforeEach(() => {
   resetWarnOnce();
   errors = vi.spyOn(console, "error").mockImplementation(() => { });

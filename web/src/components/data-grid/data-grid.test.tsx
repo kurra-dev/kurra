@@ -1182,12 +1182,12 @@ describe("data-grid", () => {
         height: 400,
         toJSON: () => ({}),
       });
-    // The virtualizer reads offsetHeight and offsetWidth of the scroll element.
+    // The virtualizer reads clientHeight and clientWidth of the scroll element.
     const oh = vi
-      .spyOn(HTMLElement.prototype, "offsetHeight", "get")
+      .spyOn(HTMLElement.prototype, "clientHeight", "get")
       .mockReturnValue(400);
     const ow = vi
-      .spyOn(HTMLElement.prototype, "offsetWidth", "get")
+      .spyOn(HTMLElement.prototype, "clientWidth", "get")
       .mockReturnValue(1000);
     const rows = manyActivity(300);
     renderWithProviders(

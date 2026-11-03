@@ -280,7 +280,7 @@ export function InlineEdit({
       input.current?.focus();
       return;
     }
-    let result: void | Promise<void> = undefined;
+    let result: void | Promise<void>;
     try {
       result = onCommit?.(next, { previousValue: previous });
     } catch (error) {

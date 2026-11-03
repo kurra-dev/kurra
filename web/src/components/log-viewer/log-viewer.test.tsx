@@ -370,6 +370,9 @@ describe("LogViewer", () => {
         };
       },
     );
+    // The virtualizer sizes its viewport from clientHeight and clientWidth and a row from offsetHeight.
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(360);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(800);
     vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(360);
     vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(800);
     const at = (n: number) =>

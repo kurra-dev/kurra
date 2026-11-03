@@ -176,7 +176,7 @@ export function parsePyPIFilename(
     const own = parsePyPIFilename(pkgName, filename.slice(0, sibling.index));
     return { version: own.version, type, tag: "" };
   }
-  let stem = filename;
+  let stem: string;
   if (filename.endsWith(".whl")) {
     type = "wheel";
     stem = filename.slice(0, -".whl".length);
