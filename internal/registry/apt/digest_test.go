@@ -14,6 +14,7 @@ import (
 // what the package remembers about an index does not carry between tests.
 func (r *repo) lookupAdapter(t *testing.T, suites ...string) *Adapter {
 	t.Helper()
+	t.Cleanup(registry.ForgetIndexMemos)
 	a := r.adapter(nil, suites...)
 	a.Upstream = "https://apt.example/" + t.Name()
 	return a

@@ -39,6 +39,7 @@ entries:
 
 func releaseRepo(t *testing.T, hits *atomic.Int32, auth string) *Adapter {
 	t.Helper()
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if auth != "" && r.Header.Get("Authorization") != auth {
@@ -122,6 +123,7 @@ func TestReleaseTimes_AreNotSharedAcrossCredentials(t *testing.T) {
 }
 
 func TestReleaseTimes_AFailingUpstreamIsAnError(t *testing.T) {
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNotFound) }))
 	t.Cleanup(srv.Close)
 	a := NewForUpstream(srv.URL, srv.Client())
