@@ -102,9 +102,11 @@ func credentialBudgetOf(cred *upstreamcred.Resolved) credentialBudget {
 // limiterBuckets are the three buckets one call spends a token of, narrowest
 // first: the credential's own (none without one), the tenant's of the kind
 // toward the upstream, and the shared ceiling of the kind toward it.
+// hostCeiling is whether the ceiling is the host's own.
 type limiterBuckets struct {
 	ownKey, tenantKey, ceilingKey string
 	own, tenant, ceiling          upstreamBudget
+	hostCeiling                   bool
 }
 
 // bucketsFor is the buckets of a call of kind from tenantID toward upstream
@@ -115,10 +117,11 @@ func (l *upstreamLimiter) bucketsFor(kind UpstreamKind, tenantID, upstream, host
 		b, tenantKey, ceilingKey = l.budgets[UpstreamMetadata], "meta:"+tenantKey, "meta:"+ceilingKey
 	}
 	ceiling := upstreamBudget{b.rate * globalCeilingFactor, b.burst * globalCeilingFactor}
-	if c, ok := l.ceilings[host]; ok {
+	c, hostCeiling := l.ceilings[host]
+	if hostCeiling {
 		ceiling = c
 	}
-	lb := limiterBuckets{tenantKey: tenantKey, ceilingKey: ceilingKey, tenant: b, ceiling: ceiling, own: own.limit}
+	lb := limiterBuckets{tenantKey: tenantKey, ceilingKey: ceilingKey, tenant: b, ceiling: ceiling, own: own.limit, hostCeiling: hostCeiling}
 	if own.id != "" {
 		lb.ownKey = "credential:" + own.id
 	}
@@ -138,21 +141,74 @@ func (l *upstreamLimiter) bucketsFor(kind UpstreamKind, tenantID, upstream, host
 // lowers what is sent. host's own ceiling, when set, replaces the shared one.
 func (l *upstreamLimiter) Wait(ctx context.Context, kind UpstreamKind, tenantID, upstream, host string, own credentialBudget) error {
 	lb := l.bucketsFor(kind, tenantID, upstream, host, own)
-	if lb.ownKey != "" {
-		if err := l.backend.Wait(ctx, lb.ownKey, lb.own.rate, lb.own.burst); err != nil {
-			return err
-		}
-	}
-	if err := l.backend.Wait(ctx, lb.tenantKey, lb.tenant.rate, lb.tenant.burst); err != nil {
-		l.refund(lb.ownKey, lb.own)
+	if err := l.waitOwn(ctx, lb); err != nil {
 		return err
 	}
-	if err := l.backend.Wait(ctx, lb.ceilingKey, lb.ceiling.rate, lb.ceiling.burst); err != nil {
-		l.refund(lb.tenantKey, lb.tenant)
-		l.refund(lb.ownKey, lb.own)
+	if err := l.waitTenant(ctx, lb); err != nil {
+		l.refundCall(lb, false, false)
+		return err
+	}
+	if err := l.waitCeiling(ctx, lb); err != nil {
+		l.refundCall(lb, true, false)
 		return err
 	}
 	return nil
+}
+
+// waitOwn waits for lb's credential token, when it has a bucket.
+func (l *upstreamLimiter) waitOwn(ctx context.Context, lb limiterBuckets) error {
+	if lb.ownKey == "" {
+		return nil
+	}
+	return l.backend.Wait(ctx, lb.ownKey, lb.own.rate, lb.own.burst)
+}
+
+// waitTenant waits for lb's tenant token.
+func (l *upstreamLimiter) waitTenant(ctx context.Context, lb limiterBuckets) error {
+	return l.backend.Wait(ctx, lb.tenantKey, lb.tenant.rate, lb.tenant.burst)
+}
+
+// waitCeiling waits for lb's ceiling token.
+func (l *upstreamLimiter) waitCeiling(ctx context.Context, lb limiterBuckets) error {
+	return l.backend.Wait(ctx, lb.ceilingKey, lb.ceiling.rate, lb.ceiling.burst)
+}
+
+// allowTenant takes lb's tenant token if it is there now. One that is not is
+// waited for once the call holds a slot: the tenant's mirrors and principals
+// then get its tokens in the dispatcher's order rather than the order calls
+// arrived in.
+func (l *upstreamLimiter) allowTenant(lb limiterBuckets) bool {
+	if lb.tenant.rate <= 0 {
+		return true
+	}
+	ok, _, _ := l.backend.Allow(lb.tenantKey, lb.tenant.rate, lb.tenant.burst)
+	return ok
+}
+
+// allowCeiling takes lb's ceiling token if it is there now and the ceiling is
+// not the host's own: a host's own ceiling can bind, so its token is waited
+// for once the call holds a slot, in the dispatcher's order.
+func (l *upstreamLimiter) allowCeiling(lb limiterBuckets) bool {
+	if lb.ceiling.rate <= 0 {
+		return true
+	}
+	if lb.hostCeiling {
+		return false
+	}
+	ok, _, _ := l.backend.Allow(lb.ceilingKey, lb.ceiling.rate, lb.ceiling.burst)
+	return ok
+}
+
+// refundCall gives back the tokens taken for lb: the credential's, and the
+// tenant's and the ceiling's when held.
+func (l *upstreamLimiter) refundCall(lb limiterBuckets, tenant, ceiling bool) {
+	if ceiling {
+		l.refund(lb.ceilingKey, lb.ceiling)
+	}
+	if tenant {
+		l.refund(lb.tenantKey, lb.tenant)
+	}
+	l.refund(lb.ownKey, lb.own)
 }
 
 // Allow is Wait that never waits: it takes a token of each bucket only if
@@ -175,12 +231,6 @@ func (l *upstreamLimiter) Allow(kind UpstreamKind, tenantID, upstream, host stri
 		return false
 	}
 	return true
-}
-
-// waitsOnCallerBuckets reports whether a call of kind with own waits on the
-// credential's or the tenant's bucket.
-func (l *upstreamLimiter) waitsOnCallerBuckets(kind UpstreamKind, own credentialBudget) bool {
-	return own.id != "" || l.budgets[kind].rate > 0
 }
 
 // refund gives back a token taken from key under b, if there is a key and the
