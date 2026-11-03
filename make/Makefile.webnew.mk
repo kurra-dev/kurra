@@ -43,7 +43,7 @@ WEBNEW_TEST_FLAGS = $(if $(SINCE),--changed=$(SINCE)) $(if $(SHARD),--shard=$(SH
 
 .PHONY: webnew-test
 webnew-test: webnew-install ## Run web's Vitest suite (unit, ARIA, keyboard, axe); SINCE=origin/main runs only the tests a change reaches, SHARD=1/4 one slice
-	cd web && npm run test -- $(WEBNEW_TEST_FLAGS)
+	cd web && npm run gen:routes && npm run test -- $(WEBNEW_TEST_FLAGS)
 
 .PHONY: webnew-ci
 webnew-ci: webnew-lint webnew-test webnew-i18n-check webnew-bundle-check ## Run every web/ gate CI runs: lint (ESLint, generated API types, tsc), Vitest, i18n catalogs, bundle budget
