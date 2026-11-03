@@ -5,8 +5,9 @@
 # from the Helm chart, reached at https://kurra.local.kurra.dev. `make
 # dev-deps` brings up the dependencies alone, on the host ports the DEV_*
 # defaults of the root Makefile name, for `make run` and `make test-full`.
-# Only oss runs in the cluster; enterprise and saas run as local processes
-# (`make run EDITION=enterprise|saas`).
+# `make dev-up EDITION=enterprise` mints a dev license (enterprise/make) and
+# runs the enterprise build on it; saas runs as a local process
+# (`make run EDITION=saas`).
 
 .PHONY: run
 run: $(EDITION_DEPS) $(RUN_DEPS_$(EDITION)) ## Run the API server locally (writes a one-time admin token to KURRA_BOOTSTRAP_TOKEN_FILE on first run, default ./bootstrap-admin-token). Reads .env if present — see .env.example. EDITION=enterprise|saas runs that build (saas also starts its dev dependencies); DEVLOGIN=1 enables the dev-only login endpoint (see internal/devlogin) for Playwright e2e — never anything but a throwaway local environment, needs `make devlogin-seed` first
@@ -21,7 +22,7 @@ dev-deps: ## Start the services `make run` and the live-service tests need, in t
 	$(KIND_ENV) deploy/kind/kind.sh deps
 
 .PHONY: dev-up
-dev-up: ## Start the full local dev stack in kind: build the image from this tree, install the Helm chart behind Traefik, mint the dev admin token into .dev-admin-token and register the bootstrap tenant's bucket. Re-run to rebuild and roll; KIND_BUILD= reuses the kurra:kind image, KIND_REPLICAS=n. Needs docker, kind, kubectl, helm, openssl, jq
+dev-up: $(EDITION_DEPS) $(DEV_UP_DEPS_$(EDITION)) ## Start the full local dev stack in kind: build the image from this tree, install the Helm chart behind Traefik, mint the dev admin token into .dev-admin-token and register the bootstrap tenant's bucket. Re-run to rebuild and roll; KIND_BUILD= reuses the kurra:kind image, KIND_REPLICAS=n; EDITION=enterprise builds the enterprise image with a freshly minted dev license. Needs docker, kind, kubectl, helm, openssl, jq
 	$(KIND_ENV) deploy/kind/kind.sh up
 
 .PHONY: dev-down
