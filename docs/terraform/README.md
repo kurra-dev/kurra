@@ -524,9 +524,10 @@ With `redirect`:
   archives, and everything when the tenant's store cannot presign. A module a
   mirror passes through to its real source (`module_passthrough`) never reaches
   kurra's storage at all.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, checked against the
-  signed `SHA256SUMS`, stored and then redirected like a hit. In `direct` mode
-  the miss streams to the client.
+- **Mirror misses:** a miss is fetched, checked against the signed
+  `SHA256SUMS`, stored and then redirected like a hit, unless it is a large
+  provider archive the client reads as it arrives (see [the digest-pinned
+  tail](../gateway/flows.md#the-digest-pinned-tail)), which streams.
 - The download token is checked and the namespace deny list applied before a
   URL is minted: an invalid token is `401` and a reserved namespace `403`, never
   a redirect.

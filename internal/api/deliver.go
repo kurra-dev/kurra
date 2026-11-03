@@ -60,9 +60,8 @@ func tenantSettings(ctx context.Context, deps Deps, tenantID string) map[string]
 
 // deliverOptions are the Gateway delivery options for a GET. One for a range
 // is never served by tailing a fill.
-func deliverOptions(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, class registries.RouteClass, mode *cache.FetchMode) cache.DeliverOptions {
+func deliverOptions(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, class registries.RouteClass) cache.DeliverOptions {
 	return cache.DeliverOptions{
-		Mode:     mode,
 		NoTail:   c.GetHeader("Range") != "",
 		Redirect: wantsRedirect(c, deps, principal, class),
 		MinBytes: deps.RedirectMinBytes,
@@ -114,66 +113,16 @@ func recordRedirectUsage(ctx context.Context, deps Deps, tenantID, ecosystem str
 // store all allow it. A HEAD is answered by serveArtifactHead. Upstream
 // statuses in relay are answered as themselves (see handleFetchError).
 func serveArtifactWithAdapter(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter, class registries.RouteClass, relay ...int) {
-	serveArtifactWithMode(c, deps, art, adapter, class, nil, relay...)
-}
-
-// serveArtifactHead answers a HEAD with the headers the GET would send: from
-// the stored object's metadata when it is cached; else, where the adapter can
-// ask, from a HEAD to the upstream, fetching and storing nothing; else by
-// fetching the file as the GET would, which also caches it.
-func serveArtifactHead(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode *cache.FetchMode, relay ...int) {
-	ctx := c.Request.Context()
-	info, found, err := deps.Gateway.StatHitInfo(ctx, principal, art, adapter)
-	if !handleFetchError(c, deps, art, err, relay...) {
-		return
-	}
-	if found && info.Size >= 0 {
-		setLastModified(c, info)
-		c.Header("Accept-Ranges", "bytes")
-		writeHeadOnly(c, info.Size, true)
-		return
-	}
-	if !found {
-		head, err := deps.Gateway.HeadUpstream(ctx, principal, art, adapter)
-		if !errors.Is(err, cache.ErrHeadNeedsFetch) {
-			if handleFetchError(c, deps, art, err, relay...) {
-				writeHeadOnly(c, head.ContentLength, false)
-			}
-			return
-		}
-	}
-	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, cache.DeliverOptions{Mode: mode, NoTail: true})
-	if !handleFetchError(c, deps, art, err, relay...) {
-		return
-	}
-	defer func() { _ = d.Body.Close() }()
-	writeHeadForStream(c, d.Body)
-}
-
-// writeHeadOnly answers a HEAD with 200, the cache status and size (left out
-// when negative, unknown).
-func writeHeadOnly(c *gin.Context, size int64, hit bool) {
-	setArtifactCacheStatus(c, hit)
-	if size >= 0 {
-		c.Header("Content-Length", strconv.FormatInt(size, 10))
-	}
-	c.Status(http.StatusOK)
-	c.Writer.WriteHeaderNow()
-}
-
-// serveArtifactWithMode is serveArtifactWithAdapter with the fetch mode of a
-// miss forced (nil uses the tenant's fetch_mode).
-func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter, class registries.RouteClass, mode *cache.FetchMode, relay ...int) {
 	principal := PrincipalFrom(c)
 	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
 		return
 	}
 	ctx := c.Request.Context()
 	if c.Request.Method == http.MethodHead {
-		serveArtifactHead(c, deps, principal, art, adapter, mode, relay...)
+		serveArtifactHead(c, deps, principal, art, adapter, relay...)
 		return
 	}
-	opts := deliverOptions(c, deps, principal, art, class, mode)
+	opts := deliverOptions(c, deps, principal, art, class)
 	// A redirect hands the Range header to storage with the client; only a
 	// stream is ranged here, so a client resuming a cut download gets the rest.
 	var cr *cachedRange
@@ -212,4 +161,48 @@ func serveArtifactWithMode(c *gin.Context, deps Deps, art registry.Artifact, ada
 		setContentLength(c, d)
 	}
 	streamFetched(c, deps, principal, art, body, d)
+}
+
+// serveArtifactHead answers a HEAD with the headers the GET would send: from
+// the stored object's metadata when it is cached; else, where the adapter can
+// ask, from a HEAD to the upstream, fetching and storing nothing; else by
+// fetching the file as the GET would, which also caches it.
+func serveArtifactHead(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, relay ...int) {
+	ctx := c.Request.Context()
+	info, found, err := deps.Gateway.StatHitInfo(ctx, principal, art, adapter)
+	if !handleFetchError(c, deps, art, err, relay...) {
+		return
+	}
+	if found && info.Size >= 0 {
+		setLastModified(c, info)
+		c.Header("Accept-Ranges", "bytes")
+		writeHeadOnly(c, info.Size, true)
+		return
+	}
+	if !found {
+		head, err := deps.Gateway.HeadUpstream(ctx, principal, art, adapter)
+		if !errors.Is(err, cache.ErrHeadNeedsFetch) {
+			if handleFetchError(c, deps, art, err, relay...) {
+				writeHeadOnly(c, head.ContentLength, false)
+			}
+			return
+		}
+	}
+	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, cache.DeliverOptions{NoTail: true})
+	if !handleFetchError(c, deps, art, err, relay...) {
+		return
+	}
+	defer func() { _ = d.Body.Close() }()
+	writeHeadForStream(c, d.Body)
+}
+
+// writeHeadOnly answers a HEAD with 200, the cache status and size (left out
+// when negative, unknown).
+func writeHeadOnly(c *gin.Context, size int64, hit bool) {
+	setArtifactCacheStatus(c, hit)
+	if size >= 0 {
+		c.Header("Content-Length", strconv.FormatInt(size, 10))
+	}
+	c.Status(http.StatusOK)
+	c.Writer.WriteHeaderNow()
 }

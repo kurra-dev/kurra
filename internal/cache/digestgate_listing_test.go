@@ -58,46 +58,38 @@ func newListingAdapter(listed ...string) *listingAdapter {
 }
 
 func TestGatewayFetch_ListingAdapterRefusesAFileTheIndexDoesNotList(t *testing.T) {
-	for _, mode := range []FetchMode{FetchModeCacheFirst, FetchModeDirect} {
-		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			a := newListingAdapter("left-pad/-/other-1.0.0.tgz")
-			gw, store := adapterGateway(t, a)
-			_, _, err := fetchAll(gw, digestArt, a, mode)
-			var status *registry.ErrUpstreamStatus
-			if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound {
-				t.Fatalf("err = %v, want a 404", err)
-			}
-			if a.calls != 0 {
-				t.Errorf("the unlisted file was fetched %d time(s)", a.calls)
-			}
-			if a.metaCalls != 1 {
-				t.Errorf("metadata fetched %d times, want one live fetch", a.metaCalls)
-			}
-			waitStoreEmpty(t, store)
-		})
+	a := newListingAdapter("left-pad/-/other-1.0.0.tgz")
+	gw, store := adapterGateway(t, a)
+	_, _, err := fetchAll(gw, digestArt, a)
+	var status *registry.ErrUpstreamStatus
+	if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound {
+		t.Fatalf("err = %v, want a 404", err)
 	}
+	if a.calls != 0 {
+		t.Errorf("the unlisted file was fetched %d time(s)", a.calls)
+	}
+	if a.metaCalls != 1 {
+		t.Errorf("metadata fetched %d times, want one live fetch", a.metaCalls)
+	}
+	waitStoreEmpty(t, store)
 }
 
 func TestGatewayFetch_ListingAdapterHoldsAListedFileToItsDigest(t *testing.T) {
-	for _, mode := range []FetchMode{FetchModeCacheFirst, FetchModeDirect} {
-		t.Run(fmt.Sprint(mode), func(t *testing.T) {
-			a := newListingAdapter(digestArt.Path)
-			a.body = "tampered"
-			gw, store := adapterGateway(t, a)
-			if _, _, err := fetchAll(gw, digestArt, a, mode); !errors.Is(err, ErrIntegrity) {
-				t.Fatalf("err = %v, want ErrIntegrity", err)
-			}
-			waitStoreEmpty(t, store)
+	a := newListingAdapter(digestArt.Path)
+	a.body = "tampered"
+	gw, store := adapterGateway(t, a)
+	if _, _, err := fetchAll(gw, digestArt, a); !errors.Is(err, ErrIntegrity) {
+		t.Fatalf("err = %v, want ErrIntegrity", err)
+	}
+	waitStoreEmpty(t, store)
 
-			a.body = "genuine"
-			next := digestArt
-			next.Path = "left-pad/-/left-pad-1.0.1.tgz"
-			a.metadata += "\n" + next.Path
-			body, _, err := fetchAll(gw, next, a, mode)
-			if err != nil || body != "genuine" {
-				t.Fatalf("listed file: body %q, err %v", body, err)
-			}
-		})
+	a.body = "genuine"
+	next := digestArt
+	next.Path = "left-pad/-/left-pad-1.0.1.tgz"
+	a.metadata += "\n" + next.Path
+	body, _, err := fetchAll(gw, next, a)
+	if err != nil || body != "genuine" {
+		t.Fatalf("listed file: body %q, err %v", body, err)
 	}
 }
 
@@ -121,7 +113,7 @@ func TestGatewayFetch_ListingAdapterRevalidatesAStaleCopyBeforeRefusing(t *testi
 		gw, store := adapterGateway(t, a)
 		seed(t, a, gw)
 		a.metadata = digestArt.Path // the release appeared after the copy was taken
-		body, _, err := fetchAll(gw, digestArt, a, FetchModeCacheFirst)
+		body, _, err := fetchAll(gw, digestArt, a)
 		if err != nil || body != "genuine" {
 			t.Fatalf("body %q, err %v", body, err)
 		}
@@ -135,7 +127,7 @@ func TestGatewayFetch_ListingAdapterRevalidatesAStaleCopyBeforeRefusing(t *testi
 		a := newListingAdapter("left-pad/-/other-1.0.0.tgz")
 		gw, store := adapterGateway(t, a)
 		seed(t, a, gw)
-		_, _, err := fetchAll(gw, digestArt, a, FetchModeCacheFirst)
+		_, _, err := fetchAll(gw, digestArt, a)
 		var status *registry.ErrUpstreamStatus
 		if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound {
 			t.Fatalf("err = %v, want a 404", err)
@@ -150,7 +142,7 @@ func TestGatewayFetch_ListingAdapterRevalidatesAStaleCopyBeforeRefusing(t *testi
 		a := newListingAdapter(digestArt.Path)
 		gw, store := adapterGateway(t, a)
 		seed(t, a, gw)
-		if _, _, err := fetchAll(gw, digestArt, a, FetchModeCacheFirst); err != nil {
+		if _, _, err := fetchAll(gw, digestArt, a); err != nil {
 			t.Fatal(err)
 		}
 		if a.metaCalls != 1 {
@@ -168,7 +160,7 @@ func TestGatewayFetch_MissingIndexIsA404OnlyForAListingAdapter(t *testing.T) {
 			listing := newListingAdapter(digestArt.Path)
 			listing.status = code
 			gw, _ := adapterGateway(t, listing)
-			_, _, err := fetchAll(gw, digestArt, listing, FetchModeCacheFirst)
+			_, _, err := fetchAll(gw, digestArt, listing)
 			var status *registry.ErrUpstreamStatus
 			if !errors.As(err, &status) || status.StatusCode != http.StatusNotFound {
 				t.Fatalf("listing adapter: err = %v, want a 404", err)
@@ -176,7 +168,7 @@ func TestGatewayFetch_MissingIndexIsA404OnlyForAListingAdapter(t *testing.T) {
 
 			plain := &statusDigestAdapter{digestAdapter: digestAdapter{fakeAdapter: fakeAdapter{name: "npm", body: "genuine"}}, status: code}
 			gw, _ = adapterGateway(t, plain)
-			_, _, err = fetchAll(gw, digestArt, plain, FetchModeCacheFirst)
+			_, _, err = fetchAll(gw, digestArt, plain)
 			if err == nil || errors.As(err, &status) {
 				t.Fatalf("plain digest adapter: err = %v, want the generic lookup failure", err)
 			}

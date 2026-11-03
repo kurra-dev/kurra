@@ -131,16 +131,6 @@ func ociByKind(deps Deps) gin.HandlerFunc {
 	}
 }
 
-// dockerBlobFetchSetting is a Docker mirror's own blob_fetch_mode, empty when
-// it sets none.
-func dockerBlobFetchSetting(reg registries.Registry) string {
-	if reg.Ecosystem != ecosystem.Docker {
-		return ""
-	}
-	m, _ := reg.Settings[registries.SettingBlobFetchMode].(string)
-	return m
-}
-
 // ociMirrorOf is the mirror a mirror registry stands for. Its registry id
 // keys the mirror's cache entries and catalog rows, so two mirrors of one
 // upstream never share them.
@@ -149,5 +139,5 @@ func ociMirrorOf(reg registries.Registry) (ociMirror, bool) {
 	if !ok {
 		return ociMirror{}, false
 	}
-	return ociMirror{upstreamID: reg.ID, Mirror: base, blobFetchMode: dockerBlobFetchSetting(reg)}, true
+	return ociMirror{upstreamID: reg.ID, Mirror: base}, true
 }

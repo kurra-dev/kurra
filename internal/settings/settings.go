@@ -92,7 +92,8 @@ func (k Kind) String() string {
 type Definition struct {
 	Key  string
 	Kind Kind
-	// Enum lists the allowed values of a KindEnum setting.
+	// Enum lists the values offered for a KindEnum setting. A retired value
+	// (see retiredValues) is accepted too, but not offered.
 	Enum []string
 	Doc  string
 }
@@ -115,6 +116,12 @@ var orgOnly = map[string]bool{
 // by a tenant for itself.
 func IsOrgOnly(key string) bool { return orgOnly[key] }
 
+// retiredValues are values a KindEnum setting still accepts, for ever, though
+// they are no longer offered: direct fetch mode now means cache_first.
+var retiredValues = map[string][]string{
+	KeyFetchMode: {"direct"},
+}
+
 var definitions = []Definition{
 	{KeyAdvisoryBlockEnabled, KindBool, nil, "Block packages with a known advisory at or above the severity threshold."},
 	{KeyAdvisoryBlockSeverity, KindEnum, []string{"low", "moderate", "high", "critical"}, "Lowest advisory severity that blocks; an organization's value is a floor for its tenants."},
@@ -123,8 +130,8 @@ var definitions = []Definition{
 	{KeyGovernanceFailClosed, KindBool, nil, "Refuse a request when the blocklist cannot answer, instead of allowing it."},
 
 	{KeyDisabledEcosystems, KindStringList, nil, "Ecosystems whose artifacts and package documents are refused."},
-	{KeyFetchMode, KindEnum, []string{"cache_first", "direct"}, "How a cache miss is served when the ecosystem has no override."},
-	{KeyFetchModeOverrides, KindObject, nil, "Fetch mode per ecosystem."},
+	{KeyFetchMode, KindEnum, []string{"cache_first"}, "How a cache miss is served: every miss is fetched once, checked and stored before it is served. The retired direct is still accepted and means the same."},
+	{KeyFetchModeOverrides, KindObject, nil, "Fetch mode per ecosystem; every value, direct included, means cache_first."},
 	{KeyDeliveryMode, KindEnum, []string{"proxy", "redirect"}, "Default delivery mode of registries that set none."},
 
 	{KeyRateLimitRPS, KindNumber, nil, "Requests per second allowed per tenant."},
@@ -221,7 +228,10 @@ func (d Definition) check(v any) string {
 		if !ok {
 			return "must be " + d.Kind.String()
 		}
-		if !slices.Contains(d.Enum, s) {
+		if !slices.Contains(d.Enum, s) && !slices.Contains(retiredValues[d.Key], s) {
+			if len(d.Enum) == 1 {
+				return "must be " + d.Enum[0]
+			}
 			return "must be one of " + strings.Join(d.Enum, ", ")
 		}
 	case KindStringList:

@@ -22,8 +22,7 @@ import (
 const rateLimitConcurrencyRetryAfter = time.Second
 
 // resolveTenantLimits reads a tenant's rate-limit overrides out of an
-// EffectiveSettings map (mirrors cache.ResolveFetchMode's pattern,
-// internal/cache/fetchmode.go):
+// EffectiveSettings map:
 //
 //	settings["rate_limit_rps"]         float64
 //	settings["rate_limit_burst"]       float64

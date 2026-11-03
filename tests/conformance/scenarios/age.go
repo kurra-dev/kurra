@@ -239,11 +239,11 @@ func ageScenarios() []*engine.Scenario {
 			},
 		},
 		{
-			Name:        "min-age-enforced-in-direct-fetch-mode",
+			Name:        "min-age-enforced-with-stored-direct-fetch-mode",
 			Category:    "age",
 			Profile:     "enterprise",
 			Needs:       needsAge,
-			Description: "Streaming straight from the upstream (fetch_mode=direct) does not let a too-new version past the age policy.",
+			Description: "A tenant whose fetch_mode still says the retired direct is served by the fill, so a too-new version is refused by the age policy before its bytes are fetched.",
 			Run: func(c *engine.Ctx) {
 				c.Settings(map[string]any{"min_age_days": 7, "fetch_mode": "direct"})
 				ref := c.Fixture(engine.FixtureFresh)

@@ -105,8 +105,8 @@ func statHitFor(gw *Gateway, art registry.Artifact, adapter registry.Adapter) er
 	return err
 }
 
-func fetchFor(gw *Gateway, art registry.Artifact, adapter registry.Adapter, mode FetchMode) error {
-	rc, _, err := gw.fetchMode(context.Background(), robustnessPrincipal, art, adapter, mode)
+func fetchFor(gw *Gateway, art registry.Artifact, adapter registry.Adapter) error {
+	rc, _, err := gw.FetchWithAdapter(context.Background(), robustnessPrincipal, art, adapter)
 	if err == nil {
 		_, _ = io.Copy(io.Discard, rc)
 		_ = rc.Close()
@@ -136,46 +136,41 @@ func TestEcosystemDisabled_RefusesPackageDocuments(t *testing.T) {
 func TestNameGates_RefuseOnEveryPath(t *testing.T) {
 	for _, gate := range nameGates() {
 		t.Run(gate.name, func(t *testing.T) {
-			for _, mode := range []struct {
-				name string
-				mode FetchMode
-			}{{"cache_first", FetchModeCacheFirst}, {"direct", FetchModeDirect}} {
-				t.Run(mode.name+"/cold", func(t *testing.T) {
-					var on atomic.Bool
-					fake := &fakeAdapter{name: "npm", body: "bytes"}
-					adapter := releaseTimed{fake}
-					gw := robustnessGateway(t, memstore.New(), adapter)
-					gate.install(gw, &on)
-					on.Store(true)
-					if err := fetchFor(gw, robustnessArtifact, adapter, mode.mode); !gate.refused(err) {
-						t.Fatalf("err = %v, want a %s refusal", err, gate.name)
-					}
-					if fake.calls != 0 {
-						t.Fatal("the upstream was contacted for a refused artifact")
-					}
-				})
+			t.Run("cold", func(t *testing.T) {
+				var on atomic.Bool
+				fake := &fakeAdapter{name: "npm", body: "bytes"}
+				adapter := releaseTimed{fake}
+				gw := robustnessGateway(t, memstore.New(), adapter)
+				gate.install(gw, &on)
+				on.Store(true)
+				if err := fetchFor(gw, robustnessArtifact, adapter); !gate.refused(err) {
+					t.Fatalf("err = %v, want a %s refusal", err, gate.name)
+				}
+				if fake.calls != 0 {
+					t.Fatal("the upstream was contacted for a refused artifact")
+				}
+			})
 
-				t.Run(mode.name+"/already cached", func(t *testing.T) {
-					var on atomic.Bool
-					adapter := releaseTimed{&fakeAdapter{name: "npm", body: "bytes"}}
-					gw := robustnessGateway(t, memstore.New(), adapter)
-					gate.install(gw, &on)
-					if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
-						t.Fatalf("priming fetch: %v", err)
-					}
-					on.Store(true)
-					if err := fetchFor(gw, robustnessArtifact, adapter, mode.mode); !gate.refused(err) {
-						t.Fatalf("err = %v, want a %s refusal of the cached copy", err, gate.name)
-					}
-				})
-			}
+			t.Run("already cached", func(t *testing.T) {
+				var on atomic.Bool
+				adapter := releaseTimed{&fakeAdapter{name: "npm", body: "bytes"}}
+				gw := robustnessGateway(t, memstore.New(), adapter)
+				gate.install(gw, &on)
+				if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
+					t.Fatalf("priming fetch: %v", err)
+				}
+				on.Store(true)
+				if err := fetchFor(gw, robustnessArtifact, adapter); !gate.refused(err) {
+					t.Fatalf("err = %v, want a %s refusal of the cached copy", err, gate.name)
+				}
+			})
 
 			t.Run("HEAD of a cached artifact", func(t *testing.T) {
 				var on atomic.Bool
 				adapter := releaseTimed{&fakeAdapter{name: "npm", body: "bytes"}}
 				gw := robustnessGateway(t, memstore.New(), adapter)
 				gate.install(gw, &on)
-				if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+				if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 					t.Fatalf("priming fetch: %v", err)
 				}
 				on.Store(true)
@@ -206,14 +201,14 @@ func TestNameGates_RefuseOnEveryPath(t *testing.T) {
 				gate.install(gw, &on)
 
 				leader := make(chan error, 1)
-				go func() { leader <- fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst) }()
+				go func() { leader <- fetchFor(gw, robustnessArtifact, adapter) }()
 				for blocking.calls.Load() == 0 {
 					time.Sleep(time.Millisecond)
 				}
 				// The leader is past the gates; the policy tightens now.
 				on.Store(true)
 				follower := make(chan error, 1)
-				go func() { follower <- fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst) }()
+				go func() { follower <- fetchFor(gw, robustnessArtifact, adapter) }()
 				time.Sleep(50 * time.Millisecond)
 				close(blocking.release)
 

@@ -1023,7 +1023,7 @@ describe("Mirrors: delivery mode", () => {
 
     it("removes the key when the mode goes back to inherit, keeping the other settings", async () => {
       const fn = stubRegistriesApi(
-        withMode({ delivery_mode: "redirect", blob_fetch_mode: "direct" }),
+        withMode({ delivery_mode: "redirect", blob_fetch_mode: "cache_first" }),
       );
       const { user } = renderPage(admin, { edit: "hub" });
       const page = await formPage("Edit Docker Hub");
@@ -1037,7 +1037,7 @@ describe("Mirrors: delivery mode", () => {
       );
       await waitFor(() =>
         expect(patch(fn, "hub")).toEqual([
-          { settings: { blob_fetch_mode: "direct" } },
+          { settings: { blob_fetch_mode: "cache_first" } },
         ]),
       );
     });
@@ -1881,43 +1881,67 @@ describe("Mirrors: edit", () => {
       world({
         registries: [
           reg({
-            id: "hub",
-            ecosystem: "docker",
-            display_name: "Docker Hub",
-            slug: "hub",
-            upstream_url: "https://registry-1.docker.io",
+            id: "tf",
+            ecosystem: "terraform",
+            display_name: "Terraform",
+            slug: "tf",
+            upstream_url: "https://registry.terraform.io",
             settings: {
-              blob_fetch_mode: "cache_first",
+              module_passthrough: "allow",
               delivery_mode: "proxy",
             },
           }),
         ],
       }),
     );
-    const { user } = renderPage(admin, { edit: "hub" });
-    const dialog = await formPage("Edit Docker Hub");
+    const { user } = renderPage(admin, { edit: "tf" });
+    const dialog = await formPage("Edit Terraform");
     const days = within(dialog).getByLabelText(/^Retention/);
     await user.clear(days);
     await user.type(days, "90");
     await user.click(
-      within(dialog).getByRole("combobox", { name: /^Fetch mode/ }),
-    );
-    await user.click(
-      await screen.findByRole("option", {
-        name: "Direct (checked at end of stream)",
+      within(dialog).getByRole("combobox", {
+        name: /^Module sources Kurra can't cache/,
       }),
     );
+    await user.click(await screen.findByRole("option", { name: "Refuse it" }));
     await user.click(
       within(dialog).getByRole("button", { name: "Save changes" }),
     );
     await waitFor(() =>
-      expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/hub")).toEqual([
+      expect(calls(fn, "PATCH", "/api/v1/tenants/t1/registries/tf")).toEqual([
         {
           retention_days: 90,
-          settings: { blob_fetch_mode: "direct", delivery_mode: "proxy" },
+          settings: { module_passthrough: "block", delivery_mode: "proxy" },
         },
       ]),
     );
+  });
+
+  it("offers Cache first as a Docker mirror's only fetch mode, the retired Direct no longer", async () => {
+    stubRegistriesApi(
+      world({
+        registries: [
+          reg({
+            id: "hub",
+            ecosystem: "docker",
+            display_name: "Docker Hub",
+            slug: "hub",
+            upstream_url: "https://registry-1.docker.io",
+          }),
+        ],
+      }),
+    );
+    const { user } = renderPage(admin, { edit: "hub" });
+    const dialog = await formPage("Edit Docker Hub");
+    await user.click(
+      within(dialog).getByRole("combobox", { name: /^Fetch mode/ }),
+    );
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Cache first"]);
+    expect(
+      within(dialog).getByText(/Direct mode is retired/),
+    ).toBeInTheDocument();
   });
 
   it("offers no identity fields and starts with Save unavailable", async () => {

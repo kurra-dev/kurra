@@ -404,9 +404,9 @@ other proxies ignore it.
 
 | Response | `X-Accel-Buffering` | Why |
 |---|---|---|
-| A mirror artifact checked whole before its first byte: a cache hit, or a `cache_first` miss once committed to storage (read back from the pod's spool) | `yes` | kurra checked the bytes whole before the first one left; nginx can take the body as fast as kurra sends it and feed a slow client itself, so the pod is free sooner and a rollout does not cut what nginx already holds |
+| A mirror artifact checked whole before its first byte: a cache hit, or a miss once committed to storage (read back from the pod's spool) | `yes` | kurra checked the bytes whole before the first one left; nginx can take the body as fast as kurra sends it and feed a slow client itself, so the pod is free sooner and a rollout does not cut what nginx already holds |
 | A hosted file (whole or ranged), a console download | `yes` | the same |
-| A mirror miss in `direct` fetch mode | `no` | kurra checks the body as it streams and cuts the connection when a check (digest, signature policy, blocklist) fails at the end; nginx must pass the body on as it arrives so the client sees the cut, and kurra then sends at the client's pace |
+| A tailed mirror miss (a large file whose client checks its digest, read while its fill runs) | `no` | kurra sends the body before the fill's checks end and cuts the connection when one fails; nginx must pass the body on as it arrives so the client sees the cut, and kurra then sends at the client's pace |
 | Anything else (metadata, errors, `HEAD`, redirects, uploads) | not sent | the proxy's own setting applies |
 
 Recommended ingress-nginx annotations on kurra's Ingress (`ingress.annotations`,
@@ -443,7 +443,8 @@ memory limit` shows the value. Without a container limit nothing is set. A
 
 The limit also sizes how many cold artifact fills a pod keeps open at once,
 toward every upstream host from every tenant together. A fill sent to the
-bucket from memory (`KURRA_FILL_DIRECT_MAX`) holds three parts of
+bucket from memory (`KURRA_FILL_DIRECT_MAX`; still checked before it commits,
+and unrelated to the retired `direct` fetch mode) holds three parts of
 `KURRA_STORAGE_PART_SIZE_BYTES` (5 MiB), and those take an eighth of the Go
 memory limit; a fill held on the spool holds about 512 KiB, and those take
 the rest of half of it (`KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL`): 3 and 348 for a

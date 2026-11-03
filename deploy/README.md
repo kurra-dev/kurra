@@ -184,7 +184,7 @@ handle it (a 307 to a short-lived presigned URL). See
 | `KURRA_SPOOL_SERVE_BUDGET_BYTES` | `1073741824` (1 GiB) | What committed files may hold in `KURRA_SPOOL_DIR` while the clients that waited on them read them; greater than zero. A file with no room is read from the bucket instead, and a client that has read for 30s, or reads while this is past four fifths full, reads the rest from the bucket. |
 | `KURRA_SPOOL_WAIT` | `5s` | How long a fill waits for room in `KURRA_SPOOL_BUDGET_BYTES`, when it starts and while it runs; `0` does not wait. A running fill gets room ahead of a new one. |
 | `KURRA_SPOOL_MAX_FILE_BYTES` | `1073741824` (1 GiB) | The largest file spooled whole; greater than zero. A larger one is stored without a local copy, so it is not checked on its bytes. A file whose client checks its digest is not held to it, only to what `KURRA_SPOOL_BUDGET_BYTES` admits. |
-| `KURRA_FILL_DIRECT_MAX` | from the memory limit | Most fills on this replica at once that send their file to the bucket from memory, three parts each. Unset or `0`, as many as take an eighth of the Go memory limit, at least `2`, or `16` with no limit: `3` for a 512 MiB container. |
+| `KURRA_FILL_DIRECT_MAX` | from the memory limit | Most fills on this replica at once that send their file to the bucket from memory, three parts each (storage-direct fills: still checked before they commit, and unrelated to the retired `direct` fetch mode). Unset or `0`, as many as take an eighth of the Go memory limit, at least `2`, or `16` with no limit: `3` for a 512 MiB container. |
 | `KURRA_FILL_PART_WORKERS` | `4` | Parts one fill uploads at once; greater than zero. |
 | `KURRA_STORAGE_PART_SIZE_BYTES` | `0` (5 MiB) | Part size of a fill's upload; anything under S3's 5 MiB minimum is that minimum. Larger parts mean fewer requests and more memory per storage-direct fill. |
 | `KURRA_FILL_MAX_CHECKING` | `0` (four per CPU, at least 16) | Most fills on this replica checking and committing their file at once, once it has arrived; the rest wait their turn with their bytes held. |
@@ -472,11 +472,11 @@ Set `KURRA_METRICS_ADDR` (for example `:9090`) to serve Prometheus metrics at
 network. Every metric is prefixed `kurra_`.
 
 Alert on `increase(kurra_goroutine_panics_total[10m]) > 0`. kurra recovers a
-panic in the background work it runs (direct-mode cache writes, advisory
+panic in the background work it runs (cold fills, advisory
 fan-out, the invalidation subscriber, the telemetry reporter) and keeps
 serving, so the counter and the `goroutine panicked` error log, which carries
 the stack, are the only signs of it. The `name` label says which work:
-`cache.background_put`, `advisory.on_change`, `registries.seed_backfill`,
+`cache.fill`, `advisory.on_change`, `registries.seed_backfill`,
 `invalidation.hub`, `telemetry.reporter`. The last two are restarted with a
 1s-to-30s backoff; a rising count for either means a loop that keeps failing.
 
@@ -497,7 +497,7 @@ transfer, and `phase`, how far it had got: `open` (before the first byte),
 whole), `client` (the client went away), `client_timeout` (it stopped reading
 for `KURRA_HTTP_WRITE_IDLE_TIMEOUT`), `upstream`, `upstream_timeout`,
 `storage`, `storage_timeout`, `policy` and `integrity` (a check refused the
-artifact; checked at the end of the body in `direct` fetch mode), `limit` (a
+artifact; at the end of the body only for a tailed miss), `limit` (a
 size or rate limit of kurra's own) and `shutdown` (kurra closed the
 connection while stopping). A rise in `storage` or `upstream` against `none`
 points at the backend; `client_timeout` at clients or a proxy in front of

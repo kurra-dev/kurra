@@ -13,8 +13,7 @@ import (
 )
 
 // WithObservability wires tp/mp into Gateway for the fetch path's tracing
-// and metrics — see fetchMode/fetchUpstream/populate/fetchDirect/
-// FetchMetadataLive. Without this option, Gateway stays on the genuine
+// and metrics — see deliver/fetchUpstream/populate/FetchMetadataLive. Without this option, Gateway stays on the genuine
 // no-op providers New sets by default, so every instrumented call site is
 // unconditional and free when tracing/metrics are disabled — see
 // the architecture doc.
@@ -51,7 +50,7 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 			g.inflightWait = h
 		}
 		if h, err := meter.Float64Histogram("cache.promote.duration",
-			metric.WithDescription("Time to publish a checked object from its staging name to its key, for a direct-mode fetch and a store that cannot commit"),
+			metric.WithDescription("Time to publish a checked object from its staging name to its key, for a store that cannot commit"),
 			metric.WithUnit("s"),
 		); err == nil {
 			g.promoteDuration = h
@@ -274,7 +273,7 @@ func (g *Gateway) countRefusal(ctx context.Context, ecosystem, reason string) {
 // result — both bounded, fixed sets; deliberately never a tenant ID, which
 // would be unbounded Prometheus cardinality — see the architecture doc) and
 // annotates the current span, if one is recording, with the hit/miss
-// outcome. No new span: fetchMode's hit/miss decision is a moment within
+// outcome. No new span: deliver's hit/miss decision is a moment within
 // the caller's existing (HTTP request, or whatever ctx carries) span, not
 // its own unit of work.
 func recordCacheResult(ctx context.Context, g *Gateway, ecosystem string, hit bool) {

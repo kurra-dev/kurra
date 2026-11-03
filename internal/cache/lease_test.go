@@ -107,7 +107,7 @@ func TestLease_ReplicasMakeOneUpstreamFetch(t *testing.T) {
 
 	results := make(chan error, 3)
 	for _, gw := range []*Gateway{a, b, c} {
-		go func() { results <- fetchFor(gw, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+		go func() { results <- fetchFor(gw, robustnessArtifact, upstream) }()
 	}
 	for upstream.calls.Load() == 0 {
 		time.Sleep(time.Millisecond)
@@ -137,7 +137,7 @@ func TestLease_AWaiterTakesOverWhenTheHolderDies(t *testing.T) {
 	gw := replica(t, store, adapter, leaser)
 
 	done := make(chan error, 1)
-	go func() { done <- fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst) }()
+	go func() { done <- fetchFor(gw, robustnessArtifact, adapter) }()
 	time.Sleep(30 * time.Millisecond)
 	select {
 	case err := <-done:
@@ -161,7 +161,7 @@ func TestLease_FailsOpenWhenTheLeaseStoreErrors(t *testing.T) {
 	leaser.err = errors.New("valkey down")
 	adapter := &fakeAdapter{name: "npm", body: "bytes"}
 	gw := replica(t, memstore.New(), adapter, leaser)
-	if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+	if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 		t.Fatalf("fetch: %v", err)
 	}
 	if adapter.calls != 1 {
@@ -202,7 +202,7 @@ func TestLease_IsExtendedWhileFetching(t *testing.T) {
 	gw.Leaser = countingExtender{FetchLeaser: leaser, extends: &extends, mu: &mu}
 
 	done := make(chan error, 1)
-	go func() { done <- fetchFor(gw, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	go func() { done <- fetchFor(gw, robustnessArtifact, upstream) }()
 	for upstream.calls.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
@@ -281,11 +281,11 @@ func TestLease_AWaiterIsToldARefusalWithoutFetching(t *testing.T) {
 	waiter := replica(t, store, waiterUpstream, leaser)
 
 	holderDone := make(chan error, 1)
-	go func() { holderDone <- fetchFor(holder, robustnessArtifact, holderUpstream, FetchModeCacheFirst) }()
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, holderUpstream) }()
 	gate.waitEntered(t) // the holder has the lease and is checking
 
 	waiterDone := make(chan error, 1)
-	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream, FetchModeCacheFirst) }()
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream) }()
 	time.Sleep(40 * time.Millisecond)
 	close(gate.release)
 
@@ -319,12 +319,12 @@ func TestLease_AFailedHolderLetsAWaiterTryOnce(t *testing.T) {
 	waiter := replica(t, store, waiterUpstream, leaser)
 
 	holderDone := make(chan error, 1)
-	go func() { holderDone <- fetchFor(holder, robustnessArtifact, failing, FetchModeCacheFirst) }()
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, failing) }()
 	for blocked.calls.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
 	waiterDone := make(chan error, 1)
-	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream, FetchModeCacheFirst) }()
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream) }()
 	time.Sleep(40 * time.Millisecond)
 	close(blocked.release)
 
@@ -375,12 +375,12 @@ func TestLease_ABusyHolderLetsAWaiterFetchAtOnce(t *testing.T) {
 	waiter.leasePoll, waiter.leaseRecheck = time.Hour, time.Hour // only the notice wakes it
 
 	holderDone := make(chan error, 1)
-	go func() { holderDone <- fetchFor(holder, robustnessArtifact, busy, FetchModeCacheFirst) }()
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, busy) }()
 	for blocked.calls.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
 	waiterDone := make(chan error, 1)
-	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream, FetchModeCacheFirst) }()
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, waiterUpstream) }()
 	time.Sleep(40 * time.Millisecond)
 	close(blocked.release)
 
@@ -420,7 +420,7 @@ func TestLease_AnEarlierHoldersOutcomeIsNotAppliedToALaterOne(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "bytes"}
 	gw := replica(t, store, adapter, leaser)
 	done := make(chan error, 1)
-	go func() { done <- fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst) }()
+	go func() { done <- fetchFor(gw, robustnessArtifact, adapter) }()
 	time.Sleep(40 * time.Millisecond)
 	select {
 	case err := <-done:
@@ -468,7 +468,7 @@ func TestLease_AnOutcomeMissedByAHairIsStillHonoured(t *testing.T) {
 	adapter := &fakeAdapter{name: "npm", body: "bytes"}
 	gw := replica(t, memstore.New(), adapter, h)
 
-	err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst)
+	err := fetchFor(gw, robustnessArtifact, adapter)
 	var peer *ErrRefusedByPeer
 	if !errors.As(err, &peer) {
 		t.Fatalf("err = %v, want the holder's refusal", err)
@@ -491,12 +491,12 @@ func TestLease_AStoredOutcomeEndsTheWaitWithoutPollingStorage(t *testing.T) {
 	waiter := replica(t, store, upstream, leaser)
 
 	holderDone := make(chan error, 1)
-	go func() { holderDone <- fetchFor(holder, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, upstream) }()
 	for upstream.calls.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
 	waiterDone := make(chan error, 1)
-	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, upstream) }()
 	time.Sleep(200 * time.Millisecond) // many polls
 	store.n.Store(0)
 	close(upstream.release)
@@ -602,12 +602,12 @@ func TestLease_AWatcherIsWokenByTheOutcome(t *testing.T) {
 	holder.leaseRecheck, waiter.leaseRecheck = time.Minute, time.Minute
 
 	holderDone := make(chan error, 1)
-	go func() { holderDone <- fetchFor(holder, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	go func() { holderDone <- fetchFor(holder, robustnessArtifact, upstream) }()
 	for upstream.calls.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
 	waiterDone := make(chan error, 1)
-	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, upstream, FetchModeCacheFirst) }()
+	go func() { waiterDone <- fetchFor(waiter, robustnessArtifact, upstream) }()
 	time.Sleep(100 * time.Millisecond)
 	close(upstream.release)
 	if err := <-holderDone; err != nil {
@@ -640,7 +640,7 @@ func TestLease_AWatcherLooksAgainWithoutANotice(t *testing.T) {
 	gw.leasePoll, gw.leaseRecheck = time.Minute, 20*time.Millisecond
 
 	done := make(chan error, 1)
-	go func() { done <- fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst) }()
+	go func() { done <- fetchFor(gw, robustnessArtifact, adapter) }()
 	time.Sleep(30 * time.Millisecond)
 	// The holder stored the file and published its outcome; the notice is lost.
 	if _, err := store.Put(context.Background(), key, strings.NewReader("bytes")); err != nil {

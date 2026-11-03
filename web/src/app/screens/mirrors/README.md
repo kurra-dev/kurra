@@ -40,8 +40,8 @@ Create (`POST`, `registries:admin`, audited as `registry.create`)
   a `422` on `upstream_url` ("must be a public, resolvable host: not loopback, link-local, or a private address"); a malformed URL is a `422`
   on the same field with a different message. The tenant's mirror limit is the effective `max_mirrors` the entitlements endpoints
   report (the tenant record carries no limit); `403 quota_exceeded` is that limit being reached.
-- `settings` that apply to mirrors: Docker `blob_fetch_mode` (`cache_first` default, or `direct`: the first pull of a layer is streamed and its digest, signature and
-  attestation are checked at the end of the stream; the change is audited), Terraform `module_passthrough` (`allow` default or `block`), Helm `oci` (fixed at creation:
+- `settings` that apply to mirrors: Docker `blob_fetch_mode` (`cache_first`, the only choice offered: every layer is stored and checked before it is served; the
+  retired `direct` is still accepted, means the same, and is reported as `cache_first`), Terraform `module_passthrough` (`allow` default or `block`), Helm `oci` (fixed at creation:
   OCI chart registry on its own hostname, or a classic chart repository at `/helm/<slug>/`), and for a classic Helm mirror
   `merge_pruned_versions` (bool) and `chart_hosts` (up to 32 hosts). Anything else is `422 settings.<key>`.
 

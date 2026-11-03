@@ -11,15 +11,11 @@ import (
 
 // DeliverOptions shape how Deliver answers.
 type DeliverOptions struct {
-	// Mode is the fetch mode a lower layer (a registry) asks for on a miss;
-	// nil uses the tenant's fetch_mode. A fetch_mode or fetch_mode_overrides
-	// entry the organization sets for the ecosystem takes precedence over it.
-	Mode *FetchMode
 	// Redirect asks for a presigned URL instead of the bytes. The caller
 	// sets it only for a GET of a redirectable route on a registry whose
 	// effective delivery mode is redirect. Deliver still streams when the
 	// object is smaller than MinBytes, its size is unknown, the store can't
-	// presign, or the miss is fetched in direct mode.
+	// presign, or the miss is tailed.
 	Redirect bool
 	// MinBytes is the smallest object Deliver redirects.
 	MinBytes int64
@@ -45,16 +41,12 @@ type Delivery struct {
 	Body io.ReadCloser
 	// Hit reports whether art was already cached.
 	Hit bool
-	// Direct reports a direct-mode miss: Body is the upstream response,
-	// checked as it is read, and a check that fails at its end fails the read.
-	// Any other Body was checked whole before it was returned, unless Tail is
-	// set: read from storage, or on a cache_first miss from the fill's local
-	// copy of the file it committed.
-	Direct bool
 	// Tail reports a miss read from its fill's local copy while the fill
 	// runs, for a client that checks the bytes against a digest it already
 	// holds. A fill that does not commit fails the read before the last byte,
-	// short of Info.Size.
+	// short of Info.Size. Any other Body was checked whole before it was
+	// returned: read from storage, or on a miss from the fill's local copy of
+	// the file it committed.
 	Tail bool
 	// Offset is where Body starts in the object: DeliverOptions.Offset when
 	// that was honoured, else 0 for the whole object.
@@ -79,31 +71,13 @@ func infoOf(rc io.ReadCloser) storage.ObjectInfo {
 
 // Deliver is the single entry point for serving a mirror artifact: it
 // resolves art through governance (resolveHit) and either streams it or,
-// where opts allow, answers with a presigned URL. A cache_first miss is
-// populated first and may then redirect; a direct-mode miss always streams.
+// where opts allow, answers with a presigned URL. A miss is filled first and
+// may then redirect, unless it is tailed. No setting changes how a miss is
+// fetched: a fetch_mode, fetch_mode_overrides or blob_fetch_mode of direct
+// is accepted and means the same as cache_first.
 func (g *Gateway) Deliver(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, opts DeliverOptions) (Delivery, error) {
-	mode := g.tenantFetchMode(ctx, principal, art)
-	if opts.Mode != nil && !g.fetchModePinned(ctx, principal.TenantID, art.Ecosystem) {
-		mode = *opts.Mode
-	}
 	opts.tail = opts.Offset == 0 && !opts.NoTail
-	return g.deliver(ctx, principal, art, adapter, mode, opts)
-}
-
-// fetchModePinned reports whether the organization fixes art's fetch mode, so
-// a mode asked for by a lower layer is ignored. A lookup error counts as
-// pinned (the tenant-resolved mode then falls back to cache_first); a resolver
-// that cannot report the organization's settings counts as not pinned.
-func (g *Gateway) fetchModePinned(ctx context.Context, tenantID, ecosystem string) bool {
-	r, ok := g.Settings.(OrgSettingsResolver)
-	if !ok {
-		return false
-	}
-	org, err := r.OrgSettings(ctx, tenantID)
-	if err != nil {
-		return true
-	}
-	return OrgPinsFetchMode(org, ecosystem)
+	return g.deliver(ctx, principal, art, adapter, opts)
 }
 
 // presignForDelivery presigns key when opts ask for a redirect and the

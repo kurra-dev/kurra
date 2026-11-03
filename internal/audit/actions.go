@@ -54,8 +54,8 @@ const (
 	ActionRegistryRetentionPurge        = "registry.retention_purge"
 	ActionRegistryCachePurge            = "registry.cache_purge"
 	ActionRegistryStrictMode            = "registry.strict_mode"
-	ActionRegistryBlobFetchMode         = "registry.blob_fetch_mode"
-	ActionRegistryDeliveryMode          = "registry.delivery_mode" // detail carries the new value, "inherit" when unset
+	ActionRegistryBlobFetchMode         = "registry.blob_fetch_mode" // no longer recorded (the setting has one meaning); kept for entries already written
+	ActionRegistryDeliveryMode          = "registry.delivery_mode"   // detail carries the new value, "inherit" when unset
 	ActionRegistryMergePruned           = "registry.merge_pruned_versions"
 	ActionRegistryChartHosts            = "registry.chart_hosts"
 	ActionRegistryAttestationPublishers = "registry.attestation_publishers" // detail carries the new list and the one it replaced

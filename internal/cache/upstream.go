@@ -47,11 +47,11 @@ func (g *Gateway) SelectHealthTracker(ctx context.Context, organizationID string
 // upstream quota — see gatewayQuotaObserver.
 //
 // Wrapped in a span + upstream-fetch-duration histogram (label: ecosystem
-// — bounded fixed set), shared by both fetch modes since both funnel
+// — bounded fixed set), shared by every fetch since all of them funnel
 // through here. Nests as a normal child span when ctx is a real request
-// context (fetchDirect's foreground call); becomes populate's own
-// independently-rooted trace's child when ctx is populate's
-// context.Background()-derived one — see populate's doc comment.
+// context; becomes populate's own independently-rooted trace's child when
+// ctx is populate's context.Background()-derived one — see populate's doc
+// comment.
 //
 // The returned body holds the call's in-flight slot until it is read to its
 // end or closed. waiters, when set, counts the requests waiting on the fetch.

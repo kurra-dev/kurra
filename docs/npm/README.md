@@ -87,7 +87,7 @@ not fall back to another registry.
   comment for why this cache is deliberately in-memory-only, and
   [the gateway flow](../gateway/flows.md#package-documents-live-metadata).
 - Cache-through tarball fetch, with the same single-flight coalescing,
-  fetch-mode choice (cache-first/direct), and outbound-credential support.
+  checks before serving, and outbound-credential support.
 - **Each mirror registry carries its own upstream**
   (`upstream_url` on the registry row, validated against the organisation's
   private-network allowlist when written and again at dial time) and an
@@ -373,8 +373,9 @@ With `redirect`:
 - **Always streamed through kurra:** packuments and per-version documents,
   `HEAD`, small tarballs, the audit routes, every tarball Yarn 1 asks for (see
   below), and everything when the tenant's store cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
-  redirected like a hit. In `direct` mode the miss streams to the client.
+- **Mirror misses:** a miss is fetched, stored and then redirected like a hit,
+  unless it is a large tarball npm reads as it arrives (see [the digest-pinned
+  tail](../gateway/flows.md#the-digest-pinned-tail)), which streams.
 - An unauthenticated request is `401`, and a reserved or governance-denied
   package is refused (`403`, or `451` for a block), never redirected.
 

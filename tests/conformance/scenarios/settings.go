@@ -115,36 +115,76 @@ func settingsScenarios() []*engine.Scenario {
 			},
 		},
 		{
-			Name:        "fetch-mode-direct-first-fetch",
+			Name:        "fetch-mode-direct-is-the-fill",
 			Category:    "settings",
-			Description: "With fetch_mode=direct the first download is served while it is stored, then answered from cache.",
+			Serial:      true,
+			Description: "The retired fetch_mode=direct is still accepted and means cache_first: clients missing the same artifact at once trigger one upstream download, and it is stored before it is served.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureLarge)
+				res := artifactResource(ref)
+				c.Settings(map[string]any{"fetch_mode": "direct"})
+				c.Fault(fixture.Rule{Path: res.UpstreamPath(), Fault: "slow", Delay: 3 * time.Second})
+
+				run := c.RunMany(4, engine.OpInstall, engine.FixtureLarge)
+				engine.RequireSuccess(c.T, run)
+				for i, e := range run.Execs {
+					if e.ExitCode != 0 {
+						c.T.Errorf("client %d failed: %s", i+1, e.Output())
+						c.T.FailNow()
+					}
+				}
+				engine.RequireUpstreamCount(c.T, run, upstreamArtifact(res), 1)
+
+				// Stored before it was served, so the next client is a hit at once.
+				c.Fault()
+				c.FreshClient()
+				again := c.RunRef(engine.OpInstall, ref)
+				engine.RequireSuccess(c.T, again)
+				engine.RequireCacheHit(c.T, again, artifact(c, res))
+				engine.RequireNoUpstreamRequest(c.T, again, upstreamArtifact(res))
+			},
+		},
+		{
+			Name:        "fetch-mode-override-direct-is-the-fill",
+			Category:    "settings",
+			Needs:       []engine.Capability{engine.CapIntegrity},
+			Description: "A fetch_mode_overrides entry of the retired direct is accepted and means cache_first: an artifact that fails its digest is refused before any of it is sent, and nothing is stored.",
 			Run: func(c *engine.Ctx) {
 				ref := c.Fixture(engine.FixtureSimple)
 				res := artifactResource(ref)
-				c.Settings(map[string]any{"fetch_mode": "direct"})
+				c.Settings(map[string]any{"fetch_mode": "cache_first", "fetch_mode_overrides": map[string]any{ecosystem(c): "direct"}})
+				c.Fault(fixture.Rule{Path: res.UpstreamPath(), Fault: "corrupt"})
+				refused := c.HTTP(engine.HTTPRequest{Path: res.Artifact, Body: true})
+				engine.RequireHTTPStatus(c.T, refused, 502)
+				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
+				engine.RequirePresence(c.T, c, ref, engine.Absent)
+
+				c.Fault()
+				c.FreshClient()
+				run := c.RunRef(engine.OpInstall, ref)
+				engine.RequireSuccess(c.T, run)
+				engine.RequireCacheMiss(c.T, run, artifact(c, res))
+				engine.RequirePresence(c.T, c, ref, engine.Intact)
+			},
+		},
+		{
+			Name:        "fetch-mode-org-pin-direct-is-the-fill",
+			Category:    "settings",
+			Description: "An organization's fetch_mode of the retired direct still pins its tenants, whose own overrides drop out, and means cache_first: the first download is stored before it is served.",
+			Run: func(c *engine.Ctx) {
+				ref := c.Fixture(engine.FixtureSimple)
+				res := artifactResource(ref)
+				patchOrgSettings(c, map[string]any{"fetch_mode": "direct"})
+				c.Settings(map[string]any{"fetch_mode_overrides": map[string]any{ecosystem(c): "cache_first"}})
 				first := c.RunRef(engine.OpInstall, ref)
 				engine.RequireSuccess(c.T, first)
 				engine.RequireCacheMiss(c.T, first, artifact(c, res))
-				// Direct mode stores the artifact in the background as it
-				// streams, so give the write time to land.
-				c.Sleep(3 * time.Second)
+
 				c.FreshClient()
 				second := c.RunRef(engine.OpInstall, ref)
 				engine.RequireSuccess(c.T, second)
 				engine.RequireCacheHit(c.T, second, artifact(c, res))
 				engine.RequireNoUpstreamRequest(c.T, second, upstreamArtifact(res))
-			},
-		},
-		{
-			Name:        "fetch-mode-override-per-ecosystem",
-			Category:    "settings",
-			Description: "fetch_mode_overrides for the ecosystem takes precedence over the tenant-wide fetch_mode.",
-			Run: func(c *engine.Ctx) {
-				ref := c.Fixture(engine.FixtureSimple)
-				c.Settings(map[string]any{"fetch_mode": "cache_first", "fetch_mode_overrides": map[string]any{ecosystem(c): "direct"}})
-				run := c.RunRef(engine.OpInstall, ref)
-				engine.RequireSuccess(c.T, run)
-				engine.RequireCacheMiss(c.T, run, artifact(c, artifactResource(ref)))
 			},
 		},
 		{

@@ -616,7 +616,9 @@ func resolveSettings(ctx context.Context, tenants Store, orgs org.Store, tenantI
 	// An organization's fetch_mode is a policy for all of its tenants, and a
 	// tenant's per-ecosystem overrides would otherwise beat it, since an
 	// override wins over the default it refines. The organization's own
-	// overrides, if any, are applied by the loop below.
+	// overrides, if any, are applied by the loop below. Every value, direct
+	// included, now means the same fill; the pin keeps what is reported
+	// the organization's.
 	if _, pinned := organization.Settings[settings.KeyFetchMode]; pinned {
 		delete(effective, settings.KeyFetchModeOverrides)
 	}

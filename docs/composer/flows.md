@@ -44,7 +44,7 @@ sequenceDiagram
     Co->>CG: GET /composer/packagist/dists/psr/log/{reference}.zip (same Basic credentials)
     CG->>CG: authenticate, resolve the registry
     CG->>CG: reserved name? 403
-    CG->>GW: FetchWithAdapterAndMode(Artifact{composer, dists/psr/log/{reference}.zip, RegistryID}, adapter)
+    CG->>GW: Deliver(Artifact{composer, dists/psr/log/{reference}.zip, RegistryID}, adapter)
     alt cache hit
         GW-->>CG: bytes from the registry's prefix in storage
     else cache miss
@@ -93,7 +93,7 @@ sequenceDiagram
     Co->>Co: check dist.shasum when the metadata has one
 ```
 
-A miss in `cache_first` mode is fetched and stored first, then redirected.
+A miss is fetched and stored first, then redirected.
 
 ## Hosted registry: upload, then serve from the database
 

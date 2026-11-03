@@ -472,8 +472,7 @@ With `redirect`:
 - **Always streamed through kurra:** `packages.json`, `p2/` metadata, the
   package list, the advisory route, every `HEAD`, small archives, and
   everything when the tenant's store cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, stored and then
-  redirected like a hit. In `direct` mode the miss streams to the client.
+- **Mirror misses:** a miss is fetched, stored and then redirected like a hit.
 - An unauthenticated request is `401` and a reserved name is `403`, never a
   redirect.
 

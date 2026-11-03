@@ -185,10 +185,10 @@ func deliveryScenarios() []*engine.Scenario {
 			},
 		},
 		{
-			Name:        "delivery-direct-fetch-streams-first-then-redirects",
+			Name:        "delivery-stored-direct-fetch-mode-redirects-the-first-download",
 			Category:    "delivery",
 			Needs:       needsRedirect,
-			Description: "With fetch_mode=direct a first (uncached) download streams from kurra while it is stored; later downloads are redirected.",
+			Description: "With the retired fetch_mode=direct a first (uncached) download is stored before it is served, as with cache_first, so it is redirected like every later one.",
 			Run: func(c *engine.Ctx) {
 				redirectRegistry(c)
 				c.Settings(map[string]any{"fetch_mode": "direct"})
@@ -197,8 +197,8 @@ func deliveryScenarios() []*engine.Scenario {
 
 				first := c.Run(engine.OpInstall, engine.FixtureLarge)
 				engine.RequireSuccess(c.T, first)
-				engine.RequireProxyRequest(c.T, first, artifact(c, res).Status(200).CacheMiss())
-				engine.RequireNoStorageRequest(c.T, first)
+				engine.RequireProxyRequest(c.T, first, artifact(c, res).Status(307).CacheMiss())
+				engine.RequireStorageRequest(c.T, first, storageObject())
 
 				c.FreshClient()
 				second := c.Run(engine.OpInstall, engine.FixtureLarge)

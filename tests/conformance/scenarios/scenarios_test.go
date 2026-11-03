@@ -95,7 +95,7 @@ func TestTimingSensitiveScenariosRunSerially(t *testing.T) {
 	for _, s := range All() {
 		serial[s.Name] = s.Serial
 	}
-	for _, name := range []string{"upstream-timeout", "slow-response", "governance-block-expires", "concurrent-misses-fetch-upstream-once"} {
+	for _, name := range []string{"upstream-timeout", "slow-response", "governance-block-expires", "concurrent-misses-fetch-upstream-once", "fetch-mode-direct-is-the-fill"} {
 		if !serial[name] {
 			t.Errorf("%s should be Serial", name)
 		}

@@ -172,8 +172,8 @@ func advisoryScenarios() []*engine.Scenario {
 				engine.RequireFailure(c.T, c.RunRef(engine.OpInstall, ref))
 				engine.RequirePresence(c.T, c, ref, engine.Absent)
 			}),
-		advisoryScenario("advisory-blocks-in-direct-fetch-mode",
-			"Streaming straight from the upstream (fetch_mode=direct) does not let a vulnerable version past advisory blocking.",
+		advisoryScenario("advisory-blocks-with-stored-direct-fetch-mode",
+			"A tenant whose fetch_mode still says the retired direct is served by the fill, so a vulnerable version is refused by advisory blocking before its bytes are fetched.",
 			"critical", advisoryPolicy(map[string]any{"fetch_mode": "direct"}),
 			func(c *engine.Ctx, ref engine.Ref) {
 				res := artifactResource(ref)

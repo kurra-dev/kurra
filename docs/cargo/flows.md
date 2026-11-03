@@ -49,7 +49,7 @@ sequenceDiagram
         CG->>GW: serve from <registry-id>/... in storage
     else cache miss
         CG->>Idx: index file (for the cksum) and /config.json (for dl)
-        CG->>GW: FetchWithAdapterAndMode(artifact)
+        CG->>GW: Deliver(artifact)
         GW->>Cdn: GET dl location (credential only if it is the index's origin)
         Cdn-->>GW: .crate bytes
         GW->>GW: verify sha256 = cksum, write to storage

@@ -422,7 +422,7 @@ func serveHelmMirrorChart(c *gin.Context, deps Deps, reg registries.Registry, na
 	// A classic chart repository is proxy only (its capability refuses
 	// redirect), so this always streams; it still goes through Deliver like
 	// every other mirror route.
-	d, err := deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, deps, principal, art, registries.RouteArtifact, nil))
+	d, err := deps.Gateway.Deliver(c.Request.Context(), principal, art, adapter, deliverOptions(c, deps, principal, art, registries.RouteArtifact))
 	if errors.Is(err, helmrepo.ErrChartHostNotAllowed) {
 		slog.WarnContext(c.Request.Context(), "helm chart is on a host the mirror does not list", "registry_id", reg.ID, "chart", name, "version", version)
 		c.String(http.StatusForbidden, "the chart is hosted on a host this mirror does not list; add it to the registry's chart_hosts setting")
