@@ -166,7 +166,7 @@ export function reg(over: Partial<Registry> & { id: string }): Registry {
 export interface RegistryWorld {
   registries: Registry[];
   credentials?: StubCredential[];
-  /** Plan fields to override; `max_hosted_registries` is 0 (unlimited) unless set. */
+  /** Plan fields to override; `max_mirrors` and `max_hosted_registries` are 0 (unlimited) unless set. */
   entitlements?: Record<string, boolean | number>;
   /** Answer the list of a state with this status instead of its rows. */
   listStatus?: Partial<Record<"active" | "removed" | "purged", number>>;
@@ -275,16 +275,17 @@ export function stubRegistriesApi(world: RegistryWorld) {
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({
         advanced_rbac: true,
+        max_mirrors: 0,
         max_hosted_registries: 0,
         max_registry_hostnames: 0,
         ...world.entitlements,
       });
-    if (p === "/api/v1/tenants/t1/counts")
-      return json({
-        hosted: world.registries.filter(
-          (r) => r.kind === "hosted" && r.state === "active",
-        ).length,
-      });
+    if (p === "/api/v1/tenants/t1/counts") {
+      const active = (kind: Registry["kind"]) =>
+        world.registries.filter((r) => r.kind === kind && r.state === "active")
+          .length;
+      return json({ mirrors: active("mirror"), hosted: active("hosted") });
+    }
     if (p === "/api/v1/tenants/t1/upstream-credentials") {
       if (method === "POST") {
         if (world.credPostError) return world.credPostError();

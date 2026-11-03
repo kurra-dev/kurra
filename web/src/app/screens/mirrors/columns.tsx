@@ -33,6 +33,8 @@ export interface ColumnOptions {
   now: Date;
   canAdmin: boolean;
   canHardDelete: boolean;
+  /** Why Restore is unavailable when the tenant is at its mirror limit; undefined when it is not. */
+  atLimitReason?: string | undefined;
   /** Undefined when the person cannot read credentials. */
   credentials: ReadonlyMap<string, UpstreamCredential> | undefined;
   onOpen: (row: Registry) => void;
@@ -50,6 +52,7 @@ export function mirrorColumns({
   now,
   canAdmin,
   canHardDelete,
+  atLimitReason,
   credentials,
   onOpen,
   onEdit,
@@ -175,6 +178,11 @@ export function mirrorColumns({
         const unavailableAdmin = canAdmin
           ? {}
           : { unavailable: { reason: t.needsAdmin } };
+        // Permission wins over the limit.
+        const restoreReason = canAdmin ? atLimitReason : t.needsAdmin;
+        const restoreGate = restoreReason
+          ? { unavailable: { reason: restoreReason } }
+          : {};
         return (
           <DropdownMenu>
             <DropdownMenuRowActionsTrigger rowName={r.display_name} />
@@ -217,7 +225,7 @@ export function mirrorColumns({
                   {isRestorable(r, now) ? (
                     <DropdownMenuItem
                       icon={<Icon name="undo" size={16} />}
-                      {...unavailableAdmin}
+                      {...restoreGate}
                       onSelect={() => onRestore(r)}
                     >
                       {t.restoreAction}

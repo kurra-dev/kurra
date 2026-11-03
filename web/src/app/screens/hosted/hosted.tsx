@@ -63,7 +63,11 @@ import {
 import { useRegistryCommonMessages } from "../registry-common/registry-common.messages";
 import { StorageBanner } from "../registry-common/storage-banner";
 import { HostedEditSections } from "./hosted-edit-sections";
-import { PERM, clientUrl } from "../registry-common/registry-model";
+import {
+  PERM,
+  clientUrl,
+  registryQuota,
+} from "../registry-common/registry-model";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { hostedColumns } from "./columns";
 import { EverHostedTab } from "./ever-hosted";
@@ -72,7 +76,6 @@ import {
   applyFilters,
   appliedFilterCount,
   effectiveSort,
-  hostedQuota,
   sortRows,
 } from "./hosted-model";
 import {
@@ -142,7 +145,7 @@ export function Hosted({
   const canAccess = has(PERM.access);
   const licensedClientIp = plan?.advanced_rbac === true;
   const used = useHostedCount(tenantId, canRead).data;
-  const quota = hostedQuota(used, limit);
+  const quota = registryQuota(used, limit);
   const atLimitReason = quota?.full ? t.atLimit(quota.max) : undefined;
   const [removing, setRemoving] = useState<Registry | null>(null);
   const [purging, setPurging] = useState<Registry | null>(null);

@@ -2,7 +2,6 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toast } from "@/components/toast";
 import { untranslatedText } from "@/test/pseudo";
 import { renderWithProviders } from "@/test/render";
 
@@ -106,7 +105,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  toast.clear();
 });
 
 describe("HostnamesDrawer", () => {

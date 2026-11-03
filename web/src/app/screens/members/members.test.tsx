@@ -333,7 +333,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  toast.clear();
 });
 
 const table = () => screen.findByRole("table", { name: "Members" });
