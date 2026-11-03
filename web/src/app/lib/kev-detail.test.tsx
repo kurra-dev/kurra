@@ -105,16 +105,21 @@ describe("KevDetail", () => {
   });
 
   it("has no axe violations and no uncatalogued English", async () => {
-    const { container } = renderWithProviders(
+    const { container, findByText } = renderWithProviders(
       <KevDetail entry={entry({ known_ransomware_use: true })} />,
       { locale: "en-XA" },
     );
+    // Nothing renders until the pseudo-locale catalog has loaded.
+    await findByText("CVE-2020-11023");
     expect(await axe(container)).toHaveNoViolations();
-    // The entry's own text is CISA's and is not translated; everything kurra wrote must be.
+    // The entry's own text is CISA's and is not translated; everything kurra wrote must be. The date is data too:
+    // Intl has no pseudo-locale, so it reads as in English.
     expect(
       untranslatedText(container).filter(
         (s) =>
-          !/JQuery|Apply mitigations|CVE-2020|nvd\.nist|github\.com/.test(s),
+          !/JQuery|Apply mitigations|CVE-2020|nvd\.nist|github\.com|^[A-Z][a-z]{2} \d{1,2}, \d{4}$/.test(
+            s,
+          ),
       ),
     ).toEqual([]);
   });
