@@ -185,7 +185,7 @@ func newFillSession() *fillSession {
 
 // syncWaitersLocked mirrors subs into waiters. s.mu must be held.
 func (s *fillSession) syncWaitersLocked() {
-	s.waiters.Store(int32(min(max(s.subs, 0), math.MaxInt32)))
+	s.waiters.Store(int32(min(max(s.subs, 0), math.MaxInt32))) //nolint:gosec // clamped to the int32 range
 }
 
 // waitersCount is the count of requests waiting on s, for the upstream
