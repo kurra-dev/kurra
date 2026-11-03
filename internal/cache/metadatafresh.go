@@ -124,7 +124,7 @@ func (g *Gateway) revalidateMetadata(ctx context.Context, key, registryID, ecosy
 	if _, running := g.metaRevalidating.LoadOrStore(key, struct{}{}); running {
 		return
 	}
-	g.goroutines.Go(context.WithoutCancel(ctx), "cache.metadata_revalidate", func(ctx context.Context) {
+	g.goroutines.Go(withoutInboundSlot(context.WithoutCancel(ctx)), "cache.metadata_revalidate", func(ctx context.Context) {
 		defer g.metaRevalidating.Delete(key)
 		// A request that came in meanwhile may have refreshed or removed it.
 		if cached, ok := g.metaCache.get(key); !ok || time.Since(cached.fetchedAt) < cached.fresh {

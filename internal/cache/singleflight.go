@@ -61,9 +61,10 @@ func newSingleflightGroupOn(start func(ctx context.Context, fn func(context.Cont
 }
 
 // goDetached runs fn on goroutines under name, with ctx's values but not its
-// cancellation: fn's context ends only when stop does.
+// cancellation: fn's context ends only when stop does. The request's inbound
+// slot stays with the request.
 func goDetached(goroutines *safego.Group, name string, stop, ctx context.Context, fn func(context.Context)) {
-	goroutines.Go(context.WithoutCancel(ctx), name, func(ctx context.Context) {
+	goroutines.Go(withoutInboundSlot(context.WithoutCancel(ctx)), name, func(ctx context.Context) {
 		ctx, cancel := context.WithCancel(ctx)
 		defer cancel()
 		if stop.Err() != nil {

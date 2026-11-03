@@ -19,7 +19,7 @@ flowchart TD
     scope -- no --> e403a(["403"])
     scope -- yes --> ip{"Caller's IP allowed<br/>by the registry's allowlist?"}
     ip -- no --> e403b(["403"])
-    ip -- yes --> rate{"Tenant rate limit<br/>requests per second, burst, in flight"}
+    ip -- yes --> rate{"Tenant rate limit, shared by principal<br/>requests per second, burst, in flight"}
     rate -- over --> e429(["429 + Retry-After"])
     rate -- ok --> deny{"Mirror: name reserved by a hosted<br/>registry or ever hosted by the tenant?"}
     deny -- yes --> e403c(["403, or 404 for NuGet"])
@@ -177,7 +177,7 @@ Things the diagram does not say on its own:
   committed (or, for a file they may [tail](#the-digest-pinned-tail), once its first bytes are on the spool). They
   share its outcome: if the fetch is refused, so are they. The fetch runs on the gateway's own
   goroutines, not on the request that started it, and every request, that one included, waits on its own context. A
-  request whose client leaves returns at once, freeing its handler, connection and tenant slot, and the fetch carries
+  request whose client leaves returns at once, freeing its handler, connection and parked place, and the fetch carries
   on for the others; one impatient client cannot abort work the others are waiting on, nor be held by it. A fetch every
   request has left still runs to the end and stores the file for the next request, bounded by the upstream and storage
   stall timeouts below; at shutdown it runs through the drain and is stopped when the drain ends
@@ -188,6 +188,15 @@ Things the diagram does not say on its own:
   for 30 seconds, so a request that missed just before the commit reads the stored object instead of fetching it again;
   storage is not asked whether the object appeared meanwhile, except by a replica that takes the
   [fetch lease](data-model.md) without having watched another replica's attempt end.
+- **Parking.** A request that misses hands its slot of the tenant's inbound concurrency back before it joins or starts
+  the fill, and waits for one again, under the tenant's
+  [per-principal reserve](controls.md#identity-and-access), once the fill has a byte for it: the first
+  flushed byte of a tail, or the committed file. Slots go back round-robin by principal, the principal resumed fewest
+  times first, so a developer waiting behind a CI fleet's resumes is among the first. A request waits while its client
+  stays; one whose client leaves takes nothing. A fill that fails answers its parked requests without a slot. A tenant
+  has at most four times its concurrency parked and a principal twice; past that a miss is refused `429` before it
+  starts a fill. Parked and streaming requests both count as the fill's waiters, so a fetch nobody waits on still
+  stands aside in the upstream queue.
 - **The spool.** The upstream body is written once, at the upstream's pace, to a file in `KURRA_SPOOL_DIR` (a file of
   256 KiB or less stays in memory unless a check reads it from disk), and the three hashes are computed over exactly
   the bytes written. The checks that read the file's bytes read that file, the
