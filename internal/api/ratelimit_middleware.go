@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -58,11 +59,11 @@ func resolveTenantLimits(effective map[string]any, defaultRPS float64, defaultBu
 // AdminTenantRateLimit instead, which writes the APIError envelope.
 func TenantRateLimit(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimited)
+		ok, release := admitTenantRequest(c, deps, PrincipalFrom(c), writeRateLimited)
 		if !ok {
 			return
 		}
-		defer release()
+		defer release.done()
 		c.Next()
 	}
 }
@@ -71,14 +72,27 @@ func TenantRateLimit(deps Deps) gin.HandlerFunc {
 // contributing/api.md §4. Never registered on an ecosystem route.
 func AdminTenantRateLimit(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
-		ok, release := checkTenantRateLimit(c, deps, PrincipalFrom(c), writeRateLimitedJSON)
+		ok, release := admitTenantRequest(c, deps, PrincipalFrom(c), writeRateLimitedJSON)
 		if !ok {
 			return
 		}
-		defer release()
+		defer release.done()
 		c.Next()
 	}
 }
+
+// inboundRelease gives an admitted request's place back once it has ended.
+// An interface rather than a func, so a slot is one without a closure
+// allocated for it.
+type inboundRelease interface{ done() }
+
+// releaseFunc is a release func as an inboundRelease.
+type releaseFunc func()
+
+func (f releaseFunc) done() { f() }
+
+// noRelease is the release of a request that holds nothing.
+var noRelease inboundRelease = releaseFunc(func() {})
 
 // rateLimitWriter writes a 429 response once the Retry-After/X-RateLimit-*
 // headers are already set — see writeRateLimited (ecosystem, plain text)
@@ -103,6 +117,13 @@ type rateLimitWriter func(c *gin.Context, retryAfter time.Duration, limit, remai
 // this dispatch belongs here and not inside the Limiter/Concurrency
 // implementations themselves.
 func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, onLimited rateLimitWriter) (ok bool, release func()) {
+	ok, r := admitTenantRequest(c, deps, principal, onLimited)
+	return ok, r.done
+}
+
+// admitTenantRequest is checkTenantRateLimit, with the release as an
+// inboundRelease, never nil.
+func admitTenantRequest(c *gin.Context, deps Deps, principal auth.Principal, onLimited rateLimitWriter) (bool, inboundRelease) {
 	tenantID := principal.TenantID
 	rps, burst, concurrency := deps.RateLimitDefaultRPS, deps.RateLimitDefaultBurst, deps.RateLimitDefaultConcurrency
 	if deps.Gateway != nil && deps.Gateway.Settings != nil {
@@ -124,23 +145,65 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, o
 		// already assigned above — never fail the request over this.
 	}
 
-	if allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst)); !allowed {
-		recordRateLimitRejection(c, deps, "rps")
-		onLimited(c, retryAfter, burst, remaining)
-		return false, func() {}
+	if deps.RateLimitPrincipals == nil {
+		if allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst)); !allowed {
+			recordRateLimitRejection(c, deps, rejectRPS)
+			onLimited(c, retryAfter, burst, remaining)
+			return false, noRelease
+		}
+		acquired, release := tokenConcurrency.TryAcquire(tenantID, concurrency)
+		if !acquired {
+			recordRateLimitRejection(c, deps, rejectConcurrency)
+			onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
+			return false, noRelease
+		}
+		return true, releaseFunc(release)
 	}
+	slot, refused := deps.RateLimitPrincipals.admit(tenantID, inboundPrincipal(c, principal), tokens, tokenConcurrency, rps, burst, concurrency)
+	if refused != nil {
+		recordRateLimitRejection(c, deps, refused.reason)
+		onLimited(c, refused.retryAfter, burst, refused.remaining)
+		return false, noRelease
+	}
+	if slot == nil {
+		return true, noRelease
+	}
+	// The slot is the request's context from here, so the fills it waits on
+	// can park it.
+	slot.Context = c.Request.Context()
+	c.Request = c.Request.WithContext(slot)
+	return true, slot
+}
 
-	acquired, release := tokenConcurrency.TryAcquire(tenantID, concurrency)
-	if !acquired {
-		recordRateLimitRejection(c, deps, "concurrency")
-		onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
-		return false, func() {}
+// writeParkRefused answers a request waiting on a fill that its tenant's or
+// principal's parked cap refused, as the concurrency limit refuses one. It
+// reports whether err was that refusal.
+func writeParkRefused(c *gin.Context, deps Deps, err error) bool {
+	var refused *inboundRefusal
+	if !errors.As(err, &refused) {
+		return false
 	}
-	return true, release
+	recordRateLimitRejection(c, deps, refused.reason)
+	writeRateLimited(c, refused.retryAfter, refused.limit, refused.remaining)
+	return true
+}
+
+// inboundPrincipal is who principal is to its tenant's shared limits. A
+// principal that names nobody is its client's address, as the trusted proxies
+// report it, which the request's context then carries for the limits further
+// on.
+func inboundPrincipal(c *gin.Context, principal auth.Principal) string {
+	if principal.Actor() == "" {
+		c.Request = c.Request.WithContext(auth.WithClientAddress(c.Request.Context(), c.ClientIP()))
+	}
+	return auth.PrincipalKey(c.Request.Context(), principal)
 }
 
 // recordRateLimitRejection increments Deps.RateLimitRejections (label:
-// reason — "rps" or "concurrency", a bounded 2-value set). Deliberately
+// reason, a bounded set: "rps" and "concurrency" for the tenant's own limits,
+// "principal_rps" and "principal_concurrency" for a principal held to its
+// share of them, and "queue_full" for a request waiting on a fill beyond the
+// tenant's or principal's parked cap). Deliberately
 // never tenant ID: a rejected request's tenant identity belongs on the
 // request's trace span (see setPrincipal in auth_middleware.go), not an
 // unbounded Prometheus label — see the architecture doc.

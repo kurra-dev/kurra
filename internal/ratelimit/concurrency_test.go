@@ -63,6 +63,26 @@ func TestConcurrencyLimiter_ZeroMaxDisabled(t *testing.T) {
 	}
 }
 
+func TestConcurrencyLimiter_InUseAndLimit(t *testing.T) {
+	c := NewConcurrencyLimiter()
+	_, release := c.TryAcquire("tenant", 3)
+	c.TryAcquire("tenant", 3)
+	c.TryAcquire("other", 3)
+	if n := c.InUse("tenant"); n != 2 {
+		t.Fatalf("InUse = %d, want 2", n)
+	}
+	release()
+	if n := c.InUse("tenant"); n != 1 {
+		t.Fatalf("InUse after a release = %d, want 1", n)
+	}
+	if n := c.InUse("nobody"); n != 0 {
+		t.Fatalf("InUse of an unused key = %d, want 0", n)
+	}
+	if l := c.Limit(20); l != 20 {
+		t.Fatalf("Limit(20) = %d, want 20", l)
+	}
+}
+
 func TestConcurrencyLimiter_ReleaseIsSafeNoOpOnFailedAcquire(t *testing.T) {
 	c := NewConcurrencyLimiter()
 	if ok, _ := c.TryAcquire("tenant", 1); !ok {

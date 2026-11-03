@@ -123,13 +123,14 @@ func isPolicyRefusal(err error) bool {
 }
 
 // isKurraLimit reports a request kurra held back under its own limits toward
-// the upstream.
+// the upstream, or under its tenant's parked cap.
 func isKurraLimit(err error) bool {
 	var (
-		busy  *cache.ErrUpstreamBusy
-		quota *cache.ErrUpstreamQuotaExhausted
+		busy    *cache.ErrUpstreamBusy
+		quota   *cache.ErrUpstreamQuotaExhausted
+		inbound *inboundRefusal
 	)
-	return errors.As(err, &busy) || errors.As(err, &quota)
+	return errors.As(err, &busy) || errors.As(err, &quota) || errors.As(err, &inbound)
 }
 
 // isUpstreamRefusal reports an upstream that answered with a failure status,

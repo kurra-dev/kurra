@@ -820,6 +820,10 @@ type Deps struct {
 	// serves organizations on both sides of that license — see its doc.
 	RateLimitTokensDistributed      ratelimit.Limiter     `wire:"optional"`
 	RateLimitConcurrencyDistributed ratelimit.Concurrency `wire:"optional"`
+	// RateLimitPrincipals shares each tenant's limits between its
+	// principals, whichever backend counts them. One per process; nil leaves
+	// them unshared.
+	RateLimitPrincipals *PrincipalLimits `wire:"required"`
 	// RateLimitRejections counts requests checkTenantRateLimit rejected —
 	// see its doc. Built once in cmd/kurra alongside RateLimitTokens/
 	// RateLimitConcurrency; a real no-op (never nil) when metrics are

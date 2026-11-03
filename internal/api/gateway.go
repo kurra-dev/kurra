@@ -276,6 +276,10 @@ func handleFetchError(c *gin.Context, deps Deps, art registry.Artifact, err erro
 		c.AbortWithStatus(statusClientClosedRequest)
 		return false
 	}
+	// Not a health failure: too many of the tenant's requests wait on fills.
+	if writeParkRefused(c, deps, err) {
+		return false
+	}
 	// Not a health failure: this replica stopped the fill as it shut down.
 	// The client retries, and another replica serves it.
 	if errors.Is(err, cache.ErrFillStopped) {
