@@ -233,7 +233,7 @@ func (g *Gateway) SetUpstreamTenantCount(n int) {
 // is divided between; 1 without a shared count.
 func (g *Gateway) SetUpstreamReplicas(n int) {
 	c := g.inflightCaps
-	c.replicas.Store(int32(min(max(n, 1), math.MaxInt32)))
+	c.replicas.Store(int32(min(max(n, 1), math.MaxInt32))) //nolint:gosec // clamped to the int32 range
 	if c.fair {
 		c.artifact.SetReplicas(n)
 		c.metadata.SetReplicas(n)
