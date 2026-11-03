@@ -121,6 +121,17 @@ export function useHostedCount(tenantID: string, enabled = true) {
   });
 }
 
+// How many active mirrors the tenant has, the default ones included (undefined when the caller can't read it); same cache entry.
+export function useMirrorCount(tenantID: string, enabled = true) {
+  return useQuery({
+    queryKey: tenantCountsKey(tenantID),
+    queryFn: ({ signal }) => shellApi.counts(tenantID, signal),
+    select: (counts) => counts.mirrors,
+    staleTime: 5 * 60 * 1000,
+    enabled,
+  });
+}
+
 export const bucketKey = (tenantID: string) => ["bucket", tenantID] as const;
 
 // A 404 means "no bucket configured yet", not a failure; the retry policy leaves a 4xx alone, so the empty state renders at once.

@@ -77,30 +77,33 @@ export function useCreateMessages() {
         }),
       /** The address clients will use for a path-addressed registry, with what has been typed so far. */
       pathAddress: (origin: string, ecosystem: string, slug: string) =>
-        `${origin}/${ecosystem}/${slug ||
-        t({
-          id: "registry-common.create.slug-placeholder",
-          message: "<slug>",
-          comment:
-            "Stand-in for a slug the person hasn't typed yet, inside an address. Keep the angle brackets.",
-        })
+        `${origin}/${ecosystem}/${
+          slug ||
+          t({
+            id: "registry-common.create.slug-placeholder",
+            message: "<slug>",
+            comment:
+              "Stand-in for a slug the person hasn't typed yet, inside an address. Keep the angle brackets.",
+          })
         }/`,
       /** The address clients will use for a hostname-addressed registry, with what has been typed so far. */
       hostnameAddress: (scheme: string, slug: string, baseDomain: string) =>
-        `${scheme}://${slug ||
-        t({
-          id: "registry-common.create.hostname-placeholder",
-          message: "<hostname>",
-          comment:
-            "Stand-in for a hostname the person hasn't typed yet, inside an address. Keep the angle brackets.",
-        })
-        }.${baseDomain ||
-        t({
-          id: "registry-common.create.base-domain-placeholder",
-          message: "<base domain>",
-          comment:
-            "Stand-in for the deployment's registry base domain inside an address, while it is not yet known. Keep the angle brackets.",
-        })
+        `${scheme}://${
+          slug ||
+          t({
+            id: "registry-common.create.hostname-placeholder",
+            message: "<hostname>",
+            comment:
+              "Stand-in for a hostname the person hasn't typed yet, inside an address. Keep the angle brackets.",
+          })
+        }.${
+          baseDomain ||
+          t({
+            id: "registry-common.create.base-domain-placeholder",
+            message: "<base domain>",
+            comment:
+              "Stand-in for the deployment's registry base domain inside an address, while it is not yet known. Keep the angle brackets.",
+          })
         }`,
       slugTaken: t({
         id: "registry-common.create.slug-taken",
@@ -113,15 +116,15 @@ export function useCreateMessages() {
           case "required":
             return hostname
               ? t({
-                id: "registry-common.create.hostname-required",
-                message: "Enter a hostname.",
-                comment: "Validation error when the hostname field is empty.",
-              })
+                  id: "registry-common.create.hostname-required",
+                  message: "Enter a hostname.",
+                  comment: "Validation error when the hostname field is empty.",
+                })
               : t({
-                id: "registry-common.create.slug-required",
-                message: "Enter a slug.",
-                comment: "Validation error when the slug field is empty.",
-              });
+                  id: "registry-common.create.slug-required",
+                  message: "Enter a slug.",
+                  comment: "Validation error when the slug field is empty.",
+                });
           case "too-long":
             return t({
               id: "registry-common.create.slug-too-long",
@@ -131,15 +134,15 @@ export function useCreateMessages() {
           case "hyphen-edge":
             return hostname
               ? t({
-                id: "registry-common.create.hostname-hyphen-edge",
-                message: "A hostname can't start or end with a hyphen.",
-                comment: "Validation error for a hostname.",
-              })
+                  id: "registry-common.create.hostname-hyphen-edge",
+                  message: "A hostname can't start or end with a hyphen.",
+                  comment: "Validation error for a hostname.",
+                })
               : t({
-                id: "registry-common.create.slug-hyphen-edge",
-                message: "A slug can't start or end with a hyphen.",
-                comment: "Validation error for a slug.",
-              });
+                  id: "registry-common.create.slug-hyphen-edge",
+                  message: "A slug can't start or end with a hyphen.",
+                  comment: "Validation error for a slug.",
+                });
           case "punycode":
             return t({
               id: "registry-common.create.hostname-punycode",
@@ -165,17 +168,17 @@ export function useCreateMessages() {
           default:
             return hostname
               ? t({
-                id: "registry-common.create.hostname-invalid",
-                message:
-                  "Use lowercase letters and digits, with hyphens between them. A hostname is one DNS label, so it can't contain a dot.",
-                comment:
-                  "Validation error for a hostname, which becomes the first part of the registry's address.",
-              })
+                  id: "registry-common.create.hostname-invalid",
+                  message:
+                    "Use lowercase letters and digits, with hyphens between them. A hostname is one DNS label, so it can't contain a dot.",
+                  comment:
+                    "Validation error for a hostname, which becomes the first part of the registry's address.",
+                })
               : t({
-                id: "registry-common.create.slug-invalid-path",
-                message: "Use lowercase letters, digits and hyphens only.",
-                comment: "Validation error for a slug.",
-              });
+                  id: "registry-common.create.slug-invalid-path",
+                  message: "Use lowercase letters, digits and hyphens only.",
+                  comment: "Validation error for a slug.",
+                });
         }
       },
       retentionLabel: t({
@@ -209,7 +212,7 @@ export function useCreateMessages() {
         description: t({
           id: "registry-common.create.mirror-description",
           message:
-            "A mirror fetches packages from an upstream the first time something asks for them, and keeps a copy. Choose the ecosystem, name the mirror and enter the upstream URL.",
+            "A mirror fetches each package from its upstream on the first request and serves its own copy after that. Choose the ecosystem, name the mirror and enter the upstream URL.",
           comment:
             "Description of the Add mirror dialog. The upstream is the external registry the mirror fetches from.",
         }),

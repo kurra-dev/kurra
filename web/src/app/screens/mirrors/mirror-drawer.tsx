@@ -62,6 +62,8 @@ export interface MirrorDrawerProps {
   onClose: () => void;
   onEdit: () => void;
   onRemove: () => void;
+  /** Why Restore is unavailable when the tenant is at its mirror limit; undefined when it is not. */
+  atLimitReason?: string | undefined;
   onRestore: () => void;
   onPurge: () => void;
   onPurgeCache: () => void;
@@ -90,6 +92,7 @@ export function MirrorDrawer({
   onClose,
   onEdit,
   onRemove,
+  atLimitReason,
   onRestore,
   onPurge,
   onPurgeCache,
@@ -100,6 +103,11 @@ export function MirrorDrawer({
   const restorable = isRestorable(registry, now);
   const end = retentionEnd(registry);
   const adminGate = canAdmin ? {} : { unavailable: { reason: t.needsAdmin } };
+  // Permission wins over the limit.
+  const restoreReason = canAdmin ? atLimitReason : t.needsAdmin;
+  const restoreGate = restoreReason
+    ? { unavailable: { reason: restoreReason } }
+    : {};
   const tabs = snippetTabs({ registry, origin, tenantId });
   return (
     <Drawer
@@ -120,7 +128,7 @@ export function MirrorDrawer({
               <InlineAlert
                 tone="warning"
                 insertion="static"
-                {...(restorable
+                {...(restorable && !atLimitReason
                   ? {
                       action: {
                         label: t.restoreLabel,
@@ -132,6 +140,8 @@ export function MirrorDrawer({
                 {restorable
                   ? t.removedBanner(daysToRestore(registry, now))
                   : t.removedExpiredBanner}
+                {/* The banner's action cannot be unavailable, so the reason is said here. */}
+                {restorable && atLimitReason ? ` ${atLimitReason}` : null}
               </InlineAlert>
             ) : null}
             {registry.state === "purged" ? (
@@ -338,7 +348,7 @@ export function MirrorDrawer({
               </>
             ) : null}
             {registry.state === "removed" && restorable ? (
-              <Button onClick={onRestore} {...adminGate}>
+              <Button onClick={onRestore} {...restoreGate}>
                 {t.restoreLabel}
               </Button>
             ) : null}

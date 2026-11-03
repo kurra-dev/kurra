@@ -214,6 +214,22 @@ export const PERM = {
   access: "upstream_access:write",
 } as const;
 
+/** A per-tenant registry limit (mirrors or hosted) as the header chip and the Create and Restore actions need it. */
+export interface RegistryQuota {
+  used: number;
+  max: number;
+  full: boolean;
+}
+
+/** Null when the count is unknown or the limit is zero or missing (unlimited or unknown): nothing is shown or blocked. */
+export function registryQuota(
+  used: number | undefined,
+  max: number | undefined,
+): RegistryQuota | null {
+  if (used === undefined || max === undefined || max <= 0) return null;
+  return { used, max, full: used >= max };
+}
+
 /** Whether `error` text is the server's private-network refusal for upstream_url. */
 export const isPrivateNetworkRefusal = (message: string) =>
   /public, resolvable host|private address/i.test(message);

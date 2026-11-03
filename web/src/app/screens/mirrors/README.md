@@ -89,7 +89,8 @@ Gates
 
 - Read: `registries:read` (list, get). Write: `registries:admin` (create, patch, delete, restore). Hard delete: `registries:hard_delete`.
   Credentials list: `credentials:read`. Allowlist: `upstream_access:write`.
-- Entitlements: none for mirrors.
+- Entitlements: none gate the page; `max_mirrors` (the tenant's active-mirror ceiling, the license's when it sets one, else the
+  deployment's; 0 is unlimited) feeds the header chip and the Add and Restore gates.
 
 Not in the API (so not on the page)
 
@@ -103,8 +104,9 @@ One workspace on one path: a ledger of mirrors, an inspector drawer for one, an 
 state**, not paths (`?mirror=<id>`, `?edit=<id>`, `?new=<choice>`): the overlay stack closes every open overlay on a pathname change
 (OVS-16). The package page links to `?mirror=<id>`.
 
-- **Header** (list variant): title "Mirrors", description, one primary action "Add mirror" (unavailable with "Requires registries:admin";
-  it steps back to secondary while the first-use empty state carries its own, EMP-02).
+- **Header** (list variant): title "Mirrors", a chip "N of M mirrors" (tooltip: the most this tenant can have, default mirrors included)
+  when the limit and count are known, description, one primary action "Add mirror" (unavailable with "Requires registries:admin", or the
+  limit reason when the tenant is at its ceiling; it steps back to secondary while the first-use empty state carries its own, EMP-02).
 - **Toolbar** (shared `Toolbar`, compact): search (name, slug, address, upstream, ecosystem), an Ecosystem multi-filter and a Show multi-filter
   (Active, Removed, Purged), both the shared `FilterMulti` with its summary display; Refresh. Applied filters are removable chips with Clear all.
   Everything is in the URL; typing replaces the history entry. The default (active only) is not a chip.
@@ -171,7 +173,13 @@ shared `Timestamp` for every time.
   is never recreated. There is no table that ignores the filters any more; the filters are the only way to hide a default.
 - **Health is dropped.** The registry JSON carries no health, so the old rolling success-rate pill and its drawer fact are gone; the status column is the
   lifecycle state plus the server's `warnings`. (Recommended: add the passive health to the registry response, see the report.)
-- **No quota message.** The dialog shows a `403 quota_exceeded` (the tenant's mirror limit) only if a server sends it, in the summary.
+- **Usage against the limit.** The header chip reads "N of M mirrors". M is `max_mirrors` from the organization's entitlements
+  (`useEntitlements`); N is `mirrors` from the tenant counts (`useMirrorCount`, the menu's cache entry, refreshed by any registry write).
+  A missing, zero (unlimited) or unreadable limit, or an unknown count, shows nothing (`registryQuota` is null). At the limit (N >= M),
+  Add is unavailable with the reason and the empty state offers no Add; Restore counts against the limit too, so it is unavailable with the
+  same reason in the row menu and the drawer (the drawer banner drops its Restore action and says the reason), and `doRestore` does
+  nothing. `registries:admin` takes precedence: without it the reason is the permission. The Add dialog is still reachable by URL; the
+  server enforces the limit (`403 quota_exceeded`) and its message shows in the dialog's summary.
 - **Credential linkage is by id.** The credentials list (`/upstream-credentials`) is read once with `credentials:read`; a mirror's credential is looked up by
   `upstream_credential_id`. The credential is chosen, not created, here: the Credentials page (a later task) owns creating and rotating, and a link goes there.
   No secret is ever shown or typed on this page.
