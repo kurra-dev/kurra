@@ -112,7 +112,6 @@ export function Tooltip({
   });
   const [trigger, setTrigger] = useState<HTMLElement | null>(null);
   const [text, setText] = useState("");
-  const [contentId, setContentId] = useState("");
   const descriptionId = useId();
   const triggerRef = useRef(trigger);
   triggerRef.current = trigger;
@@ -152,21 +151,10 @@ export function Tooltip({
       trigger,
       setTrigger,
       setText,
-      contentId,
-      setContentId,
       request,
       longPress,
     }),
-    [
-      kind,
-      resolved,
-      descriptionId,
-      layer,
-      trigger,
-      contentId,
-      request,
-      longPress,
-    ],
+    [kind, resolved, descriptionId, layer, trigger, request, longPress],
   );
 
   return (
@@ -248,20 +236,23 @@ export function TooltipTrigger({ children }: TooltipTriggerProps) {
         : {};
 
   // Radix appends the tip's id to aria-describedby while open. A name tip stays undescribed and an explanation keeps
-  // its persistent description (TIP-06): after each open or close, drop that id and leave the rest as the trigger
-  // set it.
+  // its persistent description (TIP-06): remember the ids the trigger carries while closed and put those back on
+  // each open, leaving whatever else the trigger set.
   const { open } = ctx.layer;
-  const { contentId, describedBy, descriptionId } = ctx;
+  const { describedBy, descriptionId } = ctx;
+  const ownIds = useRef<string[]>([]);
   useLayoutEffect(() => {
     if (!el || describedBy === "open") return;
     const ids = (el.getAttribute("aria-describedby") ?? "")
       .split(/\s+/)
-      .filter((id) => id && id !== contentId);
-    if (describedBy === "always" && !ids.includes(descriptionId))
-      ids.push(descriptionId);
-    if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+      .filter(Boolean);
+    if (!open) ownIds.current = ids.filter((id) => id !== descriptionId);
+    const kept = open ? [...ownIds.current] : ids;
+    if (describedBy === "always" && !kept.includes(descriptionId))
+      kept.push(descriptionId);
+    if (kept.length) el.setAttribute("aria-describedby", kept.join(" "));
     else el.removeAttribute("aria-describedby");
-  }, [el, open, contentId, describedBy, descriptionId]);
+  }, [el, open, describedBy, descriptionId]);
 
   const needsTab =
     kind === "truncated" &&
@@ -342,15 +333,7 @@ export function TooltipContent({
 }: TooltipContentProps) {
   const ctx = useTooltipContext("TooltipContent");
   const container = useOverlayContainer();
-  const { setText, setContentId, trigger, kind } = ctx;
-  const registerContent = useCallback(
-    (node: HTMLDivElement | null) => setContentId(node?.id ?? ""),
-    [setContentId],
-  );
-  const contentRef = useMergedRef<HTMLDivElement>(
-    ref as React.Ref<HTMLDivElement>,
-    registerContent,
-  );
+  const { setText, trigger, kind } = ctx;
 
   useLayoutEffect(() => {
     setText(typeof children === "string" ? children : "");
@@ -394,7 +377,7 @@ export function TooltipContent({
       <RadixTooltip.Content
         {...props}
         {...ctx.layer.surfaceProps}
-        ref={contentRef}
+        ref={ref}
         data-slot="tooltip-content"
         data-variant={kind}
         side={side}
