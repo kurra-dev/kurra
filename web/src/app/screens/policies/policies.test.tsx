@@ -288,6 +288,11 @@ describe("Policies (tenant level)", () => {
       await screen.findByText("Not saved. Your changes are still here."),
     ).toBeTruthy();
     expect(puts(fn, "/api/v1/tenants/t1/settings")).toHaveLength(0);
+    // The cancelled dialog is still closing; a click while it is does not
+    // open the next one.
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument(),
+    );
 
     await user.click(screen.getByRole("button", { name: "Save changes" }));
     const again = await screen.findByRole("alertdialog");
