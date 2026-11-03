@@ -364,7 +364,7 @@ func (d *Dispatcher) SetTenantCount(n int) {
 // SetReplicas is the count of live replicas sharing cluster-wide host caps;
 // 1 without a shared count.
 func (d *Dispatcher) SetReplicas(n int) {
-	d.replicas.Store(int32(min(max(n, 1), math.MaxInt32)))
+	d.replicas.Store(int32(min(max(n, 1), math.MaxInt32))) //nolint:gosec // clamped to the int32 range
 	d.lock()
 	defer d.unlock()
 	d.tickLocked()
