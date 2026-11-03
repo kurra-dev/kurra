@@ -1,13 +1,14 @@
 # Kurra
 
-> **Note: Kurra is in an early phase of development.** It is functional and
+> [!NOTE]
+> **Kurra is in an early phase of development.** It is functional and
 > used daily, but it is not yet stable. Breaking changes to the API, the
 > configuration, the database schema and the deployment packaging are
 > expected between releases, and no upgrade path is guaranteed yet. Run it,
 > try it, file issues, but do not depend on it for production traffic
 > without reading the release notes first.
 
-Kurra is a self-hostable caching gateway for package registries with
+**_Kurra_** is a self-hostable caching gateway for package registries with
 security and compliance built in. Point your package managers at Kurra
 instead of the public registries and it caches everything your teams pull,
 serves it fast and reliably from your own storage, and gives you one place
@@ -33,7 +34,7 @@ infrastructure-as-code.
   tokens with expiry, role-based access control, usage metering and audit
   logging, all tenant-isolated at the schema level.
 - **Security intelligence included.** Advisory data from
-  [OSV](https://osv.dev) and CISA's Known Exploited Vulnerabilities catalogue
+  [OSV](https://osv.dev) and CISA's [Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) catalogue
   is synced in every edition, so vulnerability status is visible next to
   every cached package without a licence.
 - **Supply-chain gates.** Block vulnerable or known-exploited packages,
@@ -59,7 +60,7 @@ rate-limiting across replicas.
 ```sh
 make dev-deps        # starts local PostgreSQL and rustfs
 make run             # starts the API server on :8080; prints a one-time
-                      # admin token on first run against an empty database
+                     # admin token on first run against an empty database
 curl localhost:8080/healthz
 ```
 
@@ -70,9 +71,8 @@ Every other route needs that token as a bearer token (or, for tools like
 curl -H "Authorization: Bearer <token>" localhost:8080/npm/npmjs/left-pad
 ```
 
-For a real deployment see [`deploy/README.md`](deploy/README.md) (Docker
-Compose) and [`deploy/helm/kurra/README.md`](deploy/helm/kurra/README.md)
-(Helm). Per-ecosystem setup, including how to point each client at Kurra,
+For a real deployment see [`deploy/helm/kurra/README.md`](deploy/helm/kurra/README.md). 
+Per-ecosystem setup, including how to point each client at Kurra,
 lives under [`docs/`](docs): for example
 [`docs/npm/README.md`](docs/npm/README.md),
 [`docs/docker/README.md`](docs/docker/README.md) and
@@ -80,14 +80,14 @@ lives under [`docs/`](docs): for example
 
 ## Developing
 
-`make help` lists every target. Targets are grouped by domain under
-[`make/`](make) and variants are variables, not extra targets
-(`EDITION=enterprise`, `E=npm`, `DEVLOGIN=1`; see the top of
-[`Makefile`](Makefile)). `make run` reads a gitignored `.env` if one exists;
-copy [`.env.example`](.env.example) to get started. The REST API conventions
-are in [`contributing/api.md`](contributing/api.md), and
-[`tests/`](tests) has one folder per ecosystem exercising the cache with
-each ecosystem's real client.
+`make help` lists every target.
+
+Targets are grouped by domain under [`make/`](make) and variants are variables, not extra targets
+(`EDITION=enterprise`, `E=npm`, `DEVLOGIN=1`; see the top of [`Makefile`](Makefile)). 
+
+`make run` reads a gitignored `.env` if one exists; copy [`.env.example`](.env.example) to get started. 
+The REST API conventions are in [`contributing/api.md`](contributing/api.md), and
+[`tests/`](tests) has one folder per ecosystem exercising the cache with each ecosystem's real client.
 
 ## Data attribution
 
