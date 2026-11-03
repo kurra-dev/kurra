@@ -26,6 +26,7 @@
 #                                 KFQ_RUN pick what kind-fq-run and kind-fq-eval run
 #   PKG=./internal/x BENCH=re     bench, bench-compare: which package (required) and benchmarks;
 #                                 COUNT=6 rounds, BENCHTIME=1s, BASE=origin/main (bench-compare's baseline ref)
+#   SINCE=origin/main SHARD=1/4   webnew-test: only the tests a change since that ref reaches; one slice of n
 
 SHELL := /usr/bin/env bash
 .DEFAULT_GOAL := help
