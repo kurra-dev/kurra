@@ -76,7 +76,10 @@ func backoffWindow(retryAfter time.Duration, fails int) time.Duration {
 	return d + time.Duration(rand.Float64()*backoffJitter*float64(d)) //nolint:gosec // jitter, not security
 }
 
-// note records a throttling response for key and returns the window.
+// note records a throttling response for key and returns the time left in
+// its window. The schedule escalates once per window: a throttle while one is
+// open, such as the rest of a burst of concurrent calls, only extends it to a
+// longer Retry-After.
 func (b *upstreamBackoff) note(key string, status int, retryAfter time.Duration, now time.Time) time.Duration {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -84,6 +87,12 @@ func (b *upstreamBackoff) note(key string, status int, retryAfter time.Duration,
 	if !ok {
 		st = &backoffState{}
 		b.m[key] = st
+	}
+	if now.Before(st.until) {
+		if until := now.Add(min(retryAfter, maxBackoff)); retryAfter > 0 && until.After(st.until) {
+			st.until, st.status = until, status
+		}
+		return st.until.Sub(now)
 	}
 	st.fails++
 	st.status = status

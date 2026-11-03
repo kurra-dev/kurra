@@ -93,10 +93,12 @@ func TestSpoolBudget_ATenantPastHalfLeavesRoomForOthers(t *testing.T) {
 	}
 }
 
-// One tenant's artifact calls toward many hosts take at most half the
-// replica's cap, so another tenant still gets slots.
+// With two tenants in the deployment, one tenant's artifact calls toward many
+// hosts take at most half the replica's cap, so another tenant still gets
+// slots.
 func TestUpstreamInflight_ATenantTakesHalfTheReplicaCap(t *testing.T) {
-	gw := totalGateway(0, 0, 4, 30*time.Millisecond)
+	gw := totalGateway(0, 4, 30*time.Millisecond)
+	gw.SetUpstreamTenantCount(2)
 	held := newHeldAdapter()
 	big := auth.Principal{TenantID: "big"}
 	var dones []<-chan error
@@ -115,19 +117,5 @@ func TestUpstreamInflight_ATenantTakesHalfTheReplicaCap(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	requireNoSlots(t, gw, upstreamTotalKey, upstreamTenantKey("big"), upstreamTenantKey("small"))
-}
-
-func TestTenantShareOf(t *testing.T) {
-	for _, tc := range []struct{ total, perTenant, want int }{
-		{0, 16, 0},
-		{792, 16, 396},
-		{20, 16, 16},
-		{8, 16, 8},
-		{3, 0, 1},
-	} {
-		if got := tenantShareOf(tc.total, tc.perTenant); got != tc.want {
-			t.Errorf("tenantShareOf(%d, %d) = %d, want %d", tc.total, tc.perTenant, got, tc.want)
-		}
-	}
+	requireNoSlots(t, gw)
 }

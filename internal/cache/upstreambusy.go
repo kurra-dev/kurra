@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/fairqueue"
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -22,8 +23,11 @@ const defaultUpstreamMaxWait = 30 * time.Second
 // upstream.
 type ErrUpstreamBusy struct {
 	Artifact registry.Artifact
-	// RetryAfter is how long the client should leave before asking again.
+	// RetryAfter is how long the client should leave before asking again:
+	// the base delay, not yet spread for the clients refused together.
 	RetryAfter time.Duration
+	// Reason is why the call was refused, as cache.refused counts it.
+	Reason string
 }
 
 func (e *ErrUpstreamBusy) Error() string {
@@ -61,27 +65,35 @@ func (g *Gateway) waitUpstreamBounded(ctx context.Context, kind UpstreamKind, pr
 	case err == nil:
 		return nil
 	case errors.As(err, &tooLong):
-		g.countRefusal(ctx, art.Ecosystem, "upstream_rate_limit")
-		return &ErrUpstreamBusy{Artifact: art, RetryAfter: JitteredRetryAfter(tooLong.Wait)}
+		g.countRefusal(ctx, art.Ecosystem, RefusedRateLimit)
+		return &ErrUpstreamBusy{Artifact: art, RetryAfter: tooLong.Wait, Reason: RefusedRateLimit}
 	case limit > 0 && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
 		// A backend that slept until the bound rather than refusing up front.
-		g.countRefusal(ctx, art.Ecosystem, "upstream_rate_limit")
-		return &ErrUpstreamBusy{Artifact: art, RetryAfter: JitteredRetryAfter(limit)}
+		g.countRefusal(ctx, art.Ecosystem, RefusedRateLimit)
+		return &ErrUpstreamBusy{Artifact: art, RetryAfter: limit, Reason: RefusedRateLimit}
 	}
 	return err
 }
 
+// Reasons of an ErrUpstreamBusy a response treats apart: the rate limit
+// would hold the call too long, and the upstream host's breaker is open.
+// Every other reason is a queue's.
+const (
+	RefusedRateLimit   = "upstream_rate_limit"
+	RefusedUnavailable = string(fairqueue.ReasonUpstreamUnavailable)
+)
+
 // maxRetryAfter bounds a Retry-After drawn from an estimate.
 const maxRetryAfter = time.Minute
 
-// retryAfterFor is the Retry-After for a request refused while the work ahead
-// of it is expected to take wait, at most a minute (fallback when there is no
-// estimate).
+// retryAfterFor is the base Retry-After for a request refused while the work
+// ahead of it is expected to take wait, at most a minute (fallback when there
+// is no estimate). The response spreads it (JitteredRetryAfter), once.
 func retryAfterFor(wait, fallback time.Duration) time.Duration {
 	if wait <= 0 {
 		wait = fallback
 	}
-	return JitteredRetryAfter(min(wait, maxRetryAfter))
+	return min(wait, maxRetryAfter)
 }
 
 // JitteredRetryAfter is a Retry-After of d to one and a half times d, in

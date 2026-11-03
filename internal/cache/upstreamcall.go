@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync/atomic"
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/netguard"
@@ -32,6 +33,11 @@ type UpstreamCall struct {
 	// Anonymous skips resolving the mirror's credential, for an adapter that
 	// cannot attach one.
 	Anonymous bool
+
+	// Waiters, when set, is how many requests wait on the call's result, as
+	// a cold fill counts its subscribers; nil counts as one. A queued call
+	// nobody waits on any more stands aside for other tenants' calls.
+	Waiters *atomic.Int32
 }
 
 // CallUpstream runs do against an upstream under the gateway's protections,
@@ -43,24 +49,29 @@ type UpstreamCall struct {
 // credential is resolved, and a configured credential that cannot be resolved
 // fails the call rather than going out anonymously; do runs; and, for a
 // Throttled call, a throttling answer opens the backoff window and a success
-// closes it.
+// closes it. How do's request ended is reported for the host's state.
 //
 // do receives the context to use (carrying the quota observer) and the
 // credential, nil when the mirror has none. What do returns must not stream
 // from the upstream after it returns: the slot is already given back.
 func CallUpstream[T any](ctx context.Context, g *Gateway, call UpstreamCall, do func(ctx context.Context, cred *registry.Credential) (T, error)) (T, error) {
-	v, release, err := callUpstream(ctx, g, call, do)
+	v, release, sent, err := callUpstream(ctx, g, call, do)
 	release()
+	if sent {
+		g.observeHost(ctx, call, err)
+	}
 	return v, err
 }
 
 // callUpstream is CallUpstream that hands the in-flight slot to the caller,
-// for a response that keeps streaming after do returns. release is never nil.
-func callUpstream[T any](ctx context.Context, g *Gateway, call UpstreamCall, do func(ctx context.Context, cred *registry.Credential) (T, error)) (_ T, release func(), _ error) {
+// for a response that keeps streaming after do returns, and leaves reporting
+// the host's outcome to it: sent reports whether do ran. release is never
+// nil.
+func callUpstream[T any](ctx context.Context, g *Gateway, call UpstreamCall, do func(ctx context.Context, cred *registry.Credential) (T, error)) (_ T, release func(), sent bool, _ error) {
 	ctx, cred, release, err := g.beforeUpstream(ctx, call)
 	if err != nil {
 		var zero T
-		return zero, release, err
+		return zero, release, false, err
 	}
 	handed := false
 	defer func() {
@@ -73,7 +84,7 @@ func callUpstream[T any](ctx context.Context, g *Gateway, call UpstreamCall, do 
 		g.observeUpstream(call.Principal.TenantID, call.Artifact, call.Adapter, err)
 	}
 	handed = true
-	return v, release, err
+	return v, release, true, err
 }
 
 // beforeUpstream is everything CallUpstream does before the request itself,
@@ -81,6 +92,9 @@ func callUpstream[T any](ctx context.Context, g *Gateway, call UpstreamCall, do 
 // the request somewhere it cannot wrap (an adapter's own content verifier
 // asking for a credential lazily) uses it directly, releases the slot once
 // that request is over, and reports the outcome itself if it can.
+//
+// A metadata read made while serving a cache hit takes the host's hit lane
+// instead of a slot, and its tokens only if they are there now.
 func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (context.Context, *registry.Credential, func(), error) {
 	p, art, adapter := call.Principal, call.Artifact, call.Adapter
 	ctx = netguard.ContextWithOrgID(ctx, p.OrganizationID)
@@ -100,9 +114,15 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 			return ctx, nil, noRelease, err
 		}
 	}
+	host := upstreamHostKey(art, adapter)
+	if call.Kind == UpstreamMetadata && onHitLane(ctx) {
+		if lane := g.inflightCaps.hitLane(host); lane > 0 {
+			return g.beforeHitLane(ctx, call, host, lane)
+		}
+	}
 	// The slot comes before the rate limit, so a token is only spent on a
 	// call that goes out.
-	release, err := g.acquireUpstreamSlot(ctx, call.Kind, p, art, adapter)
+	release, err := g.acquireUpstreamSlot(ctx, call, host)
 	if err != nil {
 		return ctx, nil, noRelease, err
 	}
@@ -122,7 +142,11 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 			return ctx, nil, noRelease, err
 		}
 	}
-	if err := g.waitUpstreamBounded(ctx, call.Kind, p, art, adapter, credentialBudgetOf(resolved)); err != nil {
+	own := credentialBudgetOf(resolved)
+	if g.limiter.waitsOnCallerBuckets(call.Kind, own) && g.inflightCaps.capped(call.Kind, host) {
+		g.slotHeldWaiting.Add(ctx, 1)
+	}
+	if err := g.waitUpstreamBounded(ctx, call.Kind, p, art, adapter, own); err != nil {
 		var busy *ErrUpstreamBusy
 		if errors.As(err, &busy) {
 			return ctx, nil, noRelease, err

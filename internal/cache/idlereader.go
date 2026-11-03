@@ -129,21 +129,34 @@ func (r *idleReader) Read(p []byte) (int, error) {
 	if err != nil && err != io.EOF && r.timedOut.Load() {
 		return n, ErrUpstreamStalled
 	}
-	if err == nil && r.tooSlowOrLong(n, began) {
-		_ = r.rc.Close()
-		return n, ErrUpstreamStalled
+	if err == nil {
+		now := time.Now()
+		if r.maxTotal > 0 && now.Sub(r.start) > r.maxTotal {
+			_ = r.rc.Close()
+			return n, errFetchTooLong
+		}
+		if r.tooSlow(n, began, now) {
+			_ = r.rc.Close()
+			return n, ErrUpstreamStalled
+		}
 	}
 	return n, err
 }
 
-// tooSlowOrLong records a Read of n bytes that began at began, and reports
-// whether the body has run past its cap, or past its grace at a rate below
-// the floor over the recent window.
-func (r *idleReader) tooSlowOrLong(n int, began time.Time) bool {
-	now := time.Now()
-	if r.maxTotal > 0 && now.Sub(r.start) > r.maxTotal {
-		return true
-	}
+// errFetchTooLong is a body cut at the overall cap. It is ErrUpstreamStalled
+// to every caller but the upstream's health: a slow but healthy body says
+// nothing against its host.
+var errFetchTooLong error = fetchTooLongError{}
+
+type fetchTooLongError struct{}
+
+func (fetchTooLongError) Error() string { return ErrUpstreamStalled.Error() }
+func (fetchTooLongError) Unwrap() error { return ErrUpstreamStalled }
+
+// tooSlow records a Read of n bytes that began at began and ended at now,
+// and reports whether the body has run past its grace at a rate below the
+// floor over the recent window.
+func (r *idleReader) tooSlow(n int, began, now time.Time) bool {
 	if r.minRate <= 0 {
 		return false
 	}

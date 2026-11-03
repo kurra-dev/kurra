@@ -13,9 +13,9 @@ import (
 // see WithUpstreamRateLimit and WithUpstreamMetadataRateLimit. The in-flight
 // caps (see upstreamInflight) are what bound the load on an upstream; this
 // rate is a politeness ceiling on top, for calls too short for the caps to
-// bound: a tenant's 16 slots reach 200 starts a second only with calls under
-// 80 ms, such as 304 revalidations, so the rate holds back a client spraying
-// tiny requests and stays out of the way of real downloads.
+// bound: a tenant's 32 slots, half a host, reach 200 starts a second only
+// with calls under 160 ms, such as 304 revalidations, so the rate holds back
+// a client spraying tiny requests and stays out of the way of real downloads.
 const (
 	defaultUpstreamRate  = 200.0
 	defaultUpstreamBurst = 400.0
@@ -51,6 +51,9 @@ type upstreamLimiter struct {
 	// metadataSet is whether the metadata budget was configured on its own,
 	// so a later WithUpstreamRateLimit leaves it alone.
 	metadataSet bool
+	// ceilings replaces the shared ceiling of each budget toward a host, by
+	// canonical host key (see WithUpstreamHostLimits).
+	ceilings map[string]upstreamBudget
 }
 
 func newUpstreamLimiter(rate, burst float64) *upstreamLimiter {
@@ -96,6 +99,32 @@ func credentialBudgetOf(cred *upstreamcred.Resolved) credentialBudget {
 	return credentialBudget{id: cred.ID, limit: upstreamBudget{l.RequestsPerSecond, float64(l.Burst)}}
 }
 
+// limiterBuckets are the three buckets one call spends a token of, narrowest
+// first: the credential's own (none without one), the tenant's of the kind
+// toward the upstream, and the shared ceiling of the kind toward it.
+type limiterBuckets struct {
+	ownKey, tenantKey, ceilingKey string
+	own, tenant, ceiling          upstreamBudget
+}
+
+// bucketsFor is the buckets of a call of kind from tenantID toward upstream
+// (the rate key) at host (its canonical host key).
+func (l *upstreamLimiter) bucketsFor(kind UpstreamKind, tenantID, upstream, host string, own credentialBudget) limiterBuckets {
+	b, tenantKey, ceilingKey := l.budgets[UpstreamArtifact], "tenant:"+tenantID+":"+upstream, upstream
+	if kind == UpstreamMetadata {
+		b, tenantKey, ceilingKey = l.budgets[UpstreamMetadata], "meta:"+tenantKey, "meta:"+ceilingKey
+	}
+	ceiling := upstreamBudget{b.rate * globalCeilingFactor, b.burst * globalCeilingFactor}
+	if c, ok := l.ceilings[host]; ok {
+		ceiling = c
+	}
+	lb := limiterBuckets{tenantKey: tenantKey, ceilingKey: ceilingKey, tenant: b, ceiling: ceiling, own: own.limit}
+	if own.id != "" {
+		lb.ownKey = "credential:" + own.id
+	}
+	return lb
+}
+
 // Wait blocks until the credential's own bucket (when own has one) has a
 // token, then tenantID's bucket of kind for upstream, then the shared
 // per-upstream ceiling of kind, or ctx is done first. The narrowest bucket
@@ -106,29 +135,52 @@ func credentialBudgetOf(cred *upstreamcred.Resolved) credentialBudget {
 // take them (ratelimit.Refunder). A turn that comes after ctx's deadline is
 // refused at once (ratelimit.WaitTooLongError). rate <= 0 disables the tenant
 // and ceiling buckets; the credential's own still applies, so it only ever
-// lowers what is sent.
-func (l *upstreamLimiter) Wait(ctx context.Context, kind UpstreamKind, tenantID, upstream string, own credentialBudget) error {
-	b, tenantKey, ceilingKey := l.budgets[UpstreamArtifact], "tenant:"+tenantID+":"+upstream, upstream
-	if kind == UpstreamMetadata {
-		b, tenantKey, ceilingKey = l.budgets[UpstreamMetadata], "meta:"+tenantKey, "meta:"+ceilingKey
-	}
-	var ownKey string
-	if own.id != "" {
-		ownKey = "credential:" + own.id
-		if err := l.backend.Wait(ctx, ownKey, own.limit.rate, own.limit.burst); err != nil {
+// lowers what is sent. host's own ceiling, when set, replaces the shared one.
+func (l *upstreamLimiter) Wait(ctx context.Context, kind UpstreamKind, tenantID, upstream, host string, own credentialBudget) error {
+	lb := l.bucketsFor(kind, tenantID, upstream, host, own)
+	if lb.ownKey != "" {
+		if err := l.backend.Wait(ctx, lb.ownKey, lb.own.rate, lb.own.burst); err != nil {
 			return err
 		}
 	}
-	if err := l.backend.Wait(ctx, tenantKey, b.rate, b.burst); err != nil {
-		l.refund(ownKey, own.limit)
+	if err := l.backend.Wait(ctx, lb.tenantKey, lb.tenant.rate, lb.tenant.burst); err != nil {
+		l.refund(lb.ownKey, lb.own)
 		return err
 	}
-	if err := l.backend.Wait(ctx, ceilingKey, b.rate*globalCeilingFactor, b.burst*globalCeilingFactor); err != nil {
-		l.refund(tenantKey, b)
-		l.refund(ownKey, own.limit)
+	if err := l.backend.Wait(ctx, lb.ceilingKey, lb.ceiling.rate, lb.ceiling.burst); err != nil {
+		l.refund(lb.tenantKey, lb.tenant)
+		l.refund(lb.ownKey, lb.own)
 		return err
 	}
 	return nil
+}
+
+// Allow is Wait that never waits: it takes a token of each bucket only if
+// every one has a token now, giving back what it took when a later one has
+// none.
+func (l *upstreamLimiter) Allow(kind UpstreamKind, tenantID, upstream, host string, own credentialBudget) bool {
+	lb := l.bucketsFor(kind, tenantID, upstream, host, own)
+	if lb.ownKey != "" {
+		if ok, _, _ := l.backend.Allow(lb.ownKey, lb.own.rate, lb.own.burst); !ok {
+			return false
+		}
+	}
+	if ok, _, _ := l.backend.Allow(lb.tenantKey, lb.tenant.rate, lb.tenant.burst); !ok {
+		l.refund(lb.ownKey, lb.own)
+		return false
+	}
+	if ok, _, _ := l.backend.Allow(lb.ceilingKey, lb.ceiling.rate, lb.ceiling.burst); !ok {
+		l.refund(lb.tenantKey, lb.tenant)
+		l.refund(lb.ownKey, lb.own)
+		return false
+	}
+	return true
+}
+
+// waitsOnCallerBuckets reports whether a call of kind with own waits on the
+// credential's or the tenant's bucket.
+func (l *upstreamLimiter) waitsOnCallerBuckets(kind UpstreamKind, own credentialBudget) bool {
+	return own.id != "" || l.budgets[kind].rate > 0
 }
 
 // refund gives back a token taken from key under b, if there is a key and the

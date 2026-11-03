@@ -116,6 +116,30 @@ func TestBackoff_ExpiredWindowsAreForgotten(t *testing.T) {
 	}
 }
 
+// A burst of throttles inside one window escalates the schedule once; only a
+// longer Retry-After extends the window, and the next window escalates again.
+func TestBackoff_EscalatesOncePerWindow(t *testing.T) {
+	b := newUpstreamBackoff()
+	t0 := time.Now()
+	for range 5 {
+		b.note("k", http.StatusTooManyRequests, 0, t0)
+	}
+	if st := b.m["k"]; st.fails != 1 {
+		t.Fatalf("fails after a burst = %d, want 1", st.fails)
+	}
+	first := b.m["k"].until
+	if left := b.note("k", http.StatusServiceUnavailable, time.Minute, t0.Add(time.Second)); left != time.Minute || b.m["k"].status != http.StatusServiceUnavailable {
+		t.Fatalf("a longer Retry-After inside the window: %s left, status %d", left, b.m["k"].status)
+	}
+	if b.m["k"].fails != 1 || !b.m["k"].until.After(first) {
+		t.Fatal("the longer Retry-After escalated or did not extend the window")
+	}
+	b.note("k", http.StatusTooManyRequests, 0, t0.Add(2*time.Minute))
+	if st := b.m["k"]; st.fails != 2 {
+		t.Fatalf("fails in the next window = %d, want 2", st.fails)
+	}
+}
+
 // Recording a throttle sweeps from time to time, so nothing has to run in the
 // background.
 func TestBackoff_NotingAThrottleSweepsDueWindows(t *testing.T) {

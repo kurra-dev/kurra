@@ -47,7 +47,8 @@ func upstreamInflightTotal(cfg config.Config) int {
 	}
 	slog.Info("upstream in-flight caps per replica",
 		"max_inflight_total", total, "total_source", source,
-		"max_inflight_per_host", cfg.UpstreamMaxInflightPerHost, "max_inflight_per_tenant", cfg.UpstreamMaxInflightPerTenant)
+		"max_inflight_per_host", cfg.UpstreamMaxInflightPerHost, "fair_queuing", cfg.UpstreamFairQueuing,
+		"host_limits", len(cfg.UpstreamHostLimits))
 	return total
 }
 

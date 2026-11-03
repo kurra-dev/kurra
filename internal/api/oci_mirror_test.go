@@ -305,7 +305,7 @@ func TestOCIMirror_ExhaustedAnonymousBudgetIs429NamingTheCredentialFix(t *testin
 		t.Fatalf("anonymous pull with budget left = %d", rec.Code)
 	}
 
-	quota.set("dockerhub-quota:anonymous:registry-1.docker.io", cache.UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(90 * time.Second)})
+	quota.set("dockerhub-quota:anonymous:docker.io", cache.UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(90 * time.Second)})
 	calls := adapter.calls
 	for _, path := range []string{
 		"/v2/library/alpine/manifests/" + ociDigestOf("m"), "/v2/library/alpine/manifests/latest",
@@ -346,7 +346,7 @@ func TestOCIMirror_CredentialedMirrorHasItsOwnBudget(t *testing.T) {
 	reg := ociMirrorRegistry() // credential cred-1
 	digest := ociDigestOf("blob-bytes")
 
-	quota.set("dockerhub-quota:anonymous:registry-1.docker.io", cache.UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
+	quota.set("dockerhub-quota:anonymous:docker.io", cache.UpstreamQuotaSnapshot{Exhausted: true, ResetAt: time.Now().Add(time.Hour)})
 	if rec := serveOCIHost(deps, reg, ociGetReq("/v2/library/alpine/blobs/"+digest)); rec.Code != http.StatusOK {
 		t.Fatalf("credentialed pull = %d, want it unaffected by the anonymous budget", rec.Code)
 	}

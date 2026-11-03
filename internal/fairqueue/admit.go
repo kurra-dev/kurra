@@ -14,7 +14,7 @@ const (
 // dispatch. It takes over the reference to hs.
 func (d *Dispatcher) submitLocked(req Request, hs *hostState) (*entry, error) {
 	hq := d.hostQLocked(req.Host, hs)
-	if err := hostRefusal(hq.hs, req.Caller, d.now); err != nil {
+	if err := hostRefusal(hq.hs, req.Caller, !req.Unpaused, d.now); err != nil {
 		return nil, err
 	}
 	t := d.tenantLocked(req.Tenant)
@@ -34,7 +34,7 @@ func (d *Dispatcher) submitLocked(req Request, hs *hostState) (*entry, error) {
 	}
 
 	d.seq++
-	e := &entry{d: d, seq: d.seq, th: th, pid: req.Principal, mirror: req.Mirror, caller: req.Caller, waiters: req.Waiters}
+	e := &entry{d: d, seq: d.seq, th: th, pid: req.Principal, mirror: req.Mirror, caller: req.Caller, pausable: !req.Unpaused, waiters: req.Waiters}
 	d.pushLocked(e)
 	d.placeLocked(th)
 	d.contribLocked(hq)
