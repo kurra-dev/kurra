@@ -20,6 +20,10 @@
 #   KIND_HTTPS_PORT=443           kind-up: host port for HTTPS (other values suit host-side clients only)
 #   KIND_CLUSTER=kurra-kind       the kind cluster's name
 #   KIND_ENV_FILE=path            kind-up: the .env whose GitHub/SSO/telemetry settings it passes on (default: .env)
+#   KFQ_EDITION=oss KFQ_IMAGE=head kind-fq-deploy: the fair-queuing validation's configuration;
+#   KFQ_REPLICAS=1 KFQ_ROUTING=haproxy   also KFQ_TOTAL, KFQ_FQ, KFQ_SPOOL_BUDGET, KFQ_QUOTA_WINDOW
+#                                 (see tests/kindfq/kindfq.sh); KFQ_SCENARIO, KFQ_BASE, KFQ_REF and
+#                                 KFQ_RUN pick what kind-fq-run and kind-fq-eval run
 #   PKG=./internal/x BENCH=re     bench, bench-compare: which package (required) and benchmarks;
 #                                 COUNT=6 rounds, BENCHTIME=1s, BASE=origin/main (bench-compare's baseline ref)
 

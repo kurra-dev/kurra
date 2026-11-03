@@ -1,0 +1,25 @@
+{
+  "name": "smoke-quota",
+  "description": "Smoke: three tenants pull 60 tags again and again through anonymous mirrors of the Hub-like host, which allows 40 manifest GETs per 120 s. Small and short; for checking the tooling.",
+  "criteria": [10],
+  "duration": "90s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "CI2": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "hub": {"kind": "oci", "header_delay_ms": 20, "ratelimit": {"limit": 40, "window_s": 120, "enforce": true}}
+  },
+  "images": [
+    {"name": "hub-tags", "host": "hub", "tags": 60, "layers": 60, "layer_size": 4096}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "hub", "runners": 10, "think": "200ms",
+     "requests": [{"kind": "manifest_tag", "images": "hub-tags"}], "retry": {"max_attempts": 2, "honour_retry_after": true, "max_wait": "10s"}},
+    {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "hub", "runners": 10, "think": "200ms",
+     "requests": [{"kind": "manifest_tag", "images": "hub-tags"}], "retry": {"max_attempts": 2, "honour_retry_after": true, "max_wait": "10s"}},
+    {"name": "dev", "tenant": "DEV", "principal": "user", "mirror": "hub", "runners": 2, "think": "1s",
+     "requests": [{"kind": "manifest_tag", "images": "hub-tags"}]}
+  ],
+  "eval": {"quota_limit": 40, "quota_window_s": 120}
+}

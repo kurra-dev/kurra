@@ -1,0 +1,33 @@
+{
+  "name": "breaker-before",
+  "description": "oci-b is black-holed before headers from +30 s: every call to it hangs until kurra's 60 s response-header timeout, so the breaker opens after about a minute. CI pulls from oci-b, CI2 (with waiters) from oci-a. Compare with breaker-ref (KFQ_REF).",
+  "criteria": [6, 1, 8],
+  "fresh_pods": true,
+  "duration": "330s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "CI2": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "MID": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 524288, "header_delay_ms": 20},
+    "oci-b": {"kind": "oci", "byte_rate": 524288, "header_delay_ms": 20}
+  },
+  "images": [
+    {"name": "ci-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 4194304, "size_spread": 0.5},
+    {"name": "mid-cold", "host": "oci-b", "tags": 50, "layers": 8000, "layer_size": 4194304, "size_spread": 0.5},
+    {"name": "ci2-cold", "host": "oci-a", "tags": 50, "layers": 8000, "layer_size": 4194304, "size_spread": 0.5}
+  ],
+  "faults": [
+    {"at": "30s", "host": "oci-b", "rules": [{"blackhole": "before_headers", "hold_s": 900}]}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-b", "runners_per_replica": 48, "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci-cold"}], "retry": {"max_attempts": 3, "honour_retry_after": true, "max_wait": "60s"}},
+    {"name": "mid", "tenant": "MID", "principal": "sp", "mirror": "oci-b", "runners_per_replica": 48, "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "mid-cold"}], "retry": {"max_attempts": 3, "honour_retry_after": true, "max_wait": "60s"}},
+    {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 64, "timeout": "300s",
+     "requests": [{"kind": "blob_cold", "images": "ci2-cold"}], "retry": {"max_attempts": 20, "honour_retry_after": true, "max_wait": "60s"}}
+  ],
+  "eval": {"hold_s": 12, "fault_host": "oci-b", "other_host": "oci-a", "other_side": "ci2"}
+}

@@ -17,14 +17,18 @@ type UpstreamPause struct {
 	// Status is the throttling status that opened the window: 429 or 503.
 	Status int
 	Until  time.Time
+	// Level is the window's place in the caller's escalation, 1 for the
+	// first in a row; 0 when the sender didn't say.
+	Level int
 }
 
 // PauseSharer carries throttle windows between the replicas of a deployment,
 // so a caller an upstream throttles on one replica is held back on all of
-// them, its queued calls refused at once. The replica the upstream throttled
-// keeps the window's schedule; the others take only its end. A distributed
-// implementation is an enterprise capability; nil (the default) keeps each
-// replica's windows its own.
+// them, its queued calls refused at once. The others take the window's end
+// and its level, without escalating on receipt, so the next throttle on any
+// replica opens the next level. A distributed implementation is an
+// enterprise capability; nil (the default) keeps each replica's windows its
+// own.
 type PauseSharer interface {
 	// PublishPause tells the other replicas of p.
 	PublishPause(ctx context.Context, p UpstreamPause) error
@@ -51,16 +55,17 @@ func (g *Gateway) pauseOpened(p fairqueue.Pause) {
 	g.goroutines.Go(g.stopCtx, "cache.pause_publish", func(ctx context.Context) {
 		ctx, cancel := context.WithTimeout(ctx, pausePublishTimeout)
 		defer cancel()
-		if err := sharer.PublishPause(ctx, UpstreamPause{Host: p.Host, Caller: p.Caller, Status: p.Status, Until: p.Until}); err != nil {
+		if err := sharer.PublishPause(ctx, UpstreamPause{Host: p.Host, Caller: p.Caller, Status: p.Status, Until: p.Until, Level: p.Level}); err != nil {
 			slog.WarnContext(ctx, "upstream pause not shared with the other replicas", "host", hostLabel(p.Host), "err", err)
 		}
 	})
 }
 
 // applyPause takes a window another replica opened: until its end, at most
-// maxBackoff from now, kept if this replica's own is longer, and never
-// escalating the schedule. The caller's calls queued toward the host are
-// refused at once, and checkBackoff refuses its next ones.
+// maxBackoff from now, kept if this replica's own is longer, and its level,
+// when higher than this replica's, without a step of its own. The caller's
+// calls queued toward the host are refused at once, and checkBackoff refuses
+// its next ones.
 func (g *Gateway) applyPause(p UpstreamPause) {
 	now := time.Now()
 	until := p.Until
@@ -70,9 +75,9 @@ func (g *Gateway) applyPause(p UpstreamPause) {
 	if p.Host == "" || !isThrottle(p.Status) || !until.After(now) {
 		return
 	}
-	g.backoff.adopt(rateKey(p.Host, p.Caller), p.Status, until, now)
+	g.backoff.adopt(rateKey(p.Host, p.Caller), p.Status, until, now, p.Level)
 	if c := g.inflightCaps; c.fair {
-		c.hosts.SetPause(p.Host, p.Caller, p.Status, until)
+		c.hosts.SetPause(p.Host, p.Caller, p.Status, until, p.Level)
 	}
 }
 

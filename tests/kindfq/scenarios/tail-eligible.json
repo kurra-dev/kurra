@@ -1,0 +1,26 @@
+{
+  "name": "tail-eligible",
+  "description": "The tail at a stated upstream rate of 20 MiB/s: a 200 MiB blob fetched by digest (eligible, scaled from 800 MB) is asked for at +0, +3 and +6 s, and each client's first byte must come within 2 s of the fill's (or of its own arrival). A 50 MiB npm tarball whose packument gives no integrity (ineligible) must wait for its commit; one with integrity tails.",
+  "criteria": [12],
+  "duration": "60s",
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 20971520, "header_delay_ms": 20},
+    "npm": {"kind": "npm", "byte_rate": 20971520, "header_delay_ms": 20}
+  },
+  "images": [
+    {"name": "blob-200", "host": "oci-a", "layers": 1, "layer_size": 209715200}
+  ],
+  "sides": [
+    {"name": "blob-a", "tenant": "DEV", "principal": "user", "mirror": "oci-a", "runners": 1, "iterations": 1, "timeout": "120s",
+     "requests": [{"kind": "blob_shared", "images": "blob-200"}]},
+    {"name": "blob-b", "tenant": "DEV", "principal": "user", "mirror": "oci-a", "runners": 1, "iterations": 1, "start": "3s", "timeout": "120s",
+     "requests": [{"kind": "blob_shared", "images": "blob-200"}]},
+    {"name": "blob-c", "tenant": "DEV", "principal": "user", "mirror": "oci-a", "runners": 1, "iterations": 1, "start": "6s", "timeout": "120s",
+     "requests": [{"kind": "blob_shared", "images": "blob-200"}]},
+    {"name": "npm-noint", "tenant": "MID", "principal": "sp", "mirror": "npm", "runners": 1, "iterations": 1, "timeout": "120s",
+     "requests": [{"kind": "npm_tarball", "package": "kfq-tail-noint", "packages": 1, "size": 52428800}]},
+    {"name": "npm-int", "tenant": "MID", "principal": "sp", "mirror": "npm", "runners": 1, "iterations": 1, "timeout": "120s",
+     "requests": [{"kind": "npm_tarball", "package": "kfq-tail-int", "packages": 1, "size": 52428800}]}
+  ],
+  "eval": {"tail": {"blob-a": "tail", "blob-b": "tail", "blob-c": "tail", "npm-noint": "commit", "npm-int": "tail"}, "tail_within_s": 2}
+}

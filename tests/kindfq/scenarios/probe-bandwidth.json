@@ -1,0 +1,21 @@
+{
+  "name": "probe-bandwidth",
+  "description": "Measures what the node can carry: 64 runners per replica pull distinct cold 20 MiB layers from an unpaced oci-a (and, as hits, back out to the clients). No criteria; read the upstream MB/s and the node's CPU and memory in the report.",
+  "criteria": [1],
+  "duration": "60s",
+  "drain": "10s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci"}
+  },
+  "images": [
+    {"name": "bw", "host": "oci-a", "tags": 40, "layers": 4000, "layer_size": 20971520}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 64,
+     "requests": [{"kind": "blob_cold", "images": "bw"}], "retry": {"max_attempts": 3, "honour_retry_after": true}}
+  ],
+  "eval": {"hold_s": 2}
+}

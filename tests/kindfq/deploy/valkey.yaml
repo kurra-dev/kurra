@@ -1,0 +1,33 @@
+# Valkey for the enterprise runs: the fetch lease, shared rate limits, the
+# shared quota and the pause broadcast. No persistence.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: valkey
+  namespace: kindfq
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: valkey}
+  template:
+    metadata:
+      labels: {app: valkey}
+    spec:
+      containers:
+        - name: valkey
+          image: valkey/valkey:8.1.3-alpine
+          args: ["--save", "", "--appendonly", "no", "--maxmemory", "200mb", "--maxmemory-policy", "noeviction"]
+          ports: [{name: valkey, containerPort: 6379}]
+          readinessProbe:
+            exec: {command: ["valkey-cli", "ping"]}
+            periodSeconds: 5
+          resources:
+            requests: {cpu: 100m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: valkey, namespace: kindfq}
+spec:
+  selector: {app: valkey}
+  ports: [{name: valkey, port: 6379, targetPort: valkey}]

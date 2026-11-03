@@ -157,6 +157,27 @@ func TestGateway_RecordsFairQueueMetrics(t *testing.T) {
 	if waits != 0 {
 		t.Errorf("token waits begun with a slot held = %d, want none", waits)
 	}
+	var lockWaits uint64
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			if m.Name != "cache.upstream_fq.lock_wait" {
+				continue
+			}
+			h, ok := m.Data.(metricdata.Histogram[float64])
+			if !ok {
+				t.Fatalf("lock_wait is %T, want a float64 histogram", m.Data)
+			}
+			for _, dp := range h.DataPoints {
+				lockWaits += dp.Count
+				if len(dp.Bounds) == 0 || dp.Bounds[0] > 1e-5 {
+					t.Errorf("lock_wait bounds = %v, want sub-millisecond buckets", dp.Bounds)
+				}
+			}
+		}
+	}
+	if lockWaits == 0 {
+		t.Error("no lock_wait recorded")
+	}
 }
 
 func TestGateway_PopulateSpanIsChildOfTriggeringCaller(t *testing.T) {

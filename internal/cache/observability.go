@@ -12,6 +12,10 @@ import (
 	"github.com/kurra-dev/kurra/internal/fairqueue"
 )
 
+// lockWaitBuckets resolve the dispatcher lock's waits, which are microseconds
+// when it is healthy; the default buckets start at 5 s.
+var lockWaitBuckets = []float64{1e-6, 2.5e-6, 5e-6, 1e-5, 2.5e-5, 5e-5, 1e-4, 2.5e-4, 5e-4, 1e-3, 2.5e-3, 5e-3, 0.01, 0.025, 0.1, 1}
+
 // WithObservability wires tp/mp into Gateway for the fetch path's tracing
 // and metrics — see deliver/fetchUpstream/populate/FetchMetadataLive. Without this option, Gateway stays on the genuine
 // no-op providers New sets by default, so every instrumented call site is
@@ -103,6 +107,7 @@ func WithObservability(tp trace.TracerProvider, mp metric.MeterProvider) Option 
 		if h, err := meter.Float64Histogram("cache.upstream_fq.lock_wait",
 			metric.WithDescription("Time spent waiting for a fair-queuing dispatcher's lock, by dispatcher"),
 			metric.WithUnit("s"),
+			metric.WithExplicitBucketBoundaries(lockWaitBuckets...),
 		); err == nil {
 			g.fqLockWait = h
 		}

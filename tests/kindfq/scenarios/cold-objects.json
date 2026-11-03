@@ -1,0 +1,24 @@
+{
+  "name": "cold-objects",
+  "description": "Cold fetches per object: CI and CI2 runners ask in groups of 8 for the same cold layer at once, a fresh layer each round, so the replicas a routing spreads them over each see the object cold. Run at N=3 with round robin, HAProxy, and enterprise with Valkey and the lease.",
+  "criteria": [9, 1],
+  "duration": "120s",
+  "tenants": {
+    "CI": {"rate_limit_rps": 0, "rate_limit_concurrency": 0},
+    "CI2": {"rate_limit_rps": 0, "rate_limit_concurrency": 0}
+  },
+  "hosts": {
+    "oci-a": {"kind": "oci", "byte_rate": 1048576, "header_delay_ms": 20}
+  },
+  "images": [
+    {"name": "ci-shared", "host": "oci-a", "tags": 50, "layers": 3000, "layer_size": 4194304},
+    {"name": "ci2-shared", "host": "oci-a", "tags": 50, "layers": 3000, "layer_size": 4194304}
+  ],
+  "sides": [
+    {"name": "ci", "tenant": "CI", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 32, "timeout": "300s",
+     "requests": [{"kind": "blob_shared", "images": "ci-shared", "fanout": 8}], "retry": {"max_attempts": 10, "honour_retry_after": true, "max_wait": "30s"}},
+    {"name": "ci2", "tenant": "CI2", "principal": "sp", "mirror": "oci-a", "runners_per_replica": 32, "timeout": "300s",
+     "requests": [{"kind": "blob_shared", "images": "ci2-shared", "fanout": 8}], "retry": {"max_attempts": 10, "honour_retry_after": true, "max_wait": "30s"}}
+  ],
+  "eval": {"hold_s": 4}
+}

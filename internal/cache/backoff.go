@@ -106,9 +106,9 @@ func (b *upstreamBackoff) note(key string, status int, retryAfter time.Duration,
 }
 
 // adopt opens key's window until until, as another replica opened it: kept
-// if a longer one is open, and never escalating the schedule, which stays
-// with the replica the upstream throttled.
-func (b *upstreamBackoff) adopt(key string, status int, until, now time.Time) {
+// if a longer one is open. The schedule takes the window's level when it is
+// higher, without a step of its own; a level of 0 leaves it as it is.
+func (b *upstreamBackoff) adopt(key string, status int, until, now time.Time, level int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	st, ok := b.m[key]
@@ -116,6 +116,7 @@ func (b *upstreamBackoff) adopt(key string, status int, until, now time.Time) {
 		st = &backoffState{}
 		b.m[key] = st
 	}
+	st.fails = max(st.fails, level)
 	if until.After(st.until) {
 		st.until, st.status = until, status
 	}
