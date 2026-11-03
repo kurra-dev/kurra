@@ -1,5 +1,6 @@
 import type { ReactElement } from "react";
 import {
+  act,
   render,
   type RenderOptions,
   type RenderResult,
@@ -13,13 +14,22 @@ import { AppProviders } from "@/lib/app-providers";
  * axe with the jsdom-incompatible rules off. jsdom has no layout or computed color,
  * so `color-contrast` (and region/landmark rules that need a full page) are proved
  * elsewhere: the contrast script and Playwright with @axe-core/playwright.
+ * Inside act: a run takes long enough for pending data and timers to land, and
+ * their updates would otherwise draw React's act warning.
  */
-export const axe = configureAxe({
+const configuredAxe = configureAxe({
   rules: {
     "color-contrast": { enabled: false },
     region: { enabled: false },
   },
 });
+export const axe: typeof configuredAxe = async (...args) => {
+  let results: Awaited<ReturnType<typeof configuredAxe>> | undefined;
+  await act(async () => {
+    results = await configuredAxe(...args);
+  });
+  return results!;
+};
 
 export type RenderWithProvidersOptions = Omit<RenderOptions, "wrapper"> & {
   /** Skip the shared providers (TooltipProvider, LiveRegionProvider, OverlayStack) when a test needs none. */

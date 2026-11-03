@@ -1,11 +1,10 @@
 // Organization > Tenants: the server's counts, derived slug, grant_creator, removed tenants and restore, and the 409 on
 // the current tenant. The rest of the page is covered by tenants.test.tsx.
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
@@ -80,7 +79,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  toast.clear();
 });
 
 const table = () => screen.findByRole("table", { name: "Tenants" });
@@ -410,7 +408,19 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
     ).toBeNull();
   });
 
+  // The next two cases let the page run on auto-advancing fake time, so its polling and the overlays' timers land between
+  // act scopes by design. React's act warning is off for them, the switch React documents for tests not driven through act.
+  const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const silenceActWarnings = () => {
+    const was = actEnvironment.IS_REACT_ACT_ENVIRONMENT;
+    actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+    return () => {
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = was;
+    };
+  };
+
   it("polls the removed list while a purge runs, then announces it and closes the inspector", async () => {
+    const restoreActWarnings = silenceActWarnings();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const world = newWorld({
@@ -426,28 +436,30 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
           c.query.includes("include_deleted=true"),
         ).length;
       const before = reads();
-      await vi.advanceTimersByTimeAsync(5100);
+      await act(() => vi.advanceTimersByTimeAsync(5100));
       await waitFor(() => expect(reads()).toBeGreaterThan(before));
       expect(
         within(t).getByText("legacy", { selector: "a" }),
       ).toBeInTheDocument();
 
       finishPurges(world);
-      await vi.advanceTimersByTimeAsync(5100);
+      await act(() => vi.advanceTimersByTimeAsync(5100));
       expect(await screen.findByText("legacy purged")).toBeInTheDocument();
       await waitFor(() => expect(within(t).queryByText("legacy")).toBeNull());
       expect(screen.queryByRole("dialog", { name: /legacy/ })).toBeNull();
 
       // Nothing is purging now, so the polling stops.
       const settled = reads();
-      await vi.advanceTimersByTimeAsync(15000);
+      await act(() => vi.advanceTimersByTimeAsync(15000));
       expect(reads()).toBe(settled);
     } finally {
       vi.useRealTimers();
+      restoreActWarnings();
     }
   });
 
   it("does not poll when no listed tenant is purging", async () => {
+    const restoreActWarnings = silenceActWarnings();
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const world = newWorld({ removed: [removedTenant()] });
@@ -458,10 +470,11 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
         expect(within(t).getAllByRole("row")).toHaveLength(5),
       );
       const settled = callsOf(world, "GET", /\/o1\/tenants$/).length;
-      await vi.advanceTimersByTimeAsync(15000);
+      await act(() => vi.advanceTimersByTimeAsync(15000));
       expect(callsOf(world, "GET", /\/o1\/tenants$/)).toHaveLength(settled);
     } finally {
       vi.useRealTimers();
+      restoreActWarnings();
     }
   });
 

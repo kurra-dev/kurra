@@ -3,7 +3,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toast } from "@/components/toast";
 import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 import { expectEveryColumnSortable } from "@/test/sortable";
@@ -189,8 +188,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  // The default toast store outlives a test: an earlier test's toasts would fill the visible slots.
-  toast.clear();
 });
 
 const table = () => screen.findByRole("table", { name: "Mirrors" });

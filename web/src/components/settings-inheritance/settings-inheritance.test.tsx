@@ -3,7 +3,6 @@ import { createRef } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resetWarnOnce } from "@/hooks/dev";
-import { toast } from "@/components/toast";
 import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 import { expectEveryColumnSortable } from "@/test/sortable";
@@ -24,7 +23,6 @@ import {
 } from "./index";
 
 afterEach(() => {
-  toast.clear();
   vi.restoreAllMocks();
   resetWarnOnce();
 });
