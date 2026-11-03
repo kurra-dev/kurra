@@ -3,8 +3,6 @@ import { afterEach, expect, vi } from "vitest";
 import { cleanup, configure } from "@testing-library/react";
 import { toHaveNoViolations } from "jest-axe";
 
-import { toast } from "@/components/toast";
-
 // jest-axe's matcher, registered once for every test file: expect(await axe(el)).toHaveNoViolations().
 expect.extend(toHaveNoViolations);
 
@@ -15,9 +13,6 @@ configure({ asyncUtilTimeout: 4000 });
 
 afterEach(() => {
   cleanup();
-  // The default toast store outlives a test: an earlier test's toasts would fill the visible slots. Cleared only
-  // after the unmount, or the still-mounted region re-renders outside act and React warns.
-  toast.clear();
 });
 
 // jsdom has no layout. Components that observe size get inert stubs (CC-48);

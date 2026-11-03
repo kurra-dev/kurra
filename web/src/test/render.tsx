@@ -1,14 +1,26 @@
 import type { ReactElement } from "react";
 import {
   act,
+  cleanup,
   render,
   type RenderOptions,
   type RenderResult,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { configureAxe } from "jest-axe";
+import { afterEach } from "vitest";
 
+import { toast } from "@/components/toast";
 import { AppProviders } from "@/lib/app-providers";
+
+// The default toast store outlives a test: an earlier test's toasts would fill the visible slots. Cleared here, after
+// the unmount, rather than in a test file's own afterEach, which Vitest runs before the shared setup's cleanup while
+// the region is still mounted (React then warns about an update outside act). Here and not in setup.ts: loading the
+// toast module installs the message compiler, which the i18n tests must see uninstalled; this file already loads it.
+afterEach(() => {
+  cleanup();
+  toast.clear();
+});
 
 /**
  * axe with the jsdom-incompatible rules off. jsdom has no layout or computed color,
