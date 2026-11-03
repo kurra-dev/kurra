@@ -1,7 +1,8 @@
-// Reports what the production build ships: entry and total sizes (raw and gzip) and where the entry's bytes come from.
+// Reports what the production build ships: what a first visit loads (the entry and every chunk it imports statically,
+// vendor chunks counted apart), total sizes (raw and gzip) and where the first load's application bytes come from.
 //   node scripts/bundle-report.mjs            build into a temp directory with sourcemaps, then report
 //   node scripts/bundle-report.mjs --dir <d>  report an existing build (needs .map files for the module breakdown)
-//   node scripts/bundle-report.mjs --check    also fail when the entry exceeds scripts/bundle-budget.json
+//   node scripts/bundle-report.mjs --check    also fail when the first load exceeds scripts/bundle-budget.json
 // The build never touches dist-app/, which the Go binary embeds.
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
@@ -55,15 +56,40 @@ const entry = path.join(assets, entryName);
 const js = list(".js");
 const css = list(".css");
 const total = (files) => files.reduce((n, f) => n + fs.statSync(f).size, 0);
+const totalGz = (files) => files.reduce((n, f) => n + gz(f), 0);
+
+// A first visit loads the entry and, through index.html's modulepreload links, every chunk it imports statically.
+// Vendor chunks (vite.app.config.ts) change only when a dependency does, so they are reported apart from the
+// application code that changes with every release.
+function staticImports(file) {
+  const code = fs.readFileSync(file, "utf8");
+  return [
+    ...code.matchAll(
+      /(?:^|[;}])(?:import|export)[^;]*?from\s*["']\.\/([^"']+\.js)["']/gm,
+    ),
+    ...code.matchAll(/(?:^|[;}])import\s*["']\.\/([^"']+\.js)["']/gm),
+  ].map((m) => path.join(assets, m[1]));
+}
+const firstLoad = new Set();
+for (const queue = [entry]; queue.length;) {
+  const file = queue.shift();
+  if (firstLoad.has(file)) continue;
+  firstLoad.add(file);
+  queue.push(...staticImports(file));
+}
+const isVendor = (f) => path.basename(f).startsWith("vendor-");
+const firstLoadApp = [...firstLoad].filter((f) => !isVendor(f));
+const firstLoadVendor = [...firstLoad].filter(isVendor);
 
 console.log("Totals");
-console.log(`  JS    ${kb(total(js))} raw in ${js.length} chunks`);
+console.log(`  JS         ${kb(total(js))} raw in ${js.length} chunks`);
 console.log(
-  `  entry ${kb(fs.statSync(entry).size)} raw ${kb(gz(entry))} gzip  (${entryName})`,
+  `  first load ${kb(total(firstLoadApp))} raw ${kb(totalGz(firstLoadApp))} gzip  application, ${firstLoadApp.length} chunks (entry ${entryName})`,
 );
 console.log(
-  `  CSS   ${kb(total(css))} raw ${kb(css.reduce((n, f) => n + gz(f), 0))} gzip`,
+  `             ${kb(total(firstLoadVendor))} raw ${kb(totalGz(firstLoadVendor))} gzip  vendor, ${firstLoadVendor.length} chunks`,
 );
+console.log(`  CSS        ${kb(total(css))} raw ${kb(totalGz(css))} gzip`);
 
 console.log("\nLargest chunks");
 for (const f of js
@@ -131,14 +157,18 @@ function attribute(file) {
   return bytes;
 }
 
-const bytes = attribute(entry);
-if (bytes) {
+const bytes = {};
+for (const file of firstLoadApp) {
+  for (const [name, n] of Object.entries(attribute(file) ?? {}))
+    bytes[name] = (bytes[name] ?? 0) + n;
+}
+if (Object.keys(bytes).length) {
   const sum = Object.values(bytes).reduce((a, b) => a + b, 0);
   const thirdParty = Object.entries(bytes)
     .filter(([k]) => k.startsWith("npm:"))
     .reduce((n, [, v]) => n + v, 0);
   console.log(
-    `\nEntry by source (${((100 * thirdParty) / sum).toFixed(0)}% third party)`,
+    `\nFirst load (application) by source (${((100 * thirdParty) / sum).toFixed(0)}% third party)`,
   );
   for (const [name, n] of Object.entries(bytes)
     .sort((a, b) => b[1] - a[1])
@@ -154,9 +184,10 @@ if (flag("--check")) {
     fs.readFileSync(path.join(root, "scripts/bundle-budget.json"), "utf8"),
   );
   const over = [];
-  if (fs.statSync(entry).size / 1024 > budget.entryRawKB)
-    over.push("entry raw");
-  if (gz(entry) / 1024 > budget.entryGzipKB) over.push("entry gzip");
+  if (total(firstLoadApp) / 1024 > budget.firstLoadRawKB)
+    over.push("first load raw");
+  if (totalGz(firstLoadApp) / 1024 > budget.firstLoadGzipKB)
+    over.push("first load gzip");
   if (total(css) / 1024 > budget.cssRawKB) over.push("css raw");
   if (over.length) {
     console.error(

@@ -508,8 +508,11 @@ describe("list", () => {
       y: 0,
       toJSON: () => ({}),
     });
-    const oh = vi.spyOn(proto, "offsetHeight", "get").mockReturnValue(256);
-    const ow = vi.spyOn(proto, "offsetWidth", "get").mockReturnValue(300);
+    // The virtualizer sizes its viewport from clientHeight and clientWidth and an item from its box.
+    const oh = vi.spyOn(proto, "clientHeight", "get").mockReturnValue(256);
+    const ow = vi.spyOn(proto, "clientWidth", "get").mockReturnValue(300);
+    const ooh = vi.spyOn(proto, "offsetHeight", "get").mockReturnValue(256);
+    const oow = vi.spyOn(proto, "offsetWidth", "get").mockReturnValue(300);
     try {
       const items = Array.from({ length: 500 }, (_, i) => ({ id: `v${i}` }));
       renderWithProviders(
@@ -529,6 +532,8 @@ describe("list", () => {
       rect.mockRestore();
       oh.mockRestore();
       ow.mockRestore();
+      ooh.mockRestore();
+      oow.mockRestore();
     }
   });
 

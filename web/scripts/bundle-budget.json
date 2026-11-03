@@ -1,5 +1,5 @@
 {
-  "entryRawKB": 600,
-  "entryGzipKB": 185,
+  "firstLoadRawKB": 600,
+  "firstLoadGzipKB": 185,
   "cssRawKB": 280
 }

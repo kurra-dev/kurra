@@ -1,6 +1,14 @@
 import { createRef, useState, type ReactNode } from "react";
 import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 
 import { KbdProvider, type KbdRegistrySource } from "@/components/kbd";
 import { resetWarnOnce } from "@/hooks/dev";
@@ -34,8 +42,8 @@ const withKbd = (ui: ReactNode) => (
   </KbdProvider>
 );
 
-let errors: ReturnType<typeof vi.spyOn>;
-let warns: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
+let warns: MockInstance<typeof console.warn>;
 beforeEach(() => {
   resetWarnOnce();
   modalCount.value = 0;

@@ -504,9 +504,11 @@ describe("V8 CHT-06, CHT-07 keyboard and legend", () => {
       <ChartContainer {...base} />,
     );
     const p = plot(container);
-    act(() => p.focus());
+    // Tab past the legend to the plot: keyboard focus shows the readout at the latest point.
+    for (let i = 0; i < 8 && document.activeElement !== p; i++) {
+      await user.tab();
+    }
     expect(p).toHaveFocus();
-    // Focus from a program call shows the readout at the latest point.
     await user.keyboard("{ArrowLeft}");
     expect(readout(container)).toHaveTextContent("Sep 28, 2026 (UTC)");
     expect(readout(container)).toHaveTextContent("153,000");

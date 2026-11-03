@@ -1,6 +1,15 @@
 import { createRef, useState, type ReactNode } from "react";
 import { act, fireEvent, screen, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type Mock,
+  type MockInstance,
+  vi,
+} from "vitest";
 
 import { DropdownMenuItem } from "@/components/dropdown-menu";
 import { Icon } from "@/components/icon";
@@ -36,8 +45,8 @@ const registry: KbdRegistrySource = {
   subscribe: () => () => {},
 };
 
-let errors: ReturnType<typeof vi.spyOn>;
-let warns: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
+let warns: MockInstance<typeof console.warn>;
 let ro: ReturnType<typeof mockResizeObserver>;
 beforeEach(() => {
   resetWarnOnce();
@@ -59,14 +68,16 @@ const VIEW = [
   { value: "list", label: "List view", icon: <Icon name="list" /> },
 ] as const;
 
+type Spy = Mock<(...args: unknown[]) => unknown>;
+
 type Spies = {
-  query: ReturnType<typeof vi.fn>;
-  filter: ReturnType<typeof vi.fn>;
-  view: ReturnType<typeof vi.fn>;
-  criteria: ReturnType<typeof vi.fn>;
-  clearAll: ReturnType<typeof vi.fn>;
-  exportRows: ReturnType<typeof vi.fn>;
-  sort: ReturnType<typeof vi.fn>;
+  query: Spy;
+  filter: Spy;
+  view: Spy;
+  criteria: Spy;
+  clearAll: Spy;
+  exportRows: Spy;
+  sort: Spy;
 };
 
 function makeSpies(): Spies {

@@ -41,7 +41,11 @@ export default tseslint.config(
       kurra,
     },
     rules: {
-      ...reactHooks.configs.recommended.rules,
+      // The plugin's recommended set also carries the React Compiler rules (refs, immutability, set-state-in-effect,
+      // ...). The console does not use the compiler and was not written to its constraints, so only the two classic
+      // rules apply.
+      "react-hooks/rules-of-hooks": "error",
+      "react-hooks/exhaustive-deps": "warn",
       "react-refresh/only-export-components": [
         "warn",
         { allowConstantExport: true },

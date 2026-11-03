@@ -174,7 +174,7 @@ test.describe("floating-actions browser behavior", () => {
             if (rule instanceof CSSStyleRule) {
               for (const p of props) {
                 if (/\d(?:\.\d+)?l?vh\b/.test(rule.style[p])) {
-                  let used = false;
+                  let used: boolean;
                   try {
                     used = document.querySelector(rule.selectorText) !== null;
                   } catch {

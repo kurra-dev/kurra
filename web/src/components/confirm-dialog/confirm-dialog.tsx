@@ -197,7 +197,7 @@ export function ConfirmPanel({
     }
     if (
       UNGROUPED_NUMBER.test(
-        node.querySelector(`[id="${effectId}"]`)?.textContent ?? "",
+        node.querySelector('[data-dialog-part="effect"]')?.textContent ?? "",
       )
     ) {
       warnOnce(
@@ -264,12 +264,13 @@ export function ConfirmPanel({
       {title}
     </h2>
   );
+  // Live, the layer describes the panel by its own description; the static surface points at the effect by id.
   const effectNode = live ? (
-    <ModalLayerDescription id={effectId} className="m-0">
+    <ModalLayerDescription data-dialog-part="effect" className="m-0">
       {effect}
     </ModalLayerDescription>
   ) : (
-    <p id={effectId} className="m-0">
+    <p id={effectId} data-dialog-part="effect" className="m-0">
       {effect}
     </p>
   );
@@ -365,7 +366,6 @@ export function ConfirmPanel({
     "data-size": size,
     "data-loading": pending ? "" : undefined,
     "aria-busy": pending ? true : undefined,
-    "aria-describedby": effectId,
   } as const;
 
   if (!live) {
@@ -376,6 +376,7 @@ export function ConfirmPanel({
         ref={merged}
         role="alertdialog"
         aria-labelledby={titleId}
+        aria-describedby={effectId}
         size={size}
         className={className}
       >
