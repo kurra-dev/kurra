@@ -37,9 +37,13 @@ webnew-bundle-report: webnew-install ## Build web's app into a temp directory an
 webnew-bundle-check: webnew-install ## Fail if web's entry chunk or stylesheet outgrows web/scripts/bundle-budget.json
 	cd web && npm run bundle:check
 
+# SINCE=<git ref> runs only the tests whose import graph reaches a file changed since that ref (what a PR's CI runs);
+# SHARD=i/n runs one slice of the files, for parallel runners. Either may leave a slice empty, which is a pass.
+WEBNEW_TEST_FLAGS = $(if $(SINCE),--changed=$(SINCE)) $(if $(SHARD),--shard=$(SHARD)) $(if $(SINCE)$(SHARD),--passWithNoTests)
+
 .PHONY: webnew-test
-webnew-test: webnew-install ## Run web's Vitest suite (unit, ARIA, keyboard, axe)
-	cd web && npm run test
+webnew-test: webnew-install ## Run web's Vitest suite (unit, ARIA, keyboard, axe); SINCE=origin/main runs only the tests a change reaches, SHARD=1/4 one slice
+	cd web && npm run gen:routes && npm run test -- $(WEBNEW_TEST_FLAGS)
 
 .PHONY: webnew-ci
 webnew-ci: webnew-lint webnew-test webnew-i18n-check webnew-bundle-check ## Run every web/ gate CI runs: lint (ESLint, generated API types, tsc), Vitest, i18n catalogs, bundle budget
