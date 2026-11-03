@@ -315,10 +315,12 @@ mint_token() {
 # private address passes because the stack sets KURRA_ALLOW_PRIVATE_UPSTREAMS
 # (values.yaml); the bucket's own allow_private_endpoint needs an org owner.
 register_bucket() {
-  local tok tenant
+  local tok tenant had
   tok="$(cat "${WORK}/admin-token")"
   tenant="$(api -H "Authorization: Bearer $tok" "$(base_url)/api/v1/me" | jq -r '.tenant.id')"
   [ -n "$tenant" ] && [ "$tenant" != "null" ] || die "the admin token names no tenant"
+  had=1
+  api -o /dev/null -H "Authorization: Bearer $tok" "$(base_url)/api/v1/tenants/${tenant}/bucket" 2>/dev/null || had=""
   echo "==> Registering the ${BUCKET} bucket on tenant ${tenant}"
   jq -n --arg bucket "$BUCKET" --arg endpoint "$S3_INTERNAL" --arg public "$(s3_url)" \
     '{bucket: $bucket, region: "us-east-1", auth_mode: "static", endpoint: $endpoint, public_endpoint: $public,
@@ -326,6 +328,13 @@ register_bucket() {
     api -o /dev/null -X PUT -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
       --data-binary @- "$(base_url)/api/v1/tenants/${tenant}/bucket" ||
     die "registering the bucket failed; see: make dev-logs"
+  # Each replica caches a tenant's bucket lookup for 30s (bucket.Resolver),
+  # "none" included, and nothing tells the other replicas; a tenant that
+  # just got its bucket answers 424 until then.
+  if [ -z "$had" ]; then
+    echo "==> Waiting 31s for every replica to look the bucket up"
+    sleep 31
+  fi
 }
 
 print_ready() {
