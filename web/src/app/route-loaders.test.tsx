@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { I18nProvider } from "@/lib/i18n";
@@ -365,7 +365,7 @@ describe("route loaders", () => {
     // The loader had already asked when the page first rendered.
     expect(atFirstRender.listRequests).toBe(1);
     // Give the page time to ask for itself; it finds the loader's request instead.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(listRequests()).toBe(1);
   });
 
@@ -374,7 +374,7 @@ describe("route loaders", () => {
     renderAt("/dashboard/compliance/blocked?entry=abc");
     // The open drawer makes the rest of the page inert, so wait on the requests, not on the heading.
     await waitFor(() => expect(listRequests()).toBeGreaterThan(0));
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(listRequests()).toBe(1);
   });
 
@@ -395,7 +395,7 @@ describe("route loaders", () => {
         expect(browserAtFirstRender.listRequests).not.toBeNull(),
       );
       expect(browserAtFirstRender.listRequests).toBe(1);
-      await new Promise((resolve) => setTimeout(resolve, 150));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
       expect(packageListRequests()).toBe(1);
     },
   );
@@ -404,7 +404,7 @@ describe("route loaders", () => {
     stubBackend();
     renderAt("/dashboard/compliance/blocked?view=exceptions");
     await screen.findByRole("heading", { level: 1, name: "Blocked packages" });
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
     expect(listRequests()).toBe(0);
   });
 });
@@ -617,7 +617,7 @@ describe("route loaders: first requests of the other pages", () => {
     await waitFor(() => expect(firstRender[c.id]).toBeDefined());
     expect(firstRender[c.id]).toEqual(c.requests.map(() => 1));
     // Give the page time to ask for itself; it finds the loader's requests instead.
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 150)));
     expect(c.requests.map(requestCount)).toEqual(c.requests.map(() => 1));
   });
 
@@ -638,7 +638,7 @@ describe("route loaders: first requests of the other pages", () => {
       stubBackend([]);
       renderAt(path);
       await waitFor(() => expect(firstRender[id]).toBeDefined());
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
       expect(requestCount(re)).toBe(0);
     },
   );

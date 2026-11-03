@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { screen } from "@testing-library/react";
+import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { untranslatedText } from "@/test/pseudo";
@@ -126,7 +126,7 @@ describe("package browser under the pseudo-locale", () => {
   it("renders the no-results state from the catalog", async () => {
     stubApi({ packages: [] });
     const { container } = renderBrowser({ query: "nothing" });
-    await vi.waitFor(() =>
+    await waitFor(() =>
       expect(
         container.querySelector('[data-slot="list-empty"]'),
       ).not.toBeNull(),
@@ -137,7 +137,7 @@ describe("package browser under the pseudo-locale", () => {
   it("renders the load error from the catalog", async () => {
     stubApi({ fail: true });
     const { container } = renderBrowser({ query: "x" });
-    await vi.waitFor(
+    await waitFor(
       () =>
         expect(
           container.querySelector('[data-slot="list-error"]'),
@@ -151,7 +151,7 @@ describe("package browser under the pseudo-locale", () => {
     stubApi({ packages: [], bucket404: true });
     const { container } = renderBrowser();
     // Only the warning is checked: the checklist beside it belongs to a shared component.
-    const warning = await vi.waitFor(() => {
+    const warning = await waitFor(() => {
       const found = container.querySelector('[data-slot="inline-alert"]');
       expect(found).not.toBeNull();
       return found!;
