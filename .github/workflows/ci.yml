@@ -9,10 +9,28 @@ name: CI
 # in under a minute instead of after a Docker build and a round of
 # external-registry traffic:
 #
-#   fast-checks ─┬─► web ───────────────────────┤
-#                ├─► unit-tests ────────────────┤
-#                ├─► security ──────────────────┼─► publish (push to main only)
-#                └─► build-image ─► functional ─┘
+#   changes ─► fast-checks ─┬─► web-lint  ─┐
+#                           ├─► web-test  ─┼─► web ──────────────┤
+#                           ├─► web-build ─┘                     │
+#                           ├─► unit-tests ──────────────────────┤
+#                           ├─► security ────────────────────────┼─► publish (push to main only)
+#                           └─► build-image ─► functional ───────┘
+#
+# `changes` decides, once, what a pull request touched: `backend` (Go,
+# make, deploy, the functional tests) and `web` (the console). Each job
+# below runs only for the side it checks, so a console-only PR never
+# builds the image or runs the Go suite and a Go-only PR never installs
+# Node. Pushes to main and the nightly schedule run everything: the
+# published image carries both sides, and a skipped check on main would
+# hide a regression nobody's PR reached. A skipped job satisfies `needs`
+# and a branch rule the same way a passed one does.
+#
+# The web side is split so its slow part, the Vitest suite, runs four
+# shards in parallel, and on a pull request each shard runs only the
+# tests whose import graph reaches a changed file (vitest --changed); a
+# change to anything every test depends on (the lockfile, a config, the
+# test harness, the catalogs) runs the whole suite. `web` gathers the
+# three so `publish` has one job to depend on.
 #
 # build-image builds+SBOMs+scans the image exactly once; functional and
 # publish both load that same artifact rather than rebuilding it — see
@@ -48,7 +66,59 @@ env:
   IMAGE_NAME: ghcr.io/kurra-dev/kurra
 
 jobs:
+  # What this run touched. Every output is 'true' outside a pull request.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # paths-filter lists a PR's files through the API; no checkout needed
+    outputs:
+      backend: ${{ github.event_name != 'pull_request' || steps.filter.outputs.backend == 'true' }}
+      web: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web == 'true' }}
+      web-all: ${{ github.event_name != 'pull_request' || steps.filter.outputs.web-all == 'true' }}
+    steps:
+      - if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
+        id: filter
+        with:
+          filters: |
+            backend:
+              - 'cmd/**'
+              - 'internal/**'
+              - 'enterprise'
+              - 'go.mod'
+              - 'go.sum'
+              - 'web/embed.go'
+              - 'docs/openapi/**'
+              - 'tests/**'
+              - 'deploy/**'
+              - 'make/**'
+              - 'Makefile'
+              - '.golangci.yml'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/**'
+            web:
+              - 'web/**'
+              - 'docs/openapi/**'
+              - 'make/Makefile.webnew.mk'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/setup-web/**'
+            # Files every test depends on without importing them: the shards run the whole suite.
+            web-all:
+              - 'web/package.json'
+              - 'web/package-lock.json'
+              - 'web/*.config.*'
+              - 'web/tsconfig.json'
+              - 'web/src/test/**'
+              - 'web/src/locales/**'
+              - 'web/src/lib/i18n/**'
+              - 'web/src/styles/**'
+              - 'make/Makefile.webnew.mk'
+              - '.github/workflows/ci.yml'
+              - '.github/actions/setup-web/**'
+
   fast-checks:
+    needs: changes
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -59,62 +129,121 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - run: make check-workflows
+
+      - if: needs.changes.outputs.backend == 'true'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
           cache: true
 
-      - run: make fmt-check
-      - run: make vet
-      - run: make check-kev-not-in-proxy-path
-      - run: make check-workflows
+      - if: needs.changes.outputs.backend == 'true'
+        run: make fmt-check
+      - if: needs.changes.outputs.backend == 'true'
+        run: make vet
+      - if: needs.changes.outputs.backend == 'true'
+        run: make check-kev-not-in-proxy-path
 
-      - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
-      - run: make helm-lint
+      - if: needs.changes.outputs.backend == 'true'
+        uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
+      - if: needs.changes.outputs.backend == 'true'
+        run: make helm-lint
 
-      - uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
+      - if: needs.changes.outputs.backend == 'true'
+        uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
           version: v2.12.0 # matches .golangci.yml's `version: "2"` config format
 
-  # The web console's gates, the same ones `make webnew-ci` runs locally:
-  # ESLint + generated API types + tsc, the Vitest suite, the i18n
-  # catalogs and the bundle budget. The job always runs (so it stays a
-  # usable required check and `publish` can depend on it) but its steps
-  # only run when frontend inputs changed, and on the nightly schedule.
-  web:
-    needs: fast-checks
+  # The web console's gates, the same ones `make webnew-ci` runs locally,
+  # as three jobs: ESLint + generated API types + tsc; the Vitest suite in
+  # four shards; the i18n catalogs and the bundle budget (a production
+  # build of the console, which is also why a console-only PR needs no
+  # build-image). `web` below gathers them.
+  web-lint:
+    needs: [changes, fast-checks]
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      pull-requests: read # paths-filter lists a PR's files through the API
+    timeout-minutes: 30
     steps:
-      # Keeps the persisted credential: paths-filter fetches the base commit
-      # with it on push and schedule runs. The token is read-only.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - uses: dorny/paths-filter@0e4a8c6effa4802afeda77dc8d303f8176d7dfad # v3.0.4
-        id: changed
         with:
-          filters: |
-            web:
-              - 'web/**'
-              - 'docs/openapi/**'
-              - 'make/Makefile.webnew.mk'
-              - '.github/workflows/ci.yml'
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - run: make webnew-lint
 
-      - if: steps.changed.outputs.web == 'true' || github.event_name == 'schedule'
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+  web-test:
+    needs: [changes, fast-checks]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
+          persist-credentials: false
+          # The merge base below needs the base branch's history.
+          fetch-depth: 0
+      - uses: ./.github/actions/setup-web
 
-      - if: steps.changed.outputs.web == 'true' || github.event_name == 'schedule'
-        run: make webnew-ci
+      # On a pull request, unless a file every test depends on changed, the
+      # shard runs only the tests whose import graph reaches a changed file:
+      # SINCE is the merge base, so the diff is exactly the PR's. Empty runs
+      # the whole suite (push, schedule, web-all).
+      - name: Pick what to run
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          WEB_ALL: ${{ needs.changes.outputs.web-all }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          since=""
+          if [ "$EVENT" = "pull_request" ] && [ "$WEB_ALL" != "true" ]; then
+            since="$(git merge-base "origin/${BASE_REF}" HEAD)"
+            echo "running the tests reached by the changes since ${since}"
+          else
+            echo "running the whole suite"
+          fi
+          echo "since=${since}" >>"$GITHUB_OUTPUT"
+
+      - run: make webnew-test SHARD=${{ matrix.shard }}/4 SINCE=${{ steps.scope.outputs.since }}
+
+  web-build:
+    needs: [changes, fast-checks]
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - run: make webnew-i18n-check
+      - run: make webnew-bundle-check
+
+  # One status for the web side: red if any part failed or fast-checks
+  # kept them from running, green when they passed or were rightly skipped.
+  web:
+    needs: [fast-checks, web-lint, web-test, web-build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          FAST_CHECKS: ${{ needs.fast-checks.result }}
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "fast-checks: ${FAST_CHECKS}; web-lint web-test web-build: ${RESULTS}"
+          if [ "$FAST_CHECKS" != "success" ]; then exit 1; fi
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac
 
   unit-tests:
-    needs: fast-checks
+    needs: [changes, fast-checks]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     # Fixed image/port/credentials so test-full (make/Makefile.ci.mk)
@@ -168,8 +297,10 @@ jobs:
 
       - run: make test-full
 
+  # govulncheck for the Go side, npm audit for the console, Semgrep's
+  # rulesets for whichever changed (p/secrets always).
   security:
-    needs: fast-checks
+    needs: [changes, fast-checks]
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -177,21 +308,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
+      - if: needs.changes.outputs.backend == 'true'
+        uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1.1.0
         with:
           go-version-file: go.mod
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-
-      - name: npm audit (web/)
+      - if: needs.changes.outputs.web == 'true'
+        uses: ./.github/actions/setup-web
+      - if: needs.changes.outputs.web == 'true'
+        name: npm audit (web/)
         working-directory: web
-        run: |
-          npm install
-          npm audit --omit=dev --audit-level=high
+        run: npm audit --omit=dev --audit-level=high
 
       - name: Semgrep
         # Native Docker image, not the deprecated semgrep-action wrapper
@@ -202,10 +329,15 @@ jobs:
         # entry, same posture as .golangci.yml's gosec excludes) before
         # this can safely gate merges — until then, treat a red run here
         # as "go look", not "revert your PR".
+        env:
+          BACKEND: ${{ needs.changes.outputs.backend }}
+          WEB: ${{ needs.changes.outputs.web }}
         run: |
+          configs=(--config p/secrets)
+          [ "$BACKEND" = "true" ] && configs+=(--config p/golang)
+          [ "$WEB" = "true" ] && configs+=(--config p/typescript)
           docker run --rm -v "$PWD:/src" semgrep/semgrep:1.176.1 \
-            semgrep --config p/golang --config p/typescript --config p/secrets \
-            --error --metrics off /src
+            semgrep "${configs[@]}" --error --metrics off /src
 
   # Builds deploy/Dockerfile exactly once for this whole workflow run —
   # functional and publish below both load this same image rather than
@@ -214,6 +346,11 @@ jobs:
   # `functional` spins up): a High/Critical finding fails the build
   # before a single downstream job runs, not after `publish` has already
   # pushed it.
+  #
+  # Skipped on a console-only pull request: the image does carry the
+  # console, but web-build already proves its production build, and the
+  # functional tests behind this job drive package clients, not the
+  # console. Every push to main builds it.
   #
   # HARD RULE for this job, and for anyone extending this file: never
   # pass `-tags enterprise` (deploy/Dockerfile's GO_BUILD_TAGS build-arg)
@@ -227,7 +364,8 @@ jobs:
   # same boundary the architecture doc's "Extending kurra" section draws
   # for the rest of the enterprise/ split.
   build-image:
-    needs: fast-checks
+    needs: [changes, fast-checks]
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -283,6 +421,7 @@ jobs:
           path: /tmp/artifact
           retention-days: 1
 
+  # Skipped with build-image on a console-only pull request (`needs`).
   functional:
     needs: build-image
     if: >-
