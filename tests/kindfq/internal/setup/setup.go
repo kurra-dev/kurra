@@ -29,6 +29,7 @@ import (
 	authpg "github.com/kurra-dev/kurra/internal/auth/postgres"
 	"github.com/kurra-dev/kurra/internal/bucket"
 	"github.com/kurra-dev/kurra/internal/db"
+	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
@@ -433,7 +434,7 @@ func mintSP(ctx context.Context, c *client, tenantID, name string, n int) ([]str
 			Plaintext string `json:"plaintext"`
 		}
 		err := c.do(ctx, http.MethodPost, base+"/"+id+"/tokens", map[string]any{
-			"name": fmt.Sprintf("runner-%d-%d", time.Now().Unix(), i), "permissions": []string{"oci:pull", "npm:pull"}, "registry_scope": "all", "expires_in_days": 30,
+			"name": fmt.Sprintf("runner-%d-%d", time.Now().Unix(), i), "permissions": []string{string(rbac.PermissionOCIPull), string(rbac.PermissionNPMPull)}, "registry_scope": "all", "expires_in_days": 30,
 		}, &tok)
 		if err != nil {
 			return nil, fmt.Errorf("mint service principal token of %s: %w", name, err)

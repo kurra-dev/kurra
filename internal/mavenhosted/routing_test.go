@@ -181,7 +181,7 @@ func TestMethods_MirrorAndUnsupported(t *testing.T) {
 			}
 			rec = request(router, method, mirror, tokenA, nil, nil)
 			requireStatus(t, rec, http.StatusMethodNotAllowed)
-			if got := rec.Header().Get("Allow"); got != "GET" {
+			if got := rec.Header().Get("Allow"); got != "GET, HEAD" {
 				t.Errorf("mirror %s: Allow = %q", method, got)
 			}
 		}

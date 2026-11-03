@@ -21,7 +21,7 @@ Create an `alpine` mirror of the Alpine CDN, with no credential:
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
   -d '{"ecosystem":"apk","kind":"mirror","slug":"alpine","upstream_url":"https://dl-cdn.alpinelinux.org/alpine"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 ```
 
 ## Run (curl)
@@ -30,16 +30,16 @@ curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/apk/alpine/v3.20/main/x86_64/APKINDEX.tar.gz
+  https://kurra.local.kurra.dev/apk/alpine/v3.20/main/x86_64/APKINDEX.tar.gz
 # -> 200, the upstream's signed bytes, live-proxied and never cached
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/apk/alpine/v3.20/main/x86_64/tzdata-2026b-r0.apk
+  https://kurra.local.kurra.dev/apk/alpine/v3.20/main/x86_64/tzdata-2026b-r0.apk
 # cache miss, then a cache hit on the second identical request
 # (find the current version in the index: gzip -dc | tar -xO APKINDEX)
 
 curl -sk -o /dev/null -w "%{http_code}\n" -I -H "Authorization: $BASIC" \
-  https://localhost:8080/apk/alpine/v3.20/main/x86_64/tzdata-2026b-r0.apk
+  https://kurra.local.kurra.dev/apk/alpine/v3.20/main/x86_64/tzdata-2026b-r0.apk
 # -> 405, a mirror answers GET only for packages
 ```
 
@@ -48,7 +48,7 @@ With the real client (the Alpine release keys ship in the image):
 ```sh
 docker run --rm --network host alpine:3.20 sh -c '
   apk add --no-cache --repositories-file /dev/null \
-    -X https://x:'"$KURRA_TOKEN"'@localhost:8080/apk/alpine/v3.20/main tzdata'
+    -X https://x:'"$KURRA_TOKEN"'@kurra.local.kurra.dev/apk/alpine/v3.20/main tzdata'
 ```
 
 (`--network host` and the dev certificate: append `deploy/dev-tls/cert.pem`

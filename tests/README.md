@@ -171,10 +171,10 @@ token itself):
 {"msg":"bootstrapped default organization/tenant ...", "organization_id":"...", "tenant_id":"...", "token_file":"...", "expires_at":"..."}
 ```
 
-`make dev-up` prints the equivalent token `cmd/devseed` mints, and saves
-it to `.dev-admin-token` at the repo root — `tests/scripts/lib.sh`
-defaults `KURRA_TOKEN` from that file, so exporting it by hand is only
-needed if you're driving a README's `curl` commands directly:
+`make dev-up` mints an equivalent admin token and saves it to
+`.dev-admin-token` at the repo root — `tests/scripts/lib.sh` defaults
+`KURRA_TOKEN` from that file, so exporting it by hand is only needed if
+you're driving a README's `curl` commands directly:
 
 ```sh
 export KURRA_TOKEN=kurra_...
@@ -188,24 +188,26 @@ ecosystem. `<tenant-id>` is the one printed at bootstrap.
 
 ```sh
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/api/v1/tenants/<tenant-id>/usage
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/usage
 ```
 
 ## Checking the EPSS sync by hand
 
-Against a `make dev-up` stack (the sync is on by default, and runs once at
-startup), confirm the job ran, the table filled, and the API carries scores.
-The container name and database come from the dev stack's compose file.
+Against a `make dev-up` stack (the sync is off there by default: set
+`env.epssEnabled` in `deploy/kind/values.yaml`, or run it from the Jobs
+admin), confirm the job ran, the table filled, and the API carries scores.
+The database is the stack's Postgres pod; `psql` runs inside it.
 
 ```sh
+export KUBECONFIG=deploy/kind/.work/kubeconfig
 # one row, with the score date of the last applied feed and 0 failures
-docker exec deploy-postgres-1 psql -U kurra -d kurra \
+kubectl -n kurra-deps exec deploy/postgres -- psql -U kurra -d kurra \
   -c "SELECT score_date, row_count, last_success_at, consecutive_failures, last_error FROM epss_sync_state"
 # about 395,000 rows
-docker exec deploy-postgres-1 psql -U kurra -d kurra -c "SELECT count(*) FROM epss_scores"
+kubectl -n kurra-deps exec deploy/postgres -- psql -U kurra -d kurra -c "SELECT count(*) FROM epss_scores"
 # advisories that resolve to a scored CVE carry "epss" and "worst_epss"
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  "http://localhost:8080/api/v1/tenants/<tenant-id>/security/advisories" | jq '.meta, .data[0]'
+  "https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/security/advisories" | jq '.meta, .data[0]'
 ```
 
 To run it again on demand, use "run now" on `epss.sync` in the Jobs admin; to
@@ -214,19 +216,21 @@ re-apply the same day's file first reset the state as described in
 
 ## Checking the KEV sync by hand
 
-Against a `make dev-up` stack (the sync is on by default and runs once at
-startup), confirm the job ran, the table filled, and the API carries entries.
+Against a `make dev-up` stack (the sync is off there by default: set
+`env.kevEnabled` in `deploy/kind/values.yaml`, or run it from the Jobs
+admin), confirm the job ran, the table filled, and the API carries entries.
 
 ```sh
+export KUBECONFIG=deploy/kind/.work/kubeconfig
 # one row: the catalogue's release time, its size, and no error
-docker exec deploy-postgres-1 psql -U kurra -d kurra \
+kubectl -n kurra-deps exec deploy/postgres -- psql -U kurra -d kurra \
   -c "SELECT date_released, row_count, last_success_at, last_error FROM kev_sync_state"
 # about 1,750 rows
-docker exec deploy-postgres-1 psql -U kurra -d kurra -c "SELECT count(*) FROM kev_entries"
+kubectl -n kurra-deps exec deploy/postgres -- psql -U kurra -d kurra -c "SELECT count(*) FROM kev_entries"
 # an advisory whose CVE is on the catalogue carries "kev" (artifact detail) or
 # "worst_kev" and "kev_count" (this list), and the meta carries "kev_as_of"
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  "http://localhost:8080/api/v1/tenants/<tenant-id>/security/advisories" | jq '.meta, .data[] | select(.worst_kev)'
+  "https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/security/advisories" | jq '.meta, .data[] | select(.worst_kev)'
 ```
 
 A real case needs no seeding once the OSV import has finished: `jquery@3.4.0`

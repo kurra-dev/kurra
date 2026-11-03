@@ -23,6 +23,8 @@ spec:
             - {name: RUSTFS_SECRET_KEY, value: kurra123}
           ports:
             - containerPort: 9000
+              # On the node too, so kind's extraPortMappings reach it from the host.
+              hostPort: 9000
           readinessProbe:
             httpGet: {path: /health, port: 9000}
             periodSeconds: 2

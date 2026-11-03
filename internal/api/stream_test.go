@@ -132,13 +132,15 @@ func TestStream_ClientThatStopsReadingIsCut(t *testing.T) {
 }
 
 // A client that reads slowly but steadily is not cut, though the whole body
-// takes several write idle timeouts to send.
+// takes several write idle timeouts to send. The idle timeout is well above
+// the pause between reads, so a loaded CI runner's scheduling gaps do not
+// cut the stream.
 func TestStream_SlowReaderIsNotCut(t *testing.T) {
 	const (
-		idle  = 300 * time.Millisecond
+		idle  = time.Second
 		size  = 512 << 10
 		chunk = 16 << 10
-		pause = 25 * time.Millisecond
+		pause = 75 * time.Millisecond
 	)
 	results := make(chan streamResult, 1)
 	engine := streamTestEngine(Deps{WriteIdleTimeout: idle})

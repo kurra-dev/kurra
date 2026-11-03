@@ -6,7 +6,7 @@ kurra, a load generator Job, and a host-side runner that scrapes every pod and
 checks the pass criteria a scenario targets.
 
 ```sh
-make kind-up                      # once, in the main checkout: the cluster, Postgres, rustfs
+make dev-up                       # once, in the main checkout: the cluster, Postgres, rustfs
 make kind-fq-deploy KFQ_EDITION=oss KFQ_IMAGE=head KFQ_REPLICAS=3 KFQ_ROUTING=haproxy
 make kind-fq-run KFQ_SCENARIO=tests/kindfq/scenarios/core-2x.json
 make kind-fq-eval KFQ_RUN=bin/kindfq/results/<run> KFQ_BASE=bin/kindfq/results/<base run>

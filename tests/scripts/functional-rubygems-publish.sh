@@ -28,7 +28,7 @@ registry_id="$(curl -sk -X POST -H "Authorization: Bearer ${KURRA_TOKEN}" -H 'Co
   -d "{\"ecosystem\":\"rubygems\",\"kind\":\"hosted\",\"slug\":\"${slug}\"}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
 [ -n "$registry_id" ] || { echo "could not create the hosted registry" >&2; exit 1; }
-host="https://localhost:8080/rubygems/${slug}"
+host="${KURRA_CLIENT_BASE_URL}/rubygems/${slug}"
 
 cat > "${work}/kurra-real-dep.gemspec" <<SPEC
 Gem::Specification.new do |s|

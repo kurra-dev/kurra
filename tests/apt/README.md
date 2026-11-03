@@ -27,10 +27,10 @@ bootstrap:
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
   -d '{"ecosystem":"apt","kind":"mirror","slug":"debian","upstream_url":"https://deb.debian.org/debian"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 
 curl -sk -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
-  https://localhost:8080/apt/debian/dists/bookworm/InRelease
+  https://kurra.local.kurra.dev/apt/debian/dists/bookworm/InRelease
 ```
 
 ## Run (curl — verified)
@@ -44,11 +44,11 @@ exactly as upstream sent them:
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
 
 curl -sk -H "Authorization: $BASIC" \
-  https://localhost:8080/apt/debian/dists/bookworm/InRelease
+  https://kurra.local.kurra.dev/apt/debian/dists/bookworm/InRelease
 # -> proxied straight from deb.debian.org, byte-for-byte (PGP clearsign header intact)
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/apt/debian/dists/bookworm/main/binary-amd64/Packages.gz
+  https://kurra.local.kurra.dev/apt/debian/dists/bookworm/main/binary-amd64/Packages.gz
 # -> 200
 ```
 
@@ -56,11 +56,11 @@ A specific `.deb` is immutable once published, so it's cache-through:
 
 ```sh
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/apt/debian/pool/main/h/hello/hello_2.10-3_amd64.deb
+  https://kurra.local.kurra.dev/apt/debian/pool/main/h/hello/hello_2.10-3_amd64.deb
 # cache miss — fetched from deb.debian.org through kurra
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/apt/debian/pool/main/h/hello/hello_2.10-3_amd64.deb
+  https://kurra.local.kurra.dev/apt/debian/pool/main/h/hello/hello_2.10-3_amd64.deb
 # cache hit
 ```
 
@@ -75,12 +75,12 @@ safe to cache. Grab a real hash out of `InRelease`'s own `SHA256:` block
 first:
 
 ```sh
-curl -sk -H "Authorization: $BASIC" https://localhost:8080/apt/debian/dists/bookworm/InRelease \
+curl -sk -H "Authorization: $BASIC" https://kurra.local.kurra.dev/apt/debian/dists/bookworm/InRelease \
   | grep "main/binary-amd64/Packages.gz" | awk 'length($1)==64{print $1}'
 # -> a real 64-char SHA256 hash
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/apt/debian/dists/bookworm/main/binary-amd64/by-hash/SHA256/<hash-from-above>
+  https://kurra.local.kurra.dev/apt/debian/dists/bookworm/main/binary-amd64/by-hash/SHA256/<hash-from-above>
 # cache miss, then hit on a second identical request
 ```
 
@@ -98,11 +98,11 @@ registry:
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
   -d '{"ecosystem":"apt","kind":"mirror","slug":"docker-apt","upstream_url":"https://download.docker.com/linux/ubuntu"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 # -> 201
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/apt/docker-apt/dists/jammy/InRelease
+  https://kurra.local.kurra.dev/apt/docker-apt/dists/jammy/InRelease
 # -> 200, immediately usable, no separate activation step
 ```
 
@@ -116,11 +116,11 @@ Removing the registry stops pull-through at once:
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X DELETE \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries/<registry-id>
 # -> 204
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/apt/docker-apt/dists/jammy/InRelease
+  https://kurra.local.kurra.dev/apt/docker-apt/dists/jammy/InRelease
 # -> 404 "registry not found"
 ```
 

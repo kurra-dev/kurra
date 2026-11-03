@@ -1,58 +1,58 @@
-# kurra
+# Kurra
 
-kurra is a SaaS platform for artifact and package/dependency management
-across modern web and software supply chains. It acts as a caching
-pull-through gateway in front of upstream package registries (npm, PyPI,
-Maven, Docker/OCI, Go modules, and more), with integrated AI-assisted risk
-scoring, security scanning, and compliance policy enforcement, helping
-companies detect and mitigate software supply-chain attacks.
+> **Note: Kurra is in an early phase of development.** It is functional and
+> used daily, but it is not yet stable. Breaking changes to the API, the
+> configuration, the database schema and the deployment packaging are
+> expected between releases, and no upgrade path is guaranteed yet. Run it,
+> try it, file issues, but do not depend on it for production traffic
+> without reading the release notes first.
 
-## Status
+Kurra is a self-hostable caching gateway for package registries with
+security and compliance built in. Point your package managers at Kurra
+instead of the public registries and it caches everything your teams pull,
+serves it fast and reliably from your own storage, and gives you one place
+to see, control and gate what enters your software supply chain. One
+deployment covers application dependencies, container images and
+infrastructure-as-code.
 
-Phase 1's core platform (multi-tenant auth, RBAC, usage metering) and all
-nine originally-scoped ecosystems are working: npm, PyPI, NuGet, Go
-modules, Cargo, Maven, Docker/OCI, Helm, Terraform. A tenth, apt
-(Debian/Ubuntu/PPAs/vendor repos), has since been added: pull-through
-mirrors and hosted registries whose Release files the tenant signs; see
-[`docs/apt/README.md`](docs/apt/README.md).
-Composer/PHP, RPM/yum, RubyGems and Alpine apk have since followed, each with
-pull-through mirrors and hosted registries (both are in the open-source
-build); see
-[`docs/composer/README.md`](docs/composer/README.md),
-[`docs/rpm/README.md`](docs/rpm/README.md),
-[`docs/rubygems/README.md`](docs/rubygems/README.md) and
-[`docs/apk/README.md`](docs/apk/README.md) (apk-tools v2 format; ADB is not
-supported yet).
-An unlicensed deployment runs with at most two tenants, and each tenant may
-hold at most three active hosted registries across all ecosystems. An
-enterprise license raises both.
-Several have real gaps (e.g. Terraform doesn't cache `git::`-sourced
-modules, Cargo's auth scheme is unverified against a real client) — don't
-assume any of them is production-ready as-is. Security scanning
-(advisory/OSV-driven blocking, typosquat detection, SBOM generation),
-compliance policy enforcement (manual denylist/isolate controls), and SSO
-(SAML/OIDC) are all real and shipped, as enterprise-only capabilities
-layered on the OSS core above. The OSV advisory data itself is synced in
-every edition (set `KURRA_OSV_SYNC_ENABLED=false` to turn it off; the first
-start downloads about 1.26 GB, see [`deploy/README.md`](deploy/README.md)),
-so the security advisories list and vulnerability status work without a
-licence; only blocking on that data is enterprise.
+## Features
 
-### OSV data attribution
+- **One gateway for 14 ecosystems.** Pull-through caching for npm, PyPI,
+  Maven, NuGet, Go modules, Cargo, RubyGems, Composer, Docker/OCI images,
+  Helm charts, Terraform providers and modules, and apt, RPM and Alpine apk
+  packages, each behind the ecosystem's own native protocol so existing
+  clients work unchanged.
+- **Hosted registries.** Publish your own packages, images, charts and OS
+  packages to Kurra alongside the mirrors, with per-registry namespaces and
+  signing keys you hold.
+- **Your storage, your network.** Artifacts live in your own S3-compatible
+  bucket. Upstream credentials are stored encrypted and never reach a
+  client. Self-hosted or VPC deployment is a first-class target, not an
+  afterthought.
+- **Multi-tenant from the ground up.** Organisations and tenants, scoped API
+  tokens with expiry, role-based access control, usage metering and audit
+  logging, all tenant-isolated at the schema level.
+- **Security intelligence included.** Advisory data from
+  [OSV](https://osv.dev) and CISA's Known Exploited Vulnerabilities catalogue
+  is synced in every edition, so vulnerability status is visible next to
+  every cached package without a licence.
+- **Supply-chain gates.** Block vulnerable or known-exploited packages,
+  detect typosquats, enforce a minimum release age, generate SBOMs and apply
+  denylist or isolate policies per tenant. (Enforcement is an enterprise
+  capability layered on the open-source core.)
+- **Resilient delivery.** Resumable range downloads, optional redirect
+  straight to storage for large artifacts, graceful drains on rollout, and
+  rate limiting both toward your clients and toward upstream registries.
+- **Web console and API.** A browser console for the day-to-day
+  (registries, credentials, tokens, users, advisories, usage) on top of a
+  documented REST API.
+- **Ready to deploy.** A Helm chart for Kubernetes, with PostgreSQL and an
+  S3-compatible store as the only dependencies.
 
-Advisory data synced from [OSV](https://osv.dev) is made available under
-each source's own licence: GitHub Security Advisories are CC-BY 4.0, and
-distribution sources vary. Each record carries its originating source, and
-kurra stores records unmodified. Self-hosted docker-compose packaging is
-done too — see [`deploy/README.md`](deploy/README.md).
-
-The known-exploited flags next to advisories come from CISA's
-[Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
-catalogue, released under CC0 1.0
-([licence](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt)).
-Using it does not authorise the CISA logo or DHS seal, and it is not an
-endorsement by CISA or DHS; links inside the catalogue belong to their own
-sites.
+An unlicensed deployment runs with at most two tenants and three active
+hosted registries per tenant. An enterprise licence raises both and adds
+SSO (SAML/OIDC), custom roles, policy enforcement and distributed
+rate-limiting across replicas.
 
 ## Quickstart
 
@@ -70,37 +70,37 @@ Every other route needs that token as a bearer token (or, for tools like
 curl -H "Authorization: Bearer <token>" localhost:8080/npm/npmjs/left-pad
 ```
 
-```sh
-make test      # go test ./...        (Postgres-backed tests self-skip without dev-deps)
-make test-full # runs those tests against dev-deps
-make build     # bin/kurra
-```
+For a real deployment see [`deploy/README.md`](deploy/README.md) (Docker
+Compose) and [`deploy/helm/kurra/README.md`](deploy/helm/kurra/README.md)
+(Helm). Per-ecosystem setup, including how to point each client at Kurra,
+lives under [`docs/`](docs): for example
+[`docs/npm/README.md`](docs/npm/README.md),
+[`docs/docker/README.md`](docs/docker/README.md) and
+[`docs/apt/README.md`](docs/apt/README.md).
 
-Run `make help` for the full list. Targets are grouped by domain under
-[`make/`](make) (build, test, ci, deploy, development, database). Variants
-are variables, not extra targets: `EDITION=enterprise`, `E=npm`, `DEVLOGIN=1`
-(see the top of [`Makefile`](Makefile)).
+## Developing
 
-### Optional local config
+`make help` lists every target. Targets are grouped by domain under
+[`make/`](make) and variants are variables, not extra targets
+(`EDITION=enterprise`, `E=npm`, `DEVLOGIN=1`; see the top of
+[`Makefile`](Makefile)). `make run` reads a gitignored `.env` if one exists;
+copy [`.env.example`](.env.example) to get started. The REST API conventions
+are in [`contributing/api.md`](contributing/api.md), and
+[`tests/`](tests) has one folder per ecosystem exercising the cache with
+each ecosystem's real client.
 
-`make run` reads a `.env` file if one exists (gitignored, never committed).
-Copy [`.env.example`](.env.example) to `.env` and fill in what you need,
-e.g. GitHub OAuth App credentials to exercise "Sign in with GitHub"
-locally, see [`docs/oidc/github/README.md`](docs/oidc/github/README.md).
-Nothing in it is required for the quickstart above.
+## Data attribution
 
-To manually validate the cache against the running server, see
-[`tests/`](tests): one folder per ecosystem, using each one's real
-client where available and curl otherwise.
+Advisory data synced from [OSV](https://osv.dev) is made available under
+each source's own licence: GitHub Security Advisories are CC-BY 4.0, and
+distribution sources vary. Each record carries its originating source, and
+Kurra stores records unmodified.
 
-## Architecture
+The known-exploited flags next to advisories come from CISA's
+[Known Exploited Vulnerabilities](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)
+catalogue, released under CC0 1.0
+([licence](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt)).
+Using it does not authorise the CISA logo or DHS seal, and it is not an
+endorsement by CISA or DHS; links inside the catalogue belong to their own
+sites.
 
-kurra dispatches each request by ecosystem to a per-registry adapter
-(`internal/registry`) behind a shared cache gateway (`internal/cache`): a
-miss fetches from the tenant's configured upstream, authenticated with a
-tenant credential, and stores the result in the tenant's blob store
-(`internal/storage`); a hit serves straight from there. Every table and
-type is tenant-scoped from the schema up (`internal/tenancy`,
-`internal/org`). Enterprise-only capabilities — SSO, custom RBAC roles,
-security scanning, compliance policy enforcement — build on this same
-core, in the `enterprise/` submodule, which has its own entrypoints.

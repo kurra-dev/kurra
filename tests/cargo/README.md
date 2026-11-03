@@ -47,18 +47,18 @@ Every Cargo URL carries the registry's slug; every tenant starts with a
 mirror registry whose slug is `crates-io`.
 
 ```sh
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/crates-io/config.json
+curl -s -H "Authorization: $KURRA_TOKEN" https://kurra.local.kurra.dev/cargo/crates-io/config.json
 # -> "dl" and "api" are rewritten to point back at the registry; "auth-required":true
 
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/crates-io/li/bc/libc | head -c 300
+curl -s -H "Authorization: $KURRA_TOKEN" https://kurra.local.kurra.dev/cargo/crates-io/li/bc/libc | head -c 300
 # -> newline-delimited JSON, one line per published libc version, proxied live
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/crates-io/api/v1/crates/libc/0.2.169/download
+  https://kurra.local.kurra.dev/cargo/crates-io/api/v1/crates/libc/0.2.169/download
 # cache miss
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/crates-io/api/v1/crates/libc/0.2.169/download
+  https://kurra.local.kurra.dev/cargo/crates-io/api/v1/crates/libc/0.2.169/download
 # cache hit
 ```
 
@@ -78,7 +78,7 @@ usually `~/.cargo/credentials.toml`):
 ```toml
 # .cargo/config.toml (in a throwaway project, or $CARGO_HOME/config.toml)
 [registries]
-kurra = { index = "sparse+http://localhost:8080/cargo/crates-io/", credential-provider = "cargo:token" }
+kurra = { index = "sparse+https://kurra.local.kurra.dev/cargo/crates-io/", credential-provider = "cargo:token" }
 ```
 
 ```toml
@@ -107,7 +107,7 @@ rather than a mirror — goes to a **hosted** Cargo registry. Create one first:
 ```sh
 curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"ecosystem":"cargo","kind":"hosted","slug":"main"}' \
-  http://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 ```
 
 `cargo publish`'s real wire protocol is `PUT /cargo/<slug>/api/v1/crates/new`
@@ -127,28 +127,28 @@ EOF
 ```sh
 curl -s -X PUT -H "Authorization: $KURRA_TOKEN" \
   --data-binary @/tmp/cargo-publish-body.bin \
-  http://localhost:8080/cargo/main/api/v1/crates/new
+  https://kurra.local.kurra.dev/cargo/main/api/v1/crates/new
 # -> {"warnings":{"invalid_categories":[],"invalid_badges":[],"other":[]}}
 
 # Sparse-index path for "kurrapub" (8 chars, IndexPath's default
 # 2/2-prefix case): built from the stored rows, cksum server-computed
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/main/ku/rr/kurrapub
+curl -s -H "Authorization: $KURRA_TOKEN" https://kurra.local.kurra.dev/cargo/main/ku/rr/kurrapub
 # -> {"cksum":"...","deps":[],"features":{},"links":null,"name":"kurrapub","vers":"1.0.0","yanked":false}
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/main/api/v1/crates/kurrapub/1.0.0/download
+  https://kurra.local.kurra.dev/cargo/main/api/v1/crates/kurrapub/1.0.0/download
 # -> 200
 
 # Re-publishing the exact same version is rejected — immutable once published
 curl -s -w "\n%{http_code}\n" -X PUT -H "Authorization: $KURRA_TOKEN" \
   --data-binary @/tmp/cargo-publish-body.bin \
-  http://localhost:8080/cargo/main/api/v1/crates/new
+  https://kurra.local.kurra.dev/cargo/main/api/v1/crates/new
 # -> {"errors":[{"detail":"crate version `1.0.0` is already uploaded"}]}
 # -> 409
 
 # A crate the registry does not have is a 404 — never a fetch from crates.io
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/main/se/rd/serde
+  https://kurra.local.kurra.dev/cargo/main/se/rd/serde
 # -> 404
 ```
 
@@ -158,10 +158,10 @@ stays downloadable:
 
 ```sh
 curl -s -o /dev/null -w "%{http_code}\n" -X DELETE -H "Authorization: $KURRA_TOKEN" \
-  http://localhost:8080/cargo/main/api/v1/crates/kurrapub/1.0.0/yank
+  https://kurra.local.kurra.dev/cargo/main/api/v1/crates/kurrapub/1.0.0/yank
 # -> 200
 
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/main/ku/rr/kurrapub | grep -o '"yanked":[a-z]*'
+curl -s -H "Authorization: $KURRA_TOKEN" https://kurra.local.kurra.dev/cargo/main/ku/rr/kurrapub | grep -o '"yanked":[a-z]*'
 # -> "yanked":true
 ```
 
@@ -171,7 +171,7 @@ With a real `cargo`, point a registry at the hosted one and publish a crate
 ```toml
 # .cargo/config.toml
 [registries]
-kurra = { index = "sparse+http://localhost:8080/cargo/main/", credential-provider = "cargo:token" }
+kurra = { index = "sparse+https://kurra.local.kurra.dev/cargo/main/", credential-provider = "cargo:token" }
 ```
 
 ```sh
@@ -188,7 +188,7 @@ governs who may publish, so there's no separate per-crate ownership
 model:
 
 ```sh
-curl -s -H "Authorization: $KURRA_TOKEN" http://localhost:8080/cargo/main/api/v1/crates/kurrapub/owners
+curl -s -H "Authorization: $KURRA_TOKEN" https://kurra.local.kurra.dev/cargo/main/api/v1/crates/kurrapub/owners
 # -> {"users":[{"id":1,"login":"<tenant-id>","name":"Tenant <tenant-id>"}]}
 ```
 

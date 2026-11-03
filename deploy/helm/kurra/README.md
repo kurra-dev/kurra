@@ -3,8 +3,8 @@
 A Helm chart for self-hosted kurra on Kubernetes. By default it also runs
 a single-node Postgres and S3-compatible store (rustfs) so a trial install
 needs nothing else; for production you bring a managed Postgres and real
-object storage instead (see "What's bundled vs. bring-your-own"). For a
-single-VM install, see `deploy/docker-compose.yml` and `deploy/README.md`.
+object storage instead (see "What's bundled vs. bring-your-own"). This chart
+is the supported deployment; `deploy/README.md` covers what runs around it.
 
 ## Prerequisites
 
@@ -288,9 +288,7 @@ billing block (unrelated to code), so no image has ever actually landed
 in that registry. This chart is designed against it anyway
 (`image.repository: ghcr.io/kurra-dev/kurra`, `image.tag` defaulting to
 the chart's own `appVersion`) since it will exist once the billing issue
-is resolved — the same posture `deploy/docker-compose.yml` already took
-with its own `ghcr.io/kurra-dev/kurra:${KURRA_IMAGE_TAG:-latest}`
-reference. Until then, `helm lint`/`helm template` don't need a pullable
+is resolved. Until then, `helm lint`/`helm template` don't need a pullable
 image at all, and a real `helm install` needs either a locally-built
 image loaded into your cluster (`kind load docker-image`, or push to a
 registry your cluster can reach) with `image.pullPolicy: Never` — see

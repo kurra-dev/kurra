@@ -101,7 +101,10 @@ describe("I18nProvider", () => {
     );
     expect(screen.getByTestId("trans")).toHaveTextContent("Hallo Welt");
     expect(screen.getByTestId("number")).toHaveTextContent("1.234.567,5");
-    expect(document.documentElement).toHaveAttribute("lang", "de");
+    // <html lang> is set in an effect after the catalog's commit.
+    await waitFor(() =>
+      expect(document.documentElement).toHaveAttribute("lang", "de"),
+    );
   });
 
   it("switches locale without a blank frame, persists the choice, and flips dir for rtl", async () => {

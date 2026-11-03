@@ -143,6 +143,9 @@ func newFlushEnv(t *testing.T) *flushEnv {
 	up := newFlushUpstream(t)
 	var b Deps
 	e := newRegistryEnv(t, func(d *Deps) {
+		// The concurrent readers are far past a tenant's default budget, and
+		// these tests are about what is read, not admission.
+		d.RateLimitDefaultRPS, d.RateLimitDefaultBurst, d.RateLimitDefaultConcurrency = 1e6, 1e6, 1e6
 		b = *d
 		wireFlushReplica(t, d, bus, up.client())
 		wireFlushReplica(t, &b, bus, up.client())
@@ -254,6 +257,8 @@ func TestRegistryUpstreamChange_ConcurrentReads(t *testing.T) {
 	e.mustCreate(t, flushMirror("other", "other"))
 	var stop atomic.Bool
 	var wg sync.WaitGroup
+	// A failure below must not leave the readers running into the next test.
+	t.Cleanup(func() { stop.Store(true); wg.Wait() })
 	for range 8 {
 		wg.Go(func() {
 			for !stop.Load() {

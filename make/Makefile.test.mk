@@ -12,7 +12,7 @@ GO_TEST_TIMEOUT ?= 30m
 # Postgres, rustfs and Valkey backed packages together with the rest of the
 # suite, which is what ci.yml's unit-tests job runs.
 .PHONY: test-full
-test-full: $(EDITION_DEPS) ## go test ./... with the Postgres/rustfs (and Valkey for EDITION=enterprise|saas) env set from the DEV_* defaults — needs `make dev-deps`, or STACK=isolated for `make test-stack-up`'s stack
+test-full: $(EDITION_DEPS) ## go test ./... with the Postgres/rustfs (and Valkey for EDITION=enterprise|saas) env set from the DEV_* defaults — needs `make dev-deps`; KIND_CLUSTER and the KIND_*_PORT variables pick a second cluster to run beside a dev stack
 	$(TEST_ENV) go test -timeout $(GO_TEST_TIMEOUT) $(GO_TAGS_FLAG) ./...
 
 .PHONY: test-aws-s3
@@ -21,19 +21,6 @@ test-aws-s3: ## Opt-in: storage conformance against a real AWS bucket; env KURRA
 		echo "set KURRA_TEST_AWS_BUCKET and KURRA_TEST_AWS_REGION (credentials come from the AWS default chain)"; exit 1; \
 	fi
 	go test -count=1 -v -run 'TestConformance_AWS|TestAWS_' ./internal/storage/s3/
-
-# The isolated stack's ports and project name are set in the root Makefile.
-TEST_STACK_COMPOSE = KURRA_TEST_STACK_NAME=$(KURRA_TEST_STACK_NAME) KURRA_TEST_PG_PORT=$(KURRA_TEST_PG_PORT) \
-	KURRA_TEST_RUSTFS_PORT=$(KURRA_TEST_RUSTFS_PORT) docker compose -f deploy/docker-compose.test.yml
-
-.PHONY: test-stack-up
-test-stack-up: ## Start the isolated test Postgres + rustfs (own project name and ports; see deploy/docker-compose.test.yml) for `make test-full STACK=isolated`
-	$(TEST_STACK_COMPOSE) up -d --wait postgres rustfs
-	$(TEST_STACK_COMPOSE) run --rm rustfs-init >/dev/null 2>&1 || true
-
-.PHONY: test-stack-down
-test-stack-down: ## Remove the isolated test stack and its data
-	$(TEST_STACK_COMPOSE) down -v --remove-orphans
 
 OCI_CONFORMANCE_IMAGE ?= ghcr.io/opencontainers/distribution-spec/conformance:v1.1.0
 OCI_CONFORMANCE_PORT  ?= 5077

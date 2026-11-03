@@ -38,9 +38,24 @@ func requestLine(t *testing.T, handler gin.HandlerFunc, header http.Header) map[
 		r.ServeHTTP(httptest.NewRecorder(), req)
 	}()
 
+	// Anything else logging in the process while the default handler is
+	// swapped lands in buf too; the request's own line is the one for /blob.
 	var line map[string]any
-	if err := json.Unmarshal(buf.Bytes(), &line); err != nil {
-		t.Fatalf("no single log line (%v): %q", err, buf.String())
+	for raw := range bytes.Lines(buf.Bytes()) {
+		var l map[string]any
+		if err := json.Unmarshal(raw, &l); err != nil {
+			t.Fatalf("log line is not JSON (%v): %q", err, raw)
+		}
+		if l["path"] != "/blob" {
+			continue
+		}
+		if line != nil {
+			t.Fatalf("more than one log line for the request: %q", buf.String())
+		}
+		line = l
+	}
+	if line == nil {
+		t.Fatalf("no log line for the request: %q", buf.String())
 	}
 	return line
 }

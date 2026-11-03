@@ -93,8 +93,8 @@ The pill at the bottom left of every page (dev server only) shows `role @ tenant
 A switch is a real session for a seeded user, so the server enforces that role: a route it cannot reach shows the 403 page.
 The panel also lists the effective permissions. Personas: the five system roles, custom roles `npm-publisher`,
 `registry-operator` and `no-access`, `multi` (admin in `default`, reader in `secondary`) and three users in a second
-organization (`acme-main`). Re-seed after editing them in `cmd/devpersonas` with `make dev-personas-seed`. CI runs
-`make dev-up DEV_UP_PERSONAS=` to skip them, since it runs a release image.
+organization (`acme-main`). Seed them with `make dev-personas-seed` after `make dev-deps` and `make devlogin-seed`
+(the `make run DEVLOGIN=1` setup); re-run it after editing `cmd/devpersonas`.
 
 The seed also grants organization roles (`org-owner`, `org-auditor`, `org-viewer`, the dev login user as owner, and
 two in `acme-main`); the list shows them as `org owner` and so on. The other personas have no org role, which is a

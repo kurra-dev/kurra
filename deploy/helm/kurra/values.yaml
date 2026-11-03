@@ -25,9 +25,7 @@ image:
   # this chart's README.md's "Image tags" section) — CI/release workflows
   # are wired to push there but every run has been blocked on an
   # account-level GitHub Actions billing issue, unrelated to code.
-  # Defaulted here anyway since it will exist once that's resolved — same
-  # posture deploy/docker-compose.yml already took with its own
-  # ghcr.io/kurra-dev/kurra:${KURRA_IMAGE_TAG:-latest} reference.
+  # Defaulted here anyway since it will exist once that's resolved.
   repository: ghcr.io/kurra-dev/kurra
   # Empty means "use the chart's own appVersion" (see Chart.yaml) — set
   # this explicitly to a real vX.Y.Z release tag for anything but a quick
@@ -107,7 +105,7 @@ service:
 # controller the cluster already runs (nginx-ingress, Traefik, a cloud
 # LB controller). No ingress controller is bundled by this chart, same
 # "bring your own TLS-terminating infrastructure" posture
-# deploy/README.md's TLS section argues for in the docker-compose case.
+# deploy/README.md's TLS section argues for.
 # Disabled by default — the ClusterIP Service above always exists
 # regardless, so a port-forward or another in-cluster Service can always
 # reach kurra even with ingress.enabled: false.
@@ -150,7 +148,7 @@ ingress:
 # -----------------------------------------------------------------------
 # In-process TLS — kurra terminating TLS itself (KURRA_TLS_CERT_FILE/
 # KEY_FILE), for the no-ingress-at-all / no-fronting-load-balancer case.
-# Mirrors deploy/docker-compose.yml's ./certs bind mount. Most real
+# Most real
 # deployments should prefer the Ingress above (or an external
 # load balancer) instead — some TLS is not optional if you want
 # cookie-based sign-in to work at all, since the session cookie is
@@ -546,8 +544,7 @@ securityContext:
   # KURRA_BOOTSTRAP_TOKEN_FILE at a writable path instead.
 
 # -----------------------------------------------------------------------
-# Probes — liveness hits /healthz (the process is up), matching what
-# deploy/docker-compose.yml's own healthcheck already uses (see
+# Probes — liveness hits /healthz (the process is up; see
 # the Helm chart design decision 6). Readiness hits /readyz: 200
 # while the instance accepts traffic, 503 while it is shutting down or
 # PostgreSQL does not answer. /readyz exists from the kurra release that

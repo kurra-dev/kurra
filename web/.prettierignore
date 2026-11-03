@@ -10,5 +10,7 @@ dist-app
 src/app/routeTree.gen.ts
 # Written by scripts/gen-api.mjs from the OpenAPI spec.
 src/app/lib/api-schema.gen.ts
+# Written by go test ./internal/controlcoverage -update; its test compares the bytes.
+src/app/lib/control-coverage.gen.json
 # Translation catalogs (.po) are written by the Lingui CLI and the translation tooling; the compiled .js is generated.
 src/locales

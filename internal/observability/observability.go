@@ -41,8 +41,8 @@ type Config struct {
 	// and free.
 	TracingEnabled bool
 	// OTLPEndpoint is the OTLP/http collector to export to, as a full URL
-	// including scheme (e.g. "http://localhost:4318" for a local Jaeger —
-	// see `make dev-otel` — or "https://otlp.example.com:4318" for a
+	// including scheme (e.g. "http://localhost:4318" for a local Jaeger,
+	// or "https://otlp.example.com:4318" for a
 	// TLS-terminated collector). The scheme picks otlptracehttp.WithInsecure
 	// or not. Empty defers entirely to the exporter's own standard
 	// OTEL_EXPORTER_OTLP_* environment variables. Only consulted when

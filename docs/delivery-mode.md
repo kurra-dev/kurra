@@ -144,7 +144,7 @@ response whose handler has finished still counts as in flight until the client h
 pod keeps the connection open until the kernel has delivered what is queued on it, inside the same window. A transfer
 still running at the end of the window is cut with a connection reset, so the client fails at once and retries. The
 orchestrator must wait for all of it: the Helm chart derives the pod's termination grace period (318 seconds by
-default), and `deploy/docker-compose.yml` sets `stop_grace_period: 320s`. A pod killed outright (`SIGKILL`, a lost node) cuts its
+default). A pod killed outright (`SIGKILL`, a lost node) cuts its
 transfers without one: a client reading slowly can then wait for minutes on a connection that is already dead, until
 its own keepalive gives up, so give long downloads a client-side read timeout.
 

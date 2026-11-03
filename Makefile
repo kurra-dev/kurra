@@ -6,20 +6,20 @@
 # https://www.thapaliya.com/en/writings/well-documented-makefiles/
 #
 # Variants of one target are selected with variables, not separate targets:
-#   EDITION=oss|enterprise|saas   which build (Go tags, compose profile)
+#   EDITION=oss|enterprise|saas   which build (Go tags)
 #   E=npm,pypi                    which ecosystems a test target runs
 #   DEVLOGIN=1                    the dev-only login build (run)
 #   DEVQUOTA=1                    the build that honours KURRA_DEV_QUOTA_WINDOW, a shorter
 #                                 Docker Hub share window for test runs (build, run)
-#   STACK=isolated                the throwaway test stack (test-full)
 #   V=11 S=cache-hit CAT=cache    which client versions / scenarios / categories
 #                                 test-conformance runs (E= picks ecosystems);
 #                                 KEEP=1, VERBOSE=1, FORMAT=junit OUT=file switch a mode
 #   MEASURE=1                     popular-names reports the false-positive rate instead of writing
-#   KIND_REPLICAS=2 KIND_BUILD=   kind-up: replica count; an empty KIND_BUILD reuses the kurra:kind image
-#   KIND_HTTPS_PORT=443           kind-up: host port for HTTPS (other values suit host-side clients only)
+#   KIND_REPLICAS=2 KIND_BUILD=   dev-up: replica count; an empty KIND_BUILD reuses the kurra:kind image
+#   KIND_HTTPS_PORT=443           dev-up: host port for HTTPS (other values suit host-side clients only);
+#   KIND_HTTP_PORT=80 KIND_PG_PORT=5432 KIND_S3_PORT=9000 KIND_VALKEY_PORT=6379  the other host ports
 #   KIND_CLUSTER=kurra-kind       the kind cluster's name
-#   KIND_ENV_FILE=path            kind-up: the .env whose GitHub/SSO/telemetry settings it passes on (default: .env)
+#   KIND_ENV_FILE=path            dev-up: the .env whose GitHub/SSO/telemetry settings it passes on (default: .env)
 #   KFQ_EDITION=oss KFQ_IMAGE=head kind-fq-deploy: the fair-queuing validation's configuration;
 #   KFQ_REPLICAS=1 KFQ_ROUTING=haproxy   also KFQ_TOTAL, KFQ_FQ, KFQ_SPOOL_BUDGET, KFQ_QUOTA_WINDOW
 #                                 (see tests/kindfq/kindfq.sh); KFQ_SCENARIO, KFQ_BASE, KFQ_REF and
@@ -72,27 +72,29 @@ BIN_NAME     = $(APP_NAME)$(if $(filter-out oss,$(EDITION)),-$(EDITION))
 
 # --- Dev services -----------------------------------------------------------
 
-DEV_COMPOSE := docker compose -f deploy/docker-compose.dev.yml
+# The dev stack is a kind cluster (deploy/kind/kind.sh, see deploy/kind/README.md).
+# These name the cluster and the host ports its ingress and dependencies are
+# published on; a second stack beside the first needs every port changed.
+KIND_CLUSTER     ?= kurra-kind
+KIND_REPLICAS    ?= 2
+KIND_BUILD       ?= 1
+KIND_HTTP_PORT   ?= 80
+KIND_HTTPS_PORT  ?= 443
+KIND_PG_PORT     ?= 5432
+KIND_S3_PORT     ?= 9000
+KIND_VALKEY_PORT ?= 6379
+KIND_ENV = KIND_CLUSTER=$(KIND_CLUSTER) KIND_REPLICAS=$(KIND_REPLICAS) KIND_BUILD=$(KIND_BUILD) \
+	KIND_HTTP_PORT=$(KIND_HTTP_PORT) KIND_HTTPS_PORT=$(KIND_HTTPS_PORT) KIND_PG_PORT=$(KIND_PG_PORT) \
+	KIND_S3_PORT=$(KIND_S3_PORT) KIND_VALKEY_PORT=$(KIND_VALKEY_PORT) EDITION=$(EDITION)
 
-DEV_DATABASE_URL := postgres://kurra:kurra@localhost:5432/kurra?sslmode=disable
-DEV_S3_ENDPOINT  := http://localhost:9000
+# Where `make dev-deps` publishes the dependencies, for `make run` and the
+# live-service tests.
+DEV_DATABASE_URL := postgres://kurra:kurra@localhost:$(KIND_PG_PORT)/kurra?sslmode=disable
+DEV_S3_ENDPOINT  := http://localhost:$(KIND_S3_PORT)
 DEV_S3_BUCKET    := kurra-dev
 DEV_S3_ACCESS_KEY_ID     := kurra
 DEV_S3_SECRET_ACCESS_KEY := kurra123
-DEV_VALKEY_ADDR  := localhost:6379
-
-# STACK=isolated points the live-service tests at `make test-stack-up`'s
-# Postgres and rustfs (own compose project and ports, deploy/docker-compose.test.yml)
-# so they can run beside a dev stack without touching its data. Override the
-# ports when two copies run at once.
-KURRA_TEST_STACK_NAME  ?= kurra-test
-KURRA_TEST_PG_PORT     ?= 25432
-KURRA_TEST_RUSTFS_PORT ?= 29000
-ifeq ($(STACK),isolated)
-DEV_DATABASE_URL := postgres://kurra:kurra@localhost:$(KURRA_TEST_PG_PORT)/kurra?sslmode=disable
-DEV_S3_ENDPOINT  := http://localhost:$(KURRA_TEST_RUSTFS_PORT)
-DEV_VALKEY_ADDR  :=
-endif
+DEV_VALKEY_ADDR  := localhost:$(KIND_VALKEY_PORT)
 
 # The env that turns on the Postgres/rustfs (and, for enterprise builds,
 # Valkey) backed tests, which self-skip without it.
