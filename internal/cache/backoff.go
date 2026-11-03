@@ -105,6 +105,26 @@ func (b *upstreamBackoff) note(key string, status int, retryAfter time.Duration,
 	return w
 }
 
+// adopt opens key's window until until, as another replica opened it: kept
+// if a longer one is open, and never escalating the schedule, which stays
+// with the replica the upstream throttled.
+func (b *upstreamBackoff) adopt(key string, status int, until, now time.Time) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	st, ok := b.m[key]
+	if !ok {
+		st = &backoffState{}
+		b.m[key] = st
+	}
+	if until.After(st.until) {
+		st.until, st.status = until, status
+	}
+	if now.Sub(b.lastSweep) >= backoffSweepInterval {
+		b.sweepLocked(now)
+		b.lastSweep = now
+	}
+}
+
 // backoffSweepInterval is how often closed windows are looked for.
 const backoffSweepInterval = time.Minute
 

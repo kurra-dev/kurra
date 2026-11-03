@@ -16,6 +16,29 @@ import (
 // waits for.
 const tenantCountEvery = 10 * time.Second
 
+// replicaCountEvery is how often the live replica count is read for the
+// gateway; reading it costs no round trip.
+const replicaCountEvery = time.Second
+
+// followReplicas tells gateway the count replicas returns, at once and each
+// time it changes, read every period until ctx ends.
+func followReplicas(ctx context.Context, replicas func() int, gateway interface{ SetUpstreamReplicas(int) }, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	last := 0
+	for {
+		if n := replicas(); n != last {
+			gateway.SetUpstreamReplicas(n)
+			last = n
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
 // upstreamHostLimits is cfg's KURRA_UPSTREAM_HOST_LIMITS for the gateway.
 func upstreamHostLimits(cfg config.Config) map[string]cache.UpstreamHostLimit {
 	if len(cfg.UpstreamHostLimits) == 0 {

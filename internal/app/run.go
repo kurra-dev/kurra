@@ -679,6 +679,15 @@ func run(version string, ed Edition) int {
 	gateway.Delivery = cache.DeliveryConfig{RedirectMinBytes: cfg.RedirectMinBytes, PresignTTL: cfg.PresignTTL}
 	gateway.Counters = telemetryCounters
 	gateway.Leaser = rl.FetchLeaser
+	// A throttle window one replica opens holds the caller back on every
+	// replica, and a host's cluster-wide cap is divided between the live ones.
+	gateway.Pauses = rl.UpstreamPauses
+	go background.Supervise(ctx, "cache.pause_sharing", gateway.SharePauses)
+	if rl.UpstreamReplicas != nil {
+		background.Go(ctx, "cache.replica_count", func(ctx context.Context) {
+			followReplicas(ctx, rl.UpstreamReplicas, gateway, replicaCountEvery)
+		})
+	}
 	gateway.Quota = rl.Quota
 	gateway.QuotaDistributed = rl.QuotaDistributed
 	gateway.Health = rl.Health

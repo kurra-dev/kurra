@@ -56,5 +56,13 @@ type RateLimitBackends struct {
 	// replica coalesces only its own requests. Not entitlement-gated: it
 	// protects the upstream, which has no per-organization axis.
 	FetchLeaser cache.FetchLeaser
-	Close       func()
+	// UpstreamPauses shares the windows a throttling upstream opens between
+	// replicas, and UpstreamReplicas counts the live replicas a host's
+	// cluster-wide cap is divided between; it must not block. Both are nil
+	// unless enterprise + KURRA_VALKEY_ADDR is configured, in which case each
+	// replica keeps its windows to itself and counts as the only one. Not
+	// entitlement-gated, as FetchLeaser.
+	UpstreamPauses   cache.PauseSharer
+	UpstreamReplicas func() int
+	Close            func()
 }

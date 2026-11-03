@@ -33,6 +33,36 @@ type recordingGateway struct{ last atomic.Int32 }
 
 func (g *recordingGateway) SetUpstreamTenantCount(n int) { g.last.Store(int32(n)) }
 
+type replicaGateway struct{ sets, last atomic.Int32 }
+
+func (g *replicaGateway) SetUpstreamReplicas(n int) {
+	g.sets.Add(1)
+	g.last.Store(int32(n))
+}
+
+// The gateway is told the replica count at once and on each change, not on
+// every read, and the follower stops with its context.
+func TestFollowReplicas(t *testing.T) {
+	var count atomic.Int32
+	count.Store(3)
+	gw := &replicaGateway{}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		followReplicas(ctx, func() int { return int(count.Load()) }, gw, time.Millisecond)
+	}()
+	waitFor(t, "the first count", func() bool { return gw.last.Load() == 3 })
+	time.Sleep(20 * time.Millisecond)
+	if n := gw.sets.Load(); n != 1 {
+		t.Fatalf("told %d times of an unchanged count", n)
+	}
+	count.Store(5)
+	waitFor(t, "the changed count", func() bool { return gw.last.Load() == 5 })
+	cancel()
+	<-done
+}
+
 // The counter tells the gateway the count at once, on every period and on
 // every change asked for, and stops with its context.
 func TestTenantCounter(t *testing.T) {
