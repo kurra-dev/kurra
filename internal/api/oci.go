@@ -808,7 +808,14 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		return
 	}
 
-	res, err := deps.Gateway.FetchMetadataLiveThrottled(c.Request.Context(), principal, art, adapter)
+	tag, isManifest := strings.CutPrefix(artPath, "manifests/")
+	fetchLive := deps.Gateway.FetchMetadataLiveThrottled
+	if isManifest && c.Request.Method == http.MethodHead {
+		// Answered by the upstream's HEAD and the copy held of the digest it
+		// names, when there is one.
+		fetchLive = deps.Gateway.FetchMetadataLiveHead
+	}
+	res, err := fetchLive(c.Request.Context(), principal, art, adapter)
 	if err != nil {
 		ociFetchError(c, deps, art, err)
 		return
@@ -838,11 +845,12 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	sum := sha256.Sum256(body)
 	digest := "sha256:" + hex.EncodeToString(sum[:])
 	contentType := res.ContentType
-	tag, isManifest := strings.CutPrefix(artPath, "manifests/")
 	// The manifest a tag resolves to is judged by the registry signature and
 	// build attestation policies before it is relayed, as the same manifest
 	// pulled by digest would be: a client that pulls by tag never asks for it by
-	// digest, so this is the only place those policies reach it.
+	// digest, so this is the only place those policies reach it. When the
+	// upstream only confirmed the tag still names a manifest held here, the
+	// verdict kept for it is used.
 	var judged registry.Artifact
 	recorded := false
 	if isManifest && !OCIIsDigest(tag) {
@@ -854,8 +862,12 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		// the verdict under a tag path nothing else reads.
 		judged.StorageKey = ociVerdictStorageKey(principal, judged)
 		judged.Version = tag
+		check := deps.Gateway.CheckPoliciesForBytes
+		if res.Confirmed {
+			check = deps.Gateway.CheckPoliciesForResolved
+		}
 		var err error
-		if recorded, err = deps.Gateway.CheckPoliciesForBytes(ctx, principal, judged, adapter, body); err != nil {
+		if recorded, err = check(ctx, principal, judged, adapter, body); err != nil {
 			ociFetchError(c, deps, judged, err)
 			return
 		}

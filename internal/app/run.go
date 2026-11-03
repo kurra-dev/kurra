@@ -593,7 +593,7 @@ func run(version string, ed Edition) int {
 	// mirror registries. Idempotent and best-effort, so it runs in the
 	// background and a failure never blocks startup.
 	background.Go(ctx, "registries.seed_backfill", func(ctx context.Context) {
-		created, failed, err := registries.BackfillSeedMirrors(ctx, registryStore)
+		created, failed, err := registries.BackfillSeedMirrors(ctx, registryStore, registries.SkipAnonymousDockerHub(ed.RequireDockerHubCredential()))
 		if err != nil {
 			slog.Error("default registry backfill stopped", "created", created, "failed_tenants", failed, "error", err)
 			return
@@ -1021,7 +1021,7 @@ func run(version string, ed Edition) int {
 	githubAuth := newGitHubAuthExtension(ctx, cfg, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger, providers.TracerProvider)
 	if githubAuth != nil {
 		githubAuth.SeedRegistries = func(ctx context.Context, tenantID string) {
-			if _, err := registries.EnsureSeedMirrors(ctx, registryStore, tenantID); err != nil {
+			if _, err := registries.EnsureSeedMirrors(ctx, registryStore, tenantID, registries.SkipAnonymousDockerHub(ed.RequireDockerHubCredential())); err != nil {
 				slog.ErrorContext(ctx, "seed default registries for new tenant", "tenant_id", tenantID, "error", err)
 			}
 		}
@@ -1236,6 +1236,8 @@ func run(version string, ed Edition) int {
 		UpstreamAccess:   ext.UpstreamAccess,
 
 		TenantRestoreHooks: ext.TenantRestoreHooks,
+
+		RequireDockerHubCredential: ed.RequireDockerHubCredential(),
 
 		TracerProvider: providers.TracerProvider,
 		MeterProvider:  providers.MeterProvider,

@@ -64,31 +64,35 @@ sequenceDiagram
     participant Docker as docker CLI
     participant H as NewOCIHostHandler
     participant GW as cache.Gateway
-    participant Q as quota.Store (Valkey or in-memory)
+    participant Q as quota.Ledger (Valkey or in-memory)
     participant Up as upstream registry
 
     Docker->>H: GET /v2/library/alpine/manifests/sha256:<digest>
     H->>H: repository reserved? (explicit reservations only)
     H->>GW: FetchWithAdapter(artifact scoped to the mirror registry)
-    GW->>Q: Get(quota key: the mirror's credential, else the shared anonymous budget)
-    alt already known exhausted
-        Q-->>GW: exhausted
+    GW->>Q: Admit(quota key: the mirror's credential, else the shared anonymous budget; the tenant's share of it)
+    alt none left, or the tenant's share used while others are owed
+        Q-->>GW: refused
         GW-->>H: ErrUpstreamQuotaExhausted
         H-->>Docker: 429 TOOMANYREQUESTS + Retry-After (anonymous Docker Hub: add a credential) (no upstream call made)
-    else not exhausted / unknown
-        GW->>Up: GET /v2/library/alpine/manifests/sha256:<digest> (referenced credential, else anonymous)
+    else may pull
+        GW->>GW: upstream slot
+        GW->>Q: Reserve (one pull, checked and counted in one step)
+        GW->>Up: GET /v2/library/alpine/manifests/sha256:<digest> (referenced credential, else anonymous; a kept bearer token)
         Up-->>GW: response + RateLimit-* headers
-        GW->>Q: Set(parsed quota snapshot)
+        GW->>Q: Settle (the count from the headers, less the pulls still on their way)
         GW->>GW: write to storage (cache hit next time)
         GW-->>H: manifest bytes
         H-->>Docker: 200 (Content-Type sniffed, Docker-Content-Digest set)
     end
 ```
 
-A tag-addressed manifest, `tags/list` and referrers are fetched live (a
-conditional request each time) and never stored as artifacts; the last good
-answer is kept in memory and served with `Warning` and `Age` headers when the
-upstream fails, and the manifest a tag resolved to is stored under its digest.
+A tag-addressed manifest, `tags/list` and referrers are fetched live and never
+stored as artifacts; the last good answer is kept in memory and served with
+`Warning` and `Age` headers when the upstream fails, and the manifest a tag
+resolved to is stored under its digest. A tag's copy past its freshness is
+revalidated with a `HEAD` of the tag, which spends no pull: when this tenant
+holds the manifest its digest names, no `GET` is sent.
 A blob GET is streamed by default, with `Range` support. It is a `307` to a
 presigned bucket URL only when the registry's effective
 [delivery mode](../delivery-mode.md) is `redirect` and the resolved store can

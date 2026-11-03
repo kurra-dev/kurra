@@ -2,6 +2,8 @@ package cache
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -110,6 +112,10 @@ type MetadataResponse struct {
 	Stale  bool
 	Source MetadataSource
 	Age    time.Duration
+	// Confirmed is true when the upstream only confirmed, without sending it,
+	// that a tag still names Body, which this tenant's cache held
+	// (registry.TagAdapter).
+	Confirmed bool
 }
 
 // FetchMetadataLiveStale is FetchMetadataLive plus stale-if-error: when
@@ -123,7 +129,7 @@ type MetadataResponse struct {
 // before this, so a denied name never reaches here. Handlers that want
 // the RFC 9111 headers use SetStaleHeaders in internal/api.
 func (g *Gateway) FetchMetadataLiveStale(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
-	return g.fetchMetadataLive(ctx, principal, art, adapter, false, false)
+	return g.fetchMetadataLive(ctx, principal, art, adapter, liveFetch{})
 }
 
 // FetchMetadataLiveThrottled is FetchMetadataLiveStale for an upstream that
@@ -134,16 +140,32 @@ func (g *Gateway) FetchMetadataLiveStale(ctx context.Context, principal auth.Pri
 // there is one, otherwise the error is an *ErrUpstreamBackoff. A later
 // answer from the upstream closes the window.
 func (g *Gateway) FetchMetadataLiveThrottled(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
-	return g.fetchMetadataLive(ctx, principal, art, adapter, true, false)
+	return g.fetchMetadataLive(ctx, principal, art, adapter, liveFetch{throttled: true})
 }
 
 // fetchMetadataRevalidated is FetchMetadataLiveThrottled that asks the
 // upstream even when the copy in memory is fresh.
 func (g *Gateway) fetchMetadataRevalidated(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
-	return g.fetchMetadataLive(ctx, principal, art, adapter, true, true)
+	return g.fetchMetadataLive(ctx, principal, art, adapter, liveFetch{throttled: true, revalidate: true})
 }
 
-func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, throttled, revalidate bool) (MetadataResponse, error) {
+// FetchMetadataLiveHead is FetchMetadataLiveThrottled for a client's HEAD of a
+// document named by a tag (registry.TagAdapter): the upstream is asked only
+// for the tag's digest, even with no copy in memory, and the document comes
+// from this tenant's cache when it holds the digest's. Only when it does not
+// is the document fetched.
+func (g *Gateway) FetchMetadataLiveHead(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (MetadataResponse, error) {
+	return g.fetchMetadataLive(ctx, principal, art, adapter, liveFetch{throttled: true, resolve: true})
+}
+
+// liveFetch is how fetchMetadataLive asks: throttled honours the upstream's
+// backoff window; revalidate asks even while the copy in memory is fresh;
+// resolve resolves a tag first even with no copy in memory.
+type liveFetch struct {
+	throttled, revalidate, resolve bool
+}
+
+func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, mode liveFetch) (MetadataResponse, error) {
 	// See deliver's identical comment: this is FetchMetadataLive's own
 	// adapter-touching entry point, not funneled through deliver, so it
 	// needs the same org tag applied independently.
@@ -158,10 +180,16 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 	}
 
 	key := principal.TenantID + ":" + art.CacheKey()
+	tags, _ := adapter.(registry.TagAdapter)
+	if tags != nil && !tags.IsTag(art) {
+		tags = nil
+	}
 
 	// fetch asks the upstream, conditionally when a copy is held, and updates
-	// or drops the copy by the answer. It runs inside metaGroup, for this
-	// request or for a background revalidation.
+	// or drops the copy by the answer; a tag's document is resolved to its
+	// digest first, and fetched only when this tenant does not hold that
+	// digest's. It runs inside metaGroup, for this request or for a background
+	// revalidation.
 	fetch := func(bgCtx context.Context) (metaRes metaFetchResult, err error) {
 		ctx, span := g.tracer.Start(bgCtx, "cache.fetch_metadata_live", trace.WithAttributes(
 			attribute.String("ecosystem", art.Ecosystem),
@@ -182,49 +210,31 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 			etag = cached.etag
 		}
 
-		call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: throttled}
+		call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: mode.throttled}
+		// A tag's document is revalidated by asking for its digest, which a
+		// registry that meters pulls does not count as one, rather than by a
+		// conditional GET, which it may; a GET it still needs is unconditional.
+		if tags != nil && (hasCached || mode.resolve) {
+			digest, err := CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (string, error) {
+				d, _, err := tags.ResolveTag(ctx, art, cred)
+				return d, err
+			})
+			if err != nil {
+				return g.metadataFailed(ctx, key, art, cached, hasCached, err)
+			}
+			if res, ok := g.heldManifest(ctx, principal, art, tags, digest, cached, hasCached); ok {
+				fresh, swr := metadataLifetime(g.metaFresh, g.metaSWR, registry.MetadataResult{})
+				g.metaCache.setResolved(epoch, resolved, key, cachedMetadata{body: res.body, contentType: res.contentType, link: res.link,
+					registryID: art.RegistryID, fetchedAt: time.Now(), fresh: fresh, swr: swr})
+				return res, nil
+			}
+			etag = ""
+		}
 		fetched, err := CallUpstream(ctx, g, call, func(ctx context.Context, cred *registry.Credential) (registry.MetadataResult, error) {
 			return metaAdapter.FetchMetadata(ctx, art, cred, etag)
 		})
 		if err != nil {
-			// An upstream that asked to be left alone, or whose quota is
-			// known to be spent, is not asked again for a document the last
-			// good copy can answer.
-			var backoff *ErrUpstreamBackoff
-			var quotaErr *ErrUpstreamQuotaExhausted
-			var busy *ErrUpstreamBusy
-			switch {
-			case errors.As(err, &busy):
-				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, http.StatusTooManyRequests, err); ok {
-					return r, nil
-				}
-				return metaFetchResult{}, err
-			case errors.As(err, &backoff):
-				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, backoff.StatusCode, err); ok {
-					return r, nil
-				}
-				return metaFetchResult{}, err
-			case errors.As(err, &quotaErr):
-				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, http.StatusTooManyRequests, err); ok {
-					return r, nil
-				}
-				return metaFetchResult{}, err
-			}
-			var st *registry.ErrUpstreamStatus
-			if errors.As(err, &st) {
-				if staleStatus(st.StatusCode) {
-					if r, ok := g.serveStale(ctx, key, art, cached, hasCached, st.StatusCode, err); ok {
-						return r, nil
-					}
-				} else if goneStatus(st.StatusCode) {
-					g.metaCache.delete(key)
-				}
-			} else if staleTransportErr(err) {
-				if r, ok := g.serveStale(ctx, key, art, cached, hasCached, 0, err); ok {
-					return r, nil
-				}
-			}
-			return metaFetchResult{}, fmt.Errorf("cache: fetch metadata: %w", err)
+			return g.metadataFailed(ctx, key, art, cached, hasCached, err)
 		}
 
 		if staleStatus(fetched.StatusCode) {
@@ -261,7 +271,7 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 		return metaFetchResult{statusCode: fetched.StatusCode, body: fetched.Body, contentType: fetched.ContentType, link: fetched.Link}, nil
 	}
 
-	if !revalidate {
+	if !mode.revalidate {
 		if res, ok := g.metadataFromMemory(ctx, key, art.RegistryID, art.Ecosystem, fetch); ok {
 			g.recordMetadataResult(ctx, art.Ecosystem, res.Source.String())
 			return res, nil
@@ -287,7 +297,81 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 		result = "stale"
 	}
 	g.recordMetadataResult(ctx, art.Ecosystem, result)
-	return MetadataResponse{StatusCode: res.statusCode, Body: res.body, ContentType: res.contentType, Link: res.link, Stale: res.stale, Age: res.age}, nil
+	return MetadataResponse{StatusCode: res.statusCode, Body: res.body, ContentType: res.contentType, Link: res.link, Stale: res.stale, Age: res.age, Confirmed: res.confirmed}, nil
+}
+
+// metadataFailed answers a live metadata fetch of key whose upstream request
+// failed with err: an upstream that asked to be left alone, or whose quota is
+// known to be spent, is not asked again for a document the last good copy can
+// answer.
+func (g *Gateway) metadataFailed(ctx context.Context, key string, art registry.Artifact, cached cachedMetadata, hasCached bool, err error) (metaFetchResult, error) {
+	var backoff *ErrUpstreamBackoff
+	var quotaErr *ErrUpstreamQuotaExhausted
+	var busy *ErrUpstreamBusy
+	switch {
+	case errors.As(err, &busy):
+		if r, ok := g.serveStale(ctx, key, art, cached, hasCached, http.StatusTooManyRequests, err); ok {
+			return r, nil
+		}
+		return metaFetchResult{}, err
+	case errors.As(err, &backoff):
+		if r, ok := g.serveStale(ctx, key, art, cached, hasCached, backoff.StatusCode, err); ok {
+			return r, nil
+		}
+		return metaFetchResult{}, err
+	case errors.As(err, &quotaErr):
+		if r, ok := g.serveStale(ctx, key, art, cached, hasCached, http.StatusTooManyRequests, err); ok {
+			return r, nil
+		}
+		return metaFetchResult{}, err
+	}
+	var st *registry.ErrUpstreamStatus
+	if errors.As(err, &st) {
+		if staleStatus(st.StatusCode) {
+			if r, ok := g.serveStale(ctx, key, art, cached, hasCached, st.StatusCode, err); ok {
+				return r, nil
+			}
+		} else if goneStatus(st.StatusCode) {
+			g.metaCache.delete(key)
+		}
+	} else if staleTransportErr(err) {
+		if r, ok := g.serveStale(ctx, key, art, cached, hasCached, 0, err); ok {
+			return r, nil
+		}
+	}
+	return metaFetchResult{}, fmt.Errorf("cache: fetch metadata: %w", err)
+}
+
+// heldManifest is the document digest names, when this tenant holds it: the
+// copy in memory, or the one in storage under the digest, read back and
+// checked against it. ok is false when neither holds it, and the document is
+// fetched.
+func (g *Gateway) heldManifest(ctx context.Context, principal auth.Principal, art registry.Artifact, tags registry.TagAdapter, digest string, cached cachedMetadata, hasCached bool) (metaFetchResult, bool) {
+	if digest == "" {
+		return metaFetchResult{}, false
+	}
+	if hasCached && sha256Of(cached.body) == digest {
+		return metaFetchResult{statusCode: http.StatusOK, body: cached.body, contentType: cached.contentType, link: cached.link, confirmed: true}, true
+	}
+	rc, err := g.GetDirect(ctx, principal, tags.ByDigest(art, digest))
+	if err != nil {
+		return metaFetchResult{}, false
+	}
+	defer func() { _ = rc.Close() }()
+	body, err := registry.ReadAllBounded(rc, -1, maxHeldManifestBytes)
+	if err != nil || sha256Of(body) != digest {
+		return metaFetchResult{}, false
+	}
+	return metaFetchResult{statusCode: http.StatusOK, body: body, confirmed: true}, true
+}
+
+// maxHeldManifestBytes bounds a manifest read back from storage: the
+// distribution spec's ceiling.
+const maxHeldManifestBytes = 4 << 20
+
+func sha256Of(b []byte) string {
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // metaFlightKey is the key metadata fetches of key are coalesced under, given
@@ -340,6 +424,7 @@ type metaFetchResult struct {
 	link        string
 	stale       bool
 	age         time.Duration
+	confirmed   bool
 }
 
 // defaultMetadataStaleTTL is how old a last-good metadata copy may be and

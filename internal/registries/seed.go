@@ -62,12 +62,33 @@ type SeedResult struct {
 	Conflicts []string
 }
 
+// SeedOption changes which defaults EnsureSeedMirrors creates.
+type SeedOption func(*seedOptions)
+
+type seedOptions struct {
+	skipAnonymousDockerHub bool
+}
+
+// SkipAnonymousDockerHub leaves out, when skip is set, the default Docker Hub
+// mirror, which has no credential: for an edition that requires a Docker Hub
+// mirror to have one. Nothing is recorded for it, so a later run without the
+// option creates it.
+func SkipAnonymousDockerHub(skip bool) SeedOption {
+	return func(o *seedOptions) { o.skipAnonymousDockerHub = skip }
+}
+
 // EnsureSeedMirrors gives the tenant any default mirror it does not have a
 // row for yet. It is idempotent: a default that exists in any state,
 // including removed, is left alone, and registries that are not defaults
 // are never touched. A default that fails to create does not stop the
-// others; the returned error joins the failures.
-func EnsureSeedMirrors(ctx context.Context, store SeedStore, tenantID string) (SeedResult, error) {
+// others; the returned error joins the failures. A default an option leaves
+// out is not created and leaves no row, so a later run without the option
+// creates it.
+func EnsureSeedMirrors(ctx context.Context, store SeedStore, tenantID string, opts ...SeedOption) (SeedResult, error) {
+	var o seedOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	var res SeedResult
 	have, err := seedKeySet(ctx, store, tenantID)
 	if err != nil {
@@ -76,6 +97,9 @@ func EnsureSeedMirrors(ctx context.Context, store SeedStore, tenantID string) (S
 	var errs []error
 	for _, seed := range SeedMirrors {
 		if have[seed.Key] {
+			continue
+		}
+		if o.skipAnonymousDockerHub && (Registry{Ecosystem: seed.Ecosystem, Kind: KindMirror, UpstreamURL: seed.UpstreamURL}).AnonymousDockerHub() {
 			continue
 		}
 		r, outcome, err := createSeed(ctx, store, tenantID, seed)
@@ -178,7 +202,8 @@ type SeedBackfillStore interface {
 // BackfillSeedMirrors runs EnsureSeedMirrors for every live tenant, a page
 // at a time. A tenant that fails is logged and skipped; the run goes on.
 // It returns how many registries it created and how many tenants failed.
-func BackfillSeedMirrors(ctx context.Context, store SeedBackfillStore) (created, failed int, err error) {
+// opts apply to every tenant as to EnsureSeedMirrors.
+func BackfillSeedMirrors(ctx context.Context, store SeedBackfillStore, opts ...SeedOption) (created, failed int, err error) {
 	const pageSize = 100
 	after := ""
 	for {
@@ -190,7 +215,7 @@ func BackfillSeedMirrors(ctx context.Context, store SeedBackfillStore) (created,
 			if ctx.Err() != nil {
 				return created, failed, ctx.Err()
 			}
-			res, err := EnsureSeedMirrors(ctx, store, id)
+			res, err := EnsureSeedMirrors(ctx, store, id, opts...)
 			created += len(res.Created)
 			if err != nil {
 				failed++

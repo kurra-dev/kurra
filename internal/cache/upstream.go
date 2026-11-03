@@ -2,6 +2,7 @@ package cache
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -42,9 +43,8 @@ func (g *Gateway) SelectHealthTracker(ctx context.Context, organizationID string
 // credential configured means an anonymous Fetch; a lookup error fails
 // closed (see ResolveCredential).
 //
-// When Gateway.Quota is set, this also checks (and, via
-// registry.WithQuotaObserver, updates) the tenant+upstream's last known
-// upstream quota — see gatewayQuotaObserver.
+// When Gateway.Quota is set, this also checks (and, through the context,
+// counts and updates) the tenant+upstream's upstream quota — see callQuota.
 //
 // Wrapped in a span + upstream-fetch-duration histogram (label: ecosystem
 // — bounded fixed set), shared by every fetch since all of them funnel
@@ -98,9 +98,37 @@ func artifactCall(principal auth.Principal, art registry.Artifact, adapter regis
 
 // checkQuota refuses (ErrUpstreamQuotaExhausted) a call to an upstream whose
 // quota is already known to be exhausted, and otherwise returns ctx carrying
-// the observer that records the quota headers of the response. It does
-// nothing when no quota tracker is configured.
+// the quota of the call (withQuota). Nothing is taken here: a metered request
+// reserves its unit as it is sent, after the slot. It does nothing when no
+// quota tracker is configured.
 func (g *Gateway) checkQuota(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (context.Context, error) {
+	q := g.callQuota(ctx, principal, art, adapter)
+	if q == nil {
+		return ctx, nil
+	}
+	if q.ledger != nil {
+		if err := q.ledger.Admit(ctx, q.key, q.claim); err != nil {
+			return ctx, q.refused(ctx, err)
+		}
+	} else if snap, ok, err := q.quota.Check(ctx, q.key); err == nil && ok && snap.Exhausted {
+		return ctx, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: snap}
+	}
+	return q.attach(ctx), nil
+}
+
+// withQuota returns ctx carrying the quota of a call to art's upstream without
+// checking it first, for requests an adapter makes on its own (a content
+// verifier's), whose call was checked when it took its slot.
+func (g *Gateway) withQuota(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) context.Context {
+	if q := g.callQuota(ctx, principal, art, adapter); q != nil {
+		return q.attach(ctx)
+	}
+	return ctx
+}
+
+// callQuota is the quota tracker of a call to art's upstream and the key it is
+// counted under, nil when none is configured.
+func (g *Gateway) callQuota(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) *callQuota {
 	quota := g.Quota
 	if g.QuotaDistributed != nil && g.Entitlement != nil {
 		if licensed, err := g.Entitlement.HasFeature(ctx, principal.OrganizationID, entitlement.FeatureDistributedRuntime); err == nil && licensed {
@@ -110,13 +138,16 @@ func (g *Gateway) checkQuota(ctx context.Context, principal auth.Principal, art 
 		// already assigned above — never fail the request over this.
 	}
 	if quota == nil {
-		return ctx, nil
+		return nil
 	}
-	key := g.quotaKeyFor(principal, art, adapter)
-	if snap, ok, err := quota.Check(ctx, key); err == nil && ok && snap.Exhausted {
-		return ctx, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: snap}
+	key, shared := g.quotaKeyFor(principal, art, adapter)
+	q := &callQuota{g: g, quota: quota, key: key, art: art, claim: QuotaClaim{Tenant: principal.TenantID, Shared: shared}}
+	if l, ok := quota.(QuotaLedger); ok {
+		q.ledger = l
+		v, _ := g.quotaInflight.LoadOrStore(key, new(atomic.Int64))
+		q.inflight = v.(*atomic.Int64)
 	}
-	return registry.WithQuotaObserver(ctx, gatewayQuotaObserver{quota: quota, key: key}), nil
+	return q
 }
 
 // resolveCredential resolves the credential the mirror registry that art is
@@ -238,34 +269,104 @@ func quotaKey(tenantID, upstream string) string {
 // metered where the upstream meters them: per upstream credential when it
 // has one, otherwise per upstream host for every tenant at once, because
 // anonymous pulls draw on one budget per egress address that all of them
-// share. Everything else is metered per tenant (see quotaKey).
-func (g *Gateway) quotaKeyFor(principal auth.Principal, art registry.Artifact, adapter registry.Adapter) string {
+// share (shared). Everything else is metered per tenant (see quotaKey).
+func (g *Gateway) quotaKeyFor(principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (key string, shared bool) {
 	if _, ok := adapter.(upstreamHoster); !ok {
-		return quotaKey(principal.TenantID, art.Ecosystem)
+		return quotaKey(principal.TenantID, art.Ecosystem), false
 	}
 	switch {
 	case art.RegistryID != "" && art.UpstreamCredentialID != "":
-		return "dockerhub-quota:credential:" + art.UpstreamCredentialID
+		return "dockerhub-quota:credential:" + art.UpstreamCredentialID, false
 	case art.RegistryID != "":
-		return "dockerhub-quota:anonymous:" + upstreamHostKey(art, adapter)
+		return "dockerhub-quota:anonymous:" + upstreamHostKey(art, adapter), true
 	}
-	return quotaKey(principal.TenantID, upstreamHostKey(art, adapter))
+	return quotaKey(principal.TenantID, upstreamHostKey(art, adapter)), false
 }
 
-// gatewayQuotaObserver implements registry.QuotaObserver, delegating
-// whatever a response's headers contain to quota's Observe — see
-// UpstreamQuota's doc. Constructed fresh per fetchUpstream call.
-type gatewayQuotaObserver struct {
-	quota UpstreamQuota
-	key   string
+// callQuota is the quota of one call: a registry.QuotaObserver of its answers
+// and, over a QuotaLedger, the registry.QuotaReserver its metered requests take
+// their units from — see UpstreamQuota's doc.
+type callQuota struct {
+	g      *Gateway
+	quota  UpstreamQuota
+	ledger QuotaLedger
+	key    string
+	claim  QuotaClaim
+	art    registry.Artifact
+	// inflight counts the key's reservations this replica has on their way.
+	inflight *atomic.Int64
 }
 
-func (o gatewayQuotaObserver) ObserveQuota(headers http.Header) {
+// attach returns ctx carrying q for the adapter.
+func (q *callQuota) attach(ctx context.Context) context.Context {
+	ctx = registry.WithQuotaObserver(ctx, q)
+	if q.ledger != nil {
+		ctx = registry.WithQuotaReserver(ctx, q)
+	}
+	return ctx
+}
+
+// refused completes a refusal of the ledger's with the call's artifact, and
+// counts one for want of a fair share as cache.refused's quota_share.
+func (q *callQuota) refused(ctx context.Context, err error) error {
+	var exhausted *ErrUpstreamQuotaExhausted
+	if errors.As(err, &exhausted) {
+		exhausted.Artifact = q.art
+		if exhausted.Share {
+			q.g.countRefusal(ctx, q.art.Ecosystem, RefusedQuotaShare)
+		}
+	}
+	return err
+}
+
+// ObserveQuota implements registry.QuotaObserver for an answer to a request
+// that took no ticket.
+func (q *callQuota) ObserveQuota(headers http.Header) {
 	// context.Background(), not the fetch's own ctx: a caller disconnecting
 	// right as the response headers land shouldn't discard an observation
 	// that's still useful for the next request — same reasoning populate
 	// already applies to running the fetch itself on Background().
-	o.quota.Observe(context.Background(), o.key, headers)
+	if q.ledger != nil {
+		q.ledger.Settle(context.Background(), q.key, q.claim, QuotaSettlement{Inflight: q.inflight.Load(), Headers: headers})
+		return
+	}
+	q.quota.Observe(context.Background(), q.key, headers)
+}
+
+// Reserve implements registry.QuotaReserver.
+func (q *callQuota) Reserve(ctx context.Context) (registry.QuotaTicket, error) {
+	r, err := q.ledger.Reserve(ctx, q.key, q.claim)
+	if err != nil {
+		return nil, q.refused(ctx, err)
+	}
+	q.inflight.Add(1)
+	return &quotaTicket{q: q, r: r, reserved: true}, nil
+}
+
+// Mark implements registry.QuotaReserver.
+func (q *callQuota) Mark(ctx context.Context) registry.QuotaTicket {
+	return &quotaTicket{q: q, r: q.ledger.Position(ctx, q.key)}
+}
+
+// quotaTicket is one request's registry.QuotaTicket.
+type quotaTicket struct {
+	q        *callQuota
+	r        QuotaReservation
+	reserved bool
+	settled  atomic.Bool
+}
+
+// Settle implements registry.QuotaTicket.
+func (t *quotaTicket) Settle(headers http.Header, sent bool) {
+	if t.settled.Swap(true) {
+		return
+	}
+	if t.reserved {
+		t.q.inflight.Add(-1)
+	}
+	t.q.ledger.Settle(context.Background(), t.q.key, t.q.claim, QuotaSettlement{
+		Reservation: t.r, Reserved: t.reserved, Sent: sent, Inflight: t.q.inflight.Load(), Headers: headers,
+	})
 }
 
 // upstreamHoster is implemented by adapters that front more than one real

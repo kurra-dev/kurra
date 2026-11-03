@@ -64,6 +64,9 @@ type Gateway struct {
 	// metaRevalidating holds the keys a background revalidation is running
 	// for, so each runs once.
 	metaRevalidating sync.Map
+	// quotaInflight counts, per quota key, the reservations this replica has
+	// on their way (*atomic.Int64).
+	quotaInflight sync.Map
 	// stopCtx ends the Gateway's own background work — see WithStopContext.
 	stopCtx context.Context
 

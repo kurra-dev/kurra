@@ -41,3 +41,40 @@ func QuotaObserverFromContext(ctx context.Context) (QuotaObserver, bool) {
 	observer, ok := ctx.Value(quotaObserverKey{}).(QuotaObserver)
 	return observer, ok
 }
+
+// QuotaReserver counts an upstream's metered requests out as they are sent, so
+// requests sent together cannot spend past the last unit the upstream allows.
+// An adapter that knows which of its requests the upstream meters (registry/oci:
+// a manifest GET is a Docker Hub pull, a HEAD is not) takes a ticket just
+// before sending each request whose answer reports the quota.
+type QuotaReserver interface {
+	// Reserve takes one unit for a metered request about to be sent. An error
+	// refuses the request, which must then not be sent.
+	Reserve(ctx context.Context) (QuotaTicket, error)
+	// Mark is the ticket of a request that spends nothing but whose answer
+	// still reports the quota.
+	Mark(ctx context.Context) QuotaTicket
+}
+
+// QuotaTicket is one request's place in its quota's count.
+type QuotaTicket interface {
+	// Settle ends the ticket once: headers are the answer's, nil when none
+	// came, and sent is whether the upstream counted the request. A reserved
+	// unit of a request that was not sent is given back.
+	Settle(headers http.Header, sent bool)
+}
+
+type quotaReserverKey struct{}
+
+// WithQuotaReserver returns a context carrying reserver, beside the
+// QuotaObserver of the same call.
+func WithQuotaReserver(ctx context.Context, reserver QuotaReserver) context.Context {
+	return context.WithValue(ctx, quotaReserverKey{}, reserver)
+}
+
+// QuotaReserverFromContext returns the QuotaReserver set by WithQuotaReserver,
+// if any.
+func QuotaReserverFromContext(ctx context.Context) (QuotaReserver, bool) {
+	reserver, ok := ctx.Value(quotaReserverKey{}).(QuotaReserver)
+	return reserver, ok
+}

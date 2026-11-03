@@ -37,13 +37,24 @@ func IsDockerHubHost(host string) bool {
 	return dockerHubHosts[strings.ToLower(host)]
 }
 
-// dockerAnonymousHubWarning is shown on a Docker Hub mirror with no credential.
-const dockerAnonymousHubWarning = "Pulls from Docker Hub are anonymous: Docker Hub allows 100 anonymous pulls per 6 hours per egress address, " +
-	"shared by everyone pulling through this kurra from that address. Layers already cached are not affected; " +
-	"add a Docker Hub credential to this mirror to use your own limit."
+// The Docker Hub advisory: what an anonymous Docker Hub mirror draws on, and
+// the fix.
+const (
+	dockerHubAnonymousLimit = "Docker Hub allows 100 anonymous pulls per 6 hours per egress address, " +
+		"shared by everyone pulling through this kurra from that address"
+	dockerHubCredentialFix = "add a Docker Hub credential to this mirror to use your own limit" //nolint:gosec // advice, not a secret
+)
 
-// credentialRecommended reports a Docker Hub mirror that fetches anonymously.
-func (r Registry) credentialRecommended() bool {
+// dockerAnonymousHubWarning is shown on a Docker Hub mirror with no credential.
+const dockerAnonymousHubWarning = "Pulls from Docker Hub are anonymous: " + dockerHubAnonymousLimit +
+	". Layers already cached are not affected; " + dockerHubCredentialFix + "."
+
+// DockerHubCredentialRequired is the refusal of a Docker Hub mirror with no
+// credential where one is required, said of its upstream_credential_id.
+const DockerHubCredentialRequired = "is required for a Docker Hub mirror: " + dockerHubAnonymousLimit + "; " + dockerHubCredentialFix
+
+// AnonymousDockerHub reports a Docker Hub mirror that fetches anonymously.
+func (r Registry) AnonymousDockerHub() bool {
 	if r.Ecosystem != ecosystem.Docker || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
 		return false
 	}
@@ -75,7 +86,7 @@ func (r Registry) computeWarnings() []string {
 			warnings = append(warnings, w)
 		}
 	}
-	if r.credentialRecommended() {
+	if r.AnonymousDockerHub() {
 		return append(warnings, dockerAnonymousHubWarning)
 	}
 	if r.Ecosystem != ecosystem.Composer || r.Kind != KindMirror || r.UpstreamCredentialID != "" {
@@ -102,7 +113,7 @@ func (r Registry) MarshalJSON() ([]byte, error) {
 	type plain Registry
 	r.Settings = effectiveSettings(r.Ecosystem, r.Settings)
 	r.Warnings = r.computeWarnings()
-	r.CredentialRecommended = r.credentialRecommended()
+	r.CredentialRecommended = r.AnonymousDockerHub()
 	if c, ok := DeliveryCapabilityFor(r.Ecosystem, r.Kind, r.Addressing); ok {
 		r.DeliveryCapability = &c
 	}

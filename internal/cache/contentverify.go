@@ -176,6 +176,27 @@ func (g *Gateway) CheckPoliciesForBytes(ctx context.Context, principal auth.Prin
 	return true, g.checkPolicyGates(ctx, principal, art, storageKey(principal, art), adapter)
 }
 
+// CheckPoliciesForResolved is CheckPoliciesForBytes for the manifest a tag was
+// just confirmed to still name (MetadataResponse.Confirmed), body being this
+// tenant's copy of it: a verdict kept for the digest is judged as it stands,
+// so its signatures are not looked up again, and body is judged only when none
+// is kept. recorded is also true when a verdict is kept with no policy
+// configured: there is nothing to record again.
+func (g *Gateway) CheckPoliciesForResolved(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, body []byte) (recorded bool, err error) {
+	if g.Signatures == nil {
+		return g.CheckPoliciesForBytes(ctx, principal, art, adapter, body)
+	}
+	key := storageKey(principal, art)
+	rec, found, err := g.Signatures.StoredFor(ctx, signatureScope(principal, art), key)
+	if err != nil || !found || staleAttestationRecord(rec, schemeFor(adapter, art)) {
+		return g.CheckPoliciesForBytes(ctx, principal, art, adapter, body)
+	}
+	if g.Signature == nil && g.Attestation == nil {
+		return true, nil
+	}
+	return true, g.checkPolicyGates(ctx, principal, art, key, adapter)
+}
+
 // attestable reports whether adapter can verify a build attestation for art.
 func attestable(adapter registry.Adapter, art registry.Artifact) bool {
 	av, ok := adapter.(registry.AttestationVerifier)
@@ -213,7 +234,7 @@ func (g *Gateway) verifyAttestation(ctx context.Context, principal auth.Principa
 	if g.Signatures == nil || !attestable(adapter, art) {
 		return signature.Record{}, false
 	}
-	ctx = g.withOrgTrustRoot(ctx, principal)
+	ctx = g.withQuota(g.withOrgTrustRoot(ctx, principal), principal, art, adapter)
 	av := adapter.(registry.AttestationVerifier)
 	path, ready := readyPath(spool)
 	if !ready {
@@ -307,6 +328,9 @@ func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Princi
 	}
 	ctx, cancel := context.WithTimeout(g.withOrgTrustRoot(ctx, principal), contentVerifyTimeout)
 	defer cancel()
+	// The verifier's metered requests (a signature manifest's GET) take their
+	// units of the upstream's quota as any other.
+	ctx = g.withQuota(ctx, principal, art, adapter)
 	// The verifier's requests hold their in-flight slots until it returns.
 	call := UpstreamCall{Principal: principal, Artifact: art, Adapter: adapter, Kind: UpstreamMetadata, Throttled: true}
 	var slotsMu sync.Mutex
