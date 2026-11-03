@@ -171,7 +171,10 @@ export function useOverlayLayer(
       if (store.consumeNoRestore(id)) return;
       const o = openerRef.current;
       const chain = chainRef.current;
-      setTimeout(() => restoreFocus(o, chain), 0);
+      // Deferred past the content's unmount; nothing to restore into once the document itself is gone (a test torn down mid-close).
+      setTimeout(() => {
+        if (typeof document !== "undefined") restoreFocus(o, chain);
+      }, 0);
     },
     [store, id],
   );

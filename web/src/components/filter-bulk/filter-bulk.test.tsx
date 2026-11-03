@@ -13,7 +13,6 @@ import { Table, type TableColumn } from "@/components/table";
 import { AnnounceContext } from "@/hooks";
 import { resetWarnOnce } from "@/hooks/dev";
 import { axe, renderWithProviders } from "@/test/render";
-import { toast } from "@/components/toast";
 
 import { ACTIONS, PAGE_SIZE, Scene, VERSIONS, noun } from "./filter-bulk.demo";
 import {
@@ -39,7 +38,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   cleanup();
-  toast.clear();
   expect(
     errors.mock.calls.map((c: unknown[]) => String(c[0]).slice(0, 300)),
   ).toEqual([]); // V15

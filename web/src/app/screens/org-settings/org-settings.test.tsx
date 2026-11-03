@@ -4,7 +4,6 @@ import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { msg } from "@lingui/core/macro";
 
-import { toast } from "@/components/toast";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
@@ -158,7 +157,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  toast.clear();
 });
 
 // A failed read retries once (a 5xx may pass), after the query client's retry delay.

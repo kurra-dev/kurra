@@ -4,7 +4,6 @@ import { screen, waitFor } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toast } from "@/components/toast";
 import { untranslatedText } from "@/test/pseudo";
 import { renderWithProviders } from "@/test/render";
 
@@ -158,7 +157,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  toast.clear();
 });
 
 const slot = (root: ParentNode, name: string) =>

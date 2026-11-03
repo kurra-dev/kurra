@@ -45,7 +45,6 @@ beforeEach(() => {
 });
 afterEach(async () => {
   cleanup();
-  toast.clear();
   vi.useRealTimers();
   await new Promise((resolve) => setTimeout(resolve, 10));
   // V18 [CC-45]: no console.error in any case that does not expect one.

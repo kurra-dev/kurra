@@ -3,7 +3,6 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { toast } from "@/components/toast";
 import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 import { expectEveryColumnSortable } from "@/test/sortable";
@@ -189,8 +188,6 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.unstubAllGlobals();
-  // The default toast store outlives a test: an earlier test's toasts would fill the visible slots.
-  toast.clear();
 });
 
 const table = () => screen.findByRole("table", { name: "Mirrors" });
@@ -2484,5 +2481,102 @@ describe("Mirrors: signing keys on the Edit page", () => {
     renderPage(admin, { edit: "npmjs" });
     await screen.findByRole("heading", { level: 1, name: /Public npm/ });
     expect(screen.queryByRole("region", { name: "Signing keys" })).toBeNull();
+  });
+});
+
+describe("Mirrors: mirror limit", () => {
+  // Three active mirrors in the fixture.
+  const limited = (max: number) =>
+    world({ entitlements: { max_mirrors: max } });
+  const REASON = /This tenant can have 3 mirrors, and that limit is reached/;
+
+  it("shows how many of the limit are in use", async () => {
+    stubRegistriesApi(limited(10));
+    renderPage();
+    expect(await screen.findByText("3 of 10 mirrors")).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Add mirror" }),
+    ).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("shows no count when the plan has no limit", async () => {
+    stubRegistriesApi(limited(0));
+    renderPage();
+    await screen.findByText("Public npm");
+    expect(screen.queryByText(/^\d+ of \d+ mirrors?$/)).toBeNull();
+  });
+
+  it("makes Add unavailable with the reason at the limit, and the permission reason wins without registries:admin", async () => {
+    stubRegistriesApi(limited(3));
+    const first = renderPage();
+    expect(await screen.findByText("3 of 3 mirrors")).toBeInTheDocument();
+    const add = screen.getByRole("button", { name: "Add mirror" });
+    expect(add).toHaveAttribute("aria-disabled", "true");
+    expect(add).toHaveAccessibleDescription(REASON);
+    first.unmount();
+
+    stubRegistriesApi(limited(3));
+    renderPage({
+      ...viewer,
+      permissions: [...viewer.permissions, "entitlements:read"],
+    });
+    await screen.findByText("3 of 3 mirrors");
+    expect(
+      screen.getByRole("button", { name: "Add mirror" }),
+    ).toHaveAccessibleDescription(/registries:admin/);
+  });
+
+  it("makes Restore unavailable at the limit, in the row menu and the drawer, and works under it", async () => {
+    stubRegistriesApi(limited(3));
+    const first = renderPage(admin, { state: "removed" });
+    await screen.findByText("3 of 3 mirrors");
+    const t = await table();
+    await waitFor(() =>
+      expect(within(t).getAllByRole("row").length).toBeGreaterThan(1),
+    );
+    await first.user.click(
+      within(rowOf(t, "Old index")).getByRole("button", {
+        name: "Actions for Old index",
+      }),
+    );
+    const item = await screen.findByRole("menuitem", {
+      name: "Restore mirror",
+    });
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveAccessibleDescription(REASON);
+    first.unmount();
+
+    stubRegistriesApi(limited(3));
+    renderPage(admin, { mirror: "old", state: "removed" });
+    const drawer = await screen.findByRole("dialog", { name: "Old index" });
+    await screen.findByText("3 of 3 mirrors");
+    await waitFor(() =>
+      expect(
+        within(drawer).getByRole("button", { name: "Restore mirror" }),
+      ).toHaveAttribute("aria-disabled", "true"),
+    );
+    expect(
+      within(drawer).getByRole("button", { name: "Restore mirror" }),
+    ).toHaveAccessibleDescription(REASON);
+    // The banner has no Restore action of its own at the limit; it says why instead.
+    expect(drawer).toHaveTextContent(REASON);
+  });
+
+  it("restores under the limit", async () => {
+    const fn = stubRegistriesApi(limited(10));
+    const { user } = renderPage(admin, { mirror: "old", state: "removed" });
+    const drawer = await screen.findByRole("dialog", { name: "Old index" });
+    await screen.findByText("3 of 10 mirrors");
+    const buttons = within(drawer).getAllByRole("button", {
+      name: "Restore mirror",
+    });
+    await user.click(buttons[buttons.length - 1]!);
+    await waitFor(() =>
+      expect(
+        fn.mock.calls.some(([u]) =>
+          String(u).endsWith("/registries/old/restore"),
+        ),
+      ).toBe(true),
+    );
   });
 });
