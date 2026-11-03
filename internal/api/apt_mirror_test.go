@@ -24,6 +24,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ratelimit"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/storage/memstore"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -91,6 +92,7 @@ func newFakeAptUpstream(t *testing.T, name string) *fakeAptUpstream {
 	u.files["flat/Packages"] = []byte("Package: hello\nFilename: ./hello_1.0_amd64.deb\n")
 	u.files["flat/hello_1.0_amd64.deb"] = debfiletest.Build(debfiletest.Options{Package: "hello", Version: "1.0"})
 
+	t.Cleanup(registry.ForgetIndexMemos)
 	u.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		u.hits.Add(1)
 		u.mu.Lock()

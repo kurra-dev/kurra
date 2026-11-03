@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/helmrepo"
 	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -41,6 +42,7 @@ type fakeChartRepo struct {
 func newFakeChartRepo(t *testing.T) *fakeChartRepo {
 	t.Helper()
 	f := &fakeChartRepo{files: map[string][]byte{}, hits: map[string]int{}, auth: map[string]string{}}
+	t.Cleanup(registry.ForgetIndexMemos)
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()

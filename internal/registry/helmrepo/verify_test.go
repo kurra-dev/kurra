@@ -78,6 +78,7 @@ func provenance(t *testing.T, signer *openpgp.Entity, file, digest string) []byt
 // not nil, its provenance file.
 func chartRepo(t *testing.T, prov []byte) *Adapter {
 	t.Helper()
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/index.yaml":
@@ -200,6 +201,7 @@ func TestVerifyContent_AChartNoLongerListedCannotBeChecked(t *testing.T) {
 func TestVerifyContent_AProvenanceOnAnUnlistedHostIsNotFetched(t *testing.T) {
 	signer := newSigner(t)
 	var hits int
+	t.Cleanup(registry.ForgetIndexMemos)
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { hits++ }))
 	t.Cleanup(other.Close)
 	repo := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
