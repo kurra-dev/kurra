@@ -17,26 +17,30 @@
 # and `down` removes the cluster and that directory.
 #
 # Variables: KIND_CLUSTER (kurra-kind), KIND_REPLICAS (2), KIND_IMAGE
-# (kurra:kind), KIND_BUILD (1; empty skips the docker build and reuses
-# KIND_IMAGE), KIND_HTTP_PORT (80), KIND_HTTPS_PORT (443; other values suit
-# host-side clients only, the base URL then carries the port), KIND_PG_PORT
-# (5432), KIND_S3_PORT (9000), KIND_VALKEY_PORT (6379), KIND_ENV_FILE (the .env
-# to read, see apply_dev_env), EDITION (oss).
+# (kurra:kind, or kurra:kind-enterprise), KIND_BUILD (1; empty skips the
+# docker build and reuses KIND_IMAGE), KIND_HTTP_PORT (80), KIND_HTTPS_PORT
+# (443; other values suit host-side clients only, the base URL then carries
+# the port), KIND_PG_PORT (5432), KIND_S3_PORT (9000), KIND_VALKEY_PORT
+# (6379), KIND_ENV_FILE (the .env to read, see apply_dev_env), EDITION (oss;
+# enterprise builds enterprise/cmd/kurra with the dev license key compiled
+# in and runs it with deploy/dev-license/license, which `make dev-up
+# EDITION=enterprise` mints first, and Valkey).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 ROOT="$(pwd)"
 KIND_DIR="deploy/kind"
+EDITION="${EDITION:-oss}"
 KIND_CLUSTER="${KIND_CLUSTER:-kurra-kind}"
 KIND_REPLICAS="${KIND_REPLICAS:-2}"
-KIND_IMAGE="${KIND_IMAGE:-kurra:kind}"
+KIND_IMAGE="${KIND_IMAGE:-kurra:kind$([ "$EDITION" = oss ] || echo "-${EDITION}")}"
 KIND_BUILD="${KIND_BUILD-1}"
 KIND_HTTP_PORT="${KIND_HTTP_PORT:-80}"
 KIND_HTTPS_PORT="${KIND_HTTPS_PORT:-443}"
 KIND_PG_PORT="${KIND_PG_PORT:-5432}"
 KIND_S3_PORT="${KIND_S3_PORT:-9000}"
 KIND_VALKEY_PORT="${KIND_VALKEY_PORT:-6379}"
-EDITION="${EDITION:-oss}"
+LICENSE_DIR="deploy/dev-license"
 
 # A cluster other than the default keeps its own state beside it.
 WORK="${KIND_WORK:-${ROOT}/${KIND_DIR}/.work}"
@@ -89,7 +93,15 @@ s3_url() {
 }
 
 preflight() {
-  [ "$EDITION" = "oss" ] || die "EDITION=${EDITION} is not supported yet; only oss runs in kind"
+  case "$EDITION" in
+    oss) ;;
+    enterprise)
+      [ -f enterprise/cmd/kurra/main.go ] || die "EDITION=enterprise needs the enterprise/ submodule: make submodule-init"
+      [ -s "${LICENSE_DIR}/public.key" ] && [ -s "${LICENSE_DIR}/license" ] ||
+        die "EDITION=enterprise needs ${LICENSE_DIR}/public.key and license: make license-generate (make dev-up EDITION=enterprise does it)"
+      ;;
+    *) die "EDITION=${EDITION} does not run in kind; oss and enterprise do, saas runs as a local process" ;;
+  esac
   local tool
   for tool in docker kind kubectl helm openssl curl jq; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool is required and was not found on PATH"
@@ -167,6 +179,10 @@ apply_secrets() {
     --from-literal=KURRA_DATABASE_URL='postgres://kurra:kurra@postgres.kurra-deps.svc.cluster.local:5432/kurra?sslmode=disable' \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl apply -f "${KIND_DIR}/ingress/hsts-off.yaml" >/dev/null
+  if [ "$EDITION" = "enterprise" ]; then
+    kubectl -n kurra create secret generic kurra-license --from-file="license=${LICENSE_DIR}/license" \
+      --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  fi
 }
 
 # KIND_ENV_FILE, else the repo's .env, else the main checkout's (a git worktree
@@ -236,8 +252,13 @@ apply_deps() {
 
 build_and_load() {
   if [ -n "$KIND_BUILD" ]; then
-    echo "==> Building ${KIND_IMAGE} from the working tree"
-    docker build -f deploy/Dockerfile -t "$KIND_IMAGE" .
+    echo "==> Building ${KIND_IMAGE} (${EDITION}) from the working tree"
+    local args=()
+    if [ "$EDITION" = "enterprise" ]; then
+      args+=(--build-arg MAIN_PKG=./enterprise/cmd/kurra --build-arg "GO_BUILD_TAGS=enterprise devlicense"
+        --build-arg "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/internal/license.devPublicKeyBase64=$(cat "${LICENSE_DIR}/public.key")")
+    fi
+    docker build -f deploy/Dockerfile -t "$KIND_IMAGE" ${args[@]+"${args[@]}"} .
   else
     echo "==> Reusing ${KIND_IMAGE}"
   fi
@@ -252,6 +273,23 @@ install_kurra() {
   image_id="$(docker image inspect -f '{{.Id}}' "$KIND_IMAGE")"
   # A changed .env must roll the pods, which read it only at start.
   [ -z "$DEV_ENV_SUM" ] || extra+=(--set-string "podAnnotations.dev-env-checksum=${DEV_ENV_SUM}")
+  # The enterprise build reads its license from the kurra-license Secret and
+  # shares its runtime through the stack's Valkey.
+  if [ "$EDITION" = "enterprise" ]; then
+    cat >"${WORK}/values-enterprise.yaml" <<EOF
+extraEnv:
+  - name: KURRA_LICENSE_FILE
+    value: /etc/kurra-license/license
+  - name: KURRA_VALKEY_ADDR
+    value: valkey.kurra-deps.svc.cluster.local:6379
+extraVolumes:
+  - name: kurra-license
+    secret: {secretName: kurra-license}
+extraVolumeMounts:
+  - {name: kurra-license, mountPath: /etc/kurra-license, readOnly: true}
+EOF
+    extra+=(-f "${WORK}/values-enterprise.yaml")
+  fi
   helm upgrade --install kurra deploy/helm/kurra -n kurra -f "${KIND_DIR}/values.yaml" \
     --set "replicaCount=${KIND_REPLICAS}" \
     --set-string "image.repository=${KIND_IMAGE%:*}" --set-string "image.tag=${KIND_IMAGE##*:}" \
@@ -339,7 +377,7 @@ register_bucket() {
 
 print_ready() {
   echo ""
-  echo "==> Ready: $(base_url)  (${KIND_REPLICAS} replicas, certificate ${KIND_DIR}/.work/tls.crt)"
+  echo "==> Ready: $(base_url)  (${EDITION}, ${KIND_REPLICAS} replicas, certificate ${KIND_DIR}/.work/tls.crt)"
   echo "    Dev admin token: ${TOKEN_FILE} (tests/scripts/lib.sh reads it; valid 24h, dev-up renews it)"
   echo "    Web UI: $(base_url)/dashboard/ — trust ${KIND_DIR}/.work/tls.crt with 'make setup-dev' first"
   echo "    Storage: bucket ${BUCKET} on rustfs, presigned URLs at $(s3_url)"

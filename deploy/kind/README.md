@@ -66,9 +66,13 @@ the functional suite then takes the same `KIND_CLUSTER` and `KIND_HTTPS_PORT`
 to find it.
 
 Re-running `make dev-up` rebuilds, reloads and upgrades the release; the
-image id is a pod annotation, so a rebuilt image rolls the pods. Only
-`EDITION=oss` runs in kind for now; enterprise and saas run as local
-processes (`make run EDITION=...`) against `make dev-deps`.
+image id is a pod annotation, so a rebuilt image rolls the pods.
+`make dev-up EDITION=enterprise` mints a fully-featured dev license
+(`deploy/dev-license`, see `enterprise/make`), builds `enterprise/cmd/kurra`
+with that key compiled in as `kurra:kind-enterprise`, and runs it with the
+license (Secret `kurra-license`) and the stack's Valkey; plain `make dev-up`
+puts the OSS build back on the same database. saas runs as a local process
+(`make run EDITION=saas`) against `make dev-deps`.
 
 ## Notes on the values
 
