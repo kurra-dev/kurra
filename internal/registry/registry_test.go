@@ -26,7 +26,7 @@ func TestArtifactCacheKey_WithUpstreamID(t *testing.T) {
 // manifest tag/digest already lives in Path — which used to leave a
 // blank segment (a literal "//" in the key). A real S3-compatible
 // backend (minio, and rustfs since the switch — confirmed live against
-// deploy/docker-compose.dev.yml's dev-up stack, both times) 400s a
+// the dev stack, both times) 400s a
 // HeadObject against a "//"-containing path-style key instead of the
 // plain 404 an uncached key should produce, breaking every OCI pull.
 func TestArtifactCacheKey_WithRegistryID(t *testing.T) {

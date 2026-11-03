@@ -23,7 +23,7 @@ still didn't reach kurra a second time), so don't rely on it here:
 
 ```sh
 curl -s -o /dev/null -w '%{http_code}\n' -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/npm/npmjs/left-pad/-/left-pad-1.3.0.tgz
+  https://kurra.local.kurra.dev/npm/npmjs/left-pad/-/left-pad-1.3.0.tgz
 ```
 
 `npmjs` is the slug of the tenant's default npm mirror registry; every

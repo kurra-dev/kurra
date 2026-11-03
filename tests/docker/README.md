@@ -34,7 +34,7 @@ Create a registry (see `../README.md` for the server and a token), then use the
 host the response names:
 
 ```sh
-curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/registries \
+curl -s -X POST https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries \
   -H "Authorization: Bearer $KURRA_TOKEN" -H "Content-Type: application/json" \
   -d '{"ecosystem":"docker","kind":"hosted","slug":"acme"}'
 # {"hostname":"acme.registry.example.com", ...}
@@ -45,18 +45,17 @@ docker pull acme.registry.example.com/team/app:1
 ```
 
 A mirror takes `"kind":"mirror"` and an `"upstream_url"` (for example
-`"https://registry-1.docker.io"`, or `"http://host.docker.internal:5001"` for the
-throwaway registry `deploy/docker-compose.dev.yml` starts). Pulls go through the
-cache; pushes are refused with `405` `UNSUPPORTED`.
+`"https://registry-1.docker.io"`). Pulls go through the cache; pushes are
+refused with `405` `UNSUPPORTED`.
 
 ## Local dev stack
 
-`make dev-up` starts the registry listener on `:8443` under
-`KURRA_REGISTRY_BASE_DOMAIN` (`local.kurra.dev`) and `cmd/devseed` creates the Docker
-mirror registries `local-dev` (the throwaway registry the stack starts on
-`:5001`), `ghcr`, `quay` and `registry-k8s-io`, besides the default Docker Hub
-mirror every tenant gets. It also creates `quay-charts`, a Helm OCI mirror of
-Quay.io (see `../helm/README.md`). The Docker daemon has to resolve
+`make dev-up` serves hostname-addressed registries through its ingress on
+`:443` under `KURRA_REGISTRY_BASE_DOMAIN` (`local.kurra.dev`); the tenant has
+the default Docker Hub mirror, and a mirror of any other registry (`ghcr.io`,
+`quay.io`, `registry.k8s.io`) is one admin-API call away, as above. A Helm OCI
+mirror is the same with the `oci` setting (see `../helm/README.md`). The
+Docker daemon has to resolve
 `<slug>.local.kurra.dev` to the machine running the stack (public DNS already
 points the wildcard at `127.0.0.1`) and trust the stack's
 certificate; the real-client matrix above does both in containers.

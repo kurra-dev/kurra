@@ -36,24 +36,24 @@ Auth is HTTP Basic with the kurra token as the password:
 ```sh
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
 
-curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/packagist/packages.json
+curl -sk -H "Authorization: $BASIC" https://kurra.local.kurra.dev/composer/packagist/packages.json
 ```
 
 ## Run (real Composer client)
 
 Clients run in containers inside the kurra container's network namespace
-(`--network container:<kurra>`), so `https://localhost:8080` is kurra and
+(`--network container:<kurra>`), so `https://kurra.local.kurra.dev` is kurra and
 its dev cert validates against `deploy/dev-tls/cert.pem` passed as
 `SSL_CERT_FILE`. Requires docker. The helper is `real_client` in
 `tests/scripts/lib.sh`:
 
 ```sh
-AUTH="{\"http-basic\":{\"localhost:8080\":{\"username\":\"x\",\"password\":\"$KURRA_TOKEN\"}}}"
+AUTH="{\"http-basic\":{\"kurra.local.kurra.dev\":{\"username\":\"x\",\"password\":\"$KURRA_TOKEN\"}}}"
 
 # from the repo root, with tests/scripts/lib.sh sourced
 real_client -e COMPOSER_ALLOW_SUPERUSER=1 -e "COMPOSER_AUTH=$AUTH" composer:2 sh -c '
   mkdir /p && cd /p &&
-  printf "{\"repositories\":[{\"type\":\"composer\",\"url\":\"https://localhost:8080/composer/packagist\"},{\"packagist.org\":false}],\"require\":{\"psr/log\":\"3.0.2\"}}" > composer.json &&
+  printf "{\"repositories\":[{\"type\":\"composer\",\"url\":\"https://kurra.local.kurra.dev/composer/packagist\"},{\"packagist.org\":false}],\"require\":{\"psr/log\":\"3.0.2\"}}" > composer.json &&
   composer install --no-interaction --no-progress &&
   test -f vendor/psr/log/composer.json'
 ```
@@ -79,8 +79,8 @@ upstream gives no usable reference):
 ```sh
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
 
-curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/packagist/packages.json | jq
-curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/packagist/p2/psr/log.json \
+curl -sk -H "Authorization: $BASIC" https://kurra.local.kurra.dev/composer/packagist/packages.json | jq
+curl -sk -H "Authorization: $BASIC" https://kurra.local.kurra.dev/composer/packagist/p2/psr/log.json \
   | jq -r '.packages["psr/log"][0].dist.url'
 ```
 
@@ -98,11 +98,11 @@ registry with real composer, then confirms it fails after removal.
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
   -d '{"ecosystem":"composer","kind":"mirror","slug":"extra","upstream_url":"https://repo.packagist.org"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 # -> 201, note the "id"
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/composer/extra/packages.json
+  https://kurra.local.kurra.dev/composer/extra/packages.json
 # -> 200, immediately usable
 ```
 
@@ -114,10 +114,10 @@ repository's own origin, never to a dist on another host. Removing the registry 
 
 ```sh
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X DELETE \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries/<registry-id>
 
 curl -sk -o /dev/null -w "%{http_code}\n" -H "Authorization: $BASIC" \
-  https://localhost:8080/composer/extra/packages.json
+  https://kurra.local.kurra.dev/composer/extra/packages.json
 # -> 404 "registry not found"
 ```
 
@@ -132,7 +132,7 @@ Create a hosted registry:
 curl -sk -H "Authorization: Bearer $KURRA_TOKEN" -X POST \
   -H "Content-Type: application/json" \
   -d '{"ecosystem":"composer","kind":"hosted","slug":"internal"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 # -> 201, note the "id"
 ```
 
@@ -150,13 +150,13 @@ cd -
 
 curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
   -F version=1.0.0 -F zip=@/tmp/kurra-demo-1.0.0.zip \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/composer-packages
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries/<registry-id>/composer-packages
 # -> {"ok":true,"name":"kurra/demo","version":"1.0.0","reference":"<40 hex>"}
 ```
 
 Consume it with the real client (same `real_client` invocation as above,
 `"require":{"kurra/demo":"1.0.0"}` and the repository URL
-`https://localhost:8080/composer/internal`); `vendor/kurra/demo/src/Demo.php`
+`https://kurra.local.kurra.dev/composer/internal`); `vendor/kurra/demo/src/Demo.php`
 appears. This is `tests/scripts/functional-composer-publish.sh`.
 
 Versions are normalized the way Composer does (`1.0.0` -> `1.0.0.0`,
@@ -165,7 +165,7 @@ version that cannot be normalized is rejected with 400, and `1.0.0`, `v1.0.0` an
 `1.0.0.0` are one version. Inspect the wire with curl:
 
 ```sh
-curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/internal/p2/kurra/demo.json | jq
+curl -sk -H "Authorization: $BASIC" https://kurra.local.kurra.dev/composer/internal/p2/kurra/demo.json | jq
 # -> packages["kurra/demo"][0]: the uploaded composer.json plus "name", "version",
 #    "version_normalized", "time", and dist {"type":"zip",
 #    "url":".../composer/internal/files/kurra/demo/1.0.0/<reference>.zip",
@@ -173,7 +173,7 @@ curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/internal/p2/
 
 # the dist url from the document above:
 curl -sk -H "Authorization: $BASIC" -o /tmp/downloaded.zip \
-  "$(curl -sk -H "Authorization: $BASIC" https://localhost:8080/composer/internal/p2/kurra/demo.json | jq -r '.packages["kurra/demo"][0].dist.url')"
+  "$(curl -sk -H "Authorization: $BASIC" https://kurra.local.kurra.dev/composer/internal/p2/kurra/demo.json | jq -r '.packages["kurra/demo"][0].dist.url')"
 cmp /tmp/downloaded.zip /tmp/kurra-demo-1.0.0.zip && echo identical
 ```
 
@@ -192,7 +192,7 @@ untouched):
 ```sh
 curl -sk -w "\n%{http_code}\n" -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
   -F version=v1.0.0 -F zip=@/tmp/kurra-demo-1.0.0.zip \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/composer-packages
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries/<registry-id>/composer-packages
 # -> 409 conflict
 ```
 

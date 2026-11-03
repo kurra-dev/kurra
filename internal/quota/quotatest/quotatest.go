@@ -5,7 +5,7 @@ package quotatest
 
 import (
 	"context"
-	"math/rand/v2"
+	"math/rand/v2" // nosemgrep: go.lang.security.audit.crypto.math_random.math-random-used -- test support, not security-sensitive
 	"sync"
 	"sync/atomic"
 	"testing"

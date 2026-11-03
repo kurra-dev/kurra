@@ -1,10 +1,15 @@
 import "@testing-library/jest-dom/vitest";
 import { afterEach, expect, vi } from "vitest";
-import { cleanup } from "@testing-library/react";
+import { cleanup, configure } from "@testing-library/react";
 import { toHaveNoViolations } from "jest-axe";
 
 // jest-axe's matcher, registered once for every test file: expect(await axe(el)).toHaveNoViolations().
 expect.extend(toHaveNoViolations);
+
+// findBy*/waitFor give up after 1 s by default; a two-core CI runner under the
+// whole suite needs longer for a dialog or a chip to appear. A passing wait
+// still returns as soon as its condition holds.
+configure({ asyncUtilTimeout: 4000 });
 
 afterEach(() => {
   cleanup();

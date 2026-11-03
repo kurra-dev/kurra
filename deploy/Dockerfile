@@ -24,10 +24,9 @@ COPY docs/openapi ./docs/openapi
 COPY web/embed.go ./web/embed.go
 COPY --from=webbuild /src/web/dist-app ./web/dist-app
 # Both empty by default — this is what makes the plain, no-args `docker
-# build`/`docker compose build kurra` path (deploy/docker-compose.dev.yml's
-# "kurra" service, and any real production build) an ordinary OSS build,
-# unchanged from before these args existed. Only
-# docker-compose.dev.yml's "kurra-ee" service (`make dev-up EDITION=enterprise`)
+# build` path (`make dev-up`'s image, and any real production build) an
+# ordinary OSS build, unchanged from before these args existed. Only the
+# enterprise dev image (tests/scripts/matrix/stack.sh, tests/kindfq)
 # overrides them, to `-tags enterprise devlicense` — see
 # the licensing design's "Local dev enterprise stack" section and
 # enterprise/internal/license/devkey.go's doc for why devlicense is safe to build

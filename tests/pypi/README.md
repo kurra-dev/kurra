@@ -16,7 +16,7 @@ registries. `pypi` is the slug of the default mirror of pypi.org.
 ```sh
 cd tests/pypi
 python3 -m venv venv
-export PIP_INDEX_URL="http://x:${KURRA_TOKEN}@localhost:8080/pypi/pypi/simple/"
+export PIP_INDEX_URL="http://x:${KURRA_TOKEN}@kurra.local.kurra.dev/pypi/pypi/simple/"
 venv/bin/pip install --no-cache-dir -r requirements.txt   # cache miss
 ```
 
@@ -41,15 +41,15 @@ yours to choose and is never reused):
 ```sh
 curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"ecosystem":"pypi","kind":"hosted","slug":"team"}' \
-  http://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 # -> {"id": "<registry-id>", ...}
 ```
 
 With the real tools, point them at that registry:
 
 ```sh
-twine upload --repository-url http://localhost:8080/pypi/team/legacy/ -u __token__ -p "$KURRA_TOKEN" dist/*
-pip install --index-url "http://x:${KURRA_TOKEN}@localhost:8080/pypi/team/simple/" my-package
+twine upload --repository-url https://kurra.local.kurra.dev/pypi/team/legacy/ -u __token__ -p "$KURRA_TOKEN" dist/*
+pip install --index-url "http://x:${KURRA_TOKEN}@kurra.local.kurra.dev/pypi/team/simple/" my-package
 ```
 
 `twine upload`'s real wire protocol is a multipart `POST /pypi/<slug>/legacy/`
@@ -71,18 +71,18 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST \
   -F "name=publish-test" -F "version=1.0.0" -F "filetype=sdist" -F "pyversion=source" \
   -F "sha256_digest=$SHA" \
   -F "content=@/tmp/publish-test-1.0.0.tar.gz" \
-  http://localhost:8080/pypi/team/legacy/
+  https://kurra.local.kurra.dev/pypi/team/legacy/
 # -> 200
 
 # PEP 503-normalized name — case/separator-insensitive lookup
 curl -s -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
-  http://localhost:8080/pypi/team/simple/Publish-Test/
+  https://kurra.local.kurra.dev/pypi/team/simple/Publish-Test/
 # -> 301 to /pypi/team/simple/publish-test/, which answers
 #    {"meta":{"api-version":"1.3"},"name":"publish-test","versions":["1.0.0"],"files":[...]}
 
 curl -s -o /dev/null -w "%{http_code}\n" \
   -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
-  http://localhost:8080/pypi/team/files/publish-test/publish-test-1.0.0.tar.gz
+  https://kurra.local.kurra.dev/pypi/team/files/publish-test/publish-test-1.0.0.tar.gz
 # -> 200
 
 # Uploading the exact same file again succeeds without changing anything;
@@ -99,7 +99,7 @@ through the admin API instead (Bearer; version in any spelling of the release):
 ```sh
 curl -s -o /dev/null -w "%{http_code}\n" -X DELETE \
   -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/pypi-packages/publish-test/1.0.0
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries/<registry-id>/pypi-packages/publish-test/1.0.0
 # -> 204
 ```
 

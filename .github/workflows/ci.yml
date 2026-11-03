@@ -119,12 +119,11 @@ jobs:
     timeout-minutes: 60
     # Fixed image/port/credentials so test-full (make/Makefile.ci.mk)
     # finds Postgres/rustfs with zero env overrides — see the root
-    # Makefile's DEV_DATABASE_URL/DEV_S3_*, the same values
-    # deploy/docker-compose.dev.yml's dev-deps use. rustfs needs
-    # no custom command (unlike minio's old `server /data`), so it runs
-    # as an ordinary `services:` container; only bucket creation still
-    # needs a hand-rolled step below, mirroring docker-compose.dev.yml's
-    # rustfs-init service.
+    # Makefile's DEV_DATABASE_URL/DEV_S3_*, the same values `make
+    # dev-deps` (deploy/kind/deps) publishes. rustfs needs no custom
+    # command (unlike minio's old `server /data`), so it runs as an
+    # ordinary `services:` container; only bucket creation still needs a
+    # hand-rolled step below, mirroring deploy/kind/deps/rustfs-init.yaml.
     services:
       postgres:
         image: postgres:16-alpine
@@ -304,8 +303,13 @@ jobs:
       - name: Load the image build-image already built+scanned (no rebuild)
         run: |
           docker load -i /tmp/artifact/kurra-image.tar
-          docker tag "kurra:ci-${{ github.sha }}" kurra:dev
+          docker tag "kurra:ci-${{ github.sha }}" kurra:kind
 
+      # kind only; kubectl is on the runner image and helm comes from setup-helm.
+      - uses: helm/kind-action@1544676c07bb3570fcb70166beaa07c4528fd4aa # v1.15.1
+        with:
+          install_only: true
+          version: v0.33.0
       - uses: azure/setup-helm@9bc31f4ebc9c6b171d7bfbaa5d006ae7abdb4310 # v5.0.1
       - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
         with:
@@ -314,12 +318,16 @@ jobs:
         with:
           toolchain: stable
 
-      - name: make setup-dev && make dev-up (DEV_UP_BUILD= reuses the loaded image instead of rebuilding; DEV_UP_PERSONAS= skips the dev persona users, which the release image has no switcher for)
-        run: |
-          make setup-dev
-          make dev-up DEV_UP_BUILD= DEV_UP_PERSONAS=
+      - name: make dev-up (KIND_BUILD= runs the loaded image instead of rebuilding)
+        run: make dev-up KIND_BUILD=
 
       - run: make test-functional
+
+      - name: kurra and Traefik logs (on failure)
+        if: failure()
+        run: |
+          make dev-logs N=400
+          make dev-logs N=100 SVC=traefik
 
       - name: dev-down (cleanup)
         if: always()

@@ -9,15 +9,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-tenant_id="$(kurra_tenant_id)"
-bearer="Bearer ${KURRA_TOKEN}"
-slug="functional-test-$(date +%s)"
-registry_id=""
-cleanup() {
-  [ -n "$registry_id" ] && curl -sk -o /dev/null -X DELETE -H "Authorization: ${bearer}" \
-    "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/${registry_id}" || true
-}
-trap cleanup EXIT
+slug="$(functional_slug rpm)"
 
 # dnf_download <slug>: fresh container = cold dnf metadata + package cache.
 dnf_download() {
@@ -26,7 +18,7 @@ dnf_download() {
     cat > /etc/yum.repos.d/kurra.repo <<REPO
 [kurra]
 name=kurra
-baseurl=https://x:${KURRA_TOKEN}@localhost:8080/rpm/${slug}/
+baseurl=${KURRA_CLIENT_AUTH_URL}/rpm/${slug}/
 sslcacert=/kurra-cert.pem
 gpgcheck=0
 repo_gpgcheck=0
@@ -36,10 +28,8 @@ REPO
 }
 
 echo "1. Creating an EPEL mirror registry (${slug})"
-registry_id="$(curl -sk -H "Authorization: ${bearer}" -H "Content-Type: application/json" \
-  -d "{\"ecosystem\":\"rpm\",\"kind\":\"mirror\",\"slug\":\"${slug}\",\"upstream_url\":\"https://download.fedoraproject.org/pub/epel/9/Everything/x86_64\"}" \
-  -X POST "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-[ -n "$registry_id" ] || { echo "failed to create the rpm mirror registry" >&2; exit 1; }
+registry_id="$(create_mirror rpm "$slug" https://download.fedoraproject.org/pub/epel/9/Everything/x86_64)"
+on_exit_delete_registry "$registry_id"
 
 echo "2. dnf download gpgverify through the mirror (cold client)"
 dnf_download "$slug"
@@ -48,9 +38,8 @@ dnf_download "$slug"
 assert_cache_hit rpm
 
 echo "4. a removed registry is gone"
-curl -sk -H "Authorization: ${bearer}" -X DELETE -o /dev/null \
-  "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/${registry_id}"
-registry_id=""
+delete_registry "$registry_id"
+wait_for_removal
 if dnf_download "$slug" >/dev/null 2>&1; then
   echo "dnf unexpectedly succeeded against a removed registry" >&2
   exit 1

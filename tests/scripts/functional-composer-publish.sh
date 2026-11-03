@@ -14,7 +14,7 @@ bearer="Bearer ${KURRA_TOKEN}"
 stamp="$(date +%s)"
 slug="functional-pub-${stamp}"
 pkg="kurra/demo${stamp}"
-composer_auth="{\"http-basic\":{\"localhost:8080\":{\"username\":\"x\",\"password\":\"${KURRA_TOKEN}\"}}}"
+composer_auth="{\"http-basic\":{\"${KURRA_HOST}\":{\"username\":\"x\",\"password\":\"${KURRA_TOKEN}\"}}}"
 registry_id=""
 work="$(mktemp -d)"
 cleanup() {
@@ -41,7 +41,7 @@ assert_status 201 -H "Authorization: ${bearer}" -F version=1.0.0 -F "zip=@${work
 echo "3. Real composer requires ${pkg}:1.0.0 from the hosted registry"
 real_client -e COMPOSER_ALLOW_SUPERUSER=1 -e "COMPOSER_AUTH=${composer_auth}" composer:2 sh -c "
   mkdir /p && cd /p &&
-  printf '{\"repositories\":[{\"type\":\"composer\",\"url\":\"https://localhost:8080/composer/${slug}\"},{\"packagist.org\":false}],\"require\":{\"${pkg}\":\"1.0.0\"}}' > composer.json &&
+  printf '{\"repositories\":[{\"type\":\"composer\",\"url\":\"${KURRA_CLIENT_BASE_URL}/composer/${slug}\"},{\"packagist.org\":false}],\"require\":{\"${pkg}\":\"1.0.0\"}}' > composer.json &&
   composer install --no-interaction --no-progress 2>&1 &&
   test -f vendor/${pkg}/src/Demo.php"
 
@@ -50,7 +50,7 @@ assert_status 409 -H "Authorization: ${bearer}" -F version=1.0.0 -F "zip=@${work
 assert_status 409 -H "Authorization: ${bearer}" -F version=v1.0.0 -F "zip=@${work}/package.zip" -X POST "$upload"
 
 echo "5. A package the registry does not have is a 404, never a fetch from Packagist"
-BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
+BASIC="$(basic_auth)"
 assert_status 404 -H "Authorization: ${BASIC}" "${base}/p2/psr/log.json"
 
 echo "6. A path without a registry slug is not served"

@@ -621,7 +621,7 @@ type Config struct {
 
 	// OTelExporterEndpoint is the OTLP/http collector kurra exports spans
 	// to, as a full URL including scheme (e.g. "http://localhost:4318" for
-	// a local Jaeger — see `make dev-otel` — or "https://otlp.example.com:4318"
+	// a local Jaeger, or "https://otlp.example.com:4318"
 	// for a TLS-terminated collector). Empty defers entirely to the
 	// exporter's own standard OTEL_EXPORTER_OTLP_*/OTEL_EXPORTER_OTLP_TRACES_*
 	// environment variables. Only consulted when TracingEnabled is true.

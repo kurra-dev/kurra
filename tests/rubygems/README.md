@@ -34,7 +34,7 @@ See `../README.md` first for how to start the server and get a token.
 ## Run against a mirror (real bundler)
 
 Clients run in containers inside the kurra container's network namespace
-(`--network container:<kurra>`), so `https://localhost:8080` is kurra and its dev
+(`--network container:<kurra>`), so `https://kurra.local.kurra.dev` is kurra and its dev
 cert validates (`SSL_CERT_FILE`). Requires docker; helper is `real_client` in
 `tests/scripts/lib.sh`:
 
@@ -42,9 +42,9 @@ cert validates (`SSL_CERT_FILE`). Requires docker; helper is `real_client` in
 # from the repo root, with tests/scripts/lib.sh sourced
 real_client ruby:3.3-slim bash -c "
   mkdir /p && cd /p &&
-  printf 'source \"https://localhost:8080/rubygems/rubygems\"\ngem \"rake\", \"13.3.0\"\n' > Gemfile &&
+  printf 'source \"https://kurra.local.kurra.dev/rubygems/rubygems\"\ngem \"rake\", \"13.3.0\"\n' > Gemfile &&
   bundle config set --local path /p/vendor &&
-  bundle config set --local https://localhost:8080/rubygems/rubygems/ x:${KURRA_TOKEN} &&
+  bundle config set --local https://kurra.local.kurra.dev/rubygems/rubygems/ x:${KURRA_TOKEN} &&
   bundle install &&
   bundle exec rake --version"
 ```
@@ -60,8 +60,8 @@ only the `.gem` is cached. Confirm with `../README.md`'s usage check:
 For debugging only; note both auth forms work:
 
 ```sh
-curl -sk -u "x:$KURRA_TOKEN" https://localhost:8080/rubygems/rubygems/versions | head -5
-curl -sk -H "Authorization: $KURRA_TOKEN" https://localhost:8080/rubygems/rubygems/info/rake | head -5
+curl -sk -u "x:$KURRA_TOKEN" https://kurra.local.kurra.dev/rubygems/rubygems/versions | head -5
+curl -sk -H "Authorization: $KURRA_TOKEN" https://kurra.local.kurra.dev/rubygems/rubygems/info/rake | head -5
 ```
 
 ## Publish flow (hosted registry)
@@ -72,7 +72,7 @@ and the `rubygems:publish` permission. Create the registry first:
 ```sh
 curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"ecosystem":"rubygems","kind":"hosted","slug":"main"}' \
-  https://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 ```
 
 Real `gem` and bundler drive the rest (unique version per run; the script builds
@@ -81,21 +81,21 @@ the gems with `gem build`). The API key is the kurra token in `GEM_HOST_API_KEY`
 ```sh
 real_client -v "$PWD/work:/work" -e "GEM_HOST_API_KEY=$KURRA_TOKEN" ruby:3.3-slim bash -c "
   cd /work && gem build kurra-real.gemspec &&
-  gem push kurra-real-<version>.gem --host https://localhost:8080/rubygems/main"
+  gem push kurra-real-<version>.gem --host https://kurra.local.kurra.dev/rubygems/main"
 # -> Successfully registered gem: kurra-real (<version>)
 
 # a second push of the same version is refused
 # -> Repushing of gem versions is not allowed.   (409; the stored file is untouched)
 ```
 
-Install with bundler (as above, `source "https://localhost:8080/rubygems/main"`,
+Install with bundler (as above, `source "https://kurra.local.kurra.dev/rubygems/main"`,
 `gem "kurra-real", "<version>"`). A hosted registry is a whole source of its own:
 its gems' dependencies must be in it too, and a gem it does not have is a 404,
 never a fetch from rubygems.org.
 
 ```sh
 real_client -e "GEM_HOST_API_KEY=$KURRA_TOKEN" ruby:3.3-slim \
-  gem yank kurra-real -v <version> --host https://localhost:8080/rubygems/main
+  gem yank kurra-real -v <version> --host https://kurra.local.kurra.dev/rubygems/main
 # -> a fresh bundler install of it now fails
 ```
 
@@ -104,7 +104,7 @@ Curl equivalents (raw `.gem` body; the repo ships a prebuilt one, `kurra-test`
 
 ```sh
 GEM=internal/rubygemshosted/testdata/kurra-test-1.0.0.gem
-BASE=https://localhost:8080/rubygems/main
+BASE=https://kurra.local.kurra.dev/rubygems/main
 
 curl -sk -w "\n%{http_code}\n" -X POST -H "Authorization: $KURRA_TOKEN" \
   --data-binary @$GEM $BASE/api/v1/gems

@@ -23,8 +23,8 @@ isolated stack built from the committed tree:
 tenant (`cmd/devseed`), so a chart such as cert-manager can be pulled straight away:
 
 ```sh
-echo "$(cat .dev-admin-token)" | helm registry login quay-charts.local.kurra.dev:8443 -u kurra --password-stdin
-helm pull oci://quay-charts.local.kurra.dev:8443/jetstack/charts/cert-manager
+echo "$(cat .dev-admin-token)" | helm registry login quay-charts.local.kurra.dev -u kurra --password-stdin
+helm pull oci://quay-charts.local.kurra.dev/jetstack/charts/cert-manager
 ```
 
 Seeding happens only into an empty database, so a stack whose volumes already exist
@@ -36,7 +36,7 @@ See `../README.md` first for how to start the server and get a token, then creat
 a mirror under your tenant:
 
 ```sh
-curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/registries \
+curl -s -X POST https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries \
   -H "Authorization: Bearer $KURRA_TOKEN" -H "Content-Type: application/json" \
   -d '{"ecosystem":"helm","kind":"mirror","slug":"ghcr","settings":{"oci":true},"upstream_url":"https://ghcr.io"}'
 # 201 — the response carries the hostname (ghcr.<registry base domain>).
@@ -74,7 +74,7 @@ at `/helm/<slug>/` (`helm repo add`, `index.yaml`, ChartMuseum upload).
 ### Create a hosted registry
 
 ```sh
-curl -s -X POST http://localhost:8080/api/v1/tenants/<tenant-id>/registries \
+curl -s -X POST https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries \
   -H "Authorization: Bearer $KURRA_TOKEN" -H "Content-Type: application/json" \
   -d '{"ecosystem":"helm","kind":"hosted","slug":"acme","settings":{"oci":true}}'
 # 201 — the response carries the hostname (acme.<registry base domain>). The

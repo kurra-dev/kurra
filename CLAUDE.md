@@ -33,7 +33,7 @@ conflicts with the code or a current document, the legacy document loses.
   file (or a new one) instead of running the raw command ad hoc.
 - **A variant of a target is a variable, not a new target.** `EDITION=`
   (oss/enterprise/saas) picks the build, `E=` the ecosystems a test target
-  runs, `DEVLOGIN=1`, `STACK=isolated`, `RESET=1` and `HTML=1` switch a
+  runs, `DEVLOGIN=1`, `KIND_*`, `RESET=1` and `HTML=1` switch a
   mode; they're documented at the top of `Makefile`. Add an ecosystem to
   the `FUNCTIONAL_ECOSYSTEMS`/`PUBLISH_ECOSYSTEMS`/`MX_SUITES` list, not a
   target, and keep helpers that only another target runs out of `make help`

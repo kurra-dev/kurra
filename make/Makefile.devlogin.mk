@@ -2,13 +2,19 @@
 
 # The dev login server itself is `make run DEVLOGIN=1`.
 
+# devseed registers the tenant's bucket as the host-run server reaches it.
+DEVSEED_ENV = KURRA_DATABASE_URL="$(DEV_DATABASE_URL)" DEVSEED_BUCKET_NAME="$(DEV_S3_BUCKET)" \
+	DEVSEED_BUCKET_ENDPOINT="$(DEV_S3_ENDPOINT)" DEVSEED_BUCKET_PUBLIC_ENDPOINT="$(DEV_S3_ENDPOINT)" \
+	DEVSEED_BUCKET_ACCESS_KEY_ID="$(DEV_S3_ACCESS_KEY_ID)" DEVSEED_BUCKET_SECRET_ACCESS_KEY="$(DEV_S3_SECRET_ACCESS_KEY)" \
+	DEVSEED_BUCKET_FORCE_PATH_STYLE=true
+
 .PHONY: devlogin-seed
-devlogin-seed: ## Seed the fixed dev-login user (idempotent) — needs `make dev-deps` up first
-	go run ./cmd/devseed
+devlogin-seed: ## Seed the fixed dev-login user, with a default organization, tenant, admin token (.dev-admin-token) and bucket, into an empty `make dev-deps` database for `make run DEVLOGIN=1` (idempotent)
+	$(DEVSEED_ENV) go run ./cmd/devseed
 
 .PHONY: dev-personas-seed
-dev-personas-seed: ## Re-seed the persona users (dev-up already does) after editing cmd/devpersonas — idempotent, needs the dev stack up
-	$(DEV_COMPOSE) --profile oss --profile personas run --rm --no-deps devpersonas
+dev-personas-seed: ## Seed the persona users the dev persona switcher signs in as (idempotent) — needs `make dev-deps` and `make devlogin-seed`
+	KURRA_DATABASE_URL="$(DEV_DATABASE_URL)" go run ./cmd/devpersonas
 
 .PHONY: check-no-devlogin
 check-no-devlogin: $(EDITION_DEPS) ## Fail if the dev login/persona code is reachable from the EDITION's default build (no DEVLOGIN) or the built web app

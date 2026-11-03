@@ -3,7 +3,7 @@
 # The end-to-end fair-queuing validation on the kind stack (tests/kindfq):
 # a fake upstream, HAProxy and Valkey beside kurra, a load generator Job and
 # a host-side runner that scrapes every pod and checks the pass criteria.
-# Needs the cluster from `make kind-up`; see tests/kindfq/README.md.
+# Needs the cluster from `make dev-up`; see tests/kindfq/README.md.
 # Every KFQ_* variable is read by tests/kindfq/kindfq.sh (deploy) or passed
 # to the runner (run, eval).
 KFQ_SCENARIO ?=
