@@ -1,86 +1,78 @@
 # Self-hosted deployment
 
-A production docker-compose stack for kurra: Postgres, rustfs (an
+kurra is deployed with its Helm chart, [`helm/kurra`](helm/kurra/README.md):
+kurra itself, and by default a single-node Postgres and rustfs (an
 S3-compatible store you register as a tenant's bucket — kurra has no
-local-disk storage backend), and kurra itself. For local development instead, see
-the repo root's [`README.md`](../README.md) and
-`deploy/docker-compose.dev.yml`.
+local-disk storage backend) for a trial install. This page covers what runs
+around the chart: storage, upstream load, advisory data, TLS, hostname
+routing, the image, telemetry and metrics. For local development instead,
+see the repo root's [`README.md`](../README.md) and
+[`kind/README.md`](kind/README.md).
 
 ## Prerequisites
 
-- Docker
-- Docker Compose v2 (the `docker compose` subcommand, not the standalone
-  `docker-compose` v1 binary)
+- A Kubernetes cluster (1.23+) and `helm`
+- An ingress controller that terminates TLS (see "TLS")
 
 ## Quickstart
 
 ```sh
-cd deploy
-cp .env.example .env
+helm install kurra deploy/helm/kurra -n kurra --create-namespace \
+  --set-string env.baseURL=https://kurra.example.com \
+  --set-string secrets.credentialEncryptionKey="$(openssl rand -hex 32)" \
+  --set-string secrets.urlSigningKey="$(openssl rand -hex 32)"
 ```
 
-Edit `.env` and fill in, at minimum:
+Set, at minimum:
 
-- `KURRA_CREDENTIAL_ENCRYPTION_KEY` and `KURRA_URL_SIGNING_KEY` — generate
-  each with `openssl rand -hex 32` (use two different values). **Do not
-  skip this.** Both default to a random-per-process key if left unset,
-  and every restart of the `kurra` container — a crash, an upgrade, a
-  plain `docker compose restart` — starts a new process that silently
-  mints a new one, permanently breaking every secret the previous process
-  had encrypted (a tenant's stored upstream credential, an in-flight
-  Terraform archive URL). There is no error until something later tries
-  to use the now-broken secret.
-- `KURRA_POSTGRES_PASSWORD`
-- `RUSTFS_ACCESS_KEY` / `RUSTFS_SECRET_KEY` — credentials for the bundled
-  rustfs storage (kurra itself does not read them; you register them as a
-  tenant bucket after first start, see "Storage").
+- `KURRA_CREDENTIAL_ENCRYPTION_KEY` and `KURRA_URL_SIGNING_KEY` (the two
+  `secrets.*` values above, or `secrets.existingSecret`) — two different
+  values. **Do not skip this.** Both default to a random-per-process key if
+  left unset, and every new pod — a crash, an upgrade, a rollout — starts a
+  process that silently mints a new one, permanently breaking every secret
+  the previous process had encrypted (a tenant's stored upstream credential,
+  an in-flight Terraform archive URL). There is no error until something
+  later tries to use the now-broken secret.
+- `env.baseURL`, the address clients and the console use.
+- The database and storage credentials, bundled or your own; see the chart's
+  README.
 
-Then, from `deploy/` (so `docker compose` auto-loads `.env` from this
-directory):
+Wait for the release to become ready, then:
 
 ```sh
-docker compose up -d
-```
-
-Wait for the stack to become healthy, then:
-
-```sh
-curl -f http://localhost:8080/healthz
+curl -f https://kurra.example.com/healthz
 ```
 
 kurra bootstraps a default organization/tenant and a one-time admin token
 the first time it starts against an empty database. The token is never
 logged: its plaintext is written to a file (mode 0600, owned by the
-container user) inside the container, at `/var/lib/kurra/bootstrap-admin-token`
+container user) inside the pod, at `/var/lib/kurra/bootstrap-admin-token`
 unless you set `KURRA_BOOTSTRAP_TOKEN_FILE`. Read it right away, because the
-file lives on the container's filesystem and goes away if the container is
-recreated:
+file lives on that pod's filesystem and goes away with it:
 
 ```sh
-docker compose exec kurra cat /var/lib/kurra/bootstrap-admin-token
+kubectl -n kurra exec deploy/kurra -- cat /var/lib/kurra/bootstrap-admin-token
 ```
 
 The log line `bootstrapped default organization/tenant` names the file
 (`token_file`) and when the token expires (`KURRA_BOOTSTRAP_TOKEN_TTL`, 24h;
 it also stops working as soon as an attributed admin token exists). If the
 token is lost or expired before a real admin exists, mint a new one with
-`docker compose exec kurra /bootstrapreset`. Use the token as a bearer
-token (or, for tools like `pip` that only speak HTTP Basic, as the Basic
-auth password) against every other route:
+`kubectl -n kurra exec deploy/kurra -- /bootstrapreset` (and read the file
+from the same pod). Use the token as a bearer token (or, for tools like
+`pip` that only speak HTTP Basic, as the Basic auth password) against every
+other route:
 
 ```sh
-curl -H "Authorization: Bearer <token>" http://localhost:8080/npm/npmjs/left-pad
+curl -H "Authorization: Bearer <token>" https://kurra.example.com/npm/npmjs/left-pad
 ```
 
-Or sign in to the web console at `http://localhost:8080/dashboard/` with
+Or sign in to the web console at `https://kurra.example.com/dashboard/` with
 it (always served, built into the image; see `docs/oidc/github/README.md`
 if you'd rather set up "Sign in with GitHub" instead).
 
 Addresses under the console's old path, `/dashboard-new/`, redirect to the
 same address under `/dashboard/`.
-
-From the repo root, the same lifecycle is also available as Makefile
-targets: `make prod-up`, `make prod-down`, `make prod-pull`.
 
 The name `bootstrap-admin` is reserved for that one token: creating a
 personal token or a service-principal token under it, in any letter case,
@@ -99,8 +91,8 @@ WHERE lower(btrim(name)) = 'bootstrap-admin' AND created_by IS NOT NULL AND revo
 
 | Piece | Bundled default | Swap for |
 |---|---|---|
-| Database | `postgres:16`, named volume | Any managed Postgres — set `KURRA_DATABASE_URL` directly on the `kurra` service and drop the `postgres` service from `docker-compose.yml`. Pure env-var change. |
-| Blob storage | `rustfs/rustfs`, named volume — RustFS and AWS S3 are the storage backends kurra supports | An AWS S3 bucket — register it as the tenant's bucket and drop the `rustfs`/`rustfs-init`/`rustfs-init-perms` services. |
+| Database | The chart's single-node Postgres (`postgresql.enabled`) | Any managed Postgres — set `KURRA_DATABASE_URL` (`secrets.databaseURL`) and turn the bundled one off. Pure env-var change. |
+| Blob storage | The chart's rustfs (`rustfs.enabled`) — RustFS and AWS S3 are the storage backends kurra supports | An AWS S3 bucket — register it as the tenant's bucket and turn the bundled one off. |
 | TLS | None bundled | See below. |
 
 Each kurra process keeps a pool of database connections for requests,
@@ -123,10 +115,10 @@ download for that tenant fails with HTTP 424. Configure it from the
 console's Object storage screen, or with
 `PUT /api/v1/tenants/{id}/bucket` followed by
 `POST /api/v1/tenants/{id}/bucket/test-connection`. For the bundled
-rustfs, use endpoint `http://rustfs:9000` (kurra's address for it on the
-compose network), the `RUSTFS_*` credentials and bucket from `.env`, and
-force-path-style on. kurra refuses a bucket endpoint that resolves to a
-private address, and a compose service name resolves to one: either an
+rustfs, use its Service address as the endpoint (kurra's address for it
+inside the cluster), the credentials and bucket the chart's `rustfs.*`
+values set, and force-path-style on. kurra refuses a bucket endpoint that
+resolves to a private address, and a Service name resolves to one: either an
 organization owner approves it on the bucket (`allow_private_endpoint`),
 or, on a
 single-organization install you control, set
@@ -258,7 +250,7 @@ and writes several GB to Postgres. Later runs fetch only what changed,
 hourly. Each archive is spooled to the container's temp directory, so that
 directory must fit at least the largest archive, and up to four are spooled
 at once; with a read-only root filesystem, mount a volume of several GB at
-`/tmp`. Set `KURRA_OSV_SYNC_ENABLED=false` in `.env` to turn it off.
+`/tmp`. Set `KURRA_OSV_SYNC_ENABLED=false` (`env.osvSyncEnabled`) to turn it off.
 
 ## EPSS exploit scores
 
@@ -340,8 +332,8 @@ hosts, put this stack behind it and terminate TLS there — that's the
 expected setup for most self-hosted deployments.
 
 If you have no fronting proxy at all, kurra can terminate TLS itself:
-set `KURRA_TLS_CERT_FILE`/`KURRA_TLS_KEY_FILE` (see the commented-out
-lines in `.env.example`). Some TLS is not optional if you want browser
+set `KURRA_TLS_CERT_FILE`/`KURRA_TLS_KEY_FILE` (the chart's `tls.*`
+values). Some TLS is not optional if you want browser
 sign-in to work at all: the session cookie is always Secure, so
 cookie-based sign-in silently doesn't work over plain HTTP, whether that
 HTTPS terminates at your own ingress or at kurra itself.
@@ -351,16 +343,13 @@ HTTPS terminates at your own ingress or at kurra itself.
 Docker, Helm OCI and Terraform registries are served at
 `<slug>.<base domain>` by a second listener, off by default. To enable it:
 
-- Set `KURRA_REGISTRY_BASE_DOMAIN` in `.env` and start with the override:
-  `docker compose -f docker-compose.yml -f docker-compose.registries.yml up -d`
-  (publishes `:8443`).
-- Point wildcard DNS (`*.<base domain>`) at the host or load balancer.
-- Provide a certificate covering `*.<base domain>`, either in kurra
-  (`KURRA_REGISTRY_TLS_CERT_FILE`/`KURRA_REGISTRY_TLS_KEY_FILE`, under the
-  `./certs` mount) or at the proxy in front. Docker clients require TLS
-  for any host that is not `localhost`.
-
-The Helm chart exposes the same listener through `registryListener.*`.
+- Set `registryListener.enabled` and `registryListener.baseDomain` in the
+  chart (`KURRA_REGISTRY_BASE_DOMAIN`).
+- Point wildcard DNS (`*.<base domain>`) at the ingress or load balancer.
+- Provide a certificate covering `*.<base domain>`, at the ingress
+  (`registryListener.ingress.tls`) or in kurra
+  (`KURRA_REGISTRY_TLS_CERT_FILE`/`KURRA_REGISTRY_TLS_KEY_FILE`). Docker
+  clients require TLS for any host that is not `localhost`.
 
 ### Choosing a registry's hostname
 
@@ -598,13 +587,12 @@ backend kurra-registries
 
 ## Image tags
 
-`docker-compose.yml` references the published, signed, SBOM-attested
-image `ghcr.io/kurra-dev/kurra:${KURRA_IMAGE_TAG:-latest}` — built,
-scanned, SBOM-attested (Syft, CycloneDX), and signed (cosign, keyless
-OIDC) by this repo's own `.github/workflows/release.yml` on every tagged
-release (see also `ci.yml`). Set `KURRA_IMAGE_TAG` in `.env` to a specific
-`vX.Y.Z` release tag for anything but a quick trial, so upgrades are
-deliberate.
+The chart references the published, signed, SBOM-attested image
+`ghcr.io/kurra-dev/kurra` — built, scanned, SBOM-attested (Syft, CycloneDX),
+and signed (cosign, keyless OIDC) by this repo's own
+`.github/workflows/release.yml` on every tagged release (see also `ci.yml`).
+Set `image.tag` to a specific `vX.Y.Z` release tag for anything but a quick
+trial, so upgrades are deliberate.
 
 If you need to build the image yourself instead — e.g. mirroring it into
 an air-gapped internal registry — that's a manual override, not the
@@ -705,18 +693,11 @@ kurra that stopped reading. A failure before the first byte is counted with
 This covers the OSS image only. Enterprise self-hosted deployment is a
 separate, privately-distributed path not covered here.
 
-## Helm chart
-
-Not included in this pass — docker-compose only. A Helm chart is an
-explicit, separate, deferred follow-up (see the product scope doc's Phase 1
-checklist).
-
 ## Upgrading
 
 ```sh
-# bump KURRA_IMAGE_TAG in .env first if pinning a new release
-docker compose pull
-docker compose up -d
+# pin image.tag to the new release first
+helm upgrade kurra deploy/helm/kurra -n kurra --reuse-values --set image.tag=vX.Y.Z
 ```
 
 Database migrations run automatically at kurra's own startup — no

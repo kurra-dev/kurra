@@ -2,24 +2,18 @@
 # Scripted version of tests/apt/README.md's curl walkthrough — the part
 # actually verified against a running server (no apt-get toolchain
 # assumed present in CI). apt auth is HTTP Basic, token as the password.
-# apt has no default mirror, so the script creates one through the
-# registries admin API (deb.debian.org) and removes it at the end.
+# The script creates a mirror of deb.debian.org through the registries admin
+# API and removes it at the end.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
 basic="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
 tenant_id="$(kurra_tenant_id)"
-bearer="Bearer ${KURRA_TOKEN}"
-slug="functional-test-$(date +%s)"
+slug="$(functional_slug apt)"
 
-registry_id="$(curl -sk -H "Authorization: ${bearer}" -H "Content-Type: application/json" \
-  -d "{\"ecosystem\":\"apt\",\"kind\":\"mirror\",\"slug\":\"${slug}\",\"upstream_url\":\"https://deb.debian.org/debian\"}" \
-  -X POST "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries" | jq -r '.id // empty')"
-if [ -z "$registry_id" ]; then
-  echo "failed to create a functional-test apt mirror registry" >&2
-  exit 1
-fi
+registry_id="$(create_mirror apt "$slug" https://deb.debian.org/debian)"
+on_exit_delete_registry "$registry_id"
 
 # Release/InRelease/Packages — live-proxied, never cached (the GPG trust
 # root a real apt client verifies against).
@@ -43,7 +37,7 @@ assert_status 200 -H "Authorization: ${basic}" \
 # above; also cache-through. Pull the real hash out of InRelease's own
 # SHA256 block rather than hardcoding one, since it changes every time
 # Debian's archive updates.
-hash="$(curl -sk -H "Authorization: ${basic}" "${KURRA_BASE_URL}/apt/${slug}/dists/bookworm/InRelease" \
+hash="$(kurl -H "Authorization: ${basic}" "${KURRA_BASE_URL}/apt/${slug}/dists/bookworm/InRelease" \
   | grep 'main/binary-amd64/Packages.gz' | awk 'length($1)==64{print $1; exit}')"
 if [ -z "$hash" ]; then
   echo "could not find a SHA256 by-hash entry for main/binary-amd64/Packages.gz in InRelease" >&2
@@ -59,7 +53,7 @@ assert_status 200 -H "Authorization: ${basic}" \
 assert_cache_hit apt
 
 # Admin API: removing the registry stops pull-through at once.
-assert_status 204 -X DELETE -H "Authorization: ${bearer}" \
+assert_status 204 -X DELETE -H "Authorization: Bearer ${KURRA_TOKEN}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/${registry_id}"
 
 assert_status 404 -H "Authorization: ${basic}" \

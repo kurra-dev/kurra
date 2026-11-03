@@ -20,7 +20,8 @@ FUNCTIONAL_ECOSYSTEMS := npm pypi nuget gomod cargo maven terraform apt apk comp
 PUBLISH_ECOSYSTEMS := maven nuget pypi cargo gomod terraform composer rpm rubygems
 
 .PHONY: test-functional
-test-functional: ## Run the scripted ecosystem functional tests (cache-hit through kurra): all of them, or E=npm,pypi (names: see FUNCTIONAL_ECOSYSTEMS in make/Makefile.functional.mk). Some use curl instead of the real client — see each tests/scripts/functional-<name>.sh header
+test-functional: ## Run the scripted ecosystem functional tests (cache-hit through kurra): all of them, or E=npm,pypi (names: see FUNCTIONAL_ECOSYSTEMS in make/Makefile.functional.mk). Removes the tenant's seeded registries first; each script makes and removes its own. Some use curl instead of the real client — see each tests/scripts/functional-<name>.sh header
+	./tests/scripts/functional-prepare.sh
 	$(call each-ecosystem,functional,$(FUNCTIONAL_ECOSYSTEMS),./tests/scripts/functional-,.sh)
 
 PULL_ECOSYSTEMS := npm pypi nuget gomod cargo maven composer rubygems apt apk rpm

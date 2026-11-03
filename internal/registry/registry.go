@@ -121,8 +121,8 @@ type Artifact struct {
 // minio and rustfs, a HeadObject on such a key 400s instead of the plain
 // 404 a merely-uncached key should produce. A plain POSIX path silently
 // collapses "//" like a single "/", which is why this went unnoticed
-// until a real S3-compatible backend (deploy/docker-compose.dev.yml's
-// dev-up stack) actually cached something through it.
+// until a real S3-compatible backend (the dev stack's rustfs) actually
+// cached something through it.
 //
 // Three independent things can produce that "//": an empty Version
 // (docker/helm — see its doc) or empty Name (apt's by-hash index files —
@@ -137,8 +137,8 @@ type Artifact struct {
 // "/" in Path down to one, since Path is the only field here an adapter
 // fills in with arbitrary upstream-derived content. The empty-Name case
 // was caught the same way the original empty-Version one was: found
-// live against a real S3-compatible backend (deploy/docker-compose.dev.yml's
-// dev-up stack), not by a unit test against a fake store — see
+// live against a real S3-compatible backend (the dev stack's rustfs), not
+// by a unit test against a fake store — see
 // the apt task list branch 3.
 func (a Artifact) CacheKey() string {
 	path := collapseSlashes(a.Path)

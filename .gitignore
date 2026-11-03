@@ -6,6 +6,7 @@
 /deploy/dev-license/
 /deploy/certs/
 /deploy/kind/.work/
+/deploy/kind/.work-*/
 /.env
 /deploy/.env
 /vendor/

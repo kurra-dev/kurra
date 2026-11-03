@@ -20,6 +20,8 @@ spec:
             - {name: POSTGRES_DB, value: kurra}
           ports:
             - containerPort: 5432
+              # On the node too, so kind's extraPortMappings reach it from the host.
+              hostPort: 5432
           readinessProbe:
             exec:
               command: ["pg_isready", "-U", "kurra"]

@@ -46,9 +46,8 @@ infrastructure-as-code.
 - **Web console and API.** A browser console for the day-to-day
   (registries, credentials, tokens, users, advisories, usage) on top of a
   documented REST API.
-- **Ready to deploy.** Docker Compose for a single host and a Helm chart for
-  Kubernetes, with PostgreSQL and an S3-compatible store as the only
-  dependencies.
+- **Ready to deploy.** A Helm chart for Kubernetes, with PostgreSQL and an
+  S3-compatible store as the only dependencies.
 
 An unlicensed deployment runs with at most two tenants and three active
 hosted registries per tenant. An enterprise licence raises both and adds

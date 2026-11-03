@@ -1,4 +1,4 @@
-# Creates the tenant's bucket, like rustfs-init in deploy/docker-compose.dev.yml.
+# Creates the buckets the stack's tenants use.
 # Retries until rustfs answers.
 apiVersion: batch/v1
 kind: Job

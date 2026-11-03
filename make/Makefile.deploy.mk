@@ -1,17 +1,5 @@
 ##@ Deploy
 
-.PHONY: prod-up
-prod-up: ## Start the self-hosted production stack (deploy/docker-compose.yml) — needs deploy/.env, see deploy/README.md
-	docker compose -f deploy/docker-compose.yml up -d
-
-.PHONY: prod-down
-prod-down: ## Stop the self-hosted production stack (keeps volumes — add -v by hand to also drop them)
-	docker compose -f deploy/docker-compose.yml down
-
-.PHONY: prod-pull
-prod-pull: ## Pull the production stack's images (the published kurra image at its pinned/latest KURRA_IMAGE_TAG, plus postgres/rustfs)
-	docker compose -f deploy/docker-compose.yml pull
-
 HELM_CHART := deploy/helm/kurra
 
 .PHONY: helm-deps
@@ -42,23 +30,3 @@ helm-lint: ## Lint and render the Helm chart for every value set in ci/, assert 
 		if [ "$$got" != "$$2" ]; then echo "  $$1: terminationGracePeriodSeconds $$got, want $$2"; exit 1; fi; \
 	done
 
-##@ Deploy (kubernetes)
-
-# deploy/kind/kind.sh reads these from the environment; see deploy/kind/README.md.
-KIND_CLUSTER    ?= kurra-kind
-KIND_REPLICAS   ?= 2
-KIND_BUILD      ?= 1
-KIND_HTTPS_PORT ?= 443
-KIND_ENV = KIND_CLUSTER=$(KIND_CLUSTER) KIND_REPLICAS=$(KIND_REPLICAS) KIND_BUILD=$(KIND_BUILD) KIND_HTTPS_PORT=$(KIND_HTTPS_PORT) EDITION=$(EDITION)
-
-.PHONY: kind-up
-kind-up: ## Run kurra from the Helm chart in a local kind cluster (Traefik, Postgres, rustfs), built from this tree — needs docker, kind, kubectl, helm, openssl; re-run to rebuild and upgrade. KIND_REPLICAS=n, KIND_BUILD= reuses the kurra:kind image
-	$(KIND_ENV) deploy/kind/kind.sh up
-
-.PHONY: kind-down
-kind-down: ## Delete the kind cluster and deploy/kind/.work (its kubeconfig, certificate and keys)
-	$(KIND_ENV) deploy/kind/kind.sh down
-
-.PHONY: kind-status
-kind-status: ## Show the kind cluster's pods and ingress, and whether kurra answers through it
-	$(KIND_ENV) deploy/kind/kind.sh status

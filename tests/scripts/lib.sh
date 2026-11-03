@@ -4,22 +4,54 @@
 # directly.
 #
 # Scripts what every tests/<ecosystem>/README.md already documents by
-# hand: start `make dev-up` first (or let CI's functional.yml do it),
-# then drive a real client / curl against it and confirm the request
-# landed in kurra's own cache, via the same admin usage-API check each
-# README ends with. See tests/README.md.
+# hand: start `make dev-up` first (or let CI's functional job do it), then
+# drive a real client / curl against it and confirm the request landed in
+# kurra's own cache, via the same admin usage-API check each README ends
+# with. See tests/README.md.
 #
-# KURRA_TOKEN defaults to the plaintext cmd/devseed mints on `make dev-up`
-# and saves to .dev-admin-token at the repo root (see its tokenFilePath
-# doc) — a real per-run token, never a fixed committed plaintext.
+# The stack is the kind cluster at https://kurra.local.kurra.dev with a
+# self-signed certificate (deploy/kind/.work/tls.crt); KURRA_BASE_URL and
+# KURRA_CA_FILE point elsewhere. KURRA_TOKEN defaults to the admin token
+# `make dev-up` mints into .dev-admin-token at the repo root.
+#
+# Every script makes the registries it needs and removes them when it ends
+# (functional_mirror, on_exit_delete_registry): the tenant's default mirrors
+# are removed once by functional-prepare.sh, so a run fits the unlicensed
+# ceiling of ten mirrors.
 set -euo pipefail
-
-export KURRA_TOKEN="${KURRA_TOKEN:-$(cat "$(git rev-parse --show-toplevel)/.dev-admin-token" 2>/dev/null || true)}"
-export KURRA_BASE_URL="${KURRA_BASE_URL:-https://localhost:8080}"
 
 repo_root() {
   git rev-parse --show-toplevel
 }
+
+# The stack's address and certificate follow the KIND_* variables of a
+# `make dev-up` that is not on the defaults (another cluster, another port).
+if [ -z "${KURRA_BASE_URL:-}" ]; then
+  KURRA_BASE_URL="https://kurra.local.kurra.dev"
+  if [ -n "${KIND_HTTPS_PORT:-}" ] && [ "${KIND_HTTPS_PORT}" != 443 ]; then
+    KURRA_BASE_URL="${KURRA_BASE_URL}:${KIND_HTTPS_PORT}"
+  fi
+fi
+export KURRA_BASE_URL
+if [ -z "${KURRA_CA_FILE:-}" ]; then
+  KURRA_CA_FILE="$(repo_root)/deploy/kind/.work"
+  [ -z "${KIND_CLUSTER:-}" ] || [ "${KIND_CLUSTER}" = kurra-kind ] || KURRA_CA_FILE="${KURRA_CA_FILE}-${KIND_CLUSTER}"
+  KURRA_CA_FILE="${KURRA_CA_FILE}/tls.crt"
+fi
+export KURRA_CA_FILE
+export KURRA_TOKEN="${KURRA_TOKEN:-$(cat "$(repo_root)/.dev-admin-token" 2>/dev/null || true)}"
+
+# The host and port of KURRA_BASE_URL. Hostname-addressed registries
+# (<slug>.local.kurra.dev) are served through the same ingress, so they share
+# the port.
+KURRA_HOSTPORT="${KURRA_BASE_URL#*://}"
+KURRA_HOST="${KURRA_HOSTPORT%%:*}"
+case "$KURRA_HOSTPORT" in
+  *:*) KURRA_PORT="${KURRA_HOSTPORT##*:}" ;;
+  *) KURRA_PORT=443 ;;
+esac
+export KURRA_HOSTPORT KURRA_HOST KURRA_PORT
+export KURRA_REGISTRY_PORT="${KURRA_REGISTRY_PORT:-$KURRA_PORT}"
 
 # sha256_hex prints the lowercase hex SHA-256 of stdin, via whichever of
 # these coreutils is on PATH (sha256sum on Linux/CI, shasum on macOS,
@@ -34,31 +66,96 @@ sha256_hex() {
   fi
 }
 
-# kurra_tenant_id prints the tenant KURRA_TOKEN actually belongs to —
-# looked up the same way the server verifies a token (auth.HashToken:
-# plain sha256 of the plaintext, compared against api_tokens.token_hash;
-# see internal/auth/auth.go), not "the first tenant in the database".
-# `select id from tenants limit 1` used to be here and works on a
-# freshly bootstrapped devseed database (exactly one tenant), but breaks
-# silently — wrong tenant, not an error — the moment a second tenant
-# exists, e.g. a long-lived local `dev-up`/`dev-up EDITION=enterprise` stack that's also
-# been used for manual testing. Cached in a file for the life of one
-# `make test-functional` run so every script doesn't re-query it.
-kurra_tenant_id() {
-  local cache="/tmp/kurra-functional-tenant-id"
-  if [ ! -s "$cache" ]; then
-    local token_hash
-    token_hash="$(printf '%s' "$KURRA_TOKEN" | sha256_hex)"
-    docker compose -f "$(repo_root)/deploy/docker-compose.dev.yml" \
-      exec -T postgres psql -U kurra -d kurra -tAc \
-      "select tenant_id from api_tokens where token_hash = decode('${token_hash}', 'hex') and revoked_at is null" \
-      | tr -d '[:space:]' >"$cache"
+# kurl is curl with the stack's certificate trusted when it is there, and
+# verification skipped otherwise (a throwaway self-signed certificate).
+kurl() {
+  if [ -s "$KURRA_CA_FILE" ]; then
+    curl -s --cacert "$KURRA_CA_FILE" "$@"
+  else
+    curl -sk "$@"
   fi
-  if [ ! -s "$cache" ]; then
-    echo "kurra_tenant_id: no non-revoked api_tokens row matches KURRA_TOKEN — is it stale?" >&2
+}
+
+# api is kurl as the admin: `api [curl args] <url>`.
+api() {
+  kurl -H "Authorization: Bearer ${KURRA_TOKEN}" "$@"
+}
+
+# kurra_tenant_id prints the tenant KURRA_TOKEN belongs to, from /api/v1/me.
+kurra_tenant_id() {
+  local id
+  id="$(api "${KURRA_BASE_URL}/api/v1/me" | jq -r '.tenant.id // empty')"
+  if [ -z "$id" ]; then
+    echo "kurra_tenant_id: KURRA_TOKEN is not accepted by ${KURRA_BASE_URL} — is it stale? (make dev-token)" >&2
     return 1
   fi
-  cat "$cache"
+  echo "$id"
+}
+
+# create_registry prints the id of a registry made from the JSON body on
+# stdin, or fails with kurra's answer.
+create_registry() {
+  local tenant_id out id
+  tenant_id="$(kurra_tenant_id)"
+  out="$(api -H "Content-Type: application/json" --data-binary @- -X POST "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries")"
+  id="$(echo "$out" | jq -r '.id // empty')"
+  if [ -z "$id" ]; then
+    echo "creating a registry failed: ${out}" >&2
+    return 1
+  fi
+  echo "$id"
+}
+
+# create_mirror <ecosystem> <slug> <upstream_url> [settings JSON] prints the
+# new mirror's id.
+create_mirror() {
+  local ecosystem="$1" slug="$2" upstream="$3" settings="${4:-{\}}"
+  jq -n --arg e "$ecosystem" --arg s "$slug" --arg u "$upstream" --argjson st "$settings" \
+    '{ecosystem: $e, kind: "mirror", slug: $s, upstream_url: $u, settings: $st}' | create_registry
+}
+
+# registry_hostname <id> prints a hostname-addressed registry's hostname.
+registry_hostname() {
+  local tenant_id
+  tenant_id="$(kurra_tenant_id)"
+  api "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/$1" | jq -r '.hostname // empty'
+}
+
+# delete_registry <id> removes a registry (a soft removal; its slug stays
+# taken until the purge, which is why scripts pick slugs of their own).
+delete_registry() {
+  local tenant_id
+  tenant_id="$(kurra_tenant_id)"
+  api -o /dev/null -X DELETE "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/$1" || true
+}
+
+# on_exit_delete_registry <id> removes the registry when the script ends,
+# however it ends.
+_functional_registries=()
+_functional_cleanup() {
+  local id
+  for id in ${_functional_registries[@]+"${_functional_registries[@]}"}; do
+    delete_registry "$id"
+  done
+}
+on_exit_delete_registry() {
+  _functional_registries+=("$1")
+  trap _functional_cleanup EXIT
+}
+
+# functional_slug <ecosystem> prints a slug no other run has used.
+functional_slug() {
+  echo "func-$1-$(date +%s)-$$"
+}
+
+# functional_mirror <ecosystem> <upstream_url> [settings JSON] makes a mirror
+# with a slug of its own, removed when the script ends, and prints the slug.
+functional_mirror() {
+  local slug id
+  slug="$(functional_slug "$1")"
+  id="$(create_mirror "$1" "$slug" "$2" "${3:-{\}}")"
+  on_exit_delete_registry "$id"
+  echo "$slug"
 }
 
 # usage_cache_hit_count prints the given ecosystem's current
@@ -69,8 +166,7 @@ usage_cache_hit_count() {
   local ecosystem="$1"
   local tenant_id usage
   tenant_id="$(kurra_tenant_id)"
-  usage="$(curl -sk -H "Authorization: Bearer ${KURRA_TOKEN}" \
-    "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/usage")"
+  usage="$(api "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/usage")"
   echo "$usage" | jq -r --arg eco "$ecosystem" \
     '[.data[] | select(.ecosystem == $eco) | .cache_hit_count] | add // 0'
 }
@@ -109,38 +205,45 @@ assert_cache_hit_delta() {
 }
 
 # assert_status curls a URL (plus any extra curl args) and fails unless
-# the response status matches. -k (insecure) is baked in — dev-up's cert
-# is a throwaway self-signed one; skipping verification is fine for a
-# functional smoke test, unlike terraform's own init below which
-# genuinely needs the cert trusted (no -k equivalent in the Terraform CLI).
+# the response status matches.
 assert_status() {
   local expected="$1"
   shift
   local got
-  got="$(curl -sk -o /dev/null -w '%{http_code}' "$@")"
+  got="$(kurl -o /dev/null -w '%{http_code}' "$@")"
   if [ "$got" != "$expected" ]; then
     echo "expected HTTP ${expected}, got ${got} for: $*" >&2
     return 1
   fi
 }
 
-# kurra_container prints the name of the running kurra container
-# (`make dev-up`'s `kurra`, or `make dev-up EDITION=enterprise`'s `kurra-ee`).
-kurra_container() {
-  docker ps --format '{{.Names}}' | grep -E 'kurra(-ee)?-1$' | head -1
+# kind_node_ip prints the kind node's address on the docker network `kind`,
+# where the ingress listens on 443 whatever host port it is published on.
+kind_node_ip() {
+  docker inspect -f '{{with index .NetworkSettings.Networks "kind"}}{{.IPAddress}}{{end}}' \
+    "${KIND_CLUSTER:-kurra-kind}-control-plane"
 }
 
+# The stack's address from inside a real_client container: the ingress on
+# the kind network, always on 443; and the same with the token as the Basic
+# password, for clients that take credentials in the URL.
+export KURRA_CLIENT_BASE_URL="https://${KURRA_HOST}"
+export KURRA_CLIENT_AUTH_URL="https://x:${KURRA_TOKEN}@${KURRA_HOST}"
+
 # real_client runs a real package-manager client image (composer, dnf,
-# bundler/gem, ...) inside the *kurra container's own network namespace*:
-# there, https://localhost:8080 is kurra itself, so the dev-up TLS cert
-# (SAN localhost) validates for real — the client is handed the cert as
-# its CA bundle, no verification skipped. Extra args are passed to
-# `docker run` (image first, then the command). Usage:
+# bundler/gem, ...) on the kind docker network, with kurra's and the storage
+# ingress's names pointed at the node and the stack's certificate as its CA
+# bundle, no verification skipped. Inside, kurra is KURRA_CLIENT_BASE_URL.
+# Extra args are passed to `docker run` (image first, then the command).
+# Usage:
 #   real_client [-e VAR=val ...] image cmd...
 real_client() {
-  docker run --rm \
-    --network "container:$(kurra_container)" \
-    -v "$(repo_root)/deploy/dev-tls/cert.pem:/kurra-cert.pem:ro" \
+  local ip
+  ip="$(kind_node_ip)"
+  [ -n "$ip" ] || { echo "real_client: no kind node on the docker network 'kind' — is the dev stack up?" >&2; return 1; }
+  docker run --rm --network kind \
+    --add-host "${KURRA_HOST}:${ip}" --add-host "s3.local.kurra.dev:${ip}" \
+    -v "${KURRA_CA_FILE}:/kurra-cert.pem:ro" \
     -e SSL_CERT_FILE=/kurra-cert.pem \
     "$@"
 }

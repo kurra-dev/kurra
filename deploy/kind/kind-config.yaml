@@ -1,6 +1,7 @@
 # One node: the checks are pod-level (kill, roll), not node-level. The host
-# ports reach the ingress controller's hostPorts on this node; kind.sh swaps
-# the 443 mapping when KIND_HTTPS_PORT is set.
+# ports reach the ingress controller's hostPorts (80, 443) and the
+# dependencies' hostPorts (Postgres, rustfs, Valkey) on this node; kind.sh
+# swaps each hostPort for its KIND_*_PORT variable.
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 nodes:
@@ -14,5 +15,17 @@ nodes:
         protocol: TCP
       - containerPort: 443
         hostPort: 443
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 5432
+        hostPort: 5432
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 9000
+        hostPort: 9000
+        listenAddress: "127.0.0.1"
+        protocol: TCP
+      - containerPort: 6379
+        hostPort: 6379
         listenAddress: "127.0.0.1"
         protocol: TCP
