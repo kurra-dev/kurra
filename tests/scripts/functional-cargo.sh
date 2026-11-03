@@ -10,7 +10,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
 # Every Cargo URL carries a registry slug.
-slug="$(functional_mirror cargo https://index.crates.io)"
+functional_mirror cargo https://index.crates.io
+slug="$FUNCTIONAL_SLUG"
 cargo_base="${KURRA_BASE_URL}/cargo/${slug}"
 
 assert_status 200 -H "Authorization: ${KURRA_TOKEN}" \

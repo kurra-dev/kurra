@@ -109,9 +109,10 @@ create_registry() {
 # create_mirror <ecosystem> <slug> <upstream_url> [settings JSON] prints the
 # new mirror's id.
 create_mirror() {
-  local ecosystem="$1" slug="$2" upstream="$3" settings="${4:-{\}}"
-  jq -n --arg e "$ecosystem" --arg s "$slug" --arg u "$upstream" --argjson st "$settings" \
-    '{ecosystem: $e, kind: "mirror", slug: $s, upstream_url: $u, settings: $st}' | create_registry
+  local ecosystem="$1" slug="$2" upstream="$3" settings="${4:-}"
+  jq -n --arg e "$ecosystem" --arg s "$slug" --arg u "$upstream" --argjson st "${settings:-null}" \
+    '{ecosystem: $e, kind: "mirror", slug: $s, upstream_url: $u} + (if $st == null then {} else {settings: $st} end)' |
+    create_registry
 }
 
 # registry_hostname <id> prints a hostname-addressed registry's hostname.
@@ -127,6 +128,13 @@ delete_registry() {
   local tenant_id
   tenant_id="$(kurra_tenant_id)"
   api -o /dev/null -X DELETE "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/$1" || true
+}
+
+# wait_for_removal waits out the replicas' registry resolution cache
+# (registries.DefaultResolverTTL, 10s), so a removal is seen by every replica
+# behind the ingress before a check that depends on it.
+wait_for_removal() {
+  sleep "${REGISTRY_RESOLVER_SETTLE_SECONDS:-12}"
 }
 
 # on_exit_delete_registry <id> removes the registry when the script ends,
@@ -149,13 +157,13 @@ functional_slug() {
 }
 
 # functional_mirror <ecosystem> <upstream_url> [settings JSON] makes a mirror
-# with a slug of its own, removed when the script ends, and prints the slug.
+# with a slug of its own, removed when the script ends, and leaves the slug in
+# FUNCTIONAL_SLUG (and the id in FUNCTIONAL_REGISTRY_ID). Not for a command
+# substitution: the exit trap must belong to the script's own shell.
 functional_mirror() {
-  local slug id
-  slug="$(functional_slug "$1")"
-  id="$(create_mirror "$1" "$slug" "$2" "${3:-{\}}")"
-  on_exit_delete_registry "$id"
-  echo "$slug"
+  FUNCTIONAL_SLUG="$(functional_slug "$1")"
+  FUNCTIONAL_REGISTRY_ID="$(create_mirror "$1" "$FUNCTIONAL_SLUG" "$2" "${3:-}")" || return 1
+  on_exit_delete_registry "$FUNCTIONAL_REGISTRY_ID"
 }
 
 # usage_cache_hit_count prints the given ecosystem's current
@@ -171,13 +179,21 @@ usage_cache_hit_count() {
     '[.data[] | select(.ecosystem == $eco) | .cache_hit_count] | add // 0'
 }
 
+# Usage counters reach the database in batches (KURRA_USAGE_FLUSH_INTERVAL,
+# 5s), so a check waits up to this long for them.
+USAGE_SETTLE_SECONDS="${USAGE_SETTLE_SECONDS:-15}"
+
 # assert_cache_hit fails unless the given ecosystem's cache_hit_count is
 # >= 1 in the admin usage API — the same check every
 # tests/<ecosystem>/README.md ends with.
 assert_cache_hit() {
   local ecosystem="$1"
-  local hits
-  hits="$(usage_cache_hit_count "$ecosystem")"
+  local hits _
+  for _ in $(seq 1 "$USAGE_SETTLE_SECONDS"); do
+    hits="$(usage_cache_hit_count "$ecosystem")"
+    [ "${hits:-0}" -lt 1 ] || break
+    sleep 1
+  done
   if [ "${hits:-0}" -lt 1 ]; then
     echo "expected cache_hit_count >= 1 for ecosystem '${ecosystem}', got '${hits:-0}'" >&2
     return 1
@@ -194,9 +210,20 @@ assert_cache_hit() {
 # exactly one).
 assert_cache_hit_delta() {
   local ecosystem="$1" before="$2" expected="$3"
-  local after got
-  after="$(usage_cache_hit_count "$ecosystem")"
-  got=$((after - before))
+  local after got _
+  # A rise is waited for; a delta of zero is read once the batch has
+  # flushed, so a late count cannot slip past it.
+  for _ in $(seq 1 "$USAGE_SETTLE_SECONDS"); do
+    after="$(usage_cache_hit_count "$ecosystem")"
+    got=$((after - before))
+    [ "$expected" -gt 0 ] && [ "$got" -lt "$expected" ] || break
+    sleep 1
+  done
+  if [ "$expected" -eq 0 ]; then
+    sleep 6
+    after="$(usage_cache_hit_count "$ecosystem")"
+    got=$((after - before))
+  fi
   if [ "$got" -ne "$expected" ]; then
     echo "expected cache_hit_count delta ${expected} for ecosystem '${ecosystem}', got ${got} (before=${before} after=${after})" >&2
     return 1
@@ -226,7 +253,10 @@ kind_node_ip() {
 
 # The stack's address from inside a real_client container: the ingress on
 # the kind network, always on 443; and the same with the token as the Basic
-# password, for clients that take credentials in the URL.
+# password, for clients that take credentials in the URL. A stack on another
+# KIND_HTTPS_PORT puts that port in the absolute URLs kurra hands out
+# (Composer's metadata URLs, presigned links), which a container cannot
+# reach, so the container-driven scripts need the default port.
 export KURRA_CLIENT_BASE_URL="https://${KURRA_HOST}"
 export KURRA_CLIENT_AUTH_URL="https://x:${KURRA_TOKEN}@${KURRA_HOST}"
 

@@ -52,9 +52,11 @@ assert_status 200 -H "Authorization: ${basic}" \
 
 assert_cache_hit apt
 
-# Admin API: removing the registry stops pull-through at once.
+# Admin API: removing the registry stops pull-through, on every replica once
+# their resolution cache has turned over.
 assert_status 204 -X DELETE -H "Authorization: Bearer ${KURRA_TOKEN}" \
   "${KURRA_BASE_URL}/api/v1/tenants/${tenant_id}/registries/${registry_id}"
+wait_for_removal
 
 assert_status 404 -H "Authorization: ${basic}" \
   "${KURRA_BASE_URL}/apt/${slug}/dists/bookworm/InRelease"

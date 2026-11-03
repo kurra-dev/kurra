@@ -254,6 +254,7 @@ install_kurra() {
   [ -z "$DEV_ENV_SUM" ] || extra+=(--set-string "podAnnotations.dev-env-checksum=${DEV_ENV_SUM}")
   helm upgrade --install kurra deploy/helm/kurra -n kurra -f "${KIND_DIR}/values.yaml" \
     --set "replicaCount=${KIND_REPLICAS}" \
+    --set-string "image.repository=${KIND_IMAGE%:*}" --set-string "image.tag=${KIND_IMAGE##*:}" \
     --set-string "env.baseURL=$(base_url)" \
     --set-string "podAnnotations.kind-image-id=${image_id}" \
     ${extra[@]+"${extra[@]}"} \
@@ -310,7 +311,9 @@ mint_token() {
 }
 
 # The bootstrap tenant's bucket: kurra reaches rustfs by its Service, clients
-# follow presigned URLs to the ingress host. An upsert, safe to repeat.
+# follow presigned URLs to the ingress host. An upsert, safe to repeat. The
+# private address passes because the stack sets KURRA_ALLOW_PRIVATE_UPSTREAMS
+# (values.yaml); the bucket's own allow_private_endpoint needs an org owner.
 register_bucket() {
   local tok tenant
   tok="$(cat "${WORK}/admin-token")"
@@ -319,7 +322,7 @@ register_bucket() {
   echo "==> Registering the ${BUCKET} bucket on tenant ${tenant}"
   jq -n --arg bucket "$BUCKET" --arg endpoint "$S3_INTERNAL" --arg public "$(s3_url)" \
     '{bucket: $bucket, region: "us-east-1", auth_mode: "static", endpoint: $endpoint, public_endpoint: $public,
-      allow_private_endpoint: true, force_path_style: true, access_key_id: "kurra", secret_access_key: "kurra123"}' |
+      force_path_style: true, access_key_id: "kurra", secret_access_key: "kurra123"}' |
     api -o /dev/null -X PUT -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
       --data-binary @- "$(base_url)/api/v1/tenants/${tenant}/bucket" ||
     die "registering the bucket failed; see: make dev-logs"

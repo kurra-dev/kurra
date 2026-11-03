@@ -7,11 +7,15 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-slug="$(functional_mirror pypi https://pypi.org)"
+functional_mirror pypi https://pypi.org
+slug="$FUNCTIONAL_SLUG"
 proto="${KURRA_BASE_URL%%://*}"
 
 cd tests/pypi
 echo "1. Configuring venv and pip index url"
+# A fresh venv: a kept one already has the packages, and pip then downloads
+# nothing on the first install.
+rm -rf venv
 python3 -m venv venv
 export PIP_INDEX_URL="${proto}://x:${KURRA_TOKEN}@${KURRA_HOSTPORT}/pypi/${slug}/simple/"
 

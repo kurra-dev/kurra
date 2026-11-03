@@ -23,7 +23,8 @@ composer_install() {
     test -f vendor/psr/log/composer.json"
 }
 
-first="$(functional_mirror composer https://repo.packagist.org)"
+functional_mirror composer https://repo.packagist.org
+first="$FUNCTIONAL_SLUG"
 echo "1. composer install psr/log via a Packagist mirror (cold client cache)"
 composer_install "$first" '"psr/log":"3.0.2"' >/dev/null
 echo "2. again from another cold client — the dist must now come from kurra's cache"
@@ -37,6 +38,7 @@ on_exit_delete_registry "$registry_id"
 composer_install "$slug" '"psr/log":"3.0.2"' >/dev/null
 
 delete_registry "$registry_id"
+wait_for_removal
 if composer_install "$slug" '"psr/log":"3.0.2"' >/dev/null 2>&1; then
   echo "composer install unexpectedly succeeded against a removed registry" >&2
   exit 1

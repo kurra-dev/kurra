@@ -8,7 +8,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-slug="$(functional_mirror npm https://registry.npmjs.org)"
+functional_mirror npm https://registry.npmjs.org
+slug="$FUNCTIONAL_SLUG"
 registry="${KURRA_BASE_URL}/npm/${slug}/"
 
 cd tests/npm
@@ -45,8 +46,9 @@ env "${tls[@]}" NPM_CONFIG_REGISTRY="$registry" \
   npm install # cache miss — fetched from registry.npmjs.org through kurra
 
 echo "3. Asserting cache hit via Kurra"
+# A tarball the install above fetched, so this is a hit on a fresh tenant.
 assert_status 200 -H "Authorization: Bearer ${KURRA_TOKEN}" \
-  "${registry}left-pad/-/left-pad-1.3.0.tgz" # cache hit
+  "${registry}morgan/-/morgan-1.11.0.tgz" # cache hit
 
 assert_cache_hit npm
 

@@ -12,7 +12,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-slug="$(functional_mirror nuget https://api.nuget.org/v3/index.json)"
+functional_mirror nuget https://api.nuget.org/v3/index.json
+slug="$FUNCTIONAL_SLUG"
 package="${KURRA_BASE_URL}/nuget/${slug}/v3-flatcontainer/newtonsoft.json/13.0.1/newtonsoft.json.13.0.1.nupkg"
 before="$(usage_cache_hit_count nuget)"
 
