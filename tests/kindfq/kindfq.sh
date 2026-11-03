@@ -73,8 +73,8 @@ preflight() {
   for tool in docker kind kubectl helm go git; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool is required"
   done
-  [ -f "$KUBECONFIG" ] || die "no kubeconfig at ${KUBECONFIG}; run make kind-up in the main checkout, or set KIND_WORK"
-  kind get clusters 2>/dev/null | grep -qx "$KIND_CLUSTER" || die "no kind cluster ${KIND_CLUSTER}; run make kind-up first"
+  [ -f "$KUBECONFIG" ] || die "no kubeconfig at ${KUBECONFIG}; run make dev-up in the main checkout, or set KIND_WORK"
+  kind get clusters 2>/dev/null | grep -qx "$KIND_CLUSTER" || die "no kind cluster ${KIND_CLUSTER}; run make dev-up first"
   case "$KFQ_EDITION" in oss | enterprise) ;; *) die "KFQ_EDITION must be oss or enterprise" ;; esac
   case "$KFQ_IMAGE" in head | base) ;; *) die "KFQ_IMAGE must be head or base" ;; esac
   case "$KFQ_ROUTING" in haproxy | roundrobin | traefik) ;; *) die "KFQ_ROUTING must be haproxy, roundrobin or traefik" ;; esac

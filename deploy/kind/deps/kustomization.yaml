@@ -6,3 +6,4 @@ resources:
   - rustfs.yaml
   - rustfs-init.yaml
   - rustfs-ingress.yaml
+  - valkey.yaml

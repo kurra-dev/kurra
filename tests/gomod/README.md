@@ -24,19 +24,19 @@ uses the dev TLS certificate) and by the Go tests in `internal/gomodhosted`.
 
 ```sh
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/go-proxy/github.com/pkg/errors/@v/list
+  https://kurra.local.kurra.dev/go/go-proxy/github.com/pkg/errors/@v/list
 # live-proxied, uncached — a newline-separated version list
 
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/go-proxy/github.com/pkg/errors/@latest
+  https://kurra.local.kurra.dev/go/go-proxy/github.com/pkg/errors/@latest
 # live-proxied, uncached — {"Version":"...","Time":"..."}
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/go-proxy/github.com/pkg/errors/@v/v0.9.1.zip
+  https://kurra.local.kurra.dev/go/go-proxy/github.com/pkg/errors/@v/v0.9.1.zip
 # cache miss
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/go-proxy/github.com/pkg/errors/@v/v0.9.1.zip
+  https://kurra.local.kurra.dev/go/go-proxy/github.com/pkg/errors/@v/v0.9.1.zip
 # cache hit
 ```
 
@@ -75,7 +75,7 @@ Create a hosted registry first:
 ```sh
 curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"ecosystem":"go","kind":"hosted","slug":"corp"}' \
-  http://localhost:8080/api/v1/tenants/<tenant-id>/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries
 # -> {"id": "<registry-id>", ...}
 ```
 
@@ -99,28 +99,28 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST \
   -H "Authorization: Bearer $KURRA_TOKEN" \
   -F "module=example.com/kurra/publish-test" -F "version=v1.0.0" \
   -F "zip=@module.zip" \
-  http://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/go-modules
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries/<registry-id>/go-modules
 # -> 201
 
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/corp/example.com/kurra/publish-test/@v/list
+  https://kurra.local.kurra.dev/go/corp/example.com/kurra/publish-test/@v/list
 # -> v1.0.0
 
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/corp/example.com/kurra/publish-test/@latest
+  https://kurra.local.kurra.dev/go/corp/example.com/kurra/publish-test/@latest
 # -> {"Version":"v1.0.0","Time":"..."} — highest non-prerelease version by real semver precedence
 
 curl -s -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/corp/example.com/kurra/publish-test/@v/v1.0.0.mod
+  https://kurra.local.kurra.dev/go/corp/example.com/kurra/publish-test/@v/v1.0.0.mod
 # -> the go.mod content, read from the uploaded zip at upload time
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/corp/example.com/kurra/publish-test/@v/v1.0.0.zip
+  https://kurra.local.kurra.dev/go/corp/example.com/kurra/publish-test/@v/v1.0.0.zip
 # -> 200
 
 # A module this registry does not have is a 404 — it never reaches the public proxy
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/go/corp/github.com/pkg/errors/@v/list
+  https://kurra.local.kurra.dev/go/corp/github.com/pkg/errors/@v/list
 # -> 404
 
 # Re-uploading the exact same version is rejected — immutable once published
@@ -128,7 +128,7 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST \
   -H "Authorization: Bearer $KURRA_TOKEN" \
   -F "module=example.com/kurra/publish-test" -F "version=v1.0.0" \
   -F "zip=@module.zip" \
-  http://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/go-modules
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries/<registry-id>/go-modules
 # -> 409
 ```
 

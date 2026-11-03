@@ -35,7 +35,7 @@ real_client -v "${fixture}:/fixture.rpm:ro" fedora:latest bash -c "
   cat > /etc/yum.repos.d/kurra.repo <<REPO
 [kurra]
 name=kurra
-baseurl=https://x:${KURRA_TOKEN}@localhost:8080/rpm/${slug}/
+baseurl=${KURRA_CLIENT_AUTH_URL}/rpm/${slug}/
 sslcacert=/kurra-cert.pem
 gpgcheck=0
 repo_gpgcheck=0

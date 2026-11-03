@@ -36,8 +36,8 @@ import (
 
 // TestPlatformIntegration exercises the migrated schema plus the
 // tenancy/auth/usage stores together against a real PostgreSQL database.
-// Skipped unless KURRA_TEST_DATABASE_URL is set — see
-// deploy/docker-compose.dev.yml for a local instance to point it at.
+// Skipped unless KURRA_TEST_DATABASE_URL is set — `make dev-deps` runs a
+// local instance to point it at.
 func TestPlatformIntegration(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {

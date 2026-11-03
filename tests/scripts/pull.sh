@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Warms kurra's cache: for each ecosystem, run the stock client image in an
-# ephemeral container (inside the kurra container's network namespace, so
-# https://localhost:8080 is kurra and the dev cert validates) and pull a few
-# hardcoded packages, chosen to carry low/medium advisories only.
+# ephemeral container on the kind network (real_client: kurra is
+# KURRA_CLIENT_BASE_URL there and the stack's certificate validates) and pull
+# a few hardcoded packages, chosen to carry low/medium advisories only.
 #
 # Run via `make pull` (KURRA_TOKEN required, E=npm,pypi to narrow). Needs
 # `make dev-up`. Unlike the functional tests it asserts nothing beyond the
@@ -31,7 +31,8 @@ RPM_PKGS="gpgverify cowsay"
 pull_client() {
   local image="$1"
   shift
-  real_client -i -e "KURRA_TOKEN=${KURRA_TOKEN}" "$@" "$image" sh -s
+  real_client -i -e "KURRA_TOKEN=${KURRA_TOKEN}" -e "KURRA_CLIENT_BASE_URL=${KURRA_CLIENT_BASE_URL}" \
+    -e "KURRA_HOST=${KURRA_HOST}" "$@" "$image" sh -s
 }
 
 # ensure_mirror <ecosystem> <slug> <upstream> creates the mirror registry
@@ -51,8 +52,8 @@ ensure_mirror() {
 pull_npm() {
   pull_client node:22-slim -e NODE_EXTRA_CA_CERTS=/kurra-cert.pem -e "PKGS=${NPM_PKGS}" <<'EOF'
 set -e
-npm config set registry https://localhost:8080/npm/npmjs/
-npm config set //localhost:8080/npm/npmjs/:_authToken "$KURRA_TOKEN"
+npm config set registry ${KURRA_CLIENT_BASE_URL}/npm/npmjs/
+npm config set //${KURRA_HOST}/npm/npmjs/:_authToken "$KURRA_TOKEN"
 mkdir /p && cd /p && npm init -y >/dev/null
 npm install --no-audit --no-fund $PKGS
 EOF
@@ -61,7 +62,7 @@ EOF
 pull_pypi() {
   pull_client python:3.12-slim -e PIP_CERT=/kurra-cert.pem -e "PKGS=${PYPI_PKGS}" <<'EOF'
 set -e
-export PIP_INDEX_URL="https://x:${KURRA_TOKEN}@localhost:8080/pypi/pypi/simple/"
+export PIP_INDEX_URL="https://x:${KURRA_TOKEN}@${KURRA_HOST}/pypi/pypi/simple/"
 pip download --no-cache-dir --only-binary=:all: -d /tmp/d $PKGS
 EOF
 }
@@ -73,7 +74,7 @@ set -e
 mkdir /p && cd /p
 cat > NuGet.Config <<CFG
 <configuration>
-  <packageSources><clear/><add key="kurra" value="https://localhost:8080/nuget/nuget-org/v3/index.json"/></packageSources>
+  <packageSources><clear/><add key="kurra" value="${KURRA_CLIENT_BASE_URL}/nuget/nuget-org/v3/index.json"/></packageSources>
   <packageSourceCredentials><kurra>
     <add key="Username" value="x"/><add key="ClearTextPassword" value="${KURRA_TOKEN}"/>
   </kurra></packageSourceCredentials>
@@ -91,7 +92,7 @@ EOF
 pull_gomod() {
   pull_client golang:1.23 -e GOSUMDB=off -e GOFLAGS=-mod=mod -e "PKGS=${GOMOD_PKGS}" <<'EOF'
 set -e
-export GOPROXY="https://x:${KURRA_TOKEN}@localhost:8080/go/go-proxy"
+export GOPROXY="https://x:${KURRA_TOKEN}@${KURRA_HOST}/go/go-proxy"
 mkdir /p && cd /p && go mod init warm
 for m in $PKGS; do go mod download "$m"; done
 EOF
@@ -103,7 +104,7 @@ set -e
 mkdir -p /p/src "$CARGO_HOME" && cd /p
 cat > "$CARGO_HOME/config.toml" <<CFG
 [registries.kurra]
-index = "sparse+https://localhost:8080/cargo/crates-io/"
+index = "sparse+${KURRA_CLIENT_BASE_URL}/cargo/crates-io/"
 credential-provider = "cargo:token"
 CFG
 printf '[registries.kurra]\ntoken = "%s"\n' "$KURRA_TOKEN" > "$CARGO_HOME/credentials.toml"
@@ -124,7 +125,7 @@ export MAVEN_OPTS="-Djavax.net.ssl.trustStore=/tmp/ts.jks -Djavax.net.ssl.trustS
 cat > /tmp/settings.xml <<CFG
 <settings>
   <servers><server><id>kurra</id><username>x</username><password>${KURRA_TOKEN}</password></server></servers>
-  <mirrors><mirror><id>kurra</id><mirrorOf>*</mirrorOf><url>https://localhost:8080/maven/maven-central</url></mirror></mirrors>
+  <mirrors><mirror><id>kurra</id><mirrorOf>*</mirrorOf><url>${KURRA_CLIENT_BASE_URL}/maven/maven-central</url></mirror></mirrors>
 </settings>
 CFG
 for a in $PKGS; do mvn -B -q -s /tmp/settings.xml dependency:get -Dartifact="$a"; done
@@ -134,10 +135,10 @@ EOF
 pull_composer() {
   pull_client composer:2 -e COMPOSER_ALLOW_SUPERUSER=1 -e "PKGS=${COMPOSER_PKGS}" <<'EOF'
 set -e
-export COMPOSER_AUTH="{\"http-basic\":{\"localhost:8080\":{\"username\":\"x\",\"password\":\"${KURRA_TOKEN}\"}}}"
+export COMPOSER_AUTH="{\"http-basic\":{\"${KURRA_HOST}\":{\"username\":\"x\",\"password\":\"${KURRA_TOKEN}\"}}}"
 mkdir /p && cd /p
 req="$(for p in $PKGS; do printf '"%s":"%s",' "${p%%:*}" "${p##*:}"; done | sed 's/,$//')"
-printf '{"repositories":[{"type":"composer","url":"https://localhost:8080/composer/packagist"},{"packagist.org":false}],"require":{%s},"config":{"audit":{"block-insecure":false}}}' "$req" > composer.json
+printf '{"repositories":[{"type":"composer","url":"${KURRA_CLIENT_BASE_URL}/composer/packagist"},{"packagist.org":false}],"require":{%s},"config":{"audit":{"block-insecure":false}}}' "$req" > composer.json
 composer install --no-interaction --no-progress --ignore-platform-reqs
 EOF
 }
@@ -145,7 +146,7 @@ EOF
 pull_rubygems() {
   pull_client ruby:3.3-slim -e "PKGS=${RUBYGEMS_PKGS}" <<'EOF'
 set -e
-mirror=https://localhost:8080/rubygems/rubygems
+mirror=${KURRA_CLIENT_BASE_URL}/rubygems/rubygems
 mkdir /p && cd /p
 { echo "source \"$mirror\""; for p in $PKGS; do echo "gem \"${p%%:*}\", \"${p##*:}\""; done; } > Gemfile
 bundle config set --local path /p/vendor
@@ -159,7 +160,7 @@ pull_apt() {
   pull_client debian:bookworm-slim -e "PKGS=${APT_PKGS}" <<'EOF'
 set -e
 rm -f /etc/apt/sources.list /etc/apt/sources.list.d/*
-echo "deb https://x:${KURRA_TOKEN}@localhost:8080/apt/pull-debian bookworm main" > /etc/apt/sources.list
+echo "deb https://x:${KURRA_TOKEN}@${KURRA_HOST}/apt/pull-debian bookworm main" > /etc/apt/sources.list
 echo 'Acquire::https::CaInfo "/kurra-cert.pem";' > /etc/apt/apt.conf.d/99kurra
 apt-get update
 apt-get install -y --download-only $PKGS
@@ -171,7 +172,7 @@ pull_apk() {
   pull_client alpine:3.20 -e "PKGS=${APK_PKGS}" <<'EOF'
 set -e
 cat /kurra-cert.pem >> /etc/ssl/certs/ca-certificates.crt
-base="https://x:${KURRA_TOKEN}@localhost:8080/apk/pull-alpine/v3.20"
+base="https://x:${KURRA_TOKEN}@${KURRA_HOST}/apk/pull-alpine/v3.20"
 apk add --no-cache --repositories-file /dev/null -X "$base/main" -X "$base/community" $PKGS
 EOF
 }
@@ -183,7 +184,7 @@ set -e
 cat > /etc/yum.repos.d/kurra.repo <<REPO
 [kurra]
 name=kurra
-baseurl=https://x:${KURRA_TOKEN}@localhost:8080/rpm/pull-epel/
+baseurl=https://x:${KURRA_TOKEN}@${KURRA_HOST}/rpm/pull-epel/
 sslcacert=/kurra-cert.pem
 gpgcheck=0
 repo_gpgcheck=0
@@ -201,8 +202,7 @@ fi
 for tool in docker curl jq; do
   command -v "$tool" >/dev/null 2>&1 || { echo "$tool not on PATH" >&2; exit 2; }
 done
-[ -n "$(kurra_container)" ] || { echo "no running kurra container — run \`make dev-up\` first" >&2; exit 2; }
-rm -f /tmp/kurra-functional-tenant-id
+[ -n "$(kind_node_ip)" ] || { echo "no dev stack on the kind network — run \`make dev-up\` first" >&2; exit 2; }
 
 names="${E:-$ALL_ECOSYSTEMS}"
 names="${names//,/ }"

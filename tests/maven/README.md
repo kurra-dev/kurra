@@ -26,7 +26,7 @@ cached — it changes as new versions publish:
 
 ```sh
 curl -s -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
-  http://localhost:8080/maven/maven-central/com/google/code/gson/gson/maven-metadata.xml
+  https://kurra.local.kurra.dev/maven/maven-central/com/google/code/gson/gson/maven-metadata.xml
 # -> proxied straight from repo1.maven.org, unmodified (no URLs inside it to rewrite)
 ```
 
@@ -36,12 +36,12 @@ published, so they go through the cache:
 ```sh
 curl -s -o /dev/null -w "%{http_code}\n" \
   -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
-  http://localhost:8080/maven/maven-central/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
+  https://kurra.local.kurra.dev/maven/maven-central/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
 # cache miss — fetched from repo1.maven.org through kurra
 
 curl -s -o /dev/null -w "%{http_code}\n" \
   -H "Authorization: Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)" \
-  http://localhost:8080/maven/maven-central/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
+  https://kurra.local.kurra.dev/maven/maven-central/com/google/code/gson/gson/2.10.1/gson-2.10.1.pom
 # cache hit
 ```
 
@@ -76,7 +76,7 @@ Create a hosted registry first. Its slug is permanent and is part of every URL:
 TENANT_ID=<tenant-id>   # from bootstrap
 curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"ecosystem":"maven","kind":"hosted","slug":"releases"}' \
-  http://localhost:8080/api/v1/tenants/$TENANT_ID/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/$TENANT_ID/registries
 # -> {"id": "<registry-id>", ...}
 ```
 
@@ -89,7 +89,7 @@ bytes (see `internal/mavenhosted`).
 
 ```sh
 BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
-REPO=http://localhost:8080/maven/releases
+REPO=https://kurra.local.kurra.dev/maven/releases
 DIR=dev/kurra/publish-test
 
 echo "publish-test-bytes" > /tmp/publish-test-1.0.0.jar
@@ -132,7 +132,7 @@ an administrator promotes it:
 
 ```sh
 curl -s -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
-  "http://localhost:8080/api/v1/tenants/$TENANT_ID/registries/<registry-id>/maven-packages/dev.kurra/publish-test/1.0.0:promote"
+  "https://kurra.local.kurra.dev/api/v1/tenants/$TENANT_ID/registries/<registry-id>/maven-packages/dev.kurra/publish-test/1.0.0:promote"
 # -> {"group_id": "dev.kurra", "artifact_id": "publish-test", "version": "1.0.0", "state": "ready"}
 ```
 
@@ -143,7 +143,7 @@ Bearer this time, not Basic):
 ```sh
 curl -s -o /dev/null -w "%{http_code}\n" -X DELETE \
   -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/api/v1/tenants/<tenant-id>/registries/<registry-id>/maven-packages/dev.kurra/publish-test/1.0.0
+  https://kurra.local.kurra.dev/api/v1/tenants/<tenant-id>/registries/<registry-id>/maven-packages/dev.kurra/publish-test/1.0.0
 # -> 204
 ```
 

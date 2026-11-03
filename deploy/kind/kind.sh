@@ -1,22 +1,27 @@
 #!/usr/bin/env bash
-# Local Kubernetes stack for validating the Helm chart: `kind.sh up|down|status`
-# (make kind-up / kind-down / kind-status; see deploy/kind/README.md).
+# The local stack: `kind.sh up|deps|down|status|logs|token|reset-db`
+# (make dev-up / dev-deps / dev-down / dev-status / dev-logs / dev-token /
+# db-reset; see deploy/kind/README.md).
 #
 # Builds the image from the working tree, loads it into a kind cluster beside
-# a Traefik ingress, an in-cluster Postgres and rustfs, and installs
-# deploy/helm/kurra with deploy/kind/values.yaml. Postgres and rustfs live in
-# deploy/kind/deps/, not in the chart, which bundles nothing stateful.
+# a Traefik ingress, an in-cluster Postgres, rustfs and Valkey, installs
+# deploy/helm/kurra with deploy/kind/values.yaml, then mints a dev admin token
+# and registers the bootstrap tenant's bucket. Postgres, rustfs and Valkey
+# live in deploy/kind/deps/, not in the chart, which bundles nothing stateful;
+# they are also published on host ports, so `make run` and `make test-full`
+# reach them at the DEV_* defaults of the root Makefile.
 #
 # Everything the script creates lives in deploy/kind/.work (mode 0700): its own
-# kubeconfig, helm config, TLS certificate and the secret keys. Your
-# ~/.kube/config and helm repositories are never read or written, and `down`
-# removes the cluster and that directory.
+# kubeconfig, helm config, TLS certificate, the secret keys and the admin
+# token. Your ~/.kube/config and helm repositories are never read or written,
+# and `down` removes the cluster and that directory.
 #
 # Variables: KIND_CLUSTER (kurra-kind), KIND_REPLICAS (2), KIND_IMAGE
 # (kurra:kind), KIND_BUILD (1; empty skips the docker build and reuses
-# KIND_IMAGE), KIND_HTTPS_PORT (443; the host port for HTTPS, other values suit
-# host-side clients only), KIND_ENV_FILE (the .env to read, see apply_dev_env),
-# EDITION (oss).
+# KIND_IMAGE), KIND_HTTP_PORT (80), KIND_HTTPS_PORT (443; other values suit
+# host-side clients only, the base URL then carries the port), KIND_PG_PORT
+# (5432), KIND_S3_PORT (9000), KIND_VALKEY_PORT (6379), KIND_ENV_FILE (the .env
+# to read, see apply_dev_env), EDITION (oss).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -26,12 +31,26 @@ KIND_CLUSTER="${KIND_CLUSTER:-kurra-kind}"
 KIND_REPLICAS="${KIND_REPLICAS:-2}"
 KIND_IMAGE="${KIND_IMAGE:-kurra:kind}"
 KIND_BUILD="${KIND_BUILD-1}"
+KIND_HTTP_PORT="${KIND_HTTP_PORT:-80}"
 KIND_HTTPS_PORT="${KIND_HTTPS_PORT:-443}"
+KIND_PG_PORT="${KIND_PG_PORT:-5432}"
+KIND_S3_PORT="${KIND_S3_PORT:-9000}"
+KIND_VALKEY_PORT="${KIND_VALKEY_PORT:-6379}"
 EDITION="${EDITION:-oss}"
 
-WORK="${ROOT}/${KIND_DIR}/.work"
+# A cluster other than the default keeps its own state beside it.
+WORK="${KIND_WORK:-${ROOT}/${KIND_DIR}/.work}"
+[ -n "${KIND_WORK:-}" ] || [ "$KIND_CLUSTER" = "kurra-kind" ] || WORK="${WORK}-${KIND_CLUSTER}"
 API_HOST="kurra.local.kurra.dev"
+S3_HOST="s3.local.kurra.dev"
 TRAEFIK_CHART_VERSION="42.1.3"
+# Where the admin token is kept for `make run`-style tooling and the
+# functional suite (tests/scripts/lib.sh reads it), gitignored.
+TOKEN_FILE="${ROOT}/.dev-admin-token"
+# The bootstrap tenant's bucket, made by deps/rustfs-init.yaml. kurra reaches
+# rustfs by its Service; clients follow presigned URLs to the ingress host.
+BUCKET="kurra-dev"
+S3_INTERNAL="http://rustfs.kurra-deps.svc.cluster.local:9000"
 
 # The .env of `make run` holds settings that must not reach the cluster (its
 # base URL, TLS file paths, ...), so only these names are passed on: GitHub
@@ -57,30 +76,37 @@ port_in_use() {
   (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
 }
 
+with_port() {
+  if [ "$2" = "$3" ]; then echo "$1"; else echo "$1:$2"; fi
+}
+
 base_url() {
-  if [ "$KIND_HTTPS_PORT" = "443" ]; then
-    echo "https://${API_HOST}"
-  else
-    echo "https://${API_HOST}:${KIND_HTTPS_PORT}"
-  fi
+  with_port "https://${API_HOST}" "$KIND_HTTPS_PORT" 443
+}
+
+s3_url() {
+  with_port "https://${S3_HOST}" "$KIND_HTTPS_PORT" 443
 }
 
 preflight() {
   [ "$EDITION" = "oss" ] || die "EDITION=${EDITION} is not supported yet; only oss runs in kind"
   local tool
-  for tool in docker kind kubectl helm openssl; do
+  for tool in docker kind kubectl helm openssl curl jq; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool is required and was not found on PATH"
   done
   docker info >/dev/null 2>&1 || die "the docker daemon is not reachable"
   [[ "$KIND_REPLICAS" =~ ^[1-9][0-9]*$ ]] || die "KIND_REPLICAS must be a positive integer (got '${KIND_REPLICAS}')"
-  [ -n "$KIND_BUILD" ] || docker image inspect "$KIND_IMAGE" >/dev/null 2>&1 ||
-    die "KIND_BUILD is empty but ${KIND_IMAGE} does not exist; build it or drop KIND_BUILD="
   if ! cluster_exists; then
     local port
-    for port in 80 "$KIND_HTTPS_PORT"; do
-      ! port_in_use "$port" || die "host port ${port} is already in use; free it, or set KIND_HTTPS_PORT for HTTPS (port 80 has no override)"
+    for port in "$KIND_HTTP_PORT" "$KIND_HTTPS_PORT" "$KIND_PG_PORT" "$KIND_S3_PORT" "$KIND_VALKEY_PORT"; do
+      ! port_in_use "$port" || die "host port ${port} is already in use; free it, or set the KIND_*_PORT variable that maps it (see the header of this script)"
     done
   fi
+}
+
+preflight_image() {
+  [ -n "$KIND_BUILD" ] || docker image inspect "$KIND_IMAGE" >/dev/null 2>&1 ||
+    die "KIND_BUILD is empty but ${KIND_IMAGE} does not exist; build it or drop KIND_BUILD="
 }
 
 create_cluster() {
@@ -92,7 +118,12 @@ create_cluster() {
     return
   fi
   echo "==> Creating kind cluster ${KIND_CLUSTER}"
-  sed "s/hostPort: 443/hostPort: ${KIND_HTTPS_PORT}/" "${KIND_DIR}/kind-config.yaml" |
+  sed -e "s/hostPort: 80$/hostPort: ${KIND_HTTP_PORT}/" \
+    -e "s/hostPort: 443$/hostPort: ${KIND_HTTPS_PORT}/" \
+    -e "s/hostPort: 5432$/hostPort: ${KIND_PG_PORT}/" \
+    -e "s/hostPort: 9000$/hostPort: ${KIND_S3_PORT}/" \
+    -e "s/hostPort: 6379$/hostPort: ${KIND_VALKEY_PORT}/" \
+    "${KIND_DIR}/kind-config.yaml" |
     kind create cluster --name "$KIND_CLUSTER" --config - --kubeconfig "$KUBECONFIG" --wait 180s
 }
 
@@ -191,12 +222,15 @@ apply_dev_env() {
 }
 
 apply_deps() {
-  echo "==> Starting Postgres and rustfs"
+  echo "==> Starting Postgres, rustfs and Valkey"
+  kubectl create namespace kurra-deps --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   # A Job's pod template can't be changed in place; it is safe to run again.
   kubectl -n kurra-deps delete job rustfs-init --ignore-not-found >/dev/null
   kubectl apply -k "${KIND_DIR}/deps" >/dev/null
-  kubectl -n kurra-deps rollout status deploy/postgres --timeout=240s >/dev/null
-  kubectl -n kurra-deps rollout status deploy/rustfs --timeout=240s >/dev/null
+  local d
+  for d in postgres rustfs valkey; do
+    kubectl -n kurra-deps rollout status "deploy/$d" --timeout=240s >/dev/null
+  done
   kubectl -n kurra-deps wait --for=condition=complete job/rustfs-init --timeout=240s >/dev/null
 }
 
@@ -228,9 +262,13 @@ install_kurra() {
 
 # Through the ingress, with the certificate verified. --resolve keeps the check
 # independent of DNS for the *.local.kurra.dev names.
+api() {
+  curl -fsS --max-time 20 --cacert "${WORK}/tls.crt" \
+    --resolve "${API_HOST}:${KIND_HTTPS_PORT}:127.0.0.1" "$@"
+}
+
 health() {
-  curl -fsS --max-time 5 --cacert "${WORK}/tls.crt" \
-    --resolve "${API_HOST}:${KIND_HTTPS_PORT}:127.0.0.1" "$(base_url)/healthz" 2>/dev/null
+  api --max-time 5 "$(base_url)/healthz" 2>/dev/null
 }
 
 wait_healthy() {
@@ -240,11 +278,67 @@ wait_healthy() {
     sleep 2
   done
   kubectl -n kurra get pods >&2 || true
-  die "kurra did not answer through the ingress; see: KUBECONFIG=${KUBECONFIG} kubectl -n kurra logs deploy/kurra"
+  die "kurra did not answer through the ingress; see: make dev-logs"
+}
+
+a_pod() {
+  kubectl -n kurra get pods -l app.kubernetes.io/instance=kurra --field-selector=status.phase=Running \
+    -o jsonpath='{.items[0].metadata.name}'
+}
+
+token_works() {
+  api -o /dev/null -H "Authorization: Bearer $1" "$(base_url)/api/v1/me" 2>/dev/null
+}
+
+# The bootstrap tenant's admin token, kept in .work and copied to
+# .dev-admin-token at the repo root. kurra's own first-start token lives in one
+# pod and is lost on a rollout, so a fresh one is minted whenever the kept one
+# no longer verifies.
+mint_token() {
+  local tok="" pod
+  [ -s "${WORK}/admin-token" ] && tok="$(cat "${WORK}/admin-token")"
+  if [ -z "$tok" ] || ! token_works "$tok"; then
+    echo "==> Minting the dev admin token"
+    pod="$(a_pod)"
+    [ -n "$pod" ] || die "no running kurra pod to mint a token in"
+    kubectl -n kurra exec "$pod" -- /bootstrapreset --force >/dev/null
+    tok="$(kubectl -n kurra exec "$pod" -- cat /var/lib/kurra/bootstrap-admin-token)"
+    [ -n "$tok" ] || die "bootstrapreset wrote no token"
+    (umask 077 && printf '%s' "$tok" >"${WORK}/admin-token")
+  fi
+  (umask 077 && printf '%s' "$tok" >"$TOKEN_FILE")
+}
+
+# The bootstrap tenant's bucket: kurra reaches rustfs by its Service, clients
+# follow presigned URLs to the ingress host. An upsert, safe to repeat.
+register_bucket() {
+  local tok tenant
+  tok="$(cat "${WORK}/admin-token")"
+  tenant="$(api -H "Authorization: Bearer $tok" "$(base_url)/api/v1/me" | jq -r '.tenant.id')"
+  [ -n "$tenant" ] && [ "$tenant" != "null" ] || die "the admin token names no tenant"
+  echo "==> Registering the ${BUCKET} bucket on tenant ${tenant}"
+  jq -n --arg bucket "$BUCKET" --arg endpoint "$S3_INTERNAL" --arg public "$(s3_url)" \
+    '{bucket: $bucket, region: "us-east-1", auth_mode: "static", endpoint: $endpoint, public_endpoint: $public,
+      allow_private_endpoint: true, force_path_style: true, access_key_id: "kurra", secret_access_key: "kurra123"}' |
+    api -o /dev/null -X PUT -H "Authorization: Bearer $tok" -H "Content-Type: application/json" \
+      --data-binary @- "$(base_url)/api/v1/tenants/${tenant}/bucket" ||
+    die "registering the bucket failed; see: make dev-logs"
+}
+
+print_ready() {
+  echo ""
+  echo "==> Ready: $(base_url)  (${KIND_REPLICAS} replicas, certificate ${KIND_DIR}/.work/tls.crt)"
+  echo "    Dev admin token: ${TOKEN_FILE} (tests/scripts/lib.sh reads it; valid 24h, dev-up renews it)"
+  echo "    Web UI: $(base_url)/dashboard/ — trust ${KIND_DIR}/.work/tls.crt with 'make setup-dev' first"
+  echo "    Storage: bucket ${BUCKET} on rustfs, presigned URLs at $(s3_url)"
+  echo "    kubectl:  export KUBECONFIG=${KIND_DIR}/.work/kubeconfig"
+  [ -z "$DEV_ENV_GITHUB" ] || echo "    GitHub sign-in is on: the OAuth App's callback URL must be $(base_url)/oauth/github/callback"
+  echo "    Tear down: make dev-down"
 }
 
 cmd_up() {
   preflight
+  preflight_image
   create_cluster
   install_ingress
   apply_secrets
@@ -253,11 +347,20 @@ cmd_up() {
   build_and_load
   install_kurra
   wait_healthy
+  mint_token
+  register_bucket
+  print_ready
+}
+
+# The dependencies alone, published on the host ports, for `make run` and
+# `make test-full`.
+cmd_deps() {
+  preflight
+  create_cluster
+  apply_deps
   echo ""
-  echo "==> Ready: $(base_url)  (${KIND_REPLICAS} replicas, certificate ${KIND_DIR}/.work/tls.crt)"
-  echo "    kubectl:  export KUBECONFIG=${KIND_DIR}/.work/kubeconfig"
-  [ -z "$DEV_ENV_GITHUB" ] || echo "    GitHub sign-in is on: the OAuth App's callback URL must be $(base_url)/oauth/github/callback"
-  echo "    Tear down: make kind-down"
+  echo "==> Ready: Postgres on localhost:${KIND_PG_PORT}, rustfs on localhost:${KIND_S3_PORT} (bucket ${BUCKET}), Valkey on localhost:${KIND_VALKEY_PORT}"
+  echo "    Tear down: make dev-down"
 }
 
 cmd_down() {
@@ -270,17 +373,59 @@ cmd_down() {
 }
 
 cmd_status() {
-  cluster_exists || die "no kind cluster named ${KIND_CLUSTER}; run make kind-up"
+  cluster_exists || die "no kind cluster named ${KIND_CLUSTER}; run make dev-up"
   [ -f "$KUBECONFIG" ] || kind export kubeconfig --name "$KIND_CLUSTER" --kubeconfig "$KUBECONFIG"
   kubectl get pods -A -o wide | grep -vE '^(kube-system|local-path-storage) ' || true
-  kubectl -n kurra get ingress
+  kubectl -n kurra get ingress 2>/dev/null || true
   echo ""
   if health; then echo "  <- $(base_url)/healthz"; else echo "$(base_url)/healthz is not answering"; fi
 }
 
+# logs [service] [lines]: kurra's pods by default; postgres, rustfs, valkey or
+# traefik otherwise.
+cmd_logs() {
+  local svc="${1:-kurra}" n="${2:-200}"
+  cluster_exists || die "no kind cluster named ${KIND_CLUSTER}"
+  case "$svc" in
+    kurra) kubectl -n kurra logs -l app.kubernetes.io/instance=kurra --all-containers --prefix --tail="$n" ;;
+    traefik) kubectl -n traefik logs -l app.kubernetes.io/name=traefik --prefix --tail="$n" ;;
+    postgres | rustfs | valkey) kubectl -n kurra-deps logs "deploy/$svc" --tail="$n" ;;
+    *) die "unknown service ${svc}: kurra, traefik, postgres, rustfs or valkey" ;;
+  esac
+}
+
+cmd_token() {
+  cluster_exists || die "no kind cluster named ${KIND_CLUSTER}; run make dev-up"
+  mint_token
+  echo "==> Dev admin token in ${TOKEN_FILE}"
+}
+
+# An empty database: Postgres keeps its data in the pod, so a new pod starts
+# empty; kurra then migrates and bootstraps again on its own restart.
+cmd_reset_db() {
+  cluster_exists || die "no kind cluster named ${KIND_CLUSTER}; run make dev-up"
+  echo "==> Replacing the Postgres pod"
+  kubectl -n kurra-deps rollout restart deploy/postgres >/dev/null
+  kubectl -n kurra-deps rollout status deploy/postgres --timeout=240s >/dev/null
+  if kubectl -n kurra get deploy kurra >/dev/null 2>&1; then
+    echo "==> Restarting kurra against the empty database"
+    kubectl -n kurra rollout restart deploy/kurra >/dev/null
+    kubectl -n kurra rollout status deploy/kurra --timeout=300s >/dev/null
+    rm -f "${WORK}/admin-token"
+    wait_healthy
+    mint_token
+    register_bucket
+    print_ready
+  fi
+}
+
 case "${1:-}" in
   up) cmd_up ;;
+  deps) cmd_deps ;;
   down) cmd_down ;;
   status) cmd_status ;;
-  *) die "usage: kind.sh up|down|status" ;;
+  logs) shift; cmd_logs "$@" ;;
+  token) cmd_token ;;
+  reset-db) cmd_reset_db ;;
+  *) die "usage: kind.sh up|deps|down|status|logs [service] [lines]|token|reset-db" ;;
 esac

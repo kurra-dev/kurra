@@ -18,17 +18,17 @@ See `../README.md` first for how to start the server and get a token.
 ## Mirror (curl)
 
 ```sh
-curl -s -H "Authorization: Bearer $KURRA_TOKEN" http://localhost:8080/nuget/nuget-org/v3/index.json \
+curl -s -H "Authorization: Bearer $KURRA_TOKEN" https://kurra.local.kurra.dev/nuget/nuget-org/v3/index.json \
   | grep -o '"@id":"[^"]*","@type":"PackageBaseAddress[^"]*"'
 # -> the flat container, registration and search resources all point back at
 #    the registry; none names nuget.org
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
+  https://kurra.local.kurra.dev/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
 # cache miss
 
 curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer $KURRA_TOKEN" \
-  http://localhost:8080/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
+  https://kurra.local.kurra.dev/nuget/nuget-org/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.13.0.3.nupkg
 # cache hit
 ```
 
@@ -42,7 +42,7 @@ as the source's credentials and restore a throwaway project:
 
 ```sh
 cd tests/nuget
-dotnet nuget add source http://localhost:8080/nuget/nuget-org/v3/index.json \
+dotnet nuget add source https://kurra.local.kurra.dev/nuget/nuget-org/v3/index.json \
   -n kurra --username x --password "$KURRA_TOKEN" --store-password-in-clear-text
 mkdir -p /tmp/kurra-nuget-test && cd /tmp/kurra-nuget-test
 dotnet new console -o . && dotnet add package Newtonsoft.Json --version 13.0.3 --source kurra
@@ -59,7 +59,7 @@ Create a hosted registry. Its slug is permanent:
 TENANT=...   # your tenant id
 curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"ecosystem":"nuget","kind":"hosted","slug":"main"}' \
-  https://localhost:8080/api/v1/tenants/$TENANT/registries
+  https://kurra.local.kurra.dev/api/v1/tenants/$TENANT/registries
 ```
 
 `nuget push`'s wire protocol is a multipart `PUT` whose first part is the
@@ -84,7 +84,7 @@ zip PublishTest.1.0.0.nupkg PublishTest.nuspec
 ```
 
 ```sh
-HOSTED=https://localhost:8080/nuget/main
+HOSTED=https://kurra.local.kurra.dev/nuget/main
 
 # NuGet.Client sends the API key in X-NuGet-ApiKey and appends a "/" to the URL
 curl -sk -o /dev/null -w "%{http_code}\n" -X PUT \

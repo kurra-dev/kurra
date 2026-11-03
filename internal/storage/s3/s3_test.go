@@ -19,7 +19,7 @@ import (
 // S3-compatible endpoint from KURRA_TEST_S3_*, skipping the test if
 // KURRA_TEST_S3_ENDPOINT is unset — the same live-backend-optional
 // pattern other backend-specific test suites in this repo follow. See
-// deploy/docker-compose.dev.yml (make dev-deps).
+// deploy/kind/deps (make dev-deps).
 func liveConfig(t testing.TB) Config {
 	t.Helper()
 	endpoint := os.Getenv("KURRA_TEST_S3_ENDPOINT")
@@ -294,8 +294,8 @@ func TestStore_RestrictEndpointToSafeHosts_BlocksLoopback(t *testing.T) {
 // TestStore_RestrictEndpointToSafeHosts_False_AllowsLoopback confirms
 // the operator-level default backend (RestrictEndpointToSafeHosts left
 // at its zero value, false) is unaffected by the fix above — its
-// Endpoint is trusted config and routinely names host.docker.internal/
-// localhost in local dev and self-hosted docker-compose. Uses the same
+// Endpoint is trusted config and routinely names a cluster-local or
+// localhost address in local dev. Uses the same
 // unreachable loopback address as the test above; the point here is
 // that dialing is actually ATTEMPTED (a real connection error, not a
 // netguard rejection), proving the safe client isn't wired in for this

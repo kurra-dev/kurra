@@ -162,7 +162,7 @@ up() {
     sleep 0.5
   done
 
-  # Same settings as deploy/docker-compose.dev.yml's kurra-ee service.
+  # The enterprise dev image with a dev license, as the enterprise stack runs it.
   docker run -d --name "$APP" --network "$NET" --label kurra-matrix=stack \
     --add-host host.docker.internal:host-gateway \
     -p "${API_PORT}:8080" -p "${HOSTREG_PORT}:8443" \

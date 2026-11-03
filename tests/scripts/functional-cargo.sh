@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Scripted version of tests/cargo/README.md's curl walkthrough, plus (if
 # a real cargo/rustc toolchain is on PATH) the real-client section below
-# it — see that README for the 2026-09-23 verification this codifies.
+# it — see that README for the 2026-09-23 verification this codifies. Both
+# run against a mirror of crates.io made for the run.
 # Note the auth header has no `Bearer` prefix here, unlike npm/NuGet/Go —
 # cargo's own RFC 3139 convention.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-# Every Cargo URL carries a registry slug; "crates-io" is the default mirror.
-cargo_base="${KURRA_BASE_URL}/cargo/crates-io"
+# Every Cargo URL carries a registry slug.
+slug="$(functional_mirror cargo https://index.crates.io)"
+cargo_base="${KURRA_BASE_URL}/cargo/${slug}"
 
 assert_status 200 -H "Authorization: ${KURRA_TOKEN}" \
   "${cargo_base}/config.json"
@@ -40,7 +42,7 @@ echo "Real cargo client: cargo add + cargo build against kurra ..."
 # regardless of what kurra sends back.
 cargo_project_dir="$(mktemp -d)"
 cargo_home_dir="$(mktemp -d)"
-trap 'rm -rf "${cargo_project_dir}" "${cargo_home_dir}"' EXIT
+trap 'rm -rf "${cargo_project_dir}" "${cargo_home_dir}"; _functional_cleanup' EXIT
 
 mkdir -p "${cargo_project_dir}/.cargo"
 cat >"${cargo_project_dir}/.cargo/config.toml" <<EOF
@@ -54,6 +56,8 @@ token = "${KURRA_TOKEN}"
 EOF
 
 export CARGO_HOME="${cargo_home_dir}"
+# The stack's certificate is self-signed.
+[ -s "$KURRA_CA_FILE" ] && export CARGO_HTTP_CAINFO="$KURRA_CA_FILE"
 cd "${cargo_project_dir}"
 cargo init --name kurra_cargo_functional_test --quiet
 cargo add libc --registry kurra --quiet

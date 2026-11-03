@@ -25,9 +25,8 @@ The client needs two things the dev stack cannot do for you:
   `terraform-<random>.local.kurra.dev`, find it with
   `GET /api/v1/tenants/{tenant}/registries?ecosystem=terraform`).
 - **The certificate must be trusted**, with `*.local.kurra.dev` in it:
-  `make dev-tls-cert` adds that name, and regenerates a certificate generated
-  earlier that lacks it; run `make setup-dev` to trust the new one (or
-  `make setup-dev RESET=1` to start from scratch), then `make dev-restart`.
+  `make dev-up` makes one (`deploy/kind/.work/tls.crt`); run `make setup-dev`
+  to trust it.
   Terraform's registry client has no `-insecure`/skip-verify equivalent, and the
   macOS build ignores `SSL_CERT_FILE`/`SSL_CERT_DIR`: the certificate has to be
   trusted in the keychain itself (`make setup-dev` does that; undo it with
@@ -38,7 +37,7 @@ The client needs two things the dev stack cannot do for you:
 
 ```sh
 cd tests/terraform
-HOST=terraform-xxxx.local.kurra.dev:8443          # the mirror's hostname and the listener port
+HOST=terraform-xxxx.local.kurra.dev          # the mirror's hostname and the listener port
 # versions.tf names the registry as KURRA_TERRAFORM_HOST: put $HOST there (do not commit it)
 sed -i.bak "s/KURRA_TERRAFORM_HOST/$HOST/" versions.tf
 sed "s/KURRA_TOKEN_PLACEHOLDER/$(cat ../../.dev-admin-token)/; s/KURRA_TERRAFORM_HOST/$HOST/" \
@@ -99,7 +98,7 @@ does all of this with curl):
 TENANT=...   # your tenant id
 curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" -H 'Content-Type: application/json' \
   -d '{"ecosystem":"terraform","kind":"hosted","slug":"acme"}' \
-  https://localhost:8080/api/v1/tenants/$TENANT/registries    # -> hostname acme.local.kurra.dev
+  https://kurra.local.kurra.dev/api/v1/tenants/$TENANT/registries    # -> hostname acme.local.kurra.dev
 
 mkdir -p /tmp/kurra-tf-publish && cd /tmp/kurra-tf-publish
 echo 'output "hello" { value = "world" }' > main.tf
@@ -108,10 +107,10 @@ tar -czf module.tar.gz main.tf
 curl -sk -X POST -H "Authorization: Bearer $KURRA_TOKEN" \
   -F namespace=kurra -F name=publish-test -F system=aws -F version=1.0.0 \
   -F archive=@module.tar.gz \
-  https://localhost:8080/api/v1/tenants/$TENANT/registries/<registry-id>/terraform-modules   # -> 201
+  https://kurra.local.kurra.dev/api/v1/tenants/$TENANT/registries/<registry-id>/terraform-modules   # -> 201
 ```
 
-Then `source = "acme.local.kurra.dev:8443/kurra/publish-test/aws"` in a `module`
+Then `source = "acme.local.kurra.dev/kurra/publish-test/aws"` in a `module`
 block installs it. Uploading the same version again, or the same release with
 build metadata (`1.0.0+rebuild`), is `409`; a module the registry does not have is
 `404` and never reaches the public registry.

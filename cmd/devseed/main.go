@@ -1,17 +1,14 @@
 // Command devseed populates a fresh kurra database with a fixed,
-// known set of local-dev fixtures — a default org/tenant, a randomly
-// minted admin token (see tokenFilePath's doc — never a fixed,
+// known set of local-dev fixtures for `make run` — a default org/tenant, a
+// randomly minted admin token (see tokenFilePath's doc — never a fixed,
 // committed plaintext; every credential is minted through the same
 // auth.TokenStore.CreateToken path a real deployment uses), the
-// tenant's own bucket pointed at the local rustfs instance
-// deploy/docker-compose.dev.yml already runs (see seedTenantBucket's
-// doc), the default mirror registries every tenant gets, a Docker mirror
-// registry of the anonymous registry `make dev-up`'s docker-compose stack
-// runs alongside kurra, a handful of Docker mirror registries of well-known
-// real OCI registries (GHCR, Quay, registry.k8s.io, and a Helm OCI mirror of
-// Quay — see wellKnownOCIMirrors) for exercising the real outbound
-// challenge-response fetch (internal/registry/oci) against actual upstream
-// traffic rather than the throwaway local one, the
+// tenant's own bucket pointed at the rustfs `make dev-deps` runs (see
+// seedTenantBucket's doc), the default mirror registries every tenant gets,
+// a handful of Docker mirror registries of well-known real OCI registries
+// (GHCR, Quay, registry.k8s.io, and a Helm OCI mirror of Quay — see
+// wellKnownOCIMirrors) for exercising the real outbound challenge-response
+// fetch (internal/registry/oci) against actual upstream traffic, the
 // fixed user a `-tags devlogin` server binary signs in as, who owns the
 // organization (see internal/devlogin's package doc), and a standing
 // admin invite for a real GitHub login (see githubInviteLogin's doc), so
@@ -56,11 +53,9 @@ import (
 )
 
 // tokenFilePath is where devseed writes the plaintext of the admin token
-// it mints, gitignored: `make dev-up` (Makefile.dev.mk) reads it back to
-// print login instructions, and tests/scripts/lib.sh reads it as
-// KURRA_TOKEN's default. Written relative to the working directory,
-// which docker-compose.dev.yml's devseed service sets to /src — the same
-// repo checkout bind-mounted in, so the host sees the same file.
+// it mints, gitignored: the same file `make dev-up` writes, which
+// tests/scripts/lib.sh reads as KURRA_TOKEN's default. Written relative to
+// the working directory, the repo root under `make devlogin-seed`.
 const tokenFilePath = ".dev-admin-token" //nolint:gosec // a file path, not a credential — gosec's pattern match is on the "token" substring alone
 
 // githubInviteLogin is a real GitHub login given a standing admin invite
@@ -71,20 +66,11 @@ const tokenFilePath = ".dev-admin-token" //nolint:gosec // a file path, not a cr
 // first-ever sign-in), never email or a numeric GitHub user id.
 const githubInviteLogin = "therealgambo"
 
-// devUpstreamURL is where the seeded local Docker mirror points —
-// host.docker.internal, not the compose service name "registry": kurra
-// runs as a container itself, and ociUpstreamScheme (internal/api/oci.go)
-// only knows to use plain HTTP for this specific hostname.
-// deploy/docker-compose.dev.yml publishes the registry service on this same
-// host port.
-const devUpstreamURL = "http://host.docker.internal:5001"
-
-// wellKnownOCIMirror is a Docker mirror registry seeded alongside the local
-// one above, pointed at a real public OCI registry instead of the
-// throwaway local one — so exercising kurra's real outbound
-// challenge-response fetch (internal/registry/oci.Adapter.fetch,
-// docs/docker/auth.md) against actual upstream traffic doesn't need a
-// manual admin-API call first. A Docker registry is reached on its own
+// wellKnownOCIMirror is a Docker mirror registry pointed at a real public
+// OCI registry — so exercising kurra's real outbound challenge-response
+// fetch (internal/registry/oci.Adapter.fetch, docs/docker/auth.md) against
+// actual upstream traffic doesn't need a manual admin-API call first. A
+// Docker registry is reached on its own
 // hostname, <slug>.<registry base domain>, so the slug is the name a client
 // is pointed at; see tests/docker/README.md. The ecosystem is Docker unless
 // set, and a Helm OCI mirror sets it with its "oci" setting.
@@ -207,8 +193,7 @@ func main() {
 	if !baseDomain.Configured() {
 		slog.Info("devseed: KURRA_REGISTRY_BASE_DOMAIN unset, skipping the Docker mirror registries")
 	} else {
-		mirrors := append([]wellKnownOCIMirror{{slug: "local-dev", displayName: "Local dev registry", upstreamURL: devUpstreamURL}}, wellKnownOCIMirrors...)
-		for _, m := range mirrors {
+		for _, m := range wellKnownOCIMirrors {
 			eco := m.ecosystem
 			if eco == "" {
 				eco = ecosystem.Docker
@@ -234,8 +219,8 @@ func main() {
 }
 
 // devseedBucket is the dev-only bucket devseed configures for the seeded
-// tenant, read from DEVSEED_BUCKET_* (set by deploy/docker-compose.dev.yml
-// to its own RustFS). These are devseed's settings, not the server's: kurra
+// tenant, read from DEVSEED_BUCKET_* (set by `make devlogin-seed` to the
+// rustfs of `make dev-deps`). These are devseed's settings, not the server's: kurra
 // itself has no storage of its own, and every tenant configures a bucket
 // through the bucket API, which is the store devseed writes through too.
 type devseedBucket struct {

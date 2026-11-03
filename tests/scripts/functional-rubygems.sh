@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
 # Real bundler (the official ruby image) resolving and installing rake
-# through kurra's pull-through RubyGems mirror (the default mirror registry,
-# slug "rubygems") — the compact index (versions, info/<gem>) plus the .gem
-# download — twice into fresh gem paths so the second install is served from
-# kurra's cache. Bundler sends source credentials (`bundle config`) as HTTP
-# Basic, token as password. `gem install --source` is intentionally not
-# exercised: it uses the legacy Marshal specs index, which kurra doesn't
-# implement (see docs/rubygems/README.md).
+# through a kurra pull-through RubyGems mirror made for the run — the compact
+# index (versions, info/<gem>) plus the .gem download — twice into fresh gem
+# paths so the second install is served from kurra's cache. Bundler sends
+# source credentials (`bundle config`) as HTTP Basic, token as password.
+# `gem install --source` is intentionally not exercised: it uses the legacy
+# Marshal specs index, which kurra doesn't implement (see
+# docs/rubygems/README.md).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-# Every RubyGems URL carries a registry slug; "rubygems" is the default mirror.
-mirror="https://localhost:8080/rubygems/rubygems"
+# Every RubyGems URL carries a registry slug.
+slug="$(functional_mirror rubygems https://rubygems.org)"
+mirror="${KURRA_CLIENT_BASE_URL}/rubygems/${slug}"
 
 bundle_install() {
   real_client ruby:3.3-slim bash -c "
