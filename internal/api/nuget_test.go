@@ -615,11 +615,11 @@ func TestNuGetMirror_HeadAndCase(t *testing.T) {
 	} {
 		rec := env.do(http.MethodHead, nugetA+path)
 		if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
-			t.Errorf("HEAD %s: status = %d, body length %d", path, rec.Code, rec.Body.Len())
+			t.Errorf("HEAD %s: status = %d, body = %q", path, rec.Code, rec.Body.String())
 		}
 	}
 	if rec := env.get(nugetA + "/v3-flatcontainer/Newtonsoft.Json/13.0.3/Newtonsoft.Json.13.0.3.nupkg"); rec.Code != http.StatusOK {
-		t.Fatalf("mixed-case package: status = %d", rec.Code)
+		t.Fatalf("mixed-case package: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
 	if rec := env.get(nugetA + "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.nuspec"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<package>") {
 		t.Fatalf("nuspec: status = %d, body = %s", rec.Code, rec.Body.String())
