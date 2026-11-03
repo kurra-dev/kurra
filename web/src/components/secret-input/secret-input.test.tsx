@@ -36,12 +36,17 @@ beforeEach(() => {
   warns = vi.spyOn(console, "warn").mockImplementation(() => { });
 });
 afterEach(() => {
-  // V17 [CC-45]: no console.error during any case.
-  expect(errors).not.toHaveBeenCalled();
-  errors.mockRestore();
-  warns.mockRestore();
-  vi.restoreAllMocks();
-  vi.useRealTimers();
+  try {
+    // V17 [CC-45]: no console.error during any case.
+    expect(errors).not.toHaveBeenCalled();
+  } finally {
+    errors.mockRestore();
+    warns.mockRestore();
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    // A failed assertion above must not leave this case's tree mounted for the next one (LVR-01).
+    cleanup();
+  }
 });
 
 // Type-only cases: never called (V2, V12).
@@ -418,7 +423,8 @@ describe("secret-input", () => {
     expect(copyRef.current).toBe(
       screen.getByRole("button", { name: "Copy token" }),
     );
-    copyRef.current?.focus();
+    // Inside act: after an earlier case's Tab, the focus gate lets the Copy tooltip open on this focus.
+    act(() => copyRef.current?.focus());
     expect(copyRef.current).toHaveFocus();
     act(() => {
       vi.advanceTimersByTime(60_000);
