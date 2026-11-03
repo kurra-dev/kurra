@@ -8027,6 +8027,12 @@ msgstr "You"
 msgid "mirrors.add-action"
 msgstr "Add mirror"
 
+#. Reason Add and Restore are not available because the tenant has as many mirrors as it may. The number is the limit. A tenant is a team or business unit.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.at-limit"
+msgstr "{max, plural, one {This tenant can have # mirror, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.} other {This tenant can have # mirrors, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.}}"
+
 #. An applied filter shown as a chip. The first placeholder is the filter name, the second the chosen value.
 #. js-lingui-explicit-id
 #: src/app/screens/mirrors/mirrors.messages.ts
@@ -8314,6 +8320,18 @@ msgstr "Couldn't load mirrors. {reason}"
 #: src/app/screens/mirrors/mirrors.messages.ts
 msgid "mirrors.manage-credential"
 msgstr "Manage upstream credential"
+
+#. Header chip: mirrors in use out of the number this tenant can have. The first placeholder is the mirrors in use, the second the limit with the noun.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.mirror-chip"
+msgstr "{used} of {max, plural, one {# mirror} other {# mirrors}}"
+
+#. Tooltip on the mirror count in the page header. A tenant is a team or business unit. Default mirrors are the ones Kurra creates for a new tenant.
+#. js-lingui-explicit-id
+#: src/app/screens/mirrors/mirrors.messages.ts
+msgid "mirrors.mirror-chip-note"
+msgstr "The most mirrors this tenant can have, all ecosystems together, the default ones included."
 
 #. Shown next to an action the person can't use. The permission key is shown as written.
 #. js-lingui-explicit-id

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Button } from "@/components/button";
+import { Chip } from "@/components/chip-scoped-label";
 import type { NavigationBlocker } from "@/components/create-edit-form";
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
@@ -10,6 +11,7 @@ import { InlineAlert } from "@/components/inline-alert";
 import {
   PageHeader,
   PageHeaderActions,
+  PageHeaderBadges,
   PageHeaderDescription,
   PageHeaderTitle,
 } from "@/components/page-header";
@@ -30,6 +32,7 @@ import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useAuth } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
+import { useMirrorCount } from "../../lib/queries/packages";
 import { useEntitlements } from "../../lib/queries/shell";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import {
@@ -63,6 +66,7 @@ import {
   PERM,
   clientUrl,
   credentialsById,
+  registryQuota,
 } from "../registry-common/registry-model";
 import { useRegistryCommonMessages } from "../registry-common/registry-common.messages";
 import { asList, useQueryText } from "../registry-common/use-query-text";
@@ -146,6 +150,9 @@ export function Mirrors({
   const data = useRegistries(tenantId, "mirror", states, canRead);
   const creds = useUpstreamCredentials(tenantId, canRead && canSeeCredentials);
   const entitlements = useEntitlements(me.organization.id);
+  const used = useMirrorCount(tenantId, canRead).data;
+  const quota = registryQuota(used, entitlements.data?.max_mirrors);
+  const atLimitReason = quota?.full ? t.atLimit(quota.max) : undefined;
   const bucket = useTenantBucket(tenantId, has("bucket:read"));
   const noStorage = storageStateOf(bucket) === "none";
   const restore = useRestoreRegistry(tenantId);
@@ -281,6 +288,7 @@ export function Mirrors({
   };
 
   const doRestore = async (row: Registry) => {
+    if (quota?.full) return;
     try {
       await restore.mutateAsync(row.id);
       toast.success(common.restored(row.display_name));
@@ -304,6 +312,7 @@ export function Mirrors({
         now,
         canAdmin,
         canHardDelete,
+        atLimitReason,
         credentials: credentialMap,
         onOpen: (r) => onOpen(r.id),
         onEdit,
@@ -314,7 +323,16 @@ export function Mirrors({
       }),
     // The callbacks are stable enough for a render-scoped memo; the data they close over is in the deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [iana, now, canAdmin, canHardDelete, credentialMap, origin, t],
+    [
+      iana,
+      now,
+      canAdmin,
+      canHardDelete,
+      atLimitReason,
+      credentialMap,
+      origin,
+      t,
+    ],
   );
 
   const selected = selectedId
@@ -351,6 +369,14 @@ export function Mirrors({
     ? settingsHref
     : undefined;
 
+  const canCreate = canAdmin && !quota?.full;
+  // Permission wins over the limit.
+  const createGate = !canAdmin
+    ? { unavailable: { reason: t.needsAdmin } }
+    : atLimitReason
+      ? { unavailable: { reason: atLimitReason } }
+      : {};
+
   const empty =
     applied > 0
       ? {
@@ -363,7 +389,7 @@ export function Mirrors({
           variant: "no-data" as const,
           title: t.emptyTitle,
           description: t.emptyDescription,
-          ...(canAdmin
+          ...(canCreate
             ? { action: { label: t.addAction, onSelect: onAdd } }
             : {}),
         };
@@ -372,10 +398,10 @@ export function Mirrors({
     id: "add-mirror",
     label: t.addAction,
     onSelect: onAdd,
-    ...(canAdmin ? {} : { unavailable: { reason: t.needsAdmin } }),
+    ...createGate,
   };
   const firstUse =
-    canAdmin && status === "ready" && data.rows.length === 0 && applied === 0;
+    canCreate && status === "ready" && data.rows.length === 0 && applied === 0;
 
   let body: ReactNode;
   if (forbidden) {
@@ -588,6 +614,15 @@ export function Mirrors({
     <div data-slot="mirrors" className="flex min-w-0 flex-col gap-4">
       <PageHeader variant="list" routeKey={MIRRORS_ROUTE_KEY}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
+        {quota && !forbidden ? (
+          <PageHeaderBadges
+            chips={[
+              <Chip key="mirrors" title={t.mirrorChipNote}>
+                {t.mirrorChip(quota.used, quota.max)}
+              </Chip>,
+            ]}
+          />
+        ) : null}
         <PageHeaderDescription>
           <MirrorsDescription tenant={me.tenant.name} />
         </PageHeaderDescription>
@@ -624,6 +659,7 @@ export function Mirrors({
           canHardDelete={canHardDelete}
           canAccess={canAccess}
           licensedClientIp={licensedClientIp}
+          atLimitReason={atLimitReason}
           onClose={onCloseOverlay}
           onEdit={() => onEdit(selected)}
           onRemove={() => setRemoving(selected)}
@@ -676,9 +712,10 @@ function MirrorsDescription({ tenant }: { tenant: string }) {
       id="mirrors.description"
       comment="Description under the Mirrors heading. The placeholder is the tenant name, shown emphasized. The upstream is the external registry a mirror fetches from."
     >
-      Mirrors in the <TenantName>{tenant}</TenantName> tenant fetch packages
-      from an upstream the first time something asks for them, and keep a copy.
-      Clients use the mirror&apos;s address, not the upstream&apos;s.
+      Mirrors are registries Kurra caches from an upstream. Clients in the{" "}
+      <TenantName>{tenant}</TenantName> tenant point at the mirror instead of
+      the upstream, and Kurra fetches each package on the first request and
+      serves its own copy after that.
     </Trans>
   );
 }

@@ -55,6 +55,33 @@ export function useMirrorsMessages() {
           "Shown next to the purge action when the person can't use it. The permission key is shown as written.",
       }),
 
+      // Limit.
+      mirrorChip: (used: number, max: number) =>
+        t({
+          id: "mirrors.mirror-chip",
+          message: `${{ used: format.number(used) }} of ${plural(max, { one: "# mirror", other: "# mirrors" })}`,
+          comment:
+            "Header chip: mirrors in use out of the number this tenant can have. The first placeholder is the mirrors in use, the second the limit with the noun.",
+        }),
+      mirrorChipNote: t({
+        id: "mirrors.mirror-chip-note",
+        message:
+          "The most mirrors this tenant can have, all ecosystems together, the default ones included.",
+        comment:
+          "Tooltip on the mirror count in the page header. A tenant is a team or business unit. Default mirrors are the ones Kurra creates for a new tenant.",
+      }),
+      atLimit: (max: number) =>
+        t({
+          id: "mirrors.at-limit",
+          message: plural(max, {
+            one: "This tenant can have # mirror, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.",
+            other:
+              "This tenant can have # mirrors, and that limit is reached. Remove one, or ask about your license: more need an enterprise license.",
+          }),
+          comment:
+            "Reason Add and Restore are not available because the tenant has as many mirrors as it may. The number is the limit. A tenant is a team or business unit.",
+        }),
+
       // Actions.
       addAction: t({
         id: "mirrors.add-action",
@@ -236,7 +263,7 @@ export function useMirrorsMessages() {
       emptyDescription: t({
         id: "mirrors.empty-description",
         message:
-          "A mirror fetches packages from an upstream the first time something asks for them, and keeps a copy. Add a mirror for each upstream you use.",
+          "A mirror fetches each package from its upstream on the first request and serves its own copy after that. Add a mirror for each upstream you use.",
         comment: "Body of the empty state when the tenant has no mirrors.",
       }),
       noMatchTitle: t({
