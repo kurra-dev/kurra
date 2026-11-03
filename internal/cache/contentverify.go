@@ -334,6 +334,10 @@ func (g *Gateway) judgeContentVerdict(ctx context.Context, principal auth.Princi
 		Credential: func(ctx context.Context) (*registry.Credential, error) {
 			// The verifier makes its own request next, so it is asked to
 			// stay within the same protections as any other upstream read.
+			call := call
+			slotsMu.Lock()
+			call.holdsSlot = len(slots) > 0
+			slotsMu.Unlock()
 			_, cred, release, err := g.beforeUpstream(ctx, call)
 			if err == nil {
 				slotsMu.Lock()
