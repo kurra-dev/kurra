@@ -121,6 +121,10 @@ type Gateway struct {
 	leasePoll    time.Duration
 	leaseRecheck time.Duration
 
+	// Pauses, when set, shares the throttle windows this replica opens with
+	// the deployment's others — see PauseSharer and SharePauses.
+	Pauses PauseSharer
+
 	// UpstreamCredentials resolves the shared credential a mirror
 	// registry references (Artifact.UpstreamCredentialID). A mirror that
 	// names a credential while this is nil fails closed.
@@ -425,6 +429,9 @@ func New(buckets BucketResolver, opts ...Option) *Gateway {
 		}
 	}
 	g.inflightCaps.start(lockWait)
+	if g.inflightCaps.fair {
+		g.inflightCaps.hosts.OnPause(g.pauseOpened)
+	}
 	return g
 }
 
