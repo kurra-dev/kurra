@@ -514,7 +514,8 @@ func TestDeliveryParity(t *testing.T) {
 				f.expectRedirect(rec, f.objectKey(), false)
 			})
 
-			run("direct_miss_streams", func(t *testing.T, f *deliveryFixture) {
+			// The retired direct is filled like cache_first, so it redirects too.
+			run("stored_direct_miss_redirects_after_populate", func(t *testing.T, f *deliveryFixture) {
 				f.configure(registries.DeliveryRedirect, "direct", 1)
 				for _, p := range f.rig.prime {
 					if rec := f.rig.do(http.MethodGet, p); rec.Code != http.StatusOK {
@@ -522,7 +523,12 @@ func TestDeliveryParity(t *testing.T) {
 					}
 				}
 				f.resetUsage()
-				f.expectStream(f.rig.do(http.MethodGet, f.rig.artifact), false)
+				rec := f.rig.do(http.MethodGet, f.rig.artifact)
+				if row.proxyOnly {
+					f.expectStream(rec, false)
+					return
+				}
+				f.expectRedirect(rec, f.objectKey(), false)
 			})
 		})
 	}

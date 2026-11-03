@@ -188,7 +188,7 @@ sequenceDiagram
     Note over CG: HEAD is a 405 here: answering it would mean fetching the file
     CG->>DN: is "tzdata" denied for this tenant?
     DN-->>CG: no (denied: 403, nothing fetched, also when cached)
-    CG->>GW: FetchWithAdapterAndMode(artifact, adapter)
+    CG->>GW: Deliver(artifact, adapter)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss

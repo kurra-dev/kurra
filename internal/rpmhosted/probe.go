@@ -204,7 +204,7 @@ func (p *Prober) upstreamHas(ctx context.Context, principal auth.Principal, m re
 	var raw io.ReadCloser
 	if sum, ok := rpmregistry.ChecksumName(primaryPath); ok {
 		art.ExpectedSHA256 = sum
-		raw, _, err = p.Gateway.FetchWithAdapterAndMode(ctx, principal, art, adapter)
+		raw, _, err = p.Gateway.FetchWithAdapter(ctx, principal, art, adapter)
 		if err != nil {
 			return false, err
 		}

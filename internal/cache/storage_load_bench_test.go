@@ -40,7 +40,7 @@ func BenchmarkHit_StorageInstrumentation(b *testing.B) {
 				}
 				adapter := &fakeAdapter{name: "npm", body: "tarball"}
 				gw := robustnessGateway(b, store, adapter)
-				if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+				if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 					b.Fatal(err)
 				}
 				loadtest.Run(b, workers, func(ctx context.Context) error {

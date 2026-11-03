@@ -215,7 +215,7 @@ func benchHit(b *testing.B, opts DeliverOptions) {
 	store := latencyStore{Store: memstore.New(), rtt: 2 * time.Millisecond}
 	adapter := &fakeAdapter{name: "npm", body: "tarball"}
 	gw := robustnessGateway(b, store, adapter)
-	if err := fetchFor(gw, robustnessArtifact, adapter, FetchModeCacheFirst); err != nil {
+	if err := fetchFor(gw, robustnessArtifact, adapter); err != nil {
 		b.Fatal(err)
 	}
 	b.ResetTimer()

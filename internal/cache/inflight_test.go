@@ -340,30 +340,6 @@ func TestUpstreamInflight_BodyHoldsTheSlot(t *testing.T) {
 	}
 }
 
-// A direct-mode download holds its slot until the client's stream ends.
-func TestUpstreamInflight_DirectModeHoldsUntilTheStreamEnds(t *testing.T) {
-	gw := inflightGateway(1, 0)
-	adapter := newHeldAdapter()
-	close(adapter.release)
-	p := auth.Principal{TenantID: "a"}
-
-	rc, _, err := gw.fetchMode(context.Background(), p, coldArt("x"), adapter, FetchModeDirect)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if n := executing(gw); n != 1 {
-		t.Fatalf("slots held while streaming = %d, want 1", n)
-	}
-	if _, _, err := gw.fetchMode(context.Background(), p, coldArt("y"), adapter, FetchModeDirect); err == nil {
-		t.Fatal("a second direct download opened past a cap of one")
-	}
-	if _, err := io.ReadAll(rc); err != nil {
-		t.Fatal(err)
-	}
-	_ = rc.Close()
-	requireNoSlots(t, gw)
-}
-
 // Long artifact bodies holding every artifact slot leave metadata reads their
 // own, which go through the metadata dispatcher.
 func TestUpstreamInflight_MetadataIsNotStarvedByArtifactBodies(t *testing.T) {

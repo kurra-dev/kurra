@@ -415,9 +415,10 @@ With `redirect`:
 - **Always streamed through kurra:** `config.json`, the sparse index files,
   search, every `HEAD`, small crates, and everything when the tenant's store
   cannot presign.
-- **Mirror misses:** a miss in `cache_first` mode is fetched, checked against
-  the index `cksum`, stored and then redirected like a hit. In `direct` mode the
-  miss streams to the client.
+- **Mirror misses:** a miss is fetched, checked against the index `cksum`,
+  stored and then redirected like a hit, unless it is a large crate cargo reads
+  as it arrives (see [the digest-pinned
+  tail](../gateway/flows.md#the-digest-pinned-tail)), which streams.
 - An unauthenticated request is `401` and a reserved name is `403`, never a
   redirect.
 

@@ -202,7 +202,8 @@ Things the diagram does not say on its own:
   while a quarter is free, when another wants some. Past the wait, a file whose checks read its bytes (a content
   verifier, a package's own metadata, a build attestation) is answered `503` with `Retry-After` and released to other
   replicas as a failed attempt, never a refusal, and one whose checks do not read them goes to storage from a few parts
-  in memory instead (at most `KURRA_FILL_DIRECT_MAX` such fetches per replica), giving its spool back once the parts
+  in memory instead (a storage-direct fill, at most `KURRA_FILL_DIRECT_MAX` per replica; it is still checked before
+  it commits, and has nothing to do with the retired `direct` fetch mode), giving its spool back once the parts
   read from it are sent, and is read back from storage once committed. A file larger than `KURRA_SPOOL_MAX_FILE_BYTES`
   is stored the same way, without being checked on its bytes, from its first byte when its size is known. A committed
   file moves to `KURRA_SPOOL_SERVE_BUDGET_BYTES` while its requests read it (or is read from storage when that has no
@@ -507,24 +508,30 @@ size. The presigned URL is a bearer credential, so only the host that signed it 
 
 ## Fetch modes
 
-A tenant (or organization) chooses what a cache miss does with `fetch_mode`, with an optional `fetch_mode_overrides`
-entry per ecosystem. The default is `cache_first`. A setting that is missing or unreadable resolves to `cache_first`.
-Docker and Helm OCI mirrors can also carry their own `blob_fetch_mode` on the registry, which wins over the tenant's
-setting in both directions for that registry's layers, but never over a `fetch_mode` or `fetch_mode_overrides` entry
-the organization sets for the ecosystem: the organization's pin applies instead.
+Every cache miss is served one way, `cache_first`: the fill fetches the file once for every concurrent caller, checks
+it, stores it, then serves it.
 
-| | `cache_first` | `direct` |
-| --- | --- | --- |
-| A miss | Fetch, check, store, then serve | Stream to the client while storing in the background |
-| Coalescing | One fetch for all concurrent callers | None: each caller fetches |
-| Reputation, blocklist, minimum age | Before the fetch | Before the fetch |
-| Signature and attestation policy | Once the file has arrived, before it is stored, from a fresh record | Before the fetch, with no record kept |
-| Expected digest | Checked once the file has arrived, before it is stored | Checked at end of stream; a mismatch fails the read and nothing is cached |
-| Package-facts re-check | Run | **Not run**: the client already has the bytes |
-| Catalog row | Written | **Not written** |
-| Redirect | Possible once stored | Not possible: bytes are already flowing |
+| A miss | |
+| --- | --- |
+| Coalescing | One fetch for all concurrent callers |
+| Reputation, blocklist, minimum age | Before the fetch |
+| Signature and attestation policy | Once the file has arrived, before it is stored, from a fresh record |
+| Expected digest | Checked once the file has arrived, before it is stored |
+| Package-facts re-check | Run |
+| Catalog row | Written |
+| Redirect | Possible once stored |
 
-`direct` is the one place the "content-keyed controls run before the first byte" invariant does not hold, apart from
-the narrow [digest-pinned tail](#the-digest-pinned-tail), where the client checks the bytes itself. It exists for
-tenants who accept that trade for first-byte latency. Name-keyed controls still run, because they need no bytes and
-`fetch_mode` is a performance setting, not a governance bypass.
+The content-keyed controls run before the first byte reaches a client, apart from the narrow
+[digest-pinned tail](#the-digest-pinned-tail), where the client checks the bytes itself and every tail is cut short
+if the fill does not commit.
+
+Three settings used to choose a `direct` mode that streamed a miss to one client while storing it, uncoalesced, with
+the checks at the end of the stream. It is retired, and `direct` now means `cache_first`:
+
+- a tenant's or organization's `fetch_mode`, and a `fetch_mode_overrides` entry, still accept `direct`, for ever. The
+  only value offered is `cache_first`; an organization's `fetch_mode` still replaces a tenant's overrides in the
+  effective settings.
+- a Docker mirror's `blob_fetch_mode` still accepts `direct`, and the registry API reports it as `cache_first`, the
+  mode in effect.
+
+None of the three is refused or warned about, and none changes how a miss is fetched.

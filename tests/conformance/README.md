@@ -143,11 +143,11 @@ capabilities; a client lacking one is **skipped**, never failed.
 | `security` | no credential leak, no direct Internet, TLS trust, bypass detection |
 | `delivery` | proxy vs redirect-to-storage: registry vs tenant setting, size threshold, cache hit, offline, `fetch_mode`, storage failure, presign expiry |
 | `age` | minimum release age: blocking, thresholds, version fallback, unknown release dates, per-ecosystem overrides, exceptions, cached artifacts; for ecosystems whose release dates the publisher states, the first-seen floor and its observe mode |
-| `governance` | manual blocks: refusal, listings, release, expiry, cached artifacts, dependants, `fetch_mode=direct` |
+| `governance` | manual blocks: refusal, listings, release, expiry, cached artifacts, dependants, a stored `fetch_mode=direct` |
 | `advisory` | advisory blocking: severity thresholds, enable/disable, first-pull checking, exceptions by advisory id, fail-open vs fail-closed |
 | `reputation` | typosquat detection: blocked, warned, clean, exceptions |
 | `reservations` | hosted-registry reservations shadowing a mirror |
-| `settings` | disabled ecosystems, token scoping, registry soft-delete, `fetch_mode`, tenant rate limit, upstream backoff, request coalescing, upstream credentials |
+| `settings` | disabled ecosystems, token scoping, registry soft-delete, the retired `fetch_mode=direct` resolving to the fill, tenant rate limit, upstream backoff, request coalescing, upstream credentials |
 | `lockfile` | installing from a lockfile on a clean machine; lockfile URLs on the proxy; a lockfile written against the public registry staying on the proxy |
 | `audit` | `npm audit` through the proxy (clean, with advisories, advisory source down), the registry ping |
 | `publish` | publishing to a hosted registry and installing it back, permissions, strict mode and reservations, duplicate versions, shadowing a public name, unpublish |
@@ -190,21 +190,20 @@ scenario passes:
   (`blockindex.Event.Backlog`).
 - **`advisory-settings-validated`** — `advisory_block_severity` accepted any
   string. It is now validated on the tenant and organization settings routes.
-- **`fetch-mode-direct-first-fetch`,
-  `delivery-direct-fetch-streams-first-then-redirects`** — with
-  `fetch_mode=direct` the background store used the request's context and was
-  cancelled when the response completed, so the next download missed again.
-  It now outlives the request; an abandoned download is still not stored.
-
-Policy is enforced in direct mode too: `min-age-enforced-in-direct-fetch-mode`,
-`governance-block-enforced-in-direct-fetch-mode` and
-`advisory-blocks-in-direct-fetch-mode` pass.
-
-Still open, found while fixing these (a kurra unit test, not a scenario):
-after a direct-mode write is abandoned or fails, its delayed cleanup `Delete`
-can remove an object a later fetch has just stored under the same key
-(`TestGatewayFetch_DirectModeAbortDoesNotCacheTruncatedArtifact` fails about
-one run in a few; it does at HEAD too).
+- **Direct fetch mode** used to stream a miss to one client while storing it,
+  uncoalesced, with the checks at the end of the stream; its background store
+  was once cancelled with the request, so the next download missed again. It
+  is retired: `fetch_mode`, `fetch_mode_overrides` and a Docker mirror's
+  `blob_fetch_mode` still accept `direct`, and it means `cache_first`. The
+  scenarios that set it now assert that: `fetch-mode-direct-is-the-fill`
+  (concurrent misses make one upstream download, stored before it is served),
+  `fetch-mode-override-direct-is-the-fill` (a corrupt artifact is a `502`
+  before any byte, and nothing is stored), `fetch-mode-org-pin-direct-is-the-fill`
+  (an organization's `direct` still pins, to the fill),
+  `delivery-stored-direct-fetch-mode-redirects-the-first-download`, and the
+  policies before any fetch in `min-age-enforced-with-stored-direct-fetch-mode`,
+  `governance-block-enforced-with-stored-direct-fetch-mode` and
+  `advisory-blocks-with-stored-direct-fetch-mode`.
 
 Behaviours the scenarios deliberately record rather than judge:
 

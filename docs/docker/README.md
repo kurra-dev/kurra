@@ -374,16 +374,16 @@ credential budget or a setting.
   keeps working. Its registry resource carries `credential_recommended: true`
   and a warning until an upstream credential is attached, and neither once one
   is.
-- **Blob misses.** By default a layer that is not cached is downloaded into
-  storage and checked against policy before the first byte is served
-  (`blob_fetch_mode: cache_first`). A mirror can opt into
-  `blob_fetch_mode: direct` (registry `settings`): the layer is streamed to
-  the client while it is stored, and on the first pull of a layer its digest,
-  signature and attestation are checked at the end of the stream instead of
-  before the first byte; a layer that fails one is not stored. Choosing or changing it is audited
-  (`registry.blob_fetch_mode`). A `fetch_mode` the organization sets (or a
-  `fetch_mode_overrides` entry for `docker`) applies instead of the mirror's
-  own setting. Manifests are always cache-first.
+- **Blob misses.** A layer that is not cached is fetched once for every
+  client pulling it, checked against policy and stored before it is served
+  (`blob_fetch_mode: cache_first`, the only mode). A client that pulls the
+  layer by its digest reads it as it arrives, and the pull is cut short if the
+  layer fails a check (see [the digest-pinned
+  tail](../gateway/flows.md#the-digest-pinned-tail)). The retired
+  `blob_fetch_mode: direct` is still accepted in registry `settings`, means
+  the same, and the registry API reports it as `cache_first`; so does a
+  `fetch_mode` or `fetch_mode_overrides` entry of `direct`. Manifests are
+  always cache-first.
 - **Deny list.** A repository that a reservation of the organization covers
   (repository-name prefixes on `/` boundaries) is `403` `DENIED` on every route
   (manifests, blobs, `tags/list`, referrers, `HEAD` included) before the cache
@@ -421,9 +421,10 @@ With `redirect`:
 - **Always streamed through kurra:** manifests and tags, `tags/list`, referrers,
   every `HEAD`, blobs under the minimum size, and every blob when the
   tenant's store cannot presign.
-- **Mirror misses:** a blob miss in `cache_first` mode (the default) is stored
-  first and then redirected like a hit. In `direct` mode the miss streams to the
-  client while it is stored; later pulls redirect.
+- **Mirror misses:** a blob miss is stored first and then redirected like a
+  hit, unless it is a large blob the client reads as it arrives (see [the
+  digest-pinned tail](../gateway/flows.md#the-digest-pinned-tail)), which
+  streams; later pulls redirect.
 - Authentication and the mirror's deny list are checked before a URL is minted: an
   unauthenticated request is `401` and a refused repository is `403`, never a
   redirect.

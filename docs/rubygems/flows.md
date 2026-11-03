@@ -25,7 +25,7 @@ sequenceDiagram
 
     Gem->>CG: GET /rubygems/rubygems/gems/rake-13.4.2.gem
     CG->>CG: deny list under every name the file can belong to
-    CG->>GW: FetchWithAdapterAndMode(artifact under the registry's prefix)
+    CG->>GW: Deliver(artifact under the registry's prefix)
     alt cache hit
         CG->>GW: current versions document: yanked?
         GW-->>CG: bytes from storage (404 if yanked upstream)

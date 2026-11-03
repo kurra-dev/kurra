@@ -152,11 +152,9 @@ type Gateway struct {
 	// storage without their own settings, such as hosted registries.
 	Delivery DeliveryConfig
 
-	// Settings resolves a tenant's effective settings, used to pick
-	// FetchMode (see ResolveFetchMode) — only consulted by
-	// FetchWithAdapterAndMode; FetchWithAdapter
-	// always uses FetchModeCacheFirst regardless. Nil means always
-	// FetchModeCacheFirst.
+	// Settings resolves a tenant's effective settings, for the controls
+	// that read them (disabled ecosystems, fail-closed governance, content
+	// verification). Nil reads every setting as unset.
 	Settings SettingsResolver
 
 	// Quota is the optional upstream-quota hook — see UpstreamQuota's doc.
@@ -186,7 +184,7 @@ type Gateway struct {
 	// headers), Health is recorded directly by internal/api's fetch call
 	// sites, since the failure signal it needs (a genuine upstream error
 	// vs. one of this package's own policy/quota decisions) is only
-	// distinguishable after FetchWithAdapterAndMode has
+	// distinguishable after Deliver or FetchWithAdapter has
 	// already returned.
 	Health HealthTracker
 	// HealthDistributed is Health's Valkey-backed alternative
@@ -199,12 +197,10 @@ type Gateway struct {
 	// Blocklist optionally applies a manually-set verdict (an admin's
 	// denylist/isolate action — see BlocklistChecker's doc). Nil by
 	// default, meaning no override is possible — an enterprise-only
-	// capability. It is checked unconditionally, at all three fetchMode call
-	// sites — a cache hit (fetchMode), a cache_first-mode miss
-	// (populate), and a direct-mode miss (fetchDirect) — since "prevent
-	// further downloads" has to also stop an artifact that was already
-	// cached before it was blocked, and fetch_mode is a performance
-	// knob, not a governance bypass.
+	// capability. It is checked unconditionally, at both of deliver's call
+	// sites — a cache hit and a miss (populate) — since "prevent further
+	// downloads" has to also stop an artifact that was already cached
+	// before it was blocked.
 	Blocklist BlocklistChecker
 
 	// Refusals optionally indexes every artifact a gate refuses (Blocklist,
@@ -215,7 +211,7 @@ type Gateway struct {
 	// Reputation optionally gates a not-yet-fetched artifact's name for
 	// typo-squatting/name-abuse risk — see ReputationChecker's doc and
 	// the typosquatting design. Nil by default (no-op); checked before
-	// Blocklist at all three call sites (see Blocklist's doc) since it's
+	// Blocklist at both call sites (see Blocklist's doc) since it's
 	// pure in-memory string comparison, cheaper than any
 	// BlocklistChecker implementation. Unlike Blocklist's
 	// fail-open error handling elsewhere in this file, a Reputation.Check
@@ -224,7 +220,7 @@ type Gateway struct {
 
 	// Age optionally enforces a minimum release age — see AgeChecker's
 	// doc. Nil by default (no policy); checked after Blocklist at the
-	// same three call sites, fail-secure on error.
+	// same two call sites, fail-secure on error.
 	Age AgeChecker
 
 	// Signatures optionally verifies the registry signature of each file as
@@ -283,8 +279,7 @@ type Gateway struct {
 	observed bool
 
 	// goroutines runs the work a fetch leaves behind after its response, such
-	// as a direct-mode write that finishes after the client has its last byte,
-	// and every coalesced fill. Never nil — see WithGoroutines.
+	// as every coalesced fill. Never nil — see WithGoroutines.
 	goroutines *safego.Group
 	// fillStopCtx stops the coalesced fills when it ends — see
 	// WithFillStopContext.

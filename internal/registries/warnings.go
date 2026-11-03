@@ -96,9 +96,11 @@ func (r Registry) effectiveDelivery() EffectiveDelivery {
 }
 
 // MarshalJSON adds the computed warnings, credential state and delivery to
-// every response that carries a registry.
+// every response that carries a registry, and reports its settings as they
+// take effect.
 func (r Registry) MarshalJSON() ([]byte, error) {
 	type plain Registry
+	r.Settings = effectiveSettings(r.Ecosystem, r.Settings)
 	r.Warnings = r.computeWarnings()
 	r.CredentialRecommended = r.credentialRecommended()
 	if c, ok := DeliveryCapabilityFor(r.Ecosystem, r.Kind, r.Addressing); ok {

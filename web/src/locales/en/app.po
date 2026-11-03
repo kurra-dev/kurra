@@ -1405,7 +1405,7 @@ msgstr "Advisory sync turned on"
 msgid "activity.action.periodic-job-run"
 msgstr "Ran periodic job"
 
-#. Name of an event in the activity feed.
+#. Name of an event in the activity feed. No longer recorded: it names events from before the Direct fetch mode of a Docker mirror was retired.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.action.registry-blob-fetch-mode"
@@ -17791,19 +17791,13 @@ msgstr "Redirect to storage"
 msgid "registry-common.settings.delivery-mode-storage-link"
 msgstr "Open object storage"
 
-#. Option of the fetch mode setting: store the layer before serving it.
+#. Option of the fetch mode setting, its only one: store and check the layer before serving it.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.fetch-mode-cache-first"
 msgstr "Cache first (default)"
 
-#. Option of the fetch mode setting: stream the layer from the upstream. The checks run once the stream ends, which the label must say.
-#. js-lingui-explicit-id
-#: src/app/screens/registry-common/settings-model.ts
-msgid "registry-common.settings.fetch-mode-direct"
-msgstr "Direct (checked at end of stream)"
-
-#. Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first and Direct are the two option names.
+#. Helper text of the fetch mode setting. A layer is one part of a Docker image. Cache first is the only option name; Direct is the name of a mode that no longer exists.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.fetch-mode-help"

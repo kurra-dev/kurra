@@ -28,7 +28,7 @@ sequenceDiagram
     CG->>CG: filename must belong to project left-pad (else 404)
     CG->>Den: MirrorDenied for every project the filename could be
     CG->>GW: blocklist and reputation for every other project the filename could be
-    CG->>GW: FetchWithAdapterAndMode(artifact scoped to the registry)
+    CG->>GW: Deliver(artifact scoped to the registry)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss

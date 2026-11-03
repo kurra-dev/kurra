@@ -78,7 +78,7 @@ func validValue(s shape, key string) any {
 	case "module_passthrough":
 		return "allow"
 	case "blob_fetch_mode":
-		return "direct"
+		return "cache_first"
 	case "gc_grace_hours", "untagged_retention_days", "valid_until_days":
 		return float64(30)
 	case "merge_pruned_versions", "oci":

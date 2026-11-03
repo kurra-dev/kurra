@@ -180,7 +180,7 @@ sequenceDiagram
 
     Apt->>CG: GET /apt/debian/dists/bookworm/main/binary-amd64/by-hash/SHA256/{hash}
     CG->>CG: resolve the slug; the digest in the path becomes the expected checksum
-    CG->>GW: FetchWithAdapterAndMode(artifact with ExpectedSHA256, adapter)
+    CG->>GW: Deliver(artifact with ExpectedSHA256, adapter)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss
@@ -211,7 +211,7 @@ sequenceDiagram
     DN-->>CG: no (denied: 403, nothing fetched)
     CG->>DN: any name denied at all?
     alt nothing is denied
-        CG->>GW: FetchWithAdapterAndMode(artifact, adapter)
+        CG->>GW: Deliver(artifact, adapter)
     else something is denied and the package is cached
         CG->>GW: fetch (a hit); read the control file from the first bytes
         CG->>CG: Package or Provides denied? 403 : serve

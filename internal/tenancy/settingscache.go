@@ -14,7 +14,7 @@ import (
 // DefaultSettingsCacheTTL bounds how stale a tenant's effective-settings
 // lookup can be — the same tradeoff internal/api/oci.go's upstreamCacheTTL
 // makes for upstream lookups: short enough that a settings change (e.g.
-// flipping fetch_mode) takes effect quickly, long enough to spare a DB
+// flipping disabled_ecosystems) takes effect quickly, long enough to spare a DB
 // round trip on every cache miss. Not a full invalidation design; that
 // isn't needed yet. KURRA_SETTINGS_CACHE_TTL overrides it.
 const DefaultSettingsCacheTTL = 30 * time.Second

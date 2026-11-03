@@ -18,7 +18,7 @@ import (
 // ("suspicious") decision, which internal/api surfaces as a response
 // header rather than a hard block (see the typosquatting design). This is the
 // entry point internal/api's ecosystem handlers call directly, before
-// Deliver/FetchWithAdapterAndMode ever runs, so they have the full Verdict to act
+// Deliver/FetchWithAdapter ever runs, so they have the full Verdict to act
 // on; checkReputation (below) is the same check applied internally, as
 // defense-in-depth, but only ever treats Block as fatal. Returns
 // policy.Allow, nil when Reputation is nil.

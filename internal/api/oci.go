@@ -121,24 +121,6 @@ type ociMirror struct {
 	// keys judge a chart's provenance) and the shared upstream credential it
 	// references, if any.
 	ocimirror.Mirror
-	// blobFetchMode is the mirror's own blob_fetch_mode, empty when it sets
-	// none and the tenant's fetch_mode applies. An explicit value wins over
-	// the tenant's in both directions: direct streams a layer that is not
-	// cached yet while storing it; cache_first stores, scans and gates it
-	// first. A fetch_mode the organization sets for docker wins over it.
-	blobFetchMode string
-}
-
-// blobFetch is the fetch mode the mirror's own setting forces, and false
-// when it sets none.
-func (m ociMirror) blobFetch() (cache.FetchMode, bool) {
-	switch m.blobFetchMode {
-	case registries.BlobFetchDirect:
-		return cache.FetchModeDirect, true
-	case registries.BlobFetchCacheFirst:
-		return cache.FetchModeCacheFirst, true
-	}
-	return cache.FetchModeCacheFirst, false
 }
 
 const ociMirrorContextKey = "oci.mirror"
@@ -463,17 +445,10 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 		}
 	}
 
-	// The mirror's own blob_fetch_mode, when set, decides a miss; otherwise
-	// the tenant's fetch_mode does.
-	var mode *cache.FetchMode
-	m, _ := ociMirrorFrom(c)
-	if forced, set := m.blobFetch(); set {
-		mode = &forced
-	}
 	// A HEAD never redirects: a presigned URL is signed for GET.
-	opts := cache.DeliverOptions{Mode: mode, NoTail: true}
+	opts := cache.DeliverOptions{NoTail: true}
 	if !head {
-		opts = deliverOptions(c, deps, principal, art, registries.RouteArtifact, mode)
+		opts = deliverOptions(c, deps, principal, art, registries.RouteArtifact)
 	}
 	// A redirect hands the Range header to storage with the client; only a
 	// stream is ranged here.
@@ -650,7 +625,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem ecosystem.Ecosys
 	principal := PrincipalFrom(c)
 	art := scopeOCIArtifact(c, registry.Artifact{Ecosystem: string(ecosystem), Name: parsed.Repo, Path: "manifests/" + parsed.Ref, UpstreamID: upstreamID, ExpectedSHA256: ociExpectedSHA256(parsed.Ref)})
 
-	rc, hit, err := deps.Gateway.FetchWithAdapterAndMode(c.Request.Context(), principal, art, adapter)
+	rc, hit, err := deps.Gateway.FetchWithAdapter(c.Request.Context(), principal, art, adapter)
 	if err != nil {
 		ociFetchError(c, deps, art, err)
 		return

@@ -26,7 +26,7 @@ sequenceDiagram
 
     Go->>CG: GET /go/go-proxy/github.com/pkg/errors/@v/v0.9.1.zip
     CG->>DN: MirrorDenied(tenant, go, github.com/pkg/errors)
-    CG->>GW: FetchWithAdapterAndMode(artifact: registry, name, version=v0.9.1, path="zip")
+    CG->>GW: Deliver(artifact: registry, name, version=v0.9.1, path="zip")
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss

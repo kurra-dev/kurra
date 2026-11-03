@@ -51,7 +51,7 @@ sequenceDiagram
     alt this file's location is denied
         CG-->>Dnf: 403 (dnf aborts the transaction)
     else
-        CG->>GW: FetchWithAdapterAndMode(artifact, adapter)
+        CG->>GW: Deliver(artifact, adapter)
         GW-->>CG: bytes (from storage, or fetched and stored)
         CG-->>Dnf: 200 .rpm bytes
     end
@@ -88,7 +88,7 @@ sequenceDiagram
 
     Dnf->>CG: GET /rpm/epel/Packages/g/gpgverify-1-1.el9.noarch.rpm
     CG->>CG: resolve registry; rpmParsePackageFilename -> name "gpgverify", version "1-1.el9"
-    CG->>GW: FetchWithAdapterAndMode(artifact, adapter)
+    CG->>GW: Deliver(artifact, adapter)
     alt cache hit
         GW-->>CG: bytes from storage
     else cache miss

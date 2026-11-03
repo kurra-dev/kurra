@@ -443,7 +443,8 @@ and the `delivery` object in registry responses.
   (hosted) is a `307` to a presigned URL on the tenant's bucket.
 - **Always streamed through kurra:** manifests and tags, `tags/list`,
   referrers, every `HEAD`, small blobs, and everything when the store cannot
-  presign. A mirror miss in `direct` fetch mode streams too.
+  presign. A mirror miss that is tailed (a large blob fetched by its digest,
+  read as it arrives) streams too.
 - The classic repository of the same registry (below) is never redirected.
 
 **Classic chart repositories** (path-addressed, `/helm/<slug>/`) are proxy only,
