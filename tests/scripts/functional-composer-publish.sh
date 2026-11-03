@@ -50,7 +50,7 @@ assert_status 409 -H "Authorization: ${bearer}" -F version=1.0.0 -F "zip=@${work
 assert_status 409 -H "Authorization: ${bearer}" -F version=v1.0.0 -F "zip=@${work}/package.zip" -X POST "$upload"
 
 echo "5. A package the registry does not have is a 404, never a fetch from Packagist"
-BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
+BASIC="$(basic_auth)"
 assert_status 404 -H "Authorization: ${BASIC}" "${base}/p2/psr/log.json"
 
 echo "6. A path without a registry slug is not served"

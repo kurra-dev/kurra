@@ -12,7 +12,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-basic="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
+basic="$(basic_auth)"
 slug="$(functional_slug apk)"
 
 # apk_install <slug>: fresh container = cold apk cache.

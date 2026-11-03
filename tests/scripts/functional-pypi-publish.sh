@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-basic="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
+basic="$(basic_auth)"
 tenant_id="$(kurra_tenant_id)"
 work="$(mktemp -d)"
 slug="func-pypi-$$"

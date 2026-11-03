@@ -67,13 +67,20 @@ sha256_hex() {
 }
 
 # kurl is curl with the stack's certificate trusted when it is there, and
-# verification skipped otherwise (a throwaway self-signed certificate).
+# verification skipped otherwise (a throwaway self-signed certificate). A
+# failure of curl's own is printed, so a script that dies on it says why.
 kurl() {
   if [ -s "$KURRA_CA_FILE" ]; then
-    curl -s --cacert "$KURRA_CA_FILE" "$@"
+    curl -sS --cacert "$KURRA_CA_FILE" "$@"
   else
-    curl -sk "$@"
+    curl -sSk "$@"
   fi
+}
+
+# basic_auth prints the Authorization value for HTTP Basic with the token as
+# the password, on one line whatever base64 wraps at (GNU's wraps at 76).
+basic_auth() {
+  echo "Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64 | tr -d '\n')"
 }
 
 # api is kurl as the admin: `api [curl args] <url>`.
