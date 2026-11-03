@@ -50,6 +50,21 @@ type DigestLookupAdapter interface {
 	LookupDigests(ctx context.Context, art Artifact, cred *Credential) (sha256Hex, sha512Hex string, err error)
 }
 
+// ClientVerifier is implemented by adapters whose clients check a file they
+// download against a digest they already hold, one that did not come from the
+// file's own bytes: an OCI blob's digest, an npm packument's integrity. The
+// cache may stream such a file to them while it is still being fetched, since
+// a check of kurra's own that fails at the end cuts the stream short, and the
+// client would refuse those bytes anyway. A checksum a client only warns about
+// does not count.
+type ClientVerifier interface {
+	Adapter
+	// ClientVerifies reports whether the client checks art's bytes. art is as
+	// the fill holds it, with the digest its registry's metadata states
+	// already looked up.
+	ClientVerifies(art Artifact) bool
+}
+
 // SelfThrottledLookup marks a DigestLookupAdapter whose lookup reads through
 // the cache gateway itself (apt's repository files are fetched by a source the
 // mirror binds to the adapter), so every read is already credentialed, rate

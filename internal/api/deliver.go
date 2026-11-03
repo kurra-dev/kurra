@@ -58,10 +58,12 @@ func tenantSettings(ctx context.Context, deps Deps, tenantID string) map[string]
 	return settings
 }
 
-// deliverOptions are the Gateway delivery options for a request.
+// deliverOptions are the Gateway delivery options for a GET. One for a range
+// is never served by tailing a fill.
 func deliverOptions(c *gin.Context, deps Deps, principal auth.Principal, art registry.Artifact, class registries.RouteClass, mode *cache.FetchMode) cache.DeliverOptions {
 	return cache.DeliverOptions{
 		Mode:     mode,
+		NoTail:   c.GetHeader("Range") != "",
 		Redirect: wantsRedirect(c, deps, principal, class),
 		MinBytes: deps.RedirectMinBytes,
 		Presign: storage.PresignOptions{
@@ -140,7 +142,7 @@ func serveArtifactHead(c *gin.Context, deps Deps, principal auth.Principal, art 
 			return
 		}
 	}
-	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, cache.DeliverOptions{Mode: mode})
+	d, err := deps.Gateway.Deliver(ctx, principal, art, adapter, cache.DeliverOptions{Mode: mode, NoTail: true})
 	if !handleFetchError(c, deps, art, err, relay...) {
 		return
 	}

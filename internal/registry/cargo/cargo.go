@@ -121,6 +121,14 @@ func (a *Adapter) FetchWithCredential(ctx context.Context, art registry.Artifact
 	return a.fetch(ctx, art, &cred)
 }
 
+var _ registry.ClientVerifier = (*Adapter)(nil)
+
+// ClientVerifies implements registry.ClientVerifier: cargo checks a crate
+// against the cksum its index entry gives, which the request carries.
+func (a *Adapter) ClientVerifies(art registry.Artifact) bool {
+	return strings.HasSuffix(art.Path, ".crate") && art.ExpectedSHA256 != ""
+}
+
 // DownloadURL is where art's .crate is downloaded from. art.ExpectedSHA256
 // fills the {sha256-checksum} marker.
 func (a *Adapter) DownloadURL(art registry.Artifact) (string, error) {

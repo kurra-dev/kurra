@@ -13,6 +13,7 @@ import (
 	"runtime/debug"
 	"runtime/metrics"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -88,6 +89,10 @@ type scaleShape struct {
 	connRate, nicRate float64
 	spoolBudget       int64
 	redirect          bool
+	// sized has each response state its length; verifies has the client check
+	// each file against a digest it already holds; badDigest gives every
+	// request a digest the bytes do not match.
+	sized, verifies, badDigest bool
 	// A client tries attempts times, each for at most timeout, waiting as its
 	// answer's Retry-After says between them, until the run ends at runFor.
 	attempts int
@@ -156,9 +161,16 @@ type scaleUpstream struct {
 
 // scaleAdapter is one replica's way to the upstream, through its own link.
 type scaleAdapter struct {
-	up  *scaleUpstream
-	nic *scaleLink
+	up    *scaleUpstream
+	nic   *scaleLink
+	sized bool
 }
+
+// scaleVerifiedAdapter is scaleAdapter for a client that checks each file
+// against a digest it already holds.
+type scaleVerifiedAdapter struct{ *scaleAdapter }
+
+func (scaleVerifiedAdapter) ClientVerifies(registry.Artifact) bool { return true }
 
 func (a *scaleAdapter) Name() string { return "npm" }
 
@@ -173,8 +185,17 @@ func (a *scaleAdapter) Fetch(ctx context.Context, _ registry.Artifact) (io.ReadC
 	}
 	a.up.open.Inc()
 	a.up.live.Add(1)
-	return &scaleBody{left: a.up.size, conn: &scaleLink{rate: a.up.connRate}, nic: a.nic, up: a.up}, nil
+	body := &scaleBody{left: a.up.size, conn: &scaleLink{rate: a.up.connRate}, nic: a.nic, up: a.up}
+	if a.sized {
+		return scaleSizedBody{body}, nil
+	}
+	return body, nil
 }
+
+// scaleSizedBody is scaleBody stating its length, as a Content-Length does.
+type scaleSizedBody struct{ *scaleBody }
+
+func (b scaleSizedBody) BodySize() int64 { return b.up.size }
 
 // scaleBody is one response, paced by its connection and its replica's link.
 type scaleBody struct {
@@ -488,6 +509,7 @@ type scaleRun struct {
 
 	ok, failed, attempts                       loadtest.Counter
 	busy, spoolFull, storageWrite, timeouts    loadtest.Counter
+	cut, cutBytes                              loadtest.Counter
 	other                                      loadtest.Counter
 	otherOnce                                  sync.Once
 	firstOther                                 string
@@ -521,7 +543,7 @@ func runScaleOnce(b *testing.B, sh scaleShape) *scaleRun {
 		leaser = newScaleLeaser()
 	}
 	gws := make([]*Gateway, sh.replicas)
-	adapters := make([]*scaleAdapter, sh.replicas)
+	adapters := make([]registry.Adapter, sh.replicas)
 	for i := range gws {
 		dir, err := os.MkdirTemp(b.TempDir(), "spool")
 		if err != nil {
@@ -541,7 +563,11 @@ func runScaleOnce(b *testing.B, sh scaleShape) *scaleRun {
 			gw.Leaser = leaser
 		}
 		gws[i] = gw
-		adapters[i] = &scaleAdapter{up: up, nic: &scaleLink{rate: sh.nicRate}}
+		a := &scaleAdapter{up: up, nic: &scaleLink{rate: sh.nicRate}, sized: sh.sized}
+		adapters[i] = a
+		if sh.verifies {
+			adapters[i] = scaleVerifiedAdapter{a}
+		}
 	}
 
 	type request struct{ key, replica int }
@@ -614,10 +640,13 @@ func settleScale(gws []*Gateway, up *scaleUpstream) {
 
 // request is one client asking for key until it is served, refused for good,
 // out of attempts or out of time.
-func (r *scaleRun) request(ctx context.Context, sh scaleShape, gw *Gateway, adapter *scaleAdapter, key int) {
+func (r *scaleRun) request(ctx context.Context, sh scaleShape, gw *Gateway, adapter registry.Adapter, key int) {
 	name := "pkg-" + strconv.Itoa(key)
 	principal := auth.Principal{TenantID: "t" + strconv.Itoa(key%sh.tenants)}
 	art := registry.Artifact{Ecosystem: "npm", Name: name, Version: "1.0.0", Path: name + "-1.0.0.tgz"}
+	if sh.badDigest {
+		art.ExpectedSHA256 = strings.Repeat("0", 64)
+	}
 	opts := DeliverOptions{Redirect: sh.redirect}
 	began := time.Now()
 	for attempt := 1; ; attempt++ {
@@ -658,17 +687,21 @@ func (r *scaleRun) deliver(ctx context.Context, gw *Gateway, principal auth.Prin
 	defer func() { _ = d.Body.Close() }()
 	buf := scaleBuffers.Get().(*[]byte)
 	defer scaleBuffers.Put(buf)
-	first := true
+	var read int64
 	for {
 		n, err := d.Body.Read(*buf)
-		if n > 0 && first {
+		if n > 0 && read == 0 {
 			r.ttfb.Record(time.Since(began))
-			first = false
 		}
+		read += int64(n)
 		if err == io.EOF {
 			return nil
 		}
 		if err != nil {
+			if read > 0 {
+				r.cut.Add(1)
+				r.cutBytes.Add(read)
+			}
 			return err
 		}
 	}
@@ -711,6 +744,10 @@ func (r *scaleRun) report(b *testing.B, sh scaleShape) {
 		if c.Load() > 0 {
 			b.ReportMetric(perRequest(c.Load()), name+"/request")
 		}
+	}
+	if sh.badDigest || r.cut.Load() > 0 {
+		b.ReportMetric(perRequest(r.cut.Load()), "cut/request")
+		b.ReportMetric(float64(r.cutBytes.Load())/mib, "cut-MiB")
 	}
 	b.ReportMetric(float64(r.fetches)/float64(sh.keys), "fetches/key")
 	b.ReportMetric(float64(r.upstreamBytes)/mib, "upstream-MiB")
@@ -834,6 +871,33 @@ func BenchmarkFillScale_StoreAndForward(b *testing.B) {
 		b.Run(fmt.Sprintf("fills=%d", fills), func(b *testing.B) {
 			runScale(b, scaleShape{keys: fills, waiters: 1, replicas: 1, size: 8 << 20, nicRate: 100 << 20})
 		})
+	}
+}
+
+// BenchmarkFillScale_Tail is one large cold file, each response stating its
+// length, asked for by a few clients at once over a connection slower than the
+// store: the first byte when the client checks the file against a digest it
+// already holds (verified) and when it does not (unverified), and what the
+// clients of a verified file that fails its digest check read before they
+// fail (bad-digest), which must never be the whole file.
+func BenchmarkFillScale_Tail(b *testing.B) {
+	arms := []struct {
+		name          string
+		verifies, bad bool
+	}{
+		{"verified", true, false},
+		{"unverified", false, false},
+		{"bad-digest", true, true},
+	}
+	for _, arm := range arms {
+		for _, size := range []int64{64 << 20, 256 << 20} {
+			b.Run(fmt.Sprintf("%s/size=%s", arm.name, sizeLabel(size)), func(b *testing.B) {
+				runScale(b, scaleShape{
+					keys: 1, waiters: 4, replicas: 1, size: size, connRate: 32 << 20,
+					sized: true, verifies: arm.verifies, badDigest: arm.bad,
+				})
+			})
+		}
 	}
 }
 

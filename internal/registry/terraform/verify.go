@@ -12,7 +12,17 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-var _ registry.ContentVerifier = (*Adapter)(nil)
+var (
+	_ registry.ContentVerifier = (*Adapter)(nil)
+	_ registry.ClientVerifier  = (*Adapter)(nil)
+)
+
+// ClientVerifies implements registry.ClientVerifier: terraform checks a
+// provider archive against the hashes its version's SHA256SUMS, and the
+// dependency lock file, give for it.
+func (a *Adapter) ClientVerifies(art registry.Artifact) bool {
+	return a.VerifiesContent(art)
+}
 
 // VerifiesContent implements registry.ContentVerifier: a provider archive is
 // judged against its version's signed SHA256SUMS. A module archive is not: the

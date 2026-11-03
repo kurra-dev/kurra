@@ -22,6 +22,16 @@ func (a *Adapter) DigestMetadata(art registry.Artifact) (registry.Artifact, bool
 	return meta, true
 }
 
+var _ registry.ClientVerifier = (*Adapter)(nil)
+
+// ClientVerifies implements registry.ClientVerifier: npm checks a tarball
+// against the dist.integrity of the packument it resolved it from, the digest
+// the fill looked up.
+func (a *Adapter) ClientVerifies(art registry.Artifact) bool {
+	_, tarball := fileversion.NPM(art.Name, art.Path)
+	return tarball && (art.ExpectedSHA256 != "" || art.ExpectedSHA512 != "")
+}
+
 // ExpectedDigests implements registry.DigestAdapter from the packument's
 // dist.integrity for the tarball's version: a Subresource Integrity string
 // of one or more space-separated "<algorithm>-<base64>" tokens. Only sha256

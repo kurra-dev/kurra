@@ -20,6 +20,15 @@ func (a *Adapter) DigestMetadata(art registry.Artifact) (registry.Artifact, bool
 	return meta, true
 }
 
+var _ registry.ClientVerifier = (*Adapter)(nil)
+
+// ClientVerifies implements registry.ClientVerifier: pip checks a file against
+// the hash its index link carries (#sha256=), the digest the fill looked up.
+func (a *Adapter) ClientVerifies(art registry.Artifact) bool {
+	_, _, _, ok := splitFilePath(art.Path)
+	return ok && (art.ExpectedSHA256 != "" || art.ExpectedSHA512 != "")
+}
+
 // ExpectedDigests implements registry.DigestAdapter from the index entry
 // whose URL is art's file: its hashes, or for a PEP 658 ".metadata" file the
 // hashes the entry states for its core metadata. Only sha256 and sha512 are

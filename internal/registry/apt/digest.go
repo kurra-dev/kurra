@@ -13,7 +13,18 @@ import (
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-var _ registry.SelfThrottledLookup = (*Adapter)(nil)
+var (
+	_ registry.SelfThrottledLookup = (*Adapter)(nil)
+	_ registry.ClientVerifier      = (*Adapter)(nil)
+)
+
+// ClientVerifies implements registry.ClientVerifier: apt checks an index file
+// named by its hash against the hash the signed Release lists for it. A
+// package is checked too, but its own file is read for the facts it states
+// before it is served, so it is never streamed early and is left out here.
+func (a *Adapter) ClientVerifies(art registry.Artifact) bool {
+	return Classify(art.Path) == KindByHash && (art.ExpectedSHA256 != "" || art.ExpectedSHA512 != "")
+}
 
 // listingMemo remembers what a Packages index lists, by the SHA-256 the Release
 // names for that index. The index is keyed by its content, so a remembered

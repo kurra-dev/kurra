@@ -101,6 +101,7 @@ func TestDeliveredStream_Buffering(t *testing.T) {
 		{"hit", cache.Delivery{Hit: true}, BufferingAllowed},
 		{"cache_first miss, read back from storage", cache.Delivery{}, BufferingAllowed},
 		{"direct miss", cache.Delivery{Direct: true}, BufferingOff},
+		{"tailed miss", cache.Delivery{Tail: true}, BufferingOff},
 	} {
 		if got := deliveredStream(art, tc.d).Buffering; got != tc.want {
 			t.Errorf("%s: Buffering = %q, want %q", tc.name, got, tc.want)
