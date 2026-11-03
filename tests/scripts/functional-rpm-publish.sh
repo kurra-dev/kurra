@@ -51,7 +51,7 @@ echo "4. Re-uploading the same NEVRA is rejected (immutable once published)"
 assert_status 409 -H "Authorization: ${bearer}" -F "rpm=@${fixture}" -X POST "$upload"
 
 echo "5. A package the registry does not have is a 404, never a fetch from another repository"
-BASIC="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
+BASIC="$(basic_auth)"
 assert_status 404 -H "Authorization: ${BASIC}" "${KURRA_BASE_URL}/rpm/${slug}/Packages/nope-1.0-1.noarch.rpm"
 
 echo "6. A path without a registry slug is not served"

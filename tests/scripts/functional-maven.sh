@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source tests/scripts/lib.sh
 
-basic="Basic $(printf 'x:%s' "$KURRA_TOKEN" | base64)"
+basic="$(basic_auth)"
 functional_mirror maven https://repo1.maven.org/maven2
 slug="$FUNCTIONAL_SLUG"
 mirror="${KURRA_BASE_URL}/maven/${slug}"
