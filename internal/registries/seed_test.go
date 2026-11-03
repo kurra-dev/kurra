@@ -127,6 +127,29 @@ func TestEnsureSeedMirrorsCreatesTheSetOnce(t *testing.T) {
 	}
 }
 
+// An edition that requires a Docker Hub credential leaves the anonymous
+// Docker Hub default out and records nothing for it, so a run without the
+// option still creates it.
+func TestEnsureSeedMirrorsCanSkipTheAnonymousDockerHubMirror(t *testing.T) {
+	f := &seedFake{baseDomain: true}
+	ctx := context.Background()
+
+	res, err := EnsureSeedMirrors(ctx, f, "t1", SkipAnonymousDockerHub(true))
+	if err != nil || len(res.Created) != len(SeedMirrors)-1 {
+		t.Fatalf("skipping: created %d, err %v; want all but one", len(res.Created), err)
+	}
+	for _, r := range f.rows {
+		if r.SeedKey == "docker-hub" {
+			t.Fatalf("the Docker Hub default was seeded: %+v", r)
+		}
+	}
+
+	res, err = EnsureSeedMirrors(ctx, f, "t1", SkipAnonymousDockerHub(false))
+	if err != nil || len(res.Created) != 1 || res.Created[0].SeedKey != "docker-hub" {
+		t.Fatalf("a later run without skipping created %+v, err %v; want the Docker Hub default", res.Created, err)
+	}
+}
+
 func TestEnsureSeedMirrorsDoesNotRecreateRemovedSeed(t *testing.T) {
 	f := &seedFake{baseDomain: true}
 	ctx := context.Background()

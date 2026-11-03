@@ -47,6 +47,17 @@ type cosignUpstream struct {
 	// sigRequests counts requests for the signature tag, which an inheriting
 	// manifest must not make.
 	sigRequests int
+	// requests is every request, as "<method> <path under the repository>".
+	requests []string
+}
+
+// sent returns the requests sent so far and forgets them.
+func (u *cosignUpstream) sent() []string {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	out := u.requests
+	u.requests = nil
+	return out
 }
 
 func newCosignUpstream(t *testing.T) *cosignUpstream {
@@ -60,6 +71,9 @@ func newCosignUpstream(t *testing.T) *cosignUpstream {
 	u := &cosignUpstream{}
 	u.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		const base = "/v2/distroless/static/"
+		u.mu.Lock()
+		u.requests = append(u.requests, r.Method+" "+strings.TrimPrefix(r.URL.Path, base))
+		u.mu.Unlock()
 		serve := func(contentType, digest string, body []byte) {
 			w.Header().Set("Content-Type", contentType)
 			if digest != "" {

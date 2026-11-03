@@ -501,7 +501,8 @@ func TestUpstreamInflight_CanonicalHostKeys(t *testing.T) {
 		if a, b := gw.upstreamRateKey(art, first), gw.upstreamRateKey(art, other); a != b || a != "docker.io" {
 			t.Errorf("rate keys %q and %q, want both docker.io", a, b)
 		}
-		if a, b := gw.quotaKeyFor(auth.Principal{}, art, first), gw.quotaKeyFor(auth.Principal{}, art, other); a != b {
+		a, _ := gw.quotaKeyFor(auth.Principal{}, art, first)
+		if b, _ := gw.quotaKeyFor(auth.Principal{}, art, other); a != b {
 			t.Errorf("quota keys %q and %q differ", a, b)
 		}
 	}

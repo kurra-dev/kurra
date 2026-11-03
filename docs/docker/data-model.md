@@ -81,16 +81,22 @@ once, so two mirrors of one upstream never share an entry.
 
 ## Docker Hub quota: not a Postgres table
 
-`cache.UpstreamQuota`'s snapshot (`Limit`, `Remaining`, `ResetAt`,
-`ObservedAt`) lives in **Valkey** (`quota.ValkeyStore`) or an in-memory map
-(`quota.MemStore`, single-replica/test posture), never in Postgres: it is a
-short-lived, best-effort cache of Docker Hub's own signal. A mirror registry
+The pull count (`quota.Ledger`: the last answer's `Limit`, `Remaining`,
+`ResetAt` and `ObservedAt`, less the pulls counted out since, and the
+sequence of reservations handed out and settled) lives in **Valkey**
+(`enterprise/internal/quota/valkey`) or an in-memory map (`quota.MemStore`,
+single-replica/test posture), never in Postgres: it is a short-lived,
+best-effort count kept against Docker Hub's own signal. A mirror registry
 with an upstream credential is keyed by
 `"dockerhub-quota:credential:" + credentialID`; one without by
 `"dockerhub-quota:anonymous:" + upstreamHost`, shared across tenants, because
 the anonymous limit is per egress address. Anything else
-keeps `"dockerhub-quota:" + tenantID + ":" + upstreamHost`. A lookup failure
-fails open. The upstream rate-limit bucket follows the same split: per
+keeps `"dockerhub-quota:" + tenantID + ":" + upstreamHost`. In Valkey a key's
+count is the hash `{key}:ledger`, and, for an anonymous key, each tenant's
+pulls over the trailing 6 hours (24 buckets of 15 minutes) and when it last
+pulled or was refused are a field of the hash `{key}:share`; both expire when
+the count's window and the share window run out. A lookup failure fails open.
+The upstream rate-limit bucket follows the same split: per
 `upstreamHost#credentialID` for a credentialed mirror, per upstream host
 otherwise.
 

@@ -59,31 +59,68 @@ type Store interface {
 	Set(ctx context.Context, key string, q Quota) error
 }
 
-// MemStore is an in-memory Store — process-local, for tests, a
+// MemStore is an in-memory Ledger — process-local, for tests, a
 // single-replica deployment, or the default fallback every build gets
-// regardless of license (see Adapter's doc). Safe for concurrent use.
+// regardless of license (see Adapter's doc). Safe for concurrent use: each
+// call is one critical section.
 type MemStore struct {
 	mu      sync.Mutex
-	entries map[string]Quota
+	entries map[string]*keyState
 }
 
 // NewMemStore returns an empty MemStore.
 func NewMemStore() *MemStore {
-	return &MemStore{entries: make(map[string]Quota)}
+	return &MemStore{entries: make(map[string]*keyState)}
+}
+
+// state is key's state, created empty; the caller holds m.mu.
+func (m *MemStore) state(key string) *keyState {
+	s, ok := m.entries[key]
+	if !ok {
+		s = &keyState{}
+		m.entries[key] = s
+	}
+	return s
 }
 
 func (m *MemStore) Get(_ context.Context, key string) (Quota, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	q, ok := m.entries[key]
-	return q, ok, nil
+	s, ok := m.entries[key]
+	if !ok || !s.known() {
+		return Quota{}, false, nil
+	}
+	return s.q, true, nil
 }
 
 func (m *MemStore) Set(_ context.Context, key string, q Quota) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.entries[key] = q
+	s := m.state(key)
+	s.q, s.has, s.zero = q, true, q.Remaining <= 0
 	return nil
 }
 
-var _ Store = (*MemStore)(nil)
+// Reserve implements Ledger.
+func (m *MemStore) Reserve(_ context.Context, key string, claim Claim, take bool, now time.Time) (Outcome, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.state(key).reserve(claim, take, now), nil
+}
+
+// Position implements Ledger.
+func (m *MemStore) Position(_ context.Context, key string) (Reservation, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.state(key).position(), nil
+}
+
+// Settle implements Ledger.
+func (m *MemStore) Settle(_ context.Context, key string, claim Claim, st Settlement) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.state(key).settle(claim, st)
+	return nil
+}
+
+var _ Ledger = (*MemStore)(nil)

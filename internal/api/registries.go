@@ -231,6 +231,19 @@ func checkUpstreamURL(c *gin.Context, raw string) bool {
 	return false
 }
 
+// requireHubCredential refuses (422), where the deployment requires one, a
+// Docker Hub mirror r that references no upstream credential, so no mirror is
+// created, or pointed at Docker Hub or stripped of its credential, to draw on
+// the anonymous limit every tenant shares. It returns false after writing the
+// response.
+func requireHubCredential(c *gin.Context, deps Deps, r registries.Registry) bool {
+	if !deps.RequireDockerHubCredential || !r.AnonymousDockerHub() {
+		return true
+	}
+	validationFailure(c, "upstream_credential_id", registries.DockerHubCredentialRequired)
+	return false
+}
+
 // checkCredentialRef verifies the tenant owns the referenced upstream
 // credential and returns it, writing a 422 and returning false if not.
 func checkCredentialRef(c *gin.Context, deps Deps, tenantID, id string) (upstreamcred.Credential, bool) {
@@ -319,7 +332,7 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission; quota_exceeded: the tenant's mirror or hosted registry limit is reached"
 // @Failure		409	{object}	ErrorEnvelope	"conflict: slug or hostname already used"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad slug, hostname, ecosystem, kind or upstream, a hostname whose DNS does not show it belongs to the registry, or an unknown credential"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: bad slug, hostname, ecosystem, kind or upstream, a hostname whose DNS does not show it belongs to the registry, an unknown credential, or a Docker Hub mirror with no credential where the deployment requires one"
 // @Failure		429	{object}	ErrorEnvelope	"rate_limited: hostnames were verified a moment ago; carries Retry-After"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Failure		503	{object}	ErrorEnvelope	"internal_error: other mirror changes in the tenant held it too long; retry after the Retry-After delay"
@@ -395,6 +408,9 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		limit := 0
 		switch kind {
 		case registries.KindMirror:
+			if !requireHubCredential(c, deps, registries.Registry{Ecosystem: eco, Kind: kind, UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID}) {
+				return
+			}
 			if !checkUpstreamURL(c, req.UpstreamURL) {
 				return
 			}
@@ -607,7 +623,7 @@ func getRegistryHandler(deps Deps) gin.HandlerFunc {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden: tenant mismatch or insufficient permission"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		422	{object}	ErrorEnvelope	"validation_error: immutable field sent, no fields given, an invalid value, a hostname change without confirm_hostname_change, or a hostname whose DNS does not show it belongs to the registry"
+// @Failure		422	{object}	ErrorEnvelope	"validation_error: immutable field sent, no fields given, an invalid value, a hostname change without confirm_hostname_change, a hostname whose DNS does not show it belongs to the registry, or a change of upstream_url or upstream_credential_id that leaves a Docker Hub mirror with no credential where the deployment requires one"
 // @Failure		429	{object}	ErrorEnvelope	"rate_limited: hostnames were verified a moment ago; carries Retry-After"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/registries/{registry_id} [patch]
@@ -699,6 +715,23 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "upstream_url", "hosted registries have no upstream")
 			return
 		}
+		effCredID, effURL := current.UpstreamCredentialID, current.UpstreamURL
+		if req.UpstreamCredentialID != nil {
+			effCredID = *req.UpstreamCredentialID
+		}
+		if req.UpstreamURL != nil {
+			effURL = *req.UpstreamURL
+		}
+		// Only a change of the upstream or its credential is held to the
+		// requirement: an anonymous Docker Hub mirror that exists can still be
+		// renamed or have its settings changed.
+		if req.UpstreamURL != nil || req.UpstreamCredentialID != nil {
+			saved := current
+			saved.UpstreamURL, saved.UpstreamCredentialID = effURL, effCredID
+			if !requireHubCredential(c, deps, saved) {
+				return
+			}
+		}
 		if req.UpstreamURL != nil && !checkUpstreamURL(c, *req.UpstreamURL) {
 			return
 		}
@@ -713,13 +746,6 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		// The credential that will be attached after this change must be
 		// bound to the upstream it will be sent to; a PATCH that only
 		// detaches skips the check.
-		effCredID, effURL := current.UpstreamCredentialID, current.UpstreamURL
-		if req.UpstreamCredentialID != nil {
-			effCredID = *req.UpstreamCredentialID
-		}
-		if req.UpstreamURL != nil {
-			effURL = *req.UpstreamURL
-		}
 		if effCredID != "" && (req.UpstreamURL != nil || req.UpstreamCredentialID != nil) {
 			cred, ok := checkCredentialRef(c, deps, tenantID, effCredID)
 			if !ok {

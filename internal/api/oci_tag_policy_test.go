@@ -64,6 +64,41 @@ func TestOCIMirror_TheAttestationPolicyServesASignedManifestPulledByTag(t *testi
 	}
 }
 
+// A tag pulled again, whose upstream only confirms with a HEAD that it still
+// names the manifest held, is judged from the verdict kept for that manifest:
+// a signed one is served and an unsigned one refused, without its signature
+// being looked up again, and the tag is recorded as on the first pull. Each
+// tag is pulled alone, as a manifest pulled after its signed index inherits
+// the index's verification.
+func TestOCIMirror_ATagConfirmedByAHeadIsJudgedFromItsKeptVerdict(t *testing.T) {
+	for _, tc := range []struct {
+		tag  string
+		want int
+	}{{"latest", http.StatusOK}, {"unsigned", http.StatusUnavailableForLegalReasons}} {
+		env := newRequiringMirrorEnv(t)
+		images := &fakeOCIImageStore{}
+		env.deps.OCIImages = images
+		path := "/v2/distroless/static/manifests/" + tc.tag
+		if rec := env.get(path); rec.Code != tc.want {
+			t.Fatalf("%s: first pull = %d, want %d", tc.tag, rec.Code, tc.want)
+		}
+		env.up.sent()
+		looked := env.up.sigCount()
+		if rec := env.get(path); rec.Code != tc.want {
+			t.Fatalf("%s: pulled again = %d, want %d (%s)", tc.tag, rec.Code, tc.want, rec.Body)
+		}
+		if sent := env.up.sent(); len(sent) != 1 || sent[0] != "HEAD manifests/"+tc.tag {
+			t.Fatalf("%s: pulled again, the upstream was sent %v; want one HEAD of the tag", tc.tag, sent)
+		}
+		if env.up.sigCount() != looked {
+			t.Fatalf("%s: the signature was looked up again", tc.tag)
+		}
+		if tc.want == http.StatusOK && len(images.tagCalls) != 2 {
+			t.Fatalf("%s: tag records %+v, want one per pull", tc.tag, images.tagCalls)
+		}
+	}
+}
+
 // Without a policy nothing is judged, and a tag is served as before.
 func TestOCIMirror_ATagIsServedWithoutAPolicy(t *testing.T) {
 	env := newCosignMirrorEnv(t)

@@ -135,17 +135,25 @@ func (e *ErrReputationBlocked) Error() string {
 	return fmt.Sprintf("cache: artifact %s blocked: potential typosquat/name-abuse risk: %s", e.Artifact.CacheKey(), reason)
 }
 
-// ErrUpstreamQuotaExhausted is returned when Gateway.Quota already has a
-// still-fresh observation of the upstream reporting zero pulls remaining
-// for this tenant+upstream — checked before ever calling upstream, so a
+// ErrUpstreamQuotaExhausted is returned when Gateway.Quota counts no pulls
+// left for this tenant+upstream — checked before ever calling upstream, so a
 // tenant already told "0 remaining, resets in 20 minutes" doesn't spend
-// another real request rediscovering that. Never returned when
-// Gateway.Quota is nil (the default).
+// another real request rediscovering that, and again as each metered request
+// is sent. Never returned when Gateway.Quota is nil (the default).
+//
+// Share is set when some of the quota is left but owed to other tenants
+// drawing on the same anonymous egress: the tenant has used its fair share,
+// and Quota.ResetAt is when enough of its use has aged out of the window to
+// bring it below the share.
 type ErrUpstreamQuotaExhausted struct {
 	Artifact registry.Artifact
 	Quota    UpstreamQuotaSnapshot
+	Share    bool
 }
 
 func (e *ErrUpstreamQuotaExhausted) Error() string {
+	if e.Share {
+		return fmt.Sprintf("cache: this tenant's share of the upstream quota is used for %s: retry at %s", e.Artifact.CacheKey(), e.Quota.ResetAt.Format(time.RFC3339))
+	}
 	return fmt.Sprintf("cache: upstream quota exhausted for %s: resets at %s", e.Artifact.CacheKey(), e.Quota.ResetAt.Format(time.RFC3339))
 }
