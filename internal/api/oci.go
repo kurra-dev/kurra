@@ -589,15 +589,17 @@ var OCIManifestDigestPattern = regexp.MustCompile(`"digest"\s*:\s*"(sha256:[0-9a
 // stays schema-drift-resistant (new manifest/index variants need no
 // changes here) without that ambiguity.
 type ociManifestEnvelope struct {
-	SchemaVersion int    `json:"schemaVersion"`
-	MediaType     string `json:"mediaType"`
+	SchemaVersion int               `json:"schemaVersion"`
+	MediaType     string            `json:"mediaType"`
+	Manifests     []json.RawMessage `json:"manifests"`
 }
 
 // OCIManifestMediaType returns body's own declared Content-Type: its
-// top-level "mediaType" field if present, else the distribution-spec
-// default for a schemaVersion-2 manifest with none (what a real `helm
-// push`-generated manifest actually looks like) — "" only for a
-// genuinely malformed/unparseable body.
+// top-level "mediaType" field if present, else the OCI type its shape
+// implies for a schemaVersion-2 body with none — an index when it lists
+// child manifests (Homebrew's bottle indexes on ghcr.io), otherwise an
+// image manifest (what a real `helm push`-generated manifest looks like).
+// "" only for a genuinely malformed/unparseable body.
 func OCIManifestMediaType(body []byte) string {
 	var env ociManifestEnvelope
 	if err := json.Unmarshal(body, &env); err != nil {
@@ -606,10 +608,13 @@ func OCIManifestMediaType(body []byte) string {
 	if env.MediaType != "" {
 		return env.MediaType
 	}
-	if env.SchemaVersion == 2 {
-		return "application/vnd.oci.image.manifest.v1+json"
+	if env.SchemaVersion != 2 {
+		return ""
 	}
-	return ""
+	if env.Manifests != nil {
+		return "application/vnd.oci.image.index.v1+json"
+	}
+	return "application/vnd.oci.image.manifest.v1+json"
 }
 
 // ociManifestGetHandler serves a digest-addressed manifest GET. Doesn't
