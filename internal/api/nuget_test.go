@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,6 +38,7 @@ const nugetMirrorBase = "https://kurra.example.com"
 // records what each host saw.
 type fakeNuGetUpstream struct {
 	name string
+	id   string
 	// feed holds the service index, the flat container and the registration
 	// hives; search holds the search services; alt is a second host the flat
 	// container can be advertised on.
@@ -90,7 +92,7 @@ func nugetPackageBytes(upstream, id, version string) string {
 
 func newFakeNuGetUpstream(t *testing.T, name string) *fakeNuGetUpstream {
 	t.Helper()
-	u := &fakeNuGetUpstream{name: name}
+	u := &fakeNuGetUpstream{name: name, id: strconv.FormatInt(fakeNuGetUpstreams.Add(1), 10)}
 	flat := func(w http.ResponseWriter, r *http.Request) {
 		rest := strings.TrimPrefix(r.URL.Path, "/flat/")
 		parts := strings.Split(rest, "/")
@@ -291,7 +293,16 @@ func (u *fakeNuGetUpstream) totalHits() int32 {
 	return u.feedHits.Load() + u.searchHits.Load() + u.altHits.Load()
 }
 
-func (u *fakeNuGetUpstream) indexURL() string { return u.feed.URL + "/v3/index.json" }
+// fakeNuGetUpstreams numbers the fake upstreams of the test binary.
+var fakeNuGetUpstreams atomic.Int64
+
+// indexURL is unique to u. The adapter remembers registration pages for the
+// whole process, keyed by this URL, and a closed fake's loopback port is often
+// handed to the next test's: a shared URL would answer one test with another's
+// catalog host. The feed routes on the path, so the query only tells them apart.
+func (u *fakeNuGetUpstream) indexURL() string {
+	return u.feed.URL + "/v3/index.json?upstream=" + u.id
+}
 
 func (u *fakeNuGetUpstream) hostsInBody(body string) []string {
 	var found []string
@@ -615,11 +626,11 @@ func TestNuGetMirror_HeadAndCase(t *testing.T) {
 	} {
 		rec := env.do(http.MethodHead, nugetA+path)
 		if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
-			t.Errorf("HEAD %s: status = %d, body length %d", path, rec.Code, rec.Body.Len())
+			t.Errorf("HEAD %s: status = %d, body = %q", path, rec.Code, rec.Body.String())
 		}
 	}
 	if rec := env.get(nugetA + "/v3-flatcontainer/Newtonsoft.Json/13.0.3/Newtonsoft.Json.13.0.3.nupkg"); rec.Code != http.StatusOK {
-		t.Fatalf("mixed-case package: status = %d", rec.Code)
+		t.Fatalf("mixed-case package: status = %d, body = %q", rec.Code, rec.Body.String())
 	}
 	if rec := env.get(nugetA + "/v3-flatcontainer/newtonsoft.json/13.0.3/newtonsoft.json.nuspec"); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "<package>") {
 		t.Fatalf("nuspec: status = %d, body = %s", rec.Code, rec.Body.String())

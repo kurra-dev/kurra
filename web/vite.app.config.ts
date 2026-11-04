@@ -7,16 +7,13 @@ import react from "@vitejs/plugin-react";
 import { lingui } from "@lingui/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
-import tsconfigPaths from "vite-tsconfig-paths";
 
-import { APP_BASE } from "./src/app/lib/app-base";
+import { APP_BASE } from "./src/app/lib/app-base.ts";
 
-// The Lingui macros (`t`, `<Trans>`, ...) compile away in Babel. `stripMessageField: false` keeps the English source
-// in production bundles: with no catalog loaded, a message renders its own English instead of an opaque id.
-const linguiMacro: [string, { stripMessageField: boolean }] = [
-  "@lingui/babel-plugin-lingui-macro",
-  { stripMessageField: false },
-];
+// The Lingui macros (`t`, `<Trans>`, ...) compile away in the plugin's native transform. `descriptorFields: "message"`
+// keeps the English source in production bundles: with no catalog loaded, a message renders its own English instead
+// of an opaque id.
+const linguiMacro = { macro: { descriptorFields: "message" as const } };
 
 // The application (src/app), served under APP_BASE (/dashboard/). Separate from vite.config.ts, which is the
 // gallery and visual harness and must keep building unchanged. Build output: dist-app/ (the Go server embeds it).
@@ -38,21 +35,33 @@ const target = process.env.VITE_PROXY_TARGET ?? "https://localhost:8080";
 
 // Third-party code changes when a dependency does, not when a screen does. Splitting it from the application keeps the
 // visitor's cached copy of React and the router across releases; the entry chunk is then only code that changed.
-const VENDOR_CHUNKS: [name: string, packages: RegExp][] = [
-  ["vendor-react", /\/node_modules\/(react|react-dom|scheduler)\//],
-  [
-    "vendor-tanstack",
-    /\/node_modules\/@tanstack\/(react-router|router-core|history|react-query|query-core|react-store|store)\//,
-  ],
-  [
-    "vendor-ui",
-    /\/node_modules\/(@radix-ui|@floating-ui|aria-hidden|react-remove-scroll[^/]*|use-callback-ref|use-sidecar|get-nonce|cmdk)\//,
-  ],
+const VENDOR_CHUNKS = [
+  {
+    name: "vendor-react",
+    test: /\/node_modules\/(react|react-dom|scheduler)\//,
+    priority: 30,
+  },
+  {
+    name: "vendor-tanstack",
+    test: /\/node_modules\/@tanstack\/(react-router|router-core|history|react-query|query-core|react-store|store)\//,
+    priority: 20,
+  },
+  {
+    name: "vendor-ui",
+    test: /\/node_modules\/(@radix-ui|@floating-ui|aria-hidden|react-remove-scroll[^/]*|use-callback-ref|use-sidecar|get-nonce|cmdk)\//,
+    priority: 10,
+  },
 ];
 
-function vendorChunk(id: string): string | undefined {
-  return VENDOR_CHUNKS.find(([, packages]) => packages.test(id))?.[0];
-}
+// A barrel (index.ts) only re-exports. Saying so lets Rolldown leave a screen the entry reaches through a barrel, but
+// never uses, in that screen's lazy chunk instead of hoisting it into the entry. Stylesheets stay side effects.
+const SIDE_EFFECTS = [
+  { test: /\.css$/, sideEffects: true },
+  {
+    test: /\/src\/(components|app\/screens)\/[^/]+\/index\.tsx?$/,
+    sideEffects: false,
+  },
+];
 
 // The source locale has no catalog to load (its text is in the code) and the pseudo-locale is a QA tool for the dev
 // server and the tests. Left alone, both would be compiled into the build, hundreds of kilobytes that no visitor loads.
@@ -84,16 +93,17 @@ export default defineConfig({
       generatedRouteTree: path.join(appRoot, "routeTree.gen.ts"),
     }),
     withoutSourceCatalogs(),
-    react({ babel: { plugins: [linguiMacro] } }),
-    lingui(),
+    react(),
+    lingui({ macroTransform: linguiMacro }),
     tailwindcss(),
-    tsconfigPaths({ root, projects: [path.join(root, "tsconfig.json")] }),
   ],
+  resolve: { tsconfigPaths: true },
   build: {
     outDir: path.join(root, "dist-app"),
     emptyOutDir: true,
-    rollupOptions: {
-      output: { manualChunks: vendorChunk },
+    rolldownOptions: {
+      treeshake: { moduleSideEffects: SIDE_EFFECTS },
+      output: { codeSplitting: { groups: VENDOR_CHUNKS } },
     },
   },
   server: {

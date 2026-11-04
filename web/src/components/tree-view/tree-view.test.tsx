@@ -537,8 +537,11 @@ describe("tree-view", () => {
         y: 0,
         toJSON: () => ({}),
       });
+      // The virtualizer sizes its viewport from clientHeight and clientWidth and a row from its box.
       const oh = vi.spyOn(proto, "offsetHeight", "get").mockReturnValue(400);
       const ow = vi.spyOn(proto, "offsetWidth", "get").mockReturnValue(300);
+      const ch = vi.spyOn(proto, "clientHeight", "get").mockReturnValue(400);
+      const cw = vi.spyOn(proto, "clientWidth", "get").mockReturnValue(300);
       try {
         renderWithProviders(
           <Tree
@@ -561,6 +564,8 @@ describe("tree-view", () => {
         rect.mockRestore();
         oh.mockRestore();
         ow.mockRestore();
+        ch.mockRestore();
+        cw.mockRestore();
       }
     });
 

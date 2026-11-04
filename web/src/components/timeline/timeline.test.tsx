@@ -1,5 +1,13 @@
 import { createRef, useState } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 import { act, screen, within } from "@testing-library/react";
 
 import { resetWarnOnce } from "@/hooks/dev";
@@ -10,8 +18,8 @@ import { axe, renderWithProviders } from "@/test/render";
 import { Timeline, type TimelineEvent } from "./index";
 import { NOW, specimenEvents } from "./timeline.states";
 
-let errors: ReturnType<typeof vi.spyOn>;
-let warns: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
+let warns: MockInstance<typeof console.warn>;
 beforeEach(() => {
   resetWarnOnce();
   errors = vi.spyOn(console, "error").mockImplementation(() => {});

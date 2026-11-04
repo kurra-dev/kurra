@@ -56,7 +56,7 @@ export async function leaveSignInIfSignedIn(
   queryClient: QueryClient,
   next: string | undefined,
 ): Promise<void> {
-  let me: Me | null = null;
+  let me: Me | null;
   try {
     me = await ensureMe(queryClient);
   } catch {

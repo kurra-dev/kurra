@@ -29,7 +29,34 @@ type indexMemoEntry[T any] struct {
 // value that lacks what a caller wants (see Get) is read again once it is
 // refreshAfter old.
 func NewIndexMemo[T any](ttl, refreshAfter time.Duration, max int) *IndexMemo[T] {
-	return &IndexMemo[T]{ttl: ttl, refreshAfter: refreshAfter, max: max, entries: map[string]indexMemoEntry[T]{}}
+	m := &IndexMemo[T]{ttl: ttl, refreshAfter: refreshAfter, max: max, entries: map[string]indexMemoEntry[T]{}}
+	allMemosMu.Lock()
+	allMemos = append(allMemos, m)
+	allMemosMu.Unlock()
+	return m
+}
+
+var (
+	allMemosMu sync.Mutex
+	allMemos   []interface{ reset() }
+)
+
+func (m *IndexMemo[T]) reset() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	clear(m.entries)
+}
+
+// ForgetIndexMemos empties every IndexMemo of the process. Memos are keyed by
+// upstream URL, and a test's fake upstream is often given the loopback port
+// of the one the previous test closed: tests that read an index through a fake
+// call it on cleanup, so the next test never sees their entries.
+func ForgetIndexMemos() {
+	allMemosMu.Lock()
+	defer allMemosMu.Unlock()
+	for _, m := range allMemos {
+		m.reset()
+	}
 }
 
 // Get returns the value remembered under key, or calls load and remembers what

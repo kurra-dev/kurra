@@ -107,6 +107,7 @@ func (r signedRepo) adapter(t *testing.T, keys ...signingkeys.Key) *Adapter {
 
 	var mu sync.Mutex
 	flipped := false
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		mu.Lock()
 		revision := "1"
@@ -258,6 +259,7 @@ func TestVerifyContent_ACredentialThatCannotBeResolvedLeavesRepomdUnread(t *test
 	repo := newRepoSigner(t)
 	keys := append(registeredKeys(t), repo.key)
 	var hits int
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
 	defer srv.Close()
 	a := NewForUpstream(srv.URL, srv.Client())

@@ -6,14 +6,11 @@ import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { lingui } from "@lingui/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
-import tsconfigPaths from "vite-tsconfig-paths";
 
-// The Lingui macros (`t`, `<Trans>`, ...) compile away in Babel. `stripMessageField: false` keeps the English source
-// in production bundles: with no catalog loaded, a message renders its own English instead of an opaque id.
-const linguiMacro: [string, { stripMessageField: boolean }] = [
-  "@lingui/babel-plugin-lingui-macro",
-  { stripMessageField: false },
-];
+// The Lingui macros (`t`, `<Trans>`, ...) compile away in the plugin's native transform. `descriptorFields: "message"`
+// keeps the English source in production bundles: with no catalog loaded, a message renders its own English instead
+// of an opaque id.
+const linguiMacro = { macro: { descriptorFields: "message" as const } };
 
 // Components are router- and data-agnostic: no router plugin, no API proxy,
 // no dev TLS, no base path. This app is the component gallery and visual
@@ -55,16 +52,16 @@ const port = Number(process.env.KURRA_WEBNEW_PORT ?? 5180);
 
 export default defineConfig({
   plugins: [
-    react({ babel: { plugins: [linguiMacro] } }),
-    lingui(),
+    react(),
+    lingui({ macroTransform: linguiMacro }),
     tailwindcss(),
-    tsconfigPaths(),
     visualArtifacts(),
   ],
+  resolve: { tsconfigPaths: true },
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    rollupOptions: {
+    rolldownOptions: {
       input: {
         index: path.join(root, "index.html"),
         compare: path.join(root, "compare.html"),

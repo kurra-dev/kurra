@@ -27,8 +27,8 @@ them needs one: `renderWithProviders` and the harness always supply it.
   Never build sentences by concatenation and never write `n === 1 ? ...`: plural rules differ by language.
 - Source-text ids are fine in the app. Design-system components use explicit ids (`t({ id: "pagination.next", message: "Next" })`)
   so copy edits do not orphan translations.
-- `stripMessageField` is **off** (vite configs): the English stays in the bundle, so a missing catalog renders English
-  and never an opaque id.
+- The macro keeps the message field (`descriptorFields: "message"` in the vite configs): the English stays in the
+  bundle, so a missing catalog renders English and never an opaque id.
 - Add a translator comment (`t({ comment: "..." })`) where the meaning is not obvious.
 
 ## Formatting is not copy

@@ -17,6 +17,7 @@ import (
 func TestVerifyContent_AnotherVersionsSignedFileDoesNotVerify(t *testing.T) {
 	signer := newSigner(t)
 	prov := provenance(t, signer, "nginx-1.2.0.tgz", hexSHA256(chartBytes))
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/index.yaml":

@@ -43,8 +43,8 @@ let warns: ReturnType<typeof vi.spyOn>;
 let media: ReturnType<typeof mockMatchMedia> | undefined;
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => { });
-  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
+  errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 afterEach(async () => {
   vi.useRealTimers();
@@ -280,7 +280,7 @@ describe("Combobox", () => {
     const ui = (status: "loading" | "ready") => (
       <Ecosystems
         variant="remote"
-        onSearch={() => { }}
+        onSearch={() => {}}
         resultsFor=""
         status={status}
         open
@@ -313,7 +313,7 @@ describe("Combobox", () => {
     const ui = (status: "loading" | "ready") => (
       <Ecosystems
         variant="remote"
-        onSearch={() => { }}
+        onSearch={() => {}}
         resultsFor=""
         status={status}
         open
@@ -331,7 +331,7 @@ describe("Combobox", () => {
     const { container } = renderWithProviders(
       <Ecosystems
         variant="remote"
-        onSearch={() => { }}
+        onSearch={() => {}}
         resultsFor=""
         status="loading"
         open
@@ -377,7 +377,7 @@ describe("Combobox", () => {
     const ui = (resultsFor: string, names: string[]) => (
       <Ecosystems
         variant="remote"
-        onSearch={() => { }}
+        onSearch={() => {}}
         resultsFor={resultsFor}
         content={names.map(item)}
       />
@@ -461,7 +461,7 @@ describe("Combobox", () => {
     const { user } = renderWithProviders(
       <Ecosystems
         variant="remote"
-        onSearch={() => { }}
+        onSearch={() => {}}
         resultsFor=""
         content={[]}
       />,
@@ -758,7 +758,7 @@ describe("Combobox", () => {
     const { user } = renderWithProviders(
       <Ecosystems
         variant="remote"
-        onSearch={() => { }}
+        onSearch={() => {}}
         resultsFor=""
         total={1240}
         content={many}
@@ -1014,7 +1014,7 @@ describe("Combobox", () => {
         <Ecosystems
           key="2"
           variant="remote"
-          onSearch={() => { }}
+          onSearch={() => {}}
           resultsFor=""
           status="loading"
           open
@@ -1027,7 +1027,7 @@ describe("Combobox", () => {
           query="zzz"
           content={[]}
           variant="remote"
-          onSearch={() => { }}
+          onSearch={() => {}}
           resultsFor=""
           open
         />,
@@ -1037,7 +1037,7 @@ describe("Combobox", () => {
         <Ecosystems
           key="4"
           status="error"
-          error={{ message: "boom", onRetry: () => { } }}
+          error={{ message: "boom", onRetry: () => {} }}
           open
         />,
       ],

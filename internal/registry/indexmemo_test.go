@@ -101,6 +101,20 @@ func TestIndexMemo_IsBounded(t *testing.T) {
 	}
 }
 
+func TestForgetIndexMemos_EmptiesEveryMemo(t *testing.T) {
+	a := NewIndexMemo[int](time.Hour, time.Hour, 4)
+	b := NewIndexMemo[string](time.Hour, time.Hour, 4)
+	_, _ = a.Get("k", nil, func() (int, error) { return 1, nil })
+	_, _ = b.Get("k", nil, func() (string, error) { return "old", nil })
+	ForgetIndexMemos()
+	if got, _ := a.Get("k", nil, func() (int, error) { return 2, nil }); got != 2 {
+		t.Errorf("int memo answered %d after ForgetIndexMemos, want a fresh load", got)
+	}
+	if got, _ := b.Get("k", nil, func() (string, error) { return "new", nil }); got != "new" {
+		t.Errorf("string memo answered %q after ForgetIndexMemos, want a fresh load", got)
+	}
+}
+
 func TestMemoKey_SeparatesCredentialsWithoutKeepingThem(t *testing.T) {
 	anon := MemoKey("https://r", "index", nil)
 	a := MemoKey("https://r", "index", &Credential{Scheme: "bearer", Token: "secret-a"})

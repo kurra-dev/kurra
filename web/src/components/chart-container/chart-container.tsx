@@ -216,7 +216,7 @@ export function ChartContainer(props: ChartContainerProps) {
     const last = categories.length - 1;
     const at =
       active ?? (e.key === "ArrowLeft" || e.key === "End" ? last + 1 : -1);
-    let next: number | null = null;
+    let next: number;
     if (e.key === "ArrowRight" || e.key === "ArrowDown")
       next = Math.min(last, at + 1);
     else if (e.key === "ArrowLeft" || e.key === "ArrowUp")
@@ -368,7 +368,7 @@ export function ChartContainer(props: ChartContainerProps) {
             onPointerLeave={() => setCursor(null)}
             onKeyDown={onKeyDown}
             onFocus={(e) => {
-              let visible = true;
+              let visible: boolean;
               try {
                 visible = e.currentTarget.matches(":focus-visible");
               } catch {

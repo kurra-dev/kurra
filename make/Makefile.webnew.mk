@@ -30,11 +30,11 @@ webnew-api-check: webnew-install ## Fail if web's generated API types are stale 
 	cd web && npm run gen:api:check
 
 .PHONY: webnew-bundle-report
-webnew-bundle-report: webnew-install ## Build web's app into a temp directory and report what the entry chunk ships and where its bytes come from (does not touch dist-app)
+webnew-bundle-report: webnew-install ## Build web's app into a temp directory and report what a first visit loads and where its bytes come from (does not touch dist-app)
 	cd web && npm run bundle:report
 
 .PHONY: webnew-bundle-check
-webnew-bundle-check: webnew-install ## Fail if web's entry chunk or stylesheet outgrows web/scripts/bundle-budget.json
+webnew-bundle-check: webnew-install ## Fail if web's first-load application code or stylesheet outgrows web/scripts/bundle-budget.json
 	cd web && npm run bundle:check
 
 # SINCE=<git ref> runs only the tests whose import graph reaches a file changed since that ref (what a PR's CI runs);

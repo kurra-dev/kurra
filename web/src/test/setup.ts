@@ -6,6 +6,13 @@ import { toHaveNoViolations } from "jest-axe";
 // jest-axe's matcher, registered once for every test file: expect(await axe(el)).toHaveNoViolations().
 expect.extend(toHaveNoViolations);
 
+// jest-axe only types its matcher on the jest namespace, which Vitest no longer reads.
+declare module "vitest" {
+  interface Matchers<R extends void | Promise<void>> {
+    toHaveNoViolations(): R;
+  }
+}
+
 // findBy*/waitFor give up after 1 s by default; a two-core CI runner under the
 // whole suite needs longer for a dialog or a chip to appear. A passing wait
 // still returns as soon as its condition holds.
@@ -49,6 +56,22 @@ if (typeof window.matchMedia !== "function") {
     dispatchEvent: () => false,
   });
 }
+
+// jsdom resolves display per element but loads no stylesheet, so every element is inline and an accessible name runs
+// its parts together ("Members24"). Give the display utilities their meaning: a flex or grid item and an absolutely
+// positioned (sr-only) element are blockified in a browser, and a block-level part adds a word break to the name.
+const display = document.createElement("style");
+display.textContent = `
+  .flex > *, .inline-flex > *, .grid > *, .inline-grid > * { display: block; }
+  .block { display: block; }
+  .inline-block { display: inline-block; }
+  .flex { display: flex; }
+  .inline-flex { display: inline-flex; }
+  .grid { display: grid; }
+  .inline-grid { display: inline-grid; }
+  .sr-only { display: block; }
+`;
+document.head.appendChild(display);
 
 // scrollIntoView / pointer capture are absent in jsdom and used by Radix.
 Element.prototype.scrollIntoView ??= () => {};

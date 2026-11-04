@@ -1,5 +1,13 @@
 import { createRef } from "react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 import { renderHook, screen } from "@testing-library/react";
 
 import { Link } from "@/components/link";
@@ -16,8 +24,8 @@ import {
   type InlineAlertTone,
 } from "./index";
 
-let errors: ReturnType<typeof vi.spyOn>;
-let warns: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
+let warns: MockInstance<typeof console.warn>;
 beforeEach(() => {
   resetWarnOnce();
   errors = vi.spyOn(console, "error").mockImplementation(() => {});

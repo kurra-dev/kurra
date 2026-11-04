@@ -72,8 +72,8 @@ function stubClipboard(reject = rejecting) {
 
 beforeEach(() => {
   resetWarnOnce();
-  errors = vi.spyOn(console, "error").mockImplementation(() => { });
-  warns = vi.spyOn(console, "warn").mockImplementation(() => { });
+  errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  warns = vi.spyOn(console, "warn").mockImplementation(() => {});
   stubClipboard(false);
 });
 afterEach(() => {
@@ -125,8 +125,8 @@ function step(
         expiry: "Expires in 90 days",
       }}
       snippets={six}
-      onDone={() => { }}
-      onCleared={() => { }}
+      onDone={() => {}}
+      onCleared={() => {}}
       dismissGuard={guard}
       {...(over as object)}
     />
@@ -397,7 +397,7 @@ describe("secret-reveal", () => {
           expiry: "Expires in 90 days",
         }}
         snippets={six}
-        onCleared={() => { }}
+        onCleared={() => {}}
       />,
     );
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
@@ -592,7 +592,7 @@ describe("secret-reveal", () => {
     expect(line).not.toContain(REST);
     token.unmount();
     const key = renderWithProviders(
-      step({ kind: "signing-key", onDownload: () => { }, snippets: undefined }),
+      step({ kind: "signing-key", onDownload: () => {}, snippets: undefined }),
     );
     expect(screen.getAllByText(line)).toHaveLength(1);
     key.unmount();
@@ -628,7 +628,7 @@ describe("secret-reveal", () => {
     const meta = screen.getByText("ci-platform");
     expect(
       field.compareDocumentPosition(reminder) &
-      Node.DOCUMENT_POSITION_FOLLOWING,
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       reminder.compareDocumentPosition(meta) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -675,7 +675,7 @@ describe("secret-reveal", () => {
   });
 
   it("OSR-06 [unit]: a signing key downloads once, then Download is unavailable with its reason; a rejection reaches onError", async () => {
-    const onDownload = vi.fn(async () => { });
+    const onDownload = vi.fn(async () => {});
     const first = renderWithProviders(
       step({ kind: "signing-key", onDownload, snippets: undefined }),
     );
@@ -722,8 +722,8 @@ describe("secret-reveal", () => {
     renderWithProviders(
       <SecretRevealDialog
         defaultOpen
-        onDone={() => { }}
-        onCleared={() => { }}
+        onDone={() => {}}
+        onCleared={() => {}}
         kind="token"
         title="Token created"
         secret={SECRET}
