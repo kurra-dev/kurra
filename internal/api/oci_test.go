@@ -124,6 +124,17 @@ func TestOCIManifestMediaType_PrefersTopLevelOverNestedConfig(t *testing.T) {
 			want: "application/vnd.oci.image.manifest.v1+json",
 		},
 		{
+			// Homebrew's bottle indexes on ghcr.io omit the top-level mediaType.
+			name: "index with no top-level mediaType is served as an OCI index",
+			body: `{"schemaVersion":2,"manifests":[{"mediaType":"application/vnd.oci.image.manifest.v1+json","digest":"sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","size":3,"platform":{"architecture":"arm64","os":"darwin"}}]}`,
+			want: "application/vnd.oci.image.index.v1+json",
+		},
+		{
+			name: "empty index with no top-level mediaType is still an index",
+			body: `{"schemaVersion":2,"manifests":[]}`,
+			want: "application/vnd.oci.image.index.v1+json",
+		},
+		{
 			name: "malformed JSON yields no guess at all",
 			body: `not json`,
 			want: "",
