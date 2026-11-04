@@ -34,6 +34,7 @@ type digestRepo struct {
 
 func (d *digestRepo) adapter(t *testing.T) *Adapter {
 	t.Helper()
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if d.status != 0 {
 			w.WriteHeader(d.status)
@@ -180,6 +181,7 @@ func TestLookupDigests_AFailingRepositoryIsAnError(t *testing.T) {
 func TestLookupDigests_SharesTheMetadataWithTheAgeCheck(t *testing.T) {
 	hits := 0
 	d := &digestRepo{primary: primaryXMLWith(t, pkgXML(digestRPMPath, sha256Elem(hexSHA256(digestRPMBytes)))), repomdSum: storedSHA256}
+	t.Cleanup(registry.ForgetIndexMemos)
 	counting := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits++
 		switch r.URL.Path {

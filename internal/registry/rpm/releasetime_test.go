@@ -70,6 +70,7 @@ func gzipped(t *testing.T, s string) []byte {
 func releaseRepo(t *testing.T, hits *atomic.Int32, auth string) *Adapter {
 	t.Helper()
 	primary := gzipped(t, timedPrimary)
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if auth != "" && r.Header.Get("Authorization") != auth {
@@ -166,6 +167,7 @@ func TestReleaseTimes_AnUnreadableRepositoryIsAnError(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Cleanup(registry.ForgetIndexMemos)
 			srv := httptest.NewServer(handler)
 			t.Cleanup(srv.Close)
 			a := NewForUpstream(srv.URL, srv.Client())

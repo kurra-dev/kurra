@@ -9,7 +9,15 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  type MockInstance,
+  vi,
+} from "vitest";
 
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
 import { resetWarnOnce } from "@/hooks/dev";
@@ -27,8 +35,8 @@ import {
 const FIXTURE = "npm_FIXTURE0123456789abcdef";
 const TOKEN = "kur_a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6q7r8s9t0u1v2w3x4";
 
-let errors: ReturnType<typeof vi.spyOn>;
-let warns: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
+let warns: MockInstance<typeof console.warn>;
 let writeText: ReturnType<typeof vi.fn>;
 beforeEach(() => {
   resetWarnOnce();

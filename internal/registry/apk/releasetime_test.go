@@ -26,6 +26,7 @@ func releaseRepo(t *testing.T, hits *atomic.Int32, auth string) *Adapter {
 		{Checksum: "Q1aaaaaaaaaaaaaaaaaaaaaaaaaaa=", Name: "nobuildtime", Version: "1.0-r0", Arch: "x86_64"},
 		{Checksum: "Q1bbbbbbbbbbbbbbbbbbbbbbbbbbb=", Name: "musl", Version: "1.2.5-r0", Arch: "x86_64", BuildTime: 1690000000},
 	}, "test", nil, "", "")
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		hits.Add(1)
 		if auth != "" && r.Header.Get("Authorization") != auth {
@@ -169,6 +170,7 @@ func TestReleaseTimes_AnUnreadableIndexIsAnError(t *testing.T) {
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
+			t.Cleanup(registry.ForgetIndexMemos)
 			srv := httptest.NewServer(handler)
 			t.Cleanup(srv.Close)
 			a := NewForUpstream(srv.URL, srv.Client())

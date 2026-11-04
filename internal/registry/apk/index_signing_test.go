@@ -22,6 +22,7 @@ const indexKeyName = "repo@kurra.rsa.pub"
 // is not zero, and returns an adapter for it that holds keys.
 func repoWith(t *testing.T, index []byte, status int, keys ...signingkeys.Key) *Adapter {
 	t.Helper()
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/alpine/v3.20/main/x86_64/APKINDEX.tar.gz" {
 			http.NotFound(w, r)
@@ -168,6 +169,7 @@ func TestVerifyContent_ACredentialThatCannotBeResolvedLeavesTheIndexUnread(t *te
 	key := rsaKey(t, "test@kurra.rsa.pub", &signer.PublicKey)
 	pkg := apkfiletest.Build(apkfiletest.Options{Name: "x", SignKey: signer, Files: map[string]string{"a": "b"}})
 	var hits int
+	t.Cleanup(registry.ForgetIndexMemos)
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits++ }))
 	defer srv.Close()
 	a := NewForUpstream(srv.URL, srv.Client())

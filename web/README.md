@@ -158,9 +158,10 @@ the tree. Anything under `_authenticated` gets the guard, `useAuth()` and the fr
 A 401 from any query or mutation sends the browser to sign-in via `lib/query-client.ts`; a successful mutation refreshes
 the menu counts. Reads time out after 30 s (`READ_TIMEOUT_MS` in `lib/api.ts`).
 
-**Bundle.** `make webnew-bundle-report` shows what the entry chunk ships and where its bytes come from;
-`make webnew-bundle-check` fails above `scripts/bundle-budget.json`. React, the router and the UI primitives are vendor
-chunks (`vite.app.config.ts`); load a heavy part that only an open overlay needs with `React.lazy`.
+**Bundle.** `make webnew-bundle-report` shows what a first visit loads (the entry and every chunk it imports
+statically) and where those bytes come from; `make webnew-bundle-check` fails above `scripts/bundle-budget.json`.
+React, the router and the UI primitives are vendor chunks (`vite.app.config.ts`) counted apart from the application
+code; load a heavy part that only an open overlay needs with `React.lazy`.
 
 ## Not done
 

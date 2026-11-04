@@ -466,7 +466,6 @@ export function SecretRevealStep(props: SecretRevealStepProps) {
         </span>
         <Button
           variant="primary"
-          aria-describedby={canFinish ? undefined : reasonId}
           unavailable={canFinish ? undefined : { reason }}
           onClick={finish}
         >

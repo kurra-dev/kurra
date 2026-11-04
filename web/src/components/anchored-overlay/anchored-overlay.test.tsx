@@ -816,9 +816,13 @@ describe("sheet presentation", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     await user.click(trigger());
     await screen.findByRole("dialog");
-    fireEvent.pointerDown(
-      document.querySelector('[data-slot="modal-layer-scrim"]') as HTMLElement,
-    );
+    // A press is pointerdown, pointerup and click: the layer dismisses on the click that completes it.
+    const scrim = document.querySelector(
+      '[data-slot="modal-layer-scrim"]',
+    ) as HTMLElement;
+    fireEvent.pointerDown(scrim);
+    fireEvent.pointerUp(scrim);
+    fireEvent.click(scrim);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 

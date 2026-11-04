@@ -11229,8 +11229,7 @@ msgstr "No access. This person would be refused: no rule matches and there is no
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso.messages.ts
 msgid "org-settings.sso.eval-placeholder"
-msgstr ""
-"groups=engineering\n"
+msgstr "groups=engineering\n"
 "groups=on-call"
 
 #. Accessible name of the result of the access check.

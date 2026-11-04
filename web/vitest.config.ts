@@ -21,12 +21,7 @@ export default mergeConfig(
       // One worker per core starved the timer-driven cases (tooltip and menu delays, the 300 ms loading flag racing a
       // slow axe run): they failed one or two per run, never the same twice. Half the cores runs the suite in the
       // same wall time, 0 flakes over repeated runs.
-      poolOptions: {
-        forks: {
-          minForks: 1,
-          maxForks: Math.max(2, Math.floor(os.cpus().length / 2)),
-        },
-      },
+      maxWorkers: Math.max(2, Math.floor(os.cpus().length / 2)),
     },
   }),
 );

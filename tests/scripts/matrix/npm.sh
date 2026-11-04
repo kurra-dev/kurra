@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# npm against hosted and mirror registries, with real npm 10 (node:20) and
+# npm against hosted and mirror registries, with real npm 10 (node:22) and
 # npm 11 (node:24) in containers. Each run creates two hosted registries and
 # one mirror (of a throwaway fake registry container: nothing reaches
 # registry.npmjs.org) and removes them at exit. Every npm command gets its own
@@ -28,7 +28,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../../.."
 source tests/scripts/matrix/lib.sh
 
-NPM10_IMG="node:20"
+NPM10_IMG="node:22"
 NPM11_IMG="node:24"
 PY_IMG="python:3-alpine"
 mx_pull "$NPM10_IMG"
@@ -180,7 +180,7 @@ expect_output() { # REGEX CMD...: CMD must succeed and print a match
 }
 
 # --------------------------------------------------------------- versions
-mx_check "npm 10 client (node:20)" expect_output '^10\.' npm_run "npm --version"
+mx_check "npm 10 client (node:22)" expect_output '^10\.' npm_run "npm --version"
 mx_check "npm 11 client (node:24)" expect_output '^11\.' npm11 "npm --version"
 
 # --------------------------------------------- hosted registry A: publish

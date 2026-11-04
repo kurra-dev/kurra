@@ -589,9 +589,13 @@ describe("shell", () => {
       expect(screen.queryByRole("dialog")).toBeNull();
       await user.click(screen.getByRole("button", { name: "Open menu" }));
       await screen.findByRole("dialog");
-      fireEvent.pointerDown(
-        document.querySelector('[data-slot="overlay-stack-scrim"]') as Element,
-      );
+      // A press is pointerdown, pointerup and click: the layer dismisses on the click that completes it.
+      const scrim = document.querySelector(
+        '[data-slot="overlay-stack-scrim"]',
+      ) as Element;
+      fireEvent.pointerDown(scrim);
+      fireEvent.pointerUp(scrim);
+      fireEvent.click(scrim);
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     });
 
@@ -615,6 +619,9 @@ describe("shell", () => {
 
   it("V13 SHL-17 [keyboard] the skip link is the first tab stop and focuses the panel", async () => {
     const { user, container, menu } = renderShell();
+    // The page moves focus to its heading once mounted; a fresh visit's first Tab starts from the document.
+    await new Promise((r) => setTimeout(r, 0));
+    document.body.focus();
     await user.tab();
     const skip = screen.getByRole("link", { name: "Skip to main content" });
     expect(skip).toHaveFocus();

@@ -235,6 +235,25 @@ export function TooltipTrigger({ children }: TooltipTriggerProps) {
           }
         : {};
 
+  // Radix appends the tip's id to aria-describedby while open. A name tip stays undescribed and an explanation keeps
+  // its persistent description (TIP-06): remember the ids the trigger carries while closed and put those back on
+  // each open, leaving whatever else the trigger set.
+  const { open } = ctx.layer;
+  const { describedBy, descriptionId } = ctx;
+  const ownIds = useRef<string[]>([]);
+  useLayoutEffect(() => {
+    if (!el || describedBy === "open") return;
+    const ids = (el.getAttribute("aria-describedby") ?? "")
+      .split(/\s+/)
+      .filter(Boolean);
+    if (!open) ownIds.current = ids.filter((id) => id !== descriptionId);
+    const kept = open ? [...ownIds.current] : ids;
+    if (describedBy === "always" && !kept.includes(descriptionId))
+      kept.push(descriptionId);
+    if (kept.length) el.setAttribute("aria-describedby", kept.join(" "));
+    else el.removeAttribute("aria-describedby");
+  }, [el, open, describedBy, descriptionId]);
+
   const needsTab =
     kind === "truncated" &&
     truncated &&

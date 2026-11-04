@@ -212,7 +212,7 @@ describe("segmented-control", () => {
     view.unmount();
     warns.mockClear();
     resetWarnOnce();
-    view = renderWithProviders(
+    renderWithProviders(
       <SegmentedControl
         aria-label="Fine"
         options={[
@@ -225,13 +225,12 @@ describe("segmented-control", () => {
   });
 
   it("V5 SEG-07 [unit] icon variant warns for 4 options and for counts, allows 3", () => {
-    let view: ReturnType<typeof renderWithProviders>;
     const icon = (v: string) => ({
       value: v,
       label: v,
       icon: <Icon name="menu" />,
     });
-    view = renderWithProviders(
+    const view = renderWithProviders(
       <SegmentedControl
         variant="icon"
         aria-label="Three"
@@ -240,7 +239,7 @@ describe("segmented-control", () => {
     );
     expect(warns).not.toHaveBeenCalled();
     view.unmount();
-    view = renderWithProviders(
+    renderWithProviders(
       <SegmentedControl
         variant="icon"
         aria-label="Four"

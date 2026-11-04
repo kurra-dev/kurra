@@ -1,12 +1,12 @@
 name: Set up web/
-description: Node 20 plus web/'s node_modules, restored from the cache when package-lock.json has not changed and installed with npm ci otherwise.
+description: Node 26 plus web/'s node_modules, restored from the cache when package-lock.json has not changed and installed with npm ci otherwise.
 
 runs:
   using: composite
   steps:
     - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
       with:
-        node-version: "20"
+        node-version: "26"
 
     # node_modules itself, not just npm's download cache: a cold `npm ci`
     # takes about a minute on a two-core runner, and every web job needs it.
@@ -14,7 +14,7 @@ runs:
       id: modules
       with:
         path: web/node_modules
-        key: web-node-modules-${{ runner.os }}-node20-${{ hashFiles('web/package-lock.json') }}
+        key: web-node-modules-${{ runner.os }}-node26-${{ hashFiles('web/package-lock.json') }}
 
     - if: steps.modules.outputs.cache-hit != 'true'
       shell: bash

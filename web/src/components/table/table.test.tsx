@@ -1013,8 +1013,10 @@ describe("table", () => {
       '[data-slot="table-truncated"][tabindex="0"]',
     ) as HTMLElement;
     expect(truncated.textContent).toContain("…");
-    await user.tab();
-    act(() => truncated.focus());
+    // Tab to the value: the tip opens on keyboard focus only (TIP-03).
+    for (let i = 0; i < 12 && document.activeElement !== truncated; i++) {
+      await user.tab();
+    }
     expect(truncated).toHaveFocus();
     expect(await screen.findByRole("tooltip")).toHaveTextContent(
       "sha256:9f2c41d07a3be5c6",

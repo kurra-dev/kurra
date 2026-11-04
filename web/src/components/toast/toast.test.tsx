@@ -6,6 +6,7 @@ import {
   expect,
   expectTypeOf,
   it,
+  type MockInstance,
   vi,
 } from "vitest";
 import {
@@ -47,8 +48,8 @@ import {
   type ToastStore,
 } from "./index";
 
-let errors: ReturnType<typeof vi.spyOn>;
-let warns: ReturnType<typeof vi.spyOn>;
+let errors: MockInstance<typeof console.error>;
+let warns: MockInstance<typeof console.warn>;
 
 beforeEach(() => {
   resetWarnOnce();
