@@ -363,6 +363,10 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "kind", "must be mirror or hosted")
 			return
 		}
+		if !registries.KindAllowed(eco, kind) {
+			validationFailure(c, "kind", string(eco)+" registries can only be mirrors")
+			return
+		}
 		var hostname string
 		slugDerived := false
 		if req.Hostname != "" {

@@ -23,14 +23,18 @@ import { Switch } from "@/components/switch";
 import { TextInput } from "@/components/text-input";
 
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useCreateRegistry, useDiscovery } from "../../lib/queries/registries";
+import {
+  useCreateRegistry,
+  useDeliveryCapabilities,
+  useDiscovery,
+} from "../../lib/queries/registries";
 import type {
   CreateRegistryInput,
   Registry,
   RegistryKind,
   UpstreamCredential,
 } from "../../lib/types-registries";
-import { CHOICES, choiceById, sortedChoices } from "./choices";
+import { CHOICES, choiceById, offeredChoices } from "./choices";
 import { copyFor, useCreateMessages } from "./create-copy";
 import { CREATE_FIELD_COUNT, settingName } from "./form-fields";
 import { RegistryFormShell } from "./form-shell";
@@ -114,6 +118,7 @@ export function CreateRegistryForm({
   const selected = choiceById(choice) ?? CHOICES[0]!;
   const addressing = addressingFor(selected.ecosystem, selected.settings);
   const capability = useCreateCapability(selected.ecosystem, kind, addressing);
+  const capabilities = useDeliveryCapabilities();
   const delivery = deliveryField(useDeliveryContext(tenantId, capability));
   const [slug, setSlug] = useState("");
   const [customHost, setCustomHost] = useState("");
@@ -280,7 +285,7 @@ export function CreateRegistryForm({
         >
           <SelectTrigger />
           <SelectContent>
-            {sortedChoices().map((c) => {
+            {offeredChoices(kind, capabilities.data).map((c) => {
               const blocked =
                 noBaseDomain &&
                 addressingFor(c.ecosystem, c.settings) === "hostname";

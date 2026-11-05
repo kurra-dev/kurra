@@ -75,6 +75,20 @@ export const sortedChoices = (): Choice[] =>
     }),
   );
 
+/**
+ * The choices a registry of `kind` can be: those with a row of that kind in the delivery capability table. Until the
+ * table loads every choice is offered; the server refuses a kind the ecosystem can't be.
+ */
+export const offeredChoices = (
+  kind: string,
+  table: readonly { ecosystem: string; kind: string }[] | undefined,
+): Choice[] =>
+  table
+    ? sortedChoices().filter((c) =>
+        table.some((e) => e.ecosystem === c.ecosystem && e.kind === kind),
+      )
+    : sortedChoices();
+
 export const choiceById = (id: string | undefined): Choice | undefined =>
   CHOICES.find((c) => c.id === id);
 

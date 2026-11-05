@@ -135,7 +135,7 @@ func Matrix() string {
 		b.WriteString(" :-: |")
 	}
 	b.WriteString("\n")
-	for _, eco := range ecosystem.All {
+	for _, eco := range ecosystem.HostedCapable() {
 		b.WriteString("| " + string(eco) + " |")
 		for _, c := range HostedControls {
 			b.WriteString(" " + symbol(ForHosted(eco, c)) + " |")
@@ -159,11 +159,16 @@ func ForEcosystem(eco ecosystem.Ecosystem) string {
 		e := For(eco, c)
 		b.WriteString("| " + c.Name() + " | " + symbol(e) + " " + word(e) + " | " + needs(e) + " | " + e.Detail + " |\n")
 	}
-	b.WriteString("\n### Hosted registry\n\n" + hostedNote + "\n\n")
-	b.WriteString("| Control | Coverage | Needs | Detail |\n| --- | --- | --- | --- |\n")
-	for _, c := range HostedControls {
-		e := ForHosted(eco, c)
-		b.WriteString("| " + c.Name() + " | " + symbol(e) + " " + word(e) + " | " + needs(e) + " | " + e.Detail + " |\n")
+	b.WriteString("\n### Hosted registry\n\n")
+	if d, _ := ecosystem.Get(eco); !d.HostedCapable {
+		b.WriteString("kurra has no hosted " + string(eco) + " registries: " + string(eco) + " registries can only be mirrors.\n")
+	} else {
+		b.WriteString(hostedNote + "\n\n")
+		b.WriteString("| Control | Coverage | Needs | Detail |\n| --- | --- | --- | --- |\n")
+		for _, c := range HostedControls {
+			e := ForHosted(eco, c)
+			b.WriteString("| " + c.Name() + " | " + symbol(e) + " " + word(e) + " | " + needs(e) + " | " + e.Detail + " |\n")
+		}
 	}
 	b.WriteString("\n" + shortLegend)
 	return b.String()

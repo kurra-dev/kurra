@@ -13,7 +13,7 @@ import (
 func deliveryShapes() []Registry {
 	var out []Registry
 	for _, eco := range Ecosystems {
-		for _, kind := range []Kind{KindMirror, KindHosted} {
+		for _, kind := range KindsFor(eco) {
 			addressings := []Addressing{}
 			if eco == ecosystem.Helm {
 				addressings = append(addressings, AddressingPath, AddressingHostname)
