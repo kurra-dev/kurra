@@ -179,16 +179,6 @@ export function stubTenantsApi(world: TenantsWorld) {
     if (forced) return forced;
 
     const p = url.pathname;
-    if (p === "/api/v1/organizations")
-      return json({
-        data: [
-          {
-            id: "o1",
-            name: "Acme",
-            created_at: AT,
-          },
-        ],
-      });
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({ max_tenants: world.licensedMax, max_mirrors: 10 });
     if (p === "/api/v1/organizations/o1/members")

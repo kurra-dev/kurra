@@ -1,5 +1,5 @@
 // Fixtures for Organization > Activity, shaped like the real API (internal/api audit_events.go, enterprise/auditexport).
-// Layered on the shell fixture (me, organizations, tenants, entitlements): the shell mock is registered first
+// Layered on the shell fixture (me, tenants, entitlements): the shell mock is registered first
 // and any path this one does not own falls back to it.
 import type { Page } from "@playwright/test";
 

@@ -1,9 +1,6 @@
 // Response shapes the shell reads (internal/api's handlers), from the generated schema.
 import type { Schema } from "./api-types";
 
-// GET /api/v1/organizations -> {"data": Organization[]}
-export type Organization = Schema<"Organization">;
-
 // GET /api/v1/organizations/{org}/tenants/mine -> {"data": Tenant[]}
 export type Tenant = Schema<"Tenant">;
 

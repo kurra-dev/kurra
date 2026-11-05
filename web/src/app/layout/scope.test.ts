@@ -2,8 +2,8 @@ import { i18n } from "@lingui/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Me } from "../lib/types";
-import type { Organization, Tenant } from "../lib/types-shell";
-import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
+import type { Tenant } from "../lib/types-shell";
+import { buildScope, landingAfterSwitch } from "./scope";
 
 // Building the menu resolves its labels against the active locale.
 beforeAll(() => {
@@ -22,39 +22,32 @@ const me: Me = {
   organization: { id: "o1", name: "Acme Corp" },
   org_role: null,
 };
-const org = (id: string, name: string): Organization => ({
+const tenant = (id: string, slug: string): Tenant => ({
   id,
-  name,
-  created_at: "",
-});
-const tenant = (id: string, slug: string, orgId = "o1"): Tenant => ({
-  id,
-  organization_id: orgId,
+  organization_id: "o1",
   name: slug,
   slug,
   created_at: "",
 });
 
 describe("buildScope", () => {
-  it("shows the session's own scope before the lists load", () => {
-    const scope = buildScope(me, undefined, undefined, undefined);
+  it("shows the session's own scope before the list loads", () => {
+    const scope = buildScope(me, undefined, undefined);
     expect(scope.organization).toEqual({ id: "o1", name: "Acme Corp" });
     expect(scope.tenant).toEqual({ id: "t1", name: "platform-team" });
-    expect(scope.organizations).toEqual([{ id: "o1", name: "Acme Corp" }]);
     expect(scope.tenants).toEqual([{ id: "t1", name: "platform-team" }]);
   });
 
-  it("lists every Organization and Tenant, in the API's order", () => {
+  it("has no Organization list: a session belongs to one Organization", () => {
+    expect(buildScope(me, [], undefined).organizations).toBeUndefined();
+  });
+
+  it("lists every Tenant, in the API's order", () => {
     const scope = buildScope(
       me,
-      [org("o1", "Acme Corp"), org("o2", "Globex")],
       [tenant("t1", "platform-team"), tenant("t2", "data-eng")],
       "/dashboard/organization/tenants",
     );
-    expect(scope.organizations?.map((o) => o.name)).toEqual([
-      "Acme Corp",
-      "Globex",
-    ]);
     expect(scope.tenants.map((t) => t.name)).toEqual([
       "platform-team",
       "data-eng",
@@ -63,26 +56,8 @@ describe("buildScope", () => {
   });
 
   it("always contains the current Tenant, even when the list omits it", () => {
-    const scope = buildScope(me, [], [tenant("t2", "data-eng")], undefined);
+    const scope = buildScope(me, [tenant("t2", "data-eng")], undefined);
     expect(scope.tenants.map((t) => t.id)).toEqual(["t1", "t2"]);
-  });
-});
-
-describe("pickTenantForOrg", () => {
-  it("keeps the person's place: the Tenant with the same slug", () => {
-    const tenants = [
-      tenant("a", "x", "o2"),
-      tenant("t9", "platform-team", "o2"),
-    ];
-    expect(pickTenantForOrg(tenants, "platform-team")?.id).toBe("t9");
-  });
-  it("else the first", () => {
-    expect(
-      pickTenantForOrg([tenant("a", "x", "o2")], "platform-team")?.id,
-    ).toBe("a");
-  });
-  it("undefined when the person has no Tenant there", () => {
-    expect(pickTenantForOrg([], "platform-team")).toBeUndefined();
   });
 });
 
