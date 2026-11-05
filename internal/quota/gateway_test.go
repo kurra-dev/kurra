@@ -174,6 +174,58 @@ func TestGateway_ARevalidatingHeadResyncs(t *testing.T) {
 	}
 }
 
+// holdAtZero seeds key with an answer that said nothing was left, observed ago
+// and assumed to last most of a window.
+func holdAtZero(t *testing.T, store *quota.MemStore, key string, ago time.Duration) {
+	t.Helper()
+	now := time.Now()
+	quotatest.Settle(t, store, key, quotatest.Solo, quota.Settlement{
+		Now: now, Answer: &quota.Quota{Limit: 100, Remaining: 0, ResetAt: now.Add(5 * time.Hour), ObservedAt: now.Add(-ago)},
+	})
+}
+
+// An anonymous count held at nothing left, unanswered for a while, is read
+// again with a HEAD of the manifest a refused pull asked for; pulls the hub
+// has freed since are then served.
+func TestGateway_AHeldZeroIsReadAgain(t *testing.T) {
+	h := newMeteredHub(t, 100)
+	store := quota.NewMemStore()
+	gw, a := hubGateway(t, h, store)
+	holdAtZero(t, store, anonymousKey(a), 10*time.Minute)
+	if _, err := gw.FetchMetadataLiveThrottled(context.Background(), auth.Principal{TenantID: "t1"}, tagArt("t1", "latest"), a); err != nil {
+		t.Fatalf("a pull after the hub freed pulls = %v, want it served", err)
+	}
+	if h.heads.Load() != 1 || h.gets.Load() != 1 {
+		t.Fatalf("hub got %d HEADs and %d GETs, want 1 and 1", h.heads.Load(), h.gets.Load())
+	}
+}
+
+// A count held at nothing left is not read again while its answer is recent,
+// and a read that finds nothing left is not repeated at once.
+func TestGateway_AHeldZeroIsReadAtMostOncePerInterval(t *testing.T) {
+	h := newMeteredHub(t, 100)
+	h.gets.Store(100)
+	store := quota.NewMemStore()
+	gw, a := hubGateway(t, h, store)
+	fetch := func() error {
+		_, err := gw.FetchMetadataLiveThrottled(context.Background(), auth.Principal{TenantID: "t1"}, tagArt("t1", "latest"), a)
+		return err
+	}
+	holdAtZero(t, store, anonymousKey(a), time.Minute)
+	if _, ok := errors.AsType[*cache.ErrUpstreamQuotaExhausted](fetch()); !ok || h.heads.Load() != 0 {
+		t.Fatalf("a pull a minute after the answer: %d HEADs, want refused without one", h.heads.Load())
+	}
+	holdAtZero(t, store, anonymousKey(a), 10*time.Minute)
+	for range 3 {
+		if _, ok := errors.AsType[*cache.ErrUpstreamQuotaExhausted](fetch()); !ok {
+			t.Fatal("a pull while the hub has nothing left was not refused")
+		}
+	}
+	if h.heads.Load() != 1 || h.gets.Load() != 100 {
+		t.Fatalf("hub got %d HEADs and %d GETs past the limit, want 1 and 0", h.heads.Load(), h.gets.Load()-100)
+	}
+}
+
 // A tenant refused for its share of an anonymous limit is refused before it
 // takes a slot, as quota_share in cache.refused; a credentialed mirror of the
 // same hub is not shared.
