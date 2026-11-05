@@ -34,7 +34,7 @@ import type {
   RegistryKind,
   UpstreamCredential,
 } from "../../lib/types-registries";
-import { CHOICES, choiceById, offeredChoices } from "./choices";
+import { offeredChoices, pickChoice } from "./choices";
 import { copyFor, useCreateMessages } from "./create-copy";
 import { CREATE_FIELD_COUNT, settingName } from "./form-fields";
 import { RegistryFormShell } from "./form-shell";
@@ -115,10 +115,11 @@ export function CreateRegistryForm({
   const common = useRegistryCommonMessages();
   const describe = useApiErrorCopy();
   const copy = copyFor(m, kind);
-  const selected = choiceById(choice) ?? CHOICES[0]!;
+  const capabilities = useDeliveryCapabilities();
+  const offered = offeredChoices(kind, capabilities.data);
+  const selected = pickChoice(choice, offered);
   const addressing = addressingFor(selected.ecosystem, selected.settings);
   const capability = useCreateCapability(selected.ecosystem, kind, addressing);
-  const capabilities = useDeliveryCapabilities();
   const delivery = deliveryField(useDeliveryContext(tenantId, capability));
   const [slug, setSlug] = useState("");
   const [customHost, setCustomHost] = useState("");
@@ -285,7 +286,7 @@ export function CreateRegistryForm({
         >
           <SelectTrigger />
           <SelectContent>
-            {offeredChoices(kind, capabilities.data).map((c) => {
+            {offered.map((c) => {
               const blocked =
                 noBaseDomain &&
                 addressingFor(c.ecosystem, c.settings) === "hostname";

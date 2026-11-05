@@ -89,6 +89,16 @@ export const offeredChoices = (
       )
     : sortedChoices();
 
+/** The offered choice with `id`, else the first choice if it is offered, else the first offered one. */
+export const pickChoice = (
+  id: string | undefined,
+  offered: readonly Choice[],
+): Choice =>
+  offered.find((c) => c.id === id) ??
+  offered.find((c) => c.id === CHOICES[0]!.id) ??
+  offered[0] ??
+  CHOICES[0]!;
+
 export const choiceById = (id: string | undefined): Choice | undefined =>
   CHOICES.find((c) => c.id === id);
 

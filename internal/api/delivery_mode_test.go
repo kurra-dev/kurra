@@ -280,9 +280,8 @@ func TestRegistries_RedirectRefusedWhereClientsCannotFollowIt(t *testing.T) {
 func TestRegistries_EveryEcosystemAcceptsProxyDelivery(t *testing.T) {
 	e := presignEnv(t, nil)
 	n := 0
-	// One registry per ecosystem and kind it can be, plus helm's OCI variant
-	// of each of its kinds.
-	want := len(registries.Ecosystems) + len(ecosystem.HostedCapable()) + len(registries.KindsFor(ecosystem.Helm))
+	// 14 mirrors, 14 hosted registries, and helm's OCI variant of each kind.
+	const want = 30
 	for _, eco := range ecosystem.All {
 		for _, k := range registries.KindsFor(eco) {
 			kind := string(k)

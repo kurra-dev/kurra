@@ -139,6 +139,9 @@ func (s *Store) prepare(r registries.Registry) (*dbRegistry, hostPlan, error) {
 	default:
 		return nil, hostPlan{}, fmt.Errorf("%w: unknown kind %q", registries.ErrInvalid, r.Kind)
 	}
+	if !registries.KindAllowed(r.Ecosystem, r.Kind) {
+		return nil, hostPlan{}, fmt.Errorf("%w: %s registries can only be mirrors", registries.ErrInvalid, r.Ecosystem)
+	}
 	if err := registries.ValidateSlugFor(addressing, r.Slug); err != nil {
 		return nil, hostPlan{}, err
 	}

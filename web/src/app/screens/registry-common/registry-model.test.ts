@@ -6,6 +6,7 @@ import {
   choiceById,
   choiceIdOf,
   offeredChoices,
+  pickChoice,
   sortedChoices,
 } from "./choices";
 import settingKeys from "./setting-keys.gen.json";
@@ -89,6 +90,18 @@ describe("addressing", () => {
     expect(ids("hosted")).toEqual(["helm", "helm-oci", "npm"]);
     // Until the table loads, everything is offered.
     expect(offeredChoices("hosted", undefined)).toHaveLength(CHOICES.length);
+  });
+
+  it("selects only an offered choice", () => {
+    const first = CHOICES[0]!;
+    const cargo = choiceById("cargo")!;
+    const helmOci = choiceById("helm-oci")!;
+    expect(pickChoice("helm-oci", [first, helmOci]).id).toBe("helm-oci");
+    // A requested choice that isn't offered falls back to the default...
+    expect(pickChoice("helm-oci", [cargo, first]).id).toBe(first.id);
+    // ...or, when the default isn't offered either, to the first offered one.
+    expect(pickChoice(first.id, [cargo, helmOci]).id).toBe("cargo");
+    expect(pickChoice(undefined, []).id).toBe(first.id);
   });
 
   it("builds the URL clients use", () => {

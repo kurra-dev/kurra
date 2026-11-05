@@ -13,7 +13,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
-	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // newTestHostedEnv is a hostedEnv with no database behind it. Every store is
@@ -50,7 +49,7 @@ var depsFieldOf = map[ecosystem.Ecosystem]string{
 	ecosystem.Helm:      "HelmHosted",
 }
 
-// Every ecosystem a registry can have is wired: a handler, a guardrail prober,
+// Every ecosystem a tenant can host is wired: a handler, a guardrail prober,
 // both reservation lookups and one typed api.Deps field of its own.
 func TestEveryEcosystemIsWired(t *testing.T) {
 	wired, err := wireEcosystems(newTestHostedEnv())
@@ -63,7 +62,11 @@ func TestEveryEcosystemIsWired(t *testing.T) {
 		got = append(got, string(w.Eco))
 	}
 	slices.Sort(got)
-	want := slices.Sorted(slices.Values(ecosystem.Names()))
+	var want []string
+	for _, eco := range ecosystem.HostedCapable() {
+		want = append(want, string(eco))
+	}
+	slices.Sort(want)
 	if !slices.Equal(got, want) {
 		t.Fatalf("wired ecosystems = %v, want %v", got, want)
 	}
@@ -122,8 +125,8 @@ func TestEveryEcosystemIsWired(t *testing.T) {
 			t.Errorf("%s: not in the hosted-name lookup", w.Eco)
 		}
 	}
-	if len(fieldsSeen) != len(registries.Ecosystems) {
-		t.Errorf("%d distinct Deps fields attached, want %d", len(fieldsSeen), len(registries.Ecosystems))
+	if len(fieldsSeen) != len(want) {
+		t.Errorf("%d distinct Deps fields attached, want %d", len(fieldsSeen), len(want))
 	}
 }
 

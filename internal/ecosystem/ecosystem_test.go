@@ -105,13 +105,8 @@ func TestHostnameModes(t *testing.T) {
 	}
 }
 
-func TestHostedCapableFollowsTheTable(t *testing.T) {
-	var want []Ecosystem
-	for _, d := range Descriptors() {
-		if d.HostedCapable {
-			want = append(want, d.ID)
-		}
-	}
+func TestHostedCapable(t *testing.T) {
+	want := []Ecosystem{NPM, PyPI, Maven, NuGet, Go, Cargo, RubyGems, Composer, Terraform, Apt, RPM, Apk, Docker, Helm}
 	if got := HostedCapable(); !slices.Equal(got, want) {
 		t.Errorf("HostedCapable() = %v, want %v", got, want)
 	}
