@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // Markers bracket the generated text in a document. TestDocsMatchTable keeps
@@ -160,7 +161,7 @@ func ForEcosystem(eco ecosystem.Ecosystem) string {
 		b.WriteString("| " + c.Name() + " | " + symbol(e) + " " + word(e) + " | " + needs(e) + " | " + e.Detail + " |\n")
 	}
 	b.WriteString("\n### Hosted registry\n\n")
-	if d, _ := ecosystem.Get(eco); !d.HostedCapable {
+	if !registries.KindAllowed(eco, registries.KindHosted) {
 		b.WriteString("kurra has no hosted " + string(eco) + " registries: " + string(eco) + " registries can only be mirrors.\n")
 	} else {
 		b.WriteString(hostedNote + "\n\n")

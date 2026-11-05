@@ -305,6 +305,16 @@ func checkRetentionDays(c *gin.Context, days int) bool {
 	return true
 }
 
+// hostedEcosystemNames lists, for a validation message, the ecosystems a
+// tenant can host.
+func hostedEcosystemNames() string {
+	var names []string
+	for _, eco := range ecosystem.HostedCapable() {
+		names = append(names, string(eco))
+	}
+	return strings.Join(names, ", ")
+}
+
 // createRegistryHandler creates a mirror or hosted registry.
 //
 // @Summary		Create a registry
@@ -364,7 +374,7 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		if !registries.KindAllowed(eco, kind) {
-			validationFailure(c, "kind", string(eco)+" registries can only be mirrors")
+			validationFailure(c, "kind", "must be mirror: "+string(eco)+" registries can only be mirrors")
 			return
 		}
 		var hostname string

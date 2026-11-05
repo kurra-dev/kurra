@@ -5,13 +5,13 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
@@ -114,8 +114,8 @@ func releaseEverHostedHandler(deps Deps) gin.HandlerFunc {
 		}
 		name := c.Query("name")
 		eco, ok := ecosystem.Parse(c.Query("ecosystem"))
-		if !ok {
-			validationFailure(c, "ecosystem", "must be one of "+strings.Join(ecosystem.Names(), ", "))
+		if !ok || !registries.KindAllowed(eco, registries.KindHosted) {
+			validationFailure(c, "ecosystem", "must be one of "+hostedEcosystemNames())
 			return
 		}
 		if _, err := reservations.NameKey(eco, name); err != nil {
