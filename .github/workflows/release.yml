@@ -1,8 +1,10 @@
 name: Release
 
-# Tag-triggered OSS release: cross-platform binaries, a signed, scanned
-# container image and the signed Helm chart (oci://ghcr.io/kurra-dev/charts),
-# all published under this repo. Push-context only
+# Tag-triggered OSS release: GoReleaser's binaries and archives
+# (linux/darwin, amd64/arm64), a signed, scanned multi-arch container image
+# and the signed Helm chart (oci://ghcr.io/kurra-dev/charts), all published
+# under this repo. The image reaches ghcr.io/kurra-dev/kurra only from the
+# staging repository, after every platform passed its scan. Push-context only
 # (a v* tag push), never pull_request — same isolation posture as every
 # other workflow in this repo.
 #
@@ -26,6 +28,10 @@ on:
     tags: ["v*"]
 
 permissions: {}
+
+env:
+  # Private; nothing should pull from it. GoReleaser pushes here.
+  KURRA_STAGING_IMAGE: ghcr.io/kurra-dev/kurra-release-staging
 
 concurrency:
   group: release-${{ github.ref_name }}
@@ -86,19 +92,28 @@ jobs:
             exit 1
           fi
 
-  binaries:
+  # GoReleaser (.goreleaser.yaml): the binaries, their archives and checksums,
+  # the GitHub Release, and the multi-arch image, pushed only to the staging
+  # repository. The console is built before any credential exists in the job,
+  # so npm's install scripts and vite never see one.
+  goreleaser:
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: release
     permissions:
-      contents: write # to attach binaries to the GitHub Release
+      contents: write # the GitHub Release
+      packages: write # the staging image
+    outputs:
+      digest: ${{ steps.staged.outputs.digest }}
+      manifests: ${{ steps.staged.outputs.manifests }}
     env:
       VERSION: ${{ needs.verify.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
@@ -106,32 +121,102 @@ jobs:
           go-version-file: go.mod
           cache: false
 
-      - name: Build cross-platform binaries (OSS only — no enterprise tag)
-        run: |
-          mkdir -p dist
-          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64; do
-            os="${target%/*}"; arch="${target#*/}"
-            out="dist/kurra-${VERSION}-${os}-${arch}"
-            GOOS="$os" GOARCH="$arch" CGO_ENABLED=0 \
-              go build -ldflags "-X main.version=${VERSION}" -o "$out" ./cmd/kurra
-          done
-          ( cd dist && sha256sum kurra-* > checksums.txt )
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          files: |
-            dist/kurra-*
-            dist/checksums.txt
-          generate_release_notes: true
-          prerelease: ${{ needs.verify.outputs.latest != 'true' }}
+          node-version: "26"
 
-  # Builds and scans first, pushes the version tag, signs and verifies it,
-  # and only then moves `latest`, so an unsigned image never carries it.
-  container:
-    needs: verify
+      - name: Build the web console the binaries embed
+        working-directory: web
+        run: |
+          npm ci
+          npm run build:app
+
+      # The arm64 image's RUN steps.
+      - uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Release (OSS only — no enterprise tag)
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.19.0
+          # validate is GoReleaser's clean-tree check, which the console build
+          # above fails; verify has already checked the tag and commit.
+          args: release --clean --skip=validate
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ needs.verify.outputs.version }}
+          KURRA_RELEASE_LATEST: ${{ needs.verify.outputs.latest }}
+
+      - name: Read the staged image's digests
+        id: staged
+        run: |
+          set -euo pipefail
+          digest="$(docker buildx imagetools inspect "${KURRA_STAGING_IMAGE}:${VERSION}" --format '{{json .Manifest}}' | jq -r .digest)"
+          if ! [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo "::error::no index digest for the staged image"
+            exit 1
+          fi
+          manifests="$(docker buildx imagetools inspect --raw "${KURRA_STAGING_IMAGE}@${digest}" |
+            jq -c '[.manifests[] | {platform: (.platform.os + "/" + .platform.architecture), arch: .platform.architecture, digest}]')"
+          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
+          echo "manifests=${manifests}" >>"$GITHUB_OUTPUT"
+
+  # Each platform of the staged image, by digest: an SBOM, then grype, which
+  # fails on High/Critical before anything reaches the release repository.
+  scan:
+    needs: goreleaser
+    name: scan (${{ matrix.image.platform }})
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    strategy:
+      matrix:
+        image: ${{ fromJSON(needs.goreleaser.outputs.manifests) }}
+    steps:
+      - name: Generate SBOM (syft)
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: ${{ env.KURRA_STAGING_IMAGE }}@${{ matrix.image.digest }}
+          registry-username: ${{ github.actor }}
+          registry-password: ${{ secrets.GITHUB_TOKEN }}
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: false
+
+      - name: Scan image (grype) — fail on High/Critical
+        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
+        with:
+          sbom: sbom.cdx.json
+          fail-build: true
+          severity-cutoff: high
+          # See ci.yml's grype step: table over the sarif default, since
+          # nothing here uploads the sarif file — sarif output means a
+          # failure prints nothing but the bare error line.
+          output-format: table
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom-${{ matrix.image.arch }}
+          path: sbom.cdx.json
+          retention-days: 1
+
+  # Copies the scanned image to the release repository with its digest
+  # unchanged, signs and attests it, verifies the signature, and only then
+  # moves `latest`, so an unscanned or unsigned image never carries it.
+  container:
+    needs: [verify, goreleaser, scan]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     environment: release
     permissions:
       contents: read
@@ -143,45 +228,16 @@ jobs:
       IMAGE_NAME: ghcr.io/kurra-dev/kurra
       VERSION: ${{ needs.verify.outputs.version }}
       LATEST: ${{ needs.verify.outputs.latest }}
+      DIGEST: ${{ needs.goreleaser.outputs.digest }}
+      MANIFESTS: ${{ needs.goreleaser.outputs.manifests }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Build (load locally — SBOM/scan run before this ever gets pushed)
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          file: deploy/Dockerfile
-          load: true
-          tags: kurra:release-${{ github.sha }}
-          build-args: GO_LDFLAGS=-X main.version=${{ needs.verify.outputs.version }}
-
-      - name: Generate SBOM (syft)
-        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
-        with:
-          image: kurra:release-${{ github.sha }}
-          format: cyclonedx-json
-          output-file: sbom.cdx.json
-
-      - name: Scan image (grype) — fail on High/Critical, before this ever gets pushed
-        uses: anchore/scan-action@27805bf3b4e84b4a5c980df22ed233c00390a439 # v7.4.2
-        with:
-          sbom: sbom.cdx.json
-          fail-build: true
-          severity-cutoff: high
-          # See ci.yml's grype step: table over the sarif default, since
-          # nothing here uploads the sarif file — sarif output means a
-          # failure prints nothing but the bare error line.
-          output-format: table
+          pattern: sbom-*
+          path: sboms
 
       - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
 
-      # Registry credentials only exist from here on, after every
-      # third-party action that does not need them has run.
       - name: Log in to GHCR
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -189,30 +245,25 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Push the version tag
-        id: pushed
-        env:
-          SHA: ${{ github.sha }}
+      - name: Copy the scanned image to the version tag
         run: |
           set -euo pipefail
-          docker tag "kurra:release-${SHA}" "${IMAGE_NAME}:${VERSION}"
-          docker push "${IMAGE_NAME}:${VERSION}" | tee push.log
-          digest="$(sed -n 's/^.*digest: \(sha256:[0-9a-f]\{64\}\).*$/\1/p' push.log | tail -1)"
-          if [ -z "$digest" ]; then
-            echo "::error::no digest in docker push output"
+          skopeo copy --all --preserve-digests --digestfile copied.digest \
+            "docker://${KURRA_STAGING_IMAGE}@${DIGEST}" "docker://${IMAGE_NAME}:${VERSION}"
+          if [ "$(cat copied.digest)" != "$DIGEST" ]; then
+            echo "::error::the copied image's digest differs from the scanned one"
             exit 1
           fi
-          echo "digest=${digest}" >>"$GITHUB_OUTPUT"
 
-      - name: Sign image (cosign, keyless OIDC)
-        run: cosign sign --yes "${IMAGE_NAME}@${DIGEST}"
-        env:
-          DIGEST: ${{ steps.pushed.outputs.digest }}
+      - name: Sign image (cosign, keyless OIDC; the index and each platform)
+        run: cosign sign --yes --recursive "${IMAGE_NAME}@${DIGEST}"
 
-      - name: Attach SBOM attestation
-        run: cosign attest --yes --type cyclonedx --predicate sbom.cdx.json "${IMAGE_NAME}@${DIGEST}"
-        env:
-          DIGEST: ${{ steps.pushed.outputs.digest }}
+      - name: Attach SBOM attestations, one per platform
+        run: |
+          set -euo pipefail
+          jq -r '.[] | "\(.arch) \(.digest)"' <<<"$MANIFESTS" | while read -r arch digest; do
+            cosign attest --yes --type cyclonedx --predicate "sboms/sbom-${arch}/sbom.cdx.json" "${IMAGE_NAME}@${digest}"
+          done
 
       - name: Verify the signature against this workflow's own identity
         run: |
@@ -220,16 +271,12 @@ jobs:
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "${IMAGE_NAME}@${DIGEST}" >/dev/null
-        env:
-          DIGEST: ${{ steps.pushed.outputs.digest }}
 
       - name: Move latest (final releases only, after the signature verified)
         if: ${{ env.LATEST == 'true' }}
-        env:
-          SHA: ${{ github.sha }}
         run: |
-          docker tag "kurra:release-${SHA}" "${IMAGE_NAME}:latest"
-          docker push "${IMAGE_NAME}:latest"
+          skopeo copy --all --preserve-digests \
+            "docker://${IMAGE_NAME}@${DIGEST}" "docker://${IMAGE_NAME}:latest"
 
   # The Helm chart, as an OCI artifact: version X.Y.Z, appVersion vX.Y.Z, so
   # its image defaults to this release's. Pushed only once that image is

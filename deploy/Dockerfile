@@ -42,7 +42,7 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     CGO_ENABLED=1 go build -o /out/bootstrapreset ./cmd/bootstrapreset
 
 # FROM gcr.io/distroless/static-debian12
-FROM alpine
+FROM alpine AS runtime
 # Alpine's own image tag can lag its apk repo by a point release — pull
 # the latest packages (libssl3/libcrypto3 in particular) at build time
 # rather than trusting whatever snapshot the base layer happened to
@@ -65,9 +65,19 @@ RUN addgroup -g 10001 kurra && adduser -D -u 10001 -G kurra kurra
 # Owned by the runtime user so a fresh container can write it without a mount.
 RUN mkdir -p /var/lib/kurra && chown kurra:kurra /var/lib/kurra && chmod 0700 /var/lib/kurra
 ENV KURRA_BOOTSTRAP_TOKEN_FILE=/var/lib/kurra/bootstrap-admin-token
-COPY --from=build /out/kurra /kurra
-# Recovery when the first-run token is lost: `/bootstrapreset`.
-COPY --from=build /out/bootstrapreset /bootstrapreset
 USER kurra:kurra
 EXPOSE 8080
 ENTRYPOINT ["/kurra"]
+
+# The release image (.goreleaser.yaml, --target=release): GoReleaser's
+# prebuilt binaries, laid out in its context as <os>/<arch>/<binary>.
+FROM runtime AS release
+ARG TARGETPLATFORM
+COPY $TARGETPLATFORM/kurra /kurra
+COPY $TARGETPLATFORM/bootstrapreset /bootstrapreset
+
+# The default target builds both binaries from this tree.
+FROM runtime
+COPY --from=build /out/kurra /kurra
+# Recovery when the first-run token is lost: `/bootstrapreset`.
+COPY --from=build /out/bootstrapreset /bootstrapreset

@@ -1,0 +1,75 @@
+# The OSS release, run by .github/workflows/release.yml on a v* tag:
+# binaries, archives, checksums, the GitHub Release, and a multi-arch image
+# pushed to a staging repository. release.yml scans that image and only then
+# copies it to ghcr.io/kurra-dev/kurra and signs it. Never built with the
+# enterprise tag. `make release-snapshot` runs it locally without publishing.
+#
+# The binaries embed whatever web/dist-app holds: build the console first
+# (release.yml does, before any credential exists in the job).
+version: 2
+
+project_name: kurra
+
+builds:
+  - id: kurra
+    main: ./cmd/kurra
+    binary: kurra
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    ldflags:
+      - -X main.version={{ .Tag }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+  - id: bootstrapreset
+    main: ./cmd/bootstrapreset
+    binary: bootstrapreset
+    env:
+      - CGO_ENABLED=0
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    flags: [-trimpath]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - README.md
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: github-native
+
+release:
+  github:
+    owner: kurra-dev
+    name: kurra
+  prerelease: auto
+  # Only the highest final release is GitHub's "latest" (release.yml's verify job).
+  make_latest: "{{ .Env.KURRA_RELEASE_LATEST }}"
+
+dockers_v2:
+  - id: kurra
+    dockerfile: deploy/Dockerfile
+    ids: [kurra, bootstrapreset]
+    images:
+      - "{{ .Env.KURRA_STAGING_IMAGE }}"
+    tags:
+      - "{{ .Tag }}"
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    labels:
+      org.opencontainers.image.source: https://github.com/kurra-dev/kurra
+      org.opencontainers.image.version: "{{ .Tag }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+    # Platform manifests only: release.yml attaches the SBOMs it scanned.
+    sbom: false
+    flags:
+      - --target=release
+      - --provenance=false
