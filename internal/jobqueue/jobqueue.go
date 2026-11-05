@@ -47,7 +47,7 @@ type Enqueuer interface {
 // own reserved key: unrelated to (and can't collide with) bun's own
 // migration lock, which is a row in bun_migration_locks, not a Postgres
 // advisory lock at all — see internal/db.Migrate.
-const migrationLockKey = 0x6b757272615f6a71 // "kurra_jq" in ASCII, as a lock key rather than a meaningful value
+const migrationLockKey int64 = 0x6b757272615f6a71 // "kurra_jq" in ASCII, as a lock key rather than a meaningful value
 
 // Migrate applies River's own schema (river_job, river_leader,
 // river_migration, ...) against pool. Call this alongside db.Migrate, not
