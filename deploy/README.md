@@ -623,7 +623,15 @@ cosign verify ghcr.io/kurra-dev/kurra:vX.Y.Z \
   --certificate-identity https://github.com/kurra-dev/kurra/.github/workflows/release.yml@refs/tags/vX.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
-cosign verify-attestation --type cyclonedx ghcr.io/kurra-dev/kurra:vX.Y.Z \
+```
+
+Release images are multi-arch (`linux/amd64`, `linux/arm64`). The signature
+covers the index and each platform's image; the CycloneDX SBOM is attested
+on each platform's image, so verify it by that image's digest (listed by
+`docker buildx imagetools inspect ghcr.io/kurra-dev/kurra:vX.Y.Z`):
+
+```sh
+cosign verify-attestation --type cyclonedx ghcr.io/kurra-dev/kurra@sha256:<platform digest> \
   --certificate-identity https://github.com/kurra-dev/kurra/.github/workflows/release.yml@refs/tags/vX.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
