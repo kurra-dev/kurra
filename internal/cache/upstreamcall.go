@@ -41,6 +41,10 @@ type UpstreamCall struct {
 	// holdsSlot is whether the caller already holds a slot of the call's
 	// kind toward its host while it makes the call.
 	holdsSlot bool
+
+	// quotaProbe is a request that only reads a quota held at nothing left
+	// (probeQuota), so the hold does not refuse it.
+	quotaProbe bool
 }
 
 // CallUpstream runs do against an upstream under the gateway's protections,
@@ -115,7 +119,7 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 			return ctx, nil, noRelease, err
 		}
 		var err error
-		if ctx, err = g.checkQuota(ctx, p, art, adapter); err != nil {
+		if ctx, err = g.checkQuota(ctx, call); err != nil {
 			return ctx, nil, noRelease, err
 		}
 	}

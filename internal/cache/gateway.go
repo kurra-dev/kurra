@@ -67,6 +67,9 @@ type Gateway struct {
 	// quotaInflight counts, per quota key, the reservations this replica has
 	// on their way (*atomic.Int64).
 	quotaInflight sync.Map
+	// quotaProbes holds, per quota key, when its count may next be read again
+	// while held at nothing left (*atomic.Int64, unix nanoseconds).
+	quotaProbes sync.Map
 	// stopCtx ends the Gateway's own background work — see WithStopContext.
 	stopCtx context.Context
 
