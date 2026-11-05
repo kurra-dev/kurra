@@ -195,7 +195,7 @@ oci://`, by tag and by digest. Unlike a Docker registry, deleting a tag
   verdict. A removal drops the row and a restore brings it back; charts
   published before this was added are listed once they are pushed again. The
   detail's version list, chart contents and chart metadata are read from the
-  registry itself (`/oci-images/*` with the `helm-published` id), so they are
+  registry itself (`/oci-images/*` with `ecosystem=helm&hosted=true`), so they are
   always the live state. No SBOM is generated for a hosted chart.
 - **Clients keep what they downloaded.** Helm 4 caches downloaded charts and
   serves them with no request after the registry answers 404, and any client

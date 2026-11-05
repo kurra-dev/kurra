@@ -130,6 +130,24 @@ describe("packageHref", () => {
     const href = packageHref({ ecosystem: "pypi", name: "requests" });
     expect(new URLSearchParams(href.split("?")[1]).has("version")).toBe(false);
   });
+
+  it("opens the hosted package for a hosted entry, by ecosystem and hosted", () => {
+    const q = new URLSearchParams(
+      packageHref({
+        ecosystem: "npm",
+        hosted: true,
+        name: "@acme/widget",
+        version: "2.0.0",
+      }).split("?")[1],
+    );
+    expect(q.get("ecosystem")).toBe("npm");
+    expect(q.get("hosted")).toBe("true");
+    expect(q.get("name")).toBe("@acme/widget");
+    const mirror = new URLSearchParams(
+      packageHref({ ecosystem: "npm", hosted: false, name: "x" }).split("?")[1],
+    );
+    expect(mirror.has("hosted")).toBe(false);
+  });
 });
 
 describe("rowActions", () => {

@@ -46,11 +46,15 @@ export function packageIdentity(
   return e.path ? `${e.name} (${e.path})` : e.name;
 }
 
-/** The package browser's address for the entry's package (and version), in the current tenant. */
+/** The package browser's address for the entry's package (and version), hosted or a mirror's, in the current tenant. */
 export function packageHref(
-  e: Pick<BlockedEntry, "ecosystem" | "name" | "version">,
+  e: Pick<BlockedEntry, "ecosystem" | "name" | "version"> & {
+    hosted?: boolean;
+  },
 ): string {
-  const q = new URLSearchParams({ ecosystem: e.ecosystem, name: e.name });
+  const q = new URLSearchParams({ ecosystem: e.ecosystem });
+  if (e.hosted) q.set("hosted", "true");
+  q.set("name", e.name);
   if (e.version) q.set("version", e.version);
   return `${APP_BASE}/packages?${q.toString()}`;
 }

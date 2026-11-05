@@ -67,7 +67,7 @@ prints the coordinates). The detail agent replaces that file and keeps the expor
 
 ```ts
 export interface PackageDetailPaneProps {
-  ecosystem: string; // server id: npm, pypi, docker, ...; a hosted package's is its ecosystem's + "-published"
+  ecosystem: string; // server id: npm, pypi, docker, ...; a hosted package's is its ecosystem's + "-published" (pane only)
   name: string; // may contain "/"
   version?: string; // from the URL, if any
   path?: string; // from the URL, if any
@@ -75,9 +75,11 @@ export interface PackageDetailPaneProps {
 }
 ```
 
-The pane names a hosted package by that catalog id (`catalogEcosystem` in `lib/ecosystem-id.ts`), as the endpoints
-that predate the API's `hosted` flag (governance, SBOM, advisory verdicts) do; its requests to the artifacts API
-(versions, lookup, download) turn it back into `ecosystem` + `hosted=true`, and the URL never carries it.
+The pane names a hosted package by that catalog id internally (`catalogEcosystem` in `lib/ecosystem-id.ts`), so one
+string tells it from the mirrors' package of the same name. Neither the API nor the URL carries it: every request the
+pane makes (artifacts, OCI images, SBOM, governance overrides) turns it back into `ecosystem` + `hosted=true`
+(`detailApi` in `lib/queries/package-detail.ts`), and the API refuses an ecosystem that ends in `-published`.
+Advisory verdicts never cover a hosted package, so the pane finds none for one.
 
 Rules of the seam: the browser mounts it keyed on the package, hosted or not (a new package remounts, a version
 change does not), inside a scrolling column that has 16px padding. The detail owns its own queries and states. It renders no

@@ -128,6 +128,17 @@ func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary
 	}
 }
 
+// ociAddressed is the catalog ecosystem the OCI image endpoints' ecosystem and
+// hosted name, writing a 400 when they are invalid.
+func ociAddressed(c *gin.Context) (string, bool) {
+	ecosystem, err := AddressedEcosystem(c)
+	if err != nil {
+		WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
+		return "", false
+	}
+	return ecosystem, true
+}
+
 // @Summary		List one OCI repo's known tags
 // @Description	Requires the `oci_images:read` permission on `tenant_id`. Returns the tag a user actually pulled for a docker/helm repository, not the raw manifest/blob digests the /artifacts/versions endpoint returns for every other ecosystem. Most-recently-resolved first. Empty (not 404) for a repo that's only ever been pulled by explicit digest, or for any non-OCI ecosystem.
 // @Tags			artifacts
@@ -135,6 +146,7 @@ func ociChartMetadataToSummary(m ociimage.ChartMetadata) ociChartMetadataSummary
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
+// @Param			hosted		query	bool	false	"true for a repository pushed to a hosted registry, false (the default) for a mirror's"
 // @Param			name		query	string	true	"Repository name"
 // @Param			cursor		query	string	false	"Opaque pagination cursor from a prior response's meta.next_cursor"
 // @Param			limit		query	int		false	"Page size (default 50, max 200)"
@@ -148,7 +160,11 @@ func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem, name := c.Query("ecosystem"), c.Query("name")
+		ecosystem, ok := ociAddressed(c)
+		if !ok {
+			return
+		}
+		name := c.Query("name")
 		if ecosystem == "" || name == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem and name query parameters are required")
 			return
@@ -189,6 +205,7 @@ func listOCITagsHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			tenant_id	path	string	true	"Tenant ID"
 // @Param			ecosystem	query	string	true	"Ecosystem"
+// @Param			hosted		query	bool	false	"true for a repository pushed to a hosted registry, false (the default) for a mirror's"
 // @Param			name		query	string	true	"Repository name"
 // @Param			digest		query	string	true	"Manifest digest (sha256:<hex>)"
 // @Success		200	{object}	object{data=[]ociManifestEntrySummary}
@@ -201,7 +218,11 @@ func getOCIManifestHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem, name, digest := c.Query("ecosystem"), c.Query("name"), c.Query("digest")
+		ecosystem, ok := ociAddressed(c)
+		if !ok {
+			return
+		}
+		name, digest := c.Query("name"), c.Query("digest")
 		if ecosystem == "" || name == "" || digest == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and digest query parameters are required")
 			return
@@ -259,6 +280,7 @@ func recordedImageSize(ctx context.Context, reads ociReads, tenantID, ecosystem,
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			ecosystem		query	string	true	"Ecosystem"
+// @Param			hosted			query	bool	false	"true for a repository pushed to a hosted registry, false (the default) for a mirror's"
 // @Param			name			query	string	true	"Repository name"
 // @Param			config_digest	query	string	true	"Image config blob digest (sha256:<hex>)"
 // @Success		200	{object}	object{data=[]ociImageHistoryEntrySummary}
@@ -271,7 +293,11 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem, name, configDigest := c.Query("ecosystem"), c.Query("name"), c.Query("config_digest")
+		ecosystem, ok := ociAddressed(c)
+		if !ok {
+			return
+		}
+		name, configDigest := c.Query("name"), c.Query("config_digest")
 		if ecosystem == "" || name == "" || configDigest == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and config_digest query parameters are required")
 			return
@@ -303,6 +329,7 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 // @Security		BearerAuth
 // @Param			tenant_id		path	string	true	"Tenant ID"
 // @Param			ecosystem		query	string	true	"Ecosystem"
+// @Param			hosted			query	bool	false	"true for a chart pushed to a hosted registry, false (the default) for a mirror's"
 // @Param			name			query	string	true	"Repository name"
 // @Param			config_digest	query	string	true	"Chart config blob digest (sha256:<hex>)"
 // @Success		200	{object}	object{found=bool,data=ociChartMetadataSummary}
@@ -315,7 +342,11 @@ func getOCIChartMetadataHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem, name, configDigest := c.Query("ecosystem"), c.Query("name"), c.Query("config_digest")
+		ecosystem, ok := ociAddressed(c)
+		if !ok {
+			return
+		}
+		name, configDigest := c.Query("name"), c.Query("config_digest")
 		if ecosystem == "" || name == "" || configDigest == "" {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and config_digest query parameters are required")
 			return

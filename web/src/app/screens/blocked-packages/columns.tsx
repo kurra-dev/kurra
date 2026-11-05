@@ -22,6 +22,7 @@ import {
   statusLabel,
   useBlockedMessages,
 } from "./blocked-packages.messages";
+import { HostedMark } from "./hosted-mark";
 
 const PLAIN_CLICK = (event: {
   button: number;
@@ -95,6 +96,7 @@ export function useBlockedColumns(
             >
               {packageIdentity(e)}
             </Link>
+            {e.hosted ? <HostedMark label={t.hostedMark} /> : null}
           </span>
         ),
       },

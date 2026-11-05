@@ -47,6 +47,7 @@ export interface BulkOptions {
 
 export const refOf = (r: OverrideRow): OverrideRef => ({
   ecosystem: r.ecosystem,
+  ...(r.hosted ? { hosted: true } : {}),
   name: r.name,
   version: r.version,
 });

@@ -1,9 +1,10 @@
 const HOSTED_SUFFIX = "-published";
 
 /**
- * What the pane and the endpoints that predate the API's `hosted` flag (governance, SBOM, advisory verdicts) call a
- * hosted package's ecosystem: its ecosystem's id with "-published" added. The API and the URL never carry it; they
- * say `hosted`.
+ * What the package detail pane calls a hosted package's ecosystem internally: its ecosystem's id with "-published"
+ * added, so one string tells it from the mirrors' package of that name. The API and the URL never carry it: requests
+ * send the ecosystem and `hosted`, and the API refuses an ecosystem that ends in "-published". Links made before the
+ * URL had `hosted` may still name it.
  */
 export function catalogEcosystem(ecosystem: string, hosted?: boolean): string {
   return hosted && !ecosystem.endsWith(HOSTED_SUFFIX)

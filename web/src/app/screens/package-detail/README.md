@@ -88,8 +88,9 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   was cached, so a file verified before provenance was kept shows no panel until it is verified again. The build
   provenance of a file published to a hosted npm, PyPI or Maven registry (`attestations`, kind `slsa_provenance`) is
   still the Trust row, not this panel.
-- **Build provenance** is the Trust row for a file published to a hosted npm, PyPI or Maven registry (the ecosystems
-  `npm-published`, `pypi-published` and `maven-published`, which also take their own ecosystem's tile and name). Those
+- **Build provenance** is the Trust row for a file published to a hosted npm, PyPI or Maven registry (the pane's ids
+  `npm-published`, `pypi-published` and `maven-published`, which also take their own ecosystem's tile and name; the
+  API names them by ecosystem plus `hosted`). Those
   registries check a Sigstore bundle at publish, and the row reports the outcome: verified (the repository, builder,
   ref, workflow and trust root), failed (the reason, then the identity the bundle stated, worded as not verified and
   read from `attestations.claimed`, which is absent when the bundle stated none), or none supplied. It is locked

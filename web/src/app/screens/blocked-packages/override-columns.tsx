@@ -15,6 +15,7 @@ import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { EcosystemGlyphTile } from "../package-browser/ecosystems";
 import { packageHref } from "./blocked-logic";
 import { useBlockedMessages } from "./blocked-packages.messages";
+import { HostedMark } from "./hosted-mark";
 import { isAutomated, setByLabel, type OverrideRow } from "./override-state";
 import { useOverrideMessages, type OverrideView } from "./overrides.messages";
 
@@ -111,6 +112,7 @@ export function useOverrideColumns({
             >
               {r.name}
             </Link>
+            {r.hosted ? <HostedMark label={b.hostedMark} /> : null}
           </span>
         ),
       },
