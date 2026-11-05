@@ -13,7 +13,7 @@ make dev-status   # pods, ingress, and whether kurra answers through it
 make dev-logs     # kurra's log (SVC=traefik|postgres|rustfs|valkey, N=lines)
 make dev-token    # mint the dev admin token again (.dev-admin-token; dev-up does it)
 make db-reset     # an empty database, and kurra bootstrapped again on it
-make dev-down     # delete the cluster and deploy/kind/.work
+make dev-down     # delete the cluster, deploy/kind/.work and its .dev-admin-token
 make dev-deps     # the dependencies alone, for `make run` and `make test-full`
 ```
 

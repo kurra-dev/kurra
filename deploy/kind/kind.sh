@@ -419,6 +419,10 @@ cmd_down() {
     kind delete cluster --name "$KIND_CLUSTER" --kubeconfig "$KUBECONFIG" >/dev/null 2>&1 ||
       kind delete cluster --name "$KIND_CLUSTER" >/dev/null
   fi
+  # The root copy goes only if it is this cluster's, not another cluster's.
+  if [ -f "$TOKEN_FILE" ] && [ -f "${WORK}/admin-token" ] && cmp -s "$TOKEN_FILE" "${WORK}/admin-token"; then
+    rm -f -- "$TOKEN_FILE"
+  fi
   rm -rf -- "${WORK:?}"
 }
 
