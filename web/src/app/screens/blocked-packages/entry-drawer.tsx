@@ -73,6 +73,7 @@ export function EntryDrawer({
     tenantID,
     data?.ecosystem ?? "",
     data?.name ?? "",
+    data?.hosted === true,
     data?.status === "excepted",
   );
   const exception = data
@@ -285,7 +286,9 @@ function EntryDetail({
     <div className="grid gap-6">
       <DescriptionList variant="stacked">
         <DescriptionListItem term={t.factEcosystem}>
-          {ecosystemLabel(entry.ecosystem)}
+          {entry.hosted
+            ? `${ecosystemLabel(entry.ecosystem)} · ${t.hostedMark}`
+            : ecosystemLabel(entry.ecosystem)}
         </DescriptionListItem>
         {entry.version ? (
           <DescriptionListItem term={t.factVersion} mono>

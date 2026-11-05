@@ -389,6 +389,16 @@ func TestListArtifactsHandler(t *testing.T) {
 		if rec.Code != http.StatusBadRequest {
 			t.Errorf("hosted=maybe: status = %d, want 400", rec.Code)
 		}
+
+		rec = httptest.NewRecorder()
+		c, _ = gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/versions?ecosystem=npm-published&name=idna", nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+		listArtifactVersionsHandler(Deps{Catalog: &fakeCatalogReader{}})(c)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("ecosystem=npm-published: status = %d, want 400", rec.Code)
+		}
 	})
 
 	t.Run("rejects a malformed numeric qualifier with 400", func(t *testing.T) {

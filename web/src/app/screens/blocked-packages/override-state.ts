@@ -9,8 +9,9 @@ export interface OverrideRow extends GovernanceOverride {
   id: string;
 }
 
+// A hosted package and the mirrors' package of the same name are different rows.
 export const rowId = (o: GovernanceOverride): string =>
-  `${o.ecosystem}/${o.name}@${o.version ?? ""}`;
+  `${o.ecosystem}${o.hosted ? ":hosted" : ""}/${o.name}@${o.version ?? ""}`;
 export const toRow = (o: GovernanceOverride): OverrideRow => ({
   ...o,
   id: rowId(o),
@@ -29,7 +30,7 @@ export const isAutomated = (o: GovernanceOverride): boolean =>
 
 export interface OverrideFilters {
   q?: string;
-  /** Comma list of server ecosystem ids. */
+  /** Comma list of server ecosystem ids; each covers the mirrors' and the hosted packages of it. */
   ecosystem?: string;
   /** Comma list of who set the override; `-` stands for no one recorded. */
   by?: string;

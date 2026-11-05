@@ -505,6 +505,9 @@ definitions:
         type: string
       expires_at:
         type: string
+      hosted:
+        description: Hosted is that of the single POST.
+        type: boolean
       name:
         type: string
       reason:
@@ -544,6 +547,8 @@ definitions:
         type: string
       ecosystem:
         type: string
+      hosted:
+        type: boolean
       index:
         type: integer
       name:
@@ -558,6 +563,7 @@ definitions:
     required:
     - action
     - ecosystem
+    - hosted
     - index
     - name
     - status
@@ -600,6 +606,11 @@ definitions:
         items:
           type: string
         type: array
+      hosted:
+        description: |-
+          Hosted is true for an override of a package published to one of the
+          tenant's hosted registries and false for one of a mirror's.
+        type: boolean
       name:
         type: string
       reason:
@@ -644,6 +655,7 @@ definitions:
     - accepted_advisory_ids
     - decision
     - ecosystem
+    - hosted
     - name
     - scope
     - set_at
@@ -3192,6 +3204,11 @@ definitions:
         type: string
       error:
         type: string
+      hosted:
+        description: |-
+          Hosted is true for a statement about a package published to one of
+          the tenant's hosted registries and false for one of a mirror's.
+        type: boolean
       id:
         type: string
       name:
@@ -3212,6 +3229,7 @@ definitions:
     - created_at
     - digest
     - ecosystem
+    - hosted
     - id
     - name
     - scheme
@@ -4103,6 +4121,11 @@ definitions:
       expires_at:
         description: ExpiresAt ends the override; it must be in the future.
         type: string
+      hosted:
+        description: |-
+          Hosted names the package published to one of the tenant's hosted
+          registries rather than the mirrors' package of that name.
+        type: boolean
       name:
         type: string
       reason:
@@ -4510,6 +4533,11 @@ definitions:
       evidence:
         description: base64, format depends on Scheme
         type: string
+      hosted:
+        description: |-
+          Hosted names the package published to one of the tenant's hosted
+          registries rather than the mirrors' package of that name.
+        type: boolean
       name:
         type: string
       scheme:
@@ -5720,6 +5748,11 @@ definitions:
         - signature
         - attestation
         type: string
+      hosted:
+        description: |-
+          Hosted is true for a package published to one of the tenant's hosted
+          registries and false for one of a mirror's.
+        type: boolean
       id:
         type: string
       last_blocked_at:
@@ -5760,6 +5793,7 @@ definitions:
     - ecosystem
     - first_blocked_at
     - gate
+    - hosted
     - id
     - last_blocked_at
     - name
@@ -7978,6 +8012,11 @@ paths:
         in: query
         name: ecosystem
         type: string
+      - description: true for packages published to a hosted registry only, false
+          for mirrors' only
+        in: query
+        name: hosted
+        type: boolean
       - description: Substring of the package name
         in: query
         name: q
@@ -9794,6 +9833,11 @@ paths:
         name: ecosystem
         required: true
         type: string
+      - description: true for the package published to a hosted registry, false (the
+          default) for the mirrors' package of that name
+        in: query
+        name: hosted
+        type: boolean
       - description: Package name
         in: query
         name: name
@@ -9835,7 +9879,7 @@ paths:
       description: |-
         Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).
         With no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.
-        Filters: decision (block, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or "automated"; comma-separated or repeated).
+        Filters: decision (block, allow; comma-separated or repeated), ecosystem (comma-separated or repeated; covers the ecosystem's mirrors' packages and those published to its hosted registries), hosted (true or false narrows to one of the two; alone it covers every ecosystem), q (case-insensitive substring of name or reason), set_by (user ids and/or "automated"; comma-separated or repeated).
         sort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1&decision=block is a cheap count.
       parameters:
       - description: Tenant ID
@@ -9851,6 +9895,11 @@ paths:
         in: query
         name: ecosystem
         type: string
+      - description: true for overrides of packages published to a hosted registry
+          only, false for mirrors' only
+        in: query
+        name: hosted
+        type: boolean
       - description: Substring of name or reason
         in: query
         name: q
@@ -9896,7 +9945,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
-          description: 'validation_error: invalid decision, set_by, sort or dir'
+          description: 'validation_error: invalid decision, ecosystem, hosted, set_by,
+            sort or dir'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -10093,7 +10143,9 @@ paths:
   /api/v1/tenants/{tenant_id}/artifacts/provenance:
     get:
       description: Requires the `provenance:read` permission on `tenant_id`. Most
-        recent first, optionally narrowed by ecosystem/name.
+        recent first, optionally narrowed by ecosystem/name. An ecosystem covers its
+        mirrors' packages and those published to its hosted registries; hosted narrows
+        the list to one of the two, and given alone covers every ecosystem.
       parameters:
       - description: Tenant ID
         in: path
@@ -10104,6 +10156,11 @@ paths:
         in: query
         name: ecosystem
         type: string
+      - description: true for packages published to a hosted registry only, false
+          for mirrors' only
+        in: query
+        name: hosted
+        type: boolean
       - description: Filter by package/repo name
         in: query
         name: name
@@ -10129,7 +10186,7 @@ paths:
                 type: array
             type: object
         "400":
-          description: 'bad_request: invalid cursor'
+          description: 'bad_request: invalid cursor, ecosystem or hosted'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "500":
@@ -10961,6 +11018,11 @@ paths:
         name: ecosystem
         required: true
         type: string
+      - description: true for a chart pushed to a hosted registry, false (the default)
+          for a mirror's
+        in: query
+        name: hosted
+        type: boolean
       - description: Repository name
         in: query
         name: name
@@ -11015,6 +11077,11 @@ paths:
         name: ecosystem
         required: true
         type: string
+      - description: true for a repository pushed to a hosted registry, false (the
+          default) for a mirror's
+        in: query
+        name: hosted
+        type: boolean
       - description: Repository name
         in: query
         name: name
@@ -11068,6 +11135,11 @@ paths:
         name: ecosystem
         required: true
         type: string
+      - description: true for a repository pushed to a hosted registry, false (the
+          default) for a mirror's
+        in: query
+        name: hosted
+        type: boolean
       - description: Repository name
         in: query
         name: name
@@ -11121,6 +11193,11 @@ paths:
         name: ecosystem
         required: true
         type: string
+      - description: true for a repository pushed to a hosted registry, false (the
+          default) for a mirror's
+        in: query
+        name: hosted
+        type: boolean
       - description: Repository name
         in: query
         name: name
@@ -17597,12 +17674,16 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm; docker-published or helm-published
-          for an image or chart pushed to a hosted registry'
+      - description: 'Ecosystem: docker or helm'
         in: query
         name: ecosystem
         required: true
         type: string
+      - description: true for an image or chart pushed to a hosted registry, false
+          (the default) for a mirror's
+        in: query
+        name: hosted
+        type: boolean
       - description: Repository name
         in: query
         name: name
@@ -17646,12 +17727,16 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm; docker-published or helm-published
-          for an image or chart pushed to a hosted registry'
+      - description: 'Ecosystem: docker or helm'
         in: query
         name: ecosystem
         required: true
         type: string
+      - description: true for an image or chart pushed to a hosted registry, false
+          (the default) for a mirror's
+        in: query
+        name: hosted
+        type: boolean
       - description: Repository name
         in: query
         name: name
@@ -17699,12 +17784,16 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm; docker-published or helm-published
-          for an image or chart pushed to a hosted registry'
+      - description: 'Ecosystem: docker or helm'
         in: query
         name: ecosystem
         required: true
         type: string
+      - description: true for an image or chart pushed to a hosted registry, false
+          (the default) for a mirror's
+        in: query
+        name: hosted
+        type: boolean
       - description: Repository name
         in: query
         name: name
@@ -17851,7 +17940,9 @@ paths:
         Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory
         checks, license policy, typosquat reputation, minimum release age), including ones never cached because
         the block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated
-        or repeated list; an unknown status or gate is a 422. block_count counts refused downloads.
+        or repeated list; an unknown status or gate is a 422. An ecosystem covers its mirrors' packages and those
+        published to its hosted registries; hosted narrows the list to one of the two, and given alone covers every
+        ecosystem. block_count counts refused downloads.
       parameters:
       - description: Tenant ID
         in: path
@@ -17883,6 +17974,11 @@ paths:
         in: query
         name: ecosystem
         type: string
+      - description: true for packages published to a hosted registry only, false
+          for mirrors' only
+        in: query
+        name: hosted
+        type: boolean
       - description: Substring of the package name
         in: query
         name: q

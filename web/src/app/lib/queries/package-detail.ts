@@ -58,11 +58,47 @@ export interface OCIConfigFilter {
 
 const t = (tenantID: string) => `/api/v1/tenants/${tenantID}`;
 
-// The pane names a hosted package by its catalog id (npm-published); the artifacts API takes the ecosystem and
-// hosted=true.
-const packageIdentity = (ecosystem: string): Record<string, string> => {
-  const { ecosystem: base, hosted } = splitCatalogEcosystem(ecosystem);
-  return hosted ? { ecosystem: base, hosted: "true" } : { ecosystem: base };
+/** A package as the API names it. `hosted` picks the package published to a hosted registry. */
+export interface PackageRef {
+  ecosystem: string;
+  hosted?: boolean;
+}
+
+// The pane names a hosted package by its catalog id (npm-published); other callers send the ecosystem with `hosted`.
+// The API takes the ecosystem alone, plus hosted=true for a hosted package.
+const identityOf = (ecosystem: string, hosted?: boolean) => {
+  const split = splitCatalogEcosystem(ecosystem);
+  return {
+    ecosystem: split.ecosystem,
+    hosted: split.hosted || hosted === true,
+  };
+};
+
+const packageIdentity = (
+  ecosystem: string,
+  hosted?: boolean,
+): Record<string, string> => {
+  const id = identityOf(ecosystem, hosted);
+  return id.hosted
+    ? { ecosystem: id.ecosystem, hosted: "true" }
+    : { ecosystem: id.ecosystem };
+};
+
+/** The query of a request about one package: the other params, with its identity as the API names it. */
+const identityQuery = <P extends PackageRef>(p: P) =>
+  queryString({
+    ...p,
+    hosted: undefined,
+    ...packageIdentity(p.ecosystem, p.hosted),
+  });
+
+/** A JSON body naming one package: `hosted` is sent only for a hosted package. */
+const identityBody = <B extends PackageRef>(b: B): B => {
+  const id = identityOf(b.ecosystem, b.hosted);
+  const out: B = { ...b, ecosystem: id.ecosystem };
+  if (id.hosted) out.hosted = true;
+  else delete out.hosted;
+  return out;
 };
 
 // ecosystem/name/path are query parameters, not path segments: a name or path can itself contain "/".
@@ -77,6 +113,22 @@ const artifactQuery = (
     ...(p.storage_key ? { storage_key: p.storage_key } : {}),
   }).toString();
 
+export interface GovernanceBody extends PackageRef {
+  name: string;
+  version?: string;
+  decision: GovernanceDecision;
+  reason?: string;
+  /** Exceptions (`allow`) only: the checks it covers. */
+  scope?: "all";
+}
+
+export interface GovernanceClear extends PackageRef {
+  name: string;
+  version?: string;
+  /** Why it is released, kept in the audit log. */
+  reason?: string;
+}
+
 export const detailApi = {
   versions: (
     tenantID: string,
@@ -85,7 +137,7 @@ export const detailApi = {
   ) =>
     request<{ data: ArtifactSummary[]; meta: ListMeta }>(
       "GET",
-      `${t(tenantID)}/artifacts/versions${queryString({ ...params, ...packageIdentity(params.ecosystem) })}`,
+      `${t(tenantID)}/artifacts/versions${identityQuery(params)}`,
       undefined,
       { signal },
     ),
@@ -108,7 +160,7 @@ export const detailApi = {
   ociTags: (tenantID: string, params: VersionsFilter, signal?: AbortSignal) =>
     request<{ data: OCIImageTag[] }>(
       "GET",
-      `${t(tenantID)}/oci-images/tags${queryString(params)}`,
+      `${t(tenantID)}/oci-images/tags${identityQuery(params)}`,
       undefined,
       { signal },
     ),
@@ -119,7 +171,7 @@ export const detailApi = {
   ) =>
     request<{ data: OCIManifestEntry[] }>(
       "GET",
-      `${t(tenantID)}/oci-images/manifest${queryString(params)}`,
+      `${t(tenantID)}/oci-images/manifest${identityQuery(params)}`,
       undefined,
       { signal },
     ),
@@ -130,7 +182,7 @@ export const detailApi = {
   ) =>
     request<{ data: OCIImageHistoryEntry[] }>(
       "GET",
-      `${t(tenantID)}/oci-images/history${queryString(params)}`,
+      `${t(tenantID)}/oci-images/history${identityQuery(params)}`,
       undefined,
       { signal },
     ),
@@ -141,7 +193,7 @@ export const detailApi = {
   ) =>
     request<{ found: boolean; data: ChartMetadata }>(
       "GET",
-      `${t(tenantID)}/oci-images/chart-metadata${queryString(params)}`,
+      `${t(tenantID)}/oci-images/chart-metadata${identityQuery(params)}`,
       undefined,
       { signal },
     ),
@@ -152,50 +204,30 @@ export const detailApi = {
   ) =>
     request<SBOMStatus>(
       "GET",
-      `${t(tenantID)}/sbom${queryString(params)}`,
+      `${t(tenantID)}/sbom${identityQuery(params)}`,
       undefined,
       { signal },
     ),
   sbomDownload: (tenantID: string, params: OCIDigestFilter) =>
     request<SBOMDownload>(
       "GET",
-      `${t(tenantID)}/sbom/download${queryString(params)}`,
+      `${t(tenantID)}/sbom/download${identityQuery(params)}`,
     ),
   sbomRetry: (tenantID: string, params: OCIDigestFilter) =>
     request<SBOMStatus>(
       "POST",
-      `${t(tenantID)}/sbom/retry${queryString(params)}`,
+      `${t(tenantID)}/sbom/retry${identityQuery(params)}`,
     ),
-  setGovernance: (
-    tenantID: string,
-    body: {
-      ecosystem: string;
-      name: string;
-      version?: string;
-      decision: GovernanceDecision;
-      reason?: string;
-      /** Exceptions (`allow`) only: the checks it covers. */
-      scope?: "all";
-    },
-  ) =>
+  setGovernance: (tenantID: string, body: GovernanceBody) =>
     request<GovernanceOverride>(
       "POST",
       `${t(tenantID)}/artifacts/governance`,
-      body,
+      identityBody(body),
     ),
-  clearGovernance: (
-    tenantID: string,
-    params: {
-      ecosystem: string;
-      name: string;
-      version?: string;
-      /** Why it is released, kept in the audit log. */
-      reason?: string;
-    },
-  ) =>
+  clearGovernance: (tenantID: string, params: GovernanceClear) =>
     request<void>(
       "DELETE",
-      `${t(tenantID)}/artifacts/governance${queryString(params)}`,
+      `${t(tenantID)}/artifacts/governance${identityQuery(params)}`,
     ),
   advisoryVerdicts: (tenantID: string, signal?: AbortSignal) =>
     request<{ data: AdvisoryVerdict[] }>(
@@ -394,14 +426,8 @@ function invalidateArtifacts(
 export function useSetGovernanceOverride(tenantID: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (body: {
-      ecosystem: string;
-      name: string;
-      version?: string;
-      decision: GovernanceDecision;
-      reason?: string;
-      scope?: "all";
-    }) => detailApi.setGovernance(tenantID, body),
+    mutationFn: (body: GovernanceBody) =>
+      detailApi.setGovernance(tenantID, body),
     onSuccess: () => invalidateArtifacts(queryClient, tenantID),
   });
 }
@@ -409,11 +435,8 @@ export function useSetGovernanceOverride(tenantID: string) {
 export function useClearGovernanceOverride(tenantID: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (params: {
-      ecosystem: string;
-      name: string;
-      version?: string;
-    }) => detailApi.clearGovernance(tenantID, params),
+    mutationFn: (params: GovernanceClear) =>
+      detailApi.clearGovernance(tenantID, params),
     onSuccess: () => invalidateArtifacts(queryClient, tenantID),
   });
 }

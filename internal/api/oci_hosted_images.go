@@ -22,9 +22,9 @@ type ociReads interface {
 }
 
 // ociReadsFor returns where the endpoints read the package of ecosystem from,
-// and the ecosystem to ask it about. The package detail names a hosted package
-// by its catalog id (docker-published); nil means there is nothing to read from
-// and the endpoint answers empty.
+// and the ecosystem to ask it about, given the catalog ecosystem the request
+// addressed (docker-published for hosted=true); nil means there is nothing to
+// read from and the endpoint answers empty.
 func ociReadsFor(deps Deps, eco string) (ociReads, string) {
 	base, hosted := catalog.SplitEcosystem(eco)
 	if !hosted {

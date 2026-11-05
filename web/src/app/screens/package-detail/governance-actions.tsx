@@ -182,7 +182,7 @@ export function GovernanceDialogs({
   const setOverride = useSetGovernanceOverride(m.tenantID);
   const clearOverride = useClearGovernanceOverride(m.tenantID);
   const [error, setError] = useState<Failure | null>(null);
-  const { ecosystem, name } = a;
+  const { ecosystem, hosted, name } = a;
   const version = m.selected?.version ?? a.version;
   const scope: DecisionScope = version === "" ? "package" : "version";
   const scopeLabel = scope === "package" ? t.scopePackage : t.scopeVersion;
@@ -193,9 +193,10 @@ export function GovernanceDialogs({
   const change = (kind: "block" | "exception", reason: string) =>
     setOverride.mutateAsync(
       kind === "block"
-        ? { ecosystem, name, version, decision: "block", reason }
+        ? { ecosystem, hosted, name, version, decision: "block", reason }
         : {
             ecosystem,
+            hosted,
             name,
             version,
             decision: "allow",
@@ -246,7 +247,7 @@ export function GovernanceDialogs({
         confirmLabel={t.clearAction}
         onConfirm={async () => {
           setError(null);
-          await clearOverride.mutateAsync({ ecosystem, name, version });
+          await clearOverride.mutateAsync({ ecosystem, hosted, name, version });
           toast.success(t.clearedDone);
         }}
         onError={(err) =>

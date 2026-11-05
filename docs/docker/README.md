@@ -178,7 +178,7 @@ could still use it.
   an image pushed by digest alone has no tag and no row. Images pushed before
   this was added are listed once their tags are pushed again. The detail's tag
   list, layers and build history are read from the registry itself
-  (`/oci-images/*` with the `docker-published` id), so they are always the live
+  (`/oci-images/*` with `ecosystem=docker&hosted=true`), so they are always the live
   state. No SBOM is generated for a hosted image.
 - **Garbage collection** runs for every active hosted registry every
   `KURRA_OCI_GC_INTERVAL` (default one hour) and needs no license. It

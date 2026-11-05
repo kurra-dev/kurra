@@ -16,6 +16,7 @@ const o = (
   extra: Partial<GovernanceOverride> = {},
 ): GovernanceOverride => ({
   ecosystem: "npm",
+  hosted: false,
   name,
   decision,
   scope: "all",
@@ -50,6 +51,26 @@ describe("applyOverrideFilters", () => {
     expect(applyOverrideFilters(all, { q: "TYPO" }).map((r) => r.name)).toEqual(
       ["a-pkg"],
     );
+  });
+
+  it("keeps a hosted package's override and the mirrors' one of the same name as two rows", () => {
+    const rows = applyOverrideFilters(
+      [
+        o("same", "block", { version: "1.0.0" }),
+        o("same", "block", { version: "1.0.0", hosted: true }),
+      ],
+      {},
+    );
+    expect(rows).toHaveLength(2);
+    expect(new Set(rows.map((r) => r.id)).size).toBe(2);
+    expect(rows.map((r) => r.hosted).sort()).toEqual([false, true]);
+    // The ecosystem filter covers both.
+    expect(
+      applyOverrideFilters(
+        [o("same", "block"), o("same", "block", { hosted: true })],
+        { ecosystem: "npm" },
+      ),
+    ).toHaveLength(2);
   });
 
   it("identifies the setter by id and shows the name where the server sends one", () => {

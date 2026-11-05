@@ -528,6 +528,7 @@ export function RemoveExceptionDialog({
         setError(null);
         await remove.mutateAsync({
           ecosystem: exception.ecosystem,
+          ...(exception.hosted ? { hosted: true } : {}),
           name: exception.name,
           ...(exception.version ? { version: exception.version } : {}),
           ...(reason.trim() ? { reason: reason.trim() } : {}),

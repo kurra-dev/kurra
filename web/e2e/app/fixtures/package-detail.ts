@@ -343,7 +343,7 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
         return json({ status: "ok", url: "https://storage.example.test/blob?sig=abc", expires_at: ago(-10) });
       }
       if (path.endsWith("/oci-images/tags"))
-        return json({ data: tags[key(q.get("ecosystem") ?? "", q.get("name") ?? "", "").slice(0, -1)] ?? [] });
+        return json({ data: tags[key(catalogId(q), q.get("name") ?? "", "").slice(0, -1)] ?? [] });
       if (path.endsWith("/oci-images/manifest"))
         return json({ data: manifests[q.get("digest") ?? ""] ?? [] });
       if (path.endsWith("/oci-images/history"))
@@ -362,15 +362,16 @@ export async function mockDetailApi(page: Page, world: World = {}): Promise<Reco
         return json(world.sbom ?? { status: "ready", format: "CycloneDX 1.5", size_bytes: 88_000, generated_at: ago(20) });
       if (path.endsWith("/artifacts/governance")) {
         if (req.method() === "POST") {
-          const body = req.postDataJSON() as { ecosystem: string; name: string; version?: string; decision: string; reason?: string };
+          const body = req.postDataJSON() as { ecosystem: string; hosted?: boolean; name: string; version?: string; decision: string; reason?: string };
           recorded.posts.push({ path, body });
-          overrides.set(key(body.ecosystem, body.name, body.version ?? ""), { decision: body.decision, reason: body.reason ?? "" });
-          return json({ ...body, set_at: new Date().toISOString() }, 201);
+          const eco = body.ecosystem + (body.hosted ? "-published" : "");
+          overrides.set(key(eco, body.name, body.version ?? ""), { decision: body.decision, reason: body.reason ?? "" });
+          return json({ ...body, hosted: body.hosted === true, set_at: new Date().toISOString() }, 201);
         }
         if (req.method() === "DELETE") {
           recorded.deletes.push(q);
-          overrides.delete(key(q.get("ecosystem") ?? "", q.get("name") ?? "", q.get("version") ?? ""));
-          cleared.add(key(q.get("ecosystem") ?? "", q.get("name") ?? "", q.get("version") ?? ""));
+          overrides.delete(key(catalogId(q), q.get("name") ?? "", q.get("version") ?? ""));
+          cleared.add(key(catalogId(q), q.get("name") ?? "", q.get("version") ?? ""));
           return route.fulfill({ status: 204 });
         }
         return json({ data: [] });

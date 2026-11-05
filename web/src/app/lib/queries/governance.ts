@@ -51,6 +51,8 @@ export function useGovernanceOverrides(
 
 export interface OverrideRef {
   ecosystem: string;
+  /** The package published to a hosted registry, not the mirrors' package of that name. */
+  hosted?: boolean;
   name: string;
   version?: string;
 }
@@ -63,13 +65,7 @@ export interface OverrideInput extends OverrideRef {
 
 /** One entry of the batch route: Clear is `clear`, Undo is `set`. */
 export type BatchEntry =
-  | {
-      action: "clear";
-      ecosystem: string;
-      name: string;
-      version?: string;
-      reason?: string;
-    }
+  | ({ action: "clear"; reason?: string } & OverrideRef)
   | ({ action: "set" } & OverrideInput);
 
 /**

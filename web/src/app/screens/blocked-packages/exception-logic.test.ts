@@ -20,6 +20,7 @@ import {
 const entry = (over: Partial<BlockedEntry> = {}): BlockedEntry => ({
   id: "e1",
   ecosystem: "npm",
+  hosted: false,
   name: "left-pad",
   version: "1.0.0",
   gate: "advisory",
@@ -186,6 +187,16 @@ describe("buildExceptionBody", () => {
       expires_at: "2027-01-06T00:00:00.000Z",
     });
   });
+  it("names a hosted entry's package with hosted, and a mirror's without it", () => {
+    const hosted = entry({ hosted: true });
+    expect(
+      buildExceptionBody(hosted, { ...initialForm(hosted), reason: "x" }, NOW),
+    ).toMatchObject({ ecosystem: "npm", hosted: true, name: "left-pad" });
+    const e = entry();
+    expect(
+      buildExceptionBody(e, { ...initialForm(e), reason: "x" }, NOW),
+    ).not.toHaveProperty("hosted");
+  });
   it("omits the version for every version and the list when accepting any advisory", () => {
     const e = entry();
     const body = buildExceptionBody(
@@ -242,6 +253,7 @@ describe("validateException", () => {
 describe("matchOverride", () => {
   const o = (over: Partial<GovernanceException>): GovernanceException => ({
     ecosystem: "npm",
+    hosted: false,
     name: "left-pad",
     decision: "allow",
     scope: "all",
@@ -259,6 +271,7 @@ describe("matchOverride", () => {
     expect(matchOverride([o({ version: "2.0.0" })], entry())).toBeUndefined();
     expect(matchOverride([o({ name: "other" })], entry())).toBeUndefined();
     expect(matchOverride([o({ ecosystem: "pypi" })], entry())).toBeUndefined();
+    expect(matchOverride([o({ hosted: true })], entry())).toBeUndefined();
     const block = {
       ...o({}),
       decision: "block",
@@ -276,6 +289,18 @@ describe("matchOverride", () => {
     expect(buildBlockBody(entry({ version: "" }), "x")).not.toHaveProperty(
       "version",
     );
+  });
+  it("names a hosted entry's package with hosted, in the block body and when matching", () => {
+    const hosted = entry({ hosted: true });
+    expect(buildBlockBody(hosted, "bad")).toMatchObject({
+      ecosystem: "npm",
+      hosted: true,
+    });
+    expect(buildBlockBody(entry(), "bad")).not.toHaveProperty("hosted");
+    const mirrors = o({});
+    const mine = o({ hosted: true });
+    expect(matchOverride([mirrors, mine], hosted)).toBe(mine);
+    expect(matchOverride([mirrors], hosted)).toBeUndefined();
   });
   it("checks the block reason", () => {
     expect(blockReasonProblem("  ")).toBe("reason-required");

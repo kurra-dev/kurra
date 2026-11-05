@@ -367,6 +367,12 @@ export function useBlockedMessages() {
         message: "Ecosystem",
         comment: "Drawer label: the package ecosystem.",
       }),
+      hostedMark: t({
+        id: "blocked-packages.hosted-mark",
+        message: "Hosted",
+        comment:
+          "Marks a package published to one of your hosted registries, as opposed to one a mirror cached. Shown after the package name in a row and after the ecosystem in the drawer.",
+      }),
       factVersion: t({
         id: "blocked-packages.fact-version",
         message: "Version",
