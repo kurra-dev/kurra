@@ -12,11 +12,11 @@ export type LayoutMessages = {
   themeToDark: string;
   signOut: string;
   lockedName: (label: string) => string;
-  noTenantInOrganization: string;
+  scopeTitle: string;
   switchTenantFailed: (reason: string) => string;
 };
 
-/** Copy of the application frame: the logo, the account menu, the locked marks and the scope switcher errors. */
+/** Copy of the application frame: the logo, the account menu, the locked marks and the tenant switcher. */
 export function useLayoutMessages(): LayoutMessages {
   const { t } = useLingui();
   return useMemo(
@@ -80,12 +80,11 @@ export function useLayoutMessages(): LayoutMessages {
           comment:
             "Accessible name of a menu link whose page needs the Enterprise plan. The label, for example Custom roles, comes first.",
         }),
-      noTenantInOrganization: t({
-        id: "navigation.no-tenant-in-organization",
-        message:
-          "Couldn't switch organization. You don't have access to a tenant in it.",
+      scopeTitle: t({
+        id: "navigation.scope-title",
+        message: "Switch tenant",
         comment:
-          "Error shown when the person picks an organization in which they have no tenant.",
+          "Accessible name of the popover in the top bar for choosing which tenant the console shows.",
       }),
       switchTenantFailed: (reason) =>
         t({

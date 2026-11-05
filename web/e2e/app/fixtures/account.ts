@@ -1,5 +1,5 @@
 // Fixtures for the Account page, shaped like the real self-service API (internal/api/me_self_service.go).
-// Layered on the shell fixture (me, organizations, tenants, entitlements): the shell mock is registered first
+// Layered on the shell fixture (me, tenants, entitlements): the shell mock is registered first
 // and any path this one does not own falls back to it.
 import type { Page } from "@playwright/test";
 

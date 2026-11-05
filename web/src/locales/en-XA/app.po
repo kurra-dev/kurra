@@ -8831,10 +8831,10 @@ msgstr ""
 msgid "navigation.logo-label"
 msgstr ""
 
-#. Error shown when the person picks an organization in which they have no tenant.
+#. Accessible name of the popover in the top bar for choosing which tenant the console shows.
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
-msgid "navigation.no-tenant-in-organization"
+msgid "navigation.scope-title"
 msgstr ""
 
 #. Name of the menu section that holds members, tokens, service principals and roles.

@@ -8831,11 +8831,11 @@ msgstr "{label}, requires Enterprise"
 msgid "navigation.logo-label"
 msgstr "Kurra home"
 
-#. Error shown when the person picks an organization in which they have no tenant.
+#. Accessible name of the popover in the top bar for choosing which tenant the console shows.
 #. js-lingui-explicit-id
 #: src/app/layout/layout.messages.ts
-msgid "navigation.no-tenant-in-organization"
-msgstr "Couldn't switch organization. You don't have access to a tenant in it."
+msgid "navigation.scope-title"
+msgstr "Switch tenant"
 
 #. Name of the menu section that holds members, tokens, service principals and roles.
 #. js-lingui-explicit-id
@@ -10539,7 +10539,7 @@ msgstr "Loading the organization's details"
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/general/general.messages.ts
 msgid "org-settings.general.name-help"
-msgstr "Shown in the organization switcher, in invitations and in the activity log. Renaming doesn't change any address or token."
+msgstr "Shown in the top bar, in invitations and in the activity log. Renaming doesn't change any address or token."
 
 #. Label of the field that holds the organization's name.
 #. js-lingui-explicit-id

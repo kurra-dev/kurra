@@ -29,9 +29,7 @@ import { useApiErrorCopy } from "../lib/api-error-copy";
 import { signOut, useAuth } from "../lib/auth";
 import {
   shellApi,
-  shellKeys,
   useEntitlements,
-  useMyOrganizations,
   useMyTenantsInOrg,
   useShellCounts,
 } from "../lib/queries/shell";
@@ -54,7 +52,7 @@ import {
 import { useLayoutMessages } from "./layout.messages";
 import { routeSearchKey } from "./search-focus";
 import { AppCommandPalette } from "./palette";
-import { buildScope, landingAfterSwitch, pickTenantForOrg } from "./scope";
+import { buildScope, landingAfterSwitch } from "./scope";
 import { useTheme } from "./theme";
 
 const DOCS_HREF = "/docs";
@@ -145,7 +143,6 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const { theme, toggleTheme } = useTheme();
   const [paletteOpen, setPaletteOpen] = useState(false);
 
-  const organizations = useMyOrganizations();
   const tenants = useMyTenantsInOrg(me.organization.id);
   const entitlements = useEntitlements(me.organization.id);
 
@@ -179,11 +176,10 @@ export function AppLayout({ children }: { children: ReactNode }) {
     () =>
       buildScope(
         me,
-        organizations.data,
         tenants.data,
         me.permissions.includes("org_tenants:read") ? TENANTS_HREF : undefined,
       ),
-    [me, organizations.data, tenants.data],
+    [me, tenants.data],
   );
 
   // Items locked by the plan keep their link (the page shows its own locked view) and draw the lock (G-52).
@@ -207,34 +203,21 @@ export function AppLayout({ children }: { children: ReactNode }) {
 
   // The docs link opens the API reference and the help button lists the keyboard shortcuts.
   const shellMessages = useMemo(
-    () => ({ docsLabel: m.docsLabel, helpLabel: m.helpLabel }),
+    () => ({
+      docsLabel: m.docsLabel,
+      helpLabel: m.helpLabel,
+      scopeTitle: m.scopeTitle,
+    }),
     [m],
   );
 
   const switching = useRef(false);
   const onScopeChange = useCallback(
-    async ({ organizationId, tenantId }: ShellScopeChange) => {
-      if (switching.current) return;
-      if (organizationId === me.organization.id && tenantId === me.tenant.id) {
-        return;
-      }
+    async ({ tenantId }: ShellScopeChange) => {
+      if (switching.current || tenantId === me.tenant.id) return;
       switching.current = true;
       try {
-        let target = tenantId;
-        if (organizationId !== me.organization.id) {
-          const mine = await queryClient.fetchQuery({
-            queryKey: shellKeys.myTenants(organizationId),
-            queryFn: () => shellApi.myTenants(organizationId),
-          });
-          const next = pickTenantForOrg(mine, me.tenant.slug);
-          if (!next) {
-            toast.error(m.noTenantInOrganization);
-            switching.current = false;
-            return;
-          }
-          target = next.id;
-        }
-        await shellApi.switchTenant(target);
+        await shellApi.switchTenant(tenantId);
         // Every cached query is tenant scoped: leave with a full navigation (as web/ does), to the same
         // page when the new scope still has it, else the section's first sub-link (SHL-16).
         const fresh = await shellApi.me();
@@ -251,7 +234,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         toast.error(m.switchTenantFailed(errorCopy(error).reason));
       }
     },
-    [me, current, queryClient, toast, m, errorCopy],
+    [me, current, toast, m, errorCopy],
   );
 
   const account = useMemo<ShellAccountData>(
@@ -286,20 +269,11 @@ export function AppLayout({ children }: { children: ReactNode }) {
     [me, theme, toggleTheme, queryClient, m, inviteCount],
   );
 
-  // The scope switcher can't be built without these: when the backend is down the frame gives way to the
-  // unavailable page (bare, there is no menu to keep).
-  const down = [organizations, tenants].find(
-    (q) => q.isError && isOutage(q.error),
-  );
-  if (down) {
+  // The scope switcher can't be built without the tenant list: when the backend is down the frame gives way to
+  // the unavailable page (bare, there is no menu to keep).
+  if (tenants.isError && isOutage(tenants.error)) {
     return (
-      <UnavailablePage
-        chrome="bare"
-        onRetry={() => {
-          void organizations.refetch();
-          void tenants.refetch();
-        }}
-      />
+      <UnavailablePage chrome="bare" onRetry={() => void tenants.refetch()} />
     );
   }
 
