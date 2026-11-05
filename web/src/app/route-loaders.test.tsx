@@ -295,9 +295,6 @@ function stubBackend(permissions = baseMe.permissions) {
           data: [{ id: "t1", organization_id: "o1", name: "platform-team" }],
         });
       }
-      if (p === "/api/v1/organizations") {
-        return json({ data: [{ id: "o1", name: "Acme Corp" }] });
-      }
       if (p === "/api/v1/tenants/t1/artifacts") {
         return json({ data: [], meta: { has_more: false } });
       }

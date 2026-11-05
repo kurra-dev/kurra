@@ -60,9 +60,6 @@ function stubBackend({ me, tenants = 200 }: Backend) {
           : json({}, tenants);
       }
       if (p === "/oauth/providers") return json({ data: [{ id: "github" }] });
-      if (p === "/api/v1/organizations") {
-        return json({ data: [{ id: "o1", name: "Acme Corp" }] });
-      }
       return json({ data: [] });
     }),
   );

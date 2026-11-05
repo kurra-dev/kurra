@@ -148,8 +148,6 @@ function stubBackend(caller: Me) {
       const p = new URL(input, "http://x").pathname;
       requested.push(p);
       if (p === "/api/v1/me") return json(caller);
-      if (p === "/api/v1/organizations")
-        return json({ data: [{ id: "o1", name: "Acme Corp" }] });
       if (p.endsWith("/tenants/mine"))
         return json({
           data: [{ id: "t1", organization_id: "o1", name: "platform-team" }],
@@ -228,8 +226,11 @@ describe("a tenant admin with no organization role", () => {
     expect(
       within(menu!).queryByRole("button", { name: /Organization/ }),
     ).toBeNull();
-    await waitFor(() => expect(requested).toContain("/api/v1/organizations"));
+    await waitFor(() =>
+      expect(requested).toContain("/api/v1/organizations/o1/tenants/mine"),
+    );
     expect(orgCalls()).toEqual([]);
+    expect(requested).not.toContain("/api/v1/organizations");
   });
 
   it("Activity: the no-access state that says where organization access comes from, and no calls", async () => {

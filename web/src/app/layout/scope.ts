@@ -1,52 +1,29 @@
-// Pure logic of the Organization / Tenant switcher (SHL-14, SHL-16).
+// Pure logic of the Tenant switcher (SHL-14, SHL-16).
 import { resolveScopeLanding } from "@/components/shell";
 import type { ShellScopeData, ShellSectionData } from "@/components/shell";
 
 import type { Me } from "../lib/types";
-import type { Organization, Tenant } from "../lib/types-shell";
+import type { Tenant } from "../lib/types-shell";
 import { SEARCH_ID, buildSections, hrefFor, NAV_ITEMS } from "./nav";
 
 /**
- * The scope the shell shows: the session's own Organization and Tenant, plus every Organization and the
- * current Organization's Tenants the caller can switch into. Lists fall back to the session's own entry
- * until they load, and always contain the current one so its check mark shows.
+ * The scope the shell shows: the session's own Organization and Tenant, plus the Organization's Tenants the
+ * caller can switch into. A session belongs to one Organization, so there is no Organization list. The Tenant
+ * list falls back to the session's own entry until it loads, and always contains it so its check mark shows.
  */
 export function buildScope(
   me: Me,
-  organizations: readonly Organization[] | undefined,
   tenants: readonly Tenant[] | undefined,
   manageHref: string | undefined,
 ): ShellScopeData {
-  const orgs = withCurrent(
-    (organizations ?? []).map((o) => ({ id: o.id, name: o.name })),
-    { id: me.organization.id, name: me.organization.name },
-  );
-  const ts = withCurrent(
-    (tenants ?? []).map((t) => ({ id: t.id, name: t.name })),
-    { id: me.tenant.id, name: me.tenant.name },
-  );
+  const list = (tenants ?? []).map((t) => ({ id: t.id, name: t.name }));
+  const current = { id: me.tenant.id, name: me.tenant.name };
   return {
     organization: { id: me.organization.id, name: me.organization.name },
-    tenant: { id: me.tenant.id, name: me.tenant.name },
-    organizations: orgs,
-    tenants: ts,
+    tenant: current,
+    tenants: list.some((t) => t.id === current.id) ? list : [current, ...list],
     manageHref,
   };
-}
-
-function withCurrent<T extends { id: string }>(list: T[], current: T): T[] {
-  return list.some((x) => x.id === current.id) ? list : [current, ...list];
-}
-
-/**
- * Which Tenant to land in when the Organization changes: the one with the current Tenant's slug when it
- * exists there (the person keeps their place), else the first.
- */
-export function pickTenantForOrg(
-  tenants: readonly Tenant[],
-  currentSlug: string,
-): Tenant | undefined {
-  return tenants.find((t) => t.slug === currentSlug) ?? tenants[0];
 }
 
 /**

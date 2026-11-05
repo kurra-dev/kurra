@@ -14,7 +14,6 @@ import type { OrganizationRecord } from "../types-org-settings";
 import type { SettingsMap } from "../types-policies";
 import type { SettingsPatch } from "../settings-patch";
 import { policyApi, policyKeys, useOrgPolicySettings } from "./policies";
-import { shellKeys } from "./shell";
 
 export const orgSettingsKeys = {
   organization: (orgId: string) =>
@@ -56,10 +55,7 @@ export function useRenameOrganization(orgId: string) {
     mutationFn: (name: string) => orgSettingsApi.rename(orgId, name),
     onSuccess: (record) => {
       client.setQueryData(orgSettingsKeys.organization(orgId), record);
-      return Promise.all([
-        client.invalidateQueries({ queryKey: meQueryKey }),
-        client.invalidateQueries({ queryKey: shellKeys.organizations }),
-      ]);
+      return client.invalidateQueries({ queryKey: meQueryKey });
     },
   });
 }

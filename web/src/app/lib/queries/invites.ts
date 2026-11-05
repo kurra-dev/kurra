@@ -16,7 +16,6 @@ import type {
   OnboardingInfo,
 } from "../types-invites";
 import { TOKEN_HEADER } from "./select-organization";
-import { shellKeys } from "./shell";
 
 export const inviteKeys = {
   mine: ["me", "invites"] as const,
@@ -66,12 +65,11 @@ export function useMyInvites() {
   return useQuery(myInvitesOptions());
 }
 
-// Joining a tenant changes the caller's identity, organizations and tenants, so their caches go stale.
+// Joining a tenant changes the caller's identity and tenants, so their caches go stale.
 function invalidateMembership(client: QueryClient) {
   return Promise.all([
     client.invalidateQueries({ queryKey: inviteKeys.mine }),
     client.invalidateQueries({ queryKey: meQueryKey, exact: true }),
-    client.invalidateQueries({ queryKey: shellKeys.organizations }),
     client.invalidateQueries({ queryKey: ["my-tenants"] }),
     client.invalidateQueries({ queryKey: ["org-tenants"] }),
   ]);
