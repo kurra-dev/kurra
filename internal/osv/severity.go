@@ -3,21 +3,30 @@ package osv
 import (
 	"math"
 	"strings"
+
+	cvss40 "github.com/pandatix/go-cvss/40"
 )
 
 // SeverityLabel buckets a Vulnerability's Severity entries into kurra's
 // coarse info/low/moderate/high/critical scale — the same vocabulary
 // internal/advisory's own npm advisory severities already use (see
-// api.advisoryDetail). Computed from a real CVSS v3.x base score when a
-// CVSS_V3 vector is present; falls back to "moderate" — an honest
-// middle-of-the-road default, not a guess finer than the data supports
-// — when OSV supplied a Severity entry of a type this package doesn't
-// parse (CVSS_V4, an ecosystem-specific label), and "info" only when
+// api.advisoryDetail). Computed from a CVSS v3.x base score when a
+// parseable CVSS_V3 vector is present, else from a CVSS v4.0 score; falls
+// back to "moderate" — an honest middle-of-the-road default, not a guess
+// finer than the data supports — when no vector parses (an
+// ecosystem-specific label, a malformed vector), and "info" only when
 // OSV recorded no Severity at all.
 func SeverityLabel(severities []Severity) string {
 	for _, s := range severities {
 		if s.Type == "CVSS_V3" {
 			if score, ok := cvss3BaseScore(s.Score); ok {
+				return bucketCVSSScore(score)
+			}
+		}
+	}
+	for _, s := range severities {
+		if s.Type == "CVSS_V4" {
+			if score, ok := cvss4Score(s.Score); ok {
 				return bucketCVSSScore(score)
 			}
 		}
@@ -28,9 +37,19 @@ func SeverityLabel(severities []Severity) string {
 	return "moderate"
 }
 
-// bucketCVSSScore applies CVSS v3.1's own published qualitative
-// severity rating scale (None 0.0, Low 0.1-3.9, Medium 4.0-6.9, High
-// 7.0-8.9, Critical 9.0-10.0) to a computed base score.
+// cvss4Score computes a CVSS v4.0 vector string's score, which v4.0
+// takes from the spec's MacroVector lookup table rather than a formula.
+func cvss4Score(vector string) (float64, bool) {
+	v, err := cvss40.ParseVector(vector)
+	if err != nil {
+		return 0, false
+	}
+	return v.Score(), true
+}
+
+// bucketCVSSScore applies the qualitative severity rating scale CVSS
+// v3.1 and v4.0 share (None 0.0, Low 0.1-3.9, Medium 4.0-6.9, High
+// 7.0-8.9, Critical 9.0-10.0) to a computed score.
 func bucketCVSSScore(score float64) string {
 	switch {
 	case score <= 0:
