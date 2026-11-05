@@ -64,8 +64,8 @@ The control-plane API and every ecosystem route are served on kurra's own
 host under the paths shown in this reference.
 
 The OCI Distribution Spec routes (`/v2/...`) are the exception: they are
-dispatched by `Host` header onto a per-tenant mirror or virtual-registry
-hostname, never on kurra's own host. `docker pull <tenant-mirror-host>/image`
+dispatched by `Host` header onto a Docker or Helm registry's own hostname
+(mirror or hosted), never on kurra's own host. `docker pull <tenant-mirror-host>/image`
 reaches them, `https://<kurra-host>/v2/...` does not.
 
 `/api/v1` is the version, and it only moves for a breaking change: removing or
