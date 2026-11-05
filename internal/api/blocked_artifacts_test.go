@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/blockindex"
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -105,7 +106,7 @@ func TestListBlockedArtifacts(t *testing.T) {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}
 	if f := store.filter; !slices.Equal(f.Gates, []string{"advisory", "license"}) || f.Statuses[0] != "active" ||
-		f.Ecosystems[0] != "npm" || f.Q != "ba" || f.Limit != pagination.MaxLimit {
+		!slices.Equal(f.Ecosystems, []string{"npm", "npm-published"}) || f.Q != "ba" || f.Limit != pagination.MaxLimit {
 		t.Errorf("filter = %+v", f)
 	}
 	var body blockedArtifactListResponse
@@ -115,15 +116,45 @@ func TestListBlockedArtifacts(t *testing.T) {
 	if len(body.Data) != 1 || body.Data[0].BlockCount != 3 || body.Data[0].Reasons == nil || !body.Meta.HasMore || body.Meta.NextCursor != "next" {
 		t.Errorf("body = %+v", body)
 	}
+	if body.Data[0].Ecosystem != "npm" || body.Data[0].Hosted {
+		t.Errorf("mirror entry = %+v, want npm, not hosted", body.Data[0])
+	}
+
+	// A refusal of a hosted package is that ecosystem's, hosted; the catalog's
+	// id never shows.
+	store.page = blockindex.Page{Entries: []blockindex.Entry{{ID: "e2", Ecosystem: "npm-published", Name: "@acme/widget", Gate: "governance", Status: "active"}}}
+	rec = httptest.NewRecorder()
+	engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/security/blocked-artifacts", nil))
+	body = blockedArtifactListResponse{}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Data) != 1 || body.Data[0].Ecosystem != "npm" || !body.Data[0].Hosted {
+		t.Errorf("hosted entry = %+v, want npm, hosted", body.Data)
+	}
 
 	for query, want := range map[string]int{
-		"gate=bogus": http.StatusUnprocessableEntity,
-		"limit=0":    http.StatusUnprocessableEntity,
+		"gate=bogus":              http.StatusUnprocessableEntity,
+		"limit=0":                 http.StatusUnprocessableEntity,
+		"hosted=maybe":            http.StatusUnprocessableEntity,
+		"ecosystem=npm-published": http.StatusUnprocessableEntity,
 	} {
 		rec := httptest.NewRecorder()
 		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/security/blocked-artifacts?"+query, nil))
 		if rec.Code != want {
 			t.Errorf("%s: status %d, want %d", query, rec.Code, want)
+		}
+	}
+
+	for query, want := range map[string][]string{
+		"ecosystem=npm&hosted=true":  {"npm-published"},
+		"ecosystem=npm&hosted=false": {"npm"},
+		"hosted=false":               ecosystem.Names(),
+	} {
+		rec := httptest.NewRecorder()
+		engine.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/security/blocked-artifacts?"+query, nil))
+		if rec.Code != http.StatusOK || !slices.Equal(store.filter.Ecosystems, want) {
+			t.Errorf("%s: status %d, ecosystems %v, want %v", query, rec.Code, store.filter.Ecosystems, want)
 		}
 	}
 

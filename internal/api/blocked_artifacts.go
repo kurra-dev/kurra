@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/blockindex"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -30,9 +31,12 @@ type blockedArtifactResponse struct {
 	ID        string `json:"id"`
 	TenantID  string `json:"tenant_id"`
 	Ecosystem string `json:"ecosystem"`
-	Name      string `json:"name"`
-	Version   string `json:"version,omitempty"`
-	Path      string `json:"path,omitempty"`
+	// Hosted is true for a package published to one of the tenant's hosted
+	// registries and false for one of a mirror's.
+	Hosted  bool   `json:"hosted"`
+	Name    string `json:"name"`
+	Version string `json:"version,omitempty"`
+	Path    string `json:"path,omitempty"`
 	// Gate is the check that refused the artifact.
 	Gate         string   `json:"gate" enums:"governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation"`
 	Reasons      []string `json:"reasons"`
@@ -109,8 +113,9 @@ func referenceDetails(ctx context.Context, deps Deps, e blockindex.Entry) []bloc
 }
 
 func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
+	eco, hosted := catalog.SplitEcosystem(e.Ecosystem)
 	r := blockedArtifactResponse{
-		ID: e.ID, TenantID: e.TenantID, Ecosystem: e.Ecosystem, Name: e.Name, Version: e.Version, Path: e.Path,
+		ID: e.ID, TenantID: e.TenantID, Ecosystem: eco, Hosted: hosted, Name: e.Name, Version: e.Version, Path: e.Path,
 		Gate: e.Gate, Reasons: e.Reasons, ReferenceIDs: e.References,
 		FirstBlockedAt: e.FirstBlockedAt.UTC(), LastBlockedAt: e.LastBlockedAt.UTC(),
 		BlockCount: e.BlockCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
@@ -130,7 +135,9 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 // @Description	Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory
 // @Description	checks, license policy, typosquat reputation, minimum release age), including ones never cached because
 // @Description	the block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated
-// @Description	or repeated list; an unknown status or gate is a 422. block_count counts refused downloads.
+// @Description	or repeated list; an unknown status or gate is a 422. An ecosystem covers its mirrors' packages and those
+// @Description	published to its hosted registries; hosted narrows the list to one of the two, and given alone covers every
+// @Description	ecosystem. block_count counts refused downloads.
 // @Tags			security
 // @Produce		json
 // @Security		BearerAuth
@@ -138,6 +145,7 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 // @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
 // @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation)
 // @Param			ecosystem	query		string	false	"Ecosystems"
+// @Param			hosted		query		bool	false	"true for packages published to a hosted registry only, false for mirrors' only"
 // @Param			q			query		string	false	"Substring of the package name"
 // @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"
 // @Param			limit		query		int		false	"Page size (default 50, max 200)"
@@ -176,6 +184,7 @@ func listBlockedArtifactsHandler(deps Deps) gin.HandlerFunc {
 // @Param			status		query		string	false	"Statuses"	Enums(active,resolved,excepted)
 // @Param			gate		query		string	false	"Gates"	Enums(governance,advisory,advisory_unavailable,license,reputation,min_age,signature,attestation)
 // @Param			ecosystem	query		string	false	"Ecosystems"
+// @Param			hosted		query		bool	false	"true for packages published to a hosted registry only, false for mirrors' only"
 // @Param			q			query		string	false	"Substring of the package name"
 // @Param			cursor		query		string	false	"Opaque cursor from meta.next_cursor"
 // @Param			limit		query		int		false	"Page size (default 50, max 200)"
@@ -246,6 +255,12 @@ func parseBlockedFilter(c *gin.Context) (blockindex.Filter, bool) {
 	if f.Ecosystems, ok = parseListFilterValues(c, "ecosystem", nil); !ok {
 		return f, false
 	}
+	ecosystems, fault := FilteredEcosystems(c, f.Ecosystems)
+	if fault != nil {
+		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "invalid "+fault.Field, *fault)
+		return f, false
+	}
+	f.Ecosystems = ecosystems
 	if raw := c.Query("limit"); raw != "" {
 		limit, err := strconv.Atoi(raw)
 		if err != nil || limit < 1 {

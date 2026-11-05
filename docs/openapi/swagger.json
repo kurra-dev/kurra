@@ -2581,6 +2581,12 @@
                         "in": "query"
                     },
                     {
+                        "type": "boolean",
+                        "description": "true for packages published to a hosted registry only, false for mirrors' only",
+                        "name": "hosted",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Substring of the package name",
                         "name": "q",
@@ -5079,7 +5085,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, allow; comma-separated or repeated), ecosystem (comma-separated or repeated), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=block is a cheap count.",
+                "description": "Requires the `governance:read` permission on `tenant_id` (held by the `admin`, `security_manager` and `auditor` roles).\nWith no query parameters, every override is returned (the original behaviour); `meta` is always present (total, batch) and `has_more` is false.\nFilters: decision (block, allow; comma-separated or repeated), ecosystem (comma-separated or repeated; covers the ecosystem's mirrors' packages and those published to its hosted registries), hosted (true or false narrows to one of the two; alone it covers every ecosystem), q (case-insensitive substring of name or reason), set_by (user ids and/or \"automated\"; comma-separated or repeated).\nsort is set_at (default) or name; dir (alias order) is asc or desc (default desc). Rows are only truncated when limit or cursor is given: limit (default 50 once paging, max 200) with the opaque cursor from meta.next_cursor. meta.total counts every row matching the filters, so limit=1\u0026decision=block is a cheap count.",
                 "produces": [
                     "application/json"
                 ],
@@ -5106,6 +5112,12 @@
                         "type": "string",
                         "description": "Filter by ecosystem, comma-separated or repeated",
                         "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for overrides of packages published to a hosted registry only, false for mirrors' only",
+                        "name": "hosted",
                         "in": "query"
                     },
                     {
@@ -5170,7 +5182,7 @@
                         }
                     },
                     "422": {
-                        "description": "validation_error: invalid decision, set_by, sort or dir",
+                        "description": "validation_error: invalid decision, ecosystem, hosted, set_by, sort or dir",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -5272,6 +5284,12 @@
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for the package published to a hosted registry, false (the default) for the mirrors' package of that name",
+                        "name": "hosted",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -5495,7 +5513,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `provenance:read` permission on `tenant_id`. Most recent first, optionally narrowed by ecosystem/name.",
+                "description": "Requires the `provenance:read` permission on `tenant_id`. Most recent first, optionally narrowed by ecosystem/name. An ecosystem covers its mirrors' packages and those published to its hosted registries; hosted narrows the list to one of the two, and given alone covers every ecosystem.",
                 "produces": [
                     "application/json"
                 ],
@@ -5516,6 +5534,12 @@
                         "type": "string",
                         "description": "Filter by ecosystem",
                         "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for packages published to a hosted registry only, false for mirrors' only",
+                        "name": "hosted",
                         "in": "query"
                     },
                     {
@@ -5553,7 +5577,7 @@
                         }
                     },
                     "400": {
-                        "description": "bad_request: invalid cursor",
+                        "description": "bad_request: invalid cursor, ecosystem or hosted",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -6680,6 +6704,12 @@
                         "required": true
                     },
                     {
+                        "type": "boolean",
+                        "description": "true for a chart pushed to a hosted registry, false (the default) for a mirror's",
+                        "name": "hosted",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Repository name",
                         "name": "name",
@@ -6753,6 +6783,12 @@
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for a repository pushed to a hosted registry, false (the default) for a mirror's",
+                        "name": "hosted",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -6830,6 +6866,12 @@
                         "required": true
                     },
                     {
+                        "type": "boolean",
+                        "description": "true for a repository pushed to a hosted registry, false (the default) for a mirror's",
+                        "name": "hosted",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Repository name",
                         "name": "name",
@@ -6903,6 +6945,12 @@
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for a repository pushed to a hosted registry, false (the default) for a mirror's",
+                        "name": "hosted",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -15504,10 +15552,16 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm; docker-published or helm-published for an image or chart pushed to a hosted registry",
+                        "description": "Ecosystem: docker or helm",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for an image or chart pushed to a hosted registry, false (the default) for a mirror's",
+                        "name": "hosted",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -15572,10 +15626,16 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm; docker-published or helm-published for an image or chart pushed to a hosted registry",
+                        "description": "Ecosystem: docker or helm",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for an image or chart pushed to a hosted registry, false (the default) for a mirror's",
+                        "name": "hosted",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -15646,10 +15706,16 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm; docker-published or helm-published for an image or chart pushed to a hosted registry",
+                        "description": "Ecosystem: docker or helm",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for an image or chart pushed to a hosted registry, false (the default) for a mirror's",
+                        "name": "hosted",
+                        "in": "query"
                     },
                     {
                         "type": "string",
@@ -15851,7 +15917,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory\nchecks, license policy, typosquat reputation, minimum release age), including ones never cached because\nthe block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated\nor repeated list; an unknown status or gate is a 422. block_count counts refused downloads.",
+                "description": "Requires `governance:read`. Every artifact a gate blocked for this tenant (manual governance, advisory\nchecks, license policy, typosquat reputation, minimum release age), including ones never cached because\nthe block stopped the first pull. Newest first. status, gate and ecosystem each accept a comma-separated\nor repeated list; an unknown status or gate is a 422. An ecosystem covers its mirrors' packages and those\npublished to its hosted registries; hosted narrows the list to one of the two, and given alone covers every\necosystem. block_count counts refused downloads.",
                 "produces": [
                     "application/json"
                 ],
@@ -15898,6 +15964,12 @@
                         "type": "string",
                         "description": "Ecosystems",
                         "name": "ecosystem",
+                        "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "true for packages published to a hosted registry only, false for mirrors' only",
+                        "name": "hosted",
                         "in": "query"
                     },
                     {
@@ -23984,6 +24056,10 @@
                 "expires_at": {
                     "type": "string"
                 },
+                "hosted": {
+                    "description": "Hosted is that of the single POST.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -24027,6 +24103,7 @@
             "required": [
                 "action",
                 "ecosystem",
+                "hosted",
                 "index",
                 "name",
                 "status"
@@ -24037,6 +24114,9 @@
                 },
                 "ecosystem": {
                     "type": "string"
+                },
+                "hosted": {
+                    "type": "boolean"
                 },
                 "index": {
                     "type": "integer"
@@ -24086,6 +24166,7 @@
                 "accepted_advisory_ids",
                 "decision",
                 "ecosystem",
+                "hosted",
                 "name",
                 "scope",
                 "set_at"
@@ -24112,6 +24193,10 @@
                     "items": {
                         "type": "string"
                     }
+                },
+                "hosted": {
+                    "description": "Hosted is true for an override of a package published to one of the\ntenant's hosted registries and false for one of a mirror's.",
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
@@ -27301,6 +27386,7 @@
                 "created_at",
                 "digest",
                 "ecosystem",
+                "hosted",
                 "id",
                 "name",
                 "scheme",
@@ -27321,6 +27407,10 @@
                 },
                 "error": {
                     "type": "string"
+                },
+                "hosted": {
+                    "description": "Hosted is true for a statement about a package published to one of\nthe tenant's hosted registries and false for one of a mirror's.",
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "string"
@@ -28397,6 +28487,10 @@
                     "description": "ExpiresAt ends the override; it must be in the future.",
                     "type": "string"
                 },
+                "hosted": {
+                    "description": "Hosted names the package published to one of the tenant's hosted\nregistries rather than the mirrors' package of that name.",
+                    "type": "boolean"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -28940,6 +29034,10 @@
                 "evidence": {
                     "description": "base64, format depends on Scheme",
                     "type": "string"
+                },
+                "hosted": {
+                    "description": "Hosted names the package published to one of the tenant's hosted\nregistries rather than the mirrors' package of that name.",
+                    "type": "boolean"
                 },
                 "name": {
                     "type": "string"
@@ -30458,6 +30556,7 @@
                 "ecosystem",
                 "first_blocked_at",
                 "gate",
+                "hosted",
                 "id",
                 "last_blocked_at",
                 "name",
@@ -30494,6 +30593,10 @@
                         "signature",
                         "attestation"
                     ]
+                },
+                "hosted": {
+                    "description": "Hosted is true for a package published to one of the tenant's hosted\nregistries and false for one of a mirror's.",
+                    "type": "boolean"
                 },
                 "id": {
                     "type": "string"

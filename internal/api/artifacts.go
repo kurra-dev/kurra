@@ -450,20 +450,30 @@ func hostedScope(c *gin.Context) (*bool, error) {
 	return hosted, nil
 }
 
-// addressedEcosystem is the catalog ecosystem of the one package an endpoint
-// names with ecosystem and hosted: the ecosystem's mirrors' package, or with
-// hosted=true the package published to a hosted registry. They are different
-// packages even when they share a name.
-func addressedEcosystem(c *gin.Context) (string, error) {
-	ecosystem := c.Query("ecosystem")
+// AddressedEcosystem is the catalog ecosystem of the one package an endpoint
+// names with the ecosystem and hosted query parameters: the ecosystem's
+// mirrors' package, or with hosted=true the package published to a hosted
+// registry. They are different packages even when they share a name.
+func AddressedEcosystem(c *gin.Context) (string, error) {
 	hosted, err := boolParam(c, "hosted")
 	if err != nil {
 		return "", err
 	}
-	if hosted != nil && *hosted && ecosystem != "" {
-		return catalog.HostedEcosystem(ecosystem), nil
+	return catalog.AddressedEcosystem(c.Query("ecosystem"), hosted != nil && *hosted)
+}
+
+// FilteredEcosystems is the catalog ecosystems a list endpoint's ecosystem
+// values and hosted query parameter cover; see catalog.FilterEcosystems.
+func FilteredEcosystems(c *gin.Context, ecosystems []string) ([]string, *FieldError) {
+	hosted, err := boolParam(c, "hosted")
+	if err != nil {
+		return nil, &FieldError{Field: "hosted", Message: "must be true or false"}
 	}
-	return ecosystem, nil
+	out, err := catalog.FilterEcosystems(ecosystems, hosted)
+	if err != nil {
+		return nil, &FieldError{Field: "ecosystem", Message: err.Error()}
+	}
+	return out, nil
 }
 
 // packageQueryFilter builds a catalog.ListFilter from listArtifactsHandler's
@@ -566,7 +576,7 @@ func listArtifactVersionsHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ecosystem, err := addressedEcosystem(c)
+		ecosystem, err := AddressedEcosystem(c)
 		if err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
 			return
@@ -645,7 +655,7 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		ecosystem, err := addressedEcosystem(c)
+		ecosystem, err := AddressedEcosystem(c)
 		if err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
 			return
@@ -756,7 +766,7 @@ func downloadArtifactHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		eco, err := addressedEcosystem(c)
+		eco, err := AddressedEcosystem(c)
 		if err != nil {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, err.Error())
 			return
@@ -990,7 +1000,8 @@ func auditArtifactDownload(c *gin.Context, deps Deps, principal auth.Principal, 
 	event.TenantID = tenantID
 	event.OrganizationID = principal.OrganizationID
 	event.Artifact = art.CacheKey()
-	event.Detail = fmt.Sprintf("ecosystem=%s name=%s version=%s path=%s", eco, name, version, path)
+	base, hosted := catalog.SplitEcosystem(eco)
+	event.Detail = fmt.Sprintf("ecosystem=%s hosted=%t name=%s version=%s path=%s", base, hosted, name, version, path)
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}

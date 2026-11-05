@@ -15,6 +15,7 @@ const action = { id: "clear" } as FilterBulkAction;
 const rows = [
   toRow({
     ecosystem: "npm",
+    hosted: false,
     name: "a",
     decision: "block",
     reason: "bad",
@@ -25,6 +26,7 @@ const rows = [
   }),
   toRow({
     ecosystem: "npm",
+    hosted: false,
     name: "b",
     version: "1.0.0",
     decision: "block",
@@ -35,6 +37,7 @@ const rows = [
   }),
   toRow({
     ecosystem: "npm",
+    hosted: false,
     name: "nobody",
     decision: "block",
     scope: "all",
@@ -80,6 +83,30 @@ describe("makePerform", () => {
       name: "a",
       decision: "block",
       reason: "bad",
+    });
+  });
+
+  it("clears and restores a hosted package's block with hosted, and a mirror's without it", async () => {
+    const hosted = toRow({ ...rows[0]!, hosted: true });
+    const w = writes();
+    const perform = makePerform([rows[0]!, hosted], w, options);
+    const result = await perform(action, { mode: "all" } as never);
+    expect(result).toMatchObject({ status: "applied", changed: 2 });
+    const [mirrorClear, hostedClear] = vi.mocked(w.batch).mock.calls[0]![0];
+    expect(mirrorClear).not.toHaveProperty("hosted");
+    expect(hostedClear).toMatchObject({
+      action: "clear",
+      ecosystem: "npm",
+      hosted: true,
+      name: "a",
+    });
+    if (result.status === "applied") await result.undo?.();
+    expect(vi.mocked(w.batch).mock.calls[1]?.[0][1]).toMatchObject({
+      action: "set",
+      ecosystem: "npm",
+      hosted: true,
+      name: "a",
+      decision: "block",
     });
   });
 

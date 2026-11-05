@@ -3510,6 +3510,12 @@ msgstr ""
 msgid "blocked-packages.gate-signature-explain"
 msgstr ""
 
+#. Marks a package published to one of your hosted registries, as opposed to one a mirror cached. Shown after the package name in a row and after the ecosystem in the drawer.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.hosted-mark"
+msgstr ""
+
 #. Link that opens an email to the sales team.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/overrides.messages.ts

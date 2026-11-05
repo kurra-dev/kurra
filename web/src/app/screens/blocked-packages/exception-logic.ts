@@ -175,6 +175,7 @@ export function expiryProblem(
 
 export interface ExceptionBody {
   ecosystem: string;
+  hosted?: boolean;
   name: string;
   version?: string;
   decision: "allow";
@@ -197,6 +198,7 @@ export function buildExceptionBody(
   });
   return {
     ecosystem: entry.ecosystem,
+    ...(entry.hosted ? { hosted: true } : {}),
     name: entry.name,
     ...(form.appliesTo === "version" && entry.version
       ? { version: entry.version }
@@ -215,11 +217,14 @@ export function buildExceptionBody(
 
 /** The POST body that blocks the entry's version; an entry without a version blocks every version. */
 export function buildBlockBody(
-  entry: Pick<BlockedEntry, "ecosystem" | "name" | "version">,
+  entry: Pick<BlockedEntry, "ecosystem" | "name" | "version"> & {
+    hosted?: boolean;
+  },
   reason: string,
 ): BlockRequest {
   return {
     ecosystem: entry.ecosystem,
+    ...(entry.hosted ? { hosted: true } : {}),
     name: entry.name,
     ...(entry.version ? { version: entry.version } : {}),
     decision: "block",
@@ -263,15 +268,19 @@ export function validateException(
   return out;
 }
 
-/** The exception covering an entry: the one for its exact version, else the whole-package one. */
+/**
+ * The exception covering an entry: the one for its exact version, else the whole-package one. A hosted package's
+ * exceptions never cover the mirrors' package of that name, nor the other way round.
+ */
 export function matchOverride(
   overrides: readonly GovernanceException[],
-  entry: Pick<BlockedEntry, "ecosystem" | "name" | "version">,
+  entry: Pick<BlockedEntry, "ecosystem" | "name" | "version" | "hosted">,
 ): GovernanceException | undefined {
   const mine = overrides.filter(
     (o) =>
       o.decision === "allow" &&
       o.ecosystem === entry.ecosystem &&
+      (o.hosted === true) === (entry.hosted === true) &&
       o.name === entry.name,
   );
   const version = entry.version ?? "";

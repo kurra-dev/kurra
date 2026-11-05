@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -42,6 +43,49 @@ func SplitEcosystem(catalogEcosystem string) (ecosystem string, hosted bool) {
 		return base, true
 	}
 	return catalogEcosystem, false
+}
+
+// ErrHostedSuffix is returned by AddressedEcosystem for an ecosystem that
+// already carries HostedEcosystemSuffix.
+var ErrHostedSuffix = errors.New(`name the ecosystem, and set hosted to true for a package published to a hosted registry`)
+
+// AddressedEcosystem is the catalog ecosystem of the package an API request
+// names by its ecosystem and hosted. The request names the ecosystem itself,
+// so one given with the suffix is refused.
+func AddressedEcosystem(ecosystem string, hosted bool) (string, error) {
+	if _, ok := SplitEcosystem(ecosystem); ok {
+		return "", ErrHostedSuffix
+	}
+	if hosted && ecosystem != "" {
+		return HostedEcosystem(ecosystem), nil
+	}
+	return ecosystem, nil
+}
+
+// FilterEcosystems is the catalog ecosystems a list filter of ecosystems and
+// hosted covers: each ecosystem's mirrors' and hosted packages, or only the
+// hosted (hosted true) or the mirrors' (hosted false). With no ecosystems,
+// hosted alone covers every ecosystem's, and nil hosted filters nothing.
+func FilterEcosystems(ecosystems []string, hosted *bool) ([]string, error) {
+	if len(ecosystems) == 0 {
+		if hosted == nil {
+			return nil, nil
+		}
+		ecosystems = ecosystem.Names()
+	}
+	out := make([]string, 0, 2*len(ecosystems))
+	for _, e := range ecosystems {
+		if _, ok := SplitEcosystem(e); ok {
+			return nil, ErrHostedSuffix
+		}
+		if hosted == nil || !*hosted {
+			out = append(out, e)
+		}
+		if hosted == nil || *hosted {
+			out = append(out, HostedEcosystem(e))
+		}
+	}
+	return out, nil
 }
 
 // KeyReader finds a cached artifact by its storage key, which is unique.

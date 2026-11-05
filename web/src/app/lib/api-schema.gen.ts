@@ -300,6 +300,8 @@ export interface components {
             decision?: string;
             ecosystem: string;
             expires_at?: string;
+            /** @description Hosted is that of the single POST. */
+            hosted?: boolean;
             name: string;
             reason?: string;
             /**
@@ -316,6 +318,7 @@ export interface components {
         ArtifactGovernanceBatchResult: {
             action: string;
             ecosystem: string;
+            hosted: boolean;
             index: number;
             name: string;
             override?: components["schemas"]["ArtifactGovernanceOverride"];
@@ -344,6 +347,11 @@ export interface components {
              *     requires; absent when there are none.
              */
             floor_gates?: string[];
+            /**
+             * @description Hosted is true for an override of a package published to one of the
+             *     tenant's hosted registries and false for one of a mirror's.
+             */
+            hosted: boolean;
             name: string;
             reason?: string;
             /**
@@ -1312,6 +1320,11 @@ export interface components {
              * @enum {string}
              */
             gate: "governance" | "advisory" | "advisory_unavailable" | "license" | "reputation" | "min_age" | "signature" | "attestation";
+            /**
+             * @description Hosted is true for a package published to one of the tenant's hosted
+             *     registries and false for one of a mirror's.
+             */
+            hosted: boolean;
             id: string;
             last_blocked_at: string;
             name: string;
@@ -1901,6 +1914,11 @@ export interface components {
             digest: string;
             ecosystem: string;
             error?: string;
+            /**
+             * @description Hosted is true for a statement about a package published to one of
+             *     the tenant's hosted registries and false for one of a mirror's.
+             */
+            hosted: boolean;
             id: string;
             name: string;
             predicate_type?: string;
@@ -2459,6 +2477,11 @@ export interface components {
             ecosystem: string;
             /** @description ExpiresAt ends the override; it must be in the future. */
             expires_at?: string;
+            /**
+             * @description Hosted names the package published to one of the tenant's hosted
+             *     registries rather than the mirrors' package of that name.
+             */
+            hosted?: boolean;
             name: string;
             reason?: string;
             /**
@@ -2654,6 +2677,11 @@ export interface components {
             ecosystem: string;
             /** @description base64, format depends on Scheme */
             evidence: string;
+            /**
+             * @description Hosted names the package published to one of the tenant's hosted
+             *     registries rather than the mirrors' package of that name.
+             */
+            hosted?: boolean;
             name: string;
             scheme: string;
         };
