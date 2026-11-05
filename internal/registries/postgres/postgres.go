@@ -142,7 +142,15 @@ func (s *Store) prepare(r registries.Registry) (*dbRegistry, hostPlan, error) {
 	if !registries.KindAllowed(r.Ecosystem, r.Kind) {
 		return nil, hostPlan{}, fmt.Errorf("%w: %s registries can only be mirrors", registries.ErrInvalid, r.Ecosystem)
 	}
+	if r.Kind == registries.KindMirror && !registries.UpstreamAllowed(r.Ecosystem, r.UpstreamURL) {
+		pinned, _ := registries.PinnedUpstream(r.Ecosystem)
+		return nil, hostPlan{}, fmt.Errorf("%w: %s registries can only mirror %s", registries.ErrInvalid, r.Ecosystem, pinned)
+	}
+	r.UpstreamURL = registries.NormalizeUpstream(r.Ecosystem, r.UpstreamURL)
 	if err := registries.ValidateSlugFor(addressing, r.Slug); err != nil {
+		return nil, hostPlan{}, err
+	}
+	if err := registries.ValidateEcosystemSlug(r.Ecosystem, r.Slug); err != nil {
 		return nil, hostPlan{}, err
 	}
 	r.Hostname = ""
@@ -449,7 +457,13 @@ func (s *Store) Update(ctx context.Context, tenantID, id string, u registries.Up
 				if *u.UpstreamURL == "" {
 					return fmt.Errorf("%w: a mirror needs an upstream url", registries.ErrInvalid)
 				}
-				row.UpstreamURL = u.UpstreamURL
+				eco := row.Ecosystem
+				if !registries.UpstreamAllowed(eco, *u.UpstreamURL) {
+					pinned, _ := registries.PinnedUpstream(eco)
+					return fmt.Errorf("%w: %s registries can only mirror %s", registries.ErrInvalid, eco, pinned)
+				}
+				normalized := registries.NormalizeUpstream(eco, *u.UpstreamURL)
+				row.UpstreamURL = &normalized
 			}
 			if u.UpstreamCredentialID != nil {
 				row.UpstreamCredentialID = strPtr(*u.UpstreamCredentialID)

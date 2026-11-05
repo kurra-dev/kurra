@@ -851,7 +851,7 @@ func validateEcosystemSettings(eco ecosystem.Ecosystem, kind Kind, settings map[
 		return validateAttestationSettings("PyPI", kind, settings)
 	case ecosystem.NPM:
 		return validateAttestationSettings("npm", kind, settings)
-	case ecosystem.Cargo, ecosystem.NuGet, ecosystem.Go, ecosystem.Composer, ecosystem.RubyGems:
+	case ecosystem.Cargo, ecosystem.NuGet, ecosystem.Go, ecosystem.Composer, ecosystem.RubyGems, ecosystem.Homebrew:
 		return nil
 	default:
 		return fmt.Errorf("registries: no settings rules for ecosystem %q", eco)

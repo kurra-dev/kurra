@@ -10,7 +10,7 @@ import (
 // table follow, and the wire value of each ecosystem.
 var wantAll = []string{
 	"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer",
-	"terraform", "apt", "rpm", "apk", "docker", "helm",
+	"terraform", "apt", "rpm", "apk", "docker", "helm", "homebrew",
 }
 
 func TestAllIsTheCanonicalOrder(t *testing.T) {

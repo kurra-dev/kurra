@@ -187,6 +187,11 @@ var deliveryCapabilities = func() map[deliveryKey]DeliveryCapability {
 	add(both(ecosystem.Apk, "", DeliveryCapability{
 		ProxyOnlyReason: "apk-tools sends its credentials again to the redirect target, which object storage rejects, so apk registries always stream through kurra.",
 	}))
+	table[deliveryKey{ecosystem.Homebrew, KindMirror, ""}] = DeliveryCapability{
+		Redirect:           true,
+		RedirectableRoutes: []string{"bottles (blobs/<digest>)"},
+		AlwaysProxied:      []string{"bottle indexes (manifests/<tag>)"},
+	}
 	return table
 }()
 

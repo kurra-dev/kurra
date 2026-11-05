@@ -231,6 +231,22 @@ func checkUpstreamURL(c *gin.Context, raw string) bool {
 	return false
 }
 
+// checkMirrorUpstream checks a mirror's upstream URL, raw already normalized
+// for eco. An ecosystem pinned to one upstream takes exactly that one, a known
+// public host the dial-time guard still covers; any other is held to
+// checkUpstreamURL.
+func checkMirrorUpstream(c *gin.Context, eco ecosystem.Ecosystem, raw string) bool {
+	pinned, ok := registries.PinnedUpstream(eco)
+	if !ok {
+		return checkUpstreamURL(c, raw)
+	}
+	if !registries.UpstreamAllowed(eco, raw) {
+		validationFailure(c, "upstream_url", "must be "+pinned+": "+string(eco)+" registries can only mirror it")
+		return false
+	}
+	return true
+}
+
 // requireHubCredential refuses (422), where the deployment requires one, a
 // Docker Hub mirror r that references no upstream credential, so no mirror is
 // created, or pointed at Docker Hub or stripped of its credential, to draw on
@@ -403,6 +419,10 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			writeRegistryError(c, err, "create registry")
 			return
 		}
+		if err := registries.ValidateEcosystemSlug(eco, req.Slug); err != nil {
+			writeRegistryError(c, err, "create registry")
+			return
+		}
 		if hostname != "" && !verifyHostname(c, deps, tenantID, hostname, platformHostname(deps, req.Slug)) {
 			return
 		}
@@ -422,10 +442,11 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 		limit := 0
 		switch kind {
 		case registries.KindMirror:
+			req.UpstreamURL = registries.NormalizeUpstream(eco, req.UpstreamURL)
 			if !requireHubCredential(c, deps, registries.Registry{Ecosystem: eco, Kind: kind, UpstreamURL: req.UpstreamURL, UpstreamCredentialID: req.UpstreamCredentialID}) {
 				return
 			}
-			if !checkUpstreamURL(c, req.UpstreamURL) {
+			if !checkMirrorUpstream(c, eco, req.UpstreamURL) {
 				return
 			}
 			if req.UpstreamCredentialID != "" && !requireCredentialsWrite(c) {
@@ -729,6 +750,10 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 			validationFailure(c, "upstream_url", "hosted registries have no upstream")
 			return
 		}
+		if req.UpstreamURL != nil {
+			normalized := registries.NormalizeUpstream(current.Ecosystem, *req.UpstreamURL)
+			req.UpstreamURL = &normalized
+		}
 		effCredID, effURL := current.UpstreamCredentialID, current.UpstreamURL
 		if req.UpstreamCredentialID != nil {
 			effCredID = *req.UpstreamCredentialID
@@ -746,7 +771,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 		}
-		if req.UpstreamURL != nil && !checkUpstreamURL(c, *req.UpstreamURL) {
+		if req.UpstreamURL != nil && !checkMirrorUpstream(c, current.Ecosystem, *req.UpstreamURL) {
 			return
 		}
 		if req.UpstreamURL != nil && !upstreamChangeAllowed(c, deps, current, *req.UpstreamURL) {

@@ -118,6 +118,35 @@ func KindAllowed(eco ecosystem.Ecosystem, kind Kind) bool {
 	return slices.Contains(KindsFor(eco), kind)
 }
 
+// pinnedUpstreams are the ecosystems whose mirrors can only read one
+// upstream. Homebrew's bottle identities are shared by every homebrew
+// registry, so they must all read ghcr.io.
+var pinnedUpstreams = map[ecosystem.Ecosystem]string{
+	ecosystem.Homebrew: "https://ghcr.io",
+}
+
+// PinnedUpstream is the one upstream a mirror of eco can read, if it has one.
+func PinnedUpstream(eco ecosystem.Ecosystem) (string, bool) {
+	u, ok := pinnedUpstreams[eco]
+	return u, ok
+}
+
+// NormalizeUpstream returns raw as it is stored for a mirror of eco: an
+// ecosystem with a pinned upstream drops a trailing slash.
+func NormalizeUpstream(eco ecosystem.Ecosystem, raw string) string {
+	if _, ok := pinnedUpstreams[eco]; ok {
+		return strings.TrimRight(raw, "/")
+	}
+	return raw
+}
+
+// UpstreamAllowed reports whether a mirror of eco can read raw, once
+// normalized.
+func UpstreamAllowed(eco ecosystem.Ecosystem, raw string) bool {
+	pinned, ok := pinnedUpstreams[eco]
+	return !ok || NormalizeUpstream(eco, raw) == pinned
+}
+
 // Registry is one registry of a tenant. The identity fields (tenant,
 // ecosystem, kind, addressing, slug) never change after creation; lockfiles
 // record the registry's URL. A hostname-addressed registry can gain more

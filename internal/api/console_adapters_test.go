@@ -15,6 +15,7 @@ import (
 func TestConsoleAdapterFactoriesCoverEveryMirror(t *testing.T) {
 	knownGaps := map[ecosystem.Ecosystem]string{
 		ecosystem.Terraform: "the console builds no adapter for a Terraform mirror, so a cached file shows no release age and no signature status",
+		ecosystem.Homebrew:  "homebrew checks neither release age nor registry signatures, so a cached bottle has nothing for the console to judge",
 	}
 
 	type shape struct {

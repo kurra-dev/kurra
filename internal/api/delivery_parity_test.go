@@ -64,7 +64,25 @@ func deliveryRows() []deliveryRow {
 		{name: "docker", ecosystem: ecosystem.Docker, build: dockerDeliveryRig},
 		{name: "helm-classic", ecosystem: ecosystem.Helm, proxyOnly: true, build: helmClassicDeliveryRig},
 		{name: "helm-oci", ecosystem: ecosystem.Helm, build: helmOCIDeliveryRig},
+		{name: "homebrew", ecosystem: ecosystem.Homebrew, skip: skipAll(homebrewNotServedYet)},
 	}
+}
+
+// homebrewNotServedYet is why the homebrew row has no rig until its mirrors
+// serve bottles.
+const homebrewNotServedYet = "homebrew mirrors do not serve bottles yet"
+
+// skipAll skips every delivery case for reason.
+func skipAll(reason string) map[string]string {
+	m := map[string]string{}
+	for _, name := range []string{
+		"redirect_mode", "redirect_without_public_endpoint_streams", "proxy_mode", "small_object_streams",
+		"metadata_and_head_never_redirect", "blocked_artifact_is_refused_in_both_modes",
+		"cache_first_miss_redirects_after_populate", "stored_direct_miss_redirects_after_populate",
+	} {
+		m[name] = reason
+	}
+	return m
 }
 
 func npmDeliveryRig(t *testing.T) *deliveryRig {

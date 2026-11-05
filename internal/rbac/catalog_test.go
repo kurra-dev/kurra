@@ -79,12 +79,22 @@ func TestVerbClassAndScope_Valid(t *testing.T) {
 	}
 }
 
+// mirrorOnlyPullPrefixes are the pull permissions of ecosystems that can only
+// be mirrored. A delete permission removes hosted packages, so they have none.
+var mirrorOnlyPullPrefixes = map[string]bool{"homebrew": true}
+
 // Every ecosystem that can be pulled from has its own registry-scoped delete
-// permission.
+// permission, unless it can only be mirrored.
 func TestEveryEcosystemHasDelete(t *testing.T) {
 	for _, p := range PullPermissions() {
 		eco, _, _ := strings.Cut(string(p), ":")
 		e, ok := Lookup(eco + ":delete")
+		if mirrorOnlyPullPrefixes[eco] {
+			if ok {
+				t.Errorf("%s:delete exists, but %s registries can only be mirrors", eco, eco)
+			}
+			continue
+		}
 		if !ok || e.Class != ClassDelete || e.Scope != ScopeRegistry {
 			t.Errorf("%s:delete = %v, %v; want a registry-scoped delete permission", eco, e, ok)
 		}

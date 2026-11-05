@@ -678,6 +678,60 @@
           "detail": "Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."
         }
       ]
+    },
+    {
+      "ecosystem": "homebrew",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "cause": "kurra",
+          "detail": "Not built yet: homebrew mirrors can be created but do not serve bottles."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "not_covered",
+          "cause": "kurra",
+          "detail": "Not used. Homebrew's metadata points every up-to-date client at the latest version only, so holding a new version back would leave nothing to install."
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "not_covered",
+          "cause": "kurra",
+          "detail": "Not built yet: homebrew mirrors can be created but do not serve bottles."
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "not_covered",
+          "cause": "kurra",
+          "detail": "Not built yet: homebrew mirrors can be created but do not serve bottles."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "cause": "ecosystem",
+          "detail": "homebrew/core publishes no registry signature."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "cause": "kurra",
+          "detail": "Not checked by kurra. Each bottle has a GitHub build attestation, which brew verifies itself with HOMEBREW_VERIFY_ATTESTATIONS=1, including for bottles served through kurra."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "not_covered",
+          "cause": "kurra",
+          "detail": "Not built yet: homebrew mirrors can be created but do not serve bottles."
+        }
+      ]
     }
   ],
   "hosted": [

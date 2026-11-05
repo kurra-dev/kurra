@@ -11,7 +11,7 @@ var (
 	pinnedPull = []string{
 		"oci:pull", "helm:pull", "npm:pull", "pypi:pull", "maven:pull", "nuget:pull",
 		"go:pull", "cargo:pull", "rubygems:pull", "composer:pull", "terraform:pull",
-		"apt:pull", "rpm:pull", "apk:pull",
+		"apt:pull", "rpm:pull", "apk:pull", "homebrew:pull",
 	}
 	pinnedDelete = []string{
 		"oci:delete", "helm:delete", "npm:delete", "pypi:delete", "maven:delete",

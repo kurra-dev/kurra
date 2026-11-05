@@ -35,6 +35,7 @@ export const REGISTRY_ECOSYSTEMS = [
   "apk",
   "docker",
   "helm",
+  "homebrew",
 ] as const;
 export type RegistryEcosystem = (typeof REGISTRY_ECOSYSTEMS)[number];
 

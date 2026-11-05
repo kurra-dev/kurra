@@ -201,4 +201,5 @@ const (
 	PermissionAptPull       Permission = "apt:pull"
 	PermissionRPMPull       Permission = "rpm:pull"
 	PermissionApkPull       Permission = "apk:pull"
+	PermissionHomebrewPull  Permission = "homebrew:pull"
 )
