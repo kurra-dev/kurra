@@ -26,7 +26,7 @@ dev-up: $(EDITION_DEPS) $(DEV_UP_DEPS_$(EDITION)) ## Start the full local dev st
 	$(KIND_ENV) deploy/kind/kind.sh up
 
 .PHONY: dev-down
-dev-down: ## Delete the kind cluster and deploy/kind/.work (its kubeconfig, certificate, keys and token); the data goes with it
+dev-down: ## Delete the kind cluster, deploy/kind/.work (its kubeconfig, certificate, keys and token) and .dev-admin-token when it holds that token; the data goes with it
 	$(KIND_ENV) deploy/kind/kind.sh down
 
 .PHONY: dev-status
