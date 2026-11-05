@@ -36,7 +36,7 @@ func (g *Gateway) CheckReputation(ctx context.Context, principal auth.Principal,
 		return verdict, err
 	}
 	span.SetAttributes(attribute.String("reputation.decision", verdict.Decision.String()))
-	g.noteReputationData(ctx, span, art.Ecosystem)
+	g.noteReputationData(ctx, span, principal.TenantID, art.Ecosystem)
 	return verdict, nil
 }
 
@@ -59,14 +59,14 @@ func (g *Gateway) ReputationHasData(ecosystem string) (hasData, known bool) {
 // noteReputationData records, on the check's span and in a counter, that a name
 // was let through because there was nothing to compare it with, so an ecosystem
 // without data shows up as unchecked and not as clean.
-func (g *Gateway) noteReputationData(ctx context.Context, span trace.Span, ecosystem string) {
+func (g *Gateway) noteReputationData(ctx context.Context, span trace.Span, tenantID, ecosystem string) {
 	hasData, known := g.ReputationHasData(ecosystem)
 	if !known {
 		return
 	}
 	span.SetAttributes(attribute.Bool("reputation.data_available", hasData))
 	if !hasData {
-		g.reputationUnchecked.Add(ctx, 1, metric.WithAttributes(attribute.String("ecosystem", ecosystem)))
+		g.reputationUnchecked.Add(ctx, 1, metric.WithAttributes(tenantAttr(tenantID), attribute.String("ecosystem", ecosystem)))
 	}
 }
 
@@ -102,7 +102,7 @@ func (g *Gateway) checkReputation(ctx context.Context, principal auth.Principal,
 		return &ErrReputationBlocked{Artifact: art, Verdict: verdict}
 	}
 	span.SetAttributes(attribute.String("reputation.decision", verdict.Decision.String()))
-	g.noteReputationData(ctx, span, art.Ecosystem)
+	g.noteReputationData(ctx, span, principal.TenantID, art.Ecosystem)
 	if verdict.Decision == policy.Block {
 		span.SetStatus(codes.Error, "blocked")
 		g.recordRefusal(ctx, principal, art, verdict, policy.GateReputation)

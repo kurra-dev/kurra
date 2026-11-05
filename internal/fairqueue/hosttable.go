@@ -124,6 +124,10 @@ type hostState struct {
 	periodStart  time.Time
 	lastCut      time.Time
 	loss         bool
+	// held is the multiplier the cap last ran at for a period without loss,
+	// which a cut cap doubles back up to; climbing is set while it does.
+	held     int64
+	climbing bool
 }
 
 type pauseWindow struct {
@@ -157,7 +161,7 @@ func (t *HostTable) entryLocked(host string) *hostState {
 	if len(t.hosts) >= t.sweepAt {
 		t.sweepLocked()
 	}
-	hs := &hostState{key: host}
+	hs := &hostState{key: host, held: mOne}
 	hs.m.Store(mOne)
 	t.hosts[host] = hs
 	return hs
@@ -506,8 +510,11 @@ func (t *HostTable) publishLocked(hs *hostState) {
 }
 
 // aimdLocked applies o to the adaptive cap and reports whether it changed:
-// a loss halves it at most once per period, and a period at the cap without
-// loss adds one slot of the largest configured cap back.
+// a loss halves it at most once per period. A period at the cap without loss
+// doubles it back towards the last cap that held, then adds one slot of the
+// largest configured cap. A loss while doubling makes the cap it falls to the
+// one that held, so a host that can no longer take its old cap is not driven
+// back to it.
 func (t *HostTable) aimdLocked(hs *hostState, o Outcome, now time.Time) bool {
 	changed := false
 	if hs.periodStart.IsZero() {
@@ -516,8 +523,14 @@ func (t *HostTable) aimdLocked(hs *hostState, o Outcome, now time.Time) bool {
 	if now.Sub(hs.periodStart) >= aimdPeriod {
 		atCap := hs.atCap.Swap(false) || hs.capped.Load() > 0
 		if m := hs.m.Load(); !hs.loss && atCap && m < mOne {
-			step := (mOne + max(hs.pRef.Load(), 1) - 1) / max(hs.pRef.Load(), 1)
-			hs.m.Store(min(mOne, m+step))
+			if m < hs.held {
+				hs.m.Store(min(hs.held, 2*m))
+				hs.climbing = true
+			} else {
+				step := (mOne + max(hs.pRef.Load(), 1) - 1) / max(hs.pRef.Load(), 1)
+				hs.m.Store(min(mOne, m+step))
+				hs.held, hs.climbing = hs.m.Load(), false
+			}
 			changed = true
 		}
 		hs.periodStart, hs.loss = now, false
@@ -530,6 +543,9 @@ func (t *HostTable) aimdLocked(hs *hostState, o Outcome, now time.Time) bool {
 				hs.m.Store(max(mFloor, m/2))
 				t.cuts.Add(1)
 				changed = true
+			}
+			if hs.climbing {
+				hs.held, hs.climbing = hs.m.Load(), false
 			}
 		}
 	}

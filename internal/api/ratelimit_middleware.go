@@ -147,13 +147,13 @@ func admitTenantRequest(c *gin.Context, deps Deps, principal auth.Principal, onL
 
 	if deps.RateLimitPrincipals == nil {
 		if allowed, retryAfter, remaining := tokens.Allow(tenantID, rps, float64(burst)); !allowed {
-			recordRateLimitRejection(c, deps, rejectRPS)
+			recordRateLimitRejection(c, deps, tenantID, rejectRPS)
 			onLimited(c, retryAfter, burst, remaining)
 			return false, noRelease
 		}
 		acquired, release := tokenConcurrency.TryAcquire(tenantID, concurrency)
 		if !acquired {
-			recordRateLimitRejection(c, deps, rejectConcurrency)
+			recordRateLimitRejection(c, deps, tenantID, rejectConcurrency)
 			onLimited(c, rateLimitConcurrencyRetryAfter, burst, 0)
 			return false, noRelease
 		}
@@ -161,7 +161,7 @@ func admitTenantRequest(c *gin.Context, deps Deps, principal auth.Principal, onL
 	}
 	slot, refused := deps.RateLimitPrincipals.admit(tenantID, inboundPrincipal(c, principal), tokens, tokenConcurrency, rps, burst, concurrency)
 	if refused != nil {
-		recordRateLimitRejection(c, deps, refused.reason)
+		recordRateLimitRejection(c, deps, tenantID, refused.reason)
 		onLimited(c, refused.retryAfter, burst, refused.remaining)
 		return false, noRelease
 	}
@@ -183,7 +183,7 @@ func writeParkRefused(c *gin.Context, deps Deps, err error) bool {
 	if !errors.As(err, &refused) {
 		return false
 	}
-	recordRateLimitRejection(c, deps, refused.reason)
+	recordRateLimitRejection(c, deps, refused.tenant, refused.reason)
 	writeRateLimited(c, refused.retryAfter, refused.limit, refused.remaining)
 	return true
 }
@@ -199,19 +199,17 @@ func inboundPrincipal(c *gin.Context, principal auth.Principal) string {
 	return auth.PrincipalKey(c.Request.Context(), principal)
 }
 
-// recordRateLimitRejection increments Deps.RateLimitRejections (label:
-// reason, a bounded set: "rps" and "concurrency" for the tenant's own limits,
+// recordRateLimitRejection increments Deps.RateLimitRejections (labels:
+// tenant_id, and reason: "rps" and "concurrency" for the tenant's own limits,
 // "principal_rps" and "principal_concurrency" for a principal held to its
 // share of them, and "queue_full" for a request waiting on a fill beyond the
-// tenant's or principal's parked cap). Deliberately
-// never tenant ID: a rejected request's tenant identity belongs on the
-// request's trace span (see setPrincipal in auth_middleware.go), not an
-// unbounded Prometheus label — see the architecture doc.
-func recordRateLimitRejection(c *gin.Context, deps Deps, reason string) {
+// tenant's or principal's parked cap). Never by principal.
+func recordRateLimitRejection(c *gin.Context, deps Deps, tenantID, reason string) {
 	if deps.RateLimitRejections == nil {
 		return
 	}
-	deps.RateLimitRejections.Add(c.Request.Context(), 1, metric.WithAttributes(attribute.String("reason", reason)))
+	deps.RateLimitRejections.Add(c.Request.Context(), 1, metric.WithAttributes(
+		attribute.String("tenant_id", tenantID), attribute.String("reason", reason)))
 }
 
 // rateLimitHeaders sets the informational Retry-After/X-RateLimit-*

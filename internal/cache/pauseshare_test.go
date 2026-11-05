@@ -145,7 +145,7 @@ func TestPauseShare_AppliesAReceivedWindow(t *testing.T) {
 
 	art, held := coldArt("a"), newHeldAdapter()
 	var backoff *ErrUpstreamBackoff
-	if err := gw.checkBackoff(art, held); !errors.As(err, &backoff) || backoff.StatusCode != http.StatusTooManyRequests || backoff.RetryAfter <= 25*time.Second {
+	if err := gw.checkBackoff("t1", art, held); !errors.As(err, &backoff) || backoff.StatusCode != http.StatusTooManyRequests || backoff.RetryAfter <= 25*time.Second {
 		t.Fatalf("checkBackoff = %v, want the received 429 window", err)
 	}
 	if _, _, ok := gw.backoff.remaining(rateKey("npm", "cred"), time.Now()); ok {
@@ -238,7 +238,7 @@ func TestPauseShare_SharePauses(t *testing.T) {
 	apply := <-pauses.subscribed
 	apply(UpstreamPause{Host: "npm", Status: http.StatusServiceUnavailable, Until: time.Now().Add(time.Minute)})
 	var backoff *ErrUpstreamBackoff
-	if err := gw.checkBackoff(coldArt("a"), newHeldAdapter()); !errors.As(err, &backoff) || backoff.StatusCode != http.StatusServiceUnavailable {
+	if err := gw.checkBackoff("a", coldArt("a"), newHeldAdapter()); !errors.As(err, &backoff) || backoff.StatusCode != http.StatusServiceUnavailable {
 		t.Fatalf("checkBackoff = %v, want the received 503 window", err)
 	}
 	cancel()

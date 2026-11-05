@@ -121,26 +121,28 @@ func TestGateway_RecordsFairQueueMetrics(t *testing.T) {
 	if err := reader.Collect(context.Background(), &rm); err != nil {
 		t.Fatal(err)
 	}
-	gauge := func(name, dispatcher string) int64 {
+	// A tenant's gauge is left out while it is 0.
+	gauge := func(name, dispatcher, tenant string) int64 {
 		for _, sm := range rm.ScopeMetrics {
 			for _, m := range sm.Metrics {
 				if g, ok := m.Data.(metricdata.Gauge[int64]); ok && m.Name == name {
 					for _, dp := range g.DataPoints {
-						if d, _ := attrString(dp, "dispatcher"); d == dispatcher {
+						d, _ := attrString(dp, "dispatcher")
+						tn, _ := attrString(dp, "tenant_id")
+						if d == dispatcher && tn == tenant {
 							return dp.Value
 						}
 					}
 				}
 			}
 		}
-		t.Fatalf("no %s for %s", name, dispatcher)
 		return 0
 	}
-	if n := gauge("cache.upstream_fq.executing", "artifact"); n != 1 {
-		t.Errorf("artifact executing = %d, want 1", n)
+	if n := gauge("cache.upstream_fq.executing", "artifact", "a"); n != 1 {
+		t.Errorf("tenant a's artifact executing = %d, want 1", n)
 	}
-	if n := gauge("cache.upstream_fq.executing", "metadata"); n != 0 {
-		t.Errorf("metadata executing = %d, want 0", n)
+	if n := gauge("cache.upstream_fq.executing", "metadata", "a"); n != 0 {
+		t.Errorf("tenant a's metadata executing = %d, want 0", n)
 	}
 	refused := map[string]int64{}
 	for _, dp := range sumDataPoints(t, &rm, "cache.refused") {

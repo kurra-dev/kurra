@@ -509,7 +509,7 @@ func TestUpstreamInflight_CanonicalHostKeys(t *testing.T) {
 	_ = rc.Close()
 
 	gw.observeUpstream("a", art, first, throttled429(art))
-	if err := gw.checkBackoff(art, hostHeldAdapter{held, spellings[1]}); err == nil {
+	if err := gw.checkBackoff("t1", art, hostHeldAdapter{held, spellings[1]}); err == nil {
 		t.Error("another spelling is not inside the backoff window")
 	}
 }

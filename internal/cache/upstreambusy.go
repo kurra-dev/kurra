@@ -56,7 +56,7 @@ func (g *Gateway) upstreamWaitBound() time.Duration {
 // to that turn. Without it a burst of different cold artifacts queues every
 // request behind the limit, each holding a goroutine, an upload slot and a
 // client that has usually gone by the time its turn comes.
-func (g *Gateway) waitUpstreamBounded(ctx context.Context, art registry.Artifact, limit time.Duration, wait func(context.Context) error) error {
+func (g *Gateway) waitUpstreamBounded(ctx context.Context, tenantID string, art registry.Artifact, limit time.Duration, wait func(context.Context) error) error {
 	waitCtx := ctx
 	if limit > 0 {
 		var cancel context.CancelFunc
@@ -69,11 +69,11 @@ func (g *Gateway) waitUpstreamBounded(ctx context.Context, art registry.Artifact
 	case err == nil:
 		return nil
 	case errors.As(err, &tooLong):
-		g.countRefusal(ctx, art.Ecosystem, RefusedRateLimit)
+		g.countRefusal(ctx, tenantID, art.Ecosystem, RefusedRateLimit)
 		return &ErrUpstreamBusy{Artifact: art, RetryAfter: tooLong.Wait, Reason: RefusedRateLimit}
 	case limit > 0 && ctx.Err() == nil && errors.Is(err, context.DeadlineExceeded):
 		// A backend that slept until the bound rather than refusing up front.
-		g.countRefusal(ctx, art.Ecosystem, RefusedRateLimit)
+		g.countRefusal(ctx, tenantID, art.Ecosystem, RefusedRateLimit)
 		return &ErrUpstreamBusy{Artifact: art, RetryAfter: g.upstreamWaitBound(), Reason: RefusedRateLimit}
 	}
 	return fmt.Errorf("cache: rate limit: %w", err)

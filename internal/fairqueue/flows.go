@@ -23,6 +23,14 @@ type tenant struct {
 	u      float64
 	queued int // waiting, orphans included, on every host
 	hosts  map[string]*tenantHost
+	stats  *tenantCounters
+}
+
+// tenantCounters mirror a tenant's TenantStats in atomics, for a scrape to
+// read without the dispatcher's lock.
+type tenantCounters struct {
+	waiting, executing                        atomic.Int64
+	reserveStarts, ceilingHolds, orphanDefers atomic.Int64
 }
 
 // tenantHost is a tenant's flow and service record on one host. It is
@@ -141,7 +149,8 @@ func (d *Dispatcher) tenantLocked(id string) *tenant {
 			}
 		}
 	}
-	t := &tenant{id: id, hosts: make(map[string]*tenantHost)}
+	stats, _ := d.tenantStats.LoadOrStore(id, new(tenantCounters))
+	t := &tenant{id: id, hosts: make(map[string]*tenantHost), stats: stats.(*tenantCounters)}
 	d.tenants[id] = t
 	return t
 }
@@ -235,6 +244,7 @@ func (d *Dispatcher) placeLocked(th *tenantHost) {
 	held := want && d.atCeilingLocked(th)
 	if held && !th.atCeiling {
 		d.ceilingHolds.Add(1)
+		th.t.stats.ceilingHolds.Add(1)
 	}
 	th.atCeiling = held
 	want = want && !held
@@ -426,6 +436,7 @@ func (d *Dispatcher) countLocked(e *entry, delta int) {
 	before := th.t.held + th.t.queued
 	th.queued += delta
 	th.t.queued += delta
+	th.t.stats.waiting.Add(int64(delta))
 	th.hq.queued += delta
 	d.queued += delta
 	d.activeLocked(before, th.t.held+th.t.queued)
@@ -531,6 +542,7 @@ func (d *Dispatcher) startLocked(e *entry) {
 	tg := tau * d.g
 	t.u -= tg
 	t.held++
+	t.stats.executing.Add(1)
 	th.u -= tg
 	th.held++
 	e.p.held++
@@ -576,6 +588,7 @@ func (d *Dispatcher) finishLocked(e *entry) bool {
 	tg := tau * d.g
 	t.u += tg
 	t.held--
+	t.stats.executing.Add(-1)
 	d.activeLocked(t.held+t.queued+1, t.held+t.queued)
 	th.u += tg
 	th.held--

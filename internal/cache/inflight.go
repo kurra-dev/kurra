@@ -318,7 +318,7 @@ func (g *Gateway) acquireUpstreamSlot(ctx context.Context, call UpstreamCall, ho
 		release, err = g.acquireUnfair(ctx, call, host)
 	}
 	g.inflightWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(
-		attribute.String("ecosystem", call.Artifact.Ecosystem), attribute.String("kind", kind)))
+		tenantAttr(call.Principal.TenantID), attribute.String("ecosystem", call.Artifact.Ecosystem), attribute.String("kind", kind)))
 	return release, err
 }
 
@@ -337,13 +337,13 @@ func (g *Gateway) acquireFair(ctx context.Context, call UpstreamCall, host, kind
 		Caller: upstreamCaller(art, call.Adapter), Unpaused: !call.Throttled, Waiters: call.Waiters,
 	})
 	g.fqWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(
-		attribute.String("dispatcher", kind), attribute.Bool("ran", err == nil), attribute.String("host", hostLabel(host))))
+		tenantAttr(p.TenantID), attribute.String("dispatcher", kind), attribute.Bool("ran", err == nil), attribute.String("host", hostLabel(host))))
 	if err == nil {
 		return release, nil
 	}
 	var busy *fairqueue.Busy
 	if errors.As(err, &busy) {
-		return noRelease, g.refusalOf(ctx, art, busy)
+		return noRelease, g.refusalOf(ctx, p.TenantID, art, busy)
 	}
 	return noRelease, fmt.Errorf("cache: upstream in-flight wait: %w", err)
 }
@@ -357,11 +357,11 @@ func hostLabel(host string) string {
 	return "other"
 }
 
-// refusalOf is the error a dispatcher's refusal b of a call for art answers
-// with, counted by reason: the upstream's own throttling while it pauses the
-// caller, as checkBackoff answers before the slot, and ErrUpstreamBusy for
-// every other.
-func (g *Gateway) refusalOf(ctx context.Context, art registry.Artifact, b *fairqueue.Busy) error {
+// refusalOf is the error a dispatcher's refusal b of tenantID's call for art
+// answers with, counted by reason: the upstream's own throttling while it
+// pauses the caller, as checkBackoff answers before the slot, and
+// ErrUpstreamBusy for every other.
+func (g *Gateway) refusalOf(ctx context.Context, tenantID string, art registry.Artifact, b *fairqueue.Busy) error {
 	reason := string(b.Reason)
 	switch b.Reason {
 	case fairqueue.ReasonQueueWait:
@@ -369,9 +369,9 @@ func (g *Gateway) refusalOf(ctx context.Context, art registry.Artifact, b *fairq
 	case fairqueue.ReasonQueueFull:
 		reason = "upstream_queue_full"
 	}
-	g.countRefusal(ctx, art.Ecosystem, reason)
+	g.countRefusal(ctx, tenantID, art.Ecosystem, reason)
 	if b.Reason == fairqueue.ReasonUpstreamBackoff {
-		g.recordBackoff(art, b.Status, "rejected")
+		g.recordBackoff(tenantID, art, b.Status, "rejected")
 		return &ErrUpstreamBackoff{Artifact: art, StatusCode: b.Status, RetryAfter: b.RetryAfter}
 	}
 	return &ErrUpstreamBusy{Artifact: art, RetryAfter: b.RetryAfter, Reason: reason}
@@ -409,12 +409,12 @@ func (g *Gateway) acquireUnfair(ctx context.Context, call UpstreamCall, host str
 	var full *ratelimit.QueueFullError
 	switch {
 	case errors.As(err, &full):
-		g.countRefusal(ctx, art.Ecosystem, "upstream_queue_full")
+		g.countRefusal(ctx, call.Principal.TenantID, art.Ecosystem, "upstream_queue_full")
 		return noRelease, &ErrUpstreamBusy{Artifact: art, RetryAfter: retryAfterFor(max(full.Wait, c.queueWait), c.queueWait), Reason: "upstream_queue_full"}
 	case ctx.Err() != nil:
 		return noRelease, fmt.Errorf("cache: upstream in-flight wait: %w", ctx.Err())
 	}
-	g.countRefusal(ctx, art.Ecosystem, "upstream_queue_wait")
+	g.countRefusal(ctx, call.Principal.TenantID, art.Ecosystem, "upstream_queue_wait")
 	return noRelease, &ErrUpstreamBusy{Artifact: art, RetryAfter: retryAfterFor(max(c.slots.Drain(key), c.queueWait), c.queueWait), Reason: "upstream_queue_wait"}
 }
 
@@ -468,7 +468,7 @@ func (g *Gateway) beforeHitLane(ctx context.Context, call UpstreamCall, host str
 	if err := c.hosts.Refusal(host, upstreamCaller(art, call.Adapter), call.Throttled); err != nil {
 		var busy *fairqueue.Busy
 		if errors.As(err, &busy) {
-			return ctx, nil, noRelease, g.refusalOf(ctx, art, busy)
+			return ctx, nil, noRelease, g.refusalOf(ctx, p.TenantID, art, busy)
 		}
 		return ctx, nil, noRelease, err
 	}
@@ -479,7 +479,7 @@ func (g *Gateway) beforeHitLane(ctx context.Context, call UpstreamCall, host str
 		if ctx.Err() != nil {
 			return ctx, nil, noRelease, fmt.Errorf("cache: upstream in-flight wait: %w", ctx.Err())
 		}
-		g.countRefusal(ctx, art.Ecosystem, hitLaneFull)
+		g.countRefusal(ctx, p.TenantID, art.Ecosystem, hitLaneFull)
 		return ctx, nil, noRelease, &errHitLane{art: art, reason: hitLaneFull}
 	}
 	var cred *registry.Credential
@@ -494,7 +494,7 @@ func (g *Gateway) beforeHitLane(ctx context.Context, call UpstreamCall, host str
 	}
 	if !g.limiter.Allow(call.Kind, p.TenantID, g.upstreamRateKey(art, call.Adapter), host, own) {
 		release()
-		g.countRefusal(ctx, art.Ecosystem, hitLaneTokens)
+		g.countRefusal(ctx, p.TenantID, art.Ecosystem, hitLaneTokens)
 		return ctx, nil, noRelease, &errHitLane{art: art, reason: hitLaneTokens}
 	}
 	if cred != nil {

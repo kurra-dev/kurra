@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"runtime"
 	"slices"
@@ -107,6 +108,41 @@ func TestPrincipalLimits_TheParkedCapsRefuseBeyond4LAnd2L(t *testing.T) {
 	if n := p.l.parkRefusals.Load(); n != 2 {
 		t.Fatalf("park refusals = %d, want 2", n)
 	}
+}
+
+// EachTenant counts each tenant's requests holding a slot and parked as they
+// park, resume and end.
+func TestPrincipalLimits_EachTenantCountsHeldAndParked(t *testing.T) {
+	p := newParker(t, 4)
+	check := func(when string, want map[string][2]int64) {
+		t.Helper()
+		got := map[string][2]int64{}
+		p.l.EachTenant(func(tenantID string, held, parked int64) {
+			if held != 0 || parked != 0 {
+				got[tenantID] = [2]int64{held, parked}
+			}
+		})
+		if !maps.Equal(got, want) {
+			t.Fatalf("%s: held and parked by tenant %v, want %v", when, got, want)
+		}
+	}
+	parked := p.parkN("ci", 3)
+	held := p.arrive("dev")
+	other, refused := p.l.admit("t2", "dev", ratelimit.NewTokenBucket(), p.backend, 0, 0, 4)
+	if refused != nil {
+		t.Fatalf("t2's request refused: %s", refused.reason)
+	}
+	check("after three parks and two arrivals", map[string][2]int64{"t1": {1, 3}, "t2": {1, 0}})
+	if err := parked[0].Reacquire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	check("after a resume", map[string][2]int64{"t1": {2, 2}, "t2": {1, 0}})
+	parked[1].done()
+	check("after a parked request ended", map[string][2]int64{"t1": {2, 1}, "t2": {1, 0}})
+	for _, s := range []*inboundSlot{parked[0], parked[2], held, other} {
+		s.done()
+	}
+	check("after every request ended", map[string][2]int64{})
 }
 
 // Parked requests resume as slots free, never more than L at once, and every

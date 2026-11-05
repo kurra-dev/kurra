@@ -33,10 +33,11 @@ func (a Adapter) Check(ctx context.Context, key string) (cache.UpstreamQuotaSnap
 
 func snapshot(q Quota, now time.Time) cache.UpstreamQuotaSnapshot {
 	return cache.UpstreamQuotaSnapshot{
-		Exhausted: q.Exhausted(now),
-		Limit:     q.Limit,
-		Remaining: q.Remaining,
-		ResetAt:   q.ResetAt,
+		Exhausted:  q.Exhausted(now),
+		Limit:      q.Limit,
+		Remaining:  q.Remaining,
+		ResetAt:    q.ResetAt,
+		ObservedAt: q.ObservedAt,
 	}
 }
 

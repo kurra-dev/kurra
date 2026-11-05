@@ -341,7 +341,8 @@ func TestAdaptiveCap(t *testing.T) {
 		t.Errorf("caps %d and %d after many losses, want the floors 1 and 1", effective(h.d), effective(meta))
 	}
 
-	// Recovery: +1 per period spent at the cap without loss.
+	// Recovery: each period spent at the cap without loss doubles it back
+	// towards the full cap, the last that held.
 	h.d.Observe("x", "", Outcome{Kind: OK}) // a period with loss ends
 	h.advance(aimdPeriod)
 	h.d.Observe("x", "", Outcome{Kind: OK})
@@ -350,8 +351,8 @@ func TestAdaptiveCap(t *testing.T) {
 	}
 	h.advance(aimdPeriod)
 	h.d.Observe("x", "", Outcome{Kind: OK})
-	if effective(h.d) != 3 {
-		t.Errorf("cap %d after a second period at the cap, want 3", effective(h.d))
+	if effective(h.d) != 4 {
+		t.Errorf("cap %d after a second period at the cap, want 4", effective(h.d))
 	}
 	// Everything ends: the period it ended in was at the cap, the next isn't.
 	for _, e := range append(run[9:], extra, metaRun) {
@@ -364,11 +365,56 @@ func TestAdaptiveCap(t *testing.T) {
 	h.table.mu.Lock()
 	m := h.table.hosts["x"].m.Load()
 	h.table.mu.Unlock()
-	if want := int64(4 * (mOne / 16)); m != want {
-		t.Errorf("multiplier %d/16 after a period off the cap, want 4/16", m*16/mOne)
+	if want := int64(8 * (mOne / 16)); m != want {
+		t.Errorf("multiplier %d/16 after a period off the cap, want 8/16", m*16/mOne)
 	}
 	checkIdle(t, h.d)
 	checkIdle(t, meta)
+}
+
+// A loss while the cap doubles back makes the cap it falls to the one that
+// held: it then grows a slot at a time, not by doubling again.
+func TestAdaptiveCapLossWhileDoubling(t *testing.T) {
+	h := newHarness(t, Config{PerHost: 16})
+	h.d.SetTenantCount(1)
+	run := h.submitN(h.d, req("a", "x"), 16)
+	effective := func() int {
+		h.d.mu.Lock()
+		defer h.d.mu.Unlock()
+		return h.d.hosts["x"].pEff
+	}
+	for range 4 {
+		h.d.Observe("x", "", Outcome{Kind: Throttled, Status: 503})
+		h.advance(aimdPeriod)
+	}
+	h.d.Observe("x", "", Outcome{Kind: OK}) // the last period with loss ends
+	if effective() != 1 {
+		t.Fatalf("cap %d after four cuts, want 1", effective())
+	}
+	for _, want := range []int{2, 4, 8} {
+		h.advance(aimdPeriod)
+		h.d.Observe("x", "", Outcome{Kind: OK})
+		if effective() != want {
+			t.Fatalf("cap %d while doubling back, want %d", effective(), want)
+		}
+	}
+	h.d.Observe("x", "", Outcome{Kind: Throttled, Status: 503})
+	if effective() != 4 {
+		t.Fatalf("cap %d after a loss at 8, want 4", effective())
+	}
+	h.advance(aimdPeriod)
+	h.d.Observe("x", "", Outcome{Kind: OK}) // the period with loss ends
+	for _, want := range []int{5, 6} {
+		h.advance(aimdPeriod)
+		h.d.Observe("x", "", Outcome{Kind: OK})
+		if effective() != want {
+			t.Errorf("cap %d after a clean period past the loss, want %d", effective(), want)
+		}
+	}
+	for _, e := range run {
+		e.release()
+	}
+	checkIdle(t, h.d)
 }
 
 // Test 23: SetReplicas divides a cluster-wide cap and dispatches at once.
