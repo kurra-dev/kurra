@@ -143,6 +143,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/riverqueue/river"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/uptrace/bun/extra/bunotel"
@@ -1068,10 +1069,28 @@ func run(version string, ed Edition) int {
 	// startup failures.
 	rateLimitRejections, err := providers.MeterProvider.Meter("kurra/api").Int64Counter(
 		"ratelimit.rejections",
-		metric.WithDescription("Requests rejected by tenant-inbound rate limiting"),
+		metric.WithDescription("Requests rejected by tenant-inbound rate limiting, by tenant and reason"),
 	)
 	if err != nil {
 		log.Fatalf("build ratelimit.rejections counter: %v", err)
+	}
+	principalLimits := api.NewPrincipalLimits()
+	if _, err := providers.MeterProvider.Meter("kurra/api").Int64ObservableGauge(
+		"ratelimit.inbound.requests",
+		metric.WithDescription("Requests on this replica holding a slot of their tenant's inbound concurrency (held) or parked on a fill (parked), by tenant; a tenant with neither is left out"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			principalLimits.EachTenant(func(tenantID string, held, parked int64) {
+				if held == 0 && parked == 0 {
+					return
+				}
+				tenant := attribute.String("tenant_id", tenantID)
+				o.Observe(held, metric.WithAttributes(tenant, attribute.String("state", "held")))
+				o.Observe(parked, metric.WithAttributes(tenant, attribute.String("state", "parked")))
+			})
+			return nil
+		}),
+	); err != nil {
+		log.Fatalf("build ratelimit.inbound.requests gauge: %v", err)
 	}
 
 	// The web console is always served at /dashboard/. web.Dist is rooted
@@ -1221,7 +1240,7 @@ func run(version string, ed Edition) int {
 		RateLimitConcurrency:            rl.TenantConcurrency,
 		RateLimitTokensDistributed:      rl.TenantTokensDistributed,
 		RateLimitConcurrencyDistributed: rl.TenantConcurrencyDistributed,
-		RateLimitPrincipals:             api.NewPrincipalLimits(),
+		RateLimitPrincipals:             principalLimits,
 		RateLimitDefaultRPS:             cfg.TenantRateLimit,
 		RateLimitDefaultBurst:           cfg.TenantRateBurst,
 		RateLimitDefaultConcurrency:     cfg.TenantConcurrencyLimit,

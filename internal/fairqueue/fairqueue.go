@@ -149,6 +149,12 @@ type Stats struct {
 	HostSkips, TotalBinding, ReserveStarts, ReserveFull, CeilingHolds, OrphanDeferrals int64
 }
 
+// TenantStats is one tenant's part of Stats.
+type TenantStats struct {
+	Waiting, Executing                           int64
+	ReserveStarts, CeilingHolds, OrphanDeferrals int64
+}
+
 const (
 	// tau is the time constant of recent service: a 60 s half-life.
 	tau = 60 / math.Ln2
@@ -196,6 +202,10 @@ type Dispatcher struct {
 	hostSkips, totalBinding       atomic.Int64
 	reserveStarts, reserveFull    atomic.Int64
 	ceilingHolds, orphanDefers    atomic.Int64
+	// tenantStats maps every tenant the dispatcher has seen to its
+	// *tenantCounters, kept after the tenant's record goes so its counters
+	// never restart.
+	tenantStats sync.Map
 
 	// onStart, when set by a test, sees each request as it starts; deferRuns
 	// lets a test queue a batch before any of it is dispatched.
@@ -236,6 +246,19 @@ func (d *Dispatcher) Stats() Stats {
 		ReserveStarts: d.reserveStarts.Load(), ReserveFull: d.reserveFull.Load(),
 		CeilingHolds: d.ceilingHolds.Load(), OrphanDeferrals: d.orphanDefers.Load(),
 	}
+}
+
+// EachTenant calls fn with each tenant the dispatcher has seen and its stats,
+// read without the dispatcher's lock.
+func (d *Dispatcher) EachTenant(fn func(tenant string, s TenantStats)) {
+	d.tenantStats.Range(func(k, v any) bool {
+		c := v.(*tenantCounters)
+		fn(k.(string), TenantStats{
+			Waiting: c.waiting.Load(), Executing: c.executing.Load(),
+			ReserveStarts: c.reserveStarts.Load(), CeilingHolds: c.ceilingHolds.Load(), OrphanDeferrals: c.orphanDefers.Load(),
+		})
+		return true
+	})
 }
 
 func (d *Dispatcher) lock() {

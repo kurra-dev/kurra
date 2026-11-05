@@ -211,8 +211,8 @@ for tenants holding nothing there, so a quiet tenant's first request starts at
 once. A host that answers `429` or `503` is paused for that caller (its
 credential, or the anonymous egress) with everything queued for it; one that
 keeps failing is cut off by a breaker for 30 s at a time, with one probe let
-through; and its cap halves on `503`s and header timeouts, growing back a slot
-every 10 s. A call refused, or one that waits out the queue wait, is answered
+through; and its cap halves on `503`s and header timeouts, doubling back every
+10 s towards the cap that last held, then growing a slot every 10 s. A call refused, or one that waits out the queue wait, is answered
 `503` with a `Retry-After` of the queue wait or its tenant's measured turn,
 spread so clients refused together come back apart, or a cached package
 document is served stale. With more than one replica, route each path to one
@@ -229,7 +229,7 @@ with its own upstream credential has its own rate budget.
 | `KURRA_UPSTREAM_HOST_LIMITS` | none | Per-host overrides, as a JSON object of hosts to limits, such as `{"ghcr.io": {"max_inflight": 16, "rps": 50, "burst": 100}}`: `max_inflight` replaces the per-host cap, `cluster_max_inflight` is a cap across the deployment divided between the live replicas instead, and `rps` with `burst` replace the shared rate ceiling toward the host, from every tenant together. Hosts are matched however they are spelled (case, `:443`, a trailing dot, `registry-1.docker.io` for `docker.io`). |
 | `KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL` | from the memory limit | Most artifact calls open at once on this replica, every host and tenant together; metadata reads are not counted. Unset, it is the `KURRA_FILL_DIRECT_MAX` storage-direct fills plus as many 512 KiB spooled fills as fit in what they leave of half the Go memory limit (see `KURRA_MEMORY_LIMIT_RATIO`), from `16` to `1024`, or `64` with no limit: `348` for a 512 MiB container, `667` for a 1 GiB one. The value in effect is logged at start. `0` turns the cap off. With two or more tenants, one tenant takes at most half of it. |
 | `KURRA_UPSTREAM_QUEUE_WAIT` | `5s` | How long a call waits for a free slot before it is refused; `0` refuses at once when none is free. |
-| `KURRA_UPSTREAM_FAIR_QUEUING` | `true` | A kill switch: `false` makes each cap a first-come line, with no tenant isolation and no pause, breaker or adaptive cap in the queue. The backoff window before a call stays. |
+| `KURRA_UPSTREAM_FAIR_QUEUING` | `true` | A kill switch: `false` makes each cap a first-come line, with no pause, breaker or adaptive cap in the queue. The backoff window before a call stays. It also removes tenant isolation entirely: with no half-a-host ceiling, one busy tenant can hold every slot of a host and of the replica. |
 | `KURRA_UPSTREAM_MAX_INFLIGHT_PER_TENANT`, `KURRA_UPSTREAM_QUEUE_PER_SLOT` | removed | No longer read; fair queuing's half-a-host ceiling and its queue bounds replace them. A warning is logged at start while either is set. |
 | `KURRA_UPSTREAM_RATE_LIMIT` / `KURRA_UPSTREAM_RATE_BURST` | `200` / `400` | Artifact fetches a tenant may start per second toward one upstream, and the burst; all tenants together get four times that. `0` turns it off. |
 | `KURRA_UPSTREAM_METADATA_RATE_LIMIT` / `KURRA_UPSTREAM_METADATA_RATE_BURST` | `200` / `400` | The same for metadata reads. |
@@ -654,6 +654,15 @@ aren't independently toggleable).
 Set `KURRA_METRICS_ADDR` (for example `:9090`) to serve Prometheus metrics at
 `/metrics` on a second, unauthenticated listener; keep it off the public
 network. Every metric is prefixed `kurra_`.
+
+Request-path metrics carry a `tenant_id` label: cache hits and misses,
+metadata responses, upstream fetch and wait times, fills, the spool's refusals,
+refusals and backoff, transfers, inbound rate-limit rejections, the inbound
+requests held and parked, and what fair queuing queues, holds and holds back
+per tenant. A series exists per tenant that used the replica, so the series
+count grows with the tenants. Replica resources (`cache.spool.bytes`,
+`cache.fill.slots`, `cache.upstream_inflight.queued`), per-host state, storage
+operations and background jobs have no tenant label.
 
 Alert on `increase(kurra_goroutine_panics_total[10m]) > 0`. kurra recovers a
 panic in the background work it runs (cold fills, advisory

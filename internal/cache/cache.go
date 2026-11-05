@@ -111,7 +111,7 @@ func (g *Gateway) deliver(ctx context.Context, principal auth.Principal, art reg
 			return Delivery{}, storageFailure("check", err)
 		}
 	}
-	recordCacheResult(ctx, g, art.Ecosystem, false)
+	recordCacheResult(ctx, g, principal.TenantID, art.Ecosystem, false)
 
 	// The fill runs on the gateway's goroutines, not this request's, with
 	// ctx's values (the trace, so populate's span is a child of the request

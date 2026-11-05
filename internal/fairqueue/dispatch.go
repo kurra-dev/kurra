@@ -89,6 +89,7 @@ func (d *Dispatcher) pickLocked() bool {
 	if e.orphaned() && hq.othersWaiting(best) {
 		d.orphanLocked(e)
 		d.orphanDefers.Add(1)
+		best.t.stats.orphanDefers.Add(1)
 		return true
 	}
 	if !d.takeProbeLocked(hq, e) {
@@ -100,6 +101,7 @@ func (d *Dispatcher) pickLocked() bool {
 	}
 	if bestReserve {
 		d.reserveStarts.Add(1)
+		best.t.stats.reserveStarts.Add(1)
 	}
 	d.startLocked(e)
 	return true

@@ -171,20 +171,22 @@ func (b *upstreamBackoff) clear(key string) {
 // upstream is hit once per tenant before the gateway has stopped.
 
 // checkBackoff returns ErrUpstreamBackoff while art's upstream is inside a
-// throttle window for the caller the upstream sees.
-func (g *Gateway) checkBackoff(art registry.Artifact, adapter registry.Adapter) error {
+// throttle window for the caller the upstream sees, counting the refusal for
+// tenantID.
+func (g *Gateway) checkBackoff(tenantID string, art registry.Artifact, adapter registry.Adapter) error {
 	left, status, ok := g.backoff.remaining(g.upstreamRateKey(art, adapter), time.Now())
 	if !ok {
 		return nil
 	}
-	g.recordBackoff(art, status, "rejected")
+	g.recordBackoff(tenantID, art, status, "rejected")
 	return &ErrUpstreamBackoff{Artifact: art, StatusCode: status, RetryAfter: left}
 }
 
-// recordBackoff counts a backoff event (labels: ecosystem, status, event —
-// bounded sets, never a tenant ID).
-func (g *Gateway) recordBackoff(art registry.Artifact, status int, event string) {
+// recordBackoff counts a backoff event of tenantID's call (labels: tenant,
+// ecosystem, status, event).
+func (g *Gateway) recordBackoff(tenantID string, art registry.Artifact, status int, event string) {
 	g.backoffEvents.Add(context.Background(), 1, metric.WithAttributes(
+		tenantAttr(tenantID),
 		attribute.String("ecosystem", art.Ecosystem),
 		attribute.Int("status", status),
 		attribute.String("event", event),
@@ -201,7 +203,7 @@ func (g *Gateway) observeUpstream(tenantID string, art registry.Artifact, adapte
 	var st *registry.ErrUpstreamStatus
 	if errors.As(err, &st) && isThrottle(st.StatusCode) {
 		w := g.backoff.note(key, st.StatusCode, st.RetryAfter, time.Now())
-		g.recordBackoff(art, st.StatusCode, "opened")
+		g.recordBackoff(tenantID, art, st.StatusCode, "opened")
 		slog.Warn("upstream throttled, backing off",
 			"ecosystem", art.Ecosystem, "tenant_id", tenantID, "upstream_id", art.UpstreamID,
 			"status_code", st.StatusCode, "retry_after", st.RetryAfter, "window", w)

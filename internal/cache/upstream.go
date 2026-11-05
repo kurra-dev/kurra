@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -69,7 +70,7 @@ func (g *Gateway) fetchUpstream(ctx context.Context, principal auth.Principal, a
 		))
 		start := time.Now()
 		defer func() {
-			g.upstreamFetchDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+			g.upstreamFetchDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(tenantAttr(principal.TenantID), attribute.String("ecosystem", art.Ecosystem)))
 			if err != nil {
 				span.RecordError(err)
 				span.SetStatus(codes.Error, err.Error())
@@ -97,23 +98,64 @@ func artifactCall(principal auth.Principal, art registry.Artifact, adapter regis
 }
 
 // checkQuota refuses (ErrUpstreamQuotaExhausted) a call to an upstream whose
-// quota is already known to be exhausted, and otherwise returns ctx carrying
-// the quota of the call (withQuota). Nothing is taken here: a metered request
-// reserves its unit as it is sent, after the slot. It does nothing when no
-// quota tracker is configured.
-func (g *Gateway) checkQuota(ctx context.Context, principal auth.Principal, art registry.Artifact, adapter registry.Adapter) (context.Context, error) {
-	q := g.callQuota(ctx, principal, art, adapter)
+// quota is already known to be exhausted, after reading it again when
+// probeQuota may, and otherwise returns ctx carrying the quota of the call
+// (withQuota). Nothing is taken here: a metered request reserves its unit as
+// it is sent, after the slot. It does nothing when no quota tracker is
+// configured.
+func (g *Gateway) checkQuota(ctx context.Context, call UpstreamCall) (context.Context, error) {
+	q := g.callQuota(ctx, call.Principal, call.Artifact, call.Adapter)
 	if q == nil {
 		return ctx, nil
 	}
-	if q.ledger != nil {
-		if err := q.ledger.Admit(ctx, q.key, q.claim); err != nil {
-			return ctx, q.refused(ctx, err)
+	if !call.quotaProbe {
+		err := q.admit(ctx)
+		if err != nil && g.probeQuota(ctx, call, q, err) {
+			err = q.admit(ctx)
 		}
-	} else if snap, ok, err := q.quota.Check(ctx, q.key); err == nil && ok && snap.Exhausted {
-		return ctx, &ErrUpstreamQuotaExhausted{Artifact: art, Quota: snap}
+		if err != nil {
+			return ctx, err
+		}
 	}
 	return q.attach(ctx), nil
+}
+
+// quotaProbeEvery is how long a shared quota held at nothing left goes
+// without an answer before a call refused by it reads it again, and how often
+// a replica does so for one key.
+const quotaProbeEvery = 5 * time.Minute
+
+// probeQuota reads the quota of a call that err refused for want of any left
+// again, with a HEAD of the call's manifest, which a registry that meters
+// pulls does not count as one, and reports whether it asked. The upstream
+// gives a window's length but not when it resets, so a count held at nothing
+// may last a whole window after pulls have freed; this sees them without
+// waiting on other traffic. It asks only for a shared (anonymous) key held
+// for longer than quotaProbeEvery and unanswered for as long, at most once per
+// quotaProbeEvery per key on this replica.
+func (g *Gateway) probeQuota(ctx context.Context, call UpstreamCall, q *callQuota, err error) bool {
+	var exhausted *ErrUpstreamQuotaExhausted
+	tags, ok := call.Adapter.(registry.TagAdapter)
+	if !ok || !q.claim.Shared || !strings.HasPrefix(call.Artifact.Path, "manifests/") ||
+		!errors.As(err, &exhausted) || exhausted.Share {
+		return false
+	}
+	now := time.Now()
+	if exhausted.Quota.ResetAt.Sub(now) <= quotaProbeEvery || now.Sub(exhausted.Quota.ObservedAt) < quotaProbeEvery {
+		return false
+	}
+	v, _ := g.quotaProbes.LoadOrStore(q.key, new(atomic.Int64))
+	next := v.(*atomic.Int64)
+	if at := next.Load(); now.UnixNano() < at || !next.CompareAndSwap(at, now.Add(quotaProbeEvery).UnixNano()) {
+		return false
+	}
+	probe := UpstreamCall{Principal: call.Principal, Artifact: call.Artifact, Adapter: call.Adapter,
+		Kind: UpstreamMetadata, Throttled: true, Anonymous: call.Anonymous, quotaProbe: true}
+	_, _ = CallUpstream(ctx, g, probe, func(ctx context.Context, cred *registry.Credential) (string, error) {
+		d, _, err := tags.ResolveTag(ctx, call.Artifact, cred)
+		return d, err
+	})
+	return true
 }
 
 // withQuota returns ctx carrying the quota of a call to art's upstream without
@@ -232,12 +274,12 @@ func (g *Gateway) waitUpstream(ctx context.Context, kind UpstreamKind, principal
 func (g *Gateway) waitUpstreamFor(ctx context.Context, kind UpstreamKind, principal auth.Principal, art registry.Artifact, adapter registry.Adapter, own credentialBudget) error {
 	start := time.Now()
 	err := g.limiter.Wait(ctx, kind, principal.TenantID, g.upstreamRateKey(art, adapter), upstreamHostKey(art, adapter), own)
-	g.recordRateLimitWait(ctx, art, time.Since(start))
+	g.recordRateLimitWait(ctx, principal.TenantID, art, time.Since(start))
 	return err
 }
 
-func (g *Gateway) recordRateLimitWait(ctx context.Context, art registry.Artifact, d time.Duration) {
-	g.rateLimitWait.Record(ctx, d.Seconds(), metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+func (g *Gateway) recordRateLimitWait(ctx context.Context, tenantID string, art registry.Artifact, d time.Duration) {
+	g.rateLimitWait.Record(ctx, d.Seconds(), metric.WithAttributes(tenantAttr(tenantID), attribute.String("ecosystem", art.Ecosystem)))
 }
 
 // ProbeExists asks art's upstream, through adapter, whether it serves art's
@@ -306,6 +348,20 @@ func (q *callQuota) attach(ctx context.Context) context.Context {
 	return ctx
 }
 
+// admit refuses the call while its quota is known to be exhausted.
+func (q *callQuota) admit(ctx context.Context) error {
+	if q.ledger != nil {
+		if err := q.ledger.Admit(ctx, q.key, q.claim); err != nil {
+			return q.refused(ctx, err)
+		}
+		return nil
+	}
+	if snap, ok, err := q.quota.Check(ctx, q.key); err == nil && ok && snap.Exhausted {
+		return &ErrUpstreamQuotaExhausted{Artifact: q.art, Quota: snap}
+	}
+	return nil
+}
+
 // refused completes a refusal of the ledger's with the call's artifact, and
 // counts one for want of a fair share as cache.refused's quota_share.
 func (q *callQuota) refused(ctx context.Context, err error) error {
@@ -313,7 +369,7 @@ func (q *callQuota) refused(ctx context.Context, err error) error {
 	if errors.As(err, &exhausted) {
 		exhausted.Artifact = q.art
 		if exhausted.Share {
-			q.g.countRefusal(ctx, q.art.Ecosystem, RefusedQuotaShare)
+			q.g.countRefusal(ctx, q.claim.Tenant, q.art.Ecosystem, RefusedQuotaShare)
 		}
 	}
 	return err

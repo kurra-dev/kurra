@@ -11,8 +11,10 @@ import (
 )
 
 // Labels are what a transfer's metrics are broken down by besides how it
-// ended. Both come from small fixed sets; never a tenant or an artifact name.
+// ended; never an artifact name.
 type Labels struct {
+	// Tenant is the requesting tenant's id; "" for a request with none.
+	Tenant string
 	// Ecosystem is a known ecosystem's wire name, or "other".
 	Ecosystem string
 	// Cache is "hit", "miss", "hosted" or "none".
@@ -63,26 +65,26 @@ func NewMetrics(mp metric.MeterProvider) *Metrics {
 	fallback := noop.NewMeterProvider().Meter("kurra/transfer")
 	var err error
 	if m.active, err = meter.Int64UpDownCounter("transfer.active",
-		metric.WithDescription("Response bodies being sent now, by ecosystem and cache status"),
+		metric.WithDescription("Response bodies being sent now, by tenant, ecosystem and cache status"),
 		metric.WithUnit("{transfer}"),
 	); err != nil {
 		m.active, _ = fallback.Int64UpDownCounter("transfer.active")
 	}
 	if m.bytes, err = meter.Int64Counter("transfer.sent",
-		metric.WithDescription("Response body bytes sent, by ecosystem, cache status, terminator and phase"),
+		metric.WithDescription("Response body bytes sent, by tenant, ecosystem, cache status, terminator and phase"),
 		metric.WithUnit("By"),
 	); err != nil {
 		m.bytes, _ = fallback.Int64Counter("transfer.sent")
 	}
 	if m.duration, err = meter.Float64Histogram("transfer.duration",
-		metric.WithDescription("Time from the request to the end of its response body, by ecosystem, cache status, terminator and phase"),
+		metric.WithDescription("Time from the request to the end of its response body, by tenant, ecosystem, cache status, terminator and phase"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(durationBuckets...),
 	); err != nil {
 		m.duration, _ = fallback.Float64Histogram("transfer.duration")
 	}
 	if m.ttfb, err = meter.Float64Histogram("transfer.ttfb",
-		metric.WithDescription("Time from the request to the first byte of its response body, by ecosystem and cache status"),
+		metric.WithDescription("Time from the request to the first byte of its response body, by tenant, ecosystem and cache status"),
 		metric.WithUnit("s"),
 		metric.WithExplicitBucketBoundaries(ttfbBuckets...),
 	); err != nil {
@@ -99,7 +101,7 @@ type setKey struct {
 }
 
 // setOpts are one attribute set as the options an instrument takes, built once:
-// the labels come from small fixed sets, so the cache stays small, and a
+// the cache grows with the tenants, and with small fixed sets otherwise, and a
 // transfer allocates nothing to record.
 type setOpts struct {
 	add []metric.AddOption
@@ -113,7 +115,7 @@ func (m *Metrics) opts(k setKey) setOpts {
 	if ok {
 		return o
 	}
-	kv := []attribute.KeyValue{attribute.String("ecosystem", k.Ecosystem), attribute.String("cache_status", k.Cache)}
+	kv := []attribute.KeyValue{attribute.String("tenant_id", k.Tenant), attribute.String("ecosystem", k.Ecosystem), attribute.String("cache_status", k.Cache)}
 	if k.term != "" {
 		kv = append(kv, attribute.String("terminator", string(k.term)), attribute.String("phase", string(k.phase)))
 	}

@@ -84,6 +84,9 @@ type UpstreamQuotaSnapshot struct {
 	Limit     int
 	Remaining int
 	ResetAt   time.Time
+	// ObservedAt is when an answer last reported the quota; zero when no
+	// store says.
+	ObservedAt time.Time
 }
 
 // UpstreamQuota is Gateway's optional hook for proactive upstream-quota

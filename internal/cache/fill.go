@@ -115,6 +115,8 @@ func WithFillChecks(n int) Option {
 type fillSession struct {
 	done  chan struct{}
 	start time.Time
+	// tenant is whose fill it is, set before the fill starts.
+	tenant string
 	// state is the fill's own, read and written only by the fill.
 	state string
 
@@ -435,7 +437,7 @@ func (s *fillSession) openLocked() (io.ReadCloser, error) {
 // returned as it is, without subscribing (committed), and one that failed a
 // moment ago gives its failure (failed), unless fresh asks for a new fill in
 // their place.
-func (g *Gateway) joinFill(key string, fresh bool) (s *fillSession, created, committed bool, failed error) {
+func (g *Gateway) joinFill(key, tenantID string, fresh bool) (s *fillSession, created, committed bool, failed error) {
 	g.fills.Update(key, func(old *fillSession, ok bool) (*fillSession, bool) {
 		if ok {
 			if old.subscribe() {
@@ -452,6 +454,7 @@ func (g *Gateway) joinFill(key string, fresh bool) (s *fillSession, created, com
 			}
 		}
 		s, created = newFillSession(), true
+		s.tenant = tenantID
 		return s, true
 	})
 	return s, created, committed, failed
@@ -467,8 +470,8 @@ func (g *Gateway) joinRunningFill(ctx context.Context, principal auth.Principal,
 		return Delivery{}, false, nil
 	}
 	if err := s.recentFailure(); err != nil {
-		recordCacheResult(ctx, g, art.Ecosystem, false)
-		g.countRefusal(ctx, art.Ecosystem, "remembered")
+		recordCacheResult(ctx, g, principal.TenantID, art.Ecosystem, false)
+		g.countRefusal(ctx, principal.TenantID, art.Ecosystem, "remembered")
 		return Delivery{}, true, err
 	}
 	if !s.running() {
@@ -478,7 +481,7 @@ func (g *Gateway) joinRunningFill(ctx context.Context, principal auth.Principal,
 	if err != nil {
 		return Delivery{}, true, err
 	}
-	recordCacheResult(ctx, g, art.Ecosystem, false)
+	recordCacheResult(ctx, g, principal.TenantID, art.Ecosystem, false)
 	d, err = g.deliverFill(ctx, principal, store, key, art, adapter, opts)
 	return d, true, err
 }
@@ -501,9 +504,9 @@ func (g *Gateway) deliverFill(ctx context.Context, principal auth.Principal, sto
 				return Delivery{}, err
 			}
 		}
-		s, created, committed, failed := g.joinFill(key, fresh)
+		s, created, committed, failed := g.joinFill(key, principal.TenantID, fresh)
 		if failed != nil {
-			g.countRefusal(ctx, art.Ecosystem, "remembered")
+			g.countRefusal(ctx, principal.TenantID, art.Ecosystem, "remembered")
 			return Delivery{}, failed
 		}
 		if committed {
@@ -537,17 +540,20 @@ func (g *Gateway) deliverFill(ctx context.Context, principal auth.Principal, sto
 // the request's inbound slot, parked while it waits.
 func (g *Gateway) awaitFill(ctx context.Context, s *fillSession, principal auth.Principal, store storage.Store, key string, art registry.Artifact, adapter registry.Adapter, opts DeliverOptions, slot InboundSlot) (Delivery, error) {
 	start := time.Now()
+	wait := func(outcome string) {
+		g.fillWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(tenantAttr(principal.TenantID), attribute.String("outcome", outcome)))
+	}
 	t, reported, err := s.waitOrTail(ctx, opts.tail, slot)
 	if err != nil {
-		g.fillWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("outcome", "left")))
+		wait("left")
 		return Delivery{}, err
 	}
 	if t != nil {
-		g.fillWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("outcome", "tailing")))
+		wait("tailing")
 		return g.serveTail(ctx, t, principal, art, adapter, reported)
 	}
 	r := s.result()
-	g.fillWait.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("outcome", r.outcome.String())))
+	wait(r.outcome.String())
 	if r.outcome != fillStored && r.outcome != fillStoredByPeer {
 		if r.reported {
 			return Delivery{}, healthReported{r.err}
@@ -672,8 +678,8 @@ func (g *Gateway) finishFill(key string, s *fillSession, err error) {
 
 	ctx := context.Background()
 	g.enterFillState(s, "")
-	g.fillDuration.Record(ctx, time.Since(s.start).Seconds(), metric.WithAttributes(attribute.String("outcome", outcome.String())))
-	g.fillSubscribers.Record(ctx, int64(joined))
+	g.fillDuration.Record(ctx, time.Since(s.start).Seconds(), metric.WithAttributes(tenantAttr(s.tenant), attribute.String("outcome", outcome.String())))
+	g.fillSubscribers.Record(ctx, int64(joined), metric.WithAttributes(tenantAttr(s.tenant)))
 }
 
 // enterFillState moves s to state ("" once it has ended), for cache.fill.active.
@@ -683,10 +689,10 @@ func (g *Gateway) enterFillState(s *fillSession, state string) {
 	}
 	ctx := context.Background()
 	if s.state != "" {
-		g.fillActive.Add(ctx, -1, metric.WithAttributes(attribute.String("state", s.state)))
+		g.fillActive.Add(ctx, -1, metric.WithAttributes(tenantAttr(s.tenant), attribute.String("state", s.state)))
 	}
 	if state != "" {
-		g.fillActive.Add(ctx, 1, metric.WithAttributes(attribute.String("state", state)))
+		g.fillActive.Add(ctx, 1, metric.WithAttributes(tenantAttr(s.tenant), attribute.String("state", state)))
 	}
 	s.state = state
 }

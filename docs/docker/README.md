@@ -396,6 +396,12 @@ credential budget or a setting.
   out; the others are refused for a second. When the budget is spent, every
   pull route answers `429` `TOOMANYREQUESTS` with `Retry-After` and the detail
   "add a Docker Hub credential to this mirror", without calling the upstream.
+  Docker Hub gives a window's length but not when it resets, so an answer of
+  none left holds the count at none for a whole window. Once an anonymous
+  budget's count has been held for 5 minutes without an answer, a refused
+  manifest pull first asks again with a `HEAD` of its manifest, which is not a
+  pull, at most once per 5 minutes per replica, and is served if pulls have
+  freed since.
   A `429` or `503` from the upstream itself opens a backoff window of its
   `Retry-After` for its caller only (that credential, or the anonymous egress):
   until it ends the upstream is not called for it, cached content is still

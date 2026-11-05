@@ -56,7 +56,7 @@ func (g *Gateway) resolveHit(ctx context.Context, principal auth.Principal, art 
 // counted, the controls run, and the access is recorded. The upstream checks
 // the controls make take the hit lane, never waiting behind misses.
 func (g *Gateway) clearHit(ctx context.Context, principal auth.Principal, art registry.Artifact, key string, adapter registry.Adapter) error {
-	recordCacheResult(ctx, g, art.Ecosystem, true)
+	recordCacheResult(ctx, g, principal.TenantID, art.Ecosystem, true)
 	if err := g.clearToServe(withHitLane(ctx), principal, art, key, adapter); err != nil {
 		return err
 	}

@@ -137,8 +137,9 @@ numbers measured. `KFQ_BASE` points it at a BASE run of the same scenario
 
 ## What is measured where
 
-kurra's metrics carry no tenant label, so per-tenant numbers come from the fake
-upstream (one credential per tenant) and the clients.
+The per-tenant numbers come from the fake upstream (one credential per tenant)
+and the clients, which see every call; kurra's `tenant_id` metric labels can
+cross-check them.
 
 | Criterion | Measured |
 |---|---|
@@ -279,7 +280,8 @@ not part of the matrix. When the matrix is done, leave the stack on
   together, and a split made at that instant from the requests then queued
   holds until the next turnover; that is why the check allows two holds.
 - **State left in the pods.** A host's breaker, adaptive cap (which falls
-  to a sixteenth and regains one slot per 10 s) and pauses outlive a run; a
+  to a sixteenth and doubles back every 10 s spent at the cap) and pauses
+  outlive a run; a
   scenario with `fresh_pods` (the breaker and overload runs) restarts kurra
   first, so a fault run cannot shape the next.
 - **rustfs** is one pod on the same node; in runs of five minutes and more at
