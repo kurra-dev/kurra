@@ -655,6 +655,15 @@ Set `KURRA_METRICS_ADDR` (for example `:9090`) to serve Prometheus metrics at
 `/metrics` on a second, unauthenticated listener; keep it off the public
 network. Every metric is prefixed `kurra_`.
 
+Request-path metrics carry a `tenant_id` label: cache hits and misses,
+metadata responses, upstream fetch and wait times, fills, the spool's refusals,
+refusals and backoff, transfers, inbound rate-limit rejections, the inbound
+requests held and parked, and what fair queuing queues, holds and holds back
+per tenant. A series exists per tenant that used the replica, so the series
+count grows with the tenants. Replica resources (`cache.spool.bytes`,
+`cache.fill.slots`, `cache.upstream_inflight.queued`), per-host state, storage
+operations and background jobs have no tenant label.
+
 Alert on `increase(kurra_goroutine_panics_total[10m]) > 0`. kurra recovers a
 panic in the background work it runs (cold fills, advisory
 fan-out, the invalidation subscriber, the telemetry reporter) and keeps

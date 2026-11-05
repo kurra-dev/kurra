@@ -5,6 +5,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"go.opentelemetry.io/otel/metric"
+
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/netguard"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -115,7 +117,7 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 	}
 
 	if call.Throttled {
-		if err := g.checkBackoff(art, adapter); err != nil {
+		if err := g.checkBackoff(p.TenantID, art, adapter); err != nil {
 			return ctx, nil, noRelease, err
 		}
 		var err error
@@ -143,7 +145,7 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 	own := credentialBudgetOf(resolved)
 	lb := g.limiter.bucketsFor(call.Kind, p.TenantID, g.upstreamRateKey(art, adapter), host, own)
 	if call.holdsSlot && lb.ownKey != "" && g.inflightCaps.capped(call.Kind, host) {
-		g.slotHeldWaiting.Add(ctx, 1)
+		g.slotHeldWaiting.Add(ctx, 1, metric.WithAttributes(tenantAttr(p.TenantID)))
 	}
 	// The credential's token comes before the slot, so no slot is held
 	// waiting for it. The tenant's and the ceiling's are taken before the slot
@@ -153,10 +155,10 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 	// refused a slot gives its tokens back, so a token is only spent on a call
 	// that goes out.
 	bound, start := g.upstreamWaitBound(), time.Now()
-	err := g.waitUpstreamBounded(ctx, art, bound, func(ctx context.Context) error { return g.limiter.waitOwn(ctx, lb) })
+	err := g.waitUpstreamBounded(ctx, p.TenantID, art, bound, func(ctx context.Context) error { return g.limiter.waitOwn(ctx, lb) })
 	waited := time.Since(start)
 	if err != nil {
-		g.recordRateLimitWait(ctx, art, waited)
+		g.recordRateLimitWait(ctx, p.TenantID, art, waited)
 		return ctx, nil, noRelease, err
 	}
 	tenant := g.limiter.allowTenant(lb)
@@ -164,7 +166,7 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 	release, err := g.acquireUpstreamSlot(ctx, call, host)
 	if err != nil {
 		g.limiter.refundCall(lb, tenant, ceiling)
-		g.recordRateLimitWait(ctx, art, waited)
+		g.recordRateLimitWait(ctx, p.TenantID, art, waited)
 		return ctx, nil, noRelease, err
 	}
 	handed := false
@@ -175,7 +177,7 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 	}()
 	if !ceiling {
 		start = time.Now()
-		err = g.waitUpstreamBounded(ctx, art, bound, func(ctx context.Context) error {
+		err = g.waitUpstreamBounded(ctx, p.TenantID, art, bound, func(ctx context.Context) error {
 			if !tenant {
 				if err := g.limiter.waitTenant(ctx, lb); err != nil {
 					return err
@@ -187,11 +189,11 @@ func (g *Gateway) beforeUpstream(ctx context.Context, call UpstreamCall) (contex
 		waited += time.Since(start)
 		if err != nil {
 			g.limiter.refundCall(lb, tenant, false)
-			g.recordRateLimitWait(ctx, art, waited)
+			g.recordRateLimitWait(ctx, p.TenantID, art, waited)
 			return ctx, nil, noRelease, err
 		}
 	}
-	g.recordRateLimitWait(ctx, art, waited)
+	g.recordRateLimitWait(ctx, p.TenantID, art, waited)
 	if cred != nil {
 		g.markCredentialUsed(p, art)
 	}

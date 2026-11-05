@@ -173,11 +173,11 @@ func TestBackoff_IsPerCredentialNotPerTenant(t *testing.T) {
 	}
 
 	gw.observeUpstream("t1", art("cred-1"), adapter, throttled(art("cred-1")))
-	if err := gw.checkBackoff(art("cred-1"), adapter); !errors.As(err, new(*ErrUpstreamBackoff)) {
+	if err := gw.checkBackoff("t1", art("cred-1"), adapter); !errors.As(err, new(*ErrUpstreamBackoff)) {
 		t.Fatalf("the throttled credential: err = %v, want a backoff", err)
 	}
 	for name, a := range map[string]registry.Artifact{"another credential": art("cred-2"), "no credential": art("")} {
-		if err := gw.checkBackoff(a, adapter); err != nil {
+		if err := gw.checkBackoff("t1", a, adapter); err != nil {
 			t.Errorf("%s was held back by another credential's window: %v", name, err)
 		}
 	}

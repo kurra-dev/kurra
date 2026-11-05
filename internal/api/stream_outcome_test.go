@@ -19,6 +19,7 @@ import (
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/transfer"
@@ -135,6 +136,7 @@ func TestStreamMetrics_BoundedLabels(t *testing.T) {
 	})
 	engine.GET("/odd", streamHandler(strings.NewReader("xy"), 2, "tenant-42/left-pad", "MISS"))
 	engine.GET("/hosted", func(c *gin.Context) {
+		c.Set(principalContextKey, auth.Principal{TenantID: "t9"})
 		c.Header("Content-Length", "3")
 		_, _ = StreamBody(c, strings.NewReader("abc"), StreamOptions{Ecosystem: "npm-published", Cache: "hosted"})
 	})
@@ -159,19 +161,19 @@ func TestStreamMetrics_BoundedLabels(t *testing.T) {
 			got[m.Name] = m
 		}
 	}
-	outcomeKeys := []string{"cache_status", "ecosystem", "phase", "terminator"}
-	labelKeys := []string{"cache_status", "ecosystem"}
+	outcomeKeys := []string{"cache_status", "ecosystem", "phase", "tenant_id", "terminator"}
+	labelKeys := []string{"cache_status", "ecosystem", "tenant_id"}
 
 	bytesSent := map[string]int64{}
 	for _, dp := range got["transfer.sent"].Data.(metricdata.Sum[int64]).DataPoints {
 		requireKeys(t, dp.Attributes, outcomeKeys)
-		bytesSent[attrString(dp.Attributes, "ecosystem", "cache_status", "terminator", "phase")] += dp.Value
+		bytesSent[attrString(dp.Attributes, "tenant_id", "ecosystem", "cache_status", "terminator", "phase")] += dp.Value
 	}
 	want := map[string]int64{
-		"npm/hit/none/last":    10,
-		"npm/hit/storage/data": 4,
-		"other/miss/none/last": 2,
-		"npm/hosted/none/last": 3,
+		"/npm/hit/none/last":      10,
+		"/npm/hit/storage/data":   4,
+		"/other/miss/none/last":   2,
+		"t9/npm/hosted/none/last": 3,
 	}
 	if fmt.Sprint(bytesSent) != fmt.Sprint(want) {
 		t.Fatalf("transfer.sent = %v, want %v", bytesSent, want)

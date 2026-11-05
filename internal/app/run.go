@@ -1069,7 +1069,7 @@ func run(version string, ed Edition) int {
 	// startup failures.
 	rateLimitRejections, err := providers.MeterProvider.Meter("kurra/api").Int64Counter(
 		"ratelimit.rejections",
-		metric.WithDescription("Requests rejected by tenant-inbound rate limiting"),
+		metric.WithDescription("Requests rejected by tenant-inbound rate limiting, by tenant and reason"),
 	)
 	if err != nil {
 		log.Fatalf("build ratelimit.rejections counter: %v", err)
@@ -1077,11 +1077,16 @@ func run(version string, ed Edition) int {
 	principalLimits := api.NewPrincipalLimits()
 	if _, err := providers.MeterProvider.Meter("kurra/api").Int64ObservableGauge(
 		"ratelimit.inbound.requests",
-		metric.WithDescription("Requests on this replica holding a slot of their tenant's inbound concurrency (held) or parked on a fill (parked), every tenant together"),
+		metric.WithDescription("Requests on this replica holding a slot of their tenant's inbound concurrency (held) or parked on a fill (parked), by tenant; a tenant with neither is left out"),
 		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
-			held, parked := principalLimits.InFlight()
-			o.Observe(held, metric.WithAttributes(attribute.String("state", "held")))
-			o.Observe(parked, metric.WithAttributes(attribute.String("state", "parked")))
+			principalLimits.EachTenant(func(tenantID string, held, parked int64) {
+				if held == 0 && parked == 0 {
+					return
+				}
+				tenant := attribute.String("tenant_id", tenantID)
+				o.Observe(held, metric.WithAttributes(tenant, attribute.String("state", "held")))
+				o.Observe(parked, metric.WithAttributes(tenant, attribute.String("state", "parked")))
+			})
 			return nil
 		}),
 	); err != nil {

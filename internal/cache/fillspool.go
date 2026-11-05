@@ -227,7 +227,7 @@ func (s *fillSpool) open() error {
 	}
 	w := spoolWriters.Get().(*bufio.Writer)
 	if s.writeTime != nil {
-		w.Reset(timedWriter{w: f, h: s.writeTime})
+		w.Reset(timedWriter{w: f, h: s.writeTime, attrs: metric.WithAttributes(tenantAttr(s.tenant))})
 	} else {
 		w.Reset(f)
 	}
@@ -514,14 +514,15 @@ func (s *fillSpool) release() {
 
 // timedWriter records how long each write to w takes.
 type timedWriter struct {
-	w io.Writer
-	h metric.Float64Histogram
+	w     io.Writer
+	h     metric.Float64Histogram
+	attrs metric.RecordOption
 }
 
 func (t timedWriter) Write(p []byte) (int, error) {
 	start := time.Now()
 	n, err := t.w.Write(p)
-	t.h.Record(context.Background(), time.Since(start).Seconds())
+	t.h.Record(context.Background(), time.Since(start).Seconds(), t.attrs)
 	return n, err
 }
 

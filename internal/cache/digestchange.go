@@ -48,7 +48,7 @@ func (g *Gateway) reportDigestChange(ctx context.Context, principal auth.Princip
 	if !found || previous == "" || previous == current {
 		return
 	}
-	g.digestChanges.Add(ctx, 1, metric.WithAttributes(attribute.String("ecosystem", art.Ecosystem)))
+	g.digestChanges.Add(ctx, 1, metric.WithAttributes(tenantAttr(principal.TenantID), attribute.String("ecosystem", art.Ecosystem)))
 	change := DigestChange{
 		TenantID: principal.TenantID, Ecosystem: art.Ecosystem, Name: art.Name, Version: art.Version, Path: art.Path,
 		StorageKey: key, Previous: previous, Current: current,
