@@ -105,9 +105,15 @@ func TestHostnameModes(t *testing.T) {
 	}
 }
 
-func TestEveryEcosystemIsHostedCapable(t *testing.T) {
-	if got := HostedCapable(); !slices.Equal(got, All) {
-		t.Errorf("HostedCapable() = %v, want %v", got, All)
+func TestHostedCapableFollowsTheTable(t *testing.T) {
+	var want []Ecosystem
+	for _, d := range Descriptors() {
+		if d.HostedCapable {
+			want = append(want, d.ID)
+		}
+	}
+	if got := HostedCapable(); !slices.Equal(got, want) {
+		t.Errorf("HostedCapable() = %v, want %v", got, want)
 	}
 	got := HostedCapable()
 	got[0] = "changed"

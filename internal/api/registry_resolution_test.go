@@ -284,6 +284,11 @@ func TestRegistryPermissionMaps_CoverEveryEcosystem(t *testing.T) {
 		_, hasWrite := registryWritePermissions[eco]
 		_, exempt := ecosystemsWithoutWritePermission[eco]
 		switch {
+		case !registries.KindAllowed(eco, registries.KindHosted):
+			// A mirror-only ecosystem has nothing to publish to.
+			if hasWrite || exempt {
+				t.Errorf("mirror-only ecosystem %q has a write permission or an exemption", eco)
+			}
 		case !hasWrite && !exempt:
 			t.Errorf("ecosystem %q has no entry in registryWritePermissions and is not exempt", eco)
 		case hasWrite && exempt:

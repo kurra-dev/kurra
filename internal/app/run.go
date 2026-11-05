@@ -879,7 +879,8 @@ func run(version string, ed Edition) int {
 		apkpackage.NewPurgeHook(stores.Apk),
 		terraformpackage.NewPurgeHook(stores.TerraformModules, stores.TerraformProviders),
 	}
-	for _, eco := range ecosystem.HostedCapable() {
+	// Mirrors have catalog rows too, so this covers every ecosystem.
+	for _, eco := range ecosystem.All {
 		registryPurgeHooks = append(registryPurgeHooks, registries.NewCatalogPurgeHook(eco, catalogStore))
 	}
 	newRegistryRetentionExtension(jobRegistry, registryStore, gateway.TenantStorage, registryResolver, registryPurgeHooks, auditLogger, cfg.RegistryRetentionInterval, providers.MeterProvider)

@@ -1,7 +1,13 @@
 import { i18n } from "@lingui/core";
 import { beforeAll, describe, expect, it } from "vitest";
 
-import { CHOICES, choiceById, choiceIdOf, sortedChoices } from "./choices";
+import {
+  CHOICES,
+  choiceById,
+  choiceIdOf,
+  offeredChoices,
+  sortedChoices,
+} from "./choices";
 import settingKeys from "./setting-keys.gen.json";
 import slugRules from "./slug-rules.json";
 import {
@@ -65,6 +71,24 @@ describe("addressing", () => {
     const helm = labels.filter((l) => l.startsWith("Helm"));
     expect(helm).toHaveLength(2);
     expect(labels.indexOf(helm[1]!) - labels.indexOf(helm[0]!)).toBe(1);
+  });
+
+  it("offers only the ecosystems the capability table lists for the kind", () => {
+    const table = [
+      { ecosystem: "npm", kind: "mirror" },
+      { ecosystem: "npm", kind: "hosted" },
+      { ecosystem: "helm", kind: "hosted" },
+      { ecosystem: "cargo", kind: "mirror" },
+    ];
+    const ids = (kind: string) =>
+      offeredChoices(kind, table)
+        .map((c) => c.id)
+        .sort();
+    expect(ids("mirror")).toEqual(["cargo", "npm"]);
+    // Both Helm choices share the ecosystem's rows.
+    expect(ids("hosted")).toEqual(["helm", "helm-oci", "npm"]);
+    // Until the table loads, everything is offered.
+    expect(offeredChoices("hosted", undefined)).toHaveLength(CHOICES.length);
   });
 
   it("builds the URL clients use", () => {

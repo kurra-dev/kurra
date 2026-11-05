@@ -95,6 +95,29 @@ func AddressingFor(eco ecosystem.Ecosystem, settings map[string]any) (Addressing
 	return AddressingPath, true
 }
 
+// KindsFor lists the kinds a registry of eco can be: every known ecosystem
+// can be mirrored, and only a hosted-capable one can be hosted. It is nil for
+// an unknown ecosystem.
+func KindsFor(eco ecosystem.Ecosystem) []Kind {
+	d, ok := ecosystem.Get(eco)
+	if !ok {
+		return nil
+	}
+	return kindsFor(d)
+}
+
+func kindsFor(d ecosystem.Descriptor) []Kind {
+	if d.HostedCapable {
+		return []Kind{KindMirror, KindHosted}
+	}
+	return []Kind{KindMirror}
+}
+
+// KindAllowed reports whether a registry of eco can be of kind.
+func KindAllowed(eco ecosystem.Ecosystem, kind Kind) bool {
+	return slices.Contains(KindsFor(eco), kind)
+}
+
 // Registry is one registry of a tenant. The identity fields (tenant,
 // ecosystem, kind, addressing, slug) never change after creation; lockfiles
 // record the registry's URL. A hostname-addressed registry can gain more

@@ -39,7 +39,7 @@ var hostedParityPending = map[ecosystem.Ecosystem]string{}
 var hostedParityOCI = map[ecosystem.Ecosystem]bool{ecosystem.Docker: true, ecosystem.Helm: true}
 
 func TestHostedDeliveryParityCoversEveryHostedEcosystem(t *testing.T) {
-	for _, eco := range ecosystem.All {
+	for _, eco := range ecosystem.HostedCapable() {
 		if hostedParityOCI[eco] {
 			continue
 		}

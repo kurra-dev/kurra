@@ -14,7 +14,7 @@ import (
 // without a decision about its settings.
 func TestValidateSettings_EveryEcosystemHasRules(t *testing.T) {
 	for _, eco := range ecosystem.All {
-		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
+		for _, kind := range registries.KindsFor(eco) {
 			for _, settings := range []map[string]any{nil, {}} {
 				if err := registries.ValidateSettings(eco, kind, settings); err != nil {
 					t.Errorf("%s %s with %v: %v", eco, kind, settings, err)
