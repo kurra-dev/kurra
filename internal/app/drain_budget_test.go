@@ -129,20 +129,40 @@ func TestDrainListeners_ABriefListenerKeepsTheShortWindow(t *testing.T) {
 	drained := make(chan bool, 1)
 	go func() { drained <- drainListeners(cfg, newShutdownClock(jobsBudget(cfg)), data, brief) }()
 
-	_ = stuck.SetReadDeadline(time.Now().Add(10 * time.Second))
-	if _, err := io.Copy(io.Discard, stuck); !errors.Is(err, syscall.ECONNRESET) {
-		t.Fatalf("the brief listener's stuck request ended with %v, want a connection reset", err)
-	}
+	// The client stays stalled until the server has closed the connection: a
+	// reset that crosses a live stream can be dropped by the client, and
+	// nothing resends it.
+	waitClosed(t, brief, 5*time.Second)
 	select {
 	case err := <-got:
 		t.Fatalf("the download ended (%v) before the brief listener's window did", err)
 	default:
+	}
+	_ = stuck.SetReadDeadline(time.Now().Add(10 * time.Second))
+	if _, err := io.Copy(io.Discard, stuck); !errors.Is(err, syscall.ECONNRESET) {
+		t.Fatalf("the brief listener's stuck request ended with %v, want a connection reset", err)
 	}
 	if err := <-got; err != nil {
 		t.Fatalf("the download on the data plane: %v", err)
 	}
 	if clean := <-drained; clean {
 		t.Fatal("drainListeners = true, though the brief listener was forced closed")
+	}
+}
+
+// waitClosed waits until l's server has closed every connection it tracks.
+func waitClosed(t *testing.T, l *listener, within time.Duration) {
+	t.Helper()
+	for end := time.Now().Add(within); ; time.Sleep(10 * time.Millisecond) {
+		l.conns.mu.Lock()
+		n := len(l.conns.conns)
+		l.conns.mu.Unlock()
+		if n == 0 {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatalf("%d connections still open %v after the drain began", n, within)
+		}
 	}
 }
 
