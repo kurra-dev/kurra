@@ -14,7 +14,6 @@ import type {
   Entitlements,
   GovernanceListMeta,
   GovernanceOverride,
-  Organization,
   ShellCounts,
   Tenant,
   TenantSession,
@@ -34,13 +33,6 @@ function withoutOrganizationFields(plan: Entitlements): Entitlements {
 }
 
 export const shellApi = {
-  organizations: (signal?: AbortSignal) =>
-    request<{ data: Organization[] }>(
-      "GET",
-      "/api/v1/organizations",
-      undefined,
-      { signal },
-    ).then(unwrap),
   myTenants: (orgId: string, signal?: AbortSignal) =>
     request<{ data: Tenant[] }>(
       "GET",
@@ -95,7 +87,6 @@ export const shellApi = {
 };
 
 export const shellKeys = {
-  organizations: ["organizations"] as const,
   myTenants: (orgId: string) => ["my-tenants", orgId] as const,
   entitlements: (orgId: string) => ["entitlements", orgId] as const,
   tenantEntitlements: (orgId: string, tenantId: string) =>
@@ -109,20 +100,10 @@ const MINUTE = 60 * 1000;
 // Counts are decoration: fetched once per load, kept for five minutes (web/'s long-lived queries), never on focus.
 const COUNT_STALE = 5 * MINUTE;
 
-/** Every organization the caller belongs to. */
-// The frame shows the unavailable page when these two fail because the backend is down, so one retry is enough
-// there; any other failure keeps the default.
+// The frame shows the unavailable page when the tenant list fails because the backend is down, so one retry is
+// enough there; any other failure keeps the default.
 const shellRetry = (count: number, error: unknown) =>
   count < (isOutage(error) ? 1 : 3);
-
-export function useMyOrganizations() {
-  return useQuery({
-    queryKey: shellKeys.organizations,
-    queryFn: ({ signal }) => shellApi.organizations(signal),
-    staleTime: 5 * MINUTE,
-    retry: shellRetry,
-  });
-}
 
 /** Tenants of `orgId` the caller can switch into. */
 export function useMyTenantsInOrg(orgId: string) {

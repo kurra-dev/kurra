@@ -82,7 +82,7 @@ test.describe("page", () => {
     await page.goto("/dashboard/packages");
     await page.getByRole("button", { name: /^Organization Acme Corp/ }).click();
     await page
-      .getByRole("dialog", { name: "Switch organization or tenant" })
+      .getByRole("dialog", { name: "Switch tenant" })
       .getByRole("link", { name: "Manage tenants" })
       .click();
     await expect(page).toHaveURL(/\/dashboard\/organization\/tenants$/);

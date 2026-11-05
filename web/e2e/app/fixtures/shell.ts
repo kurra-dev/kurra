@@ -51,13 +51,6 @@ export const viewerMe = {
   permissions: ["artifacts:read", "registries:read", "tenants:read"],
 };
 
-export const organizations = {
-  data: [
-    { id: "o1", name: "Acme Corp", created_at: now },
-    { id: "o2", name: "Globex", created_at: now },
-  ],
-};
-
 const tenant = (id: string, name: string, org: string) => ({
   id,
   organization_id: org,
@@ -74,7 +67,6 @@ export const tenantsByOrg: Record<string, { data: unknown[] }> = {
       tenant("t3", "security", "o1"),
     ],
   },
-  o2: { data: [tenant("t9", "platform-team", "o2")] },
 };
 
 export const entitlementsAll = {
@@ -144,7 +136,6 @@ export async function mockApi(page: Page, fixture: ApiFixture = {}) {
         route.fulfill({ status, json: body });
 
       if (p === "/api/v1/me") return json(current);
-      if (p === "/api/v1/organizations") return json(organizations);
       let m = p.match(/^\/api\/v1\/organizations\/([^/]+)\/tenants\/mine$/);
       if (m) return json(tenantsByOrg[m[1] ?? ""] ?? { data: [] });
       m = p.match(/^\/api\/v1\/organizations\/([^/]+)\/tenants$/);

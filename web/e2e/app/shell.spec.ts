@@ -329,7 +329,7 @@ test.describe("navigation", () => {
 });
 
 test.describe("scope switcher", () => {
-  test("lists Organizations and Tenants and marks the current ones", async ({
+  test("lists Tenants, marks the current one, and has no Organization list", async ({
     page,
   }) => {
     await open(page);
@@ -338,12 +338,10 @@ test.describe("scope switcher", () => {
         name: "Organization Acme Corp, tenant platform-team",
       })
       .click();
-    const pop = page.getByRole("dialog", {
-      name: "Switch organization or tenant",
-    });
+    const pop = page.getByRole("dialog", { name: "Switch tenant" });
     await expect(
-      pop.getByRole("listbox", { name: "Organization" }).getByRole("option"),
-    ).toHaveText(["Acme Corp", "Globex"]);
+      pop.getByRole("listbox", { name: "Organization" }),
+    ).toHaveCount(0);
     const tenants = pop.getByRole("listbox", { name: "Tenants" });
     await expect(tenants.getByRole("option")).toHaveText([
       "platform-team",
@@ -378,20 +376,6 @@ test.describe("scope switcher", () => {
     expect(sent.headers()["x-kurra-session"]).toBe("1");
     expect(switched).toEqual(["t2"]);
     await expect(page).toHaveURL(/\/dashboard\/packages\?q=x$/);
-  });
-
-  test("picking another Organization lands in its tenant with the same slug", async ({
-    page,
-  }) => {
-    await open(page);
-    await page.getByRole("button", { name: /^Organization Acme Corp/ }).click();
-    const request = page.waitForRequest(
-      (r) =>
-        r.method() === "POST" &&
-        r.url().endsWith("/api/v1/tenants/t9/sessions"),
-    );
-    await page.getByRole("option", { name: "Globex" }).click();
-    await request;
   });
 });
 

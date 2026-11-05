@@ -22,7 +22,7 @@ export function useGeneralMessages() {
       nameHelp: t({
         id: "org-settings.general.name-help",
         message:
-          "Shown in the organization switcher, in invitations and in the activity log. Renaming doesn't change any address or token.",
+          "Shown in the top bar, in invitations and in the activity log. Renaming doesn't change any address or token.",
         comment:
           "Help under the organization name field. It says where the name appears and that renaming is safe.",
       }),
