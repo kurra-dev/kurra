@@ -45,6 +45,12 @@ Exceptions and Manual blocks read the whole override list (`GET .../artifacts/go
 client side: search (name, version, reason, who set it, ecosystem), Ecosystem, Set by (people, plus "Not recorded"). They
 are sorted newest first. The ledger views page with a cursor and filter server side (search, Gate, Ecosystem).
 
+Entries and overrides name a package by its plain `ecosystem` plus `hosted` (true for one published to a hosted
+registry). A hosted package and the mirrors' package of the same name are different rows (the override row id includes
+`hosted`), and a hosted row says "Hosted" after its name, as the package browser's results do. The Ecosystem filter
+covers both, on the server for the ledger and on the client for the overrides. Every write about an entry or a row
+(exception, block, clear, the batch's entries) sends `hosted: true` for a hosted package (`hosted=true` on a DELETE).
+
 The table's `onRowActivate` fires on Enter only, never on a click, so a click needs a real control. The Package cell is
 a link to the package browser (a plain click navigates through the router, a modified one opens a new tab).
 
@@ -53,7 +59,8 @@ a link to the package browser (a plain click navigates through the router, a mod
 The header action (needs `governance:write` and the `artifact_governance` entitlement; unavailable with a reason on a
 plan without it) opens a form: Ecosystem, Package name, optional Version (empty blocks every version) and a required
 Reason (at most 1000 characters). It POSTs `decision: "block"` to `.../artifacts/governance` and refreshes the ledger and
-override lists. A 422's `details` show inline on the matching field.
+override lists. A 422's `details` show inline on the matching field. The form blocks the mirrors' package of that name;
+it has no way to name a hosted one.
 
 ## Data
 
@@ -96,9 +103,10 @@ A false positive is let through with an exception, an `allow` override on the go
   as its id (a new-tab link when the server gave a url) plus its title and severity; the dialog fetches the entry detail
   for the `references`, and shows bare ids until it loads. `POST .../artifacts/governance`.
 - **Remove exception** (status excepted, or a row of the Exceptions view): the covering exception is read with
-  `GET .../artifacts/governance?q=<name>&decision=allow&ecosystem=` and matched to the entry (its exact version, else the
-  whole-package row) and shown under "Exception" in the drawer. Remove asks for an optional reason, then
-  `DELETE .../artifacts/governance` with the exception's own version.
+  `GET .../artifacts/governance?q=<name>&decision=allow&ecosystem=&hosted=` (hosted `true` or `false`, so only the
+  entry's own package's exceptions come back) and matched to the entry (same ecosystem and hosted, its exact version,
+  else the whole-package row) and shown under "Exception" in the drawer. Remove asks for an optional reason, then
+  `DELETE .../artifacts/governance` with the exception's own version (and `hosted=true` for a hosted package).
 - A gate this app does not know cannot be excepted: the footer shows a muted note instead.
 
 The server flips matching entries to excepted (or back to active), so each write invalidates the blocked-artifacts,
@@ -124,7 +132,8 @@ it, and the re-check answers with the entry unchanged.
 
 ## Drawer link and listings
 
-The drawer's "View package" link opens the package browser (`/packages?ecosystem&name&version`) for the entry's package;
+The drawer's "View package" link opens the package browser (`/packages?ecosystem&name&version`, plus `hosted=true` for a
+hosted package) for the entry's package;
 the browser handles a package that was never cached. The entry JSON carries `tenant_id` (always) and `available_at`.
 Versions refused by the governance, advisory and license gates stay in package listings and are refused when
 downloaded, with the reason in the response (an npm packument marks them deprecated with it).

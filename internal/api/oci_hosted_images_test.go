@@ -57,21 +57,21 @@ func getOCI(t *testing.T, handler gin.HandlerFunc, target string) *httptest.Resp
 	return rec
 }
 
-// A package published to a hosted registry is read from that registry under
-// its ecosystem, whatever id the detail page names it by; a mirror's package
-// still comes from the recorded bookkeeping.
+// A package published to a hosted registry, named with hosted=true, is read
+// from that registry under its ecosystem; a mirror's package still comes from
+// the recorded bookkeeping.
 func TestOCIImages_AHostedPackageIsReadFromTheHostedRegistry(t *testing.T) {
 	hosted := &fakeHostedSource{tags: []ociimage.Tag{{Tag: "v1", ManifestDigest: "sha256:aaaa", MediaType: "m"}}}
 	mirror := &fakeOCIImageStore{tags: []ociimage.Tag{{Tag: "mirror", ManifestDigest: "sha256:bbbb"}}}
 	deps := Deps{OCIImages: mirror, OCIHostedImages: hosted}
 
-	tagsOf := func(ecosystem string) []string {
-		rec := getOCI(t, listOCITagsHandler(deps), "/api/v1/tenants/t1/oci-images/tags?ecosystem="+ecosystem+"&name=team/app")
+	tagsOf := func(query string) []string {
+		rec := getOCI(t, listOCITagsHandler(deps), "/api/v1/tenants/t1/oci-images/tags?"+query+"&name=team/app")
 		var body struct {
 			Data []ociTagSummary `json:"data"`
 		}
 		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || rec.Code != http.StatusOK {
-			t.Fatalf("%s: %d %s", ecosystem, rec.Code, rec.Body)
+			t.Fatalf("%s: %d %s", query, rec.Code, rec.Body)
 		}
 		var out []string
 		for _, tag := range body.Data {
@@ -80,11 +80,16 @@ func TestOCIImages_AHostedPackageIsReadFromTheHostedRegistry(t *testing.T) {
 		return out
 	}
 
-	if got := tagsOf("docker-published"); len(got) != 1 || got[0] != "v1" || hosted.ecosystem != "docker" || hosted.name != "team/app" {
+	if got := tagsOf("ecosystem=docker&hosted=true"); len(got) != 1 || got[0] != "v1" || hosted.ecosystem != "docker" || hosted.name != "team/app" {
 		t.Fatalf("hosted tags = %v from %q %q", got, hosted.ecosystem, hosted.name)
 	}
-	if got := tagsOf("docker"); len(got) != 1 || got[0] != "mirror" {
+	if got := tagsOf("ecosystem=docker"); len(got) != 1 || got[0] != "mirror" {
 		t.Fatalf("mirror tags = %v", got)
+	}
+
+	rec := getOCI(t, listOCITagsHandler(deps), "/api/v1/tenants/t1/oci-images/tags?ecosystem=docker-published&name=team/app")
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("ecosystem=docker-published: %d %s, want 400", rec.Code, rec.Body)
 	}
 }
 
@@ -96,11 +101,11 @@ func TestOCIImages_AHostedPackageWithNothingToReadIsEmpty(t *testing.T) {
 		"no hosted source": {OCIImages: mirror},
 		"not an OCI one":   {OCIImages: mirror, OCIHostedImages: &fakeHostedSource{}},
 	} {
-		ecosystem := "docker-published"
+		ecosystem := "docker"
 		if name == "not an OCI one" {
-			ecosystem = "npm-published"
+			ecosystem = "npm"
 		}
-		rec := getOCI(t, listOCITagsHandler(deps), "/api/v1/tenants/t1/oci-images/tags?ecosystem="+ecosystem+"&name=x")
+		rec := getOCI(t, listOCITagsHandler(deps), "/api/v1/tenants/t1/oci-images/tags?ecosystem="+ecosystem+"&hosted=true&name=x")
 		var body struct {
 			Data []ociTagSummary `json:"data"`
 		}
@@ -117,7 +122,7 @@ func TestOCIImages_HostedStructureIsParsedFromTheStoredBytes(t *testing.T) {
 	src := &fakeHostedSource{manifest: []byte(manifest), blob: []byte(`{"name":"mychart","version":"1.2.3","description":"a chart"}`), blobFound: true}
 	deps := Deps{OCIHostedImages: src}
 
-	rec := getOCI(t, getOCIManifestHandler(deps), "/api/v1/tenants/t1/oci-images/manifest?ecosystem=helm-published&name=mychart&digest=sha256:m")
+	rec := getOCI(t, getOCIManifestHandler(deps), "/api/v1/tenants/t1/oci-images/manifest?ecosystem=helm&hosted=true&name=mychart&digest=sha256:m")
 	var entries struct {
 		Data []ociManifestEntrySummary `json:"data"`
 	}
@@ -125,7 +130,7 @@ func TestOCIImages_HostedStructureIsParsedFromTheStoredBytes(t *testing.T) {
 		t.Fatalf("manifest = %d %s", rec.Code, rec.Body)
 	}
 
-	rec = getOCI(t, getOCIChartMetadataHandler(deps), "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm-published&name=mychart&config_digest=sha256:cfg")
+	rec = getOCI(t, getOCIChartMetadataHandler(deps), "/api/v1/tenants/t1/oci-images/chart-metadata?ecosystem=helm&hosted=true&name=mychart&config_digest=sha256:cfg")
 	var meta struct {
 		Found bool                    `json:"found"`
 		Data  ociChartMetadataSummary `json:"data"`
@@ -136,7 +141,7 @@ func TestOCIImages_HostedStructureIsParsedFromTheStoredBytes(t *testing.T) {
 
 	// A manifest the registry does not hold live is empty, not an error.
 	src.manifest = nil
-	rec = getOCI(t, getOCIManifestHandler(deps), "/api/v1/tenants/t1/oci-images/manifest?ecosystem=helm-published&name=mychart&digest=sha256:gone")
+	rec = getOCI(t, getOCIManifestHandler(deps), "/api/v1/tenants/t1/oci-images/manifest?ecosystem=helm&hosted=true&name=mychart&digest=sha256:gone")
 	if err := json.Unmarshal(rec.Body.Bytes(), &entries); err != nil || rec.Code != http.StatusOK || len(entries.Data) != 0 {
 		t.Fatalf("missing manifest = %d %s", rec.Code, rec.Body)
 	}

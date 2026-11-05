@@ -20,6 +20,7 @@ const entry = (
   id: name,
   tenant_id: "t1",
   ecosystem: "npm",
+  hosted: false,
   name,
   version: "1.0.0",
   gate: "governance",
@@ -32,8 +33,17 @@ const entry = (
   ...extra,
 });
 
-function Ledger({ rows }: { rows: BlockedEntry[] }) {
-  const columns = useBlockedColumns("UTC", { onOpenEntry: () => {} });
+function Ledger({
+  rows,
+  onOpenHref,
+}: {
+  rows: BlockedEntry[];
+  onOpenHref?: (href: string) => void;
+}) {
+  const columns = useBlockedColumns("UTC", {
+    onOpenEntry: () => {},
+    onOpenHref,
+  });
   return (
     <Table
       variant="ledger"
@@ -53,6 +63,7 @@ const override = (
   toRow({
     decision: "allow",
     ecosystem: "npm",
+    hosted: false,
     name,
     scope: "all",
     accepted_advisory_ids: [],
@@ -132,6 +143,26 @@ describe("blocked packages ledger columns", () => {
     ]);
   });
 
+  it("marks a hosted entry and links it to the hosted package", () => {
+    renderWithProviders(
+      <Ledger
+        rows={[entry("same"), entry("same", { id: "h", hosted: true })]}
+        onOpenHref={() => {}}
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Blocked packages" });
+    const [mirror, hosted] = within(table).getAllByRole("row").slice(1);
+    expect(within(hosted!).getByText("Hosted")).toBeInTheDocument();
+    expect(within(mirror!).queryByText("Hosted")).toBeNull();
+    const href = (row: HTMLElement) =>
+      new URLSearchParams(
+        within(row).getByRole("link").getAttribute("href")!.split("?")[1],
+      );
+    expect(href(hosted!).get("hosted")).toBe("true");
+    expect(href(hosted!).get("ecosystem")).toBe("npm");
+    expect(href(mirror!).has("hosted")).toBe(false);
+  });
+
   it("sorts by status with active blocks first", async () => {
     const { user } = renderWithProviders(<Ledger rows={rows} />);
     const table = screen.getByRole("table", { name: "Blocked packages" });
@@ -165,6 +196,23 @@ describe("overrides columns", () => {
     exceptions.unmount();
     renderWithProviders(<Overrides rows={rows} view="manual" />);
     expectEveryColumnSortable(screen.getByRole("table", { name: "Overrides" }));
+  });
+
+  it("shows a hosted package's override as its own, marked row", () => {
+    renderWithProviders(
+      <Overrides
+        rows={[override("same"), override("same", { hosted: true })]}
+        view="manual"
+      />,
+    );
+    const table = screen.getByRole("table", { name: "Overrides" });
+    const body = within(table).getAllByRole("row").slice(1);
+    expect(body).toHaveLength(2);
+    expect(within(table).getAllByText("Hosted")).toHaveLength(1);
+    const hosted = body.find((r) => within(r).queryByText("Hosted"))!;
+    expect(within(hosted).getByRole("link").getAttribute("href")).toContain(
+      "hosted=true",
+    );
   });
 
   it("sorts expiry by date with never-expiring last in both directions", async () => {

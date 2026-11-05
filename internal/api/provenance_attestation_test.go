@@ -73,7 +73,7 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 				VerifiedAt:       verifiedAt,
 			},
 		}}
-		w := newRequest(Deps{Catalog: reader, Provenance: prov}, "ecosystem=npm-published&name=@acme/widget&version=1.0.0&path=widget-1.0.0.tgz")
+		w := newRequest(Deps{Catalog: reader, Provenance: prov}, "ecosystem=npm&hosted=true&name=@acme/widget&version=1.0.0&path=widget-1.0.0.tgz")
 
 		if w.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", w.Code, w.Body.String())
@@ -107,7 +107,7 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 			"npm-published/@acme/widget/1.0.0/widget-1.0.0.tgz": rec,
 		}}
 		prov := &fakeProvenanceReader{byKey: map[string]ProvenanceStatement{}}
-		w := newRequest(Deps{Catalog: reader, Provenance: prov}, "ecosystem=npm-published&name=@acme/widget&version=1.0.0&path=widget-1.0.0.tgz")
+		w := newRequest(Deps{Catalog: reader, Provenance: prov}, "ecosystem=npm&hosted=true&name=@acme/widget&version=1.0.0&path=widget-1.0.0.tgz")
 
 		var body artifactDetail
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
@@ -122,7 +122,7 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 		reader := &fakeCatalogReader{records: map[string]catalog.Record{
 			"npm-published/@acme/widget/1.0.0/widget-1.0.0.tgz": rec,
 		}}
-		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm-published&name=@acme/widget&version=1.0.0&path=widget-1.0.0.tgz")
+		w := newRequest(Deps{Catalog: reader}, "ecosystem=npm&hosted=true&name=@acme/widget&version=1.0.0&path=widget-1.0.0.tgz")
 
 		var body artifactDetail
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
@@ -155,7 +155,7 @@ func TestLookupArtifactHandler_SLSAProvenance(t *testing.T) {
 				TrustRoot:        "sigstore_public_good",
 			},
 		}}
-		w := newRequest(Deps{Catalog: reader, Provenance: prov}, "ecosystem=pypi-published&name=acme-widget&version=1.0.0&path=acme_widget-1.0.0-py3-none-any.whl")
+		w := newRequest(Deps{Catalog: reader, Provenance: prov}, "ecosystem=pypi&hosted=true&name=acme-widget&version=1.0.0&path=acme_widget-1.0.0-py3-none-any.whl")
 
 		var body artifactDetail
 		if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
@@ -193,7 +193,8 @@ func TestLookupArtifactHandler_HostedAttestations(t *testing.T) {
 		}}
 		w := httptest.NewRecorder()
 		c, _ := gin.CreateTestContext(w)
-		q := url.Values{"ecosystem": {rec.Ecosystem}, "name": {rec.Name}, "version": {rec.Version}, "path": {rec.Path}}
+		eco, _ := catalog.SplitEcosystem(rec.Ecosystem)
+		q := url.Values{"ecosystem": {eco}, "hosted": {"true"}, "name": {rec.Name}, "version": {rec.Version}, "path": {rec.Path}}
 		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/artifacts/lookup?"+q.Encode(), nil)
 		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})

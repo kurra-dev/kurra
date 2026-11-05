@@ -10,7 +10,7 @@ import { request } from "../api";
 import { queryString } from "../query-string";
 import type { GovernanceException } from "../types-shell";
 import { blockedKeys } from "./blocked-artifacts";
-import { detailApi } from "./package-detail";
+import { detailApi, type GovernanceClear } from "./package-detail";
 import { overridesKey } from "./governance";
 
 const base = (tenantID: string) =>
@@ -18,6 +18,8 @@ const base = (tenantID: string) =>
 
 export interface ExceptionRequest {
   ecosystem: string;
+  /** The package published to a hosted registry, not the mirrors' package of that name. */
+  hosted?: boolean;
   name: string;
   version?: string;
   decision: "allow";
@@ -37,20 +39,28 @@ export interface ExceptionRequest {
 /** A manual block: every pull of the version (every version when `version` is omitted) is refused. */
 export interface BlockRequest {
   ecosystem: string;
+  hosted?: boolean;
   name: string;
   version?: string;
   decision: "block";
   reason: string;
 }
 
-/** Every exception for one package (all its versions). */
+/** Every exception for one package (all its versions): the hosted package's, or the mirrors' one of that name. */
 export const packageExceptionsOptions = (
   tenantID: string,
   ecosystem: string,
   name: string,
+  hosted: boolean,
 ) =>
   queryOptions({
-    queryKey: [...overridesKey(tenantID), "exceptions", ecosystem, name],
+    queryKey: [
+      ...overridesKey(tenantID),
+      "exceptions",
+      ecosystem,
+      hosted,
+      name,
+    ],
     queryFn: ({ signal }) =>
       request<{ data: GovernanceException[] }>(
         "GET",
@@ -58,6 +68,7 @@ export const packageExceptionsOptions = (
           q: name,
           decision: "allow",
           ecosystem,
+          hosted,
           limit: 200,
         })}`,
         undefined,
@@ -70,10 +81,11 @@ export function usePackageExceptions(
   tenantID: string,
   ecosystem: string,
   name: string,
+  hosted: boolean,
   enabled: boolean,
 ) {
   return useQuery({
-    ...packageExceptionsOptions(tenantID, ecosystem, name),
+    ...packageExceptionsOptions(tenantID, ecosystem, name, hosted),
     enabled,
   });
 }
@@ -95,12 +107,8 @@ export function useExceptionWrites(tenantID: string) {
     onSuccess: refresh,
   });
   const remove = useMutation({
-    mutationFn: (ref: {
-      ecosystem: string;
-      name: string;
-      version?: string;
-      reason?: string;
-    }) => detailApi.clearGovernance(tenantID, ref),
+    mutationFn: (ref: GovernanceClear) =>
+      detailApi.clearGovernance(tenantID, ref),
     onSuccess: refresh,
   });
   const block = useMutation({
