@@ -160,9 +160,9 @@ func (g *Gateway) newFillWriter(ctx context.Context, store storage.Store, key, t
 	}
 	switch {
 	case errors.Is(err, errSpoolNeverFits):
-		g.countRefusal(ctx, art.Ecosystem, "spool_never_fits")
+		g.countRefusal(ctx, tenant, art.Ecosystem, "spool_never_fits")
 	case errors.Is(err, ErrSpoolFull):
-		g.countRefusal(ctx, art.Ecosystem, "spool_full")
+		g.countRefusal(ctx, tenant, art.Ecosystem, "spool_full")
 	}
 	if err != nil {
 		w.close()
@@ -235,12 +235,12 @@ func (w *fillWriter) put(chunk []byte) error {
 			return err
 		}
 		if w.pinned {
-			w.g.countRefusal(w.ctx, w.ecosystem, "spool_full")
+			w.g.countRefusal(w.ctx, w.tenant, w.ecosystem, "spool_full")
 			return ErrSpoolFull
 		}
 		if err := w.goDirect(overCap); err != nil {
 			if errors.Is(err, ErrSpoolFull) {
-				w.g.countRefusal(w.ctx, w.ecosystem, "spool_full")
+				w.g.countRefusal(w.ctx, w.tenant, w.ecosystem, "spool_full")
 			}
 			return err
 		}
@@ -258,10 +258,10 @@ func (w *fillWriter) put(chunk []byte) error {
 // ErrSpoolFull.
 func (w *fillWriter) goDirect(overCap bool) error {
 	if (w.needsBytes && !overCap) || w.pending == nil || !w.g.directSlots.tryTake(w.tenant) {
-		w.g.spoolRefused.Add(w.ctx, 1, metric.WithAttributes(attribute.String("ecosystem", w.ecosystem), attribute.String("kind", "refused")))
+		w.g.spoolRefused.Add(w.ctx, 1, metric.WithAttributes(tenantAttr(w.tenant), attribute.String("ecosystem", w.ecosystem), attribute.String("kind", "refused")))
 		return ErrSpoolFull
 	}
-	w.g.spoolRefused.Add(w.ctx, 1, metric.WithAttributes(attribute.String("ecosystem", w.ecosystem), attribute.String("kind", "storage_direct")))
+	w.g.spoolRefused.Add(w.ctx, 1, metric.WithAttributes(tenantAttr(w.tenant), attribute.String("ecosystem", w.ecosystem), attribute.String("kind", "storage_direct")))
 	w.slot, w.direct, w.spool.partial = true, true, true
 	w.bufs = make(chan struct{}, directBuffers)
 	if err := w.spool.flush(); err != nil && !errors.Is(err, errSpoolClosed) {
@@ -375,8 +375,8 @@ func (w *fillWriter) finish() error {
 	case w.needsBytes:
 		err := w.spool.toDisk()
 		if errors.Is(err, errSpoolOverBudget) {
-			w.g.spoolRefused.Add(w.ctx, 1, metric.WithAttributes(attribute.String("ecosystem", w.ecosystem), attribute.String("kind", "refused")))
-			w.g.countRefusal(w.ctx, w.ecosystem, "spool_full")
+			w.g.spoolRefused.Add(w.ctx, 1, metric.WithAttributes(tenantAttr(w.tenant), attribute.String("ecosystem", w.ecosystem), attribute.String("kind", "refused")))
+			w.g.countRefusal(w.ctx, w.tenant, w.ecosystem, "spool_full")
 			return ErrSpoolFull
 		}
 		return err
@@ -405,7 +405,7 @@ func (w *fillWriter) commit() (storage.ObjectInfo, error) {
 	}
 	start := time.Now()
 	info, err := w.parts.commit(parts)
-	w.g.commitDuration.Record(w.ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", w.ecosystem), attribute.String("kind", kind)))
+	w.g.commitDuration.Record(w.ctx, time.Since(start).Seconds(), metric.WithAttributes(tenantAttr(w.tenant), attribute.String("ecosystem", w.ecosystem), attribute.String("kind", kind)))
 	if err != nil {
 		return storage.ObjectInfo{}, storageFailure("write", err)
 	}
@@ -420,7 +420,7 @@ func (w *fillWriter) stageAndPromote() (storage.ObjectInfo, error) {
 	staged := pendingKey(w.key)
 	_, err := w.g.watchedPut(w.ctx, w.store, staged, w.spool.section(0, w.n))
 	if err == nil {
-		err = w.g.promote(w.ctx, w.store, staged, w.key, w.ecosystem)
+		err = w.g.promote(w.ctx, w.store, staged, w.key, w.tenant, w.ecosystem)
 	}
 	if err != nil {
 		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(w.ctx), stagedCleanupTimeout)
@@ -464,7 +464,7 @@ func (w *fillWriter) close() {
 		cancel()
 	}
 	if !w.committed && w.n > 0 {
-		w.g.fillDiscarded.Add(w.ctx, w.n, metric.WithAttributes(attribute.String("ecosystem", w.ecosystem)))
+		w.g.fillDiscarded.Add(w.ctx, w.n, metric.WithAttributes(tenantAttr(w.tenant), attribute.String("ecosystem", w.ecosystem)))
 	}
 	if w.slot {
 		w.g.directSlots.release(w.tenant)

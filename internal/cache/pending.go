@@ -16,10 +16,10 @@ import (
 // promote publishes a checked object from its staging name to key and records
 // how long that took: the price of staging, which a cold fetch pays on top of
 // the write itself.
-func (g *Gateway) promote(ctx context.Context, store storage.Store, staged, key, ecosystem string) error {
+func (g *Gateway) promote(ctx context.Context, store storage.Store, staged, key, tenantID, ecosystem string) error {
 	start := time.Now()
 	err := storage.Promote(ctx, store, staged, key)
-	g.promoteDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(attribute.String("ecosystem", ecosystem)))
+	g.promoteDuration.Record(ctx, time.Since(start).Seconds(), metric.WithAttributes(tenantAttr(tenantID), attribute.String("ecosystem", ecosystem)))
 	return err
 }
 

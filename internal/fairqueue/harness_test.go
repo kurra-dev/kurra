@@ -289,6 +289,22 @@ func checkInvariants(t testing.TB, d *Dispatcher) {
 	if inUse != d.inUse || queued != d.queued || startable != d.startable {
 		t.Fatalf("dispatcher counts %d/%d/%d, hosts hold %d/%d/%d", d.inUse, d.queued, d.startable, inUse, queued, startable)
 	}
+	var sum TenantStats
+	d.EachTenant(func(id string, s TenantStats) {
+		var held, queued int
+		if tn := d.tenants[id]; tn != nil {
+			held, queued = tn.held, tn.queued
+		}
+		if s.Executing != int64(held) || s.Waiting != int64(queued) {
+			t.Fatalf("tenant %q stats %d executing and %d waiting, holds %d and %d", id, s.Executing, s.Waiting, held, queued)
+		}
+		sum.ReserveStarts += s.ReserveStarts
+		sum.CeilingHolds += s.CeilingHolds
+		sum.OrphanDeferrals += s.OrphanDeferrals
+	})
+	if sum.ReserveStarts != d.reserveStarts.Load() || sum.CeilingHolds != d.ceilingHolds.Load() || sum.OrphanDeferrals != d.orphanDefers.Load() {
+		t.Fatalf("tenant counters sum to %+v, dispatcher counts %d/%d/%d", sum, d.reserveStarts.Load(), d.ceilingHolds.Load(), d.orphanDefers.Load())
+	}
 }
 
 func waiters(n int32) *atomic.Int32 {

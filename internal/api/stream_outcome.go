@@ -9,6 +9,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
@@ -152,10 +153,15 @@ func isNotFound(err error) bool {
 	return errors.As(err, &status) && (status.StatusCode == http.StatusNotFound || status.StatusCode == http.StatusGone)
 }
 
-// transferLabels are a transfer's metric labels: its ecosystem when it is a
-// known one, and its cache status.
+// transferLabels are a transfer's metric labels: its tenant when the request
+// has a principal, its ecosystem when it is a known one, and its cache status.
 func transferLabels(c *gin.Context, o StreamOptions) transfer.Labels {
 	l := transfer.Labels{Ecosystem: "other", Cache: o.Cache}
+	if p, ok := c.Get(principalContextKey); ok {
+		if principal, ok := p.(auth.Principal); ok {
+			l.Tenant = principal.TenantID
+		}
+	}
 	base, _ := catalog.SplitEcosystem(o.Ecosystem)
 	if e, ok := ecosystem.Parse(base); ok {
 		l.Ecosystem = string(e)

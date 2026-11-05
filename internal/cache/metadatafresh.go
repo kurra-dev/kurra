@@ -150,10 +150,11 @@ func (g *Gateway) revalidateMetadata(ctx context.Context, key, registryID, ecosy
 	})
 }
 
-// recordMetadataResult counts a live metadata response by where it came
-// from (or "stale", "error") and notes it on the caller's span.
-func (g *Gateway) recordMetadataResult(ctx context.Context, ecosystem, result string) {
+// recordMetadataResult counts a live metadata response of tenantID by where
+// it came from (or "stale", "error") and notes it on the caller's span.
+func (g *Gateway) recordMetadataResult(ctx context.Context, tenantID, ecosystem, result string) {
 	g.metadataRequests.Add(ctx, 1, metric.WithAttributes(
+		tenantAttr(tenantID),
 		attribute.String("ecosystem", ecosystem),
 		attribute.String("result", result),
 	))

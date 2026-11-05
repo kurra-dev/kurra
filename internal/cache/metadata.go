@@ -273,7 +273,7 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 
 	if !mode.revalidate {
 		if res, ok := g.metadataFromMemory(ctx, key, art.RegistryID, art.Ecosystem, fetch); ok {
-			g.recordMetadataResult(ctx, art.Ecosystem, res.Source.String())
+			g.recordMetadataResult(ctx, principal.TenantID, art.Ecosystem, res.Source.String())
 			return res, nil
 		}
 	}
@@ -289,14 +289,14 @@ func (g *Gateway) fetchMetadataLive(ctx context.Context, principal auth.Principa
 		res, err = singleflightDoValue(ctx, g.metaGroup, metaFlightKey(key, floor), fetch)
 	}
 	if err != nil {
-		g.recordMetadataResult(ctx, art.Ecosystem, "error")
+		g.recordMetadataResult(ctx, principal.TenantID, art.Ecosystem, "error")
 		return MetadataResponse{}, err
 	}
 	result := MetadataUpstream.String()
 	if res.stale {
 		result = "stale"
 	}
-	g.recordMetadataResult(ctx, art.Ecosystem, result)
+	g.recordMetadataResult(ctx, principal.TenantID, art.Ecosystem, result)
 	return MetadataResponse{StatusCode: res.statusCode, Body: res.body, ContentType: res.contentType, Link: res.link, Stale: res.stale, Age: res.age, Confirmed: res.confirmed}, nil
 }
 

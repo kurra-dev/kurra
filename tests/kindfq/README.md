@@ -137,8 +137,9 @@ numbers measured. `KFQ_BASE` points it at a BASE run of the same scenario
 
 ## What is measured where
 
-kurra's metrics carry no tenant label, so per-tenant numbers come from the fake
-upstream (one credential per tenant) and the clients.
+The per-tenant numbers come from the fake upstream (one credential per tenant)
+and the clients, which see every call; kurra's `tenant_id` metric labels can
+cross-check them.
 
 | Criterion | Measured |
 |---|---|

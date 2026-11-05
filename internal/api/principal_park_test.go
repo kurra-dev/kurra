@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"runtime"
 	"slices"
@@ -109,14 +110,20 @@ func TestPrincipalLimits_TheParkedCapsRefuseBeyond4LAnd2L(t *testing.T) {
 	}
 }
 
-// InFlight counts the requests holding a slot and parked, every tenant
-// together, as they park, resume and end.
-func TestPrincipalLimits_InFlightCountsHeldAndParked(t *testing.T) {
+// EachTenant counts each tenant's requests holding a slot and parked as they
+// park, resume and end.
+func TestPrincipalLimits_EachTenantCountsHeldAndParked(t *testing.T) {
 	p := newParker(t, 4)
-	check := func(when string, wantHeld, wantParked int64) {
+	check := func(when string, want map[string][2]int64) {
 		t.Helper()
-		if held, parked := p.l.InFlight(); held != wantHeld || parked != wantParked {
-			t.Fatalf("%s: in flight %d held, %d parked; want %d and %d", when, held, parked, wantHeld, wantParked)
+		got := map[string][2]int64{}
+		p.l.EachTenant(func(tenantID string, held, parked int64) {
+			if held != 0 || parked != 0 {
+				got[tenantID] = [2]int64{held, parked}
+			}
+		})
+		if !maps.Equal(got, want) {
+			t.Fatalf("%s: held and parked by tenant %v, want %v", when, got, want)
 		}
 	}
 	parked := p.parkN("ci", 3)
@@ -125,17 +132,17 @@ func TestPrincipalLimits_InFlightCountsHeldAndParked(t *testing.T) {
 	if refused != nil {
 		t.Fatalf("t2's request refused: %s", refused.reason)
 	}
-	check("after three parks and two arrivals", 2, 3)
+	check("after three parks and two arrivals", map[string][2]int64{"t1": {1, 3}, "t2": {1, 0}})
 	if err := parked[0].Reacquire(context.Background()); err != nil {
 		t.Fatal(err)
 	}
-	check("after a resume", 3, 2)
+	check("after a resume", map[string][2]int64{"t1": {2, 2}, "t2": {1, 0}})
 	parked[1].done()
-	check("after a parked request ended", 3, 1)
+	check("after a parked request ended", map[string][2]int64{"t1": {2, 1}, "t2": {1, 0}})
 	for _, s := range []*inboundSlot{parked[0], parked[2], held, other} {
 		s.done()
 	}
-	check("after every request ended", 0, 0)
+	check("after every request ended", map[string][2]int64{})
 }
 
 // Parked requests resume as slots free, never more than L at once, and every
