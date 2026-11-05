@@ -16,8 +16,14 @@ see the repo root's [`README.md`](../README.md) and
 
 ## Quickstart
 
+Each release `vX.Y.Z` publishes the chart as
+`oci://ghcr.io/kurra-dev/charts/kurra` version `X.Y.Z`, with its image
+defaulting to that release's (verify it first: see
+[Verifying the chart](#verifying-the-chart)):
+
 ```sh
-helm install kurra deploy/helm/kurra -n kurra --create-namespace \
+helm install kurra oci://ghcr.io/kurra-dev/charts/kurra --version X.Y.Z \
+  -n kurra --create-namespace \
   --set-string env.baseURL=https://kurra.example.com \
   --set-string secrets.credentialEncryptionKey="$(openssl rand -hex 32)" \
   --set-string secrets.urlSigningKey="$(openssl rand -hex 32)"
@@ -617,18 +623,40 @@ cosign verify ghcr.io/kurra-dev/kurra:vX.Y.Z \
   --certificate-identity https://github.com/kurra-dev/kurra/.github/workflows/release.yml@refs/tags/vX.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 
-cosign verify-attestation --type cyclonedx ghcr.io/kurra-dev/kurra:vX.Y.Z \
+```
+
+Release images are multi-arch (`linux/amd64`, `linux/arm64`). The signature
+covers the index and each platform's image; the CycloneDX SBOM is attested
+on each platform's image, so verify it by that image's digest (listed by
+`docker buildx imagetools inspect ghcr.io/kurra-dev/kurra:vX.Y.Z`):
+
+```sh
+cosign verify-attestation --type cyclonedx ghcr.io/kurra-dev/kurra@sha256:<platform digest> \
   --certificate-identity https://github.com/kurra-dev/kurra/.github/workflows/release.yml@refs/tags/vX.Y.Z \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Images signed by `ci.yml@refs/heads/main` are main-branch builds, not
-releases, and they also move `latest`, so `latest` is not "the last
-release"; use a `vX.Y.Z` tag. A tag is a mutable pointer: for an immutable
+Only releases are published: `latest` is the highest final release, but
+pin a `vX.Y.Z` tag. A tag is a mutable pointer: for an immutable
 deployment, pin the digest (`image.digest` in the Helm chart, or
 `image: ghcr.io/kurra-dev/kurra@sha256:...` in compose) that you verified.
 (Release signing has not run yet, so the exact certificate identity is
 unconfirmed until the first release; the release job verifies it itself.)
+
+### Verifying the chart
+
+The release workflow signs the chart with the same identity as the image.
+Verify the version you install, then pull it by the digest you verified:
+
+```sh
+cosign verify ghcr.io/kurra-dev/charts/kurra:X.Y.Z \
+  --certificate-identity https://github.com/kurra-dev/kurra/.github/workflows/release.yml@refs/tags/vX.Y.Z \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+
+helm install kurra oci://ghcr.io/kurra-dev/charts/kurra@sha256:... -n kurra ...
+```
+
+The chart's version is the release without its `v`; its tag is `X.Y.Z`.
 
 ## Telemetry
 

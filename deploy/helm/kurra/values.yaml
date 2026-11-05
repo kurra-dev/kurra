@@ -22,8 +22,8 @@ fullnameOverride: ""
 # -----------------------------------------------------------------------
 image:
   # ghcr.io/kurra-dev/kurra doesn't exist as a pullable image yet (see
-  # this chart's README.md's "Image tags" section) — CI/release workflows
-  # are wired to push there but every run has been blocked on an
+  # this chart's README.md's "Image tags" section) — the release workflow
+  # is wired to push there but every run has been blocked on an
   # account-level GitHub Actions billing issue, unrelated to code.
   # Defaulted here anyway since it will exist once that's resolved.
   repository: ghcr.io/kurra-dev/kurra
