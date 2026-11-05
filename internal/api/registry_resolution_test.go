@@ -384,7 +384,11 @@ func TestRegistryPermission(t *testing.T) {
 		{ecosystem.Apk, http.MethodPost, deniedWrite},
 		{ecosystem.RPM, http.MethodGet, string(rbac.PermissionRPMPull)},
 		{ecosystem.Apk, http.MethodGet, string(rbac.PermissionApkPull)},
-		{"unknown", http.MethodGet, ""},
+		{ecosystem.Homebrew, http.MethodGet, string(rbac.PermissionHomebrewPull)},
+		{ecosystem.Homebrew, http.MethodPut, deniedWrite},
+		// A read no permission is mapped for is refused, not left to any
+		// valid token.
+		{"unknown", http.MethodGet, deniedWrite},
 		{"unknown", http.MethodPut, deniedWrite},
 	}
 	for _, tc := range cases {

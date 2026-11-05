@@ -140,6 +140,7 @@ var catalog = []CatalogEntry{
 	{PermissionAptPull, ClassPull, ScopeRegistry},
 	{PermissionRPMPull, ClassPull, ScopeRegistry},
 	{PermissionApkPull, ClassPull, ScopeRegistry},
+	{PermissionHomebrewPull, ClassPull, ScopeRegistry},
 	{PermissionOCIDelete, ClassDelete, ScopeRegistry},
 	{PermissionHelmDelete, ClassDelete, ScopeRegistry},
 	{PermissionPyPIDelete, ClassDelete, ScopeRegistry},

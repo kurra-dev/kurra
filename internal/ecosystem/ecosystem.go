@@ -32,6 +32,7 @@ const (
 	Apk       Ecosystem = "apk"
 	Docker    Ecosystem = "docker"
 	Helm      Ecosystem = "helm"
+	Homebrew  Ecosystem = "homebrew"
 )
 
 // HostnameMode is whether an ecosystem's registries get a host of their own
@@ -136,6 +137,9 @@ var descriptors = []Descriptor{
 	},
 	{ID: Docker, Hostname: HostnameAlways, HostedCapable: true},
 	{ID: Helm, Hostname: HostnamePerRegistry, HostedCapable: true},
+	// Bottles are mirrored from ghcr.io only: a Homebrew tap is a git
+	// repository, which kurra does not host.
+	{ID: Homebrew},
 }
 
 // All lists every ecosystem in the canonical order: delivery capability rows

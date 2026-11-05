@@ -57,6 +57,9 @@
       "oci"
     ]
   },
+  "homebrew": {
+    "mirror": []
+  },
   "maven": {
     "hosted": [
       "attestation_publishers",
