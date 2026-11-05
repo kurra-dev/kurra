@@ -10,9 +10,15 @@ helm-deps: ## Refresh the Helm chart's vendored dependencies (charts/ and Chart.
 helm-package: ## Package the Helm chart into bin/ as a release: VERSION=vX.Y.Z sets the chart version (X.Y.Z) and the appVersion, so the image tag defaults to vX.Y.Z (needs helm)
 	helm package $(HELM_CHART) --version $(patsubst v%,%,$(VERSION)) --app-version $(VERSION) -d $(BIN_DIR)
 
+# The GoReleaser arguments an edition's release runs with; an edition with
+# none set has no release. enterprise/make/ sets its own.
+RELEASE_ARGS_oss := --config .goreleaser.yaml
+
 .PHONY: release-snapshot
-release-snapshot: webnew-app-build ## Run the release locally with GoReleaser without publishing: binaries and archives into dist/, one kurra-release:<version>-<arch> image per platform (needs goreleaser, docker buildx, npm)
-	KURRA_RELEASE_LATEST=false KURRA_STAGING_IMAGE=kurra-release goreleaser release --snapshot --clean
+release-snapshot: webnew-app-build $(EDITION_DEPS) ## Run the release locally with GoReleaser without publishing: what it builds into dist/, one kurra-release[-<edition>]:<version>-<arch> image per platform (needs goreleaser, docker buildx, npm)
+	@$(if $(RELEASE_ARGS_$(EDITION)),:,echo "EDITION=$(EDITION) has no release"; exit 1)
+	KURRA_RELEASE_LATEST=false KURRA_STAGING_IMAGE=kurra-release$(if $(filter-out oss,$(EDITION)),-$(EDITION)) \
+		goreleaser release --snapshot --clean $(RELEASE_ARGS_$(EDITION))
 
 .PHONY: helm-lint
 helm-lint: ## Lint and render the Helm chart for every value set in ci/, assert ci/fail/ sets refuse to render and the termination grace period covers the whole shutdown (needs helm)
