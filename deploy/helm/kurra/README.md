@@ -288,8 +288,8 @@ legitimate large removal.
 ## Image tags
 
 `ghcr.io/kurra-dev/kurra` **does not exist as a pullable image yet.**
-This repo's `.github/workflows/ci.yml`/`release.yml` are wired to push
-there but every run has been failing on an account-level GitHub Actions
+This repo's `.github/workflows/release.yml` is wired to push there on a
+release tag, but every run has been failing on an account-level GitHub Actions
 billing block (unrelated to code), so no image has ever actually landed
 in that registry. This chart is designed against it anyway
 (`image.repository: ghcr.io/kurra-dev/kurra`, `image.tag` defaulting to

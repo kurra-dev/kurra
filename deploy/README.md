@@ -636,9 +636,8 @@ cosign verify-attestation --type cyclonedx ghcr.io/kurra-dev/kurra@sha256:<platf
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
-Images signed by `ci.yml@refs/heads/main` are main-branch builds, not
-releases, and they also move `latest`, so `latest` is not "the last
-release"; use a `vX.Y.Z` tag. A tag is a mutable pointer: for an immutable
+Only releases are published: `latest` is the highest final release, but
+pin a `vX.Y.Z` tag. A tag is a mutable pointer: for an immutable
 deployment, pin the digest (`image.digest` in the Helm chart, or
 `image: ghcr.io/kurra-dev/kurra@sha256:...` in compose) that you verified.
 (Release signing has not run yet, so the exact certificate identity is
