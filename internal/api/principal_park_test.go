@@ -109,6 +109,35 @@ func TestPrincipalLimits_TheParkedCapsRefuseBeyond4LAnd2L(t *testing.T) {
 	}
 }
 
+// InFlight counts the requests holding a slot and parked, every tenant
+// together, as they park, resume and end.
+func TestPrincipalLimits_InFlightCountsHeldAndParked(t *testing.T) {
+	p := newParker(t, 4)
+	check := func(when string, wantHeld, wantParked int64) {
+		t.Helper()
+		if held, parked := p.l.InFlight(); held != wantHeld || parked != wantParked {
+			t.Fatalf("%s: in flight %d held, %d parked; want %d and %d", when, held, parked, wantHeld, wantParked)
+		}
+	}
+	parked := p.parkN("ci", 3)
+	held := p.arrive("dev")
+	other, refused := p.l.admit("t2", "dev", ratelimit.NewTokenBucket(), p.backend, 0, 0, 4)
+	if refused != nil {
+		t.Fatalf("t2's request refused: %s", refused.reason)
+	}
+	check("after three parks and two arrivals", 2, 3)
+	if err := parked[0].Reacquire(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	check("after a resume", 3, 2)
+	parked[1].done()
+	check("after a parked request ended", 3, 1)
+	for _, s := range []*inboundSlot{parked[0], parked[2], held, other} {
+		s.done()
+	}
+	check("after every request ended", 0, 0)
+}
+
 // Parked requests resume as slots free, never more than L at once, and every
 // one whose client stays is served.
 func TestPrincipalLimits_ResumedStreamsNeverExceedL(t *testing.T) {

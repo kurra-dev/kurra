@@ -67,11 +67,20 @@ type PrincipalLimits struct {
 	// parks, resumes and parkRefusals count requests parked, resumed and
 	// refused for a full parked cap.
 	parks, resumes, parkRefusals atomic.Int64
+	// heldNow and parkedNow are the requests holding a slot and parked now,
+	// every tenant together.
+	heldNow, parkedNow atomic.Int64
 }
 
 // NewPrincipalLimits returns a PrincipalLimits that has seen no request.
 func NewPrincipalLimits() *PrincipalLimits {
 	return &PrincipalLimits{}
+}
+
+// InFlight is how many requests hold a slot of their tenant's inbound
+// concurrency on this replica, and how many are parked, every tenant together.
+func (l *PrincipalLimits) InFlight() (held, parked int64) {
+	return l.heldNow.Load(), l.parkedNow.Load()
 }
 
 // tenant is tenantID's state, if it has any.
@@ -367,6 +376,7 @@ func (t *limitTenant) acquire(s *inboundSlot, now time.Time) (*inboundSlot, *inb
 	}
 	if ok, release := s.backend.TryAcquire(s.tenantID, s.limit); ok {
 		s.p.held++
+		t.l.heldNow.Add(1)
 		s.release = release
 		return s, nil
 	}
@@ -392,6 +402,7 @@ func (s *inboundSlot) done() {
 		s.release()
 		s.release = nil
 		s.p.held--
+		t.l.heldNow.Add(-1)
 		if len(t.waiting) > 0 {
 			t.dispatch(t.l.clock())
 		}
@@ -420,9 +431,11 @@ func (s *inboundSlot) Park() error {
 	s.release()
 	s.release = nil
 	s.p.held--
+	t.l.heldNow.Add(-1)
 	s.parked = true
 	s.p.parked++
 	t.parked++
+	t.l.parkedNow.Add(1)
 	t.l.parks.Add(1)
 	t.dispatch(t.l.clock())
 	return nil
@@ -463,6 +476,7 @@ func (s *inboundSlot) unpark() {
 	s.parked = false
 	s.p.parked--
 	s.t.parked--
+	s.t.l.parkedNow.Add(-1)
 }
 
 // enqueue adds w to its principal's waiting requests. t.mu must be held.
@@ -508,6 +522,7 @@ func (t *limitTenant) dispatch(now time.Time) {
 		s.release = release
 		s.unpark()
 		s.p.held++
+		t.l.heldNow.Add(1)
 		w.granted = true
 		close(w.ready)
 		t.l.resumes.Add(1)
