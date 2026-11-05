@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "annotations": {
+    "org.opencontainers.image.licenses": "MIT",
+    "org.opencontainers.image.ref.name": "1.8.2-1",
+    "org.opencontainers.image.title": "jq",
+    "org.opencontainers.image.version": "1.8.2"
+  },
+  "manifests": [
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:756f7899bf92c90c7954302aa49faaaf0fdc699eaf7c8f313113d224aeb50eae",
+      "size": 4339,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "1.8.2.arm64_linux.1",
+        "sh.brew.bottle.digest": "d67a00e578f6684163660fed1accb56ef87b01651e37dec737d362d09ece9eab",
+        "sh.brew.license": "MIT"
+      }
+    },
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:65bf4d61946b66f0927f1d160dd1b5c39e2fb8c3266549e07c22996e93c2e3f0",
+      "size": 4273,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "1.8.2.arm64_sequoia.1",
+        "sh.brew.bottle.digest": "ef70e236f58a8a781436ee400f9bdf847ad7d12e75115871fb6a94b9214a1a41",
+        "sh.brew.license": "MIT"
+      }
+    },
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:f4a73bb25d9555f58d914799eb8080ff1d9ca519aeacef3e330a379e60bec5a3",
+      "size": 4270,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "1.8.2.arm64_sonoma.1",
+        "sh.brew.bottle.digest": "39f30266edd431962b606353091035a9cec9a61437252f448a3a8cf69dbc0551",
+        "sh.brew.license": "MIT"
+      }
+    }
+  ]
+}

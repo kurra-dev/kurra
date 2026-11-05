@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 2,
+  "annotations": {
+    "org.opencontainers.image.ref.name": "16.0.0_1",
+    "org.opencontainers.image.title": "node",
+    "org.opencontainers.image.version": "16.0.0_1"
+  },
+  "manifests": [
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:b5e24972d942d247e4b0ef206768059dea4baeb5515d6e8ea15b20a082dbe010",
+      "size": 3415,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "16.0.0_1.catalina",
+        "sh.brew.bottle.digest": "f2529dfd77086b031a469b4c910ca70feba5e3d6947ca387dedd8fc69cb30da2"
+      }
+    },
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:dccf083bec15c3523f5737b54506a871f87282556f3f7bd7caadc26b4284e373",
+      "size": 3411,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "16.0.0_1.mojave",
+        "sh.brew.bottle.digest": "bd9fd9ac3e62b8c2309a1d25659a4f3920a918413321280426de8e6d8fac6de0"
+      }
+    },
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:58d3048ae74acc5ffdaef5225403c22d0d7e4203afb5a61c45a2ee7be587d6f8",
+      "size": 2305,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "16.0.0_1.arm64_big_sur",
+        "sh.brew.bottle.digest": "1e8f57059c81e915a269034a093db9e119e6c3510762b338b7959c371ab6eca5"
+      }
+    }
+  ]
+}
