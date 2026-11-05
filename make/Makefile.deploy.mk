@@ -6,6 +6,10 @@ HELM_CHART := deploy/helm/kurra
 helm-deps: ## Refresh the Helm chart's vendored dependencies (charts/ and Chart.lock) from the versions pinned in Chart.yaml (needs helm and network)
 	helm dependency update $(HELM_CHART)
 
+.PHONY: helm-package
+helm-package: ## Package the Helm chart into bin/ as a release: VERSION=vX.Y.Z sets the chart version (X.Y.Z) and the appVersion, so the image tag defaults to vX.Y.Z (needs helm)
+	helm package $(HELM_CHART) --version $(patsubst v%,%,$(VERSION)) --app-version $(VERSION) -d $(BIN_DIR)
+
 .PHONY: helm-lint
 helm-lint: ## Lint and render the Helm chart for every value set in ci/, assert ci/fail/ sets refuse to render and the termination grace period covers the whole shutdown (needs helm)
 	@set -e; \

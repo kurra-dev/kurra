@@ -10,7 +10,7 @@ is the supported deployment; `deploy/README.md` covers what runs around it.
 
 - Kubernetes 1.23+ (this chart's Ingress template uses the
   `networking.k8s.io/v1` API, stable since 1.19)
-- Helm 3
+- Helm 3.8+ (to install from an OCI registry)
 - To use the bundled Postgres and rustfs: a default StorageClass (they
   ask for persistent volumes). To bring your own: a reachable PostgreSQL
   database and an S3-compatible bucket for each tenant — see
@@ -18,12 +18,16 @@ is the supported deployment; `deploy/README.md` covers what runs around it.
 
 ## Quickstart
 
+Each kurra release `vX.Y.Z` publishes this chart, signed, as
+`oci://ghcr.io/kurra-dev/charts/kurra` version `X.Y.Z`, with its image
+defaulting to `ghcr.io/kurra-dev/kurra:vX.Y.Z` (see "Verifying the chart" in
+`deploy/README.md`).
+
 Trial install with the bundled Postgres and rustfs (only the two keys are
 required; see the warning below about them):
 
 ```sh
-helm install kurra deploy/helm/kurra \
-  --set image.tag=vX.Y.Z \
+helm install kurra oci://ghcr.io/kurra-dev/charts/kurra --version X.Y.Z \
   --set secrets.credentialEncryptionKey=$(openssl rand -hex 32) \
   --set secrets.urlSigningKey=$(openssl rand -hex 32)
 ```
@@ -31,15 +35,17 @@ helm install kurra deploy/helm/kurra \
 Production install with your own Postgres and object storage:
 
 ```sh
-helm install kurra deploy/helm/kurra \
-  --set image.tag=vX.Y.Z \
+helm install kurra oci://ghcr.io/kurra-dev/charts/kurra --version X.Y.Z \
   --set postgresql.enabled=false --set rustfs.enabled=false \
   --set secrets.databaseURL="postgres://user:pass@my-postgres-host:5432/kurra?sslmode=require" \
   --set secrets.credentialEncryptionKey=$(openssl rand -hex 32) \
   --set secrets.urlSigningKey=$(openssl rand -hex 32)
 ```
 
-Or write those into a values file and `helm install kurra deploy/helm/kurra -f my-values.yaml`
+From a clone, use `deploy/helm/kurra` in place of the OCI reference and
+`--set image.tag=vX.Y.Z` in place of `--version`.
+
+Or write those into a values file and `helm install kurra oci://ghcr.io/kurra-dev/charts/kurra --version X.Y.Z -f my-values.yaml`
 — see `values.yaml`'s comments for the full, documented schema; every
 value is explained inline there.
 
@@ -176,7 +182,7 @@ Docker, Helm OCI and Terraform registries are served at
 default:
 
 ```sh
-helm install kurra deploy/helm/kurra \
+helm install kurra oci://ghcr.io/kurra-dev/charts/kurra --version X.Y.Z \
   --set registryListener.enabled=true \
   --set registryListener.baseDomain=registry.example.com \
   --set registryListener.ingress.enabled=true \
@@ -295,9 +301,10 @@ registry your cluster can reach) with `image.pullPolicy: Never` — see
 "Verification" below for exactly how this chart's own smoke test did
 that — or your own mirror of a locally-built image.
 
-Once real images exist, pin `image.tag` to a specific `vX.Y.Z` release
-tag for anything but a quick trial, so an upgrade is a deliberate values
-change, not whatever the chart's `appVersion` happens to default to.
+A published chart's `appVersion` is the release it is tagged with, so its
+image defaults to that release's and upgrading the chart upgrades kurra.
+Installed from a clone, the chart's `appVersion` is a placeholder: pin
+`image.tag` to a specific `vX.Y.Z` release tag.
 
 For an immutable reference, also set `image.digest` (`sha256:...`); the
 image renders as `repository:tag@digest`. Verify the signature before
