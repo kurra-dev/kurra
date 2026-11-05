@@ -27,10 +27,9 @@ type ProvenanceReader interface {
 // off enterprise/provenance.Statement — a plain-struct mirror, not a type
 // alias, so internal/api never needs to import the enterprise package
 // just to read this back. Scheme/PredicateType/Builder-shaped fields are
-// SchemeSigstoreBundle-only today; the other real scheme
-// (SchemeGPGDetachedSignature, not yet built) would need its own
-// dispatcher branch here, not new fields on this struct — see
-// the SLSA attestation design.
+// SchemeSigstoreBundle's, the only scheme anything records: a hosted
+// Terraform provider's GPG signature is a registry signature record, not
+// a Statement.
 type ProvenanceStatement struct {
 	Status           string // "verified" | "failed"
 	PredicateType    string
