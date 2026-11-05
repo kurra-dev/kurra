@@ -143,6 +143,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/riverqueue/river"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/uptrace/bun/extra/bunotel"
@@ -1073,6 +1074,19 @@ func run(version string, ed Edition) int {
 	if err != nil {
 		log.Fatalf("build ratelimit.rejections counter: %v", err)
 	}
+	principalLimits := api.NewPrincipalLimits()
+	if _, err := providers.MeterProvider.Meter("kurra/api").Int64ObservableGauge(
+		"ratelimit.inbound.requests",
+		metric.WithDescription("Requests on this replica holding a slot of their tenant's inbound concurrency (held) or parked on a fill (parked), every tenant together"),
+		metric.WithInt64Callback(func(_ context.Context, o metric.Int64Observer) error {
+			held, parked := principalLimits.InFlight()
+			o.Observe(held, metric.WithAttributes(attribute.String("state", "held")))
+			o.Observe(parked, metric.WithAttributes(attribute.String("state", "parked")))
+			return nil
+		}),
+	); err != nil {
+		log.Fatalf("build ratelimit.inbound.requests gauge: %v", err)
+	}
 
 	// The web console is always served at /dashboard/. web.Dist is rooted
 	// at "dist-app" (the directory the //go:embed directive names);
@@ -1221,7 +1235,7 @@ func run(version string, ed Edition) int {
 		RateLimitConcurrency:            rl.TenantConcurrency,
 		RateLimitTokensDistributed:      rl.TenantTokensDistributed,
 		RateLimitConcurrencyDistributed: rl.TenantConcurrencyDistributed,
-		RateLimitPrincipals:             api.NewPrincipalLimits(),
+		RateLimitPrincipals:             principalLimits,
 		RateLimitDefaultRPS:             cfg.TenantRateLimit,
 		RateLimitDefaultBurst:           cfg.TenantRateBurst,
 		RateLimitDefaultConcurrency:     cfg.TenantConcurrencyLimit,
