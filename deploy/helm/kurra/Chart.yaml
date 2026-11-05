@@ -3,16 +3,12 @@ name: kurra
 description: A caching gateway for package registries with security and compliance built in.
 type: application
 
-# Chart version (bumps independently of appVersion, per Helm convention —
-# this is the packaging version, not the app version).
+# version and appVersion here serve an install from a clone only. A release
+# (`make helm-package VERSION=vX.Y.Z`, run by release.yml) sets them to
+# X.Y.Z and vX.Y.Z, so the chart ships with the kurra release it is tagged
+# with and its image defaults to that release's.
 version: 0.1.0
 
-# Placeholder — no real kurra release has shipped yet. `ghcr.io/kurra-dev/
-# kurra` doesn't exist as a pullable image yet either (see this chart's
-# README.md's "Image tags" section and the Helm chart design's "Image
-# dependency" section). Bump this only when it tracks a real tagged
-# release, not speculatively.
-#
 # /readyz, the readiness probe's default path, first ships in the kurra
 # release this appVersion names; an image.tag older than that must set
 # probes.readiness.path: /healthz.
