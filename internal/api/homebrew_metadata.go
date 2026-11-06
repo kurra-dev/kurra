@@ -323,7 +323,10 @@ func (h *homebrewMetadata) current(ctx context.Context, file string) (*metadataC
 		got, status := h.refresh(fctx, file, cp)
 		return result{got, status}, nil
 	})
-	if cp == nil {
+	// A copy below the published generation is never served, so it is no
+	// copy to fall back on: the request waits for the refresh. (The refresh
+	// drops such a copy, but only once it has a fetch slot.)
+	if cp == nil || cp.order.Before(h.floor(ctx, file)) {
 		r := (<-ch).Val.(result)
 		return r.cp, r.status
 	}
@@ -335,6 +338,14 @@ func (h *homebrewMetadata) current(ctx context.Context, file string) (*metadataC
 		return r.cp, r.status
 	case <-wait.C:
 	case <-ctx.Done():
+	}
+	h.mu.Lock()
+	held := h.files[file] == cp
+	h.mu.Unlock()
+	if !held {
+		// The refresh replaced or dropped it, and its files with it.
+		r := (<-ch).Val.(result)
+		return r.cp, r.status
 	}
 	return cp, http.StatusOK
 }
