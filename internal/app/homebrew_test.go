@@ -1,0 +1,72 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/homebrewpackage"
+	"github.com/kurra-dev/kurra/internal/jobqueue"
+)
+
+// The metadata client's requests go through the gateway: a 429 opens the
+// backoff window, and the next request is refused without reaching upstream.
+func TestHomebrewMetadataClient_GoesThroughTheGateway(t *testing.T) {
+	var hits atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		hits.Add(1)
+		w.Header().Set("Retry-After", "60")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer srv.Close()
+
+	shared := srv.Client()
+	shared.CheckRedirect = func(*http.Request, []*http.Request) error { return nil }
+	c := newHomebrewMetadataClient(cache.New(nil), shared)
+	c.BaseURL = srv.URL + "/"
+	if c.HTTP == shared || c.HTTP.Transport != shared.Transport || c.HTTP.Timeout != homebrewMetadataTimeout {
+		t.Fatal("the metadata client must be a copy over the shared transport")
+	}
+	if c.HTTP.CheckRedirect == nil || !errors.Is(c.HTTP.CheckRedirect(nil, nil), http.ErrUseLastResponse) {
+		t.Error("the metadata client must refuse every redirect")
+	}
+
+	ctx := context.Background()
+	if _, err := c.Fetch(ctx, homebrewpackage.FormulaFile, ""); err == nil {
+		t.Fatal("a 429 was not an error")
+	}
+	_, err := c.Fetch(ctx, homebrewpackage.FormulaFile, "")
+	if err == nil || hits.Load() != 1 {
+		t.Fatalf("second fetch: %v after %d upstream requests; want it refused by the backoff window", err, hits.Load())
+	}
+}
+
+func TestNewHomebrewSeedExtension_RegistersTheJob(t *testing.T) {
+	reg := jobqueue.NewRegistry()
+	if err := newHomebrewSeedExtension(reg, nil, &homebrewpackage.MetadataClient{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, k := range reg.Kinds() {
+		if k.Kind != (homebrewpackage.SeedArgs{}).Kind() {
+			continue
+		}
+		found = true
+		if k.Timeout >= jobRescueStuckAfter {
+			t.Errorf("timeout %s is not below the %s rescue window", k.Timeout, jobRescueStuckAfter)
+		}
+	}
+	if !found {
+		t.Fatal("homebrew.seed is not registered")
+	}
+	if p, ok := reg.PeriodicByKind((homebrewpackage.SeedArgs{}).Kind()); !ok || p.Interval != time.Hour || p.Interval < jobqueue.RunOnStartInterval {
+		t.Errorf("periodic = %+v, %v; want hourly, which also runs on start", p, ok)
+	}
+}

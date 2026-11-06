@@ -176,6 +176,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
+	homebrewpg "github.com/kurra-dev/kurra/internal/homebrewpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/invalidation"
 	"github.com/kurra-dev/kurra/internal/jobadmin"
@@ -863,6 +864,10 @@ func run(version string, ed Edition) int {
 		if err := newKEVSyncExtension(jobRegistry, kevStore, upstreamHTTPClient, providers.MeterProvider, logger); err != nil {
 			log.Fatalf("wire kev sync: %v", err)
 		}
+	}
+	if err := newHomebrewSeedExtension(jobRegistry, homebrewpg.New(database),
+		newHomebrewMetadataClient(gateway, upstreamHTTPClient), providers.MeterProvider, logger); err != nil {
+		log.Fatalf("wire homebrew seed: %v", err)
 	}
 
 	// Purges removed registries once their retention period ends. No

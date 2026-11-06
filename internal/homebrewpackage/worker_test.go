@@ -1,0 +1,312 @@
+package homebrewpackage
+
+import (
+	"context"
+	"crypto"
+	"crypto/rand"
+	"crypto/rsa"
+	"crypto/sha512"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/riverqueue/river"
+
+	"github.com/kurra-dev/kurra/internal/registry"
+)
+
+type fakeStore struct {
+	mu        sync.Mutex
+	inUse     bool
+	gen       *Generation
+	rows      []BottleRow
+	formulae  []Formula
+	conflicts []Conflict
+	swept     time.Time
+}
+
+func (s *fakeStore) PutBottles(_ context.Context, rows []BottleRow) (PutResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rows = append(s.rows, rows...)
+	return PutResult{Inserted: len(rows), Conflicts: s.conflicts}, nil
+}
+
+func (s *fakeStore) PutFormulae(_ context.Context, f []Formula) error {
+	s.formulae = f
+	return nil
+}
+
+func (s *fakeStore) Generation(context.Context, string) (Generation, bool, error) {
+	if s.gen == nil {
+		return Generation{}, false, nil
+	}
+	return *s.gen, true, nil
+}
+
+func (s *fakeStore) PublishGeneration(_ context.Context, _ string, g Generation) error {
+	s.gen = &g
+	return nil
+}
+
+func (s *fakeStore) SweepIndexBodies(_ context.Context, cutoff time.Time) (int64, error) {
+	s.swept = cutoff
+	return 0, nil
+}
+
+func (s *fakeStore) ConflictCount(context.Context) (int64, error) { return 0, nil }
+
+func (s *fakeStore) InUse(context.Context) (bool, error) { return s.inUse, nil }
+
+// withTestKey makes VerifyJWS trust a key the test signs with.
+func withTestKey(t *testing.T) *rsa.PrivateKey {
+	t.Helper()
+	k, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	prev := homebrewKey
+	homebrewKey = &k.PublicKey
+	t.Cleanup(func() { homebrewKey = prev })
+	return k
+}
+
+func sign(t *testing.T, k *rsa.PrivateKey, payload string) []byte {
+	t.Helper()
+	protected := base64.RawURLEncoding.EncodeToString([]byte(`{"alg":"PS512","b64":false,"crit":["b64"]}`))
+	h := sha512.Sum512([]byte(protected + "." + payload))
+	sig, err := rsa.SignPSS(rand.Reader, k, crypto.SHA512, h[:], &rsa.PSSOptions{SaltLength: rsa.PSSSaltLengthEqualsHash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(map[string]any{
+		"payload":    payload,
+		"signatures": []map[string]any{{"protected": protected, "header": map[string]string{"kid": "homebrew-1"}, "signature": base64.URLEncoding.EncodeToString(sig)}},
+	})
+	return b
+}
+
+const jqDigest = "d67a00e578f6684163660fed1accb56ef87b01651e37dec737d362d09ece9eab"
+
+const formulaList = `[{"name":"jq","tap":"homebrew/core","revision":0,"version_scheme":0,"license":"MIT","versions":{"stable":"1.8.2"},
+ "bottle":{"stable":{"rebuild":1,"root_url":"https://ghcr.io/v2/homebrew/core","files":{
+  "arm64_sonoma":{"url":"https://ghcr.io/v2/homebrew/core/jq/blobs/sha256:` + jqDigest + `","sha256":"` + jqDigest + `"}}}}}]`
+
+type upstream struct {
+	srv      *httptest.Server
+	requests []*http.Request
+	respond  func(w http.ResponseWriter, r *http.Request)
+}
+
+func newUpstream(t *testing.T) *upstream {
+	u := &upstream{}
+	u.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		u.requests = append(u.requests, r)
+		u.respond(w, r)
+	}))
+	t.Cleanup(u.srv.Close)
+	return u
+}
+
+func worker(store *fakeStore, u *upstream, now time.Time) *SeedWorker {
+	return &SeedWorker{
+		Store:  store,
+		Client: &MetadataClient{HTTP: u.srv.Client(), BaseURL: u.srv.URL + "/api/"},
+		Now:    func() time.Time { return now },
+	}
+}
+
+var now = time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+
+func TestSeed_IdleWithoutRegistries(t *testing.T) {
+	u := newUpstream(t)
+	store := &fakeStore{}
+	if err := worker(store, u, now).Work(context.Background(), &river.Job[SeedArgs]{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(u.requests) != 0 || store.gen != nil {
+		t.Errorf("idle run fetched %d times, generation %+v", len(u.requests), store.gen)
+	}
+}
+
+func TestSeed_AppliesThenRevalidates(t *testing.T) {
+	k := withTestKey(t)
+	u := newUpstream(t)
+	body := sign(t, k, formulaList)
+	u.respond = func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/formula.jws.json" {
+			t.Errorf("path %s", r.URL.Path)
+		}
+		if r.Header.Get("If-None-Match") == `W/"g1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `W/"g1"`)
+		w.Header().Set("Last-Modified", "Thu, 05 Nov 2026 23:41:39 GMT")
+		_, _ = w.Write(body)
+	}
+	store := &fakeStore{inUse: true}
+	w := worker(store, u, now)
+	if err := w.Work(context.Background(), &river.Job[SeedArgs]{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.rows) != 1 || store.rows[0].Digest != "sha256:"+jqDigest || store.rows[0].Formula != "jq" ||
+		store.rows[0].VersionScheme == nil || store.rows[0].Source != SourceSignedMetadata {
+		t.Fatalf("rows = %+v", store.rows)
+	}
+	if len(store.formulae) != 1 || store.formulae[0].Tag() != "1.8.2-1" {
+		t.Errorf("formulae = %+v", store.formulae)
+	}
+	lm := time.Date(2026, 11, 5, 23, 41, 39, 0, time.UTC)
+	if store.gen == nil || store.gen.ETag != `W/"g1"` || !store.gen.LastModified.Equal(lm) || !store.gen.VerifiedAt.Equal(now) {
+		t.Errorf("generation = %+v", store.gen)
+	}
+	if !store.swept.Equal(now.Add(-bodyRetention)) {
+		t.Errorf("swept before %v", store.swept)
+	}
+
+	// Unchanged upstream: a 304, which only moves verified_at.
+	later := now.Add(time.Hour)
+	w.Now = func() time.Time { return later }
+	if err := w.Work(context.Background(), &river.Job[SeedArgs]{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.rows) != 1 {
+		t.Errorf("a 304 wrote rows: %d", len(store.rows))
+	}
+	if store.gen.ETag != `W/"g1"` || !store.gen.LastModified.Equal(lm) || !store.gen.VerifiedAt.Equal(later) {
+		t.Errorf("generation after 304 = %+v", store.gen)
+	}
+	digest := store.gen.ContentDigest
+	if len(digest) != len("sha256:")+64 {
+		t.Fatalf("content digest %q", digest)
+	}
+
+	// Another origin: the same file with its own ETag and a Last-Modified a
+	// second earlier, as formulae.brew.sh serves. Nothing is applied, the
+	// origin's ETag is kept for its next 304, and Last-Modified stays put.
+	u.respond = func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("If-None-Match") == `W/"g0"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `W/"g0"`)
+		w.Header().Set("Last-Modified", "Thu, 05 Nov 2026 23:41:38 GMT")
+		_, _ = w.Write(body)
+	}
+	if err := w.Work(context.Background(), &river.Job[SeedArgs]{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.rows) != 1 || len(store.formulae) != 1 {
+		t.Errorf("an unchanged payload was applied again: %d rows", len(store.rows))
+	}
+	if store.gen.ContentDigest != digest || store.gen.ETag != `W/"g0"` || !store.gen.LastModified.Equal(lm) {
+		t.Errorf("generation after the other origin = %+v", store.gen)
+	}
+
+	// New content is applied.
+	changed := sign(t, k, strings.Replace(formulaList, `"1.8.2"`, `"1.8.3"`, 1))
+	u.respond = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("ETag", `W/"g2"`)
+		_, _ = w.Write(changed)
+	}
+	if err := w.Work(context.Background(), &river.Job[SeedArgs]{}); err != nil {
+		t.Fatal(err)
+	}
+	if len(store.rows) != 2 || store.rows[1].Version != "1.8.3" || store.gen.ContentDigest == digest || store.gen.ETag != `W/"g2"` {
+		t.Errorf("new content: rows %+v, generation %+v", store.rows, store.gen)
+	}
+}
+
+func TestSeed_NotModifiedWithoutAGenerationFails(t *testing.T) {
+	u := newUpstream(t)
+	u.respond = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotModified) }
+	store := &fakeStore{inUse: true}
+	if err := worker(store, u, now).Work(context.Background(), &river.Job[SeedArgs]{}); err == nil || store.gen != nil {
+		t.Fatalf("err = %v, generation %+v", err, store.gen)
+	}
+}
+
+func TestSeed_RejectsWhatMustNotApply(t *testing.T) {
+	k := withTestKey(t)
+	other, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string][]byte{
+		"signed by another key": sign(t, other, formulaList),
+		"not a formula list":    sign(t, k, `{"jq":"homebrew/cask"}`),
+		"no bottles":            sign(t, k, `[]`),
+		"unsigned":              []byte(`{"payload":"[]","signatures":[]}`),
+	} {
+		u := newUpstream(t)
+		u.respond = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write(body) }
+		store := &fakeStore{inUse: true}
+		err := worker(store, u, now).Work(context.Background(), &river.Job[SeedArgs]{})
+		var cancel *river.JobCancelError
+		if !errors.As(err, &cancel) {
+			t.Errorf("%s: err = %v, want the job cancelled", name, err)
+		}
+		if len(store.rows) != 0 || store.gen != nil {
+			t.Errorf("%s: applied %d rows, generation %+v", name, len(store.rows), store.gen)
+		}
+	}
+}
+
+// A throttled upstream fails the attempt as an upstream status, so River
+// retries and the gateway's backoff window sees the 429.
+func TestSeed_ThrottledIsRetried(t *testing.T) {
+	u := newUpstream(t)
+	u.respond = func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Retry-After", "30")
+		w.WriteHeader(http.StatusTooManyRequests)
+	}
+	store := &fakeStore{inUse: true}
+	err := worker(store, u, now).Work(context.Background(), &river.Job[SeedArgs]{})
+	var st *registry.ErrUpstreamStatus
+	var cancel *river.JobCancelError
+	if !errors.As(err, &st) || st.StatusCode != http.StatusTooManyRequests || st.RetryAfter != 30*time.Second || errors.As(err, &cancel) {
+		t.Fatalf("err = %v, want a retryable 429 status", err)
+	}
+}
+
+func TestMetadataClient_CallWrapsTheRequest(t *testing.T) {
+	u := newUpstream(t)
+	u.respond = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("x")) }
+	var wrapped int
+	c := &MetadataClient{HTTP: u.srv.Client(), BaseURL: u.srv.URL + "/", Call: func(ctx context.Context, do func(context.Context) error) error {
+		wrapped++
+		if len(u.requests) != 0 {
+			t.Error("request made before the wrapper ran")
+		}
+		return do(ctx)
+	}}
+	if _, err := c.Fetch(context.Background(), FormulaFile, ""); err != nil || wrapped != 1 || len(u.requests) != 1 {
+		t.Fatalf("Fetch: %v, wrapped %d, requests %d", err, wrapped, len(u.requests))
+	}
+	refused := errors.New("backoff window open")
+	c.Call = func(context.Context, func(context.Context) error) error { return refused }
+	if _, err := c.Fetch(context.Background(), FormulaFile, ""); !errors.Is(err, refused) || len(u.requests) != 1 {
+		t.Fatalf("a refused call reached upstream: %v, requests %d", err, len(u.requests))
+	}
+}
+
+func TestMetadataClient_SizeCap(t *testing.T) {
+	u := newUpstream(t)
+	u.respond = func(w http.ResponseWriter, _ *http.Request) {
+		chunk := make([]byte, 1<<20)
+		for range maxMetadataBytes/len(chunk) + 1 {
+			_, _ = w.Write(chunk)
+		}
+	}
+	c := &MetadataClient{HTTP: u.srv.Client(), BaseURL: u.srv.URL + "/"}
+	if _, err := c.Fetch(context.Background(), FormulaFile, ""); !errors.Is(err, ErrMetadataTooLarge) {
+		t.Fatalf("err = %v, want ErrMetadataTooLarge", err)
+	}
+}
