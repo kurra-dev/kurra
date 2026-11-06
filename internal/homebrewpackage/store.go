@@ -1,0 +1,133 @@
+package homebrewpackage
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/kurra-dev/kurra/internal/homebrewversion"
+)
+
+// Where a bottle row's identity came from.
+const (
+	SourceSignedMetadata = "signed_metadata"
+	SourceIndex          = "index"
+)
+
+// BottleRow is one bottle digest's identity, as the digest map holds it. A
+// digest keeps its first identity; a later row that names another one is a
+// conflict.
+type BottleRow struct {
+	Digest     string
+	Repository string
+	Formula    string
+	// Version is <version>[_<revision>].
+	Version string
+	Rebuild int
+	// VersionScheme is nil when unknown: only the signed metadata carries it.
+	VersionScheme *int
+	// License is "" when unknown.
+	License string
+	Source  string
+	// Tags are the bottle tags the digest is the bottle of.
+	Tags []string
+}
+
+// Revision is the revision in r's version.
+func (r BottleRow) Revision() int {
+	v, err := homebrewversion.Parse(r.Version)
+	if err != nil {
+		return 0
+	}
+	return v.Revision()
+}
+
+// Identity is how a conflict names a row: repository, formula and version.
+func (r BottleRow) Identity() string { return r.Repository + " " + r.Formula + "@" + r.Version }
+
+// Rows are f's bottles as map rows, one per digest.
+func (f Formula) Rows() []BottleRow {
+	scheme := f.VersionScheme
+	return bottleRows(f.Bottles, BottleRow{
+		Repository: f.Repository(), Formula: f.Name, Version: f.Version, Rebuild: f.Rebuild,
+		VersionScheme: &scheme, License: f.License, Source: SourceSignedMetadata,
+	})
+}
+
+// Rows are ix's bottles as map rows, one per digest, for the repository it
+// was fetched from.
+func (ix Index) Rows(repository string) []BottleRow {
+	return bottleRows(ix.Bottles, BottleRow{
+		Repository: repository, Formula: ix.Formula, Version: ix.Version, Rebuild: ix.Rebuild,
+		License: ix.License, Source: SourceIndex,
+	})
+}
+
+func bottleRows(bottles []Bottle, identity BottleRow) []BottleRow {
+	var out []BottleRow
+	at := map[string]int{}
+	for _, b := range bottles {
+		if i, ok := at[b.Digest]; ok {
+			out[i].Tags = append(out[i].Tags, b.Tag)
+			continue
+		}
+		r := identity
+		r.Digest, r.Tags = b.Digest, []string{b.Tag}
+		at[b.Digest] = len(out)
+		out = append(out, r)
+	}
+	for i := range out {
+		slices.Sort(out[i].Tags)
+	}
+	return out
+}
+
+// Conflict is a digest seen with a second identity.
+type Conflict struct {
+	Digest, Existing, Attempted string
+}
+
+// PutResult is what PutBottles did.
+type PutResult struct {
+	// Inserted counts digests new to the map.
+	Inserted int
+	// Filled counts rows that gained a licence or version_scheme they lacked.
+	Filled int
+	// Conflicts are rows refused because their digest has another identity.
+	Conflicts []Conflict
+}
+
+// Generation is the version of a signed metadata file the deployment last
+// verified.
+type Generation struct {
+	// ContentDigest is sha256:<hex> of the verified payload, which is what
+	// tells two generations apart: formulae.brew.sh's origins give the same
+	// file different ETag and Last-Modified values.
+	ContentDigest string
+	ETag          string
+	LastModified  time.Time
+	VerifiedAt    time.Time
+}
+
+// Store is the deployment-wide digest map and what keeps it.
+type Store interface {
+	// PutBottles adds rows to the map. A digest it already holds keeps its
+	// identity: a row that agrees may fill a missing licence or
+	// version_scheme, and one that disagrees is recorded as a conflict and
+	// otherwise ignored.
+	PutBottles(ctx context.Context, rows []BottleRow) (PutResult, error)
+	// PutFormulae records each formula's repository and current tag.
+	PutFormulae(ctx context.Context, formulae []Formula) error
+	// Generation is the last generation published for file.
+	Generation(ctx context.Context, file string) (Generation, bool, error)
+	// PublishGeneration records g as file's current generation.
+	PublishGeneration(ctx context.Context, file string, g Generation) error
+	// SweepIndexBodies removes stored index bodies no registry's tag names
+	// that were stored before cutoff, and returns how many it removed.
+	SweepIndexBodies(ctx context.Context, cutoff time.Time) (int64, error)
+	// ConflictCount is how many conflicts are recorded.
+	ConflictCount(ctx context.Context) (int64, error)
+	// InUse reports whether any tenant has a homebrew registry that has not
+	// been removed.
+	InUse(ctx context.Context) (bool, error)
+}

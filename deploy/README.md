@@ -330,6 +330,29 @@ Prometheus: `kurra_kev_sync_seconds_since_success` and
 Useful alerts: the gauge above 86400, an absent gauge on a day-old process, and
 any `rejected` run.
 
+## Homebrew formula metadata
+
+A homebrew registry finds out which formula a bottle digest belongs to from a
+deployment-wide map, seeded from Homebrew's signed formula metadata. The job
+(`homebrew.seed` in the Jobs admin) runs hourly, and fetches nothing until some
+tenant has a homebrew registry. Each run is a conditional request for
+`https://formulae.brew.sh/api/formula.jws.json` (about 5 MB compressed, 35 MB
+decoded), through the same rate limits, backoff and private-address rules as
+every other upstream fetch, refused if it redirects. Usually the answer is a
+304. The file is verified against the public key brew ships before anything is
+applied; one that fails verification, lists no bottles, or is over 128 MB is
+refused and the job is cancelled, not retried. Rows are only ever added, so an
+older file applies nothing.
+
+Prometheus: `kurra_homebrew_seed_runs_total{result}` (`applied`,
+`not_modified`, `unchanged`, `idle`, `failed`, `rejected`),
+`kurra_homebrew_seed_seconds_since_verified` (reported only while a homebrew
+registry exists) and `kurra_homebrew_bottle_conflicts`. Useful alerts: the
+gauge above 86400, any `rejected` run, and conflicts above 0. A conflict is a
+bottle digest seen with two formula identities; pulls of it are refused, and
+the `homebrew: bottle digest seen with a second identity` error log names it.
+It should never happen.
+
 ## TLS
 
 No TLS-terminating reverse proxy is bundled here (no Caddy, no nginx). If

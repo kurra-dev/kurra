@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -227,6 +228,15 @@ func (v Version) Compare(o Version) int {
 type PkgVersion struct {
 	Version  Version
 	revision string
+}
+
+// Revision is p's revision, 0 if it has none or it does not fit an int.
+func (p PkgVersion) Revision() int {
+	n, err := strconv.Atoi(p.revision)
+	if err != nil {
+		return 0
+	}
+	return n
 }
 
 // Parse parses a <version>[_<revision>] string. It refuses an empty version,
