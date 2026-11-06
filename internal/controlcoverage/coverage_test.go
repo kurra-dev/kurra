@@ -7,7 +7,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/advisory"
 	"github.com/kurra-dev/kurra/internal/controlcoverage"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
-	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/apk"
 	"github.com/kurra-dev/kurra/internal/registry/apt"
@@ -203,7 +202,7 @@ func TestTableIsComplete(t *testing.T) {
 }
 
 func TestHostedTableIsComplete(t *testing.T) {
-	for _, eco := range ecosystem.All {
+	for _, eco := range ecosystem.HostedCapable() {
 		for _, c := range controlcoverage.HostedControls {
 			e := controlcoverage.ForHosted(eco, c)
 			switch e.Level {
@@ -223,7 +222,7 @@ func TestHostedTableIsComplete(t *testing.T) {
 		}
 	}
 	doc := controlcoverage.Snapshot()
-	if len(doc.Hosted) != len(registries.Ecosystems) || len(doc.Hosted[0].Controls) != len(controlcoverage.HostedControls) {
+	if len(doc.Hosted) != len(ecosystem.HostedCapable()) || len(doc.Hosted[0].Controls) != len(controlcoverage.HostedControls) {
 		t.Errorf("the snapshot has %d hosted rows of %d controls", len(doc.Hosted), len(doc.Hosted[0].Controls))
 	}
 }

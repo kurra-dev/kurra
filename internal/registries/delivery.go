@@ -230,7 +230,7 @@ func DeliveryCapabilities() []DeliveryCapabilityEntry {
 			a, _ := AddressingFor(eco, nil)
 			addressings = append(addressings, a)
 		}
-		for _, kind := range []Kind{KindMirror, KindHosted} {
+		for _, kind := range KindsFor(eco) {
 			for _, a := range addressings {
 				if c, ok := DeliveryCapabilityFor(eco, kind, a); ok {
 					out = append(out, DeliveryCapabilityEntry{Ecosystem: eco, Kind: kind, Addressing: a, Capability: c})

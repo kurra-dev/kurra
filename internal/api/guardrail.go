@@ -82,8 +82,8 @@ func recordOverrideAudit(c *gin.Context, deps Deps, action string, o reservation
 // writing a 422 and returning false when they cannot carry an override.
 func validateOverrideTarget(c *gin.Context, rawEcosystem, name string) (ecosystem.Ecosystem, bool) {
 	eco, ok := ecosystem.Parse(rawEcosystem)
-	if !ok || !reservations.ValidPatternEcosystem(eco) {
-		validationFailure(c, "ecosystem", "must be one of "+strings.Join(ecosystem.Names(), ", "))
+	if !ok || !reservations.ValidPatternEcosystem(eco) || !registries.KindAllowed(eco, registries.KindHosted) {
+		validationFailure(c, "ecosystem", "must be one of "+hostedEcosystemNames())
 		return "", false
 	}
 	if _, err := reservations.NameKey(eco, name); err != nil {

@@ -43,7 +43,7 @@ var hostedPublishParityTests = map[ecosystem.Ecosystem]publishParityEntry{
 var hostedPublishParityPending = map[ecosystem.Ecosystem]publishParityEntry{}
 
 func TestHostedPublishParityCoversEveryHostedEcosystem(t *testing.T) {
-	for _, eco := range ecosystem.All {
+	for _, eco := range ecosystem.HostedCapable() {
 		_, covered := hostedPublishParityTests[eco]
 		_, pending := hostedPublishParityPending[eco]
 		if !covered && !pending {

@@ -29,10 +29,11 @@ func verifyDeps(deps api.Deps) error {
 // optional feature and silent for a protection.
 func verifyHosted(reg *hostedRegistry, guardrail *reservations.Guardrail) error {
 	var problems []string
-	if err := reg.verify(ecosystem.All); err != nil {
+	hosted := ecosystem.HostedCapable()
+	if err := reg.verify(hosted); err != nil {
 		problems = append(problems, err.Error())
 	}
-	if missing := guardrail.MissingProbers(ecosystem.All); len(missing) > 0 {
+	if missing := guardrail.MissingProbers(hosted); len(missing) > 0 {
 		problems = append(problems, "the shadow guardrail has no prober for: "+strings.Join(missing, ", "))
 	}
 	if p := reg.governanceProblem(); p != "" {

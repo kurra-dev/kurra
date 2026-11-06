@@ -46,7 +46,8 @@ func (e *registryEnv) storedSettings(t *testing.T, id string) map[string]any {
 func TestRegistries_EveryShapeRefusesAnUnknownSetting(t *testing.T) {
 	e := newRegistryEnv(t)
 	for _, eco := range ecosystem.All {
-		for _, kind := range []string{"mirror", "hosted"} {
+		for _, k := range registries.KindsFor(eco) {
+			kind := string(k)
 			t.Run(string(eco)+"/"+kind, func(t *testing.T) {
 				rec := e.do(http.MethodPost, registriesPath, "tok-admin",
 					deliveryBody(eco, kind, "zz-"+string(eco)+"-"+kind, map[string]any{"no_such_setting": 1}))

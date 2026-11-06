@@ -20,7 +20,7 @@ func (s shape) String() string { return string(s.ecosystem) + "/" + string(s.kin
 func allShapes() []shape {
 	var out []shape
 	for _, eco := range ecosystem.All {
-		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
+		for _, kind := range registries.KindsFor(eco) {
 			out = append(out, shape{eco, kind})
 		}
 	}

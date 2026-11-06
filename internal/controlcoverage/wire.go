@@ -42,12 +42,15 @@ type Document struct {
 	Hosted []Row `json:"hosted"`
 } //@name ControlCoverage
 
-// Snapshot is the table as the API sends it.
+// Snapshot is the table as the API sends it. Hosted has a row only for
+// ecosystems a tenant can host.
 func Snapshot() Document {
 	doc := Document{Data: make([]Row, 0, len(registries.Ecosystems)), Hosted: make([]Row, 0, len(registries.Ecosystems))}
 	for _, eco := range registries.Ecosystems {
 		doc.Data = append(doc.Data, rowOf(eco, Controls, For))
-		doc.Hosted = append(doc.Hosted, rowOf(eco, HostedControls, ForHosted))
+		if registries.KindAllowed(eco, registries.KindHosted) {
+			doc.Hosted = append(doc.Hosted, rowOf(eco, HostedControls, ForHosted))
+		}
 	}
 	return doc
 }
