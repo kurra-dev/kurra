@@ -51,6 +51,10 @@ const (
 	// homebrewMetadataTagsTTL is how long the bottle tags a tagged file may
 	// name are read from the map before reading them again.
 	homebrewMetadataTagsTTL = 10 * time.Minute
+	// homebrewMetadataNoTagsTTL is how long the map holding no bottle tags is
+	// believed: a deployment whose first homebrew registry is being seeded
+	// serves the tagged files soon after the seed, not ten minutes later.
+	homebrewMetadataNoTagsTTL = 30 * time.Second
 	// homebrewMetadataFetchTimeout bounds one fetch of a file: formula.jws.json
 	// is about 5 MB compressed.
 	homebrewMetadataFetchTimeout = 2 * time.Minute
@@ -237,7 +241,11 @@ func (h *homebrewMetadata) serve(c *gin.Context) {
 func (h *homebrewMetadata) knownTag(ctx context.Context) func(string) bool {
 	return func(tag string) bool {
 		h.mu.Lock()
-		stale := h.now().Sub(h.tagsAt) >= homebrewMetadataTagsTTL
+		ttl := homebrewMetadataTagsTTL
+		if len(h.tags) == 0 {
+			ttl = homebrewMetadataNoTagsTTL
+		}
+		stale := h.now().Sub(h.tagsAt) >= ttl
 		h.mu.Unlock()
 		if stale {
 			// One read for every request waiting on it. A failed read keeps

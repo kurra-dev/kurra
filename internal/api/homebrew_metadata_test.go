@@ -211,6 +211,34 @@ func TestHomebrewMetadata_OnlyKnownFiles(t *testing.T) {
 	}
 }
 
+// A deployment asked for a tagged file before its first seed serves it soon
+// after the seed, not once the known tags expire.
+func TestHomebrewMetadata_TagsAppearAfterTheFirstSeed(t *testing.T) {
+	e := newMetadataEnv(t, 1<<20, 1000, 1000)
+	e.api.put(tahoe, fakeSigned(packagesPayload(1793888870, "jq")), e.clock.Add(-time.Hour))
+	e.bottles.mu.Lock()
+	e.bottles.tags = nil
+	e.bottles.mu.Unlock()
+	if rec := e.get(tahoe); rec.Code != http.StatusNotFound || e.api.hits.Load() != 0 {
+		t.Fatalf("before the seed = %d after %d upstream requests, want 404 and none", rec.Code, e.api.hits.Load())
+	}
+	e.bottles.mu.Lock()
+	e.bottles.tags = []string{"arm64_tahoe"}
+	e.bottles.mu.Unlock()
+	e.advance(homebrewMetadataNoTagsTTL)
+	if rec := e.get(tahoe); rec.Code != http.StatusOK {
+		t.Fatalf("after the seed = %d, want 200", rec.Code)
+	}
+	// Known tags are read again only when they expire.
+	e.bottles.mu.Lock()
+	e.bottles.tags = []string{"arm64_tahoe", "x86_64_linux"}
+	e.bottles.mu.Unlock()
+	e.advance(homebrewMetadataNoTagsTTL)
+	if rec := e.get("internal/packages.x86_64_linux.jws.json"); rec.Code != http.StatusNotFound {
+		t.Errorf("a tag known for less than the TTL = %d, want 404", rec.Code)
+	}
+}
+
 // A copy held is served whenever formulae.brew.sh cannot give a newer
 // generation: errors, a file that fails verification, an older generation.
 func TestHomebrewMetadata_NeverStepsBack(t *testing.T) {
