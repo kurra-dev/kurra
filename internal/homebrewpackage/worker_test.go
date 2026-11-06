@@ -72,6 +72,10 @@ func (s *fakeStore) Bottle(context.Context, string) (BottleRow, bool, error) {
 
 func (s *fakeStore) BottleTags(context.Context) ([]string, error) { return nil, nil }
 
+func (s *fakeStore) License(context.Context, string, string) (string, bool, error) {
+	return "", false, nil
+}
+
 func (s *fakeStore) Formula(context.Context, string) (string, string, bool, error) {
 	return "", "", false, nil
 }

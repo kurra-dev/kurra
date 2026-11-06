@@ -125,6 +125,9 @@ type Lookup interface {
 	Formula(ctx context.Context, repository string) (formula, currentTag string, ok bool, err error)
 	// BottleTags are the platform tags the map has bottles for.
 	BottleTags(ctx context.Context) ([]string, error)
+	// License is the license the map names for formula at version, ok false
+	// when no bottle of it names one.
+	License(ctx context.Context, formula, version string) (license string, ok bool, err error)
 	// Generation is the last generation published for file.
 	Generation(ctx context.Context, file string) (Generation, bool, error)
 }

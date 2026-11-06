@@ -175,6 +175,26 @@ func TestLookup(t *testing.T) {
 	if _, _, ok, err := s.Formula(ctx, "homebrew/core/nope"); ok || err != nil {
 		t.Errorf("unknown repository: %v, %v", ok, err)
 	}
+
+	// A formula version's license: any bottle's that names one, never a
+	// conflicted digest's.
+	if l, ok, err := s.License(ctx, "openssl@3", "3.6.0_2"); err != nil || !ok || l != "Apache-2.0" {
+		t.Errorf("License = %q, %v, %v", l, ok, err)
+	}
+	other := row(3, "openssl@3", "3.6.0_2")
+	other.Tags = []string{"x86_64_linux"}
+	if _, err := s.PutBottles(ctx, []homebrewpackage.BottleRow{other}); err != nil {
+		t.Fatal(err)
+	}
+	if l, ok, err := s.License(ctx, "openssl@3", "3.6.0_2"); err != nil || !ok || l != "Apache-2.0" {
+		t.Errorf("License with a bottle naming none = %q, %v, %v", l, ok, err)
+	}
+	if _, ok, err := s.License(ctx, "jq", "1.8.2"); ok || err != nil {
+		t.Errorf("a conflicted digest's formula: %v, %v; want none", ok, err)
+	}
+	if _, ok, err := s.License(ctx, "openssl@3", "3.6.0_1"); ok || err != nil {
+		t.Errorf("an unknown version: %v, %v", ok, err)
+	}
 }
 
 func TestPutBottles_ConflictWithinOneBatch(t *testing.T) {
