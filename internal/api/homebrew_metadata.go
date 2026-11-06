@@ -190,6 +190,21 @@ func clientAddressKey(addr string) string {
 	return ip.String()
 }
 
+// serve answers one of Homebrew's signed metadata files, once its signature
+// verifies, without authentication: brew fetches them before it sends any
+// credential.
+//
+// @Summary		Homebrew's signed formula metadata (HOMEBREW_API_DOMAIN)
+// @Tags			homebrew
+// @Param			file	path	string	true	"A signed metadata file brew reads, such as formula.jws.json or internal/packages.arm64_sequoia.jws.json"
+// @Success		200	{object}	object	"the file"
+// @Success		304	{string}	string	"not modified"
+// @Failure		404	{string}	string	"not a file brew reads, or not one kurra holds"
+// @Failure		429	{string}	string	"rate limited; retry"
+// @Failure		502	{string}	string	"formulae.brew.sh answered with no verifiable copy, and none is held"
+// @Failure		503	{string}	string	"formulae.brew.sh cannot be reached now, and no copy is held; retry"
+// @Router			/homebrew/api/{file} [get]
+// @Router			/homebrew/api/{file} [head]
 func (h *homebrewMetadata) serve(c *gin.Context) {
 	if ok, retry, _ := h.limiter.Allow("homebrew-metadata:"+clientAddressKey(c.ClientIP()), h.opts.Rate, h.opts.Burst); !ok {
 		c.Header("Retry-After", strconv.Itoa(max(1, int(retry.Seconds()+0.5))))

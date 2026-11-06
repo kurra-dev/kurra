@@ -20641,6 +20641,152 @@ paths:
       summary: Classic Helm repository index
       tags:
       - helm-classic
+  /homebrew/{slug}/v2/{path}:
+    get:
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: <repository>/blobs/sha256:<hex> or <repository>/manifests/<tag>
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: the bottle, or its index
+          schema:
+            type: object
+        "403":
+          description: refused by a control
+          schema:
+            type: string
+        "404":
+          description: unknown registry, route or repository
+          schema:
+            type: string
+        "503":
+          description: the bottle is not identified yet; retry
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: Homebrew bottle mirror (OCI distribution subset)
+      tags:
+      - homebrew
+    head:
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: <repository>/blobs/sha256:<hex> or <repository>/manifests/<tag>
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: the bottle, or its index
+          schema:
+            type: object
+        "403":
+          description: refused by a control
+          schema:
+            type: string
+        "404":
+          description: unknown registry, route or repository
+          schema:
+            type: string
+        "503":
+          description: the bottle is not identified yet; retry
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: Homebrew bottle mirror (OCI distribution subset)
+      tags:
+      - homebrew
+  /homebrew/api/{file}:
+    get:
+      parameters:
+      - description: A signed metadata file brew reads, such as formula.jws.json or
+          internal/packages.arm64_sequoia.jws.json
+        in: path
+        name: file
+        required: true
+        type: string
+      responses:
+        "200":
+          description: the file
+          schema:
+            type: object
+        "304":
+          description: not modified
+          schema:
+            type: string
+        "404":
+          description: not a file brew reads, or not one kurra holds
+          schema:
+            type: string
+        "429":
+          description: rate limited; retry
+          schema:
+            type: string
+        "502":
+          description: formulae.brew.sh answered with no verifiable copy, and none
+            is held
+          schema:
+            type: string
+        "503":
+          description: formulae.brew.sh cannot be reached now, and no copy is held;
+            retry
+          schema:
+            type: string
+      summary: Homebrew's signed formula metadata (HOMEBREW_API_DOMAIN)
+      tags:
+      - homebrew
+    head:
+      parameters:
+      - description: A signed metadata file brew reads, such as formula.jws.json or
+          internal/packages.arm64_sequoia.jws.json
+        in: path
+        name: file
+        required: true
+        type: string
+      responses:
+        "200":
+          description: the file
+          schema:
+            type: object
+        "304":
+          description: not modified
+          schema:
+            type: string
+        "404":
+          description: not a file brew reads, or not one kurra holds
+          schema:
+            type: string
+        "429":
+          description: rate limited; retry
+          schema:
+            type: string
+        "502":
+          description: formulae.brew.sh answered with no verifiable copy, and none
+            is held
+          schema:
+            type: string
+        "503":
+          description: formulae.brew.sh cannot be reached now, and no copy is held;
+            retry
+          schema:
+            type: string
+      summary: Homebrew's signed formula metadata (HOMEBREW_API_DOMAIN)
+      tags:
+      - homebrew
   /maven/{slug}/{path}:
     get:
       description: |-

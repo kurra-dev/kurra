@@ -19447,6 +19447,222 @@
                 }
             }
         },
+        "/homebrew/api/{file}": {
+            "get": {
+                "tags": [
+                    "homebrew"
+                ],
+                "summary": "Homebrew's signed formula metadata (HOMEBREW_API_DOMAIN)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "A signed metadata file brew reads, such as formula.jws.json or internal/packages.arm64_sequoia.jws.json",
+                        "name": "file",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "the file",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "304": {
+                        "description": "not modified",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "not a file brew reads, or not one kurra holds",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "rate limited; retry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "formulae.brew.sh answered with no verifiable copy, and none is held",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "formulae.brew.sh cannot be reached now, and no copy is held; retry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "head": {
+                "tags": [
+                    "homebrew"
+                ],
+                "summary": "Homebrew's signed formula metadata (HOMEBREW_API_DOMAIN)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "A signed metadata file brew reads, such as formula.jws.json or internal/packages.arm64_sequoia.jws.json",
+                        "name": "file",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "the file",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "304": {
+                        "description": "not modified",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "not a file brew reads, or not one kurra holds",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "429": {
+                        "description": "rate limited; retry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "502": {
+                        "description": "formulae.brew.sh answered with no verifiable copy, and none is held",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "formulae.brew.sh cannot be reached now, and no copy is held; retry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
+        "/homebrew/{slug}/v2/{path}": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "homebrew"
+                ],
+                "summary": "Homebrew bottle mirror (OCI distribution subset)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "\u003crepository\u003e/blobs/sha256:\u003chex\u003e or \u003crepository\u003e/manifests/\u003ctag\u003e",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "the bottle, or its index",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "refused by a control",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, route or repository",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "the bottle is not identified yet; retry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            },
+            "head": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "tags": [
+                    "homebrew"
+                ],
+                "summary": "Homebrew bottle mirror (OCI distribution subset)",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Registry slug",
+                        "name": "slug",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "\u003crepository\u003e/blobs/sha256:\u003chex\u003e or \u003crepository\u003e/manifests/\u003ctag\u003e",
+                        "name": "path",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "the bottle, or its index",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "403": {
+                        "description": "refused by a control",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "404": {
+                        "description": "unknown registry, route or repository",
+                        "schema": {
+                            "type": "string"
+                        }
+                    },
+                    "503": {
+                        "description": "the bottle is not identified yet; retry",
+                        "schema": {
+                            "type": "string"
+                        }
+                    }
+                }
+            }
+        },
         "/maven/{slug}/{path}": {
             "get": {
                 "security": [
