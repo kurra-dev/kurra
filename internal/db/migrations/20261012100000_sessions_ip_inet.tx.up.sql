@@ -16,3 +16,7 @@ $$;
 ALTER TABLE sessions ALTER COLUMN ip DROP DEFAULT;
 ALTER TABLE sessions ALTER COLUMN ip DROP NOT NULL;
 ALTER TABLE sessions ALTER COLUMN ip TYPE inet USING pg_temp.try_inet(ip);
+
+-- pg_temp outlives the transaction on a pooled connection; a rerun after a
+-- rollback would otherwise find the function already there.
+DROP FUNCTION pg_temp.try_inet(text);
