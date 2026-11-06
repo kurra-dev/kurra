@@ -196,6 +196,7 @@ describe("HostnamesDrawer", () => {
           registry_base_domain: "registry.example.com",
           registry_hostname_verify: "off",
           registry_scheme: "https",
+          homebrew_metadata: true,
         },
       });
       d = await dialog();

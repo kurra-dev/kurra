@@ -1750,6 +1750,13 @@ definitions:
           trailing slash: the origin path-addressed registries are served on
           (<base_url>/<ecosystem>/<slug>/).
         type: string
+      homebrew_metadata:
+        description: |-
+          HomebrewMetadata says whether <base_url>/homebrew/api/ serves Homebrew's
+          signed metadata (KURRA_HOMEBREW_METADATA_ENABLED). When it does not,
+          brew reads that from formulae.brew.sh, and only bottles come through
+          kurra.
+        type: boolean
       registry_base_domain:
         description: |-
           RegistryBaseDomain is the domain hostname-addressed registries live
@@ -1776,6 +1783,7 @@ definitions:
         type: string
     required:
     - base_url
+    - homebrew_metadata
     - registry_base_domain
     - registry_hostname_verify
     - registry_scheme
@@ -6247,7 +6255,7 @@ paths:
         Any authenticated principal. The same for every tenant and non-sensitive. The public base URL path-addressed
         registries are served on, the registry base domain hostname-addressed registries (Docker, Terraform, Helm OCI)
         are created under (empty when the deployment has none), the scheme clients use to reach those, and how a
-        custom hostname outside that domain is verified (`cname` or `off`).
+        custom hostname outside that domain is verified (`cname` or `off`), and whether Homebrew's metadata is served.
       produces:
       - application/json
       responses:

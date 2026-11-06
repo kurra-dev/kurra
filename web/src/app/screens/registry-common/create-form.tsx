@@ -64,6 +64,7 @@ import { DELIVERY_KEY, INHERIT, deliveryField } from "./settings-model";
 import { useCreateCapability, useDeliveryContext } from "./use-delivery";
 
 const NONE = "none";
+const HOMEBREW_UPSTREAM = "https://ghcr.io";
 
 export interface CreateRegistryFormProps {
   kind: RegistryKind;
@@ -119,6 +120,9 @@ export function CreateRegistryForm({
   const offered = offeredChoices(kind, capabilities.data);
   const selected = pickChoice(choice, offered);
   const addressing = addressingFor(selected.ecosystem, selected.settings);
+  // The server accepts only this upstream for a Homebrew mirror.
+  const pinned =
+    selected.ecosystem === "homebrew" ? HOMEBREW_UPSTREAM : undefined;
   const capability = useCreateCapability(selected.ecosystem, kind, addressing);
   const delivery = deliveryField(useDeliveryContext(tenantId, capability));
   const [slug, setSlug] = useState("");
@@ -380,12 +384,17 @@ export function CreateRegistryForm({
           <CreateEditField name="upstream_url" required>
             <FieldLabel>{m.upstreamUrlLabel}</FieldLabel>
             <TextInput
+              // A new choice starts the field again, so a pinned upstream comes and goes with its ecosystem.
+              key={selected.ecosystem}
               name="upstream_url"
               identifier
               autoComplete="off"
               inputMode="url"
+              {...(pinned ? { defaultValue: pinned, readOnly: true } : {})}
             />
-            <FieldDescription>{m.upstreamUrlDescription}</FieldDescription>
+            <FieldDescription>
+              {pinned ? m.upstreamUrlHomebrew : m.upstreamUrlDescription}
+            </FieldDescription>
           </CreateEditField>
           <CreateEditField name="upstream_credential_id">
             <FieldLabel>{m.credentialLabel}</FieldLabel>

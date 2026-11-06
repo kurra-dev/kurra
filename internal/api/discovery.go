@@ -28,6 +28,11 @@ type discoveryResponse struct {
 	// wants a CNAME record to the registry's platform hostname, checked when
 	// the hostname is claimed; "off" accepts any valid name.
 	RegistryHostnameVerify string `json:"registry_hostname_verify" enums:"cname,off"`
+	// HomebrewMetadata says whether <base_url>/homebrew/api/ serves Homebrew's
+	// signed metadata (KURRA_HOMEBREW_METADATA_ENABLED). When it does not,
+	// brew reads that from formulae.brew.sh, and only bottles come through
+	// kurra.
+	HomebrewMetadata bool `json:"homebrew_metadata"`
 } //@name Discovery
 
 // discoveryHandler serves GET /api/v1/discovery.
@@ -36,7 +41,7 @@ type discoveryResponse struct {
 // @Description	Any authenticated principal. The same for every tenant and non-sensitive. The public base URL path-addressed
 // @Description	registries are served on, the registry base domain hostname-addressed registries (Docker, Terraform, Helm OCI)
 // @Description	are created under (empty when the deployment has none), the scheme clients use to reach those, and how a
-// @Description	custom hostname outside that domain is verified (`cname` or `off`).
+// @Description	custom hostname outside that domain is verified (`cname` or `off`), and whether Homebrew's metadata is served.
 // @Tags			registries
 // @Produce		json
 // @Security		BearerAuth
@@ -57,6 +62,7 @@ func discoveryHandler(deps Deps) gin.HandlerFunc {
 			RegistryBaseDomain:     deps.RegistryBaseDomain,
 			RegistryScheme:         registries.HostnameScheme(baseURL),
 			RegistryHostnameVerify: verify,
+			HomebrewMetadata:       deps.HomebrewMetadata != nil,
 		})
 	}
 }
