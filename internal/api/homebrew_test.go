@@ -427,6 +427,60 @@ func TestHomebrewBottle_GatesUnderTheFormula(t *testing.T) {
 	}
 }
 
+// bottleVersionBlocklist refuses one formula version, as an advisory verdict
+// does, and records what each check was shown.
+type bottleVersionBlocklist struct {
+	formula, version string
+	mu               sync.Mutex
+	seen             []registry.Artifact
+}
+
+func (b *bottleVersionBlocklist) Check(_ context.Context, _ auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	b.mu.Lock()
+	b.seen = append(b.seen, art)
+	b.mu.Unlock()
+	if art.Ecosystem == "homebrew" && art.Name == b.formula && art.Version == b.version {
+		return policy.Verdict{Decision: policy.Block, Gates: []string{policy.GateAdvisory}, Reasons: []string{"affected by BREW-openssl@3-1"}}, nil
+	}
+	return policy.Verdict{Decision: policy.Allow}, nil
+}
+
+// The verdicts kept per version (advisories, a version-scoped override) and
+// the license policy are shown the bottle's version and license.
+func TestHomebrewBottle_GatesUnderTheVersionAndLicense(t *testing.T) {
+	e := newHomebrewEnv(t)
+	blocklist := &bottleVersionBlocklist{formula:"openssl@3", version: "3.6.0_1"}
+	e.gw.Blocklist = blocklist
+	old := e.bottle("openssl@3", "3.6.0_1", "old openssl bottle")
+	current := e.bottle("openssl@3", "3.6.0_2", "openssl bottle")
+
+	rec := e.do(http.MethodGet, blobPath("brew", "homebrew/core/openssl/3", old))
+	if rec.Code < 400 || rec.Code >= 500 || rec.Code == http.StatusNotFound {
+		t.Fatalf("the affected version: %d %q", rec.Code, rec.Body.String())
+	}
+	if e.ghcr.total() != 0 || e.storage.Len() != 0 {
+		t.Fatalf("a refused version reached upstream (%d) or storage (%d)", e.ghcr.total(), e.storage.Len())
+	}
+	if rec := e.do(http.MethodGet, blobPath("brew", "homebrew/core/openssl/3", current)); rec.Code != http.StatusOK {
+		t.Fatalf("the fixed version: %d %q", rec.Code, rec.Body.String())
+	}
+	blocklist.mu.Lock()
+	defer blocklist.mu.Unlock()
+	var versioned bool
+	for _, art := range blocklist.seen {
+		if art.Version == "" {
+			continue
+		}
+		versioned = true
+		if art.CatalogLicense != "Apache-2.0" {
+			t.Errorf("a check of %s %s was not shown the license: %+v", art.Name, art.Version, art)
+		}
+	}
+	if !versioned {
+		t.Fatalf("no check was shown a version: %+v", blocklist.seen)
+	}
+}
+
 func TestHomebrewBottle_Lookups(t *testing.T) {
 	e := newHomebrewEnv(t)
 	digest := e.bottle("jq", "1.8.2", "jq bottle")

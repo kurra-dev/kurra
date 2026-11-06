@@ -686,8 +686,8 @@
           "control": "reputation",
           "name": "Name reputation",
           "level": "not_covered",
-          "cause": "kurra",
-          "detail": "Not built yet for homebrew."
+          "cause": "ecosystem",
+          "detail": "Only homebrew/core formulae are served, and Homebrew reviews each before it is merged, so a name close to a popular one is a real formula, not an imitation."
         },
         {
           "control": "minimum_age",
@@ -705,9 +705,8 @@
         {
           "control": "license",
           "name": "License policy",
-          "level": "not_covered",
-          "cause": "kurra",
-          "detail": "Not built yet for homebrew."
+          "level": "covered",
+          "detail": "The SPDX expression the formula's signed metadata or bottle index names. A formula that names none has an unknown license, which follows the policy's unknown_action (refused by default)."
         },
         {
           "control": "registry_signature",

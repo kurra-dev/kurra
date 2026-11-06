@@ -12,8 +12,9 @@ read the same upstream. Both are enforced on create and update, and by a
 database check.
 
 **Status.** Bottles, bottle indexes and Homebrew's formula metadata are
-served, and Homebrew's advisories are ingested. The reputation and licence
-controls are still being built.
+served. Homebrew's advisories are ingested, and advisory blocking and the
+licence policy apply to bottles. The console does not show homebrew
+registries yet.
 
 ## How bottles are served
 
@@ -91,7 +92,9 @@ Homebrew publishes OSV records for its formulae itself
 (`https://formulae.brew.sh/api/advisories.json`); osv.dev does not carry
 them. kurra reads that feed hourly, with the rest of OSV sync
 (`KURRA_OSV_SYNC_ENABLED`), and only while a homebrew registry exists. The
-records are then matched against cached bottles like any other OSV data.
+records are then matched against cached bottles like any other OSV data,
+and advisory blocking refuses a bottle by its formula and version, as it
+does a package of any other ecosystem.
 
 - **Ids.** A record's id is Homebrew's own (`BREW-<formula>-…`). The CVE and
   GHSA ids it derives from are its `upstream` ids, which kurra uses for EPSS
@@ -110,6 +113,17 @@ records are then matched against cached bottles like any other OSV data.
   accepted only for the formula it is filed under, so the feed cannot add
   advisories for another formula or ecosystem.
 
+## Licences
+
+A bottle's licence is the SPDX expression its formula names, from Homebrew's
+signed metadata or the bottle index, and the licence policy judges it like
+any other package's. Homebrew writes two licences of its own as LicenseRefs:
+`LicenseRef-Homebrew-public-domain` and
+`LicenseRef-Homebrew-cannot-represent`. An allow-list must name them to
+allow them, and a deny-list treats them as unknown. A formula that names no
+licence (some old bottles' indexes) has an unknown licence, which follows the
+policy's `unknown_action`.
+
 ## Permissions
 
 `homebrew:pull`, held by the system roles that hold the other pull
@@ -126,10 +140,10 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 
 | Control | Coverage | Needs | Detail |
 | --- | --- | --- | --- |
-| Name reputation | ✕ Gap |  | Not built yet for homebrew. |
+| Name reputation | — Not offered |  | Only homebrew/core formulae are served, and Homebrew reviews each before it is merged, so a name close to a popular one is a real formula, not an imitation. |
 | Minimum release age | ✕ Gap |  | Not used. Homebrew's metadata points every up-to-date client at the latest version only, so holding a new version back would leave nothing to install. |
 | Advisory blocking | ● Covered |  | Homebrew's own advisory feed, matched against the bottle's formula and version; findings against a formula's bundled resources included. |
-| License policy | ✕ Gap |  | Not built yet for homebrew. |
+| License policy | ● Covered |  | The SPDX expression the formula's signed metadata or bottle index names. A formula that names none has an unknown license, which follows the policy's unknown_action (refused by default). |
 | Registry signature | — Not offered |  | homebrew/core publishes no registry signature. |
 | Build attestation | ✕ Gap |  | Not checked by kurra. Each bottle has a GitHub build attestation, which brew verifies itself with HOMEBREW_VERIFY_ATTESTATIONS=1, including for bottles served through kurra. |
 | Digest check | ● Covered |  | The SHA-256 each bottle is named by, and the digest ghcr.io gives each bottle index. |
