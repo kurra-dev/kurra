@@ -64,6 +64,14 @@ func (s *fakeStore) ConflictCount(context.Context) (int64, error) { return 0, ni
 
 func (s *fakeStore) InUse(context.Context) (bool, error) { return s.inUse, nil }
 
+func (s *fakeStore) Bottle(context.Context, string) (BottleRow, bool, error) {
+	return BottleRow{}, false, nil
+}
+
+func (s *fakeStore) Formula(context.Context, string) (string, string, bool, error) {
+	return "", "", false, nil
+}
+
 // withTestKey makes VerifyJWS trust a key the test signs with.
 func withTestKey(t *testing.T) *rsa.PrivateKey {
 	t.Helper()

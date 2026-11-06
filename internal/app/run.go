@@ -865,7 +865,8 @@ func run(version string, ed Edition) int {
 			log.Fatalf("wire kev sync: %v", err)
 		}
 	}
-	if err := newHomebrewSeedExtension(jobRegistry, homebrewpg.New(database),
+	homebrewStore := homebrewpg.New(database)
+	if err := newHomebrewSeedExtension(jobRegistry, homebrewStore,
 		newHomebrewMetadataClient(gateway, upstreamHTTPClient), providers.MeterProvider, logger); err != nil {
 		log.Fatalf("wire homebrew seed: %v", err)
 	}
@@ -1197,6 +1198,7 @@ func run(version string, ed Edition) int {
 		RPMHosted:        hostedDeps.RPMHosted,
 		AptHosted:        hostedDeps.AptHosted,
 		ApkHosted:        hostedDeps.ApkHosted,
+		HomebrewMap:      homebrewStore,
 		RubyGemsHosted:   hostedDeps.RubyGemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,

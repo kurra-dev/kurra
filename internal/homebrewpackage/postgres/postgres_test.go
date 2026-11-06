@@ -2,6 +2,7 @@ package postgres
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -136,6 +137,42 @@ func TestPutBottles_FirstIdentityWins(t *testing.T) {
 	}
 	if got := readRow(t, database, digest(2)); *got.License != "Apache-2.0" || *got.VersionScheme != 1 {
 		t.Errorf("row after refill = %+v", got)
+	}
+}
+
+func TestLookup(t *testing.T) {
+	s, _ := connect(t)
+	ctx := context.Background()
+	signed := row(1, "openssl@3", "3.6.0_2")
+	signed.License, signed.VersionScheme, signed.Source, signed.Tags = "Apache-2.0", scheme(1), homebrewpackage.SourceSignedMetadata, []string{"arm64_tahoe", "arm64_sonoma"}
+	if _, err := s.PutBottles(ctx, []homebrewpackage.BottleRow{signed, row(2, "jq", "1.8.2"), row(2, "yq", "4.0")}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, ok, err := s.Bottle(ctx, digest(1))
+	if err != nil || !ok {
+		t.Fatalf("Bottle = %v, %v", ok, err)
+	}
+	if got.Repository != "homebrew/core/openssl/3" || got.Formula != "openssl@3" || got.Version != "3.6.0_2" || got.License != "Apache-2.0" ||
+		got.VersionScheme == nil || *got.VersionScheme != 1 || !slices.Equal(got.Tags, []string{"arm64_sonoma", "arm64_tahoe"}) {
+		t.Errorf("Bottle = %+v", got)
+	}
+	if _, ok, err := s.Bottle(ctx, digest(9)); ok || err != nil {
+		t.Errorf("missing digest: %v, %v", ok, err)
+	}
+	// jq's digest was also listed under yq: it is refused under either.
+	if _, ok, err := s.Bottle(ctx, digest(2)); ok || !errors.Is(err, homebrewpackage.ErrConflicted) {
+		t.Errorf("conflicted digest: %v, %v; want ErrConflicted", ok, err)
+	}
+
+	if err := s.PutFormulae(ctx, []homebrewpackage.Formula{{Name: "openssl@3", Version: "3.6.0_2"}}); err != nil {
+		t.Fatal(err)
+	}
+	if f, tag, ok, err := s.Formula(ctx, "homebrew/core/openssl/3"); err != nil || !ok || f != "openssl@3" || tag != "3.6.0_2" {
+		t.Errorf("Formula = %q %q %v %v", f, tag, ok, err)
+	}
+	if _, _, ok, err := s.Formula(ctx, "homebrew/core/nope"); ok || err != nil {
+		t.Errorf("unknown repository: %v, %v", ok, err)
 	}
 }
 
