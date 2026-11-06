@@ -23,8 +23,11 @@ type RawAdvisory struct {
 	CWE                json.RawMessage `json:"cwe"`
 	CVSS               json.RawMessage `json:"cvss"`
 	Aliases            json.RawMessage `json:"aliases"`
-	Published          json.RawMessage `json:"published"`
-	Modified           json.RawMessage `json:"modified"`
+	// Upstream are the records an OSV record derives from: where a Homebrew
+	// record's CVE ids are.
+	Upstream  json.RawMessage `json:"upstream"`
+	Published json.RawMessage `json:"published"`
+	Modified  json.RawMessage `json:"modified"`
 }
 
 // ID is an advisory id: a JSON number for npm, a string ("GHSA-…",

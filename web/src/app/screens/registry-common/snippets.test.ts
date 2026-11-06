@@ -131,6 +131,35 @@ describe("snippetTabs", () => {
     );
   });
 
+  it("points brew at a Homebrew mirror without letting it fall back to ghcr.io", () => {
+    const brew = snippetTabs(
+      ctx({ id: "b", ecosystem: "homebrew", slug: "corp" }),
+    );
+    expect(brew.map((t) => t.id)).toEqual(["configure", "install"]);
+    const configure = tab(brew, "configure") ?? "";
+    expect(configure).toContain(
+      "export HOMEBREW_ARTIFACT_DOMAIN=https://k.test/homebrew/corp\n",
+    );
+    expect(configure).toContain("export HOMEBREW_ARTIFACT_DOMAIN_NO_FALLBACK=1");
+    expect(configure).toContain(
+      "export HOMEBREW_DOCKER_REGISTRY_TOKEN=$KURRA_TOKEN",
+    );
+    expect(configure).toContain(
+      "export HOMEBREW_API_DOMAIN=https://k.test/homebrew/api",
+    );
+    expect(tab(brew, "install")).toContain(
+      '[ "$HOMEBREW_ARTIFACT_DOMAIN_NO_FALLBACK" = 1 ]',
+    );
+    expect(tab(brew, "install")).toContain("brew install <FORMULA>");
+
+    // Without the metadata route brew reads it from formulae.brew.sh.
+    const off = snippetTabs({
+      ...ctx({ id: "b", ecosystem: "homebrew", slug: "corp" }),
+      homebrewMetadata: false,
+    });
+    expect(tab(off, "configure")).not.toContain("HOMEBREW_API_DOMAIN=");
+  });
+
   it("never writes a literal token", () => {
     for (const eco of HOSTABLE) {
       for (const t of snippetTabs(

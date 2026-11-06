@@ -93,6 +93,7 @@ var settingKeys = map[ecosystem.Ecosystem]map[string]keyScope{
 		SettingUntaggedRetentionDays: scopeHosted,
 		SettingSignaturePolicy:       scopeHosted,
 	},
+	ecosystem.Homebrew: {},
 }
 
 // SettingKeys lists, sorted, the settings besides delivery_mode that a registry

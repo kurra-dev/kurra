@@ -176,6 +176,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
+	"github.com/kurra-dev/kurra/internal/homebrewpackage"
+	homebrewpg "github.com/kurra-dev/kurra/internal/homebrewpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/invalidation"
 	"github.com/kurra-dev/kurra/internal/jobadmin"
@@ -864,6 +866,14 @@ func run(version string, ed Edition) int {
 			log.Fatalf("wire kev sync: %v", err)
 		}
 	}
+	homebrewStore := homebrewpg.New(database)
+	if err := newHomebrewSeedExtension(jobRegistry, homebrewStore,
+		newHomebrewMetadataClient(gateway, upstreamHTTPClient, homebrewMetadataTimeout),
+		newHomebrewMetadataClient(gateway, upstreamHTTPClient, homebrewAdvisoryTimeout),
+		homebrewIndexFetcher{gateway: gateway, client: upstreamHTTPClient}, osvIngestStore,
+		providers.MeterProvider, logger); err != nil {
+		log.Fatalf("wire homebrew seed: %v", err)
+	}
 
 	// Purges removed registries once their retention period ends. No
 	// entitlement check: it must keep running under a license lapse.
@@ -876,7 +886,7 @@ func run(version string, ed Edition) int {
 		gomodpackage.NewPurgeHook(stores.Go), composerpackage.NewPurgeHook(stores.Composer),
 		nugetpackage.NewPurgeHook(stores.NuGet), mavenpackage.NewPurgeHook(stores.Maven),
 		rpmpackage.NewPurgeHook(stores.RPM), aptpackage.NewPurgeHook(stores.Apt),
-		apkpackage.NewPurgeHook(stores.Apk),
+		apkpackage.NewPurgeHook(stores.Apk), homebrewpackage.NewPurgeHook(homebrewStore),
 		terraformpackage.NewPurgeHook(stores.TerraformModules, stores.TerraformProviders),
 	}
 	// Mirrors have catalog rows too, so this covers every ecosystem.
@@ -1192,6 +1202,8 @@ func run(version string, ed Edition) int {
 		RPMHosted:        hostedDeps.RPMHosted,
 		AptHosted:        hostedDeps.AptHosted,
 		ApkHosted:        hostedDeps.ApkHosted,
+		HomebrewMap:      homebrewStore,
+		HomebrewMetadata: homebrewMetadataOptions(ctx, cfg, gateway, upstreamHTTPClient),
 		RubyGemsHosted:   hostedDeps.RubyGemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,

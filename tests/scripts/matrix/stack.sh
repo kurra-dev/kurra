@@ -31,6 +31,11 @@
 # hundreds of requests a second, two for each call once the token exchange is
 # counted.
 #
+# Homebrew registries reach ghcr.io through kurra-matrix-brewproxy
+# (files/homebrew-fault-proxy.py), which passes everything through until a
+# suite tells it to fail (admin port 19901). The image is built with the
+# test-only homebrewfault tag, which is what reads KURRA_TEST_HOMEBREW_UPSTREAM.
+#
 # State (admin token, build rev) lives in $MX_STATE (default
 # ${TMPDIR:-/tmp}/kurra-matrix), mode 0700.
 set -euo pipefail
@@ -45,6 +50,8 @@ APP="kurra-matrix-kurra"
 REG="kurra-matrix-registry"
 RUSTFS="kurra-matrix-rustfs"
 STORAGE="kurra-matrix-storage"
+BREWPROXY="kurra-matrix-brewproxy"
+BREWPROXY_ADMIN_PORT="${MX_PORT_BREWPROXY_ADMIN:-19901}"
 STORAGE_HOST="storage.local.kurra.dev"
 STORAGE_PORT="${MX_PORT_STORAGE:-19443}"
 STORAGE_ADMIN_PORT="${MX_PORT_STORAGE_ADMIN:-19900}"
@@ -84,7 +91,7 @@ build_image() {
   docker build -q -f deploy/Dockerfile -t "$IMAGE" \
     --label "kurra-matrix.rev=${rev}" \
     --build-arg "MAIN_PKG=./enterprise/cmd/kurra" \
-    --build-arg "GO_BUILD_TAGS=enterprise devlicense" \
+    --build-arg "GO_BUILD_TAGS=enterprise devlicense homebrewfault" \
     --build-arg "GO_LDFLAGS=-X github.com/kurra-dev/kurra/enterprise/internal/license.devPublicKeyBase64=$(cat deploy/dev-license/public.key)" \
     "$ctx" >/dev/null
 }
@@ -155,6 +162,10 @@ up() {
     -e POSTGRES_USER=kurra -e POSTGRES_PASSWORD=kurra -e POSTGRES_DB=kurra postgres:16 >/dev/null
   docker run -d --name "$REG" --label kurra-matrix=stack -p "${REG_PORT}:5000" registry:2 >/dev/null
   start_storage
+  docker run -d --name "$BREWPROXY" --network "$NET" --label kurra-matrix=stack \
+    -p "${BREWPROXY_ADMIN_PORT}:9901" \
+    -v "${ROOT}/tests/scripts/matrix/files/homebrew-fault-proxy.py:/proxy.py:ro" \
+    python:3.12-alpine python /proxy.py >/dev/null
   local i
   for i in $(seq 1 40); do
     # TCP, not the socket: the image's init server listens on the socket only.
@@ -184,6 +195,7 @@ up() {
     -e KURRA_NPM_MAX_PUBLISH_BYTES=1048576 -e KURRA_PYPI_MAX_UPLOAD_BYTES=1048576 -e KURRA_CARGO_MAX_PUBLISH_BYTES=1048576 -e KURRA_RUBYGEMS_MAX_PUSH_BYTES=1048576 -e KURRA_GO_MAX_UPLOAD_BYTES=1048576 -e KURRA_COMPOSER_MAX_UPLOAD_BYTES=1048576 -e KURRA_NUGET_MAX_PUSH_BYTES=1048576 -e KURRA_MAVEN_MAX_DEPLOY_BYTES=1048576 -e KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES=1048576 -e KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES=1048576 -e KURRA_OCI_MAX_BLOB_BYTES=1048576 -e KURRA_HELM_MAX_CHART_BYTES=1048576 -e KURRA_RPM_MAX_UPLOAD_BYTES=1048576 -e KURRA_APT_MAX_UPLOAD_BYTES=1048576 -e KURRA_APK_MAX_UPLOAD_BYTES=1048576 \
     -e KURRA_TENANT_RATE_LIMIT=2000 -e KURRA_TENANT_RATE_BURST=4000 -e KURRA_TENANT_CONCURRENCY_LIMIT=200 \
     -e KURRA_BOOTSTRAP_TOKEN_FILE=/tmp/bootstrap-token -e KURRA_BOOTSTRAP_TOKEN_TTL=720h \
+    -e "KURRA_TEST_HOMEBREW_UPSTREAM=http://${BREWPROXY}:8080" \
     "$IMAGE" >/dev/null
 
   for i in $(seq 1 60); do
@@ -232,7 +244,7 @@ up() {
 
 down() {
   local c
-  for c in "$APP" "$PG" "$REG" "$STORAGE" "$RUSTFS"; do
+  for c in "$APP" "$PG" "$REG" "$STORAGE" "$RUSTFS" "$BREWPROXY"; do
     docker rm -f "$c" >/dev/null 2>&1 || true
   done
   docker network rm "$NET" >/dev/null 2>&1 || true

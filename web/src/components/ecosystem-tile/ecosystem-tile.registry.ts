@@ -14,7 +14,8 @@ export type Ecosystem =
   | "composer"
   | "rpm"
   | "apk"
-  | "rubygems";
+  | "rubygems"
+  | "homebrew";
 
 export const ECOSYSTEM_NAMES: Readonly<Record<Ecosystem, string>> = {
   npm: "npm",
@@ -31,6 +32,7 @@ export const ECOSYSTEM_NAMES: Readonly<Record<Ecosystem, string>> = {
   rpm: "RPM",
   apk: "Alpine (apk)",
   rubygems: "RubyGems",
+  homebrew: "Homebrew",
 };
 
 export const ECOSYSTEM_IDS = Object.keys(ECOSYSTEM_NAMES) as Ecosystem[];
@@ -52,4 +54,5 @@ export const GLYPH_SOURCES: Readonly<Record<Ecosystem, GlyphSource>> = {
   rpm: { source: "Simple Icons (CC0)", slug: "redhat" },
   apk: { source: "Simple Icons (CC0)", slug: "alpinelinux" },
   rubygems: { source: "Simple Icons (CC0)", slug: "rubygems" },
+  homebrew: { source: "Simple Icons (CC0)", slug: "homebrew" },
 };

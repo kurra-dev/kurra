@@ -65,8 +65,9 @@ func (a RawAdvisory) CWEs() []string { return decodeStrings(a.CWE) }
 var ghsaInURL = regexp.MustCompile(`(?i)/advisories/(GHSA(?:-[0-9a-z]{4}){3})(?:[/?#]|$)`)
 
 // AliasIDs returns the other ids the advisory is known by: the source's
-// own "aliases" (CVE ids and so on) plus the GHSA id read from a
-// github.com/advisories URL (npm's numeric id is not a public id). The
+// own "aliases" (CVE ids and so on), the records an OSV record derives from
+// ("upstream", where a Homebrew record's CVE ids are), and the GHSA id read
+// from a github.com/advisories URL (npm's numeric id is not a public id). The
 // primary id is never repeated.
 func (a RawAdvisory) AliasIDs() []string {
 	var out []string
@@ -81,6 +82,9 @@ func (a RawAdvisory) AliasIDs() []string {
 		add(strings.ToUpper(m[1][:4]) + strings.ToLower(m[1][4:]))
 	}
 	for _, v := range decodeStrings(a.Aliases) {
+		add(v)
+	}
+	for _, v := range decodeStrings(a.Upstream) {
 		add(v)
 	}
 	return out

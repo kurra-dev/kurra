@@ -23,6 +23,7 @@ import {
   useSetGovernanceOverride,
 } from "../../lib/queries/package-detail";
 import type { ArtifactDetail } from "../../lib/types-package-detail";
+import { isEcosystem } from "./format";
 import type { GovernanceAction } from "./governance-entries";
 import {
   usePackageDetailMessages,
@@ -42,6 +43,7 @@ function ErrorAlert({ error }: { error: Failure }) {
 
 function ReasonForm({
   kind,
+  ecosystem,
   name,
   version,
   scope,
@@ -49,6 +51,7 @@ function ReasonForm({
   onDone,
 }: {
   kind: "block" | "exception";
+  ecosystem: string;
   name: string;
   version: string;
   scope: DecisionScope;
@@ -93,6 +96,14 @@ function ReasonForm({
       </DialogHeader>
       <DialogBody>
         {error ? <ErrorAlert error={error} /> : null}
+        {scope === "version" && isEcosystem(ecosystem, "homebrew") ? (
+          <p
+            data-slot="single-version-note"
+            className="m-0 text-small text-fg-muted"
+          >
+            {t.homebrewSingleVersion}
+          </p>
+        ) : null}
         <Field optional={block}>
           <FieldLabel>{t.reasonLabel}</FieldLabel>
           <Textarea
@@ -145,6 +156,7 @@ export function BlockVersionDialog({
         {target ? (
           <ReasonForm
             kind="block"
+            ecosystem={target.ecosystem}
             name={target.name}
             version={target.version}
             scope="version"
@@ -231,6 +243,7 @@ export function GovernanceDialogs({
           {reasonKind ? (
             <ReasonForm
               kind={reasonKind}
+              ecosystem={ecosystem}
               name={name}
               version={version}
               scope={scope}

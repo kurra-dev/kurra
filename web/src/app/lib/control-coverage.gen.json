@@ -678,6 +678,57 @@
           "detail": "Classic repositories: the digest in index.yaml; a chart without one is cached and flagged. OCI charts: held by digest, not by tag."
         }
       ]
+    },
+    {
+      "ecosystem": "homebrew",
+      "controls": [
+        {
+          "control": "reputation",
+          "name": "Name reputation",
+          "level": "not_covered",
+          "cause": "ecosystem",
+          "detail": "Only homebrew/core formulae are served, and Homebrew reviews each before it is merged, so a name close to a popular one is a real formula, not an imitation."
+        },
+        {
+          "control": "minimum_age",
+          "name": "Minimum release age",
+          "level": "not_covered",
+          "cause": "kurra",
+          "detail": "Not used. Homebrew's metadata points every up-to-date client at the latest version only, so holding a new version back would leave nothing to install."
+        },
+        {
+          "control": "advisory",
+          "name": "Advisory blocking",
+          "level": "covered",
+          "detail": "Homebrew's own advisory feed, matched against the bottle's formula and version; findings against a formula's bundled resources included."
+        },
+        {
+          "control": "license",
+          "name": "License policy",
+          "level": "covered",
+          "detail": "The SPDX expression the formula's signed metadata or bottle index names. A formula that names none has an unknown license, which follows the policy's unknown_action (refused by default)."
+        },
+        {
+          "control": "registry_signature",
+          "name": "Registry signature",
+          "level": "not_covered",
+          "cause": "ecosystem",
+          "detail": "homebrew/core publishes no registry signature."
+        },
+        {
+          "control": "build_attestation",
+          "name": "Build attestation",
+          "level": "not_covered",
+          "cause": "kurra",
+          "detail": "Not checked by kurra. Each bottle has a GitHub build attestation, which brew verifies itself with HOMEBREW_VERIFY_ATTESTATIONS=1, including for bottles served through kurra."
+        },
+        {
+          "control": "digest",
+          "name": "Digest check",
+          "level": "covered",
+          "detail": "The SHA-256 each bottle is named by, and the digest ghcr.io gives each bottle index."
+        }
+      ]
     }
   ],
   "hosted": [

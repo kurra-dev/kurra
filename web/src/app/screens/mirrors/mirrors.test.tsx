@@ -169,17 +169,17 @@ beforeEach(() => {
   vi.stubGlobal(
     "ResizeObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
     },
   );
   vi.stubGlobal(
     "IntersectionObserver",
     class {
-      observe() { }
-      unobserve() { }
-      disconnect() { }
+      observe() {}
+      unobserve() {}
+      disconnect() {}
       takeRecords() {
         return [];
       }
@@ -636,6 +636,48 @@ describe("Mirrors: add", () => {
       ).toMatchObject({
         ecosystem: "helm",
         settings: { oci: true },
+      }),
+    );
+  });
+
+  it("fixes a Homebrew mirror's upstream to ghcr.io, and frees the field again for another ecosystem", async () => {
+    const fn = stubRegistriesApi(world());
+    const { user } = renderPage(admin, { new: "homebrew" });
+    const dialog = await formPage("Add mirror");
+    const upstream =
+      within(dialog).getByLabelText<HTMLInputElement>(/^Upstream URL/);
+    expect(upstream.value).toBe("https://ghcr.io");
+    expect(upstream).toHaveAttribute("readonly");
+    expect(
+      within(dialog).getByText(/a Homebrew mirror always fetches from there/),
+    ).toBeInTheDocument();
+
+    const choose = async (name: string) => {
+      await user.click(
+        within(dialog).getByRole("combobox", { name: /^Ecosystem/ }),
+      );
+      await user.click(await screen.findByRole("option", { name }));
+    };
+    await choose("npm");
+    const free =
+      within(dialog).getByLabelText<HTMLInputElement>(/^Upstream URL/);
+    expect(free.value).toBe("");
+    expect(free).not.toHaveAttribute("readonly");
+    await choose("Homebrew");
+    expect(
+      within(dialog).getByLabelText<HTMLInputElement>(/^Upstream URL/).value,
+    ).toBe("https://ghcr.io");
+
+    await user.type(within(dialog).getByLabelText(/^Slug/), "brew");
+    await submit(user, dialog);
+    await waitFor(() =>
+      expect(
+        calls(fn, "POST", "/api/v1/tenants/t1/registries")[0],
+      ).toMatchObject({
+        ecosystem: "homebrew",
+        kind: "mirror",
+        slug: "brew",
+        upstream_url: "https://ghcr.io",
       }),
     );
   });
@@ -1219,6 +1261,7 @@ describe("Mirrors: detail drawer", () => {
           registry_base_domain: "registry.test",
           registry_hostname_verify: "cname",
           registry_scheme: "http",
+          homebrew_metadata: true,
         },
       }),
     );
@@ -1354,7 +1397,9 @@ describe("Mirrors: client IP ranges in the drawer", () => {
     });
     expect(list).toHaveTextContent("10.0.0.0/8");
     expect(within(drawer).queryByLabelText(/^CIDR range/)).toBeNull();
-    expect(within(drawer).queryByRole("button", { name: "Add range" })).toBeNull();
+    expect(
+      within(drawer).queryByRole("button", { name: "Add range" }),
+    ).toBeNull();
     expect(
       within(drawer).queryByRole("button", { name: "Remove 10.0.0.0/8" }),
     ).toBeNull();
@@ -1486,7 +1531,9 @@ describe("Mirrors: client IP ranges on the Edit page", () => {
     );
     renderPage(admin, { edit: "deb" });
     await screen.findByRole("region", { name: "Signing keys" });
-    expect(screen.queryByRole("region", { name: "Client IP ranges" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Client IP ranges" }),
+    ).toBeNull();
     expect(urls(fn).some((u) => u.includes("/access/allowlist"))).toBe(false);
   });
 });
@@ -1538,6 +1585,7 @@ describe("Mirrors: hostname-addressed registries", () => {
           registry_base_domain: "local.kurra.dev",
           registry_hostname_verify: "cname",
           registry_scheme: "http",
+          homebrew_metadata: true,
         },
       }),
     );
@@ -1582,6 +1630,7 @@ describe("Mirrors: hostname-addressed registries", () => {
           registry_base_domain: "",
           registry_hostname_verify: "cname",
           registry_scheme: "https",
+          homebrew_metadata: true,
         },
       }),
     );
@@ -1654,7 +1703,9 @@ describe("Mirrors: hostname-addressed registries", () => {
     expect(
       within(page).getByRole("button", { name: "Manage hostnames" }),
     ).toBeInTheDocument();
-    expect(within(page).getByText(/other hostnames keep working/i)).toBeInTheDocument();
+    expect(
+      within(page).getByText(/other hostnames keep working/i),
+    ).toBeInTheDocument();
   });
 
   it("shows no hostname on the Edit form of a path-addressed registry", async () => {
@@ -1678,7 +1729,9 @@ describe("Mirrors: custom hostnames", () => {
     const first = renderPage(admin, { new: "docker" });
     const page = await formPage("Add mirror");
     expect(await customField(page)).toBeInTheDocument();
-    expect(page).toHaveTextContent("Optional. A name such as docker.example.com");
+    expect(page).toHaveTextContent(
+      "Optional. A name such as docker.example.com",
+    );
     first.unmount();
 
     renderPage(admin, { new: "npm" });
@@ -1711,14 +1764,9 @@ describe("Mirrors: custom hostnames", () => {
     stubRegistriesApi(world());
     const first = renderPage(admin, { new: "docker" });
     let page = await formPage("Add mirror");
-    await first.user.type(
-      await customField(page),
-      "acme.registry.example.com",
-    );
+    await first.user.type(await customField(page), "acme.registry.example.com");
     expect(page).toHaveTextContent("so nothing else needs setting up");
-    expect(
-      within(page).queryByText("Add this DNS record first"),
-    ).toBeNull();
+    expect(within(page).queryByText("Add this DNS record first")).toBeNull();
     first.unmount();
 
     stubRegistriesApi(
@@ -1728,15 +1776,14 @@ describe("Mirrors: custom hostnames", () => {
           registry_base_domain: "registry.example.com",
           registry_hostname_verify: "off",
           registry_scheme: "https",
+          homebrew_metadata: true,
         },
       }),
     );
     const second = renderPage(admin, { new: "docker" });
     page = await formPage("Add mirror");
     await second.user.type(await customField(page), "docker.acme.com");
-    expect(
-      within(page).queryByText("Add this DNS record first"),
-    ).toBeNull();
+    expect(within(page).queryByText("Add this DNS record first")).toBeNull();
   });
 
   it("makes the platform hostname optional beside a custom one, and sends the hostname without a slug", async () => {
@@ -1823,7 +1870,9 @@ describe("Mirrors: custom hostnames", () => {
     const field = await customField(page);
     await waitFor(() => expect(field).toHaveAttribute("aria-invalid", "true"));
     expect(
-      within(page).getByText(/docker\.acme\.com CNAME hub\.registry\.example\.com/),
+      within(page).getByText(
+        /docker\.acme\.com CNAME hub\.registry\.example\.com/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -2053,7 +2102,7 @@ describe("Mirrors: remove, restore and purge", () => {
         fn.mock.calls.some(
           ([u, i]) =>
             new URL(String(u), "http://x").pathname ===
-            "/api/v1/tenants/t1/registries/hub" &&
+              "/api/v1/tenants/t1/registries/hub" &&
             (i as RequestInit).method === "DELETE",
         ),
       ).toBe(true),
@@ -2301,7 +2350,7 @@ describe("Mirrors: pseudo-locale", () => {
     /^platform-team$/,
     "Clients must reach the storage endpoint for layers.",
     // Ecosystem names, which are proper nouns.
-    /^(npm|PyPI|Maven|NuGet|Go|Cargo|RubyGems|Composer|Terraform|Alpine \(apk\)|OCI \(Docker\)|Docker|Helm.*|apt|RPM)$/,
+    /^(npm|PyPI|Maven|NuGet|Go|Cargo|RubyGems|Composer|Terraform|Alpine \(apk\)|OCI \(Docker\)|Docker|Helm.*|apt|RPM|Homebrew)$/,
     // Text that components and screens outside this owner still draw in English.
     /^(Any|Wrap lines|Wrap|More actions|Warning:|Cancel|No changes to save)$/,
   ];
@@ -2463,7 +2512,9 @@ describe("Mirrors: signing keys on the Edit page", () => {
     ).toBeInTheDocument();
     await user.keyboard("{Escape}");
     await waitFor(() =>
-      expect(screen.queryByRole("dialog", { name: "Register a key" })).toBeNull(),
+      expect(
+        screen.queryByRole("dialog", { name: "Register a key" }),
+      ).toBeNull(),
     );
   });
 

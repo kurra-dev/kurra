@@ -9,6 +9,7 @@ import {
   siDocker,
   siGo,
   siHelm,
+  siHomebrew,
   siNpm,
   siNuget,
   siPhp,
@@ -33,7 +34,8 @@ export type EcosystemId =
   | "composer"
   | "rpm"
   | "apk"
-  | "rubygems";
+  | "rubygems"
+  | "homebrew";
 
 export type EcosystemEntry = {
   /** Product name as the tile shows it (ECO-04). */
@@ -78,6 +80,7 @@ export const ECOSYSTEMS: Record<EcosystemId, EcosystemEntry> = {
     note: "Alpine Linux mark identifies apk",
   },
   rubygems: { name: "RubyGems", path: siRubygems.path },
+  homebrew: { name: "Homebrew", path: siHomebrew.path },
 };
 
 export const ECOSYSTEM_IDS = Object.keys(ECOSYSTEMS) as EcosystemId[];

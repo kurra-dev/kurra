@@ -27,6 +27,7 @@ type dbVulnerability struct {
 	Details          string          `bun:"details,notnull"`
 	Aliases          []string        `bun:"aliases,array,notnull"`
 	Related          []string        `bun:"related,array,notnull"`
+	Upstream         []string        `bun:"upstream,array,notnull"`
 	PublishedAt      *time.Time      `bun:"published_at"`
 	ModifiedAt       time.Time       `bun:"modified_at,notnull"`
 	WithdrawnAt      *time.Time      `bun:"withdrawn_at"`
@@ -191,6 +192,7 @@ func buildRows(v osv.Vulnerability) (*dbVulnerability, []dbAffectedPackage, erro
 		Details:          v.Details,
 		Aliases:          nonNilStrings(v.Aliases),
 		Related:          nonNilStrings(v.Related),
+		Upstream:         nonNilStrings(v.Upstream),
 		ModifiedAt:       v.Modified,
 		Severity:         severity,
 		References:       references,
@@ -242,6 +244,7 @@ func upsertVulnerabilityRows(ctx context.Context, tx bun.Tx, rows []dbVulnerabil
 		Set("details = EXCLUDED.details").
 		Set("aliases = EXCLUDED.aliases").
 		Set("related = EXCLUDED.related").
+		Set("upstream = EXCLUDED.upstream").
 		Set("published_at = EXCLUDED.published_at").
 		Set("modified_at = EXCLUDED.modified_at").
 		Set("withdrawn_at = EXCLUDED.withdrawn_at").
@@ -263,6 +266,7 @@ type affectedLookupRow struct {
 	Summary           string          `bun:"summary"`
 	Severity          json.RawMessage `bun:"severity"`
 	Aliases           []string        `bun:"aliases,array"`
+	Upstream          []string        `bun:"upstream,array"`
 	PublishedAt       *time.Time      `bun:"published_at"`
 	ModifiedAt        time.Time       `bun:"modified_at"`
 	OSVEcosystem      string          `bun:"osv_ecosystem"`
@@ -272,6 +276,7 @@ type affectedLookupRow struct {
 	Versions          []string        `bun:"versions,array"`
 	EcosystemSpecific json.RawMessage `bun:"ecosystem_specific"`
 	DatabaseSpecific  json.RawMessage `bun:"database_specific"`
+	RecordSpecific    json.RawMessage `bun:"record_specific"`
 }
 
 // FindAffecting implements osv.Store — see its doc. Only ever returns
@@ -282,9 +287,9 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 	var rows []affectedLookupRow
 	err := s.db.NewSelect().
 		TableExpr("osv_affected_packages AS ap").
-		ColumnExpr(`ap.vulnerability_id, v.summary, v.severity, v.aliases, v.published_at, v.modified_at,
+		ColumnExpr(`ap.vulnerability_id, v.summary, v.severity, v.aliases, v.upstream, v.published_at, v.modified_at,
 			ap.osv_ecosystem, ap.package_name, ap.purl, ap.ranges,
-			ap.versions, ap.ecosystem_specific, ap.database_specific`).
+			ap.versions, ap.ecosystem_specific, ap.database_specific, v.database_specific AS record_specific`).
 		Join("JOIN osv_vulnerabilities AS v ON v.id = ap.vulnerability_id").
 		Where("ap.kurra_ecosystem = ?", kurraEcosystem).
 		Where("ap.lookup_name = ?", osv.LookupName(kurraEcosystem, packageName)).
@@ -306,11 +311,13 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 		}
 
 		rec := osv.AffectedRecord{
-			VulnerabilityID: r.VulnerabilityID,
-			Summary:         osv.SummaryOrDefault(r.Summary),
-			Severity:        severity,
-			Aliases:         r.Aliases,
-			Modified:        r.ModifiedAt,
+			VulnerabilityID:  r.VulnerabilityID,
+			Summary:          osv.SummaryOrDefault(r.Summary),
+			Severity:         severity,
+			Aliases:          r.Aliases,
+			Upstream:         r.Upstream,
+			DatabaseSpecific: r.RecordSpecific,
+			Modified:         r.ModifiedAt,
 		}
 		if r.PublishedAt != nil {
 			rec.Published = *r.PublishedAt

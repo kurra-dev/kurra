@@ -330,6 +330,55 @@ Prometheus: `kurra_kev_sync_seconds_since_success` and
 Useful alerts: the gauge above 86400, an absent gauge on a day-old process, and
 any `rejected` run.
 
+## Homebrew formula metadata
+
+kurra serves Homebrew's signed formula metadata at `/homebrew/api/`, for brew's
+`HOMEBREW_API_DOMAIN`, without authentication (see `docs/homebrew/README.md`):
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_HOMEBREW_METADATA_ENABLED` | `true` | Serve the route. Off, it is a 404 and brew reads formulae.brew.sh itself. |
+| `KURRA_HOMEBREW_METADATA_DIR` | the temp directory | Where each replica keeps its copies, in a `kurra-homebrew-metadata-*` directory of its own; nothing else there is touched, and such directories untouched for a day are removed. The chart mounts a disk-backed emptyDir (`homebrewMetadata`). |
+| `KURRA_HOMEBREW_METADATA_BUDGET_BYTES` | `1073741824` | The disk those copies may take, gzip copies included; every platform's current files take about 300 MB. |
+| `KURRA_HOMEBREW_METADATA_RATE`, `_BURST` | `5`, `50` | Requests per second per client address (an IPv6 /64). Set `KURRA_TRUSTED_PROXIES` behind an ingress, or every client shares its address. |
+
+Each replica fetches a file from formulae.brew.sh when a client asks for it and
+it holds none fresher than a minute, through the same rate limits, backoff and
+private-address rules as every other upstream fetch. The route writes nothing
+to the database.
+
+A homebrew registry finds out which formula a bottle digest belongs to from a
+deployment-wide map, seeded from Homebrew's signed formula metadata. The job
+(`homebrew.seed` in the Jobs admin) looks every 5 minutes, and fetches nothing
+until some tenant has a homebrew registry, and then once an hour: a new
+deployment's first homebrew registry is seeded within 5 minutes. Each fetch is a
+conditional request for
+`https://formulae.brew.sh/api/formula.jws.json` (about 5 MB compressed, 35 MB
+decoded), through the same rate limits, backoff and private-address rules as
+every other upstream fetch, refused if it redirects. Usually the answer is a
+304. The file is verified against the public key brew ships before anything is
+applied; one that fails verification, lists no bottles, or is over 128 MB is
+refused and the job is cancelled, not retried. Rows are only ever added, so an
+older file applies nothing.
+
+Prometheus: `kurra_homebrew_seed_runs_total{result}` (`applied`,
+`not_modified`, `unchanged`, `idle`, `failed`, `rejected`),
+`kurra_homebrew_seed_seconds_since_verified` (reported only while a homebrew
+registry exists) and `kurra_homebrew_bottle_conflicts`. Useful alerts: the
+gauge above 86400, any `rejected` run, and conflicts above 0. A conflict is a
+bottle digest seen with two formula identities; pulls of it are refused, and
+the `homebrew: bottle digest seen with a second identity` error log names it.
+It should never happen.
+
+A bottle index a registry has been served is kept, and answered again
+whenever ghcr.io cannot confirm it: current brew stops an install when an index
+request fails. `kurra_homebrew_index_stored_copy_age_seconds` is a histogram of
+how long since ghcr.io last confirmed each index served that way. Alert when
+any falls above 604800 (7 days), for example
+`increase(kurra_homebrew_index_stored_copy_age_seconds_count[1h]) - increase(kurra_homebrew_index_stored_copy_age_seconds_bucket{le="604800"}[1h]) > 0`:
+a long ghcr.io outage, or a credential ghcr.io refuses. A refused credential
+also shows as `credential_rejected` in the registry's upstream health.
+
 ## TLS
 
 No TLS-terminating reverse proxy is bundled here (no Caddy, no nginx). If

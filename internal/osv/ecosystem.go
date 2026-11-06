@@ -2,6 +2,7 @@ package osv
 
 import (
 	"fmt"
+	"net/url"
 	"slices"
 	"strings"
 
@@ -74,6 +75,50 @@ func invertFamilies(descriptors []ecosystem.Descriptor) (toKurra map[string]stri
 func NormalizeEcosystem(raw string) (base, release, kurraEcosystem string) {
 	base, release, _ = strings.Cut(raw, ":")
 	return base, release, osvToKurra[base]
+}
+
+// ownFeed are the OSV families whose records an ecosystem publishes itself,
+// not on osv.dev.
+var ownFeed = func() map[string]bool {
+	m := map[string]bool{}
+	for _, d := range ecosystem.Descriptors() {
+		for _, f := range d.OSVFamilies {
+			m[f] = d.OSVOwnFeed
+		}
+	}
+	return m
+}()
+
+// FromOSVDev reports whether osvEcosystem's records come from osv.dev, so the
+// osv.dev sync fetches them. A family with a feed of its own is ingested by
+// its own job, and only that job records its sync progress.
+func FromOSVDev(osvEcosystem string) bool { return !ownFeed[osvEcosystem] }
+
+const osvDevVulnerability = "https://osv.dev/vulnerability/"
+
+// osvDevPrefixes are the id prefixes of databases osv.dev serves that
+// Homebrew's records derive from. CPANSA, for one, it does not.
+var osvDevPrefixes = []string{"CVE-", "GHSA-", "PYSEC-", "HSEC-", "OSV-", "GO-", "RUSTSEC-"}
+
+// VulnerabilityURL is the page a person reads rec on: its osv.dev page, or,
+// for a record whose family osv.dev does not carry (Homebrew's), the osv.dev
+// page of the first upstream record osv.dev serves, else the formula's page.
+func VulnerabilityURL(rec AffectedRecord) string {
+	base, _, _ := NormalizeEcosystem(rec.Affected.Package.Ecosystem)
+	if FromOSVDev(base) {
+		return osvDevVulnerability + url.PathEscape(rec.VulnerabilityID)
+	}
+	for _, id := range rec.Upstream {
+		for _, p := range osvDevPrefixes {
+			if strings.HasPrefix(id, p) {
+				return osvDevVulnerability + url.PathEscape(id)
+			}
+		}
+	}
+	if base == "Homebrew" {
+		return "https://formulae.brew.sh/formula/" + url.PathEscape(rec.Affected.Package.Name)
+	}
+	return osvDevVulnerability + url.PathEscape(rec.VulnerabilityID)
 }
 
 // OSVFamilies resolves kurraEcosystem to every OSV ecosystem family that maps

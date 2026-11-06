@@ -5,6 +5,7 @@ import { msg } from "@lingui/core/macro";
 
 import { ecosystemName } from "../package-detail/ecosystem";
 import { REGISTRY_ECOSYSTEMS } from "../../lib/types-registries";
+import settingKeys from "./setting-keys.gen.json";
 
 export interface Choice {
   /** The URL value: the ecosystem id, or `helm-oci`. */
@@ -77,17 +78,19 @@ export const sortedChoices = (): Choice[] =>
 
 /**
  * The choices a registry of `kind` can be: those with a row of that kind in the delivery capability table. Until the
- * table loads every choice is offered; the server refuses a kind the ecosystem can't be.
+ * table loads, or if it fails to, the kinds setting-keys.gen.json lists for each ecosystem stand in for it.
  */
 export const offeredChoices = (
   kind: string,
   table: readonly { ecosystem: string; kind: string }[] | undefined,
 ): Choice[] =>
-  table
-    ? sortedChoices().filter((c) =>
-        table.some((e) => e.ecosystem === c.ecosystem && e.kind === kind),
-      )
-    : sortedChoices();
+  sortedChoices().filter((c) =>
+    table
+      ? table.some((e) => e.ecosystem === c.ecosystem && e.kind === kind)
+      : Object.hasOwn(kindsByEcosystem[c.ecosystem] ?? {}, kind),
+  );
+
+const kindsByEcosystem = settingKeys as Record<string, Record<string, unknown>>;
 
 /** The offered choice with `id`, else the first choice if it is offered, else the first offered one. */
 export const pickChoice = (

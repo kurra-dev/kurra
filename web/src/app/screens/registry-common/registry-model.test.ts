@@ -50,7 +50,7 @@ describe("addressing", () => {
   });
 
   it("offers helm twice, as a chart repository and as an OCI registry", () => {
-    expect(CHOICES).toHaveLength(15);
+    expect(CHOICES).toHaveLength(16);
     expect(choiceById("helm-oci")?.settings).toEqual({ oci: true });
     expect(choiceById("helm")?.settings).toBeUndefined();
     expect(choiceById("nope")).toBeUndefined();
@@ -88,8 +88,14 @@ describe("addressing", () => {
     expect(ids("mirror")).toEqual(["cargo", "npm"]);
     // Both Helm choices share the ecosystem's rows.
     expect(ids("hosted")).toEqual(["helm", "helm-oci", "npm"]);
-    // Until the table loads, everything is offered.
-    expect(offeredChoices("hosted", undefined)).toHaveLength(CHOICES.length);
+    // Without the table, each ecosystem is offered for the kinds it can be:
+    // homebrew under mirrors only.
+    const fallback = (kind: string) =>
+      offeredChoices(kind, undefined).map((c) => c.id);
+    expect(fallback("mirror")).toHaveLength(CHOICES.length);
+    expect(fallback("mirror")).toContain("homebrew");
+    expect(fallback("hosted")).toHaveLength(CHOICES.length - 1);
+    expect(fallback("hosted")).not.toContain("homebrew");
   });
 
   it("selects only an offered choice", () => {
@@ -885,13 +891,19 @@ describe("keys the server accepts", () => {
     storage: "ready",
   };
 
-  it("lists every ecosystem and both kinds, sorted", () => {
+  it("lists every ecosystem and each kind it can be, sorted", () => {
+    const mirrorOnly = new Set(["homebrew"]);
     expect(Object.keys(table).sort()).toEqual([...REGISTRY_ECOSYSTEMS].sort());
     for (const eco of REGISTRY_ECOSYSTEMS)
-      for (const kind of kinds)
+      for (const kind of kinds) {
+        if (kind === "hosted" && mirrorOnly.has(eco)) {
+          expect(table[eco]?.[kind], `${eco} ${kind}`).toBeUndefined();
+          continue;
+        }
         expect(table[eco]?.[kind], `${eco} ${kind}`).toEqual(
           [...(table[eco]?.[kind] ?? [])].sort(),
         );
+      }
   });
 
   it("covers every control the page offers", () => {

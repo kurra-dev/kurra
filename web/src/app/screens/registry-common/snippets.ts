@@ -26,6 +26,8 @@ export interface SnippetContext {
   /** The public base URL: the host of the admin API and of every path-addressed registry. */
   origin: string;
   tenantId: string;
+  /** Whether the deployment serves Homebrew's metadata at <origin>/homebrew/api/ (discovery); on when unknown. */
+  homebrewMetadata?: boolean;
 }
 
 const lines = (...l: string[]) => l.join("\n");
@@ -404,6 +406,34 @@ function plan(c: SnippetContext): Plan {
         },
       };
     }
+    case "homebrew":
+      // docs/homebrew/README.md: brew rewrites ghcr.io bottle URLs to the artifact domain, and without NO_FALLBACK it
+      // retries a failed bottle at ghcr.io with the same token.
+      return {
+        configure: {
+          language: "shell",
+          code: lines(
+            "# ~/.zprofile or ~/.bash_profile",
+            `export HOMEBREW_ARTIFACT_DOMAIN=${bare}`,
+            "export HOMEBREW_ARTIFACT_DOMAIN_NO_FALLBACK=1  # required: without it brew sends the token to ghcr.io",
+            `export HOMEBREW_DOCKER_REGISTRY_TOKEN=${TOKEN}`,
+            ...(c.homebrewMetadata === false
+              ? []
+              : [`export HOMEBREW_API_DOMAIN=${c.origin}/homebrew/api`]),
+          ),
+        },
+        install: {
+          language: "shell",
+          code: lines(
+            "# Check the setup first",
+            `[ "$HOMEBREW_ARTIFACT_DOMAIN_NO_FALLBACK" = 1 ] || echo "Set HOMEBREW_ARTIFACT_DOMAIN_NO_FALLBACK=1 before using brew" >&2`,
+            "brew config | grep -E '^HOMEBREW_(API|ARTIFACT)_DOMAIN'",
+            `curl -fsS -o /dev/null -H "Authorization: Bearer $HOMEBREW_DOCKER_REGISTRY_TOKEN" "$HOMEBREW_ARTIFACT_DOMAIN/v2/" && echo "kurra accepts the token"`,
+            "",
+            "brew install <FORMULA>",
+          ),
+        },
+      };
     default:
       return {
         install: { language: "shell", code: `# ${url}` },

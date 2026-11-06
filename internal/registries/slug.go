@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 )
 
 // MaxSlugLength is the longest a DNS label can be.
@@ -68,6 +70,20 @@ func ValidateHostnameSlug(slug string) error {
 	}
 	if reservedLabels[slug] {
 		return invalidSlug("%q is reserved", slug)
+	}
+	return nil
+}
+
+// reservedEcosystemSlugs are path-addressed slugs an ecosystem's own routes
+// use: /homebrew/api/ is the formula metadata route.
+var reservedEcosystemSlugs = map[ecosystem.Ecosystem]map[string]bool{
+	ecosystem.Homebrew: {"api": true},
+}
+
+// ValidateEcosystemSlug refuses a slug that eco's routes keep for themselves.
+func ValidateEcosystemSlug(eco ecosystem.Ecosystem, slug string) error {
+	if reservedEcosystemSlugs[eco][slug] {
+		return invalidSlug("%q is reserved for %s", slug, eco)
 	}
 	return nil
 }

@@ -103,7 +103,8 @@ type Record struct {
 	Path       string
 	// Platform is a human-readable OS/arch label ("linux_amd64") — see
 	// registry.Artifact.Platform's doc. Empty for every ecosystem but
-	// Terraform's provider archives; when non-empty, it's the real
+	// Terraform's provider archives and Homebrew's bottles; when non-empty,
+	// it's the real
 	// dimension distinguishing rows that otherwise share Ecosystem/Name/
 	// Version, not something derived from Path.
 	Platform   string

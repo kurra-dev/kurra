@@ -301,8 +301,19 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		RegistrySignature: covered("Package signature: provider archives, against their signed SHA256SUMS. The checksums are signed by the key HashiCorp's registry pins for its own namespace, and by the key the upstream's response embeds for any other. Modules publish nothing to check, and the registry's response is not itself signed."),
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
+	ecosystem.Homebrew: {
+		DigestCheck:       covered("The SHA-256 each bottle is named by, and the digest ghcr.io gives each bottle index."),
+		Reputation:        ecosystemLacks("Only homebrew/core formulae are served, and Homebrew reviews each before it is merged, so a name close to a popular one is a real formula, not an imitation."),
+		MinimumAge:        kurraLacks("Not used. Homebrew's metadata points every up-to-date client at the latest version only, so holding a new version back would leave nothing to install."),
+		Advisory:          covered("Homebrew's own advisory feed, matched against the bottle's formula and version; findings against a formula's bundled resources included."),
+		License:           covered("The SPDX expression the formula's signed metadata or bottle index names. A formula that names none has an unknown license, which follows the policy's unknown_action (refused by default)."),
+		RegistrySignature: ecosystemLacks("homebrew/core publishes no registry signature."),
+		BuildAttestation:  kurraLacks("Not checked by kurra. Each bottle has a GitHub build attestation, which brew verifies itself with HOMEBREW_VERIFY_ATTESTATIONS=1, including for bottles served through kurra."),
+	},
 }
 
+// homebrewNotBuilt is the coverage of a homebrew control kurra has but does
+// not apply to bottles yet.
 // HostedControls lists the controls a hosted registry has, in the order tables
 // show them. The others run on the mirror pull path and have nothing to judge
 // in a registry kurra is the origin of. A hosted registry decides these when a

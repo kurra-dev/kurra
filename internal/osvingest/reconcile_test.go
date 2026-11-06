@@ -60,8 +60,14 @@ func TestReconcile_EnabledEnablesEverySupportedEcosystem(t *testing.T) {
 	if got := enabledSet(t, store); !slices.Equal(got, want) {
 		t.Errorf("enabled = %v, want %v", got, want)
 	}
-	if !slices.Equal(enq.bootstraps, want) {
-		t.Errorf("bootstraps = %v, want %v", enq.bootstraps, want)
+	// Homebrew's records are not on osv.dev: it is enabled, but its own job
+	// ingests it.
+	fromOSVDev := slices.DeleteFunc(slices.Clone(want), func(f string) bool { return !osv.FromOSVDev(f) })
+	if !slices.Contains(want, "Homebrew") || slices.Contains(fromOSVDev, "Homebrew") {
+		t.Fatalf("Homebrew is not an enabled family with its own feed: %v", want)
+	}
+	if !slices.Equal(enq.bootstraps, fromOSVDev) {
+		t.Errorf("bootstraps = %v, want %v", enq.bootstraps, fromOSVDev)
 	}
 }
 

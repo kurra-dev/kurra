@@ -72,10 +72,11 @@ type Artifact struct {
 	// Platform is a human-readable OS/arch label ("linux_amd64"), set
 	// only by an adapter whose own protocol hands it a real, structured
 	// OS/arch dimension rather than an opaque Path a human would have to
-	// parse to find it — Terraform's provider download route is the only
-	// one that does today (internal/api/terraform.go's
-	// terraformMirrorArchiveHandler, from the route's own {os}/{arch}
-	// path params). Empty for every other ecosystem. Purely descriptive:
+	// parse to find it — Terraform's provider download route (internal/api/
+	// terraform.go's terraformMirrorArchiveHandler, from the route's own
+	// {os}/{arch} path params), and a Homebrew bottle, whose platform tags
+	// ("arm64_sonoma, arm64_sequoia") the bottle map holds for its digest.
+	// Empty for every other ecosystem. Purely descriptive:
 	// CacheKey doesn't need it, since Path (the full upstream URL, for
 	// Terraform) already makes each platform's row unique on its own —
 	// this only exists so a catalog reader doesn't have to guess a
