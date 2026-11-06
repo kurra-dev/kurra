@@ -100,6 +100,13 @@ not per registry, and on by default (`KURRA_HOMEBREW_METADATA_ENABLED`).
 - **brew's own fallback:** brew falls back to formulae.brew.sh when kurra does
   not answer a metadata file, and that cannot be turned off. Only bottle
   requests are governed; metadata only tells brew what exists.
+- **The first request for a file on a replica waits for formulae.brew.sh.**
+  brew gives up on a download that sends under 100 bytes a second for 5
+  seconds, and formulae.brew.sh can take longer than that, so the first
+  client to ask a replica for a file may read it from formulae.brew.sh
+  instead (and fail, if it cannot reach it). Once a replica holds a copy, a
+  slow formulae.brew.sh delays no one: a request waits 2 seconds at most and
+  is answered from the copy held.
 
 ## Advisories
 
