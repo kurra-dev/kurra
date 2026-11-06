@@ -178,6 +178,7 @@ type osvAdvisory struct {
 	PatchedVersions    string   `json:"patched_versions,omitempty"`
 	CVSS               *osvCVSS `json:"cvss,omitempty"`
 	Aliases            []string `json:"aliases,omitempty"`
+	Upstream           []string `json:"upstream,omitempty"`
 	Published          string   `json:"published,omitempty"`
 	Modified           string   `json:"modified,omitempty"`
 }
@@ -189,12 +190,13 @@ type osvCVSS struct {
 func advisoryFromOSV(rec osv.AffectedRecord) osvAdvisory {
 	a := osvAdvisory{
 		ID:                 rec.VulnerabilityID,
-		URL:                "https://osv.dev/vulnerability/" + rec.VulnerabilityID,
+		URL:                osv.VulnerabilityURL(rec),
 		Title:              rec.Summary,
 		Severity:           osv.SeverityLabel(rec.Severity),
 		VulnerableVersions: vulnerableRange(rec.Affected),
 		PatchedVersions:    patchedRange(rec.Affected),
 		Aliases:            rec.Aliases,
+		Upstream:           rec.Upstream,
 	}
 	if a.Title == "" {
 		a.Title = rec.VulnerabilityID

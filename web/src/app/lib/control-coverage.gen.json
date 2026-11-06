@@ -699,9 +699,8 @@
         {
           "control": "advisory",
           "name": "Advisory blocking",
-          "level": "not_covered",
-          "cause": "kurra",
-          "detail": "Not built yet for homebrew."
+          "level": "covered",
+          "detail": "Homebrew's own advisory feed, matched against the bottle's formula and version; findings against a formula's bundled resources included."
         },
         {
           "control": "license",

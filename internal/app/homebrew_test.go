@@ -29,7 +29,7 @@ func TestHomebrewMetadataClient_GoesThroughTheGateway(t *testing.T) {
 
 	shared := srv.Client()
 	shared.CheckRedirect = func(*http.Request, []*http.Request) error { return nil }
-	c := newHomebrewMetadataClient(cache.New(nil), shared)
+	c := newHomebrewMetadataClient(cache.New(nil), shared, homebrewMetadataTimeout)
 	c.BaseURL = srv.URL + "/"
 	if c.HTTP == shared || c.HTTP.Transport != shared.Transport || c.HTTP.Timeout != homebrewMetadataTimeout {
 		t.Fatal("the metadata client must be a copy over the shared transport")
@@ -50,23 +50,25 @@ func TestHomebrewMetadataClient_GoesThroughTheGateway(t *testing.T) {
 
 func TestNewHomebrewSeedExtension_RegistersTheJob(t *testing.T) {
 	reg := jobqueue.NewRegistry()
-	if err := newHomebrewSeedExtension(reg, nil, &homebrewpackage.MetadataClient{}, homebrewIndexFetcher{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	if err := newHomebrewSeedExtension(reg, nil, &homebrewpackage.MetadataClient{}, &homebrewpackage.MetadataClient{}, homebrewIndexFetcher{}, nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatal(err)
 	}
-	var found bool
-	for _, k := range reg.Kinds() {
-		if k.Kind != (homebrewpackage.SeedArgs{}).Kind() {
-			continue
+	for _, kind := range []string{(homebrewpackage.SeedArgs{}).Kind(), (homebrewpackage.AdvisoryArgs{}).Kind()} {
+		var found bool
+		for _, k := range reg.Kinds() {
+			if k.Kind != kind {
+				continue
+			}
+			found = true
+			if k.Timeout >= jobRescueStuckAfter {
+				t.Errorf("%s: timeout %s is not below the %s rescue window", kind, k.Timeout, jobRescueStuckAfter)
+			}
 		}
-		found = true
-		if k.Timeout >= jobRescueStuckAfter {
-			t.Errorf("timeout %s is not below the %s rescue window", k.Timeout, jobRescueStuckAfter)
+		if !found {
+			t.Fatalf("%s is not registered", kind)
 		}
-	}
-	if !found {
-		t.Fatal("homebrew.seed is not registered")
-	}
-	if p, ok := reg.PeriodicByKind((homebrewpackage.SeedArgs{}).Kind()); !ok || p.Interval != time.Hour || p.Interval < jobqueue.RunOnStartInterval {
-		t.Errorf("periodic = %+v, %v; want hourly, which also runs on start", p, ok)
+		if p, ok := reg.PeriodicByKind(kind); !ok || p.Interval != time.Hour || p.Interval < jobqueue.RunOnStartInterval {
+			t.Errorf("%s: periodic = %+v, %v; want hourly, which also runs on start", kind, p, ok)
+		}
 	}
 }

@@ -868,7 +868,9 @@ func run(version string, ed Edition) int {
 	}
 	homebrewStore := homebrewpg.New(database)
 	if err := newHomebrewSeedExtension(jobRegistry, homebrewStore,
-		newHomebrewMetadataClient(gateway, upstreamHTTPClient), homebrewIndexFetcher{gateway: gateway, client: upstreamHTTPClient},
+		newHomebrewMetadataClient(gateway, upstreamHTTPClient, homebrewMetadataTimeout),
+		newHomebrewMetadataClient(gateway, upstreamHTTPClient, homebrewAdvisoryTimeout),
+		homebrewIndexFetcher{gateway: gateway, client: upstreamHTTPClient}, osvIngestStore,
 		providers.MeterProvider, logger); err != nil {
 		log.Fatalf("wire homebrew seed: %v", err)
 	}

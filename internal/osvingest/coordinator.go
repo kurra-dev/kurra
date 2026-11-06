@@ -56,6 +56,10 @@ func (w *DeltaSyncCoordinatorWorker) Work(ctx context.Context, _ *river.Job[Delt
 		now = w.now()
 	}
 	for _, eco := range ecosystems {
+		// A family with a feed of its own is synced by its own job.
+		if !osv.FromOSVDev(eco) {
+			continue
+		}
 		state, ok, err := w.Store.GetSyncState(ctx, eco)
 		if err != nil {
 			return fmt.Errorf("osvingest: coordinator: load sync state for %s: %w", eco, err)

@@ -72,9 +72,11 @@ func (SeedArgs) InsertOpts() river.InsertOpts {
 	}
 }
 
-// Metrics reports seed health. A nil *Metrics records nothing.
+// Metrics reports seed and advisory feed health. A nil *Metrics records
+// nothing.
 type Metrics struct {
-	runs metric.Int64Counter
+	runs         metric.Int64Counter
+	advisoryRuns metric.Int64Counter
 }
 
 // NewMetrics registers the instruments on mp. The gauges read the store when
@@ -88,6 +90,10 @@ func NewMetrics(mp metric.MeterProvider, store Store) (*Metrics, error) {
 	if m.runs, err = meter.Int64Counter("homebrew.seed.runs",
 		metric.WithDescription("Homebrew digest map seed runs by result")); err != nil {
 		return nil, fmt.Errorf("homebrew: runs counter: %w", err)
+	}
+	if m.advisoryRuns, err = meter.Int64Counter("homebrew.advisories.runs",
+		metric.WithDescription("Homebrew advisory feed runs by result")); err != nil {
+		return nil, fmt.Errorf("homebrew: advisory runs counter: %w", err)
 	}
 	_, err = meter.Float64ObservableGauge("homebrew.seed.seconds_since_verified",
 		metric.WithUnit("s"),
@@ -135,6 +141,13 @@ func (m *Metrics) run(ctx context.Context, result string) {
 		return
 	}
 	m.runs.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result)))
+}
+
+func (m *Metrics) advisoryRun(ctx context.Context, result string) {
+	if m == nil {
+		return
+	}
+	m.advisoryRuns.Add(ctx, 1, metric.WithAttributes(attribute.String("result", result)))
 }
 
 // SeedWorker keeps the digest map current from the signed formula metadata,

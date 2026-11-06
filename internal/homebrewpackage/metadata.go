@@ -67,10 +67,25 @@ func (MetadataUpstream) Fetch(context.Context, registry.Artifact) (io.ReadCloser
 // status other than 200 or 304 is a *registry.ErrUpstreamStatus, so a 429 or
 // 503 opens the gateway's backoff window.
 func (c *MetadataClient) Fetch(ctx context.Context, file, etag string) (MetadataFetch, error) {
+	var body []byte
+	f, err := c.FetchStream(ctx, file, etag, maxMetadataBytes, func(r io.Reader) error {
+		var err error
+		body, err = io.ReadAll(r)
+		return err
+	})
+	f.Body = body
+	return f, err
+}
+
+// FetchStream is Fetch for a file too large to hold whole: a 200's body,
+// capped at limit bytes once decompressed, goes to consume, inside the call,
+// and is not kept. A body over the cap fails consume's read with
+// ErrMetadataTooLarge.
+func (c *MetadataClient) FetchStream(ctx context.Context, file, etag string, limit int64, consume func(io.Reader) error) (MetadataFetch, error) {
 	var out MetadataFetch
 	do := func(ctx context.Context) error {
 		var err error
-		out, err = c.fetch(ctx, file, etag)
+		out, err = c.fetch(ctx, file, etag, limit, consume)
 		return err
 	}
 	if c.Call != nil {
@@ -79,7 +94,32 @@ func (c *MetadataClient) Fetch(ctx context.Context, file, etag string) (Metadata
 	return out, do(ctx)
 }
 
-func (c *MetadataClient) fetch(ctx context.Context, file, etag string) (MetadataFetch, error) {
+// cappedReader fails a read past limit bytes with ErrMetadataTooLarge.
+type cappedReader struct {
+	r     io.Reader
+	left  int64
+	file  string
+	limit int64
+}
+
+func (c *cappedReader) Read(p []byte) (int, error) {
+	if c.left <= 0 {
+		var one [1]byte
+		n, err := c.r.Read(one[:])
+		if n > 0 {
+			return 0, fmt.Errorf("%w: %s is over %d bytes", ErrMetadataTooLarge, c.file, c.limit)
+		}
+		return 0, err
+	}
+	if int64(len(p)) > c.left {
+		p = p[:c.left]
+	}
+	n, err := c.r.Read(p)
+	c.left -= int64(n)
+	return n, err
+}
+
+func (c *MetadataClient) fetch(ctx context.Context, file, etag string, limit int64, consume func(io.Reader) error) (MetadataFetch, error) {
 	base := c.BaseURL
 	if base == "" {
 		base = metadataBase
@@ -103,14 +143,13 @@ func (c *MetadataClient) fetch(ctx context.Context, file, etag string) (Metadata
 	default:
 		return MetadataFetch{}, registry.NewErrUpstreamStatus(registry.Artifact{Ecosystem: "homebrew", Path: file}, resp)
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxMetadataBytes+1))
-	if err != nil {
+	if err := consume(&cappedReader{r: resp.Body, left: limit, file: file, limit: limit}); err != nil {
+		if errors.Is(err, ErrMetadataTooLarge) {
+			return MetadataFetch{}, err
+		}
 		return MetadataFetch{}, fmt.Errorf("homebrew: read %s: %w", file, err)
 	}
-	if len(body) > maxMetadataBytes {
-		return MetadataFetch{}, fmt.Errorf("%w: %s is over %d bytes", ErrMetadataTooLarge, file, maxMetadataBytes)
-	}
-	return MetadataFetch{Body: body, ETag: resp.Header.Get("ETag"), LastModified: lastModified(resp)}, nil
+	return MetadataFetch{ETag: resp.Header.Get("ETag"), LastModified: lastModified(resp)}, nil
 }
 
 func lastModified(resp *http.Response) time.Time {

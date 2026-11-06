@@ -15,14 +15,18 @@ import (
 // per-ID fetch — both sources produce byte-identical JSON, so one
 // parser (ParseVulnerability) serves both.
 type Vulnerability struct {
-	ID            string    `json:"id"`
-	SchemaVersion string    `json:"schema_version"`
-	Summary       string    `json:"summary"`
-	Details       string    `json:"details"`
-	Aliases       []string  `json:"aliases"`
-	Related       []string  `json:"related"`
-	Published     time.Time `json:"published"`
-	Modified      time.Time `json:"modified"`
+	ID            string   `json:"id"`
+	SchemaVersion string   `json:"schema_version"`
+	Summary       string   `json:"summary"`
+	Details       string   `json:"details"`
+	Aliases       []string `json:"aliases"`
+	Related       []string `json:"related"`
+	// Upstream are the records this one is derived from (OSV 1.7): not
+	// aliases, but where its CVE ids are. Homebrew's records carry their CVE
+	// and GHSA ids only here.
+	Upstream  []string  `json:"upstream"`
+	Published time.Time `json:"published"`
+	Modified  time.Time `json:"modified"`
 
 	// Withdrawn is the zero time for a live (non-retracted) record — a
 	// non-zero value means this ID has been formally withdrawn by OSV

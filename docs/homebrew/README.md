@@ -12,8 +12,8 @@ read the same upstream. Both are enforced on create and update, and by a
 database check.
 
 **Status.** Bottles, bottle indexes and Homebrew's formula metadata are
-served. The advisory feed and the reputation and licence controls are still
-being built.
+served, and Homebrew's advisories are ingested. The reputation and licence
+controls are still being built.
 
 ## How bottles are served
 
@@ -85,6 +85,31 @@ not per registry, and on by default (`KURRA_HOMEBREW_METADATA_ENABLED`).
   not answer a metadata file, and that cannot be turned off. Only bottle
   requests are governed; metadata only tells brew what exists.
 
+## Advisories
+
+Homebrew publishes OSV records for its formulae itself
+(`https://formulae.brew.sh/api/advisories.json`); osv.dev does not carry
+them. kurra reads that feed hourly, with the rest of OSV sync
+(`KURRA_OSV_SYNC_ENABLED`), and only while a homebrew registry exists. The
+records are then matched against cached bottles like any other OSV data.
+
+- **Ids.** A record's id is Homebrew's own (`BREW-<formula>-…`). The CVE and
+  GHSA ids it derives from are its `upstream` ids, which kurra uses for EPSS
+  and KEV and to link the record on osv.dev.
+- **Versions.** Ranges are in brew's own versions, including the revision
+  (`1.14.1_2`), so a revision that carries a backported fix is not flagged.
+- **Coverage is Homebrew's.** The feed covers the formulae Homebrew has
+  matched to upstream advisories, including findings against the resources a
+  formula bundles. A formula without records has no known advisories, which
+  does not mean it has none.
+- **Removals.** A record that leaves the feed is withdrawn, but only from a
+  complete feed whose record count matches its `meta.count`, and no more
+  than a tenth of the records held (or 50) at once; a feed that would drop
+  more is refused and logged.
+- **Trust.** The feed is unsigned and fetched over HTTPS. A record is
+  accepted only for the formula it is filed under, so the feed cannot add
+  advisories for another formula or ecosystem.
+
 ## Permissions
 
 `homebrew:pull`, held by the system roles that hold the other pull
@@ -103,7 +128,7 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 | --- | --- | --- | --- |
 | Name reputation | ✕ Gap |  | Not built yet for homebrew. |
 | Minimum release age | ✕ Gap |  | Not used. Homebrew's metadata points every up-to-date client at the latest version only, so holding a new version back would leave nothing to install. |
-| Advisory blocking | ✕ Gap |  | Not built yet for homebrew. |
+| Advisory blocking | ● Covered |  | Homebrew's own advisory feed, matched against the bottle's formula and version; findings against a formula's bundled resources included. |
 | License policy | ✕ Gap |  | Not built yet for homebrew. |
 | Registry signature | — Not offered |  | homebrew/core publishes no registry signature. |
 | Build attestation | ✕ Gap |  | Not checked by kurra. Each bottle has a GitHub build attestation, which brew verifies itself with HOMEBREW_VERIFY_ATTESTATIONS=1, including for bottles served through kurra. |
