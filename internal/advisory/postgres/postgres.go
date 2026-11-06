@@ -15,6 +15,7 @@ import (
 	"github.com/uptrace/bun/dialect/pgdialect"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
+	catalogpg "github.com/kurra-dev/kurra/internal/catalog/postgres"
 	"github.com/kurra-dev/kurra/internal/pagination"
 )
 
@@ -168,7 +169,8 @@ func (s *Store) tenantQuery(tenantID string, filter advisory.TenantAdvisoryFilte
 			SELECT 1 FROM cached_artifacts c
 			WHERE c.tenant_id = ? AND c.ecosystem = a.ecosystem AND c.name = a.package_name
 			AND (c.version = a.version OR c.path LIKE '%-' || a.version || '.tgz')
-		)`, tenantID)
+			AND `+catalogpg.LiveRegistryRow+`
+		)`, tenantID, tenantID)
 
 	switch {
 	case len(filter.Ecosystems) > 0:
