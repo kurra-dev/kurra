@@ -10,6 +10,8 @@ import (
 	"hash"
 	"io"
 	"log/slog"
+	"strings"
+	"sync"
 	"time"
 
 	"github.com/riverqueue/river"
@@ -23,6 +25,8 @@ const (
 	AdvisoriesFile = "advisories.json"
 	// OSVFamily is the OSV ecosystem Homebrew's records name.
 	OSVFamily = "Homebrew"
+	// homebrewIDPrefix starts the id of every record Homebrew issues.
+	homebrewIDPrefix = "BREW-"
 	// AdvisoriesInterval is how often the feed is read; whether a read is due
 	// is looked at every CheckInterval.
 	AdvisoriesInterval = time.Hour
@@ -80,6 +84,12 @@ type AdvisoryWorker struct {
 	Logger  *slog.Logger
 	// Now is overridable by tests.
 	Now func() time.Time
+
+	mu sync.Mutex
+	// refusedAt is when this replica last refused the feed. A refused feed
+	// publishes no generation, so without it every check would fetch the
+	// whole feed again; it is tried once an AdvisoriesInterval instead.
+	refusedAt time.Time
 }
 
 var _ river.Worker[AdvisoryArgs] = (*AdvisoryWorker)(nil)
@@ -118,6 +128,9 @@ func (w *AdvisoryWorker) Work(ctx context.Context, _ *river.Job[AdvisoryArgs]) e
 	w.Metrics.advisoryRun(ctx, result)
 	w.logger().WarnContext(ctx, "homebrew: advisory feed sync failed", "result", result, "err", err)
 	if result == resultRejected {
+		w.mu.Lock()
+		w.refusedAt = w.now()
+		w.mu.Unlock()
 		return river.JobCancel(err)
 	}
 	return err
@@ -137,6 +150,12 @@ func (w *AdvisoryWorker) sync(ctx context.Context) (string, error) {
 	}
 	if !ok || !state.Enabled {
 		return resultIdle, nil
+	}
+	w.mu.Lock()
+	refused := !w.refusedAt.IsZero() && w.now().Sub(w.refusedAt) < AdvisoriesInterval
+	w.mu.Unlock()
+	if refused {
+		return resultFresh, nil
 	}
 	known, err := w.OSV.ModifiedByID(ctx, OSVFamily)
 	if err != nil {
@@ -224,10 +243,14 @@ type advisoryFeed struct {
 
 // readAdvisories reads the feed, {"meta":{"count":N,...},"advisories":
 // {"<formula>":[<OSV record>,...],...}}, from r, and passes write each batch
-// of records that differ from known. A record must name only the formula it
-// is filed under; one that does not, or cannot be read, is skipped. The feed
-// is ErrMalformedAdvisories when it is not that shape, its count is not the
-// records it holds, or too many are skipped.
+// of records that differ from known. A record must have a Homebrew id
+// (BREW-...), which no other source issues, so it cannot replace another
+// family's record of the same id, and name only the formula it is filed
+// under; one that does not, or cannot be read, is skipped. A skipped record
+// whose Homebrew id can be read still counts as present, so the copy held of
+// it is kept rather than withdrawn. The feed is ErrMalformedAdvisories when it
+// is not that shape, its count is not the records it holds, or too many are
+// skipped.
 func readAdvisories(r io.Reader, known map[string]time.Time, write func([]osv.Vulnerability) error) (advisoryFeed, error) {
 	var (
 		feed  advisoryFeed
@@ -251,8 +274,13 @@ func readAdvisories(r io.Reader, known map[string]time.Time, write func([]osv.Vu
 	record := func(formula string, raw json.RawMessage) error {
 		feed.count++
 		v, err := osv.ParseVulnerability(raw)
-		if err != nil || v.ID == "" || seen[v.ID] || !namesOnly(v, formula) {
+		homebrewID := err == nil && strings.HasPrefix(v.ID, homebrewIDPrefix)
+		if !homebrewID || seen[v.ID] || !namesOnly(v, formula) {
 			feed.skipped++
+			if homebrewID && !seen[v.ID] {
+				seen[v.ID] = true
+				feed.ids = append(feed.ids, v.ID)
+			}
 			return nil
 		}
 		seen[v.ID] = true
