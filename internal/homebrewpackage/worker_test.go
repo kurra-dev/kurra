@@ -24,9 +24,12 @@ import (
 )
 
 type fakeStore struct {
-	mu        sync.Mutex
-	inUse     bool
+	mu    sync.Mutex
+	inUse bool
+	// gen is the job's own file's generation (formula.jws.json, or
+	// advisories.json for the advisory job); others holds the rest.
 	gen       *Generation
+	others    map[string]Generation
 	rows      []BottleRow
 	formulae  []Formula
 	conflicts []Conflict
@@ -45,16 +48,36 @@ func (s *fakeStore) PutFormulae(_ context.Context, f []Formula) error {
 	return nil
 }
 
-func (s *fakeStore) Generation(context.Context, string) (Generation, bool, error) {
+func jobFile(file string) bool { return file == FormulaFile || file == AdvisoriesFile }
+
+func (s *fakeStore) Generation(_ context.Context, file string) (Generation, bool, error) {
+	if !jobFile(file) {
+		g, ok := s.others[file]
+		return g, ok, nil
+	}
 	if s.gen == nil {
 		return Generation{}, false, nil
 	}
 	return *s.gen, true, nil
 }
 
-func (s *fakeStore) PublishGeneration(_ context.Context, _ string, g Generation) error {
+func (s *fakeStore) PublishGeneration(_ context.Context, file string, g Generation) error {
+	if !jobFile(file) {
+		if s.others == nil {
+			s.others = map[string]Generation{}
+		}
+		s.others[file] = g
+		return nil
+	}
 	s.gen = &g
 	return nil
+}
+
+// hourPasses makes the generation held old enough for the next run to fetch.
+func (s *fakeStore) hourPasses() {
+	if s.gen != nil {
+		s.gen.VerifiedAt = s.gen.VerifiedAt.Add(-SeedInterval)
+	}
 }
 
 func (s *fakeStore) SweepIndexBodies(_ context.Context, cutoff time.Time) (int64, error) {
@@ -260,6 +283,43 @@ func TestSeed_PublishesThePackagesFloor(t *testing.T) {
 	}
 }
 
+// The job looks every CheckInterval, and fetches only when the verified file
+// is an hour old, so the first homebrew registry is seeded within minutes.
+func TestSeed_FetchesOnlyWhenDue(t *testing.T) {
+	k := withTestKey(t)
+	u := newUpstream(t)
+	body := sign(t, k, formulaList)
+	u.respond = func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/formula.jws.json" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = w.Write(body)
+	}
+	store := &fakeStore{inUse: true}
+	w := worker(store, u, now)
+	fetches := func() (n int) {
+		for _, r := range u.requests {
+			if r.URL.Path == "/api/formula.jws.json" {
+				n++
+			}
+		}
+		return n
+	}
+	_ = w.Work(context.Background(), &river.Job[SeedArgs]{})
+	before := len(u.requests)
+	w.Now = func() time.Time { return now.Add(SeedInterval - CheckInterval) }
+	_ = w.Work(context.Background(), &river.Job[SeedArgs]{})
+	if fetches() != 1 || len(u.requests) != before {
+		t.Fatalf("a run within the hour asked upstream: %d formula fetches, %d requests after %d", fetches(), len(u.requests), before)
+	}
+	w.Now = func() time.Time { return now.Add(SeedInterval) }
+	_ = w.Work(context.Background(), &river.Job[SeedArgs]{})
+	if fetches() != 2 {
+		t.Fatalf("a run an hour later fetched %d times in all, want 2", fetches())
+	}
+}
+
 func TestSeed_IdleWithoutRegistries(t *testing.T) {
 	u := newUpstream(t)
 	store := &fakeStore{}
@@ -340,6 +400,7 @@ func TestSeed_AppliesThenRevalidates(t *testing.T) {
 		w.Header().Set("Last-Modified", "Thu, 05 Nov 2026 23:41:38 GMT")
 		_, _ = w.Write(body)
 	}
+	store.hourPasses()
 	if err := w.Work(context.Background(), &river.Job[SeedArgs]{}); err != nil {
 		t.Fatal(err)
 	}
@@ -356,6 +417,7 @@ func TestSeed_AppliesThenRevalidates(t *testing.T) {
 		w.Header().Set("ETag", `W/"g2"`)
 		_, _ = w.Write(changed)
 	}
+	store.hourPasses()
 	if err := w.Work(context.Background(), &river.Job[SeedArgs]{}); err != nil {
 		t.Fatal(err)
 	}

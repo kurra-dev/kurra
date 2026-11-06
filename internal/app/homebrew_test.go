@@ -9,7 +9,6 @@ import (
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
-	"time"
 
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/homebrewpackage"
@@ -67,8 +66,10 @@ func TestNewHomebrewSeedExtension_RegistersTheJob(t *testing.T) {
 		if !found {
 			t.Fatalf("%s is not registered", kind)
 		}
-		if p, ok := reg.PeriodicByKind(kind); !ok || p.Interval != time.Hour || p.Interval < jobqueue.RunOnStartInterval {
-			t.Errorf("%s: periodic = %+v, %v; want hourly, which also runs on start", kind, p, ok)
+		// Short enough that a first homebrew registry is seeded within minutes;
+		// the job fetches only when its last fetch is an hour old.
+		if p, ok := reg.PeriodicByKind(kind); !ok || p.Interval != homebrewpackage.CheckInterval {
+			t.Errorf("%s: periodic = %+v, %v; want every %s", kind, p, ok, homebrewpackage.CheckInterval)
 		}
 	}
 }

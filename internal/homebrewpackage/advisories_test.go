@@ -243,8 +243,10 @@ func TestAdvisories_AppliesRevalidatesAndWithdraws(t *testing.T) {
 		w.Header().Set("ETag", `"v1"`)
 		_, _ = w.Write([]byte(body))
 	}
+	// Each run is an hour after the last, so it is due.
 	run := func() {
 		t.Helper()
+		store.hourPasses()
 		if err := w.Work(ctx, &river.Job[AdvisoryArgs]{}); err != nil {
 			t.Fatal(err)
 		}
@@ -290,6 +292,31 @@ func TestAdvisories_AppliesRevalidatesAndWithdraws(t *testing.T) {
 	}
 }
 
+// The job looks every CheckInterval, and reads the feed only when the last
+// read is an hour old, or nothing is held.
+func TestAdvisories_ReadsOnlyWhenDue(t *testing.T) {
+	u := newUpstream(t)
+	body := feedOf(1, map[string][]string{"jq": {brewRecord("jq", "BREW-jq-1", 1)}})
+	u.respond = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }
+	store := &fakeStore{inUse: true}
+	db := newFakeOSV()
+	w := advisoryWorker(store, db, u)
+	ctx := context.Background()
+	for range 2 {
+		if err := w.Work(ctx, &river.Job[AdvisoryArgs]{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(u.requests) != 1 {
+		t.Fatalf("two runs within the hour read the feed %d times", len(u.requests))
+	}
+	// A store that lost the records reads again at once.
+	db.records = map[string]osv.Vulnerability{}
+	if err := w.Work(ctx, &river.Job[AdvisoryArgs]{}); err != nil || len(u.requests) != 2 {
+		t.Fatalf("with nothing held: %d reads, %v", len(u.requests), err)
+	}
+}
+
 func TestAdvisories_RejectsWithoutWithdrawing(t *testing.T) {
 	var many []string
 	for i := range minWithdrawals + 2 {
@@ -313,6 +340,7 @@ func TestAdvisories_RejectsWithoutWithdrawing(t *testing.T) {
 			if err := w.Work(context.Background(), &river.Job[AdvisoryArgs]{}); err != nil {
 				t.Fatal(err)
 			}
+			store.hourPasses()
 			published := *store.gen
 			body = tc.next
 			err := w.Work(context.Background(), &river.Job[AdvisoryArgs]{})

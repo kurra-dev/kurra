@@ -23,7 +23,8 @@ const (
 	AdvisoriesFile = "advisories.json"
 	// OSVFamily is the OSV ecosystem Homebrew's records name.
 	OSVFamily = "Homebrew"
-	// AdvisoriesInterval is how often the feed is read.
+	// AdvisoriesInterval is how often the feed is read; whether a read is due
+	// is looked at every CheckInterval.
 	AdvisoriesInterval = time.Hour
 
 	// maxAdvisoryBytes caps the feed once decompressed; it is about 75 MB.
@@ -103,6 +104,9 @@ func (w *AdvisoryWorker) logger() *slog.Logger {
 
 func (w *AdvisoryWorker) Work(ctx context.Context, _ *river.Job[AdvisoryArgs]) error {
 	result, err := w.sync(ctx)
+	if result == resultFresh {
+		return nil
+	}
 	if err == nil {
 		w.Metrics.advisoryRun(ctx, result)
 		return nil
@@ -141,6 +145,9 @@ func (w *AdvisoryWorker) sync(ctx context.Context) (string, error) {
 	prev, havePrev, err := w.Store.Generation(ctx, AdvisoriesFile)
 	if err != nil {
 		return "", err
+	}
+	if havePrev && len(known) > 0 && w.now().Sub(prev.VerifiedAt) < AdvisoriesInterval {
+		return resultFresh, nil
 	}
 	// With nothing held, a 304 would leave nothing held.
 	etag := ""
