@@ -1203,7 +1203,7 @@ func run(version string, ed Edition) int {
 		AptHosted:        hostedDeps.AptHosted,
 		ApkHosted:        hostedDeps.ApkHosted,
 		HomebrewMap:      homebrewStore,
-		HomebrewMetadata: homebrewMetadataOptions(cfg, gateway, upstreamHTTPClient),
+		HomebrewMetadata: homebrewMetadataOptions(ctx, cfg, gateway, upstreamHTTPClient),
 		RubyGemsHosted:   hostedDeps.RubyGemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,

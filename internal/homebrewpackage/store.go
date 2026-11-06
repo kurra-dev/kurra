@@ -164,7 +164,19 @@ type Indexes interface {
 type Served interface {
 	Lookup
 	Indexes
+	MetadataRequests
 	PutBottles(ctx context.Context, rows []BottleRow) (PutResult, error)
+}
+
+// MetadataRequests remembers which platform-tagged metadata files clients
+// ask for, deployment-wide, so each replica can fetch them before it is
+// asked.
+type MetadataRequests interface {
+	// NoteMetadataRequest records that file was asked for at at.
+	NoteMetadataRequest(ctx context.Context, file string, at time.Time) error
+	// RequestedMetadata are the files asked for since since, most recent
+	// first, at most limit.
+	RequestedMetadata(ctx context.Context, since time.Time, limit int) ([]string, error)
 }
 
 // Store is the deployment-wide digest map and what keeps it.

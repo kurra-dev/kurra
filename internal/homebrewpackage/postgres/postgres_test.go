@@ -36,7 +36,7 @@ func connect(t *testing.T) (*Store, *bun.DB) {
 	}
 	reset := func() {
 		if _, err := database.ExecContext(ctx, `TRUNCATE homebrew_bottle_tags, homebrew_bottles, homebrew_bottle_conflicts,
-			homebrew_formulae, homebrew_index_tags, homebrew_index_bodies, homebrew_metadata_generation`); err != nil {
+			homebrew_formulae, homebrew_index_tags, homebrew_index_bodies, homebrew_metadata_generation, homebrew_metadata_requests`); err != nil {
 			t.Fatalf("truncate: %v", err)
 		}
 	}
@@ -194,6 +194,36 @@ func TestLookup(t *testing.T) {
 	}
 	if _, ok, err := s.License(ctx, "openssl@3", "3.6.0_1"); ok || err != nil {
 		t.Errorf("an unknown version: %v, %v", ok, err)
+	}
+}
+
+func TestMetadataRequests(t *testing.T) {
+	s, _ := connect(t)
+	ctx := context.Background()
+	at := time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+	sequoia, linux, old := "internal/packages.arm64_sequoia.jws.json", "internal/packages.x86_64_linux.jws.json", "internal/formula.arm64_ventura.jws.json"
+	for _, n := range []struct {
+		file string
+		at   time.Time
+	}{{sequoia, at}, {linux, at.Add(time.Minute)}, {old, at.Add(-40 * 24 * time.Hour)}, {sequoia, at.Add(-time.Hour)}} {
+		if err := s.NoteMetadataRequest(ctx, n.file, n.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := s.RequestedMetadata(ctx, at.Add(-30*24*time.Hour), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Newest first; an earlier note does not move a later one back.
+	if want := []string{linux, sequoia}; !slices.Equal(got, want) {
+		t.Errorf("requested = %v, want %v", got, want)
+	}
+	if got, _ := s.RequestedMetadata(ctx, at.Add(-30*24*time.Hour), 1); !slices.Equal(got, []string{linux}) {
+		t.Errorf("limit 1 = %v", got)
+	}
+	// Only a tagged metadata file name can be recorded.
+	if err := s.NoteMetadataRequest(ctx, "../../etc/passwd", at); err == nil {
+		t.Error("a name that is no tagged metadata file was recorded")
 	}
 }
 

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -39,6 +40,13 @@ type HomebrewMetadataOptions struct {
 	BudgetBytes int64
 	// Rate and Burst limit requests per client address (an IPv6 /64).
 	Rate, Burst float64
+	// PrefetchInterval is how often the replica fetches the files it does not
+	// hold yet but will be asked for (homebrewpackage.AlwaysPrefetched, and
+	// the tagged files any replica was asked for lately), once a homebrew
+	// registry exists. Zero fetches nothing before it is asked.
+	PrefetchInterval time.Duration
+	// Lifetime ends prefetching when it is done: the process's own context.
+	Lifetime context.Context
 }
 
 const (
@@ -79,8 +87,13 @@ const (
 // older than the generation the seed job last published to the database: a
 // packages file by the generation time its signed payload states, any other
 // by its Last-Modified. When formulae.brew.sh answers with an error, an older
-// generation or a file that fails verification, the copy held is served. The
-// route writes nothing to the database.
+// generation or a file that fails verification, the copy held is served.
+//
+// With PrefetchInterval set, the replica also fetches the files it will be
+// asked for before it is asked. The one write the route makes to the database
+// is that hint: which platform-tagged files clients ask for, a file at most
+// once an hour per replica, and only a file on the allowlist for a platform
+// the map knows.
 type homebrewMetadata struct {
 	deps    Deps
 	opts    HomebrewMetadataOptions
@@ -103,6 +116,8 @@ type homebrewMetadata struct {
 	tags    map[string]bool
 	tagsAt  time.Time
 	seq     int
+	// noted is when this replica last recorded a tagged file as asked for.
+	noted map[string]time.Time
 }
 
 // metadataCopy is one file as this replica holds it.
@@ -136,7 +151,99 @@ func newHomebrewMetadata(deps Deps, opts HomebrewMetadataOptions) (*homebrewMeta
 		deps: deps, opts: opts, limiter: ratelimit.NewTokenBucket(), now: homebrewMetadataClock, verify: homebrewMetadataVerify,
 		refreshing: make(chan struct{}, homebrewMetadataConcurrentFetches), dir: dir,
 		files: map[string]*metadataCopy{}, missing: map[string]time.Time{}, failed: map[string]time.Time{},
+		noted: map[string]time.Time{},
 	}, nil
+}
+
+const (
+	// homebrewMetadataNoteInterval is how often a replica records a tagged
+	// file as asked for: the record is a hint for prefetching, and a request
+	// writes to the database at most this often per file, whatever the
+	// traffic.
+	homebrewMetadataNoteInterval = time.Hour
+	// homebrewMetadataRequestedFor is how long a tagged file stays in the
+	// prefetch set after it was last asked for.
+	homebrewMetadataRequestedFor = 30 * 24 * time.Hour
+	// homebrewMetadataPrefetchedTagged caps the tagged files prefetched, most
+	// recently asked for first, so the set stays within the disk budget.
+	homebrewMetadataPrefetchedTagged = 16
+	// homebrewMetadataPrefetchRetry is how soon prefetching looks again while
+	// no homebrew registry exists yet (the map holds no bottle tags).
+	homebrewMetadataPrefetchRetry = time.Minute
+)
+
+// noteRequest records a tagged file as asked for, at most once per
+// homebrewMetadataNoteInterval per file on this replica. A failure is logged:
+// the record only saves a later client a slow first fetch.
+func (h *homebrewMetadata) noteRequest(ctx context.Context, file string) {
+	if !homebrewpackage.IsTaggedMetadataFile(file) {
+		return
+	}
+	now := h.now()
+	h.mu.Lock()
+	last, seen := h.noted[file]
+	due := !seen || now.Sub(last) >= homebrewMetadataNoteInterval
+	if due {
+		h.noted[file] = now
+	}
+	h.mu.Unlock()
+	if !due {
+		return
+	}
+	nctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if err := h.deps.HomebrewMap.NoteMetadataRequest(nctx, file, now); err != nil {
+		slog.WarnContext(ctx, "homebrew: recording a metadata request failed", "file", file, "err", err)
+	}
+}
+
+// prefetch fetches, one at a time, the files this replica will be asked for
+// and does not hold, every PrefetchInterval: brew gives up on a slow first
+// fetch and reads formulae.brew.sh instead, which a client that cannot reach
+// it cannot. A copy held is refreshed on demand, as any other. Nothing is
+// fetched while no homebrew registry exists.
+func (h *homebrewMetadata) prefetch(ctx context.Context) {
+	for {
+		wait := h.opts.PrefetchInterval
+		if !h.prefetchOnce(ctx) {
+			wait = homebrewMetadataPrefetchRetry
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
+
+// prefetchOnce runs one prefetch pass, false when nothing is in use yet.
+func (h *homebrewMetadata) prefetchOnce(ctx context.Context) bool {
+	tags, err := h.deps.HomebrewMap.BottleTags(ctx)
+	if err != nil || len(tags) == 0 {
+		return false
+	}
+	files := slices.Clone(homebrewpackage.AlwaysPrefetched)
+	requested, err := h.deps.HomebrewMap.RequestedMetadata(ctx, h.now().Add(-homebrewMetadataRequestedFor), homebrewMetadataPrefetchedTagged)
+	if err != nil {
+		slog.WarnContext(ctx, "homebrew: reading the requested metadata files failed", "err", err)
+	}
+	files = append(files, requested...)
+	known := h.knownTag(ctx)
+	for _, file := range files {
+		if ctx.Err() != nil {
+			return true
+		}
+		if _, ok := homebrewpackage.MetadataFile(file, known); !ok {
+			continue
+		}
+		h.mu.Lock()
+		held := h.files[file] != nil
+		h.mu.Unlock()
+		if !held {
+			h.current(ctx, file)
+		}
+	}
+	return true
 }
 
 // removeStaleMetadataDirs removes what earlier processes left in dir: their
@@ -179,6 +286,9 @@ func registerHomebrewMetadataRoute(engine *gin.Engine, deps Deps) {
 	}
 	engine.GET("/homebrew/api/*file", h.serve)
 	engine.HEAD("/homebrew/api/*file", h.serve)
+	if h.opts.PrefetchInterval > 0 && h.opts.Lifetime != nil {
+		go h.prefetch(h.opts.Lifetime)
+	}
 }
 
 // clientAddressKey is the rate limit key of a client address: the address,
@@ -233,6 +343,7 @@ func (h *homebrewMetadata) serve(c *gin.Context) {
 		c.String(status, http.StatusText(status))
 		return
 	}
+	h.noteRequest(ctx, file)
 	h.write(c, cp)
 }
 

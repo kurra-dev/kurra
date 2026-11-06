@@ -319,6 +319,29 @@ func (s *Store) PublishGeneration(ctx context.Context, file string, g homebrewpa
 	return nil
 }
 
+// NoteMetadataRequest implements homebrewpackage.MetadataRequests. Only a
+// later time moves requested_at.
+func (s *Store) NoteMetadataRequest(ctx context.Context, file string, at time.Time) error {
+	_, err := s.db.NewRaw(`INSERT INTO homebrew_metadata_requests (file, requested_at) VALUES (?, ?)
+		ON CONFLICT (file) DO UPDATE SET requested_at = GREATEST(homebrew_metadata_requests.requested_at, EXCLUDED.requested_at)`,
+		file, at.UTC()).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("homebrew: note metadata request: %w", err)
+	}
+	return nil
+}
+
+// RequestedMetadata implements homebrewpackage.MetadataRequests.
+func (s *Store) RequestedMetadata(ctx context.Context, since time.Time, limit int) ([]string, error) {
+	var files []string
+	err := s.db.NewRaw(`SELECT file FROM homebrew_metadata_requests WHERE requested_at >= ?
+		ORDER BY requested_at DESC, file LIMIT ?`, since.UTC(), limit).Scan(ctx, &files)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("homebrew: requested metadata: %w", err)
+	}
+	return files, nil
+}
+
 type bottleRead struct {
 	Repository    string         `bun:"repository"`
 	Formula       string         `bun:"formula"`
