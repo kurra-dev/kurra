@@ -75,6 +75,22 @@ for _ in $(seq 1 80); do
 done
 [ -n "$seeded" ] || fail_setup "kurra never served internal/formula.${TAG}.jws.json (is the seed job running?)"
 
+# A replica fetches a metadata file the first time it is asked for it, and
+# formulae.brew.sh can take longer than brew waits (5 slow seconds) before it
+# reads the file from formulae.brew.sh itself, which this client cannot. Ask
+# for the files brew 4.6 reads first, so kurra holds them.
+for f in formula.jws.json cask.jws.json formula_tap_migrations.jws.json cask_tap_migrations.jws.json; do
+  held=""
+  for _ in $(seq 1 12); do
+    if [ "$(mx_curl -o /dev/null -w '%{http_code}' --max-time 120 "${API_DOMAIN}/${f}")" = 200 ]; then
+      held=1
+      break
+    fi
+    sleep 5
+  done
+  [ -n "$held" ] || fail_setup "kurra never served ${f}"
+done
+
 # ---------------------------------------------------------------- client
 docker run -d --name "$BREW_CT" --label "kurra-matrix=${MX_RUN}" --platform "$BREW_PLATFORM" \
   --network "container:${MX_NS}" -v "${MX_ROOT}/deploy/dev-tls/cert.pem:/kurra-cert.pem:ro" \
