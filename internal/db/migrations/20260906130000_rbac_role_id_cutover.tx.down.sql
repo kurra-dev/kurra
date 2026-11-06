@@ -5,7 +5,7 @@
 -- before role_id existed at all) is 20260905232415_rbac_permissions_roles'
 -- own down migration's
 -- concern, not this one's.
-CREATE TYPE membership_role AS ENUM ('admin', 'security_manager', 'member', 'read_only', 'auditor');
+CREATE TYPE membership_role AS ENUM ('admin', 'member', 'read_only', 'security_manager', 'auditor');
 
 ALTER TABLE memberships ADD COLUMN role membership_role;
 ALTER TABLE api_tokens  ADD COLUMN role membership_role;
