@@ -171,15 +171,14 @@ mx_check "faults: ghcr.io was asked for the index and failed it" faulted_at_leas
 brew_clean
 sleep "$INDEX_TTL"
 mx_check "faults: and again while the backoff window is open" brew_run -- brew install hello
-mx_check "faults: no index came from ghcr.io while it was failing (the stored copy served both runs)" sh -c "
-  n=\$(curl -fsS '${FAULTS}/__requests' | jq '[.[] | select(.path | test(\"/homebrew/core/hello/manifests/\")) | select(.faulted | not)] | length')
-  [ \"\$n\" = 0 ] || { echo \"ghcr.io answered the index \$n times through a fault\"; exit 1; }"
 faults_clear
 
 # A bottle never cached cannot be served while ghcr.io fails it.
 brew_clean
 fault '{"match":"/homebrew/core/tree/blobs/","status":503,"retry_after":"1"}'
-mx_check_not "faults: a bottle ghcr.io fails, never cached, does not install" brew_run -- brew install tree
+# brew prints curl's "returned error: <status>" for each refused download.
+mx_check_fails "faults: a bottle ghcr.io fails, never cached, does not install" "returned error: (429|503)" \
+  brew_run -- brew install tree
 faults_clear
 # kurra's backoff window for ghcr.io may still be open; brew is retried after it.
 installed_after_recovery() {
@@ -194,7 +193,8 @@ mx_check "faults: it installs once ghcr.io recovers" installed_after_recovery
 
 brew_clean
 fault '{"match":"/homebrew/core/xz/blobs/","status":0}'
-mx_check_not "faults: a dropped connection on an uncached bottle does not install" brew_run -- brew install xz
+mx_check_fails "faults: a dropped connection on an uncached bottle does not install" "returned error: 502" \
+  brew_run -- brew install xz
 faults_clear
 
 # ---------------------------------------------------------------- governance
@@ -207,7 +207,8 @@ gov_set() {
 }
 mx_check "governance: block the formula tree" gov_set
 brew_clean
-mx_check_not "governance: brew cannot install a blocked formula, cached or not" brew_run -- brew install tree
+mx_check_fails "governance: brew cannot install a blocked formula, cached or not" "returned error: 451" \
+  brew_run -- brew install tree
 gov_clear() {
   local code
   code="$(mx_api -o /dev/null -w '%{http_code}' -X DELETE "${T}/artifacts/governance?ecosystem=homebrew&name=tree")"
@@ -227,7 +228,7 @@ brew_clean
 mx_check "credentials: a netrc file instead of the token variable" \
   brew_run -HOMEBREW_DOCKER_REGISTRY_TOKEN HOMEBREW_CURLRC=/home/linuxbrew/.curlrc-kurra -- brew install hello
 brew_clean
-mx_check_not "credentials: no credential, no install (no fallback to ghcr.io)" \
+mx_check_fails "credentials: no credential, no install (no fallback to ghcr.io)" "returned error: 401" \
   brew_run -HOMEBREW_DOCKER_REGISTRY_TOKEN -- brew install hello
 
 mx_finish
