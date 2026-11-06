@@ -57,7 +57,7 @@ func reconcileTo(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueuer
 		if err != nil {
 			return fmt.Errorf("osvingest: reconcile: load sync state for %s: %w", eco, err)
 		}
-		if needsBootstrap(state) && bootstrapDue(state, time.Now()) {
+		if osv.FromOSVDev(eco) && needsBootstrap(state) && bootstrapDue(state, time.Now()) {
 			if _, err := enqueue.Insert(ctx, BootstrapArgs{Ecosystem: eco}, nil); err != nil {
 				return fmt.Errorf("osvingest: reconcile: enqueue bootstrap for %s: %w", eco, err)
 			}

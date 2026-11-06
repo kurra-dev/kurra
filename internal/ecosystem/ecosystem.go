@@ -76,6 +76,10 @@ type Descriptor struct {
 	// OSV data. npm has OSV families but is false: its advisories come from
 	// npm's own advisory API.
 	OSVIndexed bool
+	// OSVOwnFeed is true when the OSV families' records are not on osv.dev
+	// but published by the ecosystem itself, and ingested by a job of their
+	// own: the osv.dev sync never fetches them.
+	OSVOwnFeed bool
 	// HostedCapable is true when a tenant can host the ecosystem.
 	HostedCapable bool
 }
@@ -138,8 +142,9 @@ var descriptors = []Descriptor{
 	{ID: Docker, Hostname: HostnameAlways, HostedCapable: true},
 	{ID: Helm, Hostname: HostnamePerRegistry, HostedCapable: true},
 	// Bottles are mirrored from ghcr.io only: a Homebrew tap is a git
-	// repository, which kurra does not host.
-	{ID: Homebrew},
+	// repository, which kurra does not host. Homebrew publishes its own OSV
+	// records (formulae.brew.sh/api/advisories.json), not on osv.dev.
+	{ID: Homebrew, OSVFamilies: []string{"Homebrew"}, OSVIndexed: true, OSVOwnFeed: true},
 }
 
 // All lists every ecosystem in the canonical order: delivery capability rows

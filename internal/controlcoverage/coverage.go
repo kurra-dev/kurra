@@ -305,7 +305,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		DigestCheck:       covered("The SHA-256 each bottle is named by, and the digest ghcr.io gives each bottle index."),
 		Reputation:        kurraLacks(homebrewNotBuilt),
 		MinimumAge:        kurraLacks("Not used. Homebrew's metadata points every up-to-date client at the latest version only, so holding a new version back would leave nothing to install."),
-		Advisory:          kurraLacks(homebrewNotBuilt),
+		Advisory:          covered("Homebrew's own advisory feed, matched against the bottle's formula and version; findings against a formula's bundled resources included."),
 		License:           kurraLacks(homebrewNotBuilt),
 		RegistrySignature: ecosystemLacks("homebrew/core publishes no registry signature."),
 		BuildAttestation:  kurraLacks("Not checked by kurra. Each bottle has a GitHub build attestation, which brew verifies itself with HOMEBREW_VERIFY_ATTESTATIONS=1, including for bottles served through kurra."),

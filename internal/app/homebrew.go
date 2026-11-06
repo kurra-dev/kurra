@@ -25,18 +25,23 @@ import (
 	ociregistry "github.com/kurra-dev/kurra/internal/registry/oci"
 )
 
-// homebrewMetadataTimeout bounds one request for a metadata file: the formula
-// metadata is about 5 MB compressed.
-const homebrewMetadataTimeout = 2 * time.Minute
+const (
+	// homebrewMetadataTimeout bounds one request for a metadata file: the
+	// formula metadata is about 5 MB compressed.
+	homebrewMetadataTimeout = 2 * time.Minute
+	// homebrewAdvisoryTimeout bounds reading the advisory feed, about 19 MB
+	// compressed, which is written to the database as it is read.
+	homebrewAdvisoryTimeout = 15 * time.Minute
+)
 
-// newHomebrewMetadataClient fetches Homebrew's signed metadata with a copy of
-// the shared guarded client (its dial guard and proxy handling, no
-// redirects), each request under the gateway's upstream protections as a
-// metadata read by the deployment, which has no organization, so only public
-// hosts can be dialled.
-func newHomebrewMetadataClient(gateway *cache.Gateway, shared *http.Client) *homebrewpackage.MetadataClient {
+// newHomebrewMetadataClient fetches Homebrew's metadata with a copy of the
+// shared guarded client (its dial guard and proxy handling, no redirects),
+// each request bounded by timeout and under the gateway's upstream
+// protections as a metadata read by the deployment, which has no
+// organization, so only public hosts can be dialled.
+func newHomebrewMetadataClient(gateway *cache.Gateway, shared *http.Client, timeout time.Duration) *homebrewpackage.MetadataClient {
 	c := *shared
-	c.Timeout = homebrewMetadataTimeout
+	c.Timeout = timeout
 	c.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	return &homebrewpackage.MetadataClient{
 		HTTP: &c,
@@ -64,7 +69,7 @@ func homebrewMetadataOptions(cfg config.Config, gateway *cache.Gateway, shared *
 		return nil
 	}
 	return &api.HomebrewMetadataOptions{
-		Client:      newHomebrewMetadataClient(gateway, shared),
+		Client:      newHomebrewMetadataClient(gateway, shared, homebrewMetadataTimeout),
 		Dir:         cfg.HomebrewMetadataDir,
 		BudgetBytes: cfg.HomebrewMetadataBudgetBytes,
 		Rate:        cfg.HomebrewMetadataRate,
@@ -130,13 +135,16 @@ func (f homebrewIndexFetcher) Index(ctx context.Context, repository, tag string)
 	return res.Body, nil
 }
 
-// newHomebrewSeedExtension registers the periodic job that seeds the homebrew
-// digest map. It fetches nothing while no homebrew registry exists.
+// newHomebrewSeedExtension registers the periodic jobs that seed the homebrew
+// digest map and ingest Homebrew's advisory feed into advisories. They fetch
+// nothing while no homebrew registry exists, and the feed nothing while OSV
+// sync is off.
 func newHomebrewSeedExtension(
 	reg *jobqueue.Registry,
 	store homebrewpackage.Store,
-	client *homebrewpackage.MetadataClient,
+	client, advisoryClient *homebrewpackage.MetadataClient,
 	indexes homebrewpackage.IndexFetcher,
+	advisories homebrewpackage.AdvisoryStore,
 	meters metric.MeterProvider,
 	logger *slog.Logger,
 ) error {
@@ -155,5 +163,13 @@ func newHomebrewSeedExtension(
 		Logger:  logger,
 	})
 	reg.AddPeriodic(homebrewpackage.SeedInterval, func() river.JobArgs { return homebrewpackage.SeedArgs{} })
+	jobqueue.Register(reg, &homebrewpackage.AdvisoryWorker{
+		Store:   store,
+		OSV:     advisories,
+		Client:  advisoryClient,
+		Metrics: metrics,
+		Logger:  logger,
+	})
+	reg.AddPeriodic(homebrewpackage.AdvisoriesInterval, func() river.JobArgs { return homebrewpackage.AdvisoryArgs{} })
 	return nil
 }

@@ -2,9 +2,14 @@ package osv
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 )
+
+// ErrTooManyWithdrawals is a store refusing to withdraw more records at once
+// than it was allowed to, which it leaves undone.
+var ErrTooManyWithdrawals = errors.New("osv: too many records to withdraw")
 
 // NoSummary stands in for the summary of an advisory whose source gave none.
 const NoSummary = "No summary provided by the advisory source"
@@ -27,6 +32,8 @@ type AffectedRecord struct {
 	Summary         string
 	Severity        []Severity
 	Aliases         []string
+	// Upstream are the records VulnerabilityID is derived from.
+	Upstream []string
 	// Published and Modified are zero when OSV gave none.
 	Published time.Time
 	Modified  time.Time

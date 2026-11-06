@@ -9,7 +9,7 @@ import (
 
 // The indexer visits the ecosystems, and joins their errors, in this order.
 func TestOSVIndexedEcosystems(t *testing.T) {
-	want := []string{"apk", "apt", "cargo", "composer", "go", "maven", "nuget", "pypi", "rpm", "rubygems"}
+	want := []string{"apk", "apt", "cargo", "composer", "go", "homebrew", "maven", "nuget", "pypi", "rpm", "rubygems"}
 	if !slices.Equal(OSVIndexedEcosystems, want) {
 		t.Errorf("OSVIndexedEcosystems = %v, want %v", OSVIndexedEcosystems, want)
 	}

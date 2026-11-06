@@ -106,3 +106,50 @@ func TestOSVIndexer_IndexesAffectedVersionsAndClearsFixedOnes(t *testing.T) {
 		t.Error("pypi is not synced; no row expected")
 	}
 }
+
+// A bottle is catalogued as its formula and pkg_version, which is what
+// Homebrew's records range over; their CVE ids are upstream ids.
+func TestOSVIndexer_Homebrew(t *testing.T) {
+	ctx := context.Background()
+	reader := &fakeCatalogReader{pages: [][]catalog.DistinctVersion{{
+		{Name: "augeas", Version: "1.14.1"}, {Name: "augeas", Version: "1.14.1_1"},
+		{Name: "augeas", Version: "1.14.1_2"}, {Name: "augeas", Version: "1.15.0"},
+	}}}
+	osvStore := &fakeOSV{
+		states: map[string]osv.SyncState{"Homebrew": {Enabled: true, LastFullSyncAt: time.Now()}},
+		affecting: map[string][]osv.AffectedRecord{"homebrew/augeas": {{
+			VulnerabilityID: "BREW-augeas-CVE-2025-2588",
+			Summary:         "augeas crash",
+			Upstream:        []string{"CVE-2025-2588"},
+			Affected: osv.Affected{
+				Package: osv.Package{Ecosystem: "Homebrew", Name: "augeas"},
+				Ranges:  []osv.Range{{Type: "ECOSYSTEM", Events: []osv.Event{{Introduced: "0"}, {Fixed: "1.14.1_2"}}}},
+			},
+		}}},
+	}
+	store := newFakeStore()
+	if err := (&advisory.OSVIndexer{Reader: reader, OSV: osvStore, Store: store}).Run(ctx); err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	for _, v := range []string{"1.14.1", "1.14.1_1"} {
+		e, ok, _ := store.Get(ctx, "homebrew", "augeas", v)
+		if !ok {
+			t.Fatalf("augeas %s: no row", v)
+		}
+		raw := advisory.ParseRawAdvisories(e.Advisories)
+		if len(raw) != 1 || raw[0].ID.String() != "BREW-augeas-CVE-2025-2588" {
+			t.Fatalf("augeas %s: got %+v", v, raw)
+		}
+		if got := raw[0].AliasIDs(); len(got) != 1 || got[0] != "CVE-2025-2588" {
+			t.Errorf("augeas %s: alias ids = %v, want the upstream CVE", v, got)
+		}
+		if raw[0].URL != "https://osv.dev/vulnerability/CVE-2025-2588" {
+			t.Errorf("augeas %s: url = %s", v, raw[0].URL)
+		}
+	}
+	for _, v := range []string{"1.14.1_2", "1.15.0"} {
+		if _, ok, _ := store.Get(ctx, "homebrew", "augeas", v); ok {
+			t.Errorf("augeas %s is fixed; no row expected", v)
+		}
+	}
+}

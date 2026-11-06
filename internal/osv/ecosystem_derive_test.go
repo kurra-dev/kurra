@@ -28,6 +28,39 @@ var wantOSVToKurra = map[string]string{
 	"Ubuntu":      "apt",
 	"SUSE":        "rpm",
 	"openSUSE":    "rpm",
+	"Homebrew":    "homebrew",
+}
+
+func TestVulnerabilityURL(t *testing.T) {
+	rec := func(eco, name, id string, upstream ...string) AffectedRecord {
+		r := AffectedRecord{VulnerabilityID: id, Upstream: upstream}
+		r.Affected.Package = Package{Ecosystem: eco, Name: name}
+		return r
+	}
+	for _, tc := range []struct {
+		rec  AffectedRecord
+		want string
+	}{
+		{rec("npm", "lodash", "GHSA-35jh-r3h4-6jhm"), "https://osv.dev/vulnerability/GHSA-35jh-r3h4-6jhm"},
+		{rec("Debian:12", "openssl", "DSA-5532-1", "CVE-2023-5363"), "https://osv.dev/vulnerability/DSA-5532-1"},
+		{rec("Homebrew", "augeas", "BREW-augeas-CVE-2025-2588", "CVE-2025-2588"), "https://osv.dev/vulnerability/CVE-2025-2588"},
+		{rec("Homebrew", "abcde", "BREW-abcde-1", "CPANSA-Mojolicious-2021-02", "GHSA-xxxx-yyyy-zzzz"), "https://osv.dev/vulnerability/GHSA-xxxx-yyyy-zzzz"},
+		{rec("Homebrew", "openssl@3", "BREW-openssl@3-1", "CPANSA-X-1"), "https://formulae.brew.sh/formula/openssl@3"},
+		{rec("Homebrew", "jq", "BREW-jq-1"), "https://formulae.brew.sh/formula/jq"},
+	} {
+		if got := VulnerabilityURL(tc.rec); got != tc.want {
+			t.Errorf("VulnerabilityURL(%s) = %s, want %s", tc.rec.VulnerabilityID, got, tc.want)
+		}
+	}
+}
+
+// Homebrew's records are its own, not osv.dev's.
+func TestFromOSVDev(t *testing.T) {
+	for family := range wantOSVToKurra {
+		if got, want := FromOSVDev(family), family != "Homebrew"; got != want {
+			t.Errorf("FromOSVDev(%q) = %v, want %v", family, got, want)
+		}
+	}
 }
 
 func TestDerivedTablesMatchTheMapping(t *testing.T) {
