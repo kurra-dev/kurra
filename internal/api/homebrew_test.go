@@ -30,18 +30,21 @@ import (
 // fakeHomebrewMap is an in-memory digest map with stored indexes, keeping a
 // digest's first identity and a tag's newest fetch as the real store does.
 type fakeHomebrewMap struct {
-	mu         sync.Mutex
-	bottles    map[string]homebrewpackage.BottleRow
-	conflicted map[string]bool
-	formulae   map[string]string // repository → formula
-	indexes    map[homebrewIndexKey]homebrewpackage.StoredIndex
-	lookups    atomic.Int32
+	mu          sync.Mutex
+	bottles     map[string]homebrewpackage.BottleRow
+	conflicted  map[string]bool
+	formulae    map[string]string // repository → formula
+	indexes     map[homebrewIndexKey]homebrewpackage.StoredIndex
+	tags        []string
+	generations map[string]homebrewpackage.Generation
+	lookups     atomic.Int32
 }
 
 func newFakeHomebrewMap() *fakeHomebrewMap {
 	return &fakeHomebrewMap{
 		bottles: map[string]homebrewpackage.BottleRow{}, conflicted: map[string]bool{},
 		formulae: map[string]string{}, indexes: map[homebrewIndexKey]homebrewpackage.StoredIndex{},
+		generations: map[string]homebrewpackage.Generation{},
 	}
 }
 
@@ -61,6 +64,19 @@ func (m *fakeHomebrewMap) Formula(_ context.Context, repo string) (string, strin
 	defer m.mu.Unlock()
 	f, ok := m.formulae[repo]
 	return f, "", ok, nil
+}
+
+func (m *fakeHomebrewMap) BottleTags(context.Context) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.tags, nil
+}
+
+func (m *fakeHomebrewMap) Generation(_ context.Context, file string) (homebrewpackage.Generation, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	g, ok := m.generations[file]
+	return g, ok, nil
 }
 
 func (m *fakeHomebrewMap) PutBottles(_ context.Context, rows []homebrewpackage.BottleRow) (homebrewpackage.PutResult, error) {

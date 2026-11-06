@@ -332,6 +332,21 @@ any `rejected` run.
 
 ## Homebrew formula metadata
 
+kurra serves Homebrew's signed formula metadata at `/homebrew/api/`, for brew's
+`HOMEBREW_API_DOMAIN`, without authentication (see `docs/homebrew/README.md`):
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_HOMEBREW_METADATA_ENABLED` | `true` | Serve the route. Off, it is a 404 and brew reads formulae.brew.sh itself. |
+| `KURRA_HOMEBREW_METADATA_DIR` | the temp directory | Where each replica keeps its copies, in a `kurra-homebrew-metadata-*` directory of its own; nothing else there is touched, and such directories untouched for a day are removed. The chart mounts a disk-backed emptyDir (`homebrewMetadata`). |
+| `KURRA_HOMEBREW_METADATA_BUDGET_BYTES` | `1073741824` | The disk those copies may take, gzip copies included; every platform's current files take about 300 MB. |
+| `KURRA_HOMEBREW_METADATA_RATE`, `_BURST` | `5`, `50` | Requests per second per client address (an IPv6 /64). Set `KURRA_TRUSTED_PROXIES` behind an ingress, or every client shares its address. |
+
+Each replica fetches a file from formulae.brew.sh when a client asks for it and
+it holds none fresher than a minute, through the same rate limits, backoff and
+private-address rules as every other upstream fetch. The route writes nothing
+to the database.
+
 A homebrew registry finds out which formula a bottle digest belongs to from a
 deployment-wide map, seeded from Homebrew's signed formula metadata. The job
 (`homebrew.seed` in the Jobs admin) runs hourly, and fetches nothing until some

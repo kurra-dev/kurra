@@ -508,6 +508,29 @@ spool:
   maxFileBytes: 1073741824
 
 # -----------------------------------------------------------------------
+# Homebrew metadata — the unauthenticated /homebrew/api/ route serving
+# Homebrew's signed formula metadata to brew (HOMEBREW_API_DOMAIN). Each pod
+# fetches the files from formulae.brew.sh when asked and keeps them, with a
+# gzip copy, on its own disk-backed emptyDir at mountPath; nothing there
+# outlives the pod.
+# -----------------------------------------------------------------------
+homebrewMetadata:
+  # KURRA_HOMEBREW_METADATA_ENABLED. Off, the route is a 404; the job that
+  # seeds the bottle map runs either way.
+  enabled: true
+  mountPath: /var/cache/kurra/homebrew-metadata
+  # The emptyDir's sizeLimit; keep it above budgetBytes.
+  sizeLimit: 1536Mi
+  # KURRA_HOMEBREW_METADATA_BUDGET_BYTES — every platform's current files
+  # take about 300 MB with their gzip copies.
+  budgetBytes: 1073741824
+  # KURRA_HOMEBREW_METADATA_RATE and _BURST — requests per second per client
+  # address (an IPv6 /64). Behind an ingress, set env.trustedProxies, or every
+  # client shares the ingress's address.
+  rate: 5
+  burst: 50
+
+# -----------------------------------------------------------------------
 # Security contexts — default to non-root, matching deploy/Dockerfile's
 # fixed uid/gid exactly (addgroup -g 10001 kurra && adduser -D -u 10001
 # -G kurra kurra, USER kurra:kurra). Don't change runAsUser/runAsGroup

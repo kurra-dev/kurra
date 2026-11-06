@@ -358,6 +358,15 @@ func (s *Store) Bottle(ctx context.Context, digest string) (homebrewpackage.Bott
 	return row, true, nil
 }
 
+// BottleTags implements homebrewpackage.Lookup.
+func (s *Store) BottleTags(ctx context.Context) ([]string, error) {
+	var tags []string
+	if err := s.db.NewRaw(`SELECT DISTINCT bottle_tag FROM homebrew_bottle_tags ORDER BY bottle_tag`).Scan(ctx, &tags); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, fmt.Errorf("homebrew: list bottle tags: %w", err)
+	}
+	return tags, nil
+}
+
 // Formula implements homebrewpackage.Lookup.
 func (s *Store) Formula(ctx context.Context, repository string) (string, string, bool, error) {
 	var row struct {
