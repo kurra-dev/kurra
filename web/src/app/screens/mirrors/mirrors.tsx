@@ -36,6 +36,7 @@ import { useMirrorCount } from "../../lib/queries/packages";
 import { useEntitlements } from "../../lib/queries/shell";
 import { storageStateOf, useTenantBucket } from "../../lib/queries/storage";
 import {
+  useDiscovery,
   usePublicBaseUrl,
   useRegistries,
   useRestoreRegistry,
@@ -145,6 +146,7 @@ export function Mirrors({
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
   const origin = usePublicBaseUrl();
+  const homebrewMetadata = useDiscovery().data?.homebrew_metadata;
 
   const states = statesOf(search.state);
   const data = useRegistries(tenantId, "mirror", states, canRead);
@@ -648,6 +650,7 @@ export function Mirrors({
           zone={iana}
           now={now}
           origin={origin}
+          homebrewMetadata={homebrewMetadata}
           credential={
             selected.upstream_credential_id
               ? credentialMap?.get(selected.upstream_credential_id)

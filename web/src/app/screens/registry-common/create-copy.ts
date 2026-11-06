@@ -283,6 +283,13 @@ export function useCreateMessages() {
           "The registry this mirror fetches from, for example https://registry.npmjs.org. It must be reachable on a public address.",
         comment: "Helper text of the upstream URL field in the Add dialog.",
       }),
+      upstreamUrlHomebrew: t({
+        id: "registry-common.create.upstream-url-homebrew",
+        message:
+          "Homebrew bottles come from ghcr.io, so a Homebrew mirror always fetches from there.",
+        comment:
+          "Helper text of the upstream URL field for a Homebrew mirror, whose upstream is fixed. Homebrew and ghcr.io stay as written.",
+      }),
       upstreamUrlRequired: t({
         id: "registry-common.create.upstream-url-required",
         message: "Enter the upstream URL.",

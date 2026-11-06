@@ -1005,6 +1005,13 @@ export interface components {
              */
             base_url: string;
             /**
+             * @description HomebrewMetadata says whether <base_url>/homebrew/api/ serves Homebrew's
+             *     signed metadata (KURRA_HOMEBREW_METADATA_ENABLED). When it does not,
+             *     brew reads that from formulae.brew.sh, and only bottles come through
+             *     kurra.
+             */
+            homebrew_metadata: boolean;
+            /**
              * @description RegistryBaseDomain is the domain hostname-addressed registries live
              *     under (<slug>.<registry_base_domain>). Empty when none is configured,
              *     in which case a hostname-addressed registry cannot be created.

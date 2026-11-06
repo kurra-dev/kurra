@@ -16793,6 +16793,12 @@ msgstr ""
 msgid "registry-common.create.upstream-url-description"
 msgstr ""
 
+#. Helper text of the upstream URL field for a Homebrew mirror, whose upstream is fixed. Homebrew and ghcr.io stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.upstream-url-homebrew"
+msgstr ""
+
 #. Validation error for the upstream URL field.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts

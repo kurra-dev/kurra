@@ -90,7 +90,7 @@ describe("EcosystemTile", () => {
     expect(await screen.findByRole("tooltip")).toHaveTextContent("PyPI");
   });
 
-  it("V3 ECO-04 [axe]: no violations for all 14 in both variants", async () => {
+  it("V3 ECO-04 [axe]: no violations for all 15 in both variants", async () => {
     for (const id of ECOSYSTEM_IDS) {
       for (const variant of ["glyph", "named"] as const) {
         const { container, unmount } = renderWithProviders(
@@ -102,7 +102,7 @@ describe("EcosystemTile", () => {
     }
   });
 
-  it("V4 ECO-04: ECOSYSTEM_NAMES uses the product spelling for all 14", () => {
+  it("V4 ECO-04: ECOSYSTEM_NAMES uses the product spelling for all 15", () => {
     expect(ECOSYSTEM_NAMES).toEqual({
       npm: "npm",
       pypi: "PyPI",
@@ -118,8 +118,9 @@ describe("EcosystemTile", () => {
       rpm: "RPM",
       apk: "Alpine (apk)",
       rubygems: "RubyGems",
+      homebrew: "Homebrew",
     });
-    expect(ECOSYSTEM_IDS).toHaveLength(14);
+    expect(ECOSYSTEM_IDS).toHaveLength(15);
   });
 
   it("V4 ECO-04: a known ecosystem cannot be renamed", () => {
@@ -151,7 +152,7 @@ describe("EcosystemTile", () => {
       seen.add(d);
       unmount();
     }
-    expect(seen.size).toBe(14);
+    expect(seen.size).toBe(15);
   });
 
   it("V6 entry 6: selected and an ancestor data-selected set the selected style hook", () => {

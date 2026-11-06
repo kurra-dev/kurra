@@ -119,6 +119,17 @@ export function capabilityTable(): DeliveryCapabilityEntry[] {
       capability: capabilityFor("helm", true),
     });
   }
+  // Homebrew is mirror-only.
+  rows.push({
+    ecosystem: "homebrew",
+    kind: "mirror",
+    addressing: "path",
+    capability: {
+      redirect: true,
+      redirectable_routes: ["bottles (blobs/<digest>)"],
+      always_proxied: ["bottle indexes (manifests/<tag>)"],
+    },
+  });
   return rows;
 }
 
@@ -409,6 +420,7 @@ export function stubRegistriesApi(world: RegistryWorld) {
           base_url: "https://kurra.example.com",
           registry_base_domain: "registry.example.com",
           registry_hostname_verify: "cname",
+          homebrew_metadata: true,
           registry_scheme: "https",
         },
       );

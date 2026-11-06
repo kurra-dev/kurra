@@ -16794,6 +16794,12 @@ msgstr "Strict mode"
 msgid "registry-common.create.upstream-url-description"
 msgstr "The registry this mirror fetches from, for example https://registry.npmjs.org. It must be reachable on a public address."
 
+#. Helper text of the upstream URL field for a Homebrew mirror, whose upstream is fixed. Homebrew and ghcr.io stay as written.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/create-copy.ts
+msgid "registry-common.create.upstream-url-homebrew"
+msgstr "Homebrew bottles come from ghcr.io, so a Homebrew mirror always fetches from there."
+
 #. Validation error for the upstream URL field.
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/create-copy.ts

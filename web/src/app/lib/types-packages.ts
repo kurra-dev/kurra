@@ -11,6 +11,7 @@ export const PACKAGE_SEARCH_ECOSYSTEMS = [
   "docker",
   "go",
   "helm",
+  "homebrew",
   "maven",
   "npm",
   "nuget",

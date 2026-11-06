@@ -43,7 +43,7 @@ function renderPage(error?: string) {
 // The product's web address and the ecosystem names are fixed product names, not copy.
 const allow = [
   /^kurra\.dev$/,
-  /^(Alpine \(apk\)|Cargo|Composer|Docker|Go|Helm|Maven|NuGet|PyPI|RubyGems|Terraform)$/,
+  /^(Alpine \(apk\)|Cargo|Composer|Docker|Go|Helm|Homebrew|Maven|NuGet|PyPI|RubyGems|Terraform)$/,
 ];
 
 const realFetch = globalThis.fetch;

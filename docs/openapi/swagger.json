@@ -82,7 +82,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Any authenticated principal. The same for every tenant and non-sensitive. The public base URL path-addressed\nregistries are served on, the registry base domain hostname-addressed registries (Docker, Terraform, Helm OCI)\nare created under (empty when the deployment has none), the scheme clients use to reach those, and how a\ncustom hostname outside that domain is verified (`cname` or `off`).",
+                "description": "Any authenticated principal. The same for every tenant and non-sensitive. The public base URL path-addressed\nregistries are served on, the registry base domain hostname-addressed registries (Docker, Terraform, Helm OCI)\nare created under (empty when the deployment has none), the scheme clients use to reach those, and how a\ncustom hostname outside that domain is verified (`cname` or `off`), and whether Homebrew's metadata is served.",
                 "produces": [
                     "application/json"
                 ],
@@ -25747,6 +25747,7 @@
             "type": "object",
             "required": [
                 "base_url",
+                "homebrew_metadata",
                 "registry_base_domain",
                 "registry_hostname_verify",
                 "registry_scheme"
@@ -25755,6 +25756,10 @@
                 "base_url": {
                     "description": "BaseURL is this instance's public base URL (KURRA_BASE_URL), without a\ntrailing slash: the origin path-addressed registries are served on\n(\u003cbase_url\u003e/\u003cecosystem\u003e/\u003cslug\u003e/).",
                     "type": "string"
+                },
+                "homebrew_metadata": {
+                    "description": "HomebrewMetadata says whether \u003cbase_url\u003e/homebrew/api/ serves Homebrew's\nsigned metadata (KURRA_HOMEBREW_METADATA_ENABLED). When it does not,\nbrew reads that from formulae.brew.sh, and only bottles come through\nkurra.",
+                    "type": "boolean"
                 },
                 "registry_base_domain": {
                     "description": "RegistryBaseDomain is the domain hostname-addressed registries live\nunder (\u003cslug\u003e.\u003cregistry_base_domain\u003e). Empty when none is configured,\nin which case a hostname-addressed registry cannot be created.",
