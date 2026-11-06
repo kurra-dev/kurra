@@ -129,9 +129,15 @@ func TestReadAdvisories(t *testing.T) {
 			wantIDs: []string{"BREW-jq-1", "BREW-jq-2", "BREW-wget-1"}, wantWritten: 2},
 		{name: "meta after the advisories", feed: `{"advisories":{"jq":[` + jq1 + `]},"meta":{"count":1}}`,
 			wantIDs: []string{"BREW-jq-1"}, wantWritten: 1},
+		// Skipped, but a Homebrew id read stays present, so a copy held of it
+		// is not withdrawn.
 		{name: "another ecosystem, another formula and a repeat are skipped",
 			feed:    feedOf(4, map[string][]string{"jq": {jq1, foreign, other, jq1}}),
-			wantIDs: []string{"BREW-jq-1"}, wantWritten: 1, wantSkipped: 3},
+			wantIDs: []string{"BREW-jq-1", "BREW-jq-npm", "BREW-curl-in-jq"}, wantWritten: 1, wantSkipped: 3},
+		// Another source's id would replace that source's record of the id.
+		{name: "an id that is not Homebrew's is skipped and not present",
+			feed:    feedOf(2, map[string][]string{"jq": {jq1, strings.Replace(jq2, "BREW-jq-2", "GHSA-xxxx-yyyy-zzzz", 1)}}),
+			wantIDs: []string{"BREW-jq-1"}, wantWritten: 1, wantSkipped: 1},
 		{name: "count is not the records held", feed: feedOf(4, map[string][]string{"jq": {jq1, jq2}, "wget": {wget}}), wantErr: true},
 		{name: "no count", feed: `{"advisories":{"jq":[` + jq1 + `]}}`, wantErr: true},
 		{name: "no advisories", feed: `{"meta":{"count":0}}`, wantErr: true},
@@ -292,6 +298,35 @@ func TestAdvisories_AppliesRevalidatesAndWithdraws(t *testing.T) {
 	}
 }
 
+// A held record the feed now carries in a shape that cannot be read stays live:
+// withdrawing it would unblock what it blocks.
+func TestAdvisories_AHeldRecordNowUnreadableStaysLive(t *testing.T) {
+	u := newUpstream(t)
+	store := &fakeStore{inUse: true}
+	db := newFakeOSV()
+	w := advisoryWorker(store, db, u)
+	body := feedOf(2, map[string][]string{"jq": {brewRecord("jq", "BREW-jq-1", 1), brewRecord("jq", "BREW-jq-2", 2)}})
+	u.respond = func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(body)) }
+	ctx := context.Background()
+	if err := w.Work(ctx, &river.Job[AdvisoryArgs]{}); err != nil {
+		t.Fatal(err)
+	}
+	// BREW-jq-2 now names a second package, so it is skipped.
+	odd := strings.Replace(brewRecord("jq", "BREW-jq-2", 3), `"affected":[`,
+		`"affected":[{"package":{"ecosystem":"Homebrew","name":"yq"}},`, 1)
+	body = feedOf(2, map[string][]string{"jq": {brewRecord("jq", "BREW-jq-1", 1), odd}})
+	store.hourPasses()
+	if err := w.Work(ctx, &river.Job[AdvisoryArgs]{}); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := db.live(), []string{"BREW-jq-1", "BREW-jq-2"}; !slices.Equal(got, want) {
+		t.Errorf("live = %v, want %v: an unreadable record was withdrawn", got, want)
+	}
+	if db.records["BREW-jq-2"].Modified.Day() != 2 {
+		t.Errorf("the unreadable version was written: %+v", db.records["BREW-jq-2"].Modified)
+	}
+}
+
 // The job looks every CheckInterval, and reads the feed only when the last
 // read is an hour old, or nothing is held.
 func TestAdvisories_ReadsOnlyWhenDue(t *testing.T) {
@@ -355,6 +390,31 @@ func TestAdvisories_RejectsWithoutWithdrawing(t *testing.T) {
 				t.Errorf("a refused feed was published: %+v", store.gen)
 			}
 		})
+	}
+}
+
+// A refused feed publishes no generation; it is not fetched again until an
+// hour has passed, not at every check.
+func TestAdvisories_ARefusedFeedWaitsAnHour(t *testing.T) {
+	u := newUpstream(t)
+	u.respond = func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"meta":{"count":3},"advisories":{}}`))
+	}
+	clock := now
+	w := advisoryWorker(&fakeStore{inUse: true}, newFakeOSV(), u)
+	w.Now = func() time.Time { return clock }
+	var cancel *river.JobCancelError
+	if err := w.Work(context.Background(), &river.Job[AdvisoryArgs]{}); !errors.As(err, &cancel) {
+		t.Fatalf("err = %v, want the malformed feed refused", err)
+	}
+	clock = now.Add(CheckInterval)
+	if err := w.Work(context.Background(), &river.Job[AdvisoryArgs]{}); err != nil || len(u.requests) != 1 {
+		t.Fatalf("a check after a refusal: %v, %d fetches, want none", err, len(u.requests))
+	}
+	clock = now.Add(AdvisoriesInterval)
+	_ = w.Work(context.Background(), &river.Job[AdvisoryArgs]{})
+	if len(u.requests) != 2 {
+		t.Fatalf("an hour after the refusal: %d fetches in all, want 2", len(u.requests))
 	}
 }
 
