@@ -1,0 +1,1 @@
+DROP TABLE homebrew_metadata_requests;
