@@ -12,7 +12,7 @@
 # Each name is a tests/scripts/matrix/<name>.sh. smoke is the harness
 # self-check (a container reaches the stack over TLS, the token works);
 # delivery covers redirect-mode failure modes and only runs on the isolated stack.
-MX_SUITES := smoke maven nuget oci helm helm-mirror terraform npm pypi cargo rubygems gomod composer rpm apt apk delivery
+MX_SUITES := smoke maven nuget oci helm helm-mirror terraform npm pypi cargo rubygems gomod composer rpm apt apk homebrew delivery
 
 .PHONY: test-clients
 test-clients: ## Build the isolated stack, run the real-client matrix (all suites, or E=oci,npm), tear the stack down

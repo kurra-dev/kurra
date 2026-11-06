@@ -57,6 +57,20 @@ export HOMEBREW_DOCKER_REGISTRY_TOKEN=kurra_xxxxxxxx
 
 The slug `api` is reserved for the formula metadata route.
 
+**A netrc file instead of the token variable** keeps the token out of the
+environment: point `HOMEBREW_CURLRC` at a curl config that names the netrc file,
+and leave both token variables unset. brew then sends no `Authorization` of its
+own and curl sends the netrc entry (any login, the token as the password).
+Setting `HOMEBREW_DOCKER_REGISTRY_BASIC_AUTH_TOKEN` to anything, even `none`,
+sends that value instead, which kurra refuses.
+
+```sh
+printf 'machine kurra.example.com\n  login token\n  password kurra_xxxxxxxx\n' > ~/.netrc && chmod 600 ~/.netrc
+printf 'netrc-file = %s/.netrc\n' "$HOME" > ~/.curlrc-kurra
+export HOMEBREW_CURLRC=$HOME/.curlrc-kurra
+unset HOMEBREW_DOCKER_REGISTRY_TOKEN HOMEBREW_DOCKER_REGISTRY_BASIC_AUTH_TOKEN
+```
+
 ## Formula metadata
 
 `/homebrew/api/` serves Homebrew's signed metadata files, the ones brew reads
