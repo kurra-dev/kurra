@@ -274,10 +274,19 @@ func (h *homebrewMetadata) knownTag(ctx context.Context) func(string) bool {
 	}
 }
 
+// homebrewMetadataHeldWait is how long a request for a file a copy is held of
+// waits for its refresh before the copy held is served, the refresh going on
+// for the next request. brew gives up on a download that sends under 100
+// bytes a second for 5 seconds and reads the file from formulae.brew.sh
+// instead, so a slow formulae.brew.sh must not hold the client that long. A
+// var for tests.
+var homebrewMetadataHeldWait = 2 * time.Second
+
 // current is the copy to serve for file, refreshed when it is older than
 // homebrewMetadataTTL: one refresh per file at a time, on a context of its own
-// so a client going away does not fail the others waiting on it. nil comes
-// with the status to answer.
+// so a client going away does not fail the others waiting on it. With a copy
+// held, a request waits for the refresh for homebrewMetadataHeldWait at most.
+// nil comes with the status to answer.
 func (h *homebrewMetadata) current(ctx context.Context, file string) (*metadataCopy, int) {
 	h.mu.Lock()
 	cp := h.files[file]
@@ -297,7 +306,7 @@ func (h *homebrewMetadata) current(ctx context.Context, file string) (*metadataC
 		cp     *metadataCopy
 		status int
 	}
-	v, _, _ := h.flight.Do(file, func() (any, error) {
+	ch := h.flight.DoChan(file, func() (any, error) {
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), homebrewMetadataFetchTimeout)
 		defer cancel()
 		// Few files are fetched at once, whichever they are: each is read
@@ -314,8 +323,20 @@ func (h *homebrewMetadata) current(ctx context.Context, file string) (*metadataC
 		got, status := h.refresh(fctx, file, cp)
 		return result{got, status}, nil
 	})
-	r := v.(result)
-	return r.cp, r.status
+	if cp == nil {
+		r := (<-ch).Val.(result)
+		return r.cp, r.status
+	}
+	wait := time.NewTimer(homebrewMetadataHeldWait)
+	defer wait.Stop()
+	select {
+	case res := <-ch:
+		r := res.Val.(result)
+		return r.cp, r.status
+	case <-wait.C:
+	case <-ctx.Done():
+	}
+	return cp, http.StatusOK
 }
 
 // floor is the oldest generation of file any replica may serve, from what the

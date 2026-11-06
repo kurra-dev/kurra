@@ -364,6 +364,47 @@ func TestHomebrewMetadata_OneFetchForConcurrentRequests(t *testing.T) {
 	}
 }
 
+// A slow formulae.brew.sh does not hold a client past homebrewMetadataHeldWait
+// when a copy is held: brew would give up and read formulae.brew.sh itself.
+// The refresh goes on, and the next request gets what it found.
+func TestHomebrewMetadata_ASlowRefreshServesTheCopyHeld(t *testing.T) {
+	prev := homebrewMetadataHeldWait
+	homebrewMetadataHeldWait = 50 * time.Millisecond
+	t.Cleanup(func() { homebrewMetadataHeldWait = prev })
+	e := newMetadataEnv(t, 1<<20, 1000, 1000)
+	first := fakeSigned(packagesPayload(1793888870, "jq"))
+	e.api.put(tahoe, first, e.clock)
+	if rec := e.get(tahoe); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code)
+	}
+
+	newer := fakeSigned(packagesPayload(1793888990, "jq"))
+	e.api.put(tahoe, newer, e.clock)
+	gate := make(chan struct{})
+	e.api.set(func(a *fakeBrewAPI) { a.gate = gate })
+	e.advance(homebrewMetadataTTL)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.get(tahoe) }()
+	select {
+	case rec := <-done:
+		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), first) {
+			t.Fatalf("while formulae.brew.sh is slow = %d %q, want the copy held", rec.Code, rec.Body.String())
+		}
+	case <-time.After(time.Second):
+		close(gate)
+		t.Fatal("a request waited on a slow formulae.brew.sh with a copy held")
+	}
+	close(gate)
+	var got []byte
+	for range 100 {
+		if got = e.get(tahoe).Body.Bytes(); bytes.Equal(got, newer) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("the refresh never landed: %q", got)
+}
+
 func TestHomebrewMetadata_RateLimitPerAddress(t *testing.T) {
 	e := newMetadataEnv(t, 1<<20, 0.001, 2)
 	e.api.put(tahoe, fakeSigned(packagesPayload(1793888870, "jq")), e.clock)
