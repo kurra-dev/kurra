@@ -146,6 +146,30 @@ allow them, and a deny-list treats them as unknown. A formula that names no
 licence (some old bottles' indexes) has an unknown licence, which follows the
 policy's `unknown_action`.
 
+## Sizing
+
+A brew install is bursty, and every request counts against the tenant's
+inbound limits (`KURRA_TENANT_RATE_LIMIT`, `KURRA_TENANT_RATE_BURST`,
+`KURRA_TENANT_CONCURRENCY_LIMIT`, by default 100 a second, a burst of 200 and
+20 in flight; see [the controls](../gateway/controls.md)).
+
+- **Per formula:** one bottle index and one bottle. A dependency tree can be
+  large, Linux's especially: jq is 14 formulae, ffmpeg 67.
+- **In parallel:** current brew fetches up to twice the machine's core count
+  at once.
+- **An index** costs one round trip to ghcr.io (about 0.4 to 0.8 s) unless the
+  replica confirmed it in the last 30 seconds.
+- **A bottle whose digest kurra does not know yet** waits up to 2 seconds for
+  its index, holding its slot, before a 503 that brew retries.
+
+One machine installing fits the defaults. Machines installing at the same time
+(a CI fleet) each take up to twice their cores in slots: raise the tenant's
+concurrency limit (`rate_limit_concurrency`) to roughly the machines installing
+at once times twice their cores, and the burst to two requests per formula of
+the largest tree. A refusal is a 429 with `Retry-After`, which brew's curl
+retries. These figures come from single-machine runs; installs at fleet scale,
+and ghcr.io's own limits on anonymous index requests, are not measured.
+
 ## Permissions
 
 `homebrew:pull`, held by the system roles that hold the other pull
