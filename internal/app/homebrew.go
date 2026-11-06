@@ -62,18 +62,25 @@ func newHomebrewMetadataClient(gateway *cache.Gateway, shared *http.Client, time
 	}
 }
 
+// homebrewMetadataPrefetchInterval is how often a replica fetches the metadata
+// files it will be asked for and does not hold yet.
+const homebrewMetadataPrefetchInterval = time.Hour
+
 // homebrewMetadataOptions configures the unauthenticated /homebrew/api/ route,
-// nil when KURRA_HOMEBREW_METADATA_ENABLED is false.
-func homebrewMetadataOptions(cfg config.Config, gateway *cache.Gateway, shared *http.Client) *api.HomebrewMetadataOptions {
+// nil when KURRA_HOMEBREW_METADATA_ENABLED is false. Prefetching runs for as
+// long as lifetime.
+func homebrewMetadataOptions(lifetime context.Context, cfg config.Config, gateway *cache.Gateway, shared *http.Client) *api.HomebrewMetadataOptions {
 	if !cfg.HomebrewMetadataEnabled {
 		return nil
 	}
 	return &api.HomebrewMetadataOptions{
-		Client:      newHomebrewMetadataClient(gateway, shared, homebrewMetadataTimeout),
-		Dir:         cfg.HomebrewMetadataDir,
-		BudgetBytes: cfg.HomebrewMetadataBudgetBytes,
-		Rate:        cfg.HomebrewMetadataRate,
-		Burst:       cfg.HomebrewMetadataBurst,
+		Client:           newHomebrewMetadataClient(gateway, shared, homebrewMetadataTimeout),
+		Dir:              cfg.HomebrewMetadataDir,
+		BudgetBytes:      cfg.HomebrewMetadataBudgetBytes,
+		Rate:             cfg.HomebrewMetadataRate,
+		Burst:            cfg.HomebrewMetadataBurst,
+		PrefetchInterval: homebrewMetadataPrefetchInterval,
+		Lifetime:         lifetime,
 	}
 }
 

@@ -25,6 +25,15 @@ var (
 	metadataTagged = regexp.MustCompile(`^internal/(packages|formula|cask)\.([a-z0-9_]+)\.jws\.json$`)
 )
 
+// AlwaysPrefetched are the metadata files a replica fetches before any client
+// asks: the ones of every platform brew 4.6 to 5.1 reads. The tagged files are
+// fetched once some client has asked for them (MetadataRequests).
+var AlwaysPrefetched = []string{FormulaFile, "cask.jws.json", "formula_tap_migrations.jws.json", "cask_tap_migrations.jws.json"}
+
+// IsTaggedMetadataFile reports whether name is a platform-tagged metadata
+// file, whatever its tag.
+func IsTaggedMetadataFile(name string) bool { return metadataTagged.MatchString(name) }
+
 // PackagesGeneration is the generation key the seed job publishes the
 // packages files' floor under.
 const PackagesGeneration = "internal/packages"

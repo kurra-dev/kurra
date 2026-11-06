@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -37,6 +38,8 @@ type fakeHomebrewMap struct {
 	indexes     map[homebrewIndexKey]homebrewpackage.StoredIndex
 	tags        []string
 	generations map[string]homebrewpackage.Generation
+	requests    map[string]time.Time
+	notes       int
 	lookups     atomic.Int32
 }
 
@@ -44,8 +47,34 @@ func newFakeHomebrewMap() *fakeHomebrewMap {
 	return &fakeHomebrewMap{
 		bottles: map[string]homebrewpackage.BottleRow{}, conflicted: map[string]bool{},
 		formulae: map[string]string{}, indexes: map[homebrewIndexKey]homebrewpackage.StoredIndex{},
-		generations: map[string]homebrewpackage.Generation{},
+		generations: map[string]homebrewpackage.Generation{}, requests: map[string]time.Time{},
 	}
+}
+
+func (m *fakeHomebrewMap) NoteMetadataRequest(_ context.Context, file string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.notes++
+	if at.After(m.requests[file]) {
+		m.requests[file] = at
+	}
+	return nil
+}
+
+func (m *fakeHomebrewMap) RequestedMetadata(_ context.Context, since time.Time, limit int) ([]string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []string
+	for f, at := range m.requests {
+		if !at.Before(since) {
+			out = append(out, f)
+		}
+	}
+	slices.SortFunc(out, func(a, b string) int { return m.requests[b].Compare(m.requests[a]) })
+	if len(out) > limit {
+		out = out[:limit]
+	}
+	return out, nil
 }
 
 func (m *fakeHomebrewMap) Bottle(_ context.Context, digest string) (homebrewpackage.BottleRow, bool, error) {

@@ -2,12 +2,14 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -437,6 +439,88 @@ func TestHomebrewMetadata_ASlowRefreshNeverServesACopyBelowTheFloor(t *testing.T
 	close(gate)
 	if rec := <-done; rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), newer) {
 		t.Fatalf("after the refresh = %d, want the new run", rec.Code)
+	}
+}
+
+// A tagged file served is recorded as asked for, at most once an hour per
+// file on a replica whatever the traffic; other files are not recorded.
+func TestHomebrewMetadata_NotesTaggedRequests(t *testing.T) {
+	e := newMetadataEnv(t, 1<<20, 1000, 1000)
+	e.api.put(tahoe, fakeSigned(packagesPayload(1793888870, "jq")), e.clock)
+	e.api.put(homebrewpackage.FormulaFile, fakeSigned(`{"formulae":[]}`), e.clock)
+	for range 5 {
+		if rec := e.get(tahoe); rec.Code != http.StatusOK {
+			t.Fatal(rec.Code)
+		}
+	}
+	_ = e.get(homebrewpackage.FormulaFile)
+	_ = e.get("internal/packages.made_up_os.jws.json")
+	e.bottles.mu.Lock()
+	notes, at := e.bottles.notes, e.bottles.requests[tahoe]
+	_, untagged := e.bottles.requests[homebrewpackage.FormulaFile]
+	e.bottles.mu.Unlock()
+	if notes != 1 || !at.Equal(e.clock) || untagged {
+		t.Fatalf("after 5 requests: %d notes at %v, untagged recorded %v; want 1 note", notes, at, untagged)
+	}
+	e.advance(homebrewMetadataNoteInterval)
+	_ = e.get(tahoe)
+	e.bottles.mu.Lock()
+	notes = e.bottles.notes
+	e.bottles.mu.Unlock()
+	if notes != 2 {
+		t.Errorf("an hour later: %d notes, want 2", notes)
+	}
+}
+
+// A prefetch pass fetches the files of every platform and the tagged files
+// asked for lately that the replica does not hold, and nothing while no
+// homebrew registry exists.
+func TestHomebrewMetadata_Prefetch(t *testing.T) {
+	e := newMetadataEnv(t, 1<<20, 1000, 1000)
+	for _, f := range homebrewpackage.AlwaysPrefetched {
+		e.api.put(f, fakeSigned(`{"formulae":[]}`), e.clock)
+	}
+	e.api.put(tahoe, fakeSigned(packagesPayload(1793888870, "jq")), e.clock)
+	h, err := newHomebrewMetadata(e.deps, *e.deps.HomebrewMetadata)
+	if err != nil {
+		t.Fatal(err)
+	}
+	held := func(file string) bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.files[file] != nil
+	}
+
+	e.bottles.mu.Lock()
+	tags := e.bottles.tags
+	e.bottles.tags = nil
+	e.bottles.mu.Unlock()
+	if h.prefetchOnce(context.Background()) || e.api.hits.Load() != 0 {
+		t.Fatalf("with no homebrew registry: %d fetches", e.api.hits.Load())
+	}
+
+	e.bottles.mu.Lock()
+	e.bottles.tags = tags
+	e.bottles.requests[tahoe] = e.clock.Add(-time.Hour)
+	// Asked for too long ago, and for a platform nothing has bottles for.
+	e.bottles.requests["internal/packages.x86_64_linux.jws.json"] = e.clock.Add(-homebrewMetadataRequestedFor - time.Hour)
+	e.bottles.requests["internal/packages.made_up_os.jws.json"] = e.clock
+	e.bottles.mu.Unlock()
+	if !h.prefetchOnce(context.Background()) {
+		t.Fatal("a pass with a homebrew registry did nothing")
+	}
+	for _, f := range append(slices.Clone(homebrewpackage.AlwaysPrefetched), tahoe) {
+		if !held(f) {
+			t.Errorf("%s was not prefetched", f)
+		}
+	}
+	if held("internal/packages.x86_64_linux.jws.json") || held("internal/packages.made_up_os.jws.json") {
+		t.Error("a file asked for too long ago, or of an unknown platform, was prefetched")
+	}
+	hits := e.api.hits.Load()
+	h.prefetchOnce(context.Background())
+	if e.api.hits.Load() != hits {
+		t.Errorf("a second pass fetched files already held: %d more requests", e.api.hits.Load()-hits)
 	}
 }
 
