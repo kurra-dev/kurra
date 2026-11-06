@@ -105,9 +105,10 @@ func TestHostnameModes(t *testing.T) {
 	}
 }
 
-func TestEveryEcosystemIsHostedCapable(t *testing.T) {
-	if got := HostedCapable(); !slices.Equal(got, All) {
-		t.Errorf("HostedCapable() = %v, want %v", got, All)
+func TestHostedCapable(t *testing.T) {
+	want := []Ecosystem{NPM, PyPI, Maven, NuGet, Go, Cargo, RubyGems, Composer, Terraform, Apt, RPM, Apk, Docker, Helm}
+	if got := HostedCapable(); !slices.Equal(got, want) {
+		t.Errorf("HostedCapable() = %v, want %v", got, want)
 	}
 	got := HostedCapable()
 	got[0] = "changed"

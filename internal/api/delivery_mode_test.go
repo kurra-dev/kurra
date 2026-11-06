@@ -280,8 +280,11 @@ func TestRegistries_RedirectRefusedWhereClientsCannotFollowIt(t *testing.T) {
 func TestRegistries_EveryEcosystemAcceptsProxyDelivery(t *testing.T) {
 	e := presignEnv(t, nil)
 	n := 0
+	// 14 mirrors, 14 hosted registries, and helm's OCI variant of each kind.
+	const want = 30
 	for _, eco := range ecosystem.All {
-		for _, kind := range []string{"mirror", "hosted"} {
+		for _, k := range registries.KindsFor(eco) {
+			kind := string(k)
 			variants := []map[string]any{{}}
 			if string(eco) == string(ecosystem.Helm) {
 				variants = append(variants, map[string]any{"oci": true})
@@ -310,7 +313,7 @@ func TestRegistries_EveryEcosystemAcceptsProxyDelivery(t *testing.T) {
 			}
 		}
 	}
-	if want := len(registries.Ecosystems)*2 + 2; n != want {
+	if n != want {
 		t.Fatalf("created %d registries, want %d", n, want)
 	}
 	if got := len(e.deliveryActions(audit.ActionRegistryDeliveryMode)); got != 0 {
@@ -681,7 +684,7 @@ func TestDeliveryCapabilitiesEndpoint(t *testing.T) {
 			a, _ := registries.AddressingFor(eco, nil)
 			addressings = append(addressings, a)
 		}
-		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
+		for _, kind := range registries.KindsFor(eco) {
 			for _, a := range addressings {
 				want++
 				c, ok := got[key{eco, kind, a}]
