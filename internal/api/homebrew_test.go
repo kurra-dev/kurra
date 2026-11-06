@@ -326,7 +326,8 @@ func (e *homebrewEnv) bottle(formula, version, body string) string {
 	e.ghcr.mu.Lock()
 	e.ghcr.blobs["/v2/"+repo+"/blobs/"+digest] = []byte(body)
 	e.ghcr.mu.Unlock()
-	e.bottles.put(homebrewpackage.BottleRow{Digest: digest, Repository: repo, Formula: formula, Version: version, License: "Apache-2.0"})
+	e.bottles.put(homebrewpackage.BottleRow{Digest: digest, Repository: repo, Formula: formula, Version: version, License: "Apache-2.0",
+		Tags: []string{"arm64_sequoia", "arm64_sonoma"}})
 	return digest
 }
 
@@ -369,6 +370,10 @@ func TestHomebrewBottle_IdentitySplit(t *testing.T) {
 	}
 	if art.Ecosystem != "homebrew" || art.Name != "openssl@3" || art.Version != "3.6.0_2" || art.RegistryID != reg.ID || art.CatalogLicense != "Apache-2.0" {
 		t.Errorf("catalog row = %+v", art)
+	}
+	// The console shows one row per platform under the version.
+	if art.Platform != "arm64_sequoia, arm64_sonoma" {
+		t.Errorf("catalog platform = %q, want the bottle's tags", art.Platform)
 	}
 
 	rec = e.do(http.MethodGet, blobPath("brew", repo, digest))

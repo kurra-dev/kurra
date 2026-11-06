@@ -62,6 +62,18 @@ export interface components {
         };
         AdvisoryDetail: {
             /**
+             * @description Component is the component the package bundles that the advisory is
+             *     against (a Homebrew formula's resource); omitted when it is against the
+             *     package itself.
+             */
+            component?: string;
+            /**
+             * @description Confidence is how sure the advisory's source is that it applies to this
+             *     package: low, medium or high. Omitted when the source states none.
+             * @enum {string}
+             */
+            confidence?: "low" | "medium" | "high";
+            /**
              * @description EPSS is the exploit-likelihood reading of the advisory's CVE; omitted
              *     when it has no CVE or none is scored.
              */

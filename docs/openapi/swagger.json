@@ -23768,6 +23768,19 @@
                 "url"
             ],
             "properties": {
+                "component": {
+                    "description": "Component is the component the package bundles that the advisory is\nagainst (a Homebrew formula's resource); omitted when it is against the\npackage itself.",
+                    "type": "string"
+                },
+                "confidence": {
+                    "description": "Confidence is how sure the advisory's source is that it applies to this\npackage: low, medium or high. Omitted when the source states none.",
+                    "type": "string",
+                    "enum": [
+                        "low",
+                        "medium",
+                        "high"
+                    ]
+                },
                 "epss": {
                     "description": "EPSS is the exploit-likelihood reading of the advisory's CVE; omitted\nwhen it has no CVE or none is scored.",
                     "allOf": [
