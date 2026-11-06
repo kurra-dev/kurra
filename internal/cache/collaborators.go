@@ -167,6 +167,17 @@ type HealthTracker interface {
 	Status(ctx context.Context, key string) (HealthSummary, error)
 }
 
+// HealthReasonRecorder is implemented by a HealthTracker that keeps why a key
+// last failed, for a failure whose cause the caller knows. Optional: a
+// tracker without it counts the failure and keeps no reason.
+type HealthReasonRecorder interface {
+	RecordFailureReason(ctx context.Context, key, reason string)
+}
+
+// HealthReasonCredentialRejected is the reason of a failure the upstream
+// answered with 401 or 403: the credential kurra holds for it was refused.
+const HealthReasonCredentialRejected = /* #nosec G101 -- a reason label, not a credential */ "credential_rejected"
+
 // HealthSummary is a point-in-time rollup of one key's trailing-window
 // samples.
 type HealthSummary struct {
@@ -175,6 +186,9 @@ type HealthSummary struct {
 	// Window is the tracker's configured window (e.g. 1h) — surfaced so a
 	// caller can report it without hardcoding it a second time.
 	Window time.Duration
+	// Reason is the most recent failure reason recorded in the window, ""
+	// when none was.
+	Reason string
 }
 
 // Total is the number of samples HealthSummary covers.

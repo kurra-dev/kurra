@@ -27,6 +27,31 @@ func TestMemTracker_RecordSuccessThenStatus_CountsWithinWindow(t *testing.T) {
 	}
 }
 
+func TestMemTracker_FailureReason(t *testing.T) {
+	tr := NewMemTracker(time.Hour, time.Minute)
+	ctx := context.Background()
+	tr.RecordFailure(ctx, "k")
+	if s, _ := tr.Status(ctx, "k"); s.Reason != "" || s.Failures != 1 {
+		t.Fatalf("a failure without a reason: %+v", s)
+	}
+	tr.RecordFailureReason(ctx, "k", "credential_rejected")
+	tr.RecordSuccess(ctx, "k")
+	s, _ := tr.Status(ctx, "k")
+	if s.Reason != "credential_rejected" || s.Failures != 2 || s.Successes != 1 {
+		t.Fatalf("summary = %+v", s)
+	}
+	if s, _ := tr.Status(ctx, "other"); s.Reason != "" {
+		t.Errorf("another key has reason %q", s.Reason)
+	}
+	// A reason older than the window is dropped with its failure.
+	tr.mu.Lock()
+	tr.entries["k"].reasonAt = time.Now().Add(-2 * time.Hour)
+	tr.mu.Unlock()
+	if s, _ := tr.Status(ctx, "k"); s.Reason != "" {
+		t.Errorf("a reason outside the window is still reported: %q", s.Reason)
+	}
+}
+
 func TestMemTracker_UnknownKey_ReportsZero(t *testing.T) {
 	tr := NewMemTracker(time.Hour, time.Minute)
 	summary, err := tr.Status(context.Background(), "never-seen")

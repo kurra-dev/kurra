@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "annotations": {
+    "org.opencontainers.image.licenses": "LGPL-2.1-or-later",
+    "org.opencontainers.image.ref.name": "2.12.1",
+    "org.opencontainers.image.title": "libsigc++@2",
+    "org.opencontainers.image.version": "2.12.1"
+  },
+  "manifests": [
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:1182fc55cd4a888d862ddad8084e08fb2b9f296857b2bef6ce0c09d3c2740d7e",
+      "size": 2188,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "2.12.1.arm64_linux",
+        "sh.brew.bottle.digest": "08f2f15b878a71707163d2f49adda77e59e4015cad55dac1d54bda3d33224f1c",
+        "sh.brew.license": "LGPL-2.1-or-later"
+      }
+    },
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:72c3e08aaadeb700d1b180114d156de472e259af2c7adb49a32dd046c2e2713d",
+      "size": 2105,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "2.12.1.arm64_sequoia",
+        "sh.brew.bottle.digest": "0eb7a34afb68af5d9ea00a5d0211d4768d3e90bbf16c286b450e682ec7c007af",
+        "sh.brew.license": "LGPL-2.1-or-later"
+      }
+    },
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:9c36f7c9c4cf16d24d26d07514451b7fc707e9c7170f1b016d85401426fe9b13",
+      "size": 2102,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "2.12.1.arm64_sonoma",
+        "sh.brew.bottle.digest": "af4c5de76ebf9469808c9c278dbe877160125e0121757234d212a3841a01b2ac",
+        "sh.brew.license": "LGPL-2.1-or-later"
+      }
+    }
+  ]
+}

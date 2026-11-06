@@ -64,6 +64,7 @@ var (
 	reGlobRubyGems = regexp.MustCompile(`^[a-z0-9*._-]+$`)
 	reGlobApt      = regexp.MustCompile(`^[a-z0-9*+.-]+$`)
 	reGlobApk      = regexp.MustCompile(`^[a-z0-9*._+-]+$`)
+	reGlobHomebrew = regexp.MustCompile(`^[a-z0-9*._+@-]+$`)
 	reGlobRPM      = regexp.MustCompile(`^[A-Za-z0-9*._+-]+$`)
 	reGlobNPM      = regexp.MustCompile(`^[a-z0-9*._~-]+$`)
 	reNPMScope     = regexp.MustCompile(`^@[a-z0-9][a-z0-9._~-]*$`)
@@ -224,6 +225,8 @@ var rules = map[ecosystem.Ecosystem]rule{
 	ecosystem.Apt: {norm: lower, key: identity, globs: globPattern(reGlobApt)},
 	ecosystem.RPM: {norm: identity, key: identity, globs: globPattern(reGlobRPM)},
 	ecosystem.Apk: {norm: lower, key: identity, globs: globPattern(reGlobApk)},
+	// Homebrew formula names, such as openssl@3 or gtk+3.
+	ecosystem.Homebrew: {norm: lower, key: identity, globs: globPattern(reGlobHomebrew)},
 }
 
 // ValidPatternEcosystem reports whether reservations exist for ecosystem.

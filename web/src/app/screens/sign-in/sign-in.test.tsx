@@ -148,7 +148,7 @@ describe("SignIn", () => {
     const list = screen.getByRole("list", {
       name: "Supported package registries",
     });
-    expect(list.querySelectorAll("li")).toHaveLength(14);
+    expect(list.querySelectorAll("li")).toHaveLength(15);
     for (const name of [
       "npm",
       "PyPI",
@@ -157,6 +157,7 @@ describe("SignIn", () => {
       "RubyGems",
       "apt",
       "Alpine (apk)",
+      "Homebrew",
     ])
       expect(list).toHaveTextContent(name);
     expect(

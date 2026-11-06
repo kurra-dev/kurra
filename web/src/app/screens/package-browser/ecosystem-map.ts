@@ -18,6 +18,7 @@ export const SERVER_TO_TILE: Record<string, Ecosystem> = {
   rpm: "rpm",
   apk: "apk",
   rubygems: "rubygems",
+  homebrew: "homebrew",
 };
 
 // Product names, written as the glossary spells them. They aren't translated.

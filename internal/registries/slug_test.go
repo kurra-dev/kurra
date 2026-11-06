@@ -89,6 +89,45 @@ func TestValidateSlugForPicksRuleByAddressing(t *testing.T) {
 	}
 }
 
+func TestValidateEcosystemSlug(t *testing.T) {
+	if err := ValidateEcosystemSlug(ecosystem.Homebrew, "api"); !errors.Is(err, ErrInvalidSlug) {
+		t.Errorf("homebrew slug api: %v, want ErrInvalidSlug", err)
+	}
+	for _, tc := range []struct {
+		eco  ecosystem.Ecosystem
+		slug string
+	}{{ecosystem.Homebrew, "corp"}, {ecosystem.NPM, "api"}} {
+		if err := ValidateEcosystemSlug(tc.eco, tc.slug); err != nil {
+			t.Errorf("%s slug %s: %v", tc.eco, tc.slug, err)
+		}
+	}
+}
+
+func TestPinnedUpstream(t *testing.T) {
+	for _, tc := range []struct {
+		eco  ecosystem.Ecosystem
+		raw  string
+		want bool
+	}{
+		{ecosystem.Homebrew, "https://ghcr.io", true},
+		{ecosystem.Homebrew, "https://ghcr.io/", true},
+		{ecosystem.Homebrew, "https://ghcr.io/homebrew", false},
+		{ecosystem.Homebrew, "http://ghcr.io", false},
+		{ecosystem.Homebrew, "https://example.com", false},
+		{ecosystem.Docker, "https://example.com/", true},
+	} {
+		if got := UpstreamAllowed(tc.eco, tc.raw); got != tc.want {
+			t.Errorf("UpstreamAllowed(%s, %q) = %v, want %v", tc.eco, tc.raw, got, tc.want)
+		}
+	}
+	if got := NormalizeUpstream(ecosystem.Homebrew, "https://ghcr.io/"); got != "https://ghcr.io" {
+		t.Errorf("NormalizeUpstream(homebrew) = %q", got)
+	}
+	if got := NormalizeUpstream(ecosystem.Docker, "https://example.com/"); got != "https://example.com/" {
+		t.Errorf("NormalizeUpstream(docker) = %q, want it unchanged", got)
+	}
+}
+
 func TestParseBaseDomain(t *testing.T) {
 	tests := []struct {
 		in   string

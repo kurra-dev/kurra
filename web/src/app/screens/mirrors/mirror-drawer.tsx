@@ -49,6 +49,8 @@ export interface MirrorDrawerProps {
   now: Date;
   /** The public base URL: the gateway clients of a path-addressed mirror connect to. */
   origin: string;
+  /** Whether the deployment serves Homebrew's metadata (discovery); on when unknown. */
+  homebrewMetadata?: boolean;
   /** undefined: the person cannot read credentials. */
   credential: UpstreamCredential | undefined;
   credentialsReadable: boolean;
@@ -82,6 +84,7 @@ export function MirrorDrawer({
   zone,
   now,
   origin,
+  homebrewMetadata,
   credential,
   credentialsReadable,
   credentialsHref,
@@ -108,7 +111,7 @@ export function MirrorDrawer({
   const restoreGate = restoreReason
     ? { unavailable: { reason: restoreReason } }
     : {};
-  const tabs = snippetTabs({ registry, origin, tenantId });
+  const tabs = snippetTabs({ registry, origin, tenantId, homebrewMetadata });
   return (
     <Drawer
       variant="inspector"

@@ -1003,6 +1003,27 @@ export function usePackageDetailMessages() {
           comment:
             "Accessible name of the link to an advisory. The placeholder is the advisory title. Opens in a new browser tab.",
         }),
+      advisoryComponent: (component: string) =>
+        t({
+          id: "package-detail.advisories.component",
+          message: `In the bundled ${{ component }}`,
+          comment:
+            "Under an advisory's title: the advisory is against a component this package bundles, not the package's own code. The placeholder is the component's name, as written.",
+        }),
+      advisoryConfidence: (confidence: "low" | "medium") =>
+        confidence === "low"
+          ? t({
+              id: "package-detail.advisories.confidence-low",
+              message: "Low-confidence match",
+              comment:
+                "Under an advisory's title: the advisory's source is not sure the advisory applies to this package.",
+            })
+          : t({
+              id: "package-detail.advisories.confidence-medium",
+              message: "Medium-confidence match",
+              comment:
+                "Under an advisory's title: the advisory's source is fairly, not fully, sure the advisory applies to this package.",
+            }),
       sigPanel: t({
         id: "package-detail.signature.panel",
         message: "Signature verification",
@@ -1017,6 +1038,13 @@ export function usePackageDetailMessages() {
         id: "package-detail.signature.none",
         message: "Kurra didn't verify a signature for this package.",
         comment: "Shown in the Trust section when no signature was verified.",
+      }),
+      sigHomebrewAttestation: t({
+        id: "package-detail.signature.homebrew-attestation",
+        message:
+          "Kurra doesn't check this bottle's GitHub build attestation. brew checks it itself when HOMEBREW_VERIFY_ATTESTATIONS=1 is set, including for bottles served through Kurra.",
+        comment:
+          "Shown in the Trust section of a Homebrew bottle. brew and HOMEBREW_VERIFY_ATTESTATIONS=1 stay as written: a command and an environment variable.",
       }),
       sigKeyName: t({
         id: "package-detail.signature.key-name",
@@ -1957,6 +1985,13 @@ export function usePackageDetailMessages() {
         id: "package-detail.decision.reason-placeholder",
         message: "Malware reported upstream",
         comment: "Example of a reason in the Reason field. Not an instruction.",
+      }),
+      homebrewSingleVersion: t({
+        id: "package-detail.governance.homebrew-single-version",
+        message:
+          "brew installs only a formula's current version. Blocking it leaves nothing to install until a new version is out, and an exception for an older version helps only clients whose Homebrew metadata still names it.",
+        comment:
+          "Note in the block and exception dialogs for one version of a Homebrew formula. brew is a command and stays as written.",
       }),
       reasonHelp: t({
         id: "package-detail.decision.reason-help",

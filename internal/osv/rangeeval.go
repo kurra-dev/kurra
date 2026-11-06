@@ -42,6 +42,7 @@ var comparators = map[string]VersionComparator{
 	"apt":      dpkgComparator{},
 	"apk":      apkComparator{},
 	"rpm":      rpmComparator{},
+	"homebrew": homebrewComparator{},
 }
 
 // StripEpochs is aff with the "N:" epoch dropped from every version it names,

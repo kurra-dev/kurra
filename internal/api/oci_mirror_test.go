@@ -174,6 +174,36 @@ func TestOCIMirror_ReservedRepositoriesAreDeniedOnEveryRoute(t *testing.T) {
 	}
 }
 
+// Homebrew bottles are refused on every OCI mirror, whatever its upstream:
+// only a homebrew registry gates them as formulae.
+func TestOCIMirror_RefusesHomebrewRepositories(t *testing.T) {
+	deps, _, _ := denyDeps(t, nil)
+	adapter := &fakeOCIAdapter{ecosystem: "docker", body: "blob-bytes"}
+	stubOCIAdapterFactory(t, adapter)
+	digest := ociDigestOf("blob-bytes")
+	for _, eco := range []ecosystem.Ecosystem{ecosystem.Docker, ecosystem.Helm} {
+		reg := ociMirrorRegistry()
+		reg.Ecosystem, reg.UpstreamCredentialID, reg.UpstreamURL = eco, "", "https://ghcr.io"
+		for _, repo := range []string{"homebrew/core/jq", "homebrew/core/openssl/3", "homebrew/portable-ruby/portable-ruby"} {
+			for _, path := range []string{"/v2/" + repo + "/blobs/" + digest, "/v2/" + repo + "/manifests/1.8.2", "/v2/" + repo + "/tags/list"} {
+				rec := serveOCIHost(deps, reg, ociGetReq(path))
+				if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "homebrew registry") {
+					t.Errorf("%s %s = %d %s, want 403", eco, path, rec.Code, rec.Body.String())
+				}
+			}
+		}
+	}
+	if adapter.calls != 0 {
+		t.Fatalf("a Homebrew repository reached the upstream %d times", adapter.calls)
+	}
+	// Docker Hub's homebrew/brew image is not a bottle.
+	reg := ociMirrorRegistry()
+	reg.UpstreamCredentialID = ""
+	if rec := serveOCIHost(deps, reg, ociGetReq("/v2/homebrew/brew/blobs/"+digest)); rec.Code != http.StatusOK {
+		t.Fatalf("homebrew/brew = %d, want 200", rec.Code)
+	}
+}
+
 // Docker registries are reached by their own host, so a repository that was
 // once pushed to a hosted registry of the tenant is not refused on a mirror:
 // the name would only shadow the public image of the same name. Only an

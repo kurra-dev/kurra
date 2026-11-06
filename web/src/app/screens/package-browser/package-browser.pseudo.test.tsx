@@ -40,7 +40,7 @@ const allow = [
   /^lodash$/,
   /^requests$/,
   /^Acme$/,
-  /^(npm|PyPI|Maven|Go|Cargo|NuGet|Docker|Helm|Terraform|apt|Composer|RPM|RubyGems|Alpine apk)$/,
+  /^(npm|PyPI|Maven|Go|Cargo|NuGet|Docker|Helm|Terraform|apt|Composer|RPM|RubyGems|Alpine apk|Homebrew)$/,
   /^ecosystem:\w+$/,
   // Screen reader prefix the list adds before a row, naming its ecosystem.
   /^[\w ]+:$/,

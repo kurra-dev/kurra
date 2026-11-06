@@ -94,6 +94,10 @@ func CanonicalVersion(eco ecosystem.Ecosystem, version string) (string, error) {
 			return "", invalid("not an apk version")
 		}
 		return apkversion.Canonical(version), nil
+	case ecosystem.Homebrew:
+		// Mirror only: nothing is published to a homebrew registry, so no
+		// version is ever tombstoned there.
+		return "", fmt.Errorf("%w: homebrew registries can only be mirrors", ErrNotTombstonable)
 	}
 	return "", fmt.Errorf("%w: unknown ecosystem %q", ErrInvalidVersion, eco)
 }

@@ -44,6 +44,9 @@ func deliveryBody(ecosystem ecosystem.Ecosystem, kind string, slug string, setti
 	body := map[string]any{"ecosystem": ecosystem, "kind": kind, "slug": slug, "settings": settings}
 	if kind == "mirror" {
 		body["upstream_url"] = publicUpstream
+		if pinned, ok := registries.PinnedUpstream(ecosystem); ok {
+			body["upstream_url"] = pinned
+		}
 	}
 	return body
 }
@@ -280,8 +283,9 @@ func TestRegistries_RedirectRefusedWhereClientsCannotFollowIt(t *testing.T) {
 func TestRegistries_EveryEcosystemAcceptsProxyDelivery(t *testing.T) {
 	e := presignEnv(t, nil)
 	n := 0
-	// 14 mirrors, 14 hosted registries, and helm's OCI variant of each kind.
-	const want = 30
+	// 15 mirrors, 14 hosted registries (homebrew is mirror-only), and helm's
+	// OCI variant of each kind.
+	const want = 31
 	for _, eco := range ecosystem.All {
 		for _, k := range registries.KindsFor(eco) {
 			kind := string(k)

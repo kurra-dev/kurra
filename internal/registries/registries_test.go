@@ -12,12 +12,12 @@ import (
 func TestEcosystemsOrder(t *testing.T) {
 	want := []ecosystem.Ecosystem{
 		"npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer",
-		"terraform", "apt", "rpm", "apk", "docker", "helm",
+		"terraform", "apt", "rpm", "apk", "docker", "helm", "homebrew",
 	}
 	if !slices.Equal(Ecosystems, want) {
 		t.Errorf("Ecosystems = %v, want %v", Ecosystems, want)
 	}
-	if got := []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI, ecosystem.Maven, ecosystem.NuGet, ecosystem.Go, ecosystem.Cargo, ecosystem.RubyGems, ecosystem.Composer, ecosystem.Terraform, ecosystem.Apt, ecosystem.RPM, ecosystem.Apk, ecosystem.Docker, ecosystem.Helm}; !slices.Equal(got, want) {
+	if got := []ecosystem.Ecosystem{ecosystem.NPM, ecosystem.PyPI, ecosystem.Maven, ecosystem.NuGet, ecosystem.Go, ecosystem.Cargo, ecosystem.RubyGems, ecosystem.Composer, ecosystem.Terraform, ecosystem.Apt, ecosystem.RPM, ecosystem.Apk, ecosystem.Docker, ecosystem.Helm, ecosystem.Homebrew}; !slices.Equal(got, want) {
 		t.Errorf("the ecosystem constants are %v, want %v", got, want)
 	}
 	if !slices.Equal(Ecosystems, ecosystem.All) {
@@ -36,7 +36,7 @@ func addressingByName(eco ecosystem.Ecosystem, settings map[string]any) (Address
 			return AddressingHostname, true
 		}
 		return AddressingPath, true
-	case "npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "apt", "rpm", "apk":
+	case "npm", "pypi", "maven", "nuget", "go", "cargo", "rubygems", "composer", "apt", "rpm", "apk", "homebrew":
 		return AddressingPath, true
 	}
 	return "", false

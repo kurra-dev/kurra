@@ -25,6 +25,7 @@ const SIGN_IN_ECOSYSTEMS: readonly Ecosystem[] = [
   "oci",
   "go",
   "helm",
+  "homebrew",
   "maven",
   "npm",
   "nuget",

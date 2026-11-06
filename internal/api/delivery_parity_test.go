@@ -64,6 +64,24 @@ func deliveryRows() []deliveryRow {
 		{name: "docker", ecosystem: ecosystem.Docker, build: dockerDeliveryRig},
 		{name: "helm-classic", ecosystem: ecosystem.Helm, proxyOnly: true, build: helmClassicDeliveryRig},
 		{name: "helm-oci", ecosystem: ecosystem.Helm, build: helmOCIDeliveryRig},
+		{name: "homebrew", ecosystem: ecosystem.Homebrew, build: homebrewDeliveryRig},
+	}
+}
+
+// homebrewDeliveryRig serves a bottle the map knows, through a router the
+// environment keeps, with its index as the route that always streams.
+func homebrewDeliveryRig(t *testing.T) *deliveryRig {
+	env := newHomebrewEnv(t)
+	const body = "jq bottle bytes"
+	digest := env.bottle("jq", "1.8.2", body)
+	tag, _, _ := env.index("jq", "1.8.2", "jq sonoma")
+	return &deliveryRig{
+		deps:     &env.deps,
+		do:       func(method, path string) *httptest.ResponseRecorder { return env.do(method, "/homebrew/brew/v2"+path) },
+		rebuild:  func() { env.router = nil },
+		artifact: "/homebrew/core/jq/blobs/" + digest,
+		body:     body,
+		metadata: "/homebrew/core/jq/manifests/" + tag,
 	}
 }
 

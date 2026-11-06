@@ -1,0 +1,41 @@
+{
+  "schemaVersion": 2,
+  "annotations": {
+    "org.opencontainers.image.licenses": "Ruby",
+    "org.opencontainers.image.ref.name": "3.3.5",
+    "org.opencontainers.image.title": "homebrew/portable-ruby/portable-ruby",
+    "org.opencontainers.image.version": "3.3.5"
+  },
+  "manifests": [
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:cab710d5514c5461808fa19f0a7427eae5224652951bbac0c9363dbc312278f2",
+      "size": 2239,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "3.3.5.arm64_big_sur",
+        "sh.brew.bottle.digest": "e7340e4a1d7cc0f113686e461b93114270848cb14676e9037a1a2ff3b1a0ff32",
+        "sh.brew.license": "Ruby"
+      }
+    },
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:88867fc86a88cbed6df658f6296724980c5a84cac34a44a9048cb8b3e76348d3",
+      "size": 2232,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "3.3.5.el_capitan",
+        "sh.brew.bottle.digest": "e02b387d80f10c835df15115360b0b5deb8e35f8967c7e68c9942af046023209",
+        "sh.brew.license": "Ruby"
+      }
+    },
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "digest": "sha256:d565ee7ab8c4bc268eafc73db1dad6384f266dcddc71eea3c0cd11e37cfa51bb",
+      "size": 2302,
+      "annotations": {
+        "org.opencontainers.image.ref.name": "3.3.5.x86_64_linux",
+        "sh.brew.bottle.digest": "bd08b92d6725f9216fc3c2458ffd174d5468d43d47dd0fcaeb5109e3008fd40b",
+        "sh.brew.license": "Ruby"
+      }
+    }
+  ]
+}

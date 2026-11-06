@@ -94,6 +94,21 @@ definitions:
     type: object
   AdvisoryDetail:
     properties:
+      component:
+        description: |-
+          Component is the component the package bundles that the advisory is
+          against (a Homebrew formula's resource); omitted when it is against the
+          package itself.
+        type: string
+      confidence:
+        description: |-
+          Confidence is how sure the advisory's source is that it applies to this
+          package: low, medium or high. Omitted when the source states none.
+        enum:
+        - low
+        - medium
+        - high
+        type: string
       epss:
         allOf:
         - $ref: '#/definitions/ExploitPrediction'
@@ -1750,6 +1765,13 @@ definitions:
           trailing slash: the origin path-addressed registries are served on
           (<base_url>/<ecosystem>/<slug>/).
         type: string
+      homebrew_metadata:
+        description: |-
+          HomebrewMetadata says whether <base_url>/homebrew/api/ serves Homebrew's
+          signed metadata (KURRA_HOMEBREW_METADATA_ENABLED). When it does not,
+          brew reads that from formulae.brew.sh, and only bottles come through
+          kurra.
+        type: boolean
       registry_base_domain:
         description: |-
           RegistryBaseDomain is the domain hostname-addressed registries live
@@ -1776,6 +1798,7 @@ definitions:
         type: string
     required:
     - base_url
+    - homebrew_metadata
     - registry_base_domain
     - registry_hostname_verify
     - registry_scheme
@@ -6247,7 +6270,7 @@ paths:
         Any authenticated principal. The same for every tenant and non-sensitive. The public base URL path-addressed
         registries are served on, the registry base domain hostname-addressed registries (Docker, Terraform, Helm OCI)
         are created under (empty when the deployment has none), the scheme clients use to reach those, and how a
-        custom hostname outside that domain is verified (`cname` or `off`).
+        custom hostname outside that domain is verified (`cname` or `off`), and whether Homebrew's metadata is served.
       produces:
       - application/json
       responses:
@@ -20641,6 +20664,152 @@ paths:
       summary: Classic Helm repository index
       tags:
       - helm-classic
+  /homebrew/{slug}/v2/{path}:
+    get:
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: <repository>/blobs/sha256:<hex> or <repository>/manifests/<tag>
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: the bottle, or its index
+          schema:
+            type: object
+        "403":
+          description: refused by a control
+          schema:
+            type: string
+        "404":
+          description: unknown registry, route or repository
+          schema:
+            type: string
+        "503":
+          description: the bottle is not identified yet; retry
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: Homebrew bottle mirror (OCI distribution subset)
+      tags:
+      - homebrew
+    head:
+      parameters:
+      - description: Registry slug
+        in: path
+        name: slug
+        required: true
+        type: string
+      - description: <repository>/blobs/sha256:<hex> or <repository>/manifests/<tag>
+        in: path
+        name: path
+        required: true
+        type: string
+      responses:
+        "200":
+          description: the bottle, or its index
+          schema:
+            type: object
+        "403":
+          description: refused by a control
+          schema:
+            type: string
+        "404":
+          description: unknown registry, route or repository
+          schema:
+            type: string
+        "503":
+          description: the bottle is not identified yet; retry
+          schema:
+            type: string
+      security:
+      - BearerAuth: []
+      summary: Homebrew bottle mirror (OCI distribution subset)
+      tags:
+      - homebrew
+  /homebrew/api/{file}:
+    get:
+      parameters:
+      - description: A signed metadata file brew reads, such as formula.jws.json or
+          internal/packages.arm64_sequoia.jws.json
+        in: path
+        name: file
+        required: true
+        type: string
+      responses:
+        "200":
+          description: the file
+          schema:
+            type: object
+        "304":
+          description: not modified
+          schema:
+            type: string
+        "404":
+          description: not a file brew reads, or not one kurra holds
+          schema:
+            type: string
+        "429":
+          description: rate limited; retry
+          schema:
+            type: string
+        "502":
+          description: formulae.brew.sh answered with no verifiable copy, and none
+            is held
+          schema:
+            type: string
+        "503":
+          description: formulae.brew.sh cannot be reached now, and no copy is held;
+            retry
+          schema:
+            type: string
+      summary: Homebrew's signed formula metadata (HOMEBREW_API_DOMAIN)
+      tags:
+      - homebrew
+    head:
+      parameters:
+      - description: A signed metadata file brew reads, such as formula.jws.json or
+          internal/packages.arm64_sequoia.jws.json
+        in: path
+        name: file
+        required: true
+        type: string
+      responses:
+        "200":
+          description: the file
+          schema:
+            type: object
+        "304":
+          description: not modified
+          schema:
+            type: string
+        "404":
+          description: not a file brew reads, or not one kurra holds
+          schema:
+            type: string
+        "429":
+          description: rate limited; retry
+          schema:
+            type: string
+        "502":
+          description: formulae.brew.sh answered with no verifiable copy, and none
+            is held
+          schema:
+            type: string
+        "503":
+          description: formulae.brew.sh cannot be reached now, and no copy is held;
+            retry
+          schema:
+            type: string
+      summary: Homebrew's signed formula metadata (HOMEBREW_API_DOMAIN)
+      tags:
+      - homebrew
   /maven/{slug}/{path}:
     get:
       description: |-

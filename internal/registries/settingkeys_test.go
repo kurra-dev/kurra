@@ -60,6 +60,7 @@ var acceptedKeys = map[shape][]string{
 	{ecosystem.Docker, registries.KindHosted}:    {"gc_grace_hours", "untagged_retention_days"},
 	{ecosystem.Helm, registries.KindMirror}:      {"chart_hosts", "merge_pruned_versions", "oci"},
 	{ecosystem.Helm, registries.KindHosted}:      {"gc_grace_hours", "oci", "signature_policy", "untagged_retention_days"},
+	{ecosystem.Homebrew, registries.KindMirror}:  nil,
 }
 
 // validValue is a value the setting accepts on the shape that has it.
@@ -133,8 +134,8 @@ func isSettingsError(err error) (*registries.SettingsError, bool) {
 // kind, and nothing else: not a key of another ecosystem, not one of its own
 // ecosystem's other kind, not an invented one.
 func TestValidateSettings_AcceptedKeysByShape(t *testing.T) {
-	if len(acceptedKeys) != 2*len(registries.Ecosystems) {
-		t.Fatalf("golden table has %d shapes, want %d", len(acceptedKeys), 2*len(registries.Ecosystems))
+	if len(acceptedKeys) != len(allShapes()) {
+		t.Fatalf("golden table has %d shapes, want %d", len(acceptedKeys), len(allShapes()))
 	}
 	for _, s := range allShapes() {
 		for _, key := range candidateKeys() {

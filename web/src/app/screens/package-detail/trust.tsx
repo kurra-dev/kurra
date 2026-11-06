@@ -311,6 +311,7 @@ const ADVISORY_ECOSYSTEMS = new Set([
   "nuget",
   "pypi",
   "rubygems",
+  "homebrew",
 ]);
 
 function AdvisoryRow({ m, a }: { m: PackageDetailModel; a: ArtifactDetail }) {
@@ -819,7 +820,11 @@ export function TrustSection({
           <LedgerRow
             id="signature-panel"
             name={t.sigName}
-            description={t.sigNone}
+            description={
+              isEcosystem(m.ecosystem, "homebrew")
+                ? t.sigHomebrewAttestation
+                : t.sigNone
+            }
             verdict={<SkippedPill />}
           />
         ) : null}

@@ -59,6 +59,10 @@ func TestDeltaSyncCoordinator_FansOutOnlyEnabled(t *testing.T) {
 	if err := store.SetSyncState(ctx, "Go", disabled); err != nil {
 		t.Fatal(err)
 	}
+	// Enabled and never imported, but its records are not on osv.dev.
+	if err := store.SetSyncState(ctx, "Homebrew", osv.SyncState{Enabled: true, KurraEcosystem: "homebrew"}); err != nil {
+		t.Fatal(err)
+	}
 
 	enqueuer := &fakeEnqueuer{}
 	worker := &DeltaSyncCoordinatorWorker{Store: store, Enqueuer: enqueuer}
@@ -68,7 +72,7 @@ func TestDeltaSyncCoordinator_FansOutOnlyEnabled(t *testing.T) {
 	}
 
 	if want := []string{"delta PyPI", "delta npm"}; !slices.Equal(enqueuer.sorted(), want) {
-		t.Errorf("enqueued = %v, want %v (Go is disabled, must not be enqueued)", enqueuer.sorted(), want)
+		t.Errorf("enqueued = %v, want %v (Go is disabled and Homebrew has its own feed; neither may be enqueued)", enqueuer.sorted(), want)
 	}
 }
 

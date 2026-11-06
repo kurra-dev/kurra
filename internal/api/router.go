@@ -25,6 +25,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/epss"
 	"github.com/kurra-dev/kurra/internal/githubauth"
+	"github.com/kurra-dev/kurra/internal/homebrewpackage"
 	"github.com/kurra-dev/kurra/internal/kev"
 	"github.com/kurra-dev/kurra/internal/oauthcode"
 	"github.com/kurra-dev/kurra/internal/ociimage"
@@ -691,6 +692,17 @@ type Deps struct {
 	// exercise hosted registries) a hosted registry answers 404.
 	ApkHosted ApkHosted `wire:"required"`
 
+	// HomebrewMap is the deployment-wide bottle digest map homebrew mirrors
+	// serve from (/homebrew/<slug>/), with the indexes each registry was
+	// served. app.Run always sets it; when nil no homebrew route is
+	// registered.
+	HomebrewMap homebrewpackage.Served `wire:"required"`
+
+	// HomebrewMetadata configures the unauthenticated /homebrew/api/ route
+	// serving Homebrew's signed metadata files. nil (KURRA_HOMEBREW_METADATA_ENABLED
+	// false) leaves it unregistered.
+	HomebrewMetadata *HomebrewMetadataOptions `wire:"optional"`
+
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
 	// compiled into every build but only wired up when
@@ -1043,6 +1055,11 @@ func NewRouter(deps Deps) http.Handler {
 	// Alpine apk — registry-addressed under /apk/<slug>/; see
 	// registerApkRoutes.
 	registerApkRoutes(engine, deps)
+
+	// Homebrew bottles — registry-addressed under /homebrew/<slug>/v2/; see
+	// registerHomebrewRoutes.
+	registerHomebrewRoutes(engine, deps)
+	registerHomebrewMetadataRoute(engine, deps)
 
 	// Docker/OCI + Helm OCI are NOT here — see oci_host.go's
 	// NewOCIHostHandler doc comment. Real OCI clients only ever address

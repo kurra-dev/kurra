@@ -17,6 +17,7 @@ body:
         - files
         - go
         - helm
+        - homebrew
         - maven
         - npm
         - nuget

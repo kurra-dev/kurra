@@ -54,6 +54,7 @@ var registryReadPermissions = map[ecosystem.Ecosystem]rbac.Permission{
 	ecosystem.Apt:       rbac.PermissionAptPull,
 	ecosystem.RPM:       rbac.PermissionRPMPull,
 	ecosystem.Apk:       rbac.PermissionApkPull,
+	ecosystem.Homebrew:  rbac.PermissionHomebrewPull,
 }
 
 // registryWritePermissions are the publish permissions the ecosystem routes
@@ -75,13 +76,13 @@ var registryWritePermissions = map[ecosystem.Ecosystem]rbac.Permission{
 
 // RegistryPermission is the permission a request of method needs on a
 // registry of ecosystem: the read permission for GET, HEAD and OPTIONS, the
-// write permission otherwise. An empty permission with ok true means a read
-// the ecosystem maps no permission for, which a valid token suffices for. ok
-// false means a write with no mapped permission, which nobody may do.
+// write permission otherwise. ok false means no permission is mapped for the
+// ecosystem and method, which nobody may do.
 func RegistryPermission(eco ecosystem.Ecosystem, method string) (perm rbac.Permission, ok bool) {
 	switch method {
 	case http.MethodGet, http.MethodHead, http.MethodOptions:
-		return registryReadPermissions[eco], true
+		perm, ok = registryReadPermissions[eco]
+		return perm, ok
 	}
 	perm, ok = registryWritePermissions[eco]
 	return perm, ok

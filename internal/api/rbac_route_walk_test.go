@@ -115,7 +115,7 @@ func ecosystemExceptionFor(method, path string, kind registries.Kind) (int, int,
 var pathEcosystems = []ecosystem.Ecosystem{
 	ecosystem.NPM, ecosystem.PyPI, ecosystem.NuGet, ecosystem.Maven, ecosystem.Cargo,
 	ecosystem.RubyGems, ecosystem.Go, ecosystem.Composer, ecosystem.RPM, ecosystem.Apk,
-	ecosystem.Apt, ecosystem.Helm,
+	ecosystem.Apt, ecosystem.Helm, ecosystem.Homebrew,
 }
 
 // routeWalkEnv is a router built with every fake Deps the existing tests
@@ -158,12 +158,12 @@ func newRouteWalkEnv(t *testing.T) *routeWalkEnv {
 	return &routeWalkEnv{engine: engine}
 }
 
-// routeWalkDeps is every fake Deps the walk wires, with a mirror and a hosted
-// registry of each path ecosystem in store.
+// routeWalkDeps is every fake Deps the walk wires, with a registry of each
+// kind each path ecosystem can be in store.
 func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *PermissionResolver, store *fakeRegistryStore) Deps {
 	t.Helper()
 	for _, eco := range pathEcosystems {
-		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
+		for _, kind := range registries.KindsFor(eco) {
 			slug := string(kind)
 			r := registries.Registry{TenantID: walkTenant, Ecosystem: eco, Kind: kind, Slug: slug, DisplayName: slug}
 			if kind == registries.KindMirror {
@@ -181,6 +181,7 @@ func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *Permission
 		Sessions:             &fakeAdminSessionStore{sessions: map[string]session.Session{}},
 		Registries:           store,
 		RegistryResolver:     registries.NewResolver(store, registries.WithResolverTTL(time.Hour)),
+		HomebrewMap:          newFakeHomebrewMap(),
 		Entitlement:          entitlement.Static{},
 		OrgMemberships:       newFakeOrgMemberships(),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
@@ -310,9 +311,9 @@ func TestRouteWalk_EcosystemRoutesDenyEmptyPermissions(t *testing.T) {
 			continue
 		}
 		reached[eco]++
-		// Both a mirror and a hosted registry: the write verbs take
-		// different branches in each.
-		for _, kind := range []registries.Kind{registries.KindMirror, registries.KindHosted} {
+		// A mirror and, where the ecosystem can be hosted, a hosted
+		// registry: the write verbs take different branches in each.
+		for _, kind := range registries.KindsFor(ecosystem.Ecosystem(eco)) {
 			slug := string(kind)
 			wildcard := "x/y"
 			if eco == string(ecosystem.Apt) {

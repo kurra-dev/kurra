@@ -65,6 +65,25 @@ func TestDiscoveryEndpoint_HostnameVerify(t *testing.T) {
 	}
 }
 
+// The console leaves HOMEBREW_API_DOMAIN out of its snippet when the route
+// is off.
+func TestDiscoveryEndpoint_HomebrewMetadata(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		e := newRegistryEnv(t, func(d *Deps) {
+			if on {
+				d.HomebrewMetadata = &HomebrewMetadataOptions{Dir: t.TempDir()}
+			}
+		})
+		rec := e.do(http.MethodGet, "/api/v1/discovery", "tok-reader", nil)
+		var got struct {
+			HomebrewMetadata *bool `json:"homebrew_metadata"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || got.HomebrewMetadata == nil || *got.HomebrewMetadata != on {
+			t.Errorf("route on %v: homebrew_metadata = %v (%v)", on, got.HomebrewMetadata, err)
+		}
+	}
+}
+
 func TestDiscoveryEndpoint_RequiresAuthentication(t *testing.T) {
 	e := newRegistryEnv(t)
 	rec := e.do(http.MethodGet, "/api/v1/discovery", "not-a-token", nil)

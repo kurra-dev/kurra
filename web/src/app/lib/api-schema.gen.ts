@@ -62,6 +62,18 @@ export interface components {
         };
         AdvisoryDetail: {
             /**
+             * @description Component is the component the package bundles that the advisory is
+             *     against (a Homebrew formula's resource); omitted when it is against the
+             *     package itself.
+             */
+            component?: string;
+            /**
+             * @description Confidence is how sure the advisory's source is that it applies to this
+             *     package: low, medium or high. Omitted when the source states none.
+             * @enum {string}
+             */
+            confidence?: "low" | "medium" | "high";
+            /**
              * @description EPSS is the exploit-likelihood reading of the advisory's CVE; omitted
              *     when it has no CVE or none is scored.
              */
@@ -1004,6 +1016,13 @@ export interface components {
              *     (<base_url>/<ecosystem>/<slug>/).
              */
             base_url: string;
+            /**
+             * @description HomebrewMetadata says whether <base_url>/homebrew/api/ serves Homebrew's
+             *     signed metadata (KURRA_HOMEBREW_METADATA_ENABLED). When it does not,
+             *     brew reads that from formulae.brew.sh, and only bottles come through
+             *     kurra.
+             */
+            homebrew_metadata: boolean;
             /**
              * @description RegistryBaseDomain is the domain hostname-addressed registries live
              *     under (<slug>.<registry_base_domain>). Empty when none is configured,
