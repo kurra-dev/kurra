@@ -374,6 +374,69 @@ func (s *Store) Formula(ctx context.Context, repository string) (string, string,
 	return row.Formula, row.CurrentTag, true, nil
 }
 
+type storedIndexRow struct {
+	Digest     string    `bun:"digest"`
+	Body       []byte    `bun:"body"`
+	ETag       string    `bun:"etag"`
+	FetchedAt  time.Time `bun:"fetched_at"`
+	VerifiedAt time.Time `bun:"verified_at"`
+}
+
+// StoredIndex implements homebrewpackage.Indexes.
+func (s *Store) StoredIndex(ctx context.Context, registryID, repository, tag string) (homebrewpackage.StoredIndex, bool, error) {
+	var r storedIndexRow
+	err := s.db.NewRaw(`SELECT t.digest, b.body, t.etag, t.fetched_at, t.verified_at
+		FROM homebrew_index_tags t JOIN homebrew_index_bodies b ON b.digest = t.digest
+		WHERE t.registry_id = ? AND t.repository = ? AND t.tag = ?`, registryID, repository, tag).Scan(ctx, &r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return homebrewpackage.StoredIndex{}, false, nil
+	}
+	if err != nil {
+		return homebrewpackage.StoredIndex{}, false, fmt.Errorf("homebrew: read stored index: %w", err)
+	}
+	return homebrewpackage.StoredIndex{Digest: r.Digest, Body: r.Body, ETag: r.ETag, FetchedAt: r.FetchedAt, VerifiedAt: r.VerifiedAt}, true, nil
+}
+
+// PutIndex implements homebrewpackage.Indexes. The body and the tag are
+// written in one transaction. The body's upsert updates created_at rather
+// than doing nothing, so its row lock makes a concurrent sweep wait and then
+// see the body is named again.
+func (s *Store) PutIndex(ctx context.Context, tenantID, registryID, repository, tag string, ix homebrewpackage.StoredIndex) error {
+	return runInTx(ctx, s.db, func(ctx context.Context, tx bun.IDB) error {
+		if _, err := tx.NewRaw(`INSERT INTO homebrew_index_bodies (digest, body) VALUES (?, ?)
+			ON CONFLICT (digest) DO UPDATE SET created_at = now()`, ix.Digest, ix.Body).Exec(ctx); err != nil {
+			return fmt.Errorf("homebrew: store index body: %w", err)
+		}
+		if _, err := tx.NewRaw(`INSERT INTO homebrew_index_tags AS t
+				(tenant_id, registry_id, repository, tag, digest, etag, fetched_at, verified_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (registry_id, repository, tag) DO UPDATE SET
+				digest = EXCLUDED.digest, etag = EXCLUDED.etag, fetched_at = EXCLUDED.fetched_at,
+				verified_at = GREATEST(t.verified_at, EXCLUDED.verified_at)
+			WHERE t.fetched_at <= EXCLUDED.fetched_at`,
+			tenantID, registryID, repository, tag, ix.Digest, ix.ETag, ix.FetchedAt, ix.VerifiedAt).Exec(ctx); err != nil {
+			return fmt.Errorf("homebrew: store index tag: %w", err)
+		}
+		return nil
+	})
+}
+
+// VerifyIndex implements homebrewpackage.Indexes. It only moves verified_at
+// forward, and only while the tag still names digest.
+func (s *Store) VerifyIndex(ctx context.Context, registryID, repository, tag, digest string, at time.Time) error {
+	if _, err := s.db.NewRaw(`UPDATE homebrew_index_tags SET verified_at = ?
+		WHERE registry_id = ? AND repository = ? AND tag = ? AND digest = ? AND verified_at < ?`,
+		at, registryID, repository, tag, digest, at).Exec(ctx); err != nil {
+		return fmt.Errorf("homebrew: verify index: %w", err)
+	}
+	return nil
+}
+
+// runInTx runs fn in a transaction on db, or in the one db already is.
+func runInTx(ctx context.Context, db bun.IDB, fn func(ctx context.Context, tx bun.IDB) error) error {
+	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return fn(ctx, tx) })
+}
+
 // InUse implements homebrewpackage.Store.
 func (s *Store) InUse(ctx context.Context) (bool, error) {
 	var in bool

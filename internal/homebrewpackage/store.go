@@ -125,9 +125,45 @@ type Lookup interface {
 	Formula(ctx context.Context, repository string) (formula, currentTag string, ok bool, err error)
 }
 
+// StoredIndex is the bottle index a registry was last served for a tag.
+type StoredIndex struct {
+	// Digest is sha256:<hex> of Body.
+	Digest string
+	Body   []byte
+	// ETag is what ghcr.io sent with the body, sent back to revalidate it.
+	ETag string
+	// FetchedAt is when the fetch that got this body started.
+	FetchedAt time.Time
+	// VerifiedAt is when ghcr.io last confirmed it, with a 200 or a 304:
+	// the stored copy's age is measured from it.
+	VerifiedAt time.Time
+}
+
+// Indexes keeps the bottle indexes each registry was served, so one it has
+// answered before can be answered again while ghcr.io cannot be reached.
+type Indexes interface {
+	// StoredIndex is registryID's stored index for repository's tag.
+	StoredIndex(ctx context.Context, registryID, repository, tag string) (StoredIndex, bool, error)
+	// PutIndex stores ix as registryID's index for repository's tag, unless
+	// a fetch that started later already stored one.
+	PutIndex(ctx context.Context, tenantID, registryID, repository, tag string, ix StoredIndex) error
+	// VerifyIndex records that ghcr.io confirmed the stored index with
+	// digest at at.
+	VerifyIndex(ctx context.Context, registryID, repository, tag, digest string, at time.Time) error
+}
+
+// Served is what the request path reads and writes: the map, and the stored
+// indexes.
+type Served interface {
+	Lookup
+	Indexes
+	PutBottles(ctx context.Context, rows []BottleRow) (PutResult, error)
+}
+
 // Store is the deployment-wide digest map and what keeps it.
 type Store interface {
 	Lookup
+	Indexes
 	// PutBottles adds rows to the map. A digest it already holds keeps its
 	// identity: a row that agrees may fill a missing licence or
 	// version_scheme, and one that disagrees is recorded as a conflict and

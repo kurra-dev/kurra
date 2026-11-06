@@ -353,6 +353,15 @@ bottle digest seen with two formula identities; pulls of it are refused, and
 the `homebrew: bottle digest seen with a second identity` error log names it.
 It should never happen.
 
+A bottle index a registry has been served is kept, and answered again
+whenever ghcr.io cannot confirm it: current brew stops an install when an index
+request fails. `kurra_homebrew_index_stored_copy_age_seconds` is a histogram of
+how long since ghcr.io last confirmed each index served that way. Alert when
+any falls above 604800 (7 days), for example
+`increase(kurra_homebrew_index_stored_copy_age_seconds_count[1h]) - increase(kurra_homebrew_index_stored_copy_age_seconds_bucket{le="604800"}[1h]) > 0`:
+a long ghcr.io outage, or a credential ghcr.io refuses. A refused credential
+also shows as `credential_rejected` in the registry's upstream health.
+
 ## TLS
 
 No TLS-terminating reverse proxy is bundled here (no Caddy, no nginx). If

@@ -693,9 +693,10 @@ type Deps struct {
 	ApkHosted ApkHosted `wire:"required"`
 
 	// HomebrewMap is the deployment-wide bottle digest map homebrew mirrors
-	// serve from (/homebrew/<slug>/). app.Run always sets it; when nil no
-	// homebrew route is registered.
-	HomebrewMap homebrewpackage.Lookup `wire:"required"`
+	// serve from (/homebrew/<slug>/), with the indexes each registry was
+	// served. app.Run always sets it; when nil no homebrew route is
+	// registered.
+	HomebrewMap homebrewpackage.Served `wire:"required"`
 
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),

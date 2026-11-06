@@ -72,6 +72,18 @@ func (s *fakeStore) Formula(context.Context, string) (string, string, bool, erro
 	return "", "", false, nil
 }
 
+func (s *fakeStore) StoredIndex(context.Context, string, string, string) (StoredIndex, bool, error) {
+	return StoredIndex{}, false, nil
+}
+
+func (s *fakeStore) PutIndex(context.Context, string, string, string, string, StoredIndex) error {
+	return nil
+}
+
+func (s *fakeStore) VerifyIndex(context.Context, string, string, string, string, time.Time) error {
+	return nil
+}
+
 // withTestKey makes VerifyJWS trust a key the test signs with.
 func withTestKey(t *testing.T) *rsa.PrivateKey {
 	t.Helper()

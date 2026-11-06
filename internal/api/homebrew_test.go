@@ -27,12 +27,22 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// fakeHomebrewMap is an in-memory digest map.
+// fakeHomebrewMap is an in-memory digest map with stored indexes, keeping a
+// digest's first identity and a tag's newest fetch as the real store does.
 type fakeHomebrewMap struct {
 	mu         sync.Mutex
 	bottles    map[string]homebrewpackage.BottleRow
 	conflicted map[string]bool
+	formulae   map[string]string // repository → formula
+	indexes    map[homebrewIndexKey]homebrewpackage.StoredIndex
 	lookups    atomic.Int32
+}
+
+func newFakeHomebrewMap() *fakeHomebrewMap {
+	return &fakeHomebrewMap{
+		bottles: map[string]homebrewpackage.BottleRow{}, conflicted: map[string]bool{},
+		formulae: map[string]string{}, indexes: map[homebrewIndexKey]homebrewpackage.StoredIndex{},
+	}
 }
 
 func (m *fakeHomebrewMap) Bottle(_ context.Context, digest string) (homebrewpackage.BottleRow, bool, error) {
@@ -46,8 +56,62 @@ func (m *fakeHomebrewMap) Bottle(_ context.Context, digest string) (homebrewpack
 	return r, ok, nil
 }
 
-func (m *fakeHomebrewMap) Formula(context.Context, string) (string, string, bool, error) {
-	return "", "", false, nil
+func (m *fakeHomebrewMap) Formula(_ context.Context, repo string) (string, string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	f, ok := m.formulae[repo]
+	return f, "", ok, nil
+}
+
+func (m *fakeHomebrewMap) PutBottles(_ context.Context, rows []homebrewpackage.BottleRow) (homebrewpackage.PutResult, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var res homebrewpackage.PutResult
+	for _, r := range rows {
+		if prev, ok := m.bottles[r.Digest]; ok {
+			if prev.Identity() != r.Identity() {
+				res.Conflicts = append(res.Conflicts, homebrewpackage.Conflict{Digest: r.Digest, Existing: prev.Identity(), Attempted: r.Identity()})
+			}
+			continue
+		}
+		m.bottles[r.Digest] = r
+		res.Inserted++
+	}
+	return res, nil
+}
+
+func (m *fakeHomebrewMap) StoredIndex(_ context.Context, registryID, repo, tag string) (homebrewpackage.StoredIndex, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	ix, ok := m.indexes[homebrewIndexKey{registryID, repo, tag}]
+	return ix, ok, nil
+}
+
+func (m *fakeHomebrewMap) PutIndex(_ context.Context, _, registryID, repo, tag string, ix homebrewpackage.StoredIndex) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := homebrewIndexKey{registryID, repo, tag}
+	if prev, ok := m.indexes[k]; ok && prev.FetchedAt.After(ix.FetchedAt) {
+		return nil
+	}
+	m.indexes[k] = ix
+	return nil
+}
+
+func (m *fakeHomebrewMap) VerifyIndex(_ context.Context, registryID, repo, tag, digest string, at time.Time) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k := homebrewIndexKey{registryID, repo, tag}
+	if ix, ok := m.indexes[k]; ok && ix.Digest == digest && ix.VerifiedAt.Before(at) {
+		ix.VerifiedAt = at
+		m.indexes[k] = ix
+	}
+	return nil
+}
+
+func (m *fakeHomebrewMap) stored(registryID, repo, tag string) (homebrewpackage.StoredIndex, bool) {
+	ix, ok, _ := m.StoredIndex(context.Background(), registryID, repo, tag)
+	return ix, ok
 }
 
 func (m *fakeHomebrewMap) put(r homebrewpackage.BottleRow) {
@@ -56,12 +120,17 @@ func (m *fakeHomebrewMap) put(r homebrewpackage.BottleRow) {
 	m.bottles[r.Digest] = r
 }
 
-// fakeGHCR serves blobs by digest from what it holds, counting requests.
+// fakeGHCR serves blobs by digest and bottle indexes by tag from what it
+// holds, counting requests. An index carries its digest as its ETag and
+// answers a matching If-None-Match with 304, as ghcr.io does. respond, when
+// set, answers instead.
 type fakeGHCR struct {
-	srv   *httptest.Server
-	mu    sync.Mutex
-	blobs map[string][]byte // path → body
-	hits  map[string]int
+	srv     *httptest.Server
+	mu      sync.Mutex
+	blobs   map[string][]byte // path → body
+	hits    map[string]int
+	respond func(w http.ResponseWriter, r *http.Request) bool
+	accepts []string
 }
 
 func newFakeGHCR(t *testing.T) *fakeGHCR {
@@ -70,15 +139,38 @@ func newFakeGHCR(t *testing.T) *fakeGHCR {
 		g.mu.Lock()
 		g.hits[r.URL.Path]++
 		body, ok := g.blobs[r.URL.Path]
+		respond := g.respond
+		if strings.Contains(r.URL.Path, "/manifests/") {
+			g.accepts = append(g.accepts, r.Header.Get("Accept"))
+		}
 		g.mu.Unlock()
+		if respond != nil && respond(w, r) {
+			return
+		}
 		if !ok {
 			w.WriteHeader(http.StatusNotFound)
 			return
+		}
+		if strings.Contains(r.URL.Path, "/manifests/") {
+			sum := sha256.Sum256(body)
+			etag := `"sha256:` + hex.EncodeToString(sum[:]) + `"`
+			if r.Header.Get("If-None-Match") == etag {
+				w.WriteHeader(http.StatusNotModified)
+				return
+			}
+			w.Header().Set("ETag", etag)
+			w.Header().Set("Content-Type", "application/vnd.oci.image.index.v1+json")
 		}
 		_, _ = w.Write(body)
 	}))
 	t.Cleanup(g.srv.Close)
 	return g
+}
+
+func (g *fakeGHCR) set(fn func(w http.ResponseWriter, r *http.Request) bool) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.respond = fn
 }
 
 func (g *fakeGHCR) count(path string) int {
@@ -122,6 +214,7 @@ func (b formulaBlocklist) Check(_ context.Context, _ auth.Principal, art registr
 
 type homebrewEnv struct {
 	deps    Deps
+	router  http.Handler
 	gw      *cache.Gateway
 	storage *memstore.Store
 	catalog *recordedCatalog
@@ -148,7 +241,7 @@ func newHomebrewEnv(t *testing.T, slugs ...string) *homebrewEnv {
 	store := newFakeRegistryStore()
 	env := &homebrewEnv{
 		storage: memstore.New(), catalog: &recordedCatalog{rows: map[string]registry.Artifact{}}, ghcr: ghcr,
-		bottles: &fakeHomebrewMap{bottles: map[string]homebrewpackage.BottleRow{}, conflicted: map[string]bool{}},
+		bottles: newFakeHomebrewMap(),
 		regs:    map[string]registries.Registry{},
 	}
 	for _, slug := range append([]string{"brew"}, slugs...) {
@@ -186,9 +279,16 @@ func (e *homebrewEnv) do(method, path string, headers ...string) *httptest.Respo
 		req.Header.Set(headers[i], headers[i+1])
 	}
 	rec := httptest.NewRecorder()
-	NewRouter(e.deps).ServeHTTP(rec, req)
+	if e.router == nil {
+		e.router = NewRouter(e.deps)
+	}
+	e.router.ServeHTTP(rec, req)
 	return rec
 }
+
+// replica starts serving from a new router, as another replica would: none of
+// the last one's in-memory state carries over.
+func (e *homebrewEnv) replica() { e.router = NewRouter(e.deps) }
 
 // bottle adds a bottle of formula to the fake ghcr.io and the map, and returns
 // its digest.

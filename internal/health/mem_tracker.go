@@ -34,6 +34,9 @@ type ring struct {
 	buckets     []bucket
 	cursor      int
 	lastRotated time.Time
+	// reason is the last failure reason recorded, at reasonAt.
+	reason   string
+	reasonAt time.Time
 }
 
 type bucket struct {
@@ -61,7 +64,17 @@ func (m *MemTracker) RecordFailure(_ context.Context, key string) {
 	m.record(key, false)
 }
 
+// RecordFailureReason implements cache.HealthReasonRecorder: a failure, and
+// why.
+func (m *MemTracker) RecordFailureReason(_ context.Context, key, reason string) {
+	m.recordReason(key, false, reason)
+}
+
 func (m *MemTracker) record(key string, success bool) {
+	m.recordReason(key, success, "")
+}
+
+func (m *MemTracker) recordReason(key string, success bool, reason string) {
 	now := time.Now()
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -76,6 +89,9 @@ func (m *MemTracker) record(key string, success bool) {
 		r.buckets[r.cursor].successes++
 	} else {
 		r.buckets[r.cursor].failures++
+	}
+	if reason != "" {
+		r.reason, r.reasonAt = reason, now
 	}
 
 	m.sweepLocked(now)
@@ -96,6 +112,9 @@ func (m *MemTracker) Status(_ context.Context, key string) (cache.HealthSummary,
 	for _, b := range r.buckets {
 		summary.Successes += b.successes
 		summary.Failures += b.failures
+	}
+	if r.reason != "" && now.Sub(r.reasonAt) < m.window {
+		summary.Reason = r.reason
 	}
 	return summary, nil
 }
@@ -142,4 +161,7 @@ func (m *MemTracker) sweepLocked(now time.Time) {
 	}
 }
 
-var _ cache.HealthTracker = (*MemTracker)(nil)
+var (
+	_ cache.HealthTracker        = (*MemTracker)(nil)
+	_ cache.HealthReasonRecorder = (*MemTracker)(nil)
+)
