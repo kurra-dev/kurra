@@ -276,6 +276,7 @@ type affectedLookupRow struct {
 	Versions          []string        `bun:"versions,array"`
 	EcosystemSpecific json.RawMessage `bun:"ecosystem_specific"`
 	DatabaseSpecific  json.RawMessage `bun:"database_specific"`
+	RecordSpecific    json.RawMessage `bun:"record_specific"`
 }
 
 // FindAffecting implements osv.Store — see its doc. Only ever returns
@@ -288,7 +289,7 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 		TableExpr("osv_affected_packages AS ap").
 		ColumnExpr(`ap.vulnerability_id, v.summary, v.severity, v.aliases, v.upstream, v.published_at, v.modified_at,
 			ap.osv_ecosystem, ap.package_name, ap.purl, ap.ranges,
-			ap.versions, ap.ecosystem_specific, ap.database_specific`).
+			ap.versions, ap.ecosystem_specific, ap.database_specific, v.database_specific AS record_specific`).
 		Join("JOIN osv_vulnerabilities AS v ON v.id = ap.vulnerability_id").
 		Where("ap.kurra_ecosystem = ?", kurraEcosystem).
 		Where("ap.lookup_name = ?", osv.LookupName(kurraEcosystem, packageName)).
@@ -310,12 +311,13 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 		}
 
 		rec := osv.AffectedRecord{
-			VulnerabilityID: r.VulnerabilityID,
-			Summary:         osv.SummaryOrDefault(r.Summary),
-			Severity:        severity,
-			Aliases:         r.Aliases,
-			Upstream:        r.Upstream,
-			Modified:        r.ModifiedAt,
+			VulnerabilityID:  r.VulnerabilityID,
+			Summary:          osv.SummaryOrDefault(r.Summary),
+			Severity:         severity,
+			Aliases:          r.Aliases,
+			Upstream:         r.Upstream,
+			DatabaseSpecific: r.RecordSpecific,
+			Modified:         r.ModifiedAt,
 		}
 		if r.PublishedAt != nil {
 			rec.Published = *r.PublishedAt

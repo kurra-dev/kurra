@@ -13,14 +13,16 @@ import (
 
 func brewVuln(id, formula string, modified time.Time, upstream ...string) osv.Vulnerability {
 	return osv.Vulnerability{
-		ID:            id,
-		SchemaVersion: "1.7.3",
-		Summary:       "summary " + id,
-		Upstream:      upstream,
-		Modified:      modified,
+		ID:               id,
+		SchemaVersion:    "1.7.3",
+		Summary:          "summary " + id,
+		Upstream:         upstream,
+		Modified:         modified,
+		DatabaseSpecific: []byte(`{"source":"matched","confidence":"low"}`),
 		Affected: []osv.Affected{{
-			Package: osv.Package{Ecosystem: "Homebrew", Name: formula},
-			Ranges:  []osv.Range{{Type: "ECOSYSTEM", Events: []osv.Event{{Introduced: "0"}, {Fixed: "2.0"}}}},
+			Package:           osv.Package{Ecosystem: "Homebrew", Name: formula},
+			Ranges:            []osv.Range{{Type: "ECOSYSTEM", Events: []osv.Event{{Introduced: "0"}, {Fixed: "2.0"}}}},
+			EcosystemSpecific: []byte(`{"resource":"bundled-lib"}`),
 		}},
 		Raw: []byte(`{"id":"` + id + `"}`),
 	}
@@ -83,6 +85,10 @@ func TestWithdrawAbsent(t *testing.T) {
 	recs, _ = store.FindAffecting(ctx, "homebrew", formula)
 	if got, want := recs[0].Upstream, []string{"CVE-2026-1", "GHSA-aaaa-bbbb-cccc"}; !slices.Equal(got, want) {
 		t.Errorf("upstream = %v, want %v", got, want)
+	}
+	// The record's own database_specific comes back beside the package's.
+	if got := osv.FindingOf(recs[0]); got != (osv.Finding{Component: "bundled-lib", Confidence: "low"}) {
+		t.Errorf("finding = %+v", got)
 	}
 
 	if err := store.UpsertBatch(ctx, []osv.Vulnerability{brewVuln(gone1, formula, now.Add(time.Minute))}); err != nil {

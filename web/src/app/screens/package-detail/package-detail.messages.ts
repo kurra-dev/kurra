@@ -1003,6 +1003,27 @@ export function usePackageDetailMessages() {
           comment:
             "Accessible name of the link to an advisory. The placeholder is the advisory title. Opens in a new browser tab.",
         }),
+      advisoryComponent: (component: string) =>
+        t({
+          id: "package-detail.advisories.component",
+          message: `In the bundled ${{ component }}`,
+          comment:
+            "Under an advisory's title: the advisory is against a component this package bundles, not the package's own code. The placeholder is the component's name, as written.",
+        }),
+      advisoryConfidence: (confidence: "low" | "medium") =>
+        confidence === "low"
+          ? t({
+              id: "package-detail.advisories.confidence-low",
+              message: "Low-confidence match",
+              comment:
+                "Under an advisory's title: the advisory's source is not sure the advisory applies to this package.",
+            })
+          : t({
+              id: "package-detail.advisories.confidence-medium",
+              message: "Medium-confidence match",
+              comment:
+                "Under an advisory's title: the advisory's source is fairly, not fully, sure the advisory applies to this package.",
+            }),
       sigPanel: t({
         id: "package-detail.signature.panel",
         message: "Signature verification",

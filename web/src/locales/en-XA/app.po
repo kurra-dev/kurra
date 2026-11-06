@@ -13385,6 +13385,24 @@ msgstr ""
 msgid "package-detail.advisories.col-title"
 msgstr ""
 
+#. Under an advisory's title: the advisory is against a component this package bundles, not the package's own code. The placeholder is the component's name, as written.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.component"
+msgstr ""
+
+#. Under an advisory's title: the advisory's source is not sure the advisory applies to this package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.confidence-low"
+msgstr ""
+
+#. Under an advisory's title: the advisory's source is fairly, not fully, sure the advisory applies to this package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.confidence-medium"
+msgstr ""
+
 #. Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/vulnerabilities.tsx

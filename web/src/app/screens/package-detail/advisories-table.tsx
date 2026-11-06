@@ -153,7 +153,24 @@ export function AdvisoriesTable({
       identity: true,
       priority: 1,
       sortable: true,
-      cell: (r) => r.advisory.title,
+      cell: (r) => {
+        const { component, confidence } = r.advisory;
+        const notes = [
+          component ? t.advisoryComponent(component) : "",
+          confidence === "low" || confidence === "medium"
+            ? t.advisoryConfidence(confidence)
+            : "",
+        ].filter(Boolean);
+        if (notes.length === 0) return r.advisory.title;
+        return (
+          <span className="flex flex-col gap-0.5">
+            <span>{r.advisory.title}</span>
+            <span className="text-small text-fg-muted">
+              {notes.join(" · ")}
+            </span>
+          </span>
+        );
+      },
     },
     {
       id: "id",

@@ -175,6 +175,28 @@ describe("AdvisoriesTable exploit signals", () => {
     ]);
   });
 
+  it("says under the title when an advisory is against a bundled component or a match the source is less sure of", () => {
+    renderWithProviders(
+      <AdvisoriesTable
+        advisories={[
+          {
+            ...advisory("BREW-a-1", "Small sessions", "high"),
+            component: "Mojo::Base",
+            confidence: "medium",
+          },
+          { ...advisory("BREW-a-2", "Own code", "low"), confidence: "high" },
+        ]}
+      />,
+    );
+    const bundled = screen.getByRole("row", { name: /Small sessions/ });
+    expect(bundled).toHaveTextContent(
+      "In the bundled Mojo::Base · Medium-confidence match",
+    );
+    // A high-confidence finding against the package itself needs no note.
+    const own = screen.getByRole("row", { name: /Own code/ });
+    expect(own).not.toHaveTextContent(/bundled|confidence/);
+  });
+
   it("does not render a catalogue link as an anchor in the table cell", () => {
     renderWithProviders(<AdvisoriesTable advisories={mixed} />);
     expect(

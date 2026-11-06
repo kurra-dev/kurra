@@ -2,6 +2,7 @@ package osv
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -34,6 +35,10 @@ type AffectedRecord struct {
 	Aliases         []string
 	// Upstream are the records VulnerabilityID is derived from.
 	Upstream []string
+	// DatabaseSpecific is the record's own database_specific (Affected
+	// carries the package's): where Homebrew states how it matched the
+	// record to the formula.
+	DatabaseSpecific json.RawMessage
 	// Published and Modified are zero when OSV gave none.
 	Published time.Time
 	Modified  time.Time
