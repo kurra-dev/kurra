@@ -176,6 +176,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 	"github.com/kurra-dev/kurra/internal/gomodpackage"
 	"github.com/kurra-dev/kurra/internal/helmhosted"
+	"github.com/kurra-dev/kurra/internal/homebrewpackage"
 	homebrewpg "github.com/kurra-dev/kurra/internal/homebrewpackage/postgres"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/invalidation"
@@ -867,7 +868,8 @@ func run(version string, ed Edition) int {
 	}
 	homebrewStore := homebrewpg.New(database)
 	if err := newHomebrewSeedExtension(jobRegistry, homebrewStore,
-		newHomebrewMetadataClient(gateway, upstreamHTTPClient), providers.MeterProvider, logger); err != nil {
+		newHomebrewMetadataClient(gateway, upstreamHTTPClient), homebrewIndexFetcher{gateway: gateway, client: upstreamHTTPClient},
+		providers.MeterProvider, logger); err != nil {
 		log.Fatalf("wire homebrew seed: %v", err)
 	}
 
@@ -882,7 +884,7 @@ func run(version string, ed Edition) int {
 		gomodpackage.NewPurgeHook(stores.Go), composerpackage.NewPurgeHook(stores.Composer),
 		nugetpackage.NewPurgeHook(stores.NuGet), mavenpackage.NewPurgeHook(stores.Maven),
 		rpmpackage.NewPurgeHook(stores.RPM), aptpackage.NewPurgeHook(stores.Apt),
-		apkpackage.NewPurgeHook(stores.Apk),
+		apkpackage.NewPurgeHook(stores.Apk), homebrewpackage.NewPurgeHook(homebrewStore),
 		terraformpackage.NewPurgeHook(stores.TerraformModules, stores.TerraformProviders),
 	}
 	// Mirrors have catalog rows too, so this covers every ecosystem.

@@ -112,15 +112,12 @@ func homebrewRepositoryServed(repo string) bool {
 // homebrewUpstream builds the OCI adapter for ghcr.io a homebrew adapter
 // wraps. A package-level var so tests can point it at a fake registry.
 var homebrewUpstream = func(deps Deps) *ociregistry.Adapter {
-	a := ociregistry.New(homebrewregistry.Ecosystem, homebrewUpstreamHost)
+	a := ociregistry.New(homebrewregistry.Ecosystem, homebrewpackage.GHCRHost)
 	if deps.UpstreamHTTPClient != nil {
 		a.Client = deps.UpstreamHTTPClient
 	}
 	return a
 }
-
-// homebrewUpstreamHost is the only upstream a homebrew registry reads.
-const homebrewUpstreamHost = "ghcr.io"
 
 // homebrewAdapter is the adapter for one request's repository.
 func homebrewAdapter(deps Deps, repo string) *homebrewregistry.Adapter {

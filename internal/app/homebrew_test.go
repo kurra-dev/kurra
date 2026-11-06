@@ -50,7 +50,7 @@ func TestHomebrewMetadataClient_GoesThroughTheGateway(t *testing.T) {
 
 func TestNewHomebrewSeedExtension_RegistersTheJob(t *testing.T) {
 	reg := jobqueue.NewRegistry()
-	if err := newHomebrewSeedExtension(reg, nil, &homebrewpackage.MetadataClient{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+	if err := newHomebrewSeedExtension(reg, nil, &homebrewpackage.MetadataClient{}, homebrewIndexFetcher{}, nil, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
 		t.Fatal(err)
 	}
 	var found bool

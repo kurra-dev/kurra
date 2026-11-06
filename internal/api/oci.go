@@ -19,6 +19,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/homebrewpackage"
 	"github.com/kurra-dev/kurra/internal/ocimirror"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -234,6 +235,10 @@ func ociMirrorHandler(m ociMirror, deps Deps) gin.HandlerFunc {
 		case OCIKindManifests, OCIKindBlobs, OCIKindTags, ociKindReferrers:
 			// Before any cache or upstream access, so a copy cached earlier is
 			// not served for a reserved name either.
+			if ociHomebrewRepository(parsed.Repo) {
+				ociError(c, http.StatusForbidden, "DENIED", ociHomebrewRefusal)
+				return
+			}
 			if ociMirrorDenied(c, deps, m, parsed.Repo) {
 				return
 			}
@@ -431,6 +436,16 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 		return maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, eco, parsed.Repo, parsed.Ref, rc)
 	})
 }
+
+// ociHomebrewRepository reports whether repo holds Homebrew bottles. Every OCI
+// mirror refuses them, whatever its upstream: they are served by homebrew
+// registries, which gate them as formulae. A Docker mirror would serve them
+// under the repository's name, past every homebrew control.
+func ociHomebrewRepository(repo string) bool {
+	return strings.HasPrefix(repo, homebrewpackage.CorePrefix) || strings.HasPrefix(repo, "homebrew/portable-ruby/")
+}
+
+const ociHomebrewRefusal = "Homebrew bottles are served by a homebrew registry, not an OCI mirror; point HOMEBREW_ARTIFACT_DOMAIN at one"
 
 // blobMissHook may read a blob fetched cold before it is streamed, buffering
 // it whole (buffered true) to serve from body instead.

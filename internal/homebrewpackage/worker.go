@@ -142,12 +142,16 @@ func (m *Metrics) run(ctx context.Context, result string) {
 type SeedWorker struct {
 	river.WorkerDefaults[SeedArgs]
 
-	Store   Store
-	Client  *MetadataClient
+	Store  Store
+	Client *MetadataClient
+	// Indexes, when set, reads portable Ruby's indexes from ghcr.io.
+	Indexes IndexFetcher
 	Metrics *Metrics
 	Logger  *slog.Logger
 	// Now is overridable by tests.
 	Now func() time.Time
+
+	indexed preindexed
 }
 
 var _ river.Worker[SeedArgs] = (*SeedWorker)(nil)
@@ -176,6 +180,11 @@ func rejected(err error) bool {
 
 func (w *SeedWorker) Work(ctx context.Context, _ *river.Job[SeedArgs]) error {
 	result, err := w.seed(ctx)
+	// ghcr.io and formulae.brew.sh fail independently, so portable Ruby is
+	// indexed whatever the seed came to, unless nothing is in use.
+	if result != resultIdle {
+		w.preindex(ctx)
+	}
 	if err == nil {
 		w.Metrics.run(ctx, result)
 		w.sweep(ctx)

@@ -302,19 +302,19 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		BuildAttestation:  ecosystemLacks(noAttestations),
 	},
 	ecosystem.Homebrew: {
-		DigestCheck:       kurraLacks(homebrewNotServed),
-		Reputation:        kurraLacks(homebrewNotServed),
+		DigestCheck:       covered("The SHA-256 each bottle is named by, and the digest ghcr.io gives each bottle index."),
+		Reputation:        kurraLacks(homebrewNotBuilt),
 		MinimumAge:        kurraLacks("Not used. Homebrew's metadata points every up-to-date client at the latest version only, so holding a new version back would leave nothing to install."),
-		Advisory:          kurraLacks(homebrewNotServed),
-		License:           kurraLacks(homebrewNotServed),
+		Advisory:          kurraLacks(homebrewNotBuilt),
+		License:           kurraLacks(homebrewNotBuilt),
 		RegistrySignature: ecosystemLacks("homebrew/core publishes no registry signature."),
 		BuildAttestation:  kurraLacks("Not checked by kurra. Each bottle has a GitHub build attestation, which brew verifies itself with HOMEBREW_VERIFY_ATTESTATIONS=1, including for bottles served through kurra."),
 	},
 }
 
-// homebrewNotServed is the coverage of a homebrew control until mirrors serve
-// bottles.
-const homebrewNotServed = "Not built yet: homebrew mirrors can be created but do not serve bottles."
+// homebrewNotBuilt is the coverage of a homebrew control kurra has but does
+// not apply to bottles yet.
+const homebrewNotBuilt = "Not built yet for homebrew."
 
 // HostedControls lists the controls a hosted registry has, in the order tables
 // show them. The others run on the mirror pull path and have nothing to judge

@@ -15,6 +15,9 @@ import (
 )
 
 const (
+	// GHCRHost is where Homebrew publishes its bottles, and the only upstream
+	// a homebrew registry reads.
+	GHCRHost = "ghcr.io"
 	// CorePrefix is the repository prefix of homebrew/core's bottles.
 	CorePrefix = "homebrew/core/"
 	// PortableRuby is the formula brew installs its own Ruby from.

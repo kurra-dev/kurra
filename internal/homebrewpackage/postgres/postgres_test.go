@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/homebrewpackage"
+	"github.com/kurra-dev/kurra/internal/registries"
 )
 
 // connect opens a migrated database and empties the homebrew tables: the
@@ -405,6 +406,27 @@ func TestIndexes(t *testing.T) {
 	}
 	if !slices.Equal(left, []string{digest(2), digest(3)}) {
 		t.Errorf("left %v", left)
+	}
+}
+
+func TestForgetRegistry(t *testing.T) {
+	s, database := connect(t)
+	ctx := context.Background()
+	tenant, regs := registriesFixture(t, database, "brew", "brew-b")
+	at := time.Now()
+	for _, reg := range regs {
+		if err := s.PutIndex(ctx, tenant, reg, "homebrew/core/jq", "1.8.2", homebrewpackage.StoredIndex{Digest: digest(1), Body: []byte("{}"), ETag: "e", FetchedAt: at, VerifiedAt: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := homebrewpackage.NewPurgeHook(s).PurgeRegistry(ctx, registries.Registry{ID: regs[0], TenantID: tenant}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, _ := s.StoredIndex(ctx, regs[0], "homebrew/core/jq", "1.8.2"); ok {
+		t.Error("the purged registry's index is still stored")
+	}
+	if _, ok, _ := s.StoredIndex(ctx, regs[1], "homebrew/core/jq", "1.8.2"); !ok {
+		t.Error("purging one registry removed another's index")
 	}
 }
 
