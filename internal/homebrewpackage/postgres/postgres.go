@@ -432,6 +432,16 @@ func (s *Store) VerifyIndex(ctx context.Context, registryID, repository, tag, di
 	return nil
 }
 
+// ForgetRegistry deletes the indexes registryID was served, for a purged
+// registry. The bodies and the digest map are deployment-wide and stay; the
+// sweep removes bodies no registry names any more.
+func (s *Store) ForgetRegistry(ctx context.Context, registryID string) error {
+	if _, err := s.db.NewRaw(`DELETE FROM homebrew_index_tags WHERE registry_id = ?`, registryID).Exec(ctx); err != nil {
+		return fmt.Errorf("homebrew: forget registry: %w", err)
+	}
+	return nil
+}
+
 // runInTx runs fn in a transaction on db, or in the one db already is.
 func runInTx(ctx context.Context, db bun.IDB, fn func(ctx context.Context, tx bun.IDB) error) error {
 	return db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error { return fn(ctx, tx) })

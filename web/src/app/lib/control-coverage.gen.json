@@ -687,7 +687,7 @@
           "name": "Name reputation",
           "level": "not_covered",
           "cause": "kurra",
-          "detail": "Not built yet: homebrew mirrors can be created but do not serve bottles."
+          "detail": "Not built yet for homebrew."
         },
         {
           "control": "minimum_age",
@@ -701,14 +701,14 @@
           "name": "Advisory blocking",
           "level": "not_covered",
           "cause": "kurra",
-          "detail": "Not built yet: homebrew mirrors can be created but do not serve bottles."
+          "detail": "Not built yet for homebrew."
         },
         {
           "control": "license",
           "name": "License policy",
           "level": "not_covered",
           "cause": "kurra",
-          "detail": "Not built yet: homebrew mirrors can be created but do not serve bottles."
+          "detail": "Not built yet for homebrew."
         },
         {
           "control": "registry_signature",
@@ -727,9 +727,8 @@
         {
           "control": "digest",
           "name": "Digest check",
-          "level": "not_covered",
-          "cause": "kurra",
-          "detail": "Not built yet: homebrew mirrors can be created but do not serve bottles."
+          "level": "covered",
+          "detail": "The SHA-256 each bottle is named by, and the digest ghcr.io gives each bottle index."
         }
       ]
     }

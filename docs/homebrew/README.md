@@ -11,9 +11,34 @@ identities kurra keeps are shared by every homebrew registry, so they all
 read the same upstream. Both are enforced on create and update, and by a
 database check.
 
-**Status.** Registries can be created; they do not serve bottles yet. The
-request path, the bottle map and the advisory feed are still being built,
-which is why the controls below are not covered yet.
+**Status.** Bottles and bottle indexes are served. The formula metadata route,
+the advisory feed, and the reputation and licence controls are still being
+built.
+
+## How bottles are served
+
+brew asks for a formula's index by tag (`manifests/<tag>`) and its bottle by
+digest (`blobs/sha256:<hex>`). kurra serves only those two, the `/v2/` probe,
+and only from homebrew/core and the legacy portable Ruby repository; any other
+path is a 404.
+
+- **Identity.** A bottle is gated, catalogued and stored as its formula and
+  version (`openssl@3` 3.6.0_2), not its repository. kurra learns which formula
+  a digest belongs to from a deployment-wide map, seeded hourly from Homebrew's
+  signed formula metadata (verified with the key brew ships) and filled from
+  every index a registry fetches. A digest the map does not know yet is a 503
+  with `Retry-After` after a short wait; brew retries it.
+- **Indexes are kept.** Current brew stops an install when an index request
+  fails, so each registry keeps the indexes it was served. While a stored copy
+  exists, it is served whenever ghcr.io cannot confirm or replace it, including
+  when kurra itself is holding off ghcr.io; only a new index or a 404 changes
+  what is served. A stored copy older than 7 days being served is worth an
+  alert (see `deploy/README.md`).
+- **Portable Ruby.** brew fetches its own Ruby by digest without an index, so
+  the seed job reads every portable Ruby index from ghcr.io itself.
+- **Not through an OCI mirror.** Every Docker or Helm OCI mirror refuses
+  homebrew/core and homebrew/portable-ruby repositories, whatever its upstream,
+  so bottles cannot be pulled past these controls.
 
 ## Addressing
 
@@ -46,13 +71,13 @@ A **mirror** caches an upstream registry, and kurra checks what the upstream pub
 
 | Control | Coverage | Needs | Detail |
 | --- | --- | --- | --- |
-| Name reputation | ✕ Gap |  | Not built yet: homebrew mirrors can be created but do not serve bottles. |
+| Name reputation | ✕ Gap |  | Not built yet for homebrew. |
 | Minimum release age | ✕ Gap |  | Not used. Homebrew's metadata points every up-to-date client at the latest version only, so holding a new version back would leave nothing to install. |
-| Advisory blocking | ✕ Gap |  | Not built yet: homebrew mirrors can be created but do not serve bottles. |
-| License policy | ✕ Gap |  | Not built yet: homebrew mirrors can be created but do not serve bottles. |
+| Advisory blocking | ✕ Gap |  | Not built yet for homebrew. |
+| License policy | ✕ Gap |  | Not built yet for homebrew. |
 | Registry signature | — Not offered |  | homebrew/core publishes no registry signature. |
 | Build attestation | ✕ Gap |  | Not checked by kurra. Each bottle has a GitHub build attestation, which brew verifies itself with HOMEBREW_VERIFY_ATTESTATIONS=1, including for bottles served through kurra. |
-| Digest check | ✕ Gap |  | Not built yet: homebrew mirrors can be created but do not serve bottles. |
+| Digest check | ● Covered |  | The SHA-256 each bottle is named by, and the digest ghcr.io gives each bottle index. |
 
 ### Hosted registry
 

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -143,6 +144,72 @@ func worker(store *fakeStore, u *upstream, now time.Time) *SeedWorker {
 }
 
 var now = time.Date(2026, 11, 6, 12, 0, 0, 0, time.UTC)
+
+type fakeIndexes struct {
+	tags    map[string][]string
+	bodies  map[string][]byte // repository:tag → body
+	fail    map[string]bool
+	fetched []string
+}
+
+func (f *fakeIndexes) Tags(_ context.Context, repo string) ([]string, error) {
+	return f.tags[repo], nil
+}
+
+func (f *fakeIndexes) Index(_ context.Context, repo, tag string) ([]byte, error) {
+	key := repo + ":" + tag
+	f.fetched = append(f.fetched, key)
+	if f.fail[key] {
+		return nil, errors.New("ghcr.io unreachable")
+	}
+	return f.bodies[key], nil
+}
+
+// brew fetches portable Ruby by digest without its index, so the seed job
+// reads every portable Ruby index itself, each once per process.
+func TestSeed_IndexesPortableRuby(t *testing.T) {
+	legacy, err := os.ReadFile("testdata/portable-ruby-legacy-3.3.5.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	u := newUpstream(t)
+	u.respond = func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusServiceUnavailable) }
+	store := &fakeStore{inUse: true}
+	idx := &fakeIndexes{
+		tags:   map[string][]string{LegacyPortableRubyRepository: {"3.3.5", "3.3.4"}, CorePrefix + PortableRuby: {}},
+		bodies: map[string][]byte{LegacyPortableRubyRepository + ":3.3.5": legacy},
+		fail:   map[string]bool{LegacyPortableRubyRepository + ":3.3.4": true},
+	}
+	w := worker(store, u, now)
+	w.Indexes = idx
+	// The formula metadata is down; portable Ruby is indexed anyway.
+	if err := w.Work(context.Background(), &river.Job[SeedArgs]{}); err == nil {
+		t.Fatal("the seed did not fail")
+	}
+	if len(store.rows) != 3 {
+		t.Fatalf("rows = %+v, want the three bottles of 3.3.5", store.rows)
+	}
+	for _, r := range store.rows {
+		if r.Formula != PortableRuby || r.Repository != LegacyPortableRubyRepository || r.Version != "3.3.5" {
+			t.Errorf("row = %+v", r)
+		}
+	}
+	// A second run fetches only the tag that failed.
+	idx.fetched = nil
+	_ = w.Work(context.Background(), &river.Job[SeedArgs]{})
+	if len(idx.fetched) != 1 || idx.fetched[0] != LegacyPortableRubyRepository+":3.3.4" {
+		t.Errorf("second run fetched %v", idx.fetched)
+	}
+	// Nothing is fetched while no homebrew registry exists.
+	idle := &fakeStore{}
+	idx.fetched = nil
+	w = worker(idle, u, now)
+	w.Indexes = idx
+	_ = w.Work(context.Background(), &river.Job[SeedArgs]{})
+	if len(idx.fetched) != 0 {
+		t.Errorf("an idle run fetched %v", idx.fetched)
+	}
+}
 
 func TestSeed_IdleWithoutRegistries(t *testing.T) {
 	u := newUpstream(t)
