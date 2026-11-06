@@ -296,25 +296,123 @@ func TestGeneration(t *testing.T) {
 	}
 }
 
-func TestSweepIndexBodies(t *testing.T) {
-	s, database := connect(t)
+// registries creates a tenant with a homebrew registry per slug, removed when
+// the test ends, and returns the tenant and the registries' ids.
+func registriesFixture(t *testing.T, database *bun.DB, slugs ...string) (string, []string) {
+	t.Helper()
 	ctx := context.Background()
-	var org, tenant, registry string
-	if err := database.NewRaw(`INSERT INTO organizations (name) VALUES ('brew-sweep') RETURNING id`).Scan(ctx, &org); err != nil {
+	var org, tenant string
+	if err := database.NewRaw(`INSERT INTO organizations (name) VALUES ('brew-test') RETURNING id`).Scan(ctx, &org); err != nil {
 		t.Fatalf("organization: %v", err)
 	}
-	if err := database.NewRaw(`INSERT INTO tenants (name, slug, organization_id) VALUES ('brew-sweep', ?, ?) RETURNING id`,
-		fmt.Sprintf("brew-sweep-%d", time.Now().UnixNano()), org).Scan(ctx, &tenant); err != nil {
+	if err := database.NewRaw(`INSERT INTO tenants (name, slug, organization_id) VALUES ('brew-test', ?, ?) RETURNING id`,
+		fmt.Sprintf("brew-test-%d", time.Now().UnixNano()), org).Scan(ctx, &tenant); err != nil {
 		t.Fatalf("tenant: %v", err)
 	}
 	t.Cleanup(func() {
 		_, _ = database.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = ?`, tenant)
 		_, _ = database.ExecContext(context.Background(), `DELETE FROM organizations WHERE id = ?`, org)
 	})
-	if err := database.NewRaw(`INSERT INTO registries (tenant_id, ecosystem, kind, slug, display_name, upstream_url, addressing)
-		VALUES (?, 'homebrew', 'mirror', 'brew', 'brew', 'https://ghcr.io', 'path') RETURNING id`, tenant).Scan(ctx, &registry); err != nil {
-		t.Fatalf("registry: %v", err)
+	var ids []string
+	for _, slug := range slugs {
+		var id string
+		if err := database.NewRaw(`INSERT INTO registries (tenant_id, ecosystem, kind, slug, display_name, upstream_url, addressing)
+			VALUES (?, 'homebrew', 'mirror', ?, ?, 'https://ghcr.io', 'path') RETURNING id`, tenant, slug, slug).Scan(ctx, &id); err != nil {
+			t.Fatalf("registry: %v", err)
+		}
+		ids = append(ids, id)
 	}
+	return tenant, ids
+}
+
+func TestIndexes(t *testing.T) {
+	s, database := connect(t)
+	ctx := context.Background()
+	tenant, regs := registriesFixture(t, database, "brew", "brew-b")
+	t0 := time.Date(2026, 11, 6, 10, 0, 0, 0, time.UTC)
+	ix := func(n int, fetched time.Time) homebrewpackage.StoredIndex {
+		return homebrewpackage.StoredIndex{Digest: digest(n), Body: []byte(fmt.Sprintf(`{"n":%d}`, n)), ETag: `"` + digest(n) + `"`, FetchedAt: fetched, VerifiedAt: fetched}
+	}
+	get := func(reg string) homebrewpackage.StoredIndex {
+		t.Helper()
+		got, ok, err := s.StoredIndex(ctx, reg, "homebrew/core/jq", "1.8.2")
+		if err != nil || !ok {
+			t.Fatalf("StoredIndex(%s) = %v, %v", reg, ok, err)
+		}
+		return got
+	}
+
+	if _, ok, err := s.StoredIndex(ctx, regs[0], "homebrew/core/jq", "1.8.2"); ok || err != nil {
+		t.Fatalf("empty: %v, %v", ok, err)
+	}
+	if err := s.PutIndex(ctx, tenant, regs[0], "homebrew/core/jq", "1.8.2", ix(1, t0.Add(time.Minute))); err != nil {
+		t.Fatal(err)
+	}
+	// A slower fetch that started earlier never replaces it.
+	if err := s.PutIndex(ctx, tenant, regs[0], "homebrew/core/jq", "1.8.2", ix(2, t0)); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(regs[0]); got.Digest != digest(1) || string(got.Body) != `{"n":1}` || got.ETag != `"`+digest(1)+`"` {
+		t.Fatalf("after an older fetch: %+v", got)
+	}
+	// A later one does.
+	if err := s.PutIndex(ctx, tenant, regs[0], "homebrew/core/jq", "1.8.2", ix(3, t0.Add(2*time.Minute))); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(regs[0]); got.Digest != digest(3) {
+		t.Fatalf("after a newer fetch: %+v", got)
+	}
+
+	// verified_at only moves forward, and only for the digest still stored.
+	later := t0.Add(time.Hour)
+	for _, v := range []struct {
+		digest string
+		at     time.Time
+	}{{digest(1), later.Add(time.Hour)}, {digest(3), later}, {digest(3), t0}} {
+		if err := s.VerifyIndex(ctx, regs[0], "homebrew/core/jq", "1.8.2", v.digest, v.at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := get(regs[0]); !got.VerifiedAt.Equal(later) || !got.FetchedAt.Equal(t0.Add(2*time.Minute)) {
+		t.Errorf("verified_at %v, fetched_at %v", got.VerifiedAt, got.FetchedAt)
+	}
+
+	// Another registry stores the same body under its own tag row.
+	if err := s.PutIndex(ctx, tenant, regs[1], "homebrew/core/jq", "1.8.2", ix(3, t0)); err != nil {
+		t.Fatal(err)
+	}
+	var bodies, tags int
+	if err := database.NewRaw(`SELECT (SELECT count(*) FROM homebrew_index_bodies), (SELECT count(*) FROM homebrew_index_tags)`).Scan(ctx, &bodies, &tags); err != nil {
+		t.Fatal(err)
+	}
+	if bodies != 3 || tags != 2 {
+		t.Errorf("%d bodies, %d tags; want every body once and a tag per registry", bodies, tags)
+	}
+
+	// An orphan stored again is young again, so the sweep keeps it.
+	if _, err := database.ExecContext(ctx, `UPDATE homebrew_index_bodies SET created_at = now() - interval '48 hours'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.PutIndex(ctx, tenant, regs[1], "homebrew/core/jq", "1.8.3", ix(2, t0)); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.SweepIndexBodies(ctx, time.Now().Add(-24*time.Hour)); err != nil || n != 1 {
+		t.Fatalf("swept %d, %v; want only the unnamed old body", n, err)
+	}
+	var left []string
+	if err := database.NewRaw(`SELECT digest FROM homebrew_index_bodies ORDER BY digest`).Scan(ctx, &left); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(left, []string{digest(2), digest(3)}) {
+		t.Errorf("left %v", left)
+	}
+}
+
+func TestSweepIndexBodies(t *testing.T) {
+	s, database := connect(t)
+	ctx := context.Background()
+	tenant, regs := registriesFixture(t, database, "brew")
+	registry := regs[0]
 	old, recent := time.Now().Add(-48*time.Hour), time.Now()
 	for i, at := range []time.Time{old, old, recent} {
 		if _, err := database.ExecContext(ctx, `INSERT INTO homebrew_index_bodies (digest, body, created_at) VALUES (?, '{}', ?)`, digest(i+1), at); err != nil {

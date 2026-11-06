@@ -181,7 +181,7 @@ func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *Permission
 		Sessions:             &fakeAdminSessionStore{sessions: map[string]session.Session{}},
 		Registries:           store,
 		RegistryResolver:     registries.NewResolver(store, registries.WithResolverTTL(time.Hour)),
-		HomebrewMap:          &fakeHomebrewMap{},
+		HomebrewMap:          newFakeHomebrewMap(),
 		Entitlement:          entitlement.Static{},
 		OrgMemberships:       newFakeOrgMemberships(),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),

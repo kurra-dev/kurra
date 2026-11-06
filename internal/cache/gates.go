@@ -37,6 +37,17 @@ func (g *Gateway) CheckNameGates(ctx context.Context, principal auth.Principal, 
 	return g.checkNameGates(ctx, principal, art, adapter)
 }
 
+// CheckExactNameGates runs the controls that match an artifact's name exactly:
+// whether its ecosystem is enabled, and the blocklist. A serving path that
+// only has candidate names for what it is about to fetch runs these over each
+// one, leaving the name-similarity checks for the name it resolves.
+func (g *Gateway) CheckExactNameGates(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
+	if err := g.checkEcosystemEnabled(ctx, principal, art); err != nil {
+		return err
+	}
+	return g.checkBlocklist(ctx, principal, art)
+}
+
 // checkPolicyGates runs the registry signature and build attestation policies
 // from the records kept for the file stored at key (or, with key empty, from a
 // live check).

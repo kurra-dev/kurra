@@ -427,6 +427,12 @@ func withHitLane(ctx context.Context) context.Context {
 	return context.WithValue(ctx, hitLaneKey{}, true)
 }
 
+// WithHitLane marks ctx as serving a copy kurra already holds, for a serving
+// path that revalidates that copy through CallUpstream itself: its metadata
+// call takes the host's hit lane, and is refused at once rather than queued
+// when the lane is full.
+func WithHitLane(ctx context.Context) context.Context { return withHitLane(ctx) }
+
 // withoutHitLane is ctx no longer serving a cache hit, for a fill started
 // under one.
 func withoutHitLane(ctx context.Context) context.Context {

@@ -52,7 +52,7 @@ func registerHomebrewRoutes(engine *gin.Engine, deps Deps) {
 		withHomebrewAuth(deps.Tokens, deps.PermissionResolver),
 		ResolveRegistry(deps.RegistryResolver, ecosystem.Homebrew, "slug", asText),
 		TenantRateLimit(deps))
-	h := homebrewHandler(deps)
+	h := homebrewHandler(deps, newHomebrewIndexes(deps))
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
 		g.Handle(method, "/v2", h)
 		g.Handle(method, "/v2/*path", h)
@@ -77,7 +77,7 @@ func registerHomebrewRoutes(engine *gin.Engine, deps Deps) {
 // @Failure		503	{string}	string	"the bottle is not identified yet; retry"
 // @Router			/homebrew/{slug}/v2/{path} [get]
 // @Router			/homebrew/{slug}/v2/{path} [head]
-func homebrewHandler(deps Deps) gin.HandlerFunc {
+func homebrewHandler(deps Deps, indexes *homebrewIndexes) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		rest := strings.TrimPrefix(c.Param("path"), "/")
 		if rest == "" {
@@ -94,6 +94,8 @@ func homebrewHandler(deps Deps) gin.HandlerFunc {
 		switch {
 		case parsed.Kind == OCIKindBlobs && ociDigestPattern.MatchString(parsed.Ref):
 			serveHomebrewBottle(c, deps, reg, parsed.Repo, parsed.Ref)
+		case parsed.Kind == OCIKindManifests && !OCIIsDigest(parsed.Ref) && OCIValidTag(parsed.Ref):
+			indexes.serve(c, reg, parsed.Repo, parsed.Ref)
 		default:
 			c.String(http.StatusNotFound, "unknown homebrew route")
 		}
