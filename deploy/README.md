@@ -349,8 +349,10 @@ to the database.
 
 A homebrew registry finds out which formula a bottle digest belongs to from a
 deployment-wide map, seeded from Homebrew's signed formula metadata. The job
-(`homebrew.seed` in the Jobs admin) runs hourly, and fetches nothing until some
-tenant has a homebrew registry. Each run is a conditional request for
+(`homebrew.seed` in the Jobs admin) looks every 5 minutes, and fetches nothing
+until some tenant has a homebrew registry, and then once an hour: a new
+deployment's first homebrew registry is seeded within 5 minutes. Each fetch is a
+conditional request for
 `https://formulae.brew.sh/api/formula.jws.json` (about 5 MB compressed, 35 MB
 decoded), through the same rate limits, backoff and private-address rules as
 every other upstream fetch, refused if it redirects. Usually the answer is a

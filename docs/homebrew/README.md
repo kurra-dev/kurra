@@ -25,7 +25,8 @@ path is a 404.
 
 - **Identity.** A bottle is gated, catalogued and stored as its formula and
   version (`openssl@3` 3.6.0_2), not its repository. kurra learns which formula
-  a digest belongs to from a deployment-wide map, seeded hourly from Homebrew's
+  a digest belongs to from a deployment-wide map, seeded hourly (and within 5
+  minutes of the first homebrew registry) from Homebrew's
   signed formula metadata (verified with the key brew ships) and filled from
   every index a registry fetches. A digest the map does not know yet is a 503
   with `Retry-After` after a short wait; brew retries it.

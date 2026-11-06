@@ -162,7 +162,9 @@ func newHomebrewSeedExtension(
 		Metrics: metrics,
 		Logger:  logger,
 	})
-	reg.AddPeriodic(homebrewpackage.SeedInterval, func() river.JobArgs { return homebrewpackage.SeedArgs{} })
+	// Each job looks every CheckInterval and fetches only when its last
+	// fetch is SeedInterval old, so a first homebrew registry is seeded soon.
+	reg.AddPeriodic(homebrewpackage.CheckInterval, func() river.JobArgs { return homebrewpackage.SeedArgs{} })
 	jobqueue.Register(reg, &homebrewpackage.AdvisoryWorker{
 		Store:   store,
 		OSV:     advisories,
@@ -170,6 +172,6 @@ func newHomebrewSeedExtension(
 		Metrics: metrics,
 		Logger:  logger,
 	})
-	reg.AddPeriodic(homebrewpackage.AdvisoriesInterval, func() river.JobArgs { return homebrewpackage.AdvisoryArgs{} })
+	reg.AddPeriodic(homebrewpackage.CheckInterval, func() river.JobArgs { return homebrewpackage.AdvisoryArgs{} })
 	return nil
 }

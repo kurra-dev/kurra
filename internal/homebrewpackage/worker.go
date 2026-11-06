@@ -19,6 +19,11 @@ const (
 	// SeedInterval is how often the seed job asks for a new formula.jws.json.
 	// An unchanged file costs one 304.
 	SeedInterval = time.Hour
+	// CheckInterval is how often the seed and advisory jobs look whether a run
+	// is due: one is once a homebrew registry exists and the file was last
+	// verified more than SeedInterval ago, or never. So the first homebrew
+	// registry is seeded within minutes, not at the next hour.
+	CheckInterval = 5 * time.Minute
 	// bodyRetention is how long an index body no tag names is kept before the
 	// sweep removes it, so one written just before its tag row survives.
 	bodyRetention = 24 * time.Hour
@@ -36,6 +41,7 @@ const (
 	resultNotModified = "not_modified"
 	resultUnchanged   = "unchanged" // a 200 with the payload already applied
 	resultIdle        = "idle"      // no homebrew registry exists, so nothing was fetched
+	resultFresh       = "fresh"     // verified within SeedInterval, so nothing was fetched
 	resultFailed      = "failed"    // a transient failure; River retries
 	resultRejected    = "rejected"  // a file that must not be applied; the job is cancelled
 )
@@ -193,6 +199,9 @@ func rejected(err error) bool {
 
 func (w *SeedWorker) Work(ctx context.Context, _ *river.Job[SeedArgs]) error {
 	result, err := w.seed(ctx)
+	if result == resultFresh {
+		return nil
+	}
 	// ghcr.io and formulae.brew.sh fail independently, so portable Ruby is
 	// indexed whatever the seed came to, unless nothing is in use.
 	if result != resultIdle {
@@ -227,6 +236,9 @@ func (w *SeedWorker) seed(ctx context.Context) (string, error) {
 	prev, ok, err := w.Store.Generation(ctx, FormulaFile)
 	if err != nil {
 		return "", err
+	}
+	if ok && w.now().Sub(prev.VerifiedAt) < SeedInterval {
+		return resultFresh, nil
 	}
 	etag := ""
 	if ok {
