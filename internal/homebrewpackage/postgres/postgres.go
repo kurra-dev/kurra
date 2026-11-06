@@ -367,6 +367,23 @@ func (s *Store) BottleTags(ctx context.Context) ([]string, error) {
 	return tags, nil
 }
 
+// License implements homebrewpackage.Lookup. A conflicted digest's row names
+// nothing.
+func (s *Store) License(ctx context.Context, formula, version string) (string, bool, error) {
+	var licenses []string
+	err := s.db.NewRaw(`SELECT b.license FROM homebrew_bottles AS b
+		WHERE b.formula = ? AND b.version = ? AND b.license IS NOT NULL AND b.license <> ''
+		  AND NOT EXISTS (SELECT 1 FROM homebrew_bottle_conflicts AS c WHERE c.digest = b.digest)
+		ORDER BY b.source = 'signed_metadata' DESC LIMIT 1`, formula, version).Scan(ctx, &licenses)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return "", false, fmt.Errorf("homebrew: license of %s %s: %w", formula, version, err)
+	}
+	if len(licenses) == 0 {
+		return "", false, nil
+	}
+	return licenses[0], true, nil
+}
+
 // Formula implements homebrewpackage.Lookup.
 func (s *Store) Formula(ctx context.Context, repository string) (string, string, bool, error) {
 	var row struct {

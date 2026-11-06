@@ -72,6 +72,17 @@ func (m *fakeHomebrewMap) BottleTags(context.Context) ([]string, error) {
 	return m.tags, nil
 }
 
+func (m *fakeHomebrewMap) License(_ context.Context, formula, version string) (string, bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for d, row := range m.bottles {
+		if row.Formula == formula && row.Version == version && row.License != "" && !m.conflicted[d] {
+			return row.License, true, nil
+		}
+	}
+	return "", false, nil
+}
+
 func (m *fakeHomebrewMap) Generation(_ context.Context, file string) (homebrewpackage.Generation, bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -449,7 +460,7 @@ func (b *bottleVersionBlocklist) Check(_ context.Context, _ auth.Principal, art 
 // the license policy are shown the bottle's version and license.
 func TestHomebrewBottle_GatesUnderTheVersionAndLicense(t *testing.T) {
 	e := newHomebrewEnv(t)
-	blocklist := &bottleVersionBlocklist{formula:"openssl@3", version: "3.6.0_1"}
+	blocklist := &bottleVersionBlocklist{formula: "openssl@3", version: "3.6.0_1"}
 	e.gw.Blocklist = blocklist
 	old := e.bottle("openssl@3", "3.6.0_1", "old openssl bottle")
 	current := e.bottle("openssl@3", "3.6.0_2", "openssl bottle")
