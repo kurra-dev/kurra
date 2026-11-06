@@ -405,6 +405,41 @@ func TestHomebrewMetadata_ASlowRefreshServesTheCopyHeld(t *testing.T) {
 	t.Fatalf("the refresh never landed: %q", got)
 }
 
+// A copy held below the published generation is never served, a slow
+// formulae.brew.sh or not: the request waits for what the refresh finds.
+func TestHomebrewMetadata_ASlowRefreshNeverServesACopyBelowTheFloor(t *testing.T) {
+	prev := homebrewMetadataHeldWait
+	homebrewMetadataHeldWait = 50 * time.Millisecond
+	t.Cleanup(func() { homebrewMetadataHeldWait = prev })
+	e := newMetadataEnv(t, 1<<20, 1000, 1000)
+	old := time.Unix(1793888870, 0).UTC()
+	e.api.put(tahoe, fakeSigned(packagesPayload(old.Unix(), "jq")), e.clock)
+	if rec := e.get(tahoe); rec.Code != http.StatusOK {
+		t.Fatal(rec.Code)
+	}
+	// The seed job publishes a run two hours later; the copy held is below it.
+	e.bottles.mu.Lock()
+	e.bottles.generations[homebrewpackage.PackagesGeneration] = homebrewpackage.Generation{ContentDigest: "sha256:x", LastModified: old.Add(2 * time.Hour)}
+	e.bottles.mu.Unlock()
+	newer := fakeSigned(packagesPayload(old.Add(2*time.Hour).Unix(), "jq"))
+	e.api.put(tahoe, newer, e.clock)
+	gate := make(chan struct{})
+	e.api.set(func(a *fakeBrewAPI) { a.gate = gate })
+	e.advance(homebrewMetadataTTL)
+	done := make(chan *httptest.ResponseRecorder, 1)
+	go func() { done <- e.get(tahoe) }()
+	select {
+	case rec := <-done:
+		close(gate)
+		t.Fatalf("a copy below the floor was answered while formulae.brew.sh was slow: %d", rec.Code)
+	case <-time.After(10 * homebrewMetadataHeldWait):
+	}
+	close(gate)
+	if rec := <-done; rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), newer) {
+		t.Fatalf("after the refresh = %d, want the new run", rec.Code)
+	}
+}
+
 func TestHomebrewMetadata_RateLimitPerAddress(t *testing.T) {
 	e := newMetadataEnv(t, 1<<20, 0.001, 2)
 	e.api.put(tahoe, fakeSigned(packagesPayload(1793888870, "jq")), e.clock)
