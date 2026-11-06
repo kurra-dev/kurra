@@ -2,6 +2,7 @@ package homebrewpackage
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -109,8 +110,24 @@ type Generation struct {
 	VerifiedAt    time.Time
 }
 
+// ErrConflicted is returned for a digest seen with two identities: it is
+// refused, whichever identity a request names.
+var ErrConflicted = errors.New("homebrew bottle digest has conflicting identities")
+
+// Lookup reads the digest map on the request path.
+type Lookup interface {
+	// Bottle is the identity of the bottle with digest, ok false when the
+	// map does not hold it. A conflicted digest is ErrConflicted.
+	Bottle(ctx context.Context, digest string) (row BottleRow, ok bool, err error)
+	// Formula is the formula whose bottles repository holds and the tag of
+	// its current version, from the signed metadata; ok false when the
+	// metadata does not name repository.
+	Formula(ctx context.Context, repository string) (formula, currentTag string, ok bool, err error)
+}
+
 // Store is the deployment-wide digest map and what keeps it.
 type Store interface {
+	Lookup
 	// PutBottles adds rows to the map. A digest it already holds keeps its
 	// identity: a row that agrees may fill a missing licence or
 	// version_scheme, and one that disagrees is recorded as a conflict and

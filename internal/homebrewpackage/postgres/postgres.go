@@ -319,6 +319,61 @@ func (s *Store) PublishGeneration(ctx context.Context, file string, g homebrewpa
 	return nil
 }
 
+type bottleRead struct {
+	Repository    string         `bun:"repository"`
+	Formula       string         `bun:"formula"`
+	Version       string         `bun:"version"`
+	Rebuild       int            `bun:"rebuild"`
+	VersionScheme sql.NullInt64  `bun:"version_scheme"`
+	License       sql.NullString `bun:"license"`
+	Source        string         `bun:"source"`
+	Conflicted    bool           `bun:"conflicted"`
+	Tags          []string       `bun:"tags,array"`
+}
+
+// Bottle implements homebrewpackage.Lookup.
+func (s *Store) Bottle(ctx context.Context, digest string) (homebrewpackage.BottleRow, bool, error) {
+	var r bottleRead
+	err := s.db.NewRaw(`SELECT b.repository, b.formula, b.version, b.rebuild, b.version_scheme, b.license, b.source,
+			EXISTS (SELECT 1 FROM homebrew_bottle_conflicts c WHERE c.digest = b.digest) AS conflicted,
+			ARRAY(SELECT t.bottle_tag FROM homebrew_bottle_tags t WHERE t.digest = b.digest ORDER BY t.bottle_tag) AS tags
+		FROM homebrew_bottles b WHERE b.digest = ?`, digest).Scan(ctx, &r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return homebrewpackage.BottleRow{}, false, nil
+	}
+	if err != nil {
+		return homebrewpackage.BottleRow{}, false, fmt.Errorf("homebrew: read bottle: %w", err)
+	}
+	if r.Conflicted {
+		return homebrewpackage.BottleRow{}, false, homebrewpackage.ErrConflicted
+	}
+	row := homebrewpackage.BottleRow{
+		Digest: digest, Repository: r.Repository, Formula: r.Formula, Version: r.Version, Rebuild: r.Rebuild,
+		License: r.License.String, Source: r.Source, Tags: r.Tags,
+	}
+	if r.VersionScheme.Valid {
+		v := int(r.VersionScheme.Int64)
+		row.VersionScheme = &v
+	}
+	return row, true, nil
+}
+
+// Formula implements homebrewpackage.Lookup.
+func (s *Store) Formula(ctx context.Context, repository string) (string, string, bool, error) {
+	var row struct {
+		Formula    string `bun:"formula"`
+		CurrentTag string `bun:"current_tag"`
+	}
+	err := s.db.NewRaw(`SELECT formula, current_tag FROM homebrew_formulae WHERE repository = ?`, repository).Scan(ctx, &row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", false, nil
+	}
+	if err != nil {
+		return "", "", false, fmt.Errorf("homebrew: read formula: %w", err)
+	}
+	return row.Formula, row.CurrentTag, true, nil
+}
+
 // InUse implements homebrewpackage.Store.
 func (s *Store) InUse(ctx context.Context) (bool, error) {
 	var in bool

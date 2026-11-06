@@ -427,6 +427,22 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 
 		ExpectedSHA256: ociExpectedSHA256(parsed.Ref),
 	})
+	serveBlob(c, deps, art, adapter, parsed.Ref, func(ctx context.Context, rc io.Reader) ([]byte, bool, error) {
+		return maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, eco, parsed.Repo, parsed.Ref, rc)
+	})
+}
+
+// blobMissHook may read a blob fetched cold before it is streamed, buffering
+// it whole (buffered true) to serve from body instead.
+type blobMissHook func(ctx context.Context, rc io.Reader) (body []byte, buffered bool, err error)
+
+// serveBlob serves the blob art names by digest, GET or HEAD, through the
+// gateway: the name gates first, then a HEAD answered from the cache's
+// metadata, a redirect to storage, a range of a cached blob, or the stream.
+// onMiss, when set, sees a cold fetch's body first.
+func serveBlob(c *gin.Context, deps Deps, art registry.Artifact, adapter registry.Adapter, digest string, onMiss blobMissHook) {
+	principal := PrincipalFrom(c)
+	eco := art.Ecosystem
 	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
 		return
 	}
@@ -440,7 +456,7 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 			return
 		}
 		if found && size >= 0 {
-			writeOCIBlobHead(c, parsed.Ref, size)
+			writeOCIBlobHead(c, digest, size)
 			return
 		}
 	}
@@ -497,18 +513,18 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 		// Fills the cache like a GET would (the client pulls the blob next).
 		n, err = io.Copy(io.Discard, rc)
 		if err != nil {
-			slog.WarnContext(ctx, "blob head read failed", "ecosystem", eco, "name", parsed.Repo, "err", err)
+			slog.WarnContext(ctx, "blob head read failed", "ecosystem", eco, "name", art.Name, "err", err)
 			c.Status(http.StatusBadGateway)
 			c.Writer.WriteHeaderNow()
 			return
 		}
-		writeOCIBlobHead(c, parsed.Ref, n)
+		writeOCIBlobHead(c, digest, n)
 		return
 	}
-	if !hit {
-		body, buffered, err := maybeRecordOCIConfigMetadata(ctx, deps, principal.TenantID, upstreamID, eco, parsed.Repo, parsed.Ref, rc)
+	if !hit && onMiss != nil {
+		body, buffered, err := onMiss(ctx, rc)
 		if err != nil {
-			slog.WarnContext(ctx, "oci config blob refused", "ecosystem", eco, "name", parsed.Repo, "err", err)
+			slog.WarnContext(ctx, "oci config blob refused", "ecosystem", eco, "name", art.Name, "err", err)
 			c.Status(http.StatusBadGateway)
 			return
 		}
@@ -523,13 +539,13 @@ func ociBlobGetHandler(c *gin.Context, deps Deps, eco ecosystem.Ecosystem, upstr
 		var copyErr error
 		n, copyErr = StreamBody(c, body, deliveredStream(art, d))
 		if copyErr != nil {
-			recordStreamUsage(c, deps, principal.TenantID, string(eco), n, hit)
-			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", eco, "name", parsed.Repo, "err", copyErr)
+			recordStreamUsage(c, deps, principal.TenantID, eco, n, hit)
+			slog.WarnContext(ctx, "artifact copy interrupted", "ecosystem", eco, "name", art.Name, "err", copyErr)
 			return
 		}
 	}
 
-	recordStreamUsage(c, deps, principal.TenantID, string(eco), n, hit)
+	recordStreamUsage(c, deps, principal.TenantID, eco, n, hit)
 	recordHealthSuccess(c, deps, principal, art, hit || d.HealthReported)
 }
 

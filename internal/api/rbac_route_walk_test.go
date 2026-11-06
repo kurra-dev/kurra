@@ -115,7 +115,7 @@ func ecosystemExceptionFor(method, path string, kind registries.Kind) (int, int,
 var pathEcosystems = []ecosystem.Ecosystem{
 	ecosystem.NPM, ecosystem.PyPI, ecosystem.NuGet, ecosystem.Maven, ecosystem.Cargo,
 	ecosystem.RubyGems, ecosystem.Go, ecosystem.Composer, ecosystem.RPM, ecosystem.Apk,
-	ecosystem.Apt, ecosystem.Helm,
+	ecosystem.Apt, ecosystem.Helm, ecosystem.Homebrew,
 }
 
 // routeWalkEnv is a router built with every fake Deps the existing tests
@@ -181,6 +181,7 @@ func routeWalkDeps(t *testing.T, tokens auth.TokenStore, permissions *Permission
 		Sessions:             &fakeAdminSessionStore{sessions: map[string]session.Session{}},
 		Registries:           store,
 		RegistryResolver:     registries.NewResolver(store, registries.WithResolverTTL(time.Hour)),
+		HomebrewMap:          &fakeHomebrewMap{},
 		Entitlement:          entitlement.Static{},
 		OrgMemberships:       newFakeOrgMemberships(),
 		RateLimitTokens:      ratelimit.NewTokenBucket(),
