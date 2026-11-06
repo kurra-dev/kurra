@@ -490,6 +490,35 @@ type Config struct {
 	// boolean, which Validate refuses rather than reading as the default.
 	kevEnabledInvalid bool
 
+	// HomebrewMetadataEnabled (KURRA_HOMEBREW_METADATA_ENABLED, default true)
+	// serves Homebrew's signed formula metadata at /homebrew/api/, without
+	// authentication, for brew's HOMEBREW_API_DOMAIN. Each replica fetches
+	// the files from formulae.brew.sh when asked. Off, the route is a 404;
+	// the job that seeds the bottle map runs either way.
+	HomebrewMetadataEnabled bool
+
+	// homebrewMetadataEnabledInvalid records a KURRA_HOMEBREW_METADATA_ENABLED
+	// value that is not a boolean.
+	homebrewMetadataEnabledInvalid bool
+
+	// HomebrewMetadataDir (KURRA_HOMEBREW_METADATA_DIR) is where a replica
+	// keeps its copies of the metadata files, in a directory of its own it
+	// creates there: an absolute path; the system's temp directory when
+	// unset. Nothing else in it is touched.
+	HomebrewMetadataDir string
+
+	// HomebrewMetadataBudgetBytes (KURRA_HOMEBREW_METADATA_BUDGET_BYTES,
+	// default 1 GiB) is the disk those copies may take, each kept with a
+	// gzip copy. Every platform's current files take about 300 MB.
+	HomebrewMetadataBudgetBytes int64
+
+	// HomebrewMetadataRate and HomebrewMetadataBurst
+	// (KURRA_HOMEBREW_METADATA_RATE, default 5 per second, and
+	// KURRA_HOMEBREW_METADATA_BURST, default 50) limit the unauthenticated
+	// route per client address (an IPv6 /64).
+	HomebrewMetadataRate  float64
+	HomebrewMetadataBurst float64
+
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL — needed by any login flow that has to register a fixed
 	// redirect_uri/callback ahead of time with a third party (GitHub's
@@ -780,6 +809,20 @@ func (c Config) Validate() error {
 	if c.kevEnabledInvalid {
 		errs = append(errs, errors.New("KURRA_KEV_ENABLED must be true or false"))
 	}
+	if c.homebrewMetadataEnabledInvalid {
+		errs = append(errs, errors.New("KURRA_HOMEBREW_METADATA_ENABLED must be true or false"))
+	}
+	if c.HomebrewMetadataEnabled {
+		if !filepath.IsAbs(c.HomebrewMetadataDir) {
+			errs = append(errs, fmt.Errorf("KURRA_HOMEBREW_METADATA_DIR must be an absolute path; got %q", c.HomebrewMetadataDir))
+		}
+		if c.HomebrewMetadataBudgetBytes <= 0 {
+			errs = append(errs, fmt.Errorf("KURRA_HOMEBREW_METADATA_BUDGET_BYTES must be a byte count greater than zero, such as %d", DefaultHomebrewMetadataBudgetBytes))
+		}
+		if !(c.HomebrewMetadataRate > 0) || !(c.HomebrewMetadataBurst >= 1) {
+			errs = append(errs, errors.New("KURRA_HOMEBREW_METADATA_RATE must be above 0 and KURRA_HOMEBREW_METADATA_BURST at least 1"))
+		}
+	}
 	if c.githubJoinAnyInvalid {
 		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY must be true or false"))
 	}
@@ -1050,6 +1093,13 @@ func Load() Config {
 		KEVEnabled:                getEnvBoolDefault("KURRA_KEV_ENABLED", true),
 		kevEnabledInvalid:         !envBoolValid("KURRA_KEV_ENABLED"),
 
+		HomebrewMetadataEnabled:        getEnvBoolDefault("KURRA_HOMEBREW_METADATA_ENABLED", true),
+		homebrewMetadataEnabledInvalid: !envBoolValid("KURRA_HOMEBREW_METADATA_ENABLED"),
+		HomebrewMetadataDir:            getEnv("KURRA_HOMEBREW_METADATA_DIR", os.TempDir()),
+		HomebrewMetadataBudgetBytes:    getEnvInt64Checked("KURRA_HOMEBREW_METADATA_BUDGET_BYTES", DefaultHomebrewMetadataBudgetBytes),
+		HomebrewMetadataRate:           getEnvFloatChecked("KURRA_HOMEBREW_METADATA_RATE", 5),
+		HomebrewMetadataBurst:          getEnvFloatChecked("KURRA_HOMEBREW_METADATA_BURST", 50),
+
 		BaseURL: getEnv("KURRA_BASE_URL", ""),
 
 		TrustedProxies: getEnvList("KURRA_TRUSTED_PROXIES"),
@@ -1303,8 +1353,12 @@ const (
 	// DefaultSpoolBudgetBytes and DefaultSpoolServeBudgetBytes leave room on
 	// the chart's 6 GiB spool volume for files still being unlinked and for
 	// the filesystem itself.
-	DefaultSpoolBudgetBytes      int64 = 4 << 30
-	DefaultSpoolServeBudgetBytes int64 = 1 << 30
+	DefaultSpoolBudgetBytes int64 = 4 << 30
+	// DefaultHomebrewMetadataBudgetBytes holds every platform's current
+	// metadata files, about 300 MB with their gzip copies, with room for a
+	// generation changing over.
+	DefaultHomebrewMetadataBudgetBytes int64 = 1 << 30
+	DefaultSpoolServeBudgetBytes       int64 = 1 << 30
 	// DefaultSpoolMaxFileBytes is far above any package file; container layers
 	// above it are judged by their digests alone.
 	DefaultSpoolMaxFileBytes int64 = 1 << 30

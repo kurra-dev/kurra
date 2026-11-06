@@ -14,8 +14,10 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/homebrewpackage"
 	"github.com/kurra-dev/kurra/internal/jobqueue"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -52,6 +54,21 @@ func newHomebrewMetadataClient(gateway *cache.Gateway, shared *http.Client) *hom
 			})
 			return err
 		},
+	}
+}
+
+// homebrewMetadataOptions configures the unauthenticated /homebrew/api/ route,
+// nil when KURRA_HOMEBREW_METADATA_ENABLED is false.
+func homebrewMetadataOptions(cfg config.Config, gateway *cache.Gateway, shared *http.Client) *api.HomebrewMetadataOptions {
+	if !cfg.HomebrewMetadataEnabled {
+		return nil
+	}
+	return &api.HomebrewMetadataOptions{
+		Client:      newHomebrewMetadataClient(gateway, shared),
+		Dir:         cfg.HomebrewMetadataDir,
+		BudgetBytes: cfg.HomebrewMetadataBudgetBytes,
+		Rate:        cfg.HomebrewMetadataRate,
+		Burst:       cfg.HomebrewMetadataBurst,
 	}
 }
 

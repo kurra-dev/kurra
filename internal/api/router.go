@@ -698,6 +698,11 @@ type Deps struct {
 	// registered.
 	HomebrewMap homebrewpackage.Served `wire:"required"`
 
+	// HomebrewMetadata configures the unauthenticated /homebrew/api/ route
+	// serving Homebrew's signed metadata files. nil (KURRA_HOMEBREW_METADATA_ENABLED
+	// false) leaves it unregistered.
+	HomebrewMetadata *HomebrewMetadataOptions `wire:"optional"`
+
 	// GitHubAuth optionally serves "Sign in with GitHub" — kurra's
 	// OSS-baseline human login (see internal/githubauth's package doc),
 	// compiled into every build but only wired up when
@@ -1054,6 +1059,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Homebrew bottles — registry-addressed under /homebrew/<slug>/v2/; see
 	// registerHomebrewRoutes.
 	registerHomebrewRoutes(engine, deps)
+	registerHomebrewMetadataRoute(engine, deps)
 
 	// Docker/OCI + Helm OCI are NOT here — see oci_host.go's
 	// NewOCIHostHandler doc comment. Real OCI clients only ever address

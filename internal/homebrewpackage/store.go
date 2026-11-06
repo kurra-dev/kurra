@@ -123,6 +123,10 @@ type Lookup interface {
 	// its current version, from the signed metadata; ok false when the
 	// metadata does not name repository.
 	Formula(ctx context.Context, repository string) (formula, currentTag string, ok bool, err error)
+	// BottleTags are the platform tags the map has bottles for.
+	BottleTags(ctx context.Context) ([]string, error)
+	// Generation is the last generation published for file.
+	Generation(ctx context.Context, file string) (Generation, bool, error)
 }
 
 // StoredIndex is the bottle index a registry was last served for a tag.
@@ -171,8 +175,6 @@ type Store interface {
 	PutBottles(ctx context.Context, rows []BottleRow) (PutResult, error)
 	// PutFormulae records each formula's repository and current tag.
 	PutFormulae(ctx context.Context, formulae []Formula) error
-	// Generation is the last generation published for file.
-	Generation(ctx context.Context, file string) (Generation, bool, error)
 	// PublishGeneration records g as file's current generation.
 	PublishGeneration(ctx context.Context, file string, g Generation) error
 	// SweepIndexBodies removes stored index bodies no registry's tag names

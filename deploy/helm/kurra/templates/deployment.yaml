@@ -109,6 +109,19 @@ spec:
               value: {{ .Values.spool.maxFileBytes | int64 | quote }}
             - name: KURRA_SPOOL_SERVE_BUDGET_BYTES
               value: {{ .Values.spool.serveBudgetBytes | int64 | quote }}
+            # -- The Homebrew metadata route (see values.yaml's `homebrewMetadata`).
+            - name: KURRA_HOMEBREW_METADATA_ENABLED
+              value: {{ .Values.homebrewMetadata.enabled | quote }}
+            {{- if .Values.homebrewMetadata.enabled }}
+            - name: KURRA_HOMEBREW_METADATA_DIR
+              value: {{ .Values.homebrewMetadata.mountPath | quote }}
+            - name: KURRA_HOMEBREW_METADATA_BUDGET_BYTES
+              value: {{ .Values.homebrewMetadata.budgetBytes | int64 | quote }}
+            - name: KURRA_HOMEBREW_METADATA_RATE
+              value: {{ .Values.homebrewMetadata.rate | quote }}
+            - name: KURRA_HOMEBREW_METADATA_BURST
+              value: {{ .Values.homebrewMetadata.burst | quote }}
+            {{- end }}
             {{- with .Values.env.trustedProxies }}
             - name: KURRA_TRUSTED_PROXIES
               value: {{ join "," . | quote }}
@@ -178,6 +191,10 @@ spec:
           volumeMounts:
             - name: spool
               mountPath: {{ .Values.spool.mountPath }}
+            {{- if .Values.homebrewMetadata.enabled }}
+            - name: homebrew-metadata
+              mountPath: {{ .Values.homebrewMetadata.mountPath }}
+            {{- end }}
             {{- if .Values.tls.enabled }}
             - name: tls
               mountPath: {{ .Values.tls.mountPath }}
@@ -197,6 +214,11 @@ spec:
         - name: spool
           emptyDir:
             sizeLimit: {{ .Values.spool.sizeLimit }}
+        {{- if .Values.homebrewMetadata.enabled }}
+        - name: homebrew-metadata
+          emptyDir:
+            sizeLimit: {{ .Values.homebrewMetadata.sizeLimit }}
+        {{- end }}
         {{- if .Values.tls.enabled }}
         - name: tls
           secret:

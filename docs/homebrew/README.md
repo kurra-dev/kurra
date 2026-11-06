@@ -11,9 +11,9 @@ identities kurra keeps are shared by every homebrew registry, so they all
 read the same upstream. Both are enforced on create and update, and by a
 database check.
 
-**Status.** Bottles and bottle indexes are served. The formula metadata route,
-the advisory feed, and the reputation and licence controls are still being
-built.
+**Status.** Bottles, bottle indexes and Homebrew's formula metadata are
+served. The advisory feed and the reputation and licence controls are still
+being built.
 
 ## How bottles are served
 
@@ -47,13 +47,43 @@ pointed at it with environment variables, and brew rewrites bottle URLs from
 `https://ghcr.io/v2/...` to `{domain}/v2/...`:
 
 ```sh
+export HOMEBREW_API_DOMAIN=https://kurra.example.com/homebrew/api
 export HOMEBREW_ARTIFACT_DOMAIN=https://kurra.example.com/homebrew/corp
 export HOMEBREW_ARTIFACT_DOMAIN_NO_FALLBACK=1   # required: without it brew sends the token to ghcr.io
 export HOMEBREW_DOCKER_REGISTRY_TOKEN=kurra_xxxxxxxx
 ```
 
-The slug `api` is reserved: `/homebrew/api/` is the deployment's formula
-metadata route.
+The slug `api` is reserved for the formula metadata route.
+
+## Formula metadata
+
+`/homebrew/api/` serves Homebrew's signed metadata files, the ones brew reads
+from `HOMEBREW_API_DOMAIN`, without authentication: brew fetches them before
+it sends any credential, and they are public and signed. It is per deployment,
+not per registry, and on by default (`KURRA_HOMEBREW_METADATA_ENABLED`).
+
+- **Files:** only the signed ones brew 4.4 and later read:
+  `internal/packages.<tag>.jws.json` (brew 6), `internal/formula.<tag>` and
+  `internal/cask.<tag>` (brew 4.6 to 5.1), `formula.jws.json`, `cask.jws.json`
+  and the tap migrations. A tagged file is served only for a platform the
+  bottle map knows, so a fresh deployment answers them once its seed job has
+  run. Anything else is a 404 without asking formulae.brew.sh.
+- **Verification:** each replica fetches a file when asked, and serves it only
+  once its signature verifies with the key brew ships.
+- **Never older:** a replica never serves an older generation than it holds,
+  nor one older than the generation the seed job last published: a packages
+  file is ordered by the generation time in its signed payload, any other by
+  its Last-Modified. When formulae.brew.sh answers with an error or an older
+  or unverifiable file, the copy held is served.
+- **Validators:** kurra's own, the file's digest, so a client sees the same
+  ETag whichever of formulae.brew.sh's servers kurra fetched from. Conditional
+  requests, gzip and ranges are answered.
+- **Limits:** per client address (an IPv6 /64), and a disk budget per replica.
+  Behind an ingress, set the trusted proxies, or every client shares one
+  address.
+- **brew's own fallback:** brew falls back to formulae.brew.sh when kurra does
+  not answer a metadata file, and that cannot be turned off. Only bottle
+  requests are governed; metadata only tells brew what exists.
 
 ## Permissions
 

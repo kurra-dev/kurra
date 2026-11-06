@@ -184,6 +184,7 @@ func (w *SeedWorker) Work(ctx context.Context, _ *river.Job[SeedArgs]) error {
 	// indexed whatever the seed came to, unless nothing is in use.
 	if result != resultIdle {
 		w.preindex(ctx)
+		w.packagesFloor(ctx)
 	}
 	if err == nil {
 		w.Metrics.run(ctx, result)

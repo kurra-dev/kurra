@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -68,6 +69,8 @@ func (s *fakeStore) InUse(context.Context) (bool, error) { return s.inUse, nil }
 func (s *fakeStore) Bottle(context.Context, string) (BottleRow, bool, error) {
 	return BottleRow{}, false, nil
 }
+
+func (s *fakeStore) BottleTags(context.Context) ([]string, error) { return nil, nil }
 
 func (s *fakeStore) Formula(context.Context, string) (string, string, bool, error) {
 	return "", "", false, nil
@@ -211,6 +214,48 @@ func TestSeed_IndexesPortableRuby(t *testing.T) {
 	}
 }
 
+// The job publishes the generation time one packages file states, and only
+// ever moves it forward, whatever formulae.brew.sh answers.
+func TestSeed_PublishesThePackagesFloor(t *testing.T) {
+	k := withTestKey(t)
+	u := newUpstream(t)
+	at := int64(1793888925)
+	var packages []byte
+	u.respond = func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/internal/packages.x86_64_linux.jws.json" {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		_, _ = w.Write(packages)
+	}
+	store := &fakeStore{inUse: true}
+	w := worker(store, u, now)
+	floor := func() time.Time {
+		g, ok, _ := store.Generation(context.Background(), PackagesGeneration)
+		if !ok {
+			return time.Time{}
+		}
+		return g.LastModified
+	}
+	for _, tc := range []struct {
+		generatedAt int64
+		want        int64
+	}{{at, at}, {at - 3600, at}, {at + 600, at + 600}} {
+		packages = sign(t, k, fmt.Sprintf(`{"metadata":{"bottle_tag":"x86_64_linux","generated_at":%d},"formulae":{}}`, tc.generatedAt))
+		_ = w.Work(context.Background(), &river.Job[SeedArgs]{})
+		if got := floor(); !got.Equal(time.Unix(tc.want, 0).UTC()) {
+			t.Errorf("after a file of %d the floor is %v, want %d", tc.generatedAt, got, tc.want)
+		}
+	}
+	// One signed by another key moves nothing.
+	other, _ := rsa.GenerateKey(rand.Reader, 2048)
+	packages = sign(t, other, fmt.Sprintf(`{"metadata":{"generated_at":%d}}`, at+7200))
+	_ = w.Work(context.Background(), &river.Job[SeedArgs]{})
+	if got := floor(); !got.Equal(time.Unix(at+600, 0).UTC()) {
+		t.Errorf("an unsigned file moved the floor to %v", got)
+	}
+}
+
 func TestSeed_IdleWithoutRegistries(t *testing.T) {
 	u := newUpstream(t)
 	store := &fakeStore{}
@@ -227,6 +272,10 @@ func TestSeed_AppliesThenRevalidates(t *testing.T) {
 	u := newUpstream(t)
 	body := sign(t, k, formulaList)
 	u.respond = func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/internal/packages.x86_64_linux.jws.json" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
 		if r.URL.Path != "/api/formula.jws.json" {
 			t.Errorf("path %s", r.URL.Path)
 		}
