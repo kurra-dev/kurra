@@ -13967,6 +13967,12 @@ msgstr ""
 msgid "package-detail.files.verified"
 msgstr ""
 
+#. Note in the block and exception dialogs for one version of a Homebrew formula. brew is a command and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.governance.homebrew-single-version"
+msgstr ""
+
 #. Button that opens the menu of actions for the selected package version.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14691,6 +14697,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.signature.files"
+msgstr ""
+
+#. Shown in the Trust section of a Homebrew bottle. brew and HOMEBREW_VERIFY_ATTESTATIONS=1 stay as written: a command and an environment variable.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.signature.homebrew-attestation"
 msgstr ""
 
 #. Label of the date a signing key was created.

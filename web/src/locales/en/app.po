@@ -13968,6 +13968,12 @@ msgstr "Files of this version"
 msgid "package-detail.files.verified"
 msgstr "Verified"
 
+#. Note in the block and exception dialogs for one version of a Homebrew formula. brew is a command and stays as written.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.governance.homebrew-single-version"
+msgstr "brew installs only a formula's current version. Blocking it leaves nothing to install until a new version is out, and an exception for an older version helps only clients whose Homebrew metadata still names it."
+
 #. Button that opens the menu of actions for the selected package version.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14693,6 +14699,12 @@ msgstr "View on {source}"
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.signature.files"
 msgstr "Verification files"
+
+#. Shown in the Trust section of a Homebrew bottle. brew and HOMEBREW_VERIFY_ATTESTATIONS=1 stay as written: a command and an environment variable.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.signature.homebrew-attestation"
+msgstr "Kurra doesn't check this bottle's GitHub build attestation. brew checks it itself when HOMEBREW_VERIFY_ATTESTATIONS=1 is set, including for bottles served through Kurra."
 
 #. Label of the date a signing key was created.
 #. js-lingui-explicit-id
