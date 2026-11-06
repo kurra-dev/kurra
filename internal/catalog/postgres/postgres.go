@@ -16,6 +16,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/pagination"
+	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
@@ -423,14 +424,13 @@ func (s *Store) ListTenantsForVersion(ctx context.Context, ecosystem, name, vers
 // rather than an arbitrary pick.
 func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, path string) (catalog.Record, error) {
 	var rows []dbCachedArtifact
-	err := s.db.NewSelect().Model(&rows).
+	q := s.db.NewSelect().Model(&rows).
 		Where("tenant_id = ?", tenantID).
 		Where("ecosystem = ?", ecosystem).
 		Where("name = ?", name).
 		Where("version = ?", version).
-		Where("path = ?", path).
-		Limit(2).
-		Scan(ctx)
+		Where("path = ?", path)
+	err := liveRegistryRows(q, tenantID).Limit(2).Scan(ctx)
 	if err != nil {
 		return catalog.Record{}, err
 	}
@@ -446,11 +446,10 @@ func (s *Store) Get(ctx context.Context, tenantID, ecosystem, name, version, pat
 // GetByKey implements catalog.KeyReader.
 func (s *Store) GetByKey(ctx context.Context, tenantID, storageKey string) (catalog.Record, error) {
 	row := new(dbCachedArtifact)
-	err := s.db.NewSelect().Model(row).
+	q := s.db.NewSelect().Model(row).
 		Where("tenant_id = ?", tenantID).
-		Where("storage_key = ?", storageKey).
-		Limit(1).
-		Scan(ctx)
+		Where("storage_key = ?", storageKey)
+	err := liveRegistryRows(q, tenantID).Limit(1).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return catalog.Record{}, catalog.ErrNotFound
 	}
@@ -552,6 +551,7 @@ var _ catalog.ContentChecker = (*Store)(nil)
 // (row-level) and applyPackageSizeHaving (group-level, ListPackages only)
 // split that off; see the latter's doc for why.
 func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFilter) *bun.SelectQuery {
+	q = liveRegistryRows(q, tenantID)
 	// A row with no name is a mirrored index file (apt by-hash, rpm
 	// repodata), not a package: it has no detail page to open.
 	q = q.Where("name <> ''")
@@ -602,6 +602,18 @@ func applyListFilter(q *bun.SelectQuery, tenantID string, filter catalog.ListFil
 			tenantID, pgdialect.Array(likePatterns(filter.NotUpstream)))
 	}
 	return q
+}
+
+// LiveRegistryRow is true for a cached_artifacts row (aliased c) that no
+// removed or purged registry of the tenant holds, found by the registry id
+// its storage key starts with: such a registry answers 404 for its files,
+// and restoring it brings them back. Rows stored under no registry are kept.
+// Its one placeholder is the tenant id.
+const LiveRegistryRow = `split_part(c.storage_key, '/', 1) NOT IN (
+	SELECT id::text FROM registries WHERE tenant_id = ? AND state <> '` + string(registries.StateActive) + `')`
+
+func liveRegistryRows(q *bun.SelectQuery, tenantID string) *bun.SelectQuery {
+	return q.Where(LiveRegistryRow, tenantID)
 }
 
 // applyRowSizeFilter ANDs Min/MaxSizeBytes and Min/MaxDownloadCount onto q
