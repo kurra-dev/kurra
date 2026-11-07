@@ -5,9 +5,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/aptpackage"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
 
@@ -33,12 +37,19 @@ func validity(reg registries.Registry) time.Duration {
 // one rebuild; a caller whose change the shared rebuild missed, because it
 // began earlier, checks again and runs or joins the next one.
 func (h *Handler) regenerate(ctx context.Context, reg registries.Registry, suite string) error {
+	blocks, err := h.Gateway.HostedBlocks(ctx, auth.Principal{TenantID: reg.TenantID}, string(reg.Ecosystem))
+	if err != nil {
+		// A snapshot built without the blocklist's answer would list what it
+		// refuses; the current one stays until the blocklist answers.
+		slog.WarnContext(ctx, "apt hosted regeneration deferred: the blocklist could not answer", "registry_id", reg.ID, "suite", suite, "err", err)
+		return nil
+	}
 	for range maxRegenerationPasses {
-		if _, build, err := h.plan(ctx, reg, suite); err != nil || !build {
+		if _, build, err := h.plan(ctx, reg, suite, blocks); err != nil || !build {
 			return err
 		}
 		err := h.rebuilds.Do(ctx, reg.ID+"\x00"+suite, func(ctx context.Context) error {
-			return h.rebuild(ctx, reg, suite)
+			return h.rebuild(ctx, reg, suite, blocks)
 		})
 		if err != nil {
 			return err
@@ -57,10 +68,20 @@ type suitePlan struct {
 	refresh bool
 }
 
+// blocksFingerprint is what a snapshot records of blocks: empty when nothing
+// can be blocked.
+func blocksFingerprint(blocks cache.HostedBlocks) string {
+	if blocks == nil {
+		return ""
+	}
+	return blocks.Fingerprint()
+}
+
 // plan reports whether the suite needs a new snapshot, and what building it
 // starts from: the newest snapshot was built at an older change counter than
-// the suite's, or its Release file is due for renewal.
-func (h *Handler) plan(ctx context.Context, reg registries.Registry, suite string) (suitePlan, bool, error) {
+// the suite's or with another answer from the blocklist, or its Release file
+// is due for renewal.
+func (h *Handler) plan(ctx context.Context, reg registries.Registry, suite string, blocks cache.HostedBlocks) (suitePlan, bool, error) {
 	state, err := h.Store.GetSuite(ctx, reg.TenantID, reg.ID, suite)
 	if errors.Is(err, aptpackage.ErrNotFound) {
 		return suitePlan{}, false, nil
@@ -79,6 +100,10 @@ func (h *Handler) plan(ctx context.Context, reg registries.Registry, suite strin
 		covered = latest.BuiltGeneration
 	}
 	if covered >= state.Generation {
+		if hasLatest && latest.BuiltBlocks != blocksFingerprint(blocks) {
+			p.refresh = true
+			return p, true, nil
+		}
 		period := validity(reg)
 		if !hasLatest || period == 0 || !h.now().After(latest.Date.Add(period/2)) {
 			return p, false, nil
@@ -100,15 +125,20 @@ func (h *Handler) plan(ctx context.Context, reg registries.Registry, suite strin
 // same packages with a later Date, which with tenant signing is pending until
 // the tenant signs it. That is what makes the tenant keep signing.
 //
+// A package the governance blocklist refuses (blocks) is left out of the
+// indexes, so apt never selects it; its download is refused. A change to
+// what is refused records a fresh snapshot of the same packages, as a renewal
+// does.
+//
 // It holds no lock across storage writes. Concurrent rebuilds (on other
 // replicas) each build, and the store records one snapshot per counter value
 // (or renewal), so a rebuild that loses finds its change covered. Index files
 // are content-addressed, so a loser's writes are harmless.
-func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, suite string) error {
+func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, suite string, blocks cache.HostedBlocks) error {
 	pending := registries.AptSigning(reg.Settings) == registries.SigningTenant
 	period := validity(reg)
 	for range maxRegenerationPasses {
-		p, build, err := h.plan(ctx, reg, suite)
+		p, build, err := h.plan(ctx, reg, suite, blocks)
 		if err != nil || !build {
 			return err
 		}
@@ -117,6 +147,12 @@ func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, suite st
 		listed, err := h.Store.ListListed(ctx, reg.TenantID, reg.ID, suite)
 		if err != nil {
 			return err
+		}
+		if blocks != nil {
+			listed = slices.DeleteFunc(listed, func(l aptpackage.Listed) bool {
+				_, blocked := blocks.Blocked(l.Name, l.Version)
+				return blocked
+			})
 		}
 		archs := suiteArchitectures(listed, registries.AptArchitectures(reg.Settings))
 		comps := suiteComponents(listed)
@@ -135,6 +171,7 @@ func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, suite st
 		}
 		ns := aptpackage.NewSnapshot{
 			BuiltGeneration: state.Generation,
+			BuiltBlocks:     blocksFingerprint(blocks),
 			Refresh:         refresh,
 			Pending:         pending,
 			Build: func(revision int64, notBefore time.Time) (aptpackage.Built, error) {

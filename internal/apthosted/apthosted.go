@@ -24,19 +24,15 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/aptpackage"
-	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
-	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hosted"
-	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -90,8 +86,6 @@ type Handler struct {
 	// Now is the clock, for tests; nil means time.Now.
 	Now func() time.Time
 
-	// flagged remembers when a blocked package's download was last flagged.
-	flagged sync.Map
 	// rebuilds shares one rebuild of a suite's indexes between the requests
 	// that find it behind at once.
 	rebuilds hosted.Rebuilds
@@ -372,21 +366,18 @@ func (h *Handler) servePool(c *gin.Context, reg registries.Registry, path string
 		return
 	}
 
-	if c.Request.Method != http.MethodHead {
-		h.flagBlocked(c, reg, pkg)
-	}
-
 	// The digest of the bytes is a strong validator: HEAD and conditional
-	// requests are answered from the row without reading the object.
+	// requests are answered from the row without reading the object. A
+	// package the blocklist refuses is refused here and left out of the
+	// indexes (rebuild).
 	c.Header("Cache-Control", "private")
 	api.ServeHostedFile(c, h.Gateway, api.HostedFile{
 		Registry: reg, Artifact: packageArtifact(reg, pkg), Name: pkg.Name, Version: pkg.Version,
 		Size: pkg.SizeBytes, ETag: `"` + pkg.SHA256 + `"`, ModTime: pkg.CreatedAt,
 		ContentType: "application/vnd.debian.binary-package", Class: registries.RouteArtifact,
 	}, api.HostedHooks{
-		OwnBlocklistPolicy: true,
-		Failed:             func(err error) { h.packageUnavailable(c, file, err) },
-		Meter:              func(n int64, redirected bool) { h.meterRead(c, reg, pkg, n, redirected) },
+		Failed: func(err error) { h.packageUnavailable(c, file, err) },
+		Meter:  func(n int64, redirected bool) { h.meterRead(c, reg, pkg, n, redirected) },
 	})
 }
 
@@ -404,39 +395,6 @@ func (h *Handler) meterRead(c *gin.Context, reg registries.Registry, pkg aptpack
 		return
 	}
 	hosted.MeterRead(ctx, h.Usage, reg, bytes, redirected)
-}
-
-// blockedFlagInterval is how long a flag in the audit log silences the next
-// one for the same package.
-const blockedFlagInterval = time.Hour
-
-// flagBlocked records in the audit log that a package an administrator has
-// blocked is still served. A listed package is not refused at download time: a
-// 403 on one file aborts the whole install, and the signed index that lists it
-// is not kurra's to edit. The block takes effect when the package is removed
-// from the registry. The flag is repeated at most once per interval per
-// package.
-func (h *Handler) flagBlocked(c *gin.Context, reg registries.Registry, pkg aptpackage.Package) {
-	if h.Gateway == nil || h.Gateway.Blocklist == nil {
-		return
-	}
-	ctx := c.Request.Context()
-	art := registry.Artifact{Ecosystem: string(ecosystem.Apt), Name: pkg.Name, Version: pkg.Version}
-	verdict, err := h.Gateway.Blocklist.Check(ctx, api.PrincipalFrom(c), art)
-	if err != nil || verdict.Decision == policy.Allow {
-		return
-	}
-	key := reg.ID + "/" + pkg.ID
-	now := h.now()
-	if last, ok := h.flagged.Load(key); ok && now.Sub(last.(time.Time)) < blockedFlagInterval {
-		return
-	}
-	h.flagged.Store(key, now)
-	h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{
-		Kind: hosted.EventChange, Action: audit.ActionHostedBlockedServed, Name: pkg.Name, Version: versionLabel(pkg),
-		Outcome: hosted.OutcomeRefused,
-		Detail:  "decision=" + verdict.Decision.String() + " served=true",
-	})
 }
 
 // packageUnavailable answers a failed read of a listed package's object: a
