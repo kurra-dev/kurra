@@ -260,7 +260,22 @@ func serveHelmMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry) {
 			return
 		}
 	}
-	out := ix.Render(func(name string) bool { return denied[name] }, extras)
+	// A chart version the governance blocklist blocks is left out, so a
+	// dependency's range never selects it; pulling it is still refused. A
+	// blocklist that cannot answer leaves the index as it is.
+	var hidden func(name, version string) bool
+	if deps.Gateway.HasBlocklist() {
+		blocks, err := deps.Gateway.HostedBlocks(c.Request.Context(), principal, string(reg.Ecosystem))
+		if err != nil {
+			slog.WarnContext(c.Request.Context(), "helm mirror index: the blocklist could not judge the charts; serving every version", "registry_id", reg.ID, "err", err)
+		} else if blocks != nil {
+			hidden = func(name, version string) bool {
+				_, blocked := blocks.Blocked(name, version)
+				return blocked
+			}
+		}
+	}
+	out := ix.RenderFiltered(func(name string) bool { return denied[name] }, hidden, extras)
 
 	setStaleHeaders(c, res)
 	sum := sha256.Sum256(out)
