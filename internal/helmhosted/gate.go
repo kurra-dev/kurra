@@ -12,8 +12,10 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/ocihosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/storage"
 	"github.com/kurra-dev/kurra/internal/tombstones"
 )
 
@@ -216,11 +218,18 @@ func (g *gate) checkReferrer(ctx context.Context, p ociregistry.ManifestPush, m 
 	return nil
 }
 
+// unpublishedReadWindow is how long after a chart manifest is pushed by digest
+// a token that may push can read it back before it is tagged, as Helm 4 does
+// between its digest push and its tag.
+const unpublishedReadWindow = 10 * time.Minute
+
 // CheckManifestRead serves a chart manifest by digest only once the version it
 // carries is recorded, so a push that never got its tag, or that was pushed
 // beside a version before the version was removed, is not a way around the
-// version's removal. Referrers carry no version and are served unless they
-// declare themselves to be Helm content.
+// version's removal. The one exception is a token that may push reading a
+// manifest pushed within unpublishedReadWindow whose version is not removed.
+// Referrers carry no version and are served unless they declare themselves to
+// be Helm content.
 func (g *gate) CheckManifestRead(ctx context.Context, repo string, m ociregistry.Manifest) error {
 	if m.SubjectDigest != "" {
 		if isMediaType(m.ArtifactType, MediaTypeConfig) {
@@ -232,10 +241,67 @@ func (g *gate) CheckManifestRead(ctx context.Context, repo string, m ociregistry
 	if err != nil {
 		return err
 	}
-	if !recorded {
+	if recorded {
+		return nil
+	}
+	if !ocihosted.MayPublish(ctx) || time.Since(m.CreatedAt) > unpublishedReadWindow {
+		return ociregistry.ErrNotFound
+	}
+	md, err := g.unpublishedChart(ctx, repo, m)
+	if err != nil {
+		return err
+	}
+	removed, err := g.h.cfg.Tombstones.IsTombstoned(ctx, g.reg.TenantID, g.reg.ID, ecosystem.Helm, md.Name, md.Version)
+	if err != nil {
+		return err
+	}
+	if removed {
 		return ociregistry.ErrNotFound
 	}
 	return nil
+}
+
+// unpublishedChart reads the chart metadata an unrecorded manifest carries.
+// Anything that is not a readable chart is ErrNotFound.
+func (g *gate) unpublishedChart(ctx context.Context, repo string, m ociregistry.Manifest) (Metadata, error) {
+	store, err := g.h.cfg.Storage(ctx, g.reg.TenantID)
+	if err != nil {
+		return Metadata{}, err
+	}
+	blobs := ociregistry.NewBlobStore(store)
+	read := func(key string) ([]byte, error) {
+		rc, err := blobs.Get(ctx, key, 0, maxConfigBytes+1)
+		if errors.Is(err, storage.ErrNotFound) {
+			return nil, ociregistry.ErrNotFound
+		}
+		if err != nil {
+			return nil, err
+		}
+		defer func() { _ = rc.Close() }()
+		return io.ReadAll(rc)
+	}
+	body, err := read(m.StorageKey)
+	if err != nil {
+		return Metadata{}, err
+	}
+	var mj manifestJSON
+	if json.Unmarshal(body, &mj) != nil || mj.Config == nil || mj.Config.MediaType != MediaTypeConfig {
+		return Metadata{}, ociregistry.ErrNotFound
+	}
+	scope := ociregistry.Scope{TenantID: g.reg.TenantID, RegistryID: g.reg.ID}
+	blob, err := g.h.cfg.Meta.FindBlob(ctx, scope, repo, mj.Config.Digest)
+	if err != nil {
+		return Metadata{}, err
+	}
+	config, err := read(blob.StorageKey)
+	if err != nil {
+		return Metadata{}, err
+	}
+	md, err := parseConfig(config)
+	if err != nil {
+		return Metadata{}, ociregistry.ErrNotFound
+	}
+	return md, nil
 }
 
 // chartLayers picks the chart archive and the optional provenance file out of

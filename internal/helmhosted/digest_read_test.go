@@ -16,7 +16,8 @@ func (s *stack) manifestStatus(method, ref string) int {
 }
 
 // A chart pushed by digest and never tagged is not published, so it is not
-// served by digest either.
+// served by digest to a reader. A token that may push reads it back for a
+// short while, as Helm 4 does between its digest push and its tag.
 func TestHelm_AnUnpublishedChartManifestIsNotServedByDigest(t *testing.T) {
 	s := newStack(t)
 	c := newChart(t, "mychart", "1.0.0", "a")
@@ -26,9 +27,25 @@ func TestHelm_AnUnpublishedChartManifestIsNotServedByDigest(t *testing.T) {
 		t.Fatalf("manifest by digest = %d %s", rec.Code, rec.Body)
 	}
 	for _, method := range []string{http.MethodGet, http.MethodHead} {
-		if got := s.manifestStatus(method, sum(m)); got != http.StatusNotFound {
-			t.Fatalf("%s of an unpublished manifest by digest = %d", method, got)
+		if got := s.do(s.regA.Hostname, method, "/v2/mychart/manifests/"+sum(m), "readonly", nil, "Accept", ociregistry.MediaTypeOCIManifest).Code; got != http.StatusNotFound {
+			t.Fatalf("%s by a reader of an unpublished manifest by digest = %d", method, got)
 		}
+		if got := s.manifestStatus(method, sum(m)); got != http.StatusOK {
+			t.Fatalf("%s by the pusher of a just-pushed manifest by digest = %d", method, got)
+		}
+	}
+
+	// Past the window, the pusher no longer sees it either.
+	old := sum([]byte("an old unpublished chart manifest"))
+	scope := ociregistry.Scope{TenantID: s.tenantID, RegistryID: s.regA.ID}
+	if _, err := s.meta.PutManifest(context.Background(), scope, "mychart", ociregistry.Manifest{
+		Digest: old, MediaType: ociregistry.MediaTypeOCIManifest, Size: 10, StorageKey: "old/" + old,
+		CreatedAt: time.Now().Add(-time.Hour),
+	}, ""); err != nil {
+		t.Fatalf("store the manifest: %v", err)
+	}
+	if got := s.manifestStatus(http.MethodGet, old); got != http.StatusNotFound {
+		t.Fatalf("GET by the pusher of an old unpublished manifest = %d", got)
 	}
 
 	if rec := s.putManifest("1.0.0", m, ociregistry.MediaTypeOCIManifest); rec.Code != http.StatusCreated {
