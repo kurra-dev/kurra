@@ -3,6 +3,7 @@ package pypihosted_test
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -45,9 +46,11 @@ func (b *benchBlocklist) Check(_ context.Context, _ auth.Principal, art registry
 
 func (b *benchBlocklist) CheckVersions(_ context.Context, _ auth.Principal, _ registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
 	b.calls.Add(1)
-	out := make(map[string]policy.Verdict, len(versions))
+	var out map[string]policy.Verdict
 	for _, v := range versions {
-		out[v] = b.verdict(v)
+		if verdict := b.verdict(v); verdict.Decision != policy.Allow {
+			out = map[string]policy.Verdict{v: verdict}
+		}
 	}
 	return out, nil
 }
@@ -65,6 +68,9 @@ func (b *benchBlocklist) verdict(v string) policy.Verdict {
 // db-reads/op counts package store reads and blocklist/op governance lookups.
 func BenchmarkHostedSimpleIndex(b *testing.B) {
 	const path = "/pypi/main/simple/my-package/"
+	// The request log's write would otherwise be most of what is measured.
+	defer slog.SetDefault(slog.Default())
+	slog.SetDefault(slog.New(slog.DiscardHandler))
 	for _, n := range []int{50, 500} {
 		e := newEnvTB(b)
 		router := e.router()

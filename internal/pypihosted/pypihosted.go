@@ -13,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -56,6 +57,11 @@ type Handler struct {
 	// BaseURL is the instance's public base URL (KURRA_BASE_URL); the file
 	// URLs in an index are built on it.
 	BaseURL string
+
+	// versions holds each project revision's version names, which the
+	// governance marks are asked about, so a conditional request for the
+	// simple index reads no files.
+	versions hosteddoc.Cache[[]string]
 }
 
 // Governed reports whether the handler was built with a Governance.
