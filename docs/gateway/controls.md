@@ -428,9 +428,9 @@ reason, which the console shows.
 | Terraform | left out of the versions documents | same |
 | Composer | left out of the `p2` documents | same (a minified list is served expanded) |
 | RubyGems | left out of `info/<gem>`; shown yanked (`-<version>`) in `versions` with the checksum of the served `info` | same |
-| Helm | left out of `index.yaml` and of the OCI tag list | left out of `index.yaml` |
+| Helm | left out of `index.yaml` and of the OCI tag list; a pull by tag, manifest digest or chart digest is refused alike | a block names the whole chart (a version-scoped one is refused when set), and the chart is left out of `index.yaml` |
 | apt, Alpine, RPM | left out of the index on its next build; under tenant signing, once the tenant signs | unchanged: the index is the upstream's signed bytes |
-| Docker and other OCI images, Homebrew | unchanged | unchanged |
+| Docker and other OCI images, Homebrew | unchanged (a Docker block names the whole image) | unchanged |
 
 #### Other refusals
 
