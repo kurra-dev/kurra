@@ -364,6 +364,11 @@ type Store interface {
 	// out, in a fixed order (name, architecture, component, id).
 	ListListed(ctx context.Context, tenantID, registryID, suite string) ([]Listed, error)
 
+	// ListMembers is ListListed with the superseded packages too: every
+	// package the suite lists or listed before a newer version superseded it,
+	// removed ones left out, in the same order.
+	ListMembers(ctx context.Context, tenantID, registryID, suite string) ([]Listed, error)
+
 	// ListSuites returns the registry's suites ordered by name.
 	ListSuites(ctx context.Context, tenantID, registryID string) ([]Suite, error)
 

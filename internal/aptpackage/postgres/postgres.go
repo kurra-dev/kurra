@@ -271,18 +271,27 @@ func (s *Store) PublishPackageChecked(ctx context.Context, tenantID, registryID,
 }
 
 func (s *Store) ListListed(ctx context.Context, tenantID, registryID, suite string) ([]aptpackage.Listed, error) {
+	return s.listSuite(ctx, tenantID, registryID, suite, false)
+}
+
+func (s *Store) ListMembers(ctx context.Context, tenantID, registryID, suite string) ([]aptpackage.Listed, error) {
+	return s.listSuite(ctx, tenantID, registryID, suite, true)
+}
+
+func (s *Store) listSuite(ctx context.Context, tenantID, registryID, suite string, superseded bool) ([]aptpackage.Listed, error) {
 	var rows []dbPackage
-	if err := s.db.NewSelect().Model(&rows).
+	q := s.db.NewSelect().Model(&rows).
 		ColumnExpr("p.*").
 		ColumnExpr("m.component").
 		Join("JOIN apt_suite_packages AS m ON m.package_id = p.id").
 		Where("m.tenant_id = ?", tenantID).
 		Where("m.registry_id = ?", registryID).
 		Where("m.suite = ?", suite).
-		Where("m.superseded_at IS NULL").
-		Where("p.removed_at IS NULL").
-		Order("p.name", "p.arch", "m.component", "p.id").
-		Scan(ctx); err != nil {
+		Where("p.removed_at IS NULL")
+	if !superseded {
+		q = q.Where("m.superseded_at IS NULL")
+	}
+	if err := q.Order("p.name", "p.arch", "m.component", "p.id").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]aptpackage.Listed, len(rows))
