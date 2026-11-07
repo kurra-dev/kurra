@@ -33,6 +33,6 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Artifact: "/gems/kurra-test-1.0.0.gem",
 		Body:     gem,
 		Key:      rubygemspackage.BlobKey(hostedID, hex.EncodeToString(sum[:])),
-		Metadata: []string{"/info/kurra-test", "/versions"},
+		Metadata: []string{"/info/kurra-test", "/versions", "/names"},
 	})
 }

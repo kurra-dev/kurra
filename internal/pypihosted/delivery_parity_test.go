@@ -31,6 +31,6 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Artifact: "/files/my-package/" + spec.filename,
 		Body:     spec.content,
 		Key:      pypipackage.BlobKey(hostedID, sha),
-		Metadata: []string{"/simple/my-package/"},
+		Metadata: []string{"/simple/my-package/", "/simple/"},
 	})
 }

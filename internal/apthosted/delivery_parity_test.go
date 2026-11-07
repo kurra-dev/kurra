@@ -32,7 +32,7 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Artifact:      "/pool/h/hello/hello_1.0_amd64.deb",
 		Body:          data,
 		Key:           aptpackage.PoolKey(e.hosted.ID, sha256Hex(data)),
-		Metadata:      []string{"/dists/stable/Release", "/dists/stable/main/binary-amd64/Packages.gz"},
+		Metadata:      []string{"/dists/stable/Release", "/dists/stable/InRelease", "/dists/stable/main/binary-amd64/Packages.gz"},
 		ServesBlocked: true,
 		Flagged:       func() int { return fx.Audit.Count(audit.ActionHostedBlockedServed) },
 	})

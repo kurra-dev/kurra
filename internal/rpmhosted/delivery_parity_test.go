@@ -30,6 +30,6 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Artifact: "/Packages/kurra-test-1.0.0-1.noarch.rpm",
 		Body:     rpm,
 		Key:      rpmpackage.BlobKey(e.hosted.ID, sha256Hex(rpm)),
-		Metadata: []string{"/repodata/repomd.xml", "/repodata/" + metadataName(t, repomd, "primary")},
+		Metadata: []string{"/repodata/repomd.xml", "/repodata/repomd.xml.asc", "/repodata/" + metadataName(t, repomd, "primary")},
 	})
 }

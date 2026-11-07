@@ -8,7 +8,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
 	"github.com/kurra-dev/kurra/internal/ociwire"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -31,11 +30,9 @@ func (h *Handler) readAllowed(c *gin.Context, reg registries.Registry, principal
 		return true
 	}
 	ctx := c.Request.Context()
-	if gw.Settings != nil {
-		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, string(reg.Ecosystem)) {
-			api.WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(reg.Ecosystem)})
-			return false
-		}
+	if gw.EcosystemDisabled(ctx, principal.TenantID, string(reg.Ecosystem)) {
+		api.WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(reg.Ecosystem)})
+		return false
 	}
 	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: h.nameOf(target.Name), Version: target.Ref}
 	return !api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
