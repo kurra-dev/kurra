@@ -135,11 +135,13 @@ var fileCases = []fileCase{
 	}},
 	{"composer", func(t *testing.T, g fileGates) []func() *httptest.ResponseRecorder {
 		env := newComposerMirrorEnv(t)
-		g.install(env.deps.Gateway)
+		// Read before the gates: a blocklist leaves a blocked version out of
+		// the listing, and the download is what is checked here.
 		urls := composerDistURLs(t, env.get("/composer/mirror-a/p2/psr/log.json").Body.Bytes(), "psr/log")
 		if len(urls) == 0 {
 			t.Fatal("the composer mirror lists no dist")
 		}
+		g.install(env.deps.Gateway)
 		dist := pathOnly(t, urls[0])
 		return []func() *httptest.ResponseRecorder{
 			func() *httptest.ResponseRecorder { return env.get(dist) },
