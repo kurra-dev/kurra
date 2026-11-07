@@ -80,7 +80,8 @@ func TestCachedBlocklistChecker_CheckVersions(t *testing.T) {
 	}
 
 	inner.block["1.1.0"] = policy.Block
-	c.Invalidate("t1", "npm", "left-pad")
+	// An override of the hosted package is written under its hosted name.
+	c.Invalidate("t1", "npm-published", "left-pad")
 	if got := ask(versions); got["1.1.0"].Decision != policy.Block || inner.batches != 2 {
 		t.Fatalf("after invalidation: verdicts %v after %d lookups, want 1.1.0 blocked after 2", got, inner.batches)
 	}

@@ -265,7 +265,7 @@ func serveHelmMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry) {
 	// blocklist that cannot answer leaves the index as it is.
 	var hidden func(name, version string) bool
 	if deps.Gateway.HasBlocklist() {
-		blocks, err := deps.Gateway.HostedBlocks(c.Request.Context(), principal, string(reg.Ecosystem))
+		blocks, err := deps.Gateway.HostedBlocks(c.Request.Context(), principal, string(reg.Ecosystem), false)
 		if err != nil {
 			slog.WarnContext(c.Request.Context(), "helm mirror index: the blocklist could not judge the charts; serving every version", "registry_id", reg.ID, "err", err)
 		} else if blocks != nil {

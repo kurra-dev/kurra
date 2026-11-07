@@ -33,7 +33,7 @@ func (b rubygemsListBlocklist) Check(_ context.Context, _ auth.Principal, art re
 	return policy.Verdict{Decision: policy.Allow}, nil
 }
 
-func (b rubygemsListBlocklist) HostedBlocks(context.Context, auth.Principal, string) (cache.HostedBlocks, error) {
+func (b rubygemsListBlocklist) HostedBlocks(context.Context, auth.Principal, string, bool) (cache.HostedBlocks, error) {
 	return b, nil
 }
 

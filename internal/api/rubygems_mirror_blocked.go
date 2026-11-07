@@ -28,7 +28,7 @@ func rubygemsMirrorBlocks(c *gin.Context, deps Deps, principal auth.Principal) c
 	if !deps.Gateway.HasBlocklist() {
 		return nil
 	}
-	blocks, err := deps.Gateway.HostedBlocks(c.Request.Context(), principal, "rubygems")
+	blocks, err := deps.Gateway.HostedBlocks(c.Request.Context(), principal, "rubygems", false)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "blocklist could not judge a rubygems mirror index; serving it unmarked", "err", err)
 		return nil

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/gomodpath"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -189,7 +190,7 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 		}
 
 		entry := blocklistCacheEntry{
-			verdict: verdict, tenantID: principal.TenantID, ecosystem: art.Ecosystem, name: art.Name,
+			verdict: verdict, tenantID: principal.TenantID, ecosystem: overrideEcosystem(art.Ecosystem, art.Hosted), name: art.Name,
 			expiresAt: time.Now().Add(blocklistCacheTTL),
 		}
 		// The generation is checked inside the shard's lock, so an
@@ -234,7 +235,7 @@ func (c *CachedBlocklistChecker) CheckVersions(ctx context.Context, principal au
 			return nil, err
 		}
 		entry := blocklistListingEntry{
-			verdicts: verdicts, tenantID: principal.TenantID, ecosystem: art.Ecosystem, name: art.Name,
+			verdicts: verdicts, tenantID: principal.TenantID, ecosystem: overrideEcosystem(art.Ecosystem, art.Hosted), name: art.Name,
 			expiresAt: time.Now().Add(blocklistCacheTTL),
 		}
 		c.listings.UpdateBounded(key, c.perShardListings, func(old blocklistListingEntry, ok bool) (blocklistListingEntry, bool) {
@@ -247,6 +248,17 @@ func (c *CachedBlocklistChecker) CheckVersions(ctx context.Context, principal au
 	})
 }
 
+// overrideEcosystem is the ecosystem the overrides of a hosted (hosted) or a
+// mirrored package are written under, and so what an invalidation names: a
+// hosted package and the mirrors' package of the same name are overridden
+// apart.
+func overrideEcosystem(ecosystem string, hosted bool) string {
+	if hosted {
+		return catalog.HostedEcosystem(ecosystem)
+	}
+	return ecosystem
+}
+
 // listingSeed seeds the digest of a listing's versions, which never leaves the
 // process.
 var listingSeed = maphash.MakeSeed()
@@ -255,12 +267,13 @@ var listingSeed = maphash.MakeSeed()
 // does. An answer is cached for the tenant and ecosystem like a verdict, and
 // dropped by an invalidation of any package of that ecosystem, so a
 // registry-wide document reflects a block as soon as a download would.
-func (c *CachedBlocklistChecker) HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string) (HostedBlocks, error) {
+func (c *CachedBlocklistChecker) HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string, hosted bool) (HostedBlocks, error) {
 	inner, ok := c.inner.(BlocklistEcosystemChecker)
 	if !ok {
 		return nil, nil
 	}
-	key := "ecosystem\x00" + principal.TenantID + "\x00" + ecosystem
+	stored := overrideEcosystem(ecosystem, hosted)
+	key := "ecosystem\x00" + principal.TenantID + "\x00" + stored
 	now := time.Now()
 	if entry, ok := c.ecosystems.Load(key); ok && now.Before(entry.expiresAt) {
 		return entry.blocks, nil
@@ -268,11 +281,11 @@ func (c *CachedBlocklistChecker) HostedBlocks(ctx context.Context, principal aut
 	c.sweepIfDue(now)
 	return singleflightDoValue(ctx, c.group, key, func(checkCtx context.Context) (HostedBlocks, error) {
 		gen := c.gen.Load()
-		blocks, err := inner.HostedBlocks(checkCtx, principal, ecosystem)
+		blocks, err := inner.HostedBlocks(checkCtx, principal, ecosystem, hosted)
 		if err != nil {
 			return nil, err
 		}
-		entry := blocklistEcosystemEntry{blocks: blocks, tenantID: principal.TenantID, ecosystem: ecosystem, expiresAt: time.Now().Add(blocklistCacheTTL)}
+		entry := blocklistEcosystemEntry{blocks: blocks, tenantID: principal.TenantID, ecosystem: stored, expiresAt: time.Now().Add(blocklistCacheTTL)}
 		c.ecosystems.Update(key, func(old blocklistEcosystemEntry, ok bool) (blocklistEcosystemEntry, bool) {
 			if c.gen.Load() != gen {
 				return old, ok
@@ -353,7 +366,7 @@ func (c *CachedBlocklistChecker) Invalidate(tenantID, ecosystem, name string) {
 // affected by a change to name's override. A Go module's override applies to
 // its escaped and its real spelling, and a block to every letter case.
 func sameInvalidationName(eco, entryName, name string) bool {
-	if eco == string(ecosystem.Go) {
+	if base, _ := catalog.SplitEcosystem(eco); base == string(ecosystem.Go) {
 		return strings.EqualFold(gomodpath.Canonical(entryName), gomodpath.Canonical(name))
 	}
 	return entryName == name
@@ -407,6 +420,8 @@ func blocklistCacheKey(tenantID string, art registry.Artifact) string {
 }
 
 var (
-	_ BlocklistChecker     = (*CachedBlocklistChecker)(nil)
-	_ BlocklistInvalidator = (*CachedBlocklistChecker)(nil)
+	_ BlocklistChecker          = (*CachedBlocklistChecker)(nil)
+	_ BlocklistInvalidator      = (*CachedBlocklistChecker)(nil)
+	_ BlocklistVersionsChecker  = (*CachedBlocklistChecker)(nil)
+	_ BlocklistEcosystemChecker = (*CachedBlocklistChecker)(nil)
 )

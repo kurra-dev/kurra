@@ -75,16 +75,18 @@ type BlocklistVersionsChecker interface {
 // version.
 type HostedBlocks interface {
 	// Blocked returns the verdict refusing name at version, and whether
-	// there is one: what Check returns for that hosted artifact.
+	// there is one.
 	Blocked(name, version string) (policy.Verdict, bool)
 	// Fingerprint changes whenever an answer of Blocked may have.
 	Fingerprint() string
 }
 
 // BlocklistEcosystemChecker is a BlocklistChecker that can answer for every
-// package of an ecosystem at once from the manual blocks.
+// package of an ecosystem at once from the manual blocks: those of its hosted
+// packages (hosted) or those of its mirrors' packages, which are overridden
+// apart.
 type BlocklistEcosystemChecker interface {
-	HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string) (HostedBlocks, error)
+	HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string, hosted bool) (HostedBlocks, error)
 }
 
 // SBOMTrigger optionally requests SBOM generation for a freshly-cached

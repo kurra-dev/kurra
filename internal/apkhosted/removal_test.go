@@ -28,7 +28,7 @@ func (f fakeBlocklist) Check(_ context.Context, _ auth.Principal, art registry.A
 
 // HostedBlocks answers for the whole ecosystem, as the enterprise blocklist
 // does.
-func (f fakeBlocklist) HostedBlocks(context.Context, auth.Principal, string) (cache.HostedBlocks, error) {
+func (f fakeBlocklist) HostedBlocks(context.Context, auth.Principal, string, bool) (cache.HostedBlocks, error) {
 	return f, nil
 }
 

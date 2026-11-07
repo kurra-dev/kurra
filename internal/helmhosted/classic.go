@@ -69,7 +69,7 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 	// refused. The index is rebuilt when what is blocked changes.
 	var blocks cache.HostedBlocks
 	if h.cfg.Gateway.HasBlocklist() {
-		if blocks, err = h.cfg.Gateway.HostedBlocks(ctx, api.PrincipalFrom(c), string(reg.Ecosystem)); err != nil {
+		if blocks, err = h.cfg.Gateway.HostedBlocks(ctx, api.PrincipalFrom(c), string(reg.Ecosystem), true); err != nil {
 			slog.WarnContext(ctx, "helm index: the blocklist could not judge the charts; serving the index unmarked", "registry_id", reg.ID, "err", err)
 			blocks = nil
 		}

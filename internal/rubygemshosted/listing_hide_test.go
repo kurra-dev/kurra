@@ -29,7 +29,7 @@ func (b *ecosystemBlocklist) Check(_ context.Context, _ auth.Principal, art regi
 	return policy.Verdict{Decision: policy.Allow}, nil
 }
 
-func (b *ecosystemBlocklist) HostedBlocks(context.Context, auth.Principal, string) (cache.HostedBlocks, error) {
+func (b *ecosystemBlocklist) HostedBlocks(context.Context, auth.Principal, string, bool) (cache.HostedBlocks, error) {
 	return b.snapshot(), nil
 }
 

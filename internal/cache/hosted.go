@@ -158,12 +158,11 @@ func (g *Gateway) BlockedVersions(ctx context.Context, principal auth.Principal,
 	return blocked, nil
 }
 
-// HostedBlocks returns what the blocklist refuses among ecosystem's hosted
-// packages for principal's tenant, for a document listing every package of a
-// registry. It is nil when nothing can be refused: no blocklist, or one that
-// cannot answer for a whole ecosystem, whose refusals the downloads still
-// apply.
-func (g *Gateway) HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string) (HostedBlocks, error) {
+// HostedBlocks returns what the manual blocks refuse among ecosystem's hosted
+// packages (hosted) or its mirrors' packages for principal's tenant. It is nil
+// when nothing can be refused: no blocklist, or one that cannot answer for a
+// whole ecosystem, whose refusals the downloads still apply.
+func (g *Gateway) HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string, hosted bool) (HostedBlocks, error) {
 	if g == nil || g.Blocklist == nil {
 		return nil, nil
 	}
@@ -171,7 +170,7 @@ func (g *Gateway) HostedBlocks(ctx context.Context, principal auth.Principal, ec
 	if !ok {
 		return nil, nil
 	}
-	return b.HostedBlocks(ctx, principal, ecosystem)
+	return b.HostedBlocks(ctx, principal, ecosystem, hosted)
 }
 
 // HasBlocklist reports whether a manual governance blocklist is configured,

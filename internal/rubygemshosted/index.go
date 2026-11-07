@@ -76,7 +76,7 @@ func (e *Handler) hostedBlocks(c *gin.Context, reg registries.Registry) cache.Ho
 	if !e.Gateway.HasBlocklist() {
 		return nil
 	}
-	blocks, err := e.Gateway.HostedBlocks(c.Request.Context(), api.PrincipalFrom(c), string(reg.Ecosystem))
+	blocks, err := e.Gateway.HostedBlocks(c.Request.Context(), api.PrincipalFrom(c), string(reg.Ecosystem), true)
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "blocklist could not judge the compact index; serving it unmarked", "err", err)
 		return nil
