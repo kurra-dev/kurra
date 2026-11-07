@@ -57,6 +57,9 @@ type fakeMavenUpstream struct {
 	checksum atomic.Value
 	// sidecarStatus, when non-zero, answers requests for a .sha256 with it.
 	sidecarStatus atomic.Int32
+	// metadataXML, when set (a string), is org.acme:lib's maven-metadata.xml,
+	// with .sha1 and .sha256 sidecars of it.
+	metadataXML atomic.Value
 }
 
 func newFakeMavenUpstream(t *testing.T, name, prefix string) *fakeMavenUpstream {
@@ -92,6 +95,20 @@ func newFakeMavenUpstream(t *testing.T, name, prefix string) *fakeMavenUpstream 
 					sum = hex.EncodeToString(h[:])
 				}
 				_, _ = w.Write([]byte(sum + "  " + jar[strings.LastIndex(jar, "/")+1:] + "\n"))
+				return
+			}
+		}
+		if doc, ok := u.metadataXML.Load().(string); ok {
+			switch path {
+			case mavenLibMeta:
+				w.Header().Set("Content-Type", "application/xml")
+				_, _ = w.Write([]byte(doc))
+				return
+			case mavenLibMeta + ".sha1":
+				_, _ = w.Write([]byte(mavenChecksumOf(".sha1", []byte(doc))))
+				return
+			case mavenLibMeta + ".sha256":
+				_, _ = w.Write([]byte(mavenChecksumOf(".sha256", []byte(doc))))
 				return
 			}
 		}
