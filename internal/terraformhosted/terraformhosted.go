@@ -135,6 +135,17 @@ func (e *Handler) blockedVersions(c *gin.Context, reg registries.Registry, name 
 	return mark
 }
 
+// refusedRead answers a version the governance blocklist blocks with its
+// refusal (451 with the reason) before a download location is handed out, so
+// the client is told why at the first request, and reports whether it did.
+func (e *Handler) refusedRead(c *gin.Context, reg registries.Registry, name, version string) bool {
+	if !e.Gateway.HasBlocklist() {
+		return false
+	}
+	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: name, Version: version, Hosted: true}
+	return api.WriteBlocklistRefusal(c, art, e.Gateway.CheckBlocklist(c.Request.Context(), api.PrincipalFrom(c), art))
+}
+
 // ModuleVersions serves the module's version list. A module with no ready
 // version is a 404 and never reaches an upstream. A blocked version is left
 // out (blockedVersions).
@@ -213,6 +224,9 @@ func (e *Handler) ModuleDownload(c *gin.Context, reg registries.Registry, namesp
 		return
 	case err != nil:
 		lookupFailed(c, "module version "+terraformpackage.ModuleName(namespace, name, system)+"@"+version, err)
+		return
+	}
+	if e.refusedRead(c, reg, terraformpackage.ModuleName(namespace, name, system), v.Version) {
 		return
 	}
 	tok := tfregistry.EncodeHostedToken(tfregistry.HostedToken{

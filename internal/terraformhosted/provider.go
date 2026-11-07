@@ -104,6 +104,9 @@ func (e *Handler) ProviderDownload(c *gin.Context, reg registries.Registry, name
 		notFound(c, "provider platform")
 		return
 	}
+	if e.refusedRead(c, reg, terraformpackage.ProviderName(namespace, typ), v.Version) {
+		return
+	}
 	signer, ok := e.providerKey(c, reg, v.SigningKeyID)
 	if !ok {
 		return

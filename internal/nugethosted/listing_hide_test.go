@@ -3,12 +3,14 @@ package nugethosted_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
@@ -119,7 +121,45 @@ func TestDocuments_BlockedVersion(t *testing.T) {
 	if rec := get(router, hostedURL+"/v3-flatcontainer/acme.blocky/1.1.0/acme.blocky.1.1.0.nupkg"); rec.Code != http.StatusUnavailableForLegalReasons {
 		t.Errorf("download of the blocked version = %d, want 451", rec.Code)
 	}
+
+	rec = get(router, hostedURL+"/v3/search?q=acme.blocky")
+	var search struct {
+		Data []struct {
+			Version  string
+			Versions []struct{ Version string }
+		}
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &search); err != nil || len(search.Data) != 1 {
+		t.Fatalf("search = %d %s", rec.Code, rec.Body)
+	}
+	hit := search.Data[0]
+	if hit.Version != "1.0.0" || len(hit.Versions) != 1 || hit.Versions[0].Version != "1.0.0" {
+		t.Errorf("search shows %+v, want only 1.0.0 with 1.1.0 blocked", hit)
+	}
 }
+
+// HostedBlocks answers for the whole ecosystem, as the enterprise blocklist
+// does, for documents that list many packages.
+func (b *versionBlocklist) HostedBlocks(context.Context, auth.Principal, string, bool) (cache.HostedBlocks, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	set := blockedSet{}
+	for v := range b.blocked {
+		set[v] = true
+	}
+	return set, nil
+}
+
+type blockedSet map[string]bool
+
+func (s blockedSet) Blocked(name, version string) (policy.Verdict, bool) {
+	if name != "acme.blocky" || !s[version] {
+		return policy.Verdict{}, false
+	}
+	return policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged by review"}}, true
+}
+
+func (s blockedSet) Fingerprint() string { return fmt.Sprint(map[string]bool(s)) }
 
 // A package whose every version was removed is a 404 with a blocklist
 // configured too, not a failed lookup.

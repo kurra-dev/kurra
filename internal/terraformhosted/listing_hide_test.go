@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 
@@ -71,5 +72,11 @@ func TestModuleVersions_LeaveOutBlocked(t *testing.T) {
 	}
 	if rec := e.get(e.hosted, archive, ""); rec.Code != http.StatusUnavailableForLegalReasons {
 		t.Errorf("archive of the blocked version = %d, want 451", rec.Code)
+	}
+	// The download answer refuses it too, with the reason, before handing out
+	// a location.
+	rec := e.get(e.hosted, downloadPath(nsAcme, modVPC, sysAWS, "1.1.0"), tokenOwner)
+	if rec.Code != http.StatusUnavailableForLegalReasons || rec.Header().Get("X-Terraform-Get") != "" || !strings.Contains(rec.Body.String(), "flagged by review") {
+		t.Errorf("download of the blocked version = %d %q, want 451 with the reason and no location", rec.Code, rec.Body)
 	}
 }

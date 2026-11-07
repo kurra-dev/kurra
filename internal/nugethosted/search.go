@@ -2,7 +2,9 @@ package nugethosted
 
 import (
 	"errors"
+	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -100,8 +102,22 @@ func (e *Handler) ServeSearch(c *gin.Context, reg registries.Registry, publicURL
 		return
 	}
 	urls := newRegistrationURLs(publicURL, false)
+	blocked := e.searchBlocks(c, reg)
 	data := make([]searchResult, 0, len(page.Hits))
+	total := page.Total
 	for _, hit := range page.Hits {
+		latest := hit.Latest.VersionKey
+		versions := hit.Versions
+		if blocked != nil {
+			versions = slices.DeleteFunc(slices.Clone(versions), func(v string) bool { return blocked(hit.Key, v) })
+			if len(versions) == 0 {
+				total--
+				continue
+			}
+			if blocked(hit.Key, latest) {
+				latest = versions[len(versions)-1]
+			}
+		}
 		md := hit.Latest.Metadata
 		types := make([]searchPackageType, 0, len(md.Types()))
 		for _, t := range md.Types() {
@@ -109,19 +125,42 @@ func (e *Handler) ServeSearch(c *gin.Context, reg registries.Registry, publicURL
 		}
 		result := searchResult{
 			ID: urls.index(hit.Key), Type: "Package", Registration: urls.index(hit.Key),
-			PackageID: hit.DisplayID, Version: hit.Latest.VersionKey,
+			PackageID: hit.DisplayID, Version: latest,
 			Description: md.Description, Summary: md.Summary, Title: md.Title,
 			IconURL: md.IconURL, LicenseURL: md.LicenseURL, ProjectURL: md.ProjectURL,
 			Tags: strings.Fields(md.Tags), Authors: splitList(md.Authors), Owners: splitList(md.Owners),
 			PackageTypes: types,
-			Versions:     make([]searchVersion, 0, len(hit.Versions)),
+			Versions:     make([]searchVersion, 0, len(versions)),
 		}
-		for _, v := range hit.Versions {
+		for _, v := range versions {
 			result.Versions = append(result.Versions, searchVersion{Version: v, ID: urls.leaf(hit.Key, v)})
 		}
 		data = append(data, result)
 	}
-	c.JSON(http.StatusOK, gin.H{"totalHits": page.Total, "data": data})
+	c.JSON(http.StatusOK, gin.H{"totalHits": total, "data": data})
+}
+
+// searchBlocks reports, for a search page, whether the governance blocklist
+// blocks a package's version: a blocked version is left out of a result,
+// which then shows the newest version left, and a package with none left is
+// dropped. nil when nothing can be blocked; a blocklist that cannot answer
+// leaves the page as it is, and the downloads still refuse.
+func (e *Handler) searchBlocks(c *gin.Context, reg registries.Registry) func(idKey, version string) bool {
+	if !e.Gateway.HasBlocklist() {
+		return nil
+	}
+	blocks, err := e.Gateway.HostedBlocks(c.Request.Context(), api.PrincipalFrom(c), string(reg.Ecosystem), true)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "nuget search: the blocklist could not judge the page; serving it unmarked", "registry_id", reg.ID, "err", err)
+		return nil
+	}
+	if blocks == nil {
+		return nil
+	}
+	return func(idKey, version string) bool {
+		_, b := blocks.Blocked(idKey, version)
+		return b
+	}
 }
 
 // ServeAutocomplete serves the autocomplete service of the hosted registry
