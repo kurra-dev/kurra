@@ -329,6 +329,30 @@ func aptListBash(u *fakeAptUpstream, listed string) {
 	u.mu.Unlock()
 }
 
+// The by-hash index a package is checked against is the cached copy apt then
+// reads: the upstream is asked for it once.
+func TestAptMirror_TheCheckedByHashIndexIsTheCachedOne(t *testing.T) {
+	env := newAptMirrorEnv(t)
+	aptListBash(env.a, aptBashDebSHA256(env.a))
+	packages := []byte(env.a.body(aptPackagesPath))
+	sum := sha256.Sum256(packages)
+	byHash := "dists/stable/main/binary-amd64/by-hash/SHA256/" + hex.EncodeToString(sum[:])
+	env.a.set(byHash, packages)
+	env.a.set(aptReleasePath, []byte(env.a.body(aptReleasePath)+"Acquire-By-Hash: yes\n"))
+
+	for _, p := range []string{aptReleasePath, aptBashDeb, byHash} {
+		if rec := env.get("/apt/mirror-a/" + p); rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d %s", p, rec.Code, rec.Body)
+		}
+	}
+	env.a.mu.Lock()
+	n := env.a.counts["/"+byHash]
+	env.a.mu.Unlock()
+	if n != 1 {
+		t.Fatalf("the upstream was asked for the by-hash index %d times, want once", n)
+	}
+}
+
 func aptBashDebSHA256(u *fakeAptUpstream) string {
 	sum := sha256.Sum256([]byte(u.body(aptBashDeb)))
 	return hex.EncodeToString(sum[:])

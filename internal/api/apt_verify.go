@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"sort"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 	aptregistry "github.com/kurra-dev/kurra/internal/registry/apt"
 )
 
@@ -87,6 +89,9 @@ func bindAptVerification(deps Deps, principal auth.Principal, reg registries.Reg
 		return
 	}
 	adapter.Metadata = func(ctx context.Context, p string) ([]byte, bool, error) {
+		if sum256, sum512, ok := aptregistry.VerifiableByHash(p); ok && aptregistry.Classify(p) == aptregistry.KindByHash {
+			return aptCachedByHash(ctx, deps, principal, reg, adapter, p, sum256, sum512)
+		}
 		res, err := deps.Gateway.FetchMetadataLiveThrottled(ctx, principal, aptMirrorArtifact(reg, "", "", p), adapter)
 		if err != nil {
 			return nil, false, err
@@ -99,4 +104,29 @@ func bindAptVerification(deps Deps, principal auth.Principal, reg registries.Reg
 		}
 		return nil, false, fmt.Errorf("apt: %s answered %d", p, res.StatusCode)
 	}
+}
+
+// aptCachedByHash reads a by-hash index through the cache that serves it to
+// clients, so the check and the client share one upstream fetch.
+func aptCachedByHash(ctx context.Context, deps Deps, principal auth.Principal, reg registries.Registry, adapter *aptregistry.Adapter, p, sum256, sum512 string) ([]byte, bool, error) {
+	art := aptMirrorArtifact(reg, "", "", p)
+	art.ExpectedSHA256, art.ExpectedSHA512 = sum256, sum512
+	rc, _, err := deps.Gateway.FetchWithAdapter(ctx, principal, art, adapter)
+	var upstream *registry.ErrUpstreamStatus
+	if errors.As(err, &upstream) && (upstream.StatusCode == http.StatusNotFound || upstream.StatusCode == http.StatusGone) {
+		return nil, false, nil
+	}
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = rc.Close() }()
+	limit := adapter.MaxMetadataBytes
+	if limit <= 0 {
+		limit = aptregistry.DefaultMaxMetadataBytes
+	}
+	body, err := registry.ReadAllBounded(rc, -1, limit)
+	if err != nil {
+		return nil, false, err
+	}
+	return body, true, nil
 }
