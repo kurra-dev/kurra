@@ -34,7 +34,7 @@ func (h *Handler) readAllowed(c *gin.Context, reg registries.Registry, principal
 		api.WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(reg.Ecosystem)})
 		return false
 	}
-	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: h.nameOf(target.Name), Version: target.Ref}
+	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: h.nameOf(target.Name), Version: target.Ref, Hosted: true}
 	return !api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
 }
 

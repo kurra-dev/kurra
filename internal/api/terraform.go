@@ -427,6 +427,15 @@ func terraformProviderDownloadMetaHandler(deps Deps) gin.HandlerFunc {
 		}
 		namespace, typ, version, os_, arch := seg[0], seg[1], seg[2], seg[3], seg[4]
 		principal, reg := PrincipalFrom(c), RegistryFrom(c)
+		// A blocked version is refused here, with the reason, rather than at
+		// the zip this document points at, as a module's download is.
+		if deps.Gateway != nil {
+			art := terraformMirrorArtifact(reg, tfregistry.ProviderName(namespace, typ), version, "download/"+os_+"/"+arch)
+			if err := deps.Gateway.CheckBlocklist(c.Request.Context(), principal, art); err != nil {
+				handleFetchError(c, deps, art, err)
+				return
+			}
+		}
 		target := func(kind string) tfregistry.MirrorTarget {
 			t := tfregistry.MirrorTarget{Kind: kind, RegistryID: reg.ID, Namespace: namespace, Name: typ, Version: version}
 			if kind == tfregistry.MirrorProviderZip {
