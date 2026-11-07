@@ -5,15 +5,13 @@ import (
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/apkpackage"
-	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/hostedparity"
 )
 
 // A hosted apk registry always streams: apk-tools cannot follow a redirect
 // from a repository, so redirect delivery configured on the tenant changes
-// nothing. A blocked package is served and the fact recorded, as a refusal
-// would abort the whole install.
+// nothing. A blocked package is refused.
 func TestHostedDeliveryParity(t *testing.T) {
 	e := newEnv(t)
 	fx := hostedparity.Install(e.gateway)
@@ -29,12 +27,10 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Do: hostedparity.Sender(e.router, "/apk/"+hostedSlug+"/"+branch+"/main/x86_64", func(r *http.Request) {
 			r.SetBasicAuth("token", tokenMember)
 		}),
-		Artifact:      "/hello-1.0-r0.apk",
-		Body:          data,
-		Key:           apkpackage.PoolKey(e.hosted.ID, sha256Hex(data)),
-		Metadata:      []string{"/APKINDEX.tar.gz"},
-		ProxyOnly:     true,
-		ServesBlocked: true,
-		Flagged:       func() int { return fx.Audit.Count(audit.ActionHostedBlockedServed) },
+		Artifact:  "/hello-1.0-r0.apk",
+		Body:      data,
+		Key:       apkpackage.PoolKey(e.hosted.ID, sha256Hex(data)),
+		Metadata:  []string{"/APKINDEX.tar.gz"},
+		ProxyOnly: true,
 	})
 }
