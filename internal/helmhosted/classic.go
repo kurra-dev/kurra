@@ -17,6 +17,7 @@ import (
 	"github.com/goccy/go-yaml"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/hosted"
 	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -63,8 +64,21 @@ func (h *Handler) ServeIndex(c *gin.Context, reg registries.Registry) {
 		c.String(http.StatusInternalServerError, "could not build the index")
 		return
 	}
+	// A chart version the governance blocklist blocks is left out, so a
+	// dependency's version range never selects it; its download is still
+	// refused. The index is rebuilt when what is blocked changes.
+	var blocks cache.HostedBlocks
+	if h.cfg.Gateway.HasBlocklist() {
+		if blocks, err = h.cfg.Gateway.HostedBlocks(ctx, api.PrincipalFrom(c), string(reg.Ecosystem)); err != nil {
+			slog.WarnContext(ctx, "helm index: the blocklist could not judge the charts; serving the index unmarked", "registry_id", reg.ID, "err", err)
+			blocks = nil
+		}
+	}
+	if blocks != nil {
+		fp += "\x00" + blocks.Fingerprint()
+	}
 	idx, err := h.docs.Get(ctx, hosteddoc.Key{RegistryID: reg.ID, Variant: "index.yaml", Version: fp},
-		func(ctx context.Context) (*classicIndex, int, error) { return h.buildIndex(ctx, reg) })
+		func(ctx context.Context) (*classicIndex, int, error) { return h.buildIndex(ctx, reg, blocks) })
 	if err != nil {
 		c.String(http.StatusInternalServerError, "could not build the index")
 		return
@@ -87,7 +101,7 @@ type classicIndex struct {
 // buildIndex builds index.yaml from the registry's live chart versions. It
 // runs once per change to what the index lists (see Store.LiveFingerprint),
 // and the document's generation time is when it ran.
-func (h *Handler) buildIndex(ctx context.Context, reg registries.Registry) (*classicIndex, int, error) {
+func (h *Handler) buildIndex(ctx context.Context, reg registries.Registry, blocks cache.HostedBlocks) (*classicIndex, int, error) {
 	live, err := h.cfg.Charts.Live(ctx, reg.TenantID, reg.ID)
 	if err != nil {
 		slog.ErrorContext(ctx, "helm index: listing the charts failed", "registry_id", reg.ID, "err", err)
@@ -95,6 +109,11 @@ func (h *Handler) buildIndex(ctx context.Context, reg registries.Registry) (*cla
 	}
 	entries := map[string][]map[string]any{}
 	for _, v := range live {
+		if blocks != nil {
+			if _, blocked := blocks.Blocked(v.Name, v.Version); blocked {
+				continue
+			}
+		}
 		// Stored before pushes were held to it: left out rather than
 		// breaking the index for every chart.
 		meta, err := indexEntryOf(v.Metadata)
