@@ -17689,15 +17689,17 @@ paths:
     get:
       description: |-
         Requires the `sbom:read` permission on `tenant_id`. digest is a manifest digest (docker or
-        helm only). status "not_available" (a 200, not a 404) means generation was never
-        triggered for this artifact at all.
+        helm), whose SBOM kurra generates in CycloneDX, or a homebrew bottle's digest, whose SBOM
+        is the SPDX one the bottle embeds. status "not_available" (a 200, not a 404) means generation
+        was never triggered for this artifact at all; "absent" means the bottle has no SBOM kurra can
+        read, with the reason in error.
       parameters:
       - description: Tenant ID
         in: path
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm'
+      - description: 'Ecosystem: docker, helm or homebrew'
         in: query
         name: ecosystem
         required: true
@@ -17712,7 +17714,7 @@ paths:
         name: name
         required: true
         type: string
-      - description: Manifest digest
+      - description: Manifest digest, or a homebrew bottle's digest
         in: query
         name: digest
         required: true
@@ -17750,7 +17752,7 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm'
+      - description: 'Ecosystem: docker, helm or homebrew'
         in: query
         name: ecosystem
         required: true
@@ -17765,7 +17767,7 @@ paths:
         name: name
         required: true
         type: string
-      - description: Manifest digest
+      - description: Manifest digest, or a homebrew bottle's digest
         in: query
         name: digest
         required: true
@@ -17807,7 +17809,7 @@ paths:
         name: tenant_id
         required: true
         type: string
-      - description: 'Ecosystem: docker or helm'
+      - description: 'Ecosystem: docker, helm or homebrew'
         in: query
         name: ecosystem
         required: true
@@ -17822,7 +17824,7 @@ paths:
         name: name
         required: true
         type: string
-      - description: Manifest digest
+      - description: Manifest digest, or a homebrew bottle's digest
         in: query
         name: digest
         required: true

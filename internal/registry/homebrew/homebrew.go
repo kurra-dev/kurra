@@ -21,6 +21,15 @@ import (
 // Ecosystem is the adapter's name.
 const Ecosystem = "homebrew"
 
+// BottleArtifact is the artifact a mirror's bottle is stored under: its
+// registry, formula and digest, without the version, so the bytes stay where
+// they are whatever the bottle map later learns about them.
+func BottleArtifact(registryID, formula, digest string) registry.Artifact {
+	art := registry.Artifact{Ecosystem: Ecosystem, Name: formula, Path: "blobs/" + digest, UpstreamID: registryID, RegistryID: registryID}
+	art.StorageKey = registryID + "/" + art.CacheKey()
+	return art
+}
+
 // Adapter fetches one repository's bottles and indexes from ghcr.io. It is
 // built per request, for the repository the request names.
 //

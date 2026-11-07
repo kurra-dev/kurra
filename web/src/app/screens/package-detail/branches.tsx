@@ -57,6 +57,7 @@ export function genericBody(
             <SignatureSection artifact={a} ecosystem={m.ecosystem} />
           </>
         ) : null}
+        {m.isHomebrew ? <SbomSection m={m} /> : null}
       </>
     ),
   };

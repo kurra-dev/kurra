@@ -151,6 +151,25 @@ allow them, and a deny-list treats them as unknown. A formula that names no
 licence (some old bottles' indexes) has an unknown licence, which follows the
 policy's `unknown_action`.
 
+## SBOM
+
+Enterprise. A bottle carries the SPDX SBOM Homebrew wrote while bottling it,
+at `<formula>/<version>/sbom.spdx.json` in the bottle's tarball. When a bottle
+is cached, kurra reads that file out of it in the background and keeps it
+alongside the bottle, one document per bottle (so per platform). It is shown on
+the package's page and served by the SBOM API (`/api/v1/tenants/{tenant_id}/sbom`,
+`ecosystem=homebrew`, the formula as `name` and the bottle's digest as `digest`),
+like the SBOM kurra generates for a Docker image or Helm chart.
+
+- **As Homebrew wrote it.** The document is the bottle's own file, unchanged:
+  kurra does not generate one, and does not merge in the
+  `sh.brew.sbom.supplement` annotation of the bottle index.
+- **No SBOM.** A bottle without the file, or whose file is over 4 MiB or is not
+  an SPDX JSON document, is reported as having no SBOM (status `absent`). The
+  pull itself is never affected: the file is read after the bottle is cached.
+- **Settings.** The `sbom` feature and the `sbom_enabled` setting apply as they
+  do to generated SBOMs.
+
 ## Sizing
 
 A brew install is bursty, and every request counts against the tenant's
