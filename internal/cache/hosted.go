@@ -158,6 +158,22 @@ func (g *Gateway) BlockedVersions(ctx context.Context, principal auth.Principal,
 	return blocked, nil
 }
 
+// HostedBlocks returns what the blocklist refuses among ecosystem's hosted
+// packages for principal's tenant, for a document listing every package of a
+// registry. It is nil when nothing can be refused: no blocklist, or one that
+// cannot answer for a whole ecosystem, whose refusals the downloads still
+// apply.
+func (g *Gateway) HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string) (HostedBlocks, error) {
+	if g == nil || g.Blocklist == nil {
+		return nil, nil
+	}
+	b, ok := g.Blocklist.(BlocklistEcosystemChecker)
+	if !ok {
+		return nil, nil
+	}
+	return b.HostedBlocks(ctx, principal, ecosystem)
+}
+
 // HasBlocklist reports whether a manual governance blocklist is configured,
 // so a listing knows whether it can have anything to mark.
 func (g *Gateway) HasBlocklist() bool { return g != nil && g.Blocklist != nil }
