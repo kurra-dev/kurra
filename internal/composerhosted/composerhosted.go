@@ -78,6 +78,9 @@ type Handler struct {
 
 	// docs holds each registry's packages.json and package list.
 	docs hosteddoc.Cache[*listingDoc]
+	// versionNames holds each package revision's versions for the governance
+	// marks of its p2 document.
+	versionNames api.HostedListingVersions
 }
 
 var _ api.ComposerHosted = (*Handler)(nil)
@@ -369,9 +372,34 @@ func (e *Handler) serveP2(c *gin.Context, reg registries.Registry, repoRelativeP
 	if dev {
 		variant = "dev"
 	}
+	// A version the governance blocklist blocks is left out, so a constraint
+	// never selects it; what is left out is part of the ETag. Last-Modified,
+	// which a new block does not move and which is what Composer revalidates
+	// with, is left out while a blocklist could block anything.
+	key := hosteddoc.Key{RegistryID: reg.ID, Variant: "versions\x00" + pkg.ID, Version: strconv.FormatInt(pkg.Revision, 10)}
+	blocked, marked, err := e.versionNames.Marks(ctx, e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: vendor + "/" + name}, key,
+		func(ctx context.Context) ([]string, error) {
+			_, versions, err := e.Store.ListVersions(ctx, reg.TenantID, reg.ID, vendor, name)
+			out := make([]string, 0, len(versions))
+			for _, v := range versions {
+				out = append(out, v.Version)
+			}
+			return out, err
+		})
+	if err != nil && !errors.Is(err, composerpackage.ErrNotFound) {
+		lookupFailed(c, "p2 "+vendor+"/"+name, err)
+		return
+	}
 	etag := `"` + packageETag(pkg, variant, base) + `"`
+	if marked != "" {
+		etag = strings.TrimSuffix(etag, `"`) + "-" + marked + `"`
+	}
+	lastModified := pkg.UpdatedAt
+	if e.Gateway.HasBlocklist() {
+		lastModified = time.Time{}
+	}
 	c.Header("Cache-Control", cacheControl)
-	if api.WriteNotModified(c, etag, pkg.UpdatedAt) {
+	if api.WriteNotModified(c, etag, lastModified) {
 		return
 	}
 
@@ -389,7 +417,7 @@ func (e *Handler) serveP2(c *gin.Context, reg registries.Registry, repoRelativeP
 
 	entries := make([]map[string]any, 0, len(versions))
 	for i := len(versions) - 1; i >= 0; i-- {
-		if v := versions[i]; v.Dev == dev {
+		if v := versions[i]; v.Dev == dev && (blocked == nil || blocked(v.Version) == "") {
 			entries = append(entries, entryOf(base, vendor, name, pkg, v))
 		}
 	}
@@ -405,7 +433,7 @@ func (e *Handler) serveP2(c *gin.Context, reg registries.Registry, repoRelativeP
 		c.String(http.StatusInternalServerError, "internal error")
 		return
 	}
-	api.ServeBuffered(c, "application/json", etag, pkg.UpdatedAt, body)
+	api.ServeBuffered(c, "application/json", etag, lastModified, body)
 	e.meterRead(c, reg, vendor+"/"+name, "", int64(max(c.Writer.Size(), 0)), false)
 }
 
