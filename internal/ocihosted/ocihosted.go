@@ -219,6 +219,7 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 	w := &countingWriter{ResponseWriter: c.Writer}
 	note := &redirectNote{}
 	ctx := ociregistry.WithActor(c.Request.Context(), actor(principal))
+	ctx = context.WithValue(ctx, publisherKey{}, api.HasPermission(principal, h.pushPermission()))
 	c.Request = c.Request.WithContext(context.WithValue(ctx, redirectNoteKey{}, note))
 	read := !write && (target.Manifest || target.Blob)
 	if read {
@@ -263,6 +264,15 @@ func (h *Handler) reportDelete(c *gin.Context, reg registries.Registry, principa
 		return
 	}
 	h.report(c.Request.Context(), reg, principal, ev)
+}
+
+type publisherKey struct{}
+
+// MayPublish reports whether the request ctx belongs to holds the registry's
+// push permission.
+func MayPublish(ctx context.Context) bool {
+	ok, _ := ctx.Value(publisherKey{}).(bool)
+	return ok
 }
 
 // isWrite reports whether a method changes the registry.
