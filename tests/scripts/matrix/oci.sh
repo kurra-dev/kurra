@@ -758,8 +758,10 @@ dl_ctr() { # REF: containerd's own client, in the classic daemon's container
       ctr -a $a -n $n content ls -q | xargs -r ctr -a $a -n $n content rm >/dev/null 2>&1
     done' || true
   ns="dl$RANDOM$RANDOM"
+  # --local: the containerd inside newer dockerd has no streaming service,
+  # which ctr 2's default transfer-service pull needs.
   docker exec -e SSL_CERT_FILE=/ca.pem "$d" ctr -a /var/run/docker/containerd/containerd.sock -n "$ns" \
-    images pull --user "matrix:${MX_TOKEN}" --platform linux/amd64 "$1" >/dev/null
+    images pull --local --user "matrix:${MX_TOKEN}" --platform linux/amd64 "$1" >/dev/null
 }
 dl_crane() { crane_run a pull "$1" "/work/dl-crane-$RANDOM$RANDOM.tar" >/dev/null; }
 dl_skopeo() { skopeo_run a copy "docker://$1" "dir:/work/dl-skopeo-$RANDOM$RANDOM" >/dev/null; }
