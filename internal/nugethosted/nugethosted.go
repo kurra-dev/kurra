@@ -204,7 +204,11 @@ func (e *Handler) notModified(c *gin.Context, reg registries.Registry, id, varia
 			}
 			return keys, err
 		})
-	if err != nil {
+	switch {
+	case errors.Is(err, nugetpackage.ErrNotFound):
+		c.String(http.StatusNotFound, "package not found")
+		return pkg, "", nil, true
+	case err != nil:
 		lookupFailed(c, "versions "+id, err)
 		return pkg, "", nil, true
 	}
