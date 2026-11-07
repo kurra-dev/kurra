@@ -117,7 +117,7 @@ func New(cfg Config) *Handler {
 		MaxManifestBytes: 1 << 20,
 		Gateway:          cfg.Gateway,
 		Published:        cfg.Published,
-		ReadVersions: h.readVersions,
+		ReadVersions:     h.readVersions,
 		Customize: func(reg registries.Registry, c *ociregistry.Config) {
 			c.Gate = &gate{h: h, reg: reg}
 			c.TagDeleteRemoves = true
