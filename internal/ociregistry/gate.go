@@ -51,6 +51,14 @@ type ManifestReadGate interface {
 	CheckManifestRead(ctx context.Context, repo string, m Manifest) error
 }
 
+// TagListGate is implemented by a ManifestGate that also decides which tags a
+// tag listing shows.
+type TagListGate interface {
+	// FilterTags returns the tags of repo, in the same order, that a listing
+	// may show.
+	FilterTags(ctx context.Context, repo string, tags []string) ([]string, error)
+}
+
 // readable asks the gate, when it has a say over reads, whether m may be seen.
 func (e *Engine) readable(ctx context.Context, repo string, m Manifest) error {
 	rg, ok := e.cfg.Gate.(ManifestReadGate)

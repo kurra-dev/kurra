@@ -220,6 +220,7 @@ func (h *Handler) Serve(c *gin.Context, reg registries.Registry) {
 	note := &redirectNote{}
 	ctx := ociregistry.WithActor(c.Request.Context(), actor(principal))
 	ctx = context.WithValue(ctx, publisherKey{}, api.HasPermission(principal, h.pushPermission()))
+	ctx = context.WithValue(ctx, principalKey{}, principal)
 	c.Request = c.Request.WithContext(context.WithValue(ctx, redirectNoteKey{}, note))
 	read := !write && (target.Manifest || target.Blob)
 	if read {
@@ -273,6 +274,14 @@ type publisherKey struct{}
 func MayPublish(ctx context.Context) bool {
 	ok, _ := ctx.Value(publisherKey{}).(bool)
 	return ok
+}
+
+type principalKey struct{}
+
+// PrincipalOf returns the principal of the request ctx belongs to.
+func PrincipalOf(ctx context.Context) auth.Principal {
+	p, _ := ctx.Value(principalKey{}).(auth.Principal)
+	return p
 }
 
 // isWrite reports whether a method changes the registry.

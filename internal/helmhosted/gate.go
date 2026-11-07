@@ -304,6 +304,32 @@ func (g *gate) unpublishedChart(ctx context.Context, repo string, m ociregistry.
 	return md, nil
 }
 
+// FilterTags leaves the chart versions the governance blocklist blocks out of
+// a tag listing, as the classic index does, so a version range never selects
+// one; pulling it is still refused. A blocklist that cannot answer leaves the
+// listing as it is.
+func (g *gate) FilterTags(ctx context.Context, repo string, tags []string) ([]string, error) {
+	if !g.h.cfg.Gateway.HasBlocklist() {
+		return tags, nil
+	}
+	blocks, err := g.h.cfg.Gateway.HostedBlocks(ctx, ocihosted.PrincipalOf(ctx), string(ecosystem.Helm))
+	if err != nil {
+		slog.WarnContext(ctx, "helm tags: the blocklist could not judge the charts; listing every tag", "registry_id", g.reg.ID, "err", err)
+		return tags, nil
+	}
+	if blocks == nil {
+		return tags, nil
+	}
+	name := path.Base(repo)
+	out := tags[:0:0]
+	for _, t := range tags {
+		if _, blocked := blocks.Blocked(name, strings.ReplaceAll(t, "_", "+")); !blocked {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
 // chartLayers picks the chart archive and the optional provenance file out of
 // a chart manifest's layers.
 func chartLayers(layers []descJSON) (chart descJSON, prov *descJSON, err error) {
