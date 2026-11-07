@@ -23,13 +23,19 @@ import (
 // when nothing is blocked; a blocklist that cannot answer leaves the listing
 // unmarked, and the download gate still refuses.
 func HostedListingMarks(ctx context.Context, gw *cache.Gateway, principal auth.Principal, art registry.Artifact, versions []string) (mark func(version string) string, fingerprint string) {
-	if gw == nil {
+	art.Hosted = true
+	return BlocklistMarks(ctx, gw, principal, art, versions)
+}
+
+// BlocklistMarks is HostedListingMarks for a listing of art as art says it
+// is: hosted, or a mirror's.
+func BlocklistMarks(ctx context.Context, gw *cache.Gateway, principal auth.Principal, art registry.Artifact, versions []string) (mark func(version string) string, fingerprint string) {
+	if !gw.HasBlocklist() {
 		return nil, ""
 	}
-	art.Hosted = true
 	blocked, err := gw.BlockedVersions(ctx, principal, art, versions)
 	if err != nil {
-		slog.WarnContext(ctx, "blocklist could not judge a hosted listing; serving it unmarked", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
+		slog.WarnContext(ctx, "blocklist could not judge a listing; serving it unmarked", "ecosystem", art.Ecosystem, "name", art.Name, "hosted", art.Hosted, "err", err)
 		return nil, ""
 	}
 	if len(blocked) == 0 {
