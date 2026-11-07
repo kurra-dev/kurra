@@ -37,6 +37,15 @@ export const HELM_CONFIG_MEDIA_TYPE =
 // pull is never cached, so it has no row to read a real path from).
 export const manifestPathPrefix = "manifests/";
 
+// A homebrew bottle row's Path is "blobs/<digest>".
+const bottlePathPrefix = "blobs/";
+
+export function bottleDigestOf(path: string | undefined): string {
+  return path?.startsWith(bottlePathPrefix)
+    ? path.slice(bottlePathPrefix.length)
+    : "";
+}
+
 export function manifestDigestOf(path: string | undefined): string {
   return path?.startsWith(manifestPathPrefix)
     ? path.slice(manifestPathPrefix.length)

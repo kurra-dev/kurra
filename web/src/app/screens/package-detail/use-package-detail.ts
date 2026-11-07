@@ -26,6 +26,7 @@ import {
   imageSize,
   isHelmChartManifest,
   lastPathSegment,
+  bottleDigestOf,
   manifestDigestOf,
   manifestPathPrefix,
   isEcosystem,
@@ -156,6 +157,7 @@ export function usePackageDetail(input: PackageDetailInput) {
   const isMultiFile = isMultiFileEcosystem(ecosystem);
   const isPyPI = isEcosystem(ecosystem, "pypi");
   const isNpm = isEcosystem(ecosystem, "npm");
+  const isHomebrew = isEcosystem(ecosystem, "homebrew");
   const hasPublishedProvenance = isPublishedWithProvenance(ecosystem);
 
   const platformRows = selected
@@ -314,13 +316,13 @@ export function usePackageDetail(input: PackageDetailInput) {
   const imageHistory = (isImageIndex ? platformHistory : history).data?.data;
   const imageLoading = (isImageIndex ? platformManifest : manifest).isLoading;
 
-  // An SBOM covers the whole image or chart: keyed by the manifest digest.
-  const sbomFilter = { ecosystem, name, digest: manifestDigest };
-  const sbomStatus = useSBOMStatus(
-    tenantID,
-    sbomFilter,
-    Boolean(manifestDigest),
-  );
+  // An SBOM covers the whole image or chart, keyed by the manifest digest, or
+  // one homebrew bottle, keyed by the bottle's digest.
+  const sbomDigest = isHomebrew
+    ? bottleDigestOf(selected?.path)
+    : manifestDigest;
+  const sbomFilter = { ecosystem, name, digest: sbomDigest };
+  const sbomStatus = useSBOMStatus(tenantID, sbomFilter, Boolean(sbomDigest));
 
   const entitlements = useEntitlements(me.organization.id);
   // A plan this caller can't read (null, no organization role) locks nothing: the server decides.
@@ -356,6 +358,7 @@ export function usePackageDetail(input: PackageDetailInput) {
     isMultiFile,
     isPyPI,
     isNpm,
+    isHomebrew,
     hasPublishedProvenance,
     platformRows,
     pypiRows,

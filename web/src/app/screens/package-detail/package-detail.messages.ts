@@ -945,6 +945,31 @@ export function usePackageDetailMessages() {
         message: "No SBOM has been generated for this image or chart yet.",
         comment: "Shown when no SBOM document exists.",
       }),
+      sbomDescriptionBottle: t({
+        id: "package-detail.sbom.description-bottle",
+        message:
+          "A software bill of materials (SBOM) describes what this bottle was built from. Homebrew embeds it in the bottle in SPDX format, and Kurra reads it when the bottle is cached.",
+        comment:
+          "Description of the SBOM panel for a Homebrew bottle. Homebrew is a product name, a bottle is its name for a prebuilt package, and SPDX is a format name.",
+      }),
+      sbomReadingBottle: t({
+        id: "package-detail.sbom.reading-bottle",
+        message: "Reading the bottle's SBOM",
+        comment:
+          "Status text while Kurra reads the SBOM out of a Homebrew bottle. A bottle is Homebrew's name for a prebuilt package.",
+      }),
+      sbomNoneBottle: t({
+        id: "package-detail.sbom.none-bottle",
+        message: "Kurra hasn't read this bottle's SBOM yet.",
+        comment:
+          "Shown when Kurra has not yet looked for the SBOM in a Homebrew bottle. A bottle is Homebrew's name for a prebuilt package.",
+      }),
+      sbomAbsent: t({
+        id: "package-detail.sbom.absent",
+        message: "This bottle has no SBOM Kurra can read.",
+        comment:
+          "Shown when a Homebrew bottle has no embedded SBOM, or one that is too large or not valid. A bottle is Homebrew's name for a prebuilt package.",
+      }),
 
       // Advisories and signature
       advisoriesPanel: t({

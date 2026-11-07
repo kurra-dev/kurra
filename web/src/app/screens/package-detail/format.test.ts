@@ -21,6 +21,7 @@ import {
   isMultiFileEcosystem,
   isOCIEcosystem,
   isSafeHttpUrl,
+  bottleDigestOf,
   manifestDigestOf,
   mavenClassifier,
   npmVersionFromFilename,
@@ -206,6 +207,11 @@ describe("oci helpers", () => {
     expect(manifestDigestOf("manifests/sha256:abc")).toBe("sha256:abc");
     expect(manifestDigestOf("blobs/sha256:abc")).toBe("");
     expect(manifestDigestOf(undefined)).toBe("");
+  });
+  it("reads the digest off a bottle path only", () => {
+    expect(bottleDigestOf("blobs/sha256:abc")).toBe("sha256:abc");
+    expect(bottleDigestOf("manifests/sha256:abc")).toBe("");
+    expect(bottleDigestOf(undefined)).toBe("");
   });
   it("sums config and layers, and is zero for an index", () => {
     const e = (role: "config" | "layer" | "manifest", size: number) => ({

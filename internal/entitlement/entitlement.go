@@ -38,7 +38,8 @@ const (
 	// composed together regardless.
 	FeatureAdvisoryBlock Feature = "advisory_block"
 	// FeatureSBOM gates automatic SBOM generation for docker/helm
-	// artifacts (enterprise/sbom).
+	// artifacts, and reading a homebrew bottle's embedded SBOM
+	// (enterprise/sbom).
 	FeatureSBOM Feature = "sbom"
 	// FeatureCustomRoles gates a tenant creating, editing, or deleting its
 	// own custom RBAC role (enterprise/customroles). Deliberately

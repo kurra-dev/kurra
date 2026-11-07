@@ -203,13 +203,11 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	if attJudged {
 		g.saveAttestation(recordCtx, principal, key, att)
 	}
-	// Only docker/helm ever warrant an SBOM — every other ecosystem's
-	// adapter never sets g.Jobs to anything but nil in the first place,
-	// but the ecosystem check is cheap enough to keep here too rather
-	// than trust that alone. See SBOMTrigger's doc for why art's own
-	// content (a blob vs. a manifest) is enterprise/sbom's call, not
-	// this package's.
-	if g.Jobs != nil && (art.Ecosystem == string(ecosystem.Docker) || art.Ecosystem == string(ecosystem.Helm)) {
+	// Docker and helm images and charts get a generated SBOM, homebrew
+	// bottles the one they embed. See SBOMTrigger's doc for why art's own
+	// content (a blob vs. a manifest) is enterprise/sbom's call, not this
+	// package's.
+	if g.Jobs != nil && (art.Ecosystem == string(ecosystem.Docker) || art.Ecosystem == string(ecosystem.Helm) || art.Ecosystem == string(ecosystem.Homebrew)) {
 		g.Jobs.Trigger(ctx, principal, art)
 	}
 	s.setStored(info, w.handOff(), g.spoolLeaveFor(ctx, store, key, info.ETag))

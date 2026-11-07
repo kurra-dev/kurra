@@ -14363,10 +14363,22 @@ msgstr ""
 msgid "package-detail.provenance.view-run"
 msgstr ""
 
+#. Shown when a Homebrew bottle has no embedded SBOM, or one that is too large or not valid. A bottle is Homebrew's name for a prebuilt package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.absent"
+msgstr ""
+
 #. Description of the SBOM panel. CycloneDX is a format name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sbom.description"
+msgstr ""
+
+#. Description of the SBOM panel for a Homebrew bottle. Homebrew is a product name, a bottle is its name for a prebuilt package, and SPDX is a format name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.description-bottle"
 msgstr ""
 
 #. Button that downloads the generated SBOM.
@@ -14405,10 +14417,22 @@ msgstr ""
 msgid "package-detail.sbom.none"
 msgstr ""
 
+#. Shown when Kurra has not yet looked for the SBOM in a Homebrew bottle. A bottle is Homebrew's name for a prebuilt package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.none-bottle"
+msgstr ""
+
 #. Heading of the panel about the software bill of materials (SBOM).
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sbom.panel"
+msgstr ""
+
+#. Status text while Kurra reads the SBOM out of a Homebrew bottle. A bottle is Homebrew's name for a prebuilt package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.reading-bottle"
 msgstr ""
 
 #. Status of an SBOM that is generated and can be downloaded.

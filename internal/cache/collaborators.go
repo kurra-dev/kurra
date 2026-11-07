@@ -60,7 +60,8 @@ type BlocklistChecker interface {
 }
 
 // SBOMTrigger optionally requests SBOM generation for a freshly-cached
-// docker/helm artifact — see the SBOM design. Structural, not typed
+// docker/helm artifact, or the extraction of a homebrew bottle's embedded
+// SBOM — see the SBOM design. Structural, not typed
 // against internal/jobqueue.Enqueuer directly, so this package never
 // needs to construct an enterprise-only job-args value itself (which
 // would force enterprise/sbom to always compile): art is handed back

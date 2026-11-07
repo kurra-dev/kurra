@@ -126,18 +126,14 @@ func homebrewAdapter(deps Deps, repo string) *homebrewregistry.Adapter {
 
 // homebrewBottleArtifact is the artifact a bottle is fetched, stored, gated
 // and catalogued as: named by its formula and version, and by the platforms
-// it is the bottle of, stored under a key without the version, so its bytes
-// stay where they are whatever the map later learns about them.
+// it is the bottle of, stored under homebrewregistry.BottleArtifact's key.
 func homebrewBottleArtifact(reg registries.Registry, row homebrewpackage.BottleRow) registry.Artifact {
-	art := registry.Artifact{
-		Ecosystem: homebrewregistry.Ecosystem, Name: row.Formula, Version: row.Version, Path: "blobs/" + row.Digest,
-		Platform:   strings.Join(row.Tags, ", "),
-		UpstreamID: reg.ID, RegistryID: reg.ID, UpstreamCredentialID: reg.UpstreamCredentialID,
-		ExpectedSHA256: ociExpectedSHA256(row.Digest), CatalogLicense: row.License,
-	}
-	unversioned := art
-	unversioned.Version = ""
-	art.StorageKey = reg.ID + "/" + unversioned.CacheKey()
+	art := homebrewregistry.BottleArtifact(reg.ID, row.Formula, row.Digest)
+	art.Version = row.Version
+	art.Platform = strings.Join(row.Tags, ", ")
+	art.UpstreamCredentialID = reg.UpstreamCredentialID
+	art.ExpectedSHA256 = ociExpectedSHA256(row.Digest)
+	art.CatalogLicense = row.License
 	return art
 }
 
