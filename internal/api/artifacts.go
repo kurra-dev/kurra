@@ -1071,10 +1071,8 @@ func hostedFileRefused(ctx context.Context, deps Deps, principal auth.Principal,
 		return "", false
 	}
 	gw := deps.Gateway
-	if gw.Settings != nil {
-		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, eco) {
-			return "the " + eco + " ecosystem is disabled for this tenant", true
-		}
+	if gw.EcosystemDisabled(ctx, principal.TenantID, eco) {
+		return "the " + eco + " ecosystem is disabled for this tenant", true
 	}
 	if ecosystemFlagsNotBlocks(eco) {
 		return "", false

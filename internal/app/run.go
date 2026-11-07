@@ -133,6 +133,7 @@ import (
 	"io/fs"
 	"log"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -920,7 +921,12 @@ func run(version string, ed Edition) int {
 	// The one governance every hosted handler audits, meters and asks through.
 	// Built here, after the durable audit logger and the edition's checkers
 	// exist, and shared: it holds no per-request state.
-	hostedGovernance := hosted.NewDefault(auditLogger, usageStore, ext.HostedCheckers)
+	hostedCheckers := maps.Clone(ext.HostedCheckers)
+	if hostedCheckers == nil {
+		hostedCheckers = map[hosted.Check]hosted.Checker{}
+	}
+	hostedCheckers[hosted.CheckEcosystem] = hosted.EcosystemEnabled{Disabled: gateway.EcosystemDisabled}
+	hostedGovernance := hosted.NewDefault(auditLogger, usageStore, hostedCheckers)
 
 	// The handler, background jobs and guardrail prober of every hosted
 	// ecosystem. Its Deps fields are filled below, from hostedDeps.

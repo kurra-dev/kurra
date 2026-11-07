@@ -1189,6 +1189,38 @@ func TestOCIProxyGetAuthenticated_ThreadsOrgIDIntoContext(t *testing.T) {
 	}
 }
 
+// A repository the name reputation check blocks is refused on the live routes
+// as on a blob or digest pull, before the upstream is asked.
+func TestOCIProxyGetAuthenticated_ReputationRefusesLiveRoutes(t *testing.T) {
+	block := policy.Verdict{Decision: policy.Block, Reasons: []string{"flagged"}}
+	for _, path := range []string{
+		"/v2/library/alpine/manifests/latest",
+		"/v2/library/alpine/tags/list",
+		"/v2/library/alpine/referrers/" + ociGateBlobDigest,
+	} {
+		t.Run(path, func(t *testing.T) {
+			deps, upstreams, _ := newOCITestDeps(t)
+			deps.Gateway.Reputation = fakeReputationChecker{verdict: block}
+			adapter := &fakeOCIAdapter{ecosystem: "docker", body: `{"schemaVersion":2}`}
+			stubOCIAdapterFactory(t, adapter)
+			upstreams.byHostname["mirror.test"] = ociTestUpstream{TenantID: "t1", Ecosystem: "docker", UpstreamHost: "registry-1.docker.io"}
+
+			req := httptest.NewRequest(http.MethodGet, path, nil)
+			req.Host = "mirror.test"
+			req.Header.Set("Authorization", "Bearer kurra_test")
+			rec := httptest.NewRecorder()
+			ociTestHostRouter(deps, upstreams).ServeHTTP(rec, req)
+
+			if rec.Code != http.StatusForbidden {
+				t.Fatalf("status = %d, want 403 (body: %s)", rec.Code, rec.Body.String())
+			}
+			if adapter.calls != 0 {
+				t.Fatalf("the upstream was asked %d times for a blocked repository", adapter.calls)
+			}
+		})
+	}
+}
+
 // TestOCIProxyGetAuthenticated_TagAddressedManifestPopulatesCatalog is
 // the regression test for the actual bug report this fixes: a Helm
 // chart's (or any tag-only-resolved OCI artifact's) package-detail page

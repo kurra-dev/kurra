@@ -108,3 +108,32 @@ func TestTerraformHosted_UpstreamAccessApplied(t *testing.T) {
 		t.Fatalf("allowed: status = %d body %s, want the hosted registry to answer", rec.Code, rec.Body)
 	}
 }
+
+// The signed download URL is checked against the registry's client IP ranges
+// too, as the organization the token was minted for.
+func TestTerraformHosted_ArchiveUpstreamAccessApplied(t *testing.T) {
+	reg := tfHostedRegistry()
+	path := "/terraform/modules/v1/archive/acme/vpc/aws/1.0.0/" + hostedTokenFor(reg, tfHostTenant, nil)
+
+	spy := &spyHosted{}
+	deps := tfHostDeps(spy)
+	access := &stubUpstreamAccess{allow: false}
+	deps.UpstreamAccess = access
+	rec := tfHostGet(NewTerraformHostHandler(deps), &reg, http.MethodGet, path, "")
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), `"errors"`) {
+		t.Fatalf("denied: status = %d body %s, want 403 in the registry error shape", rec.Code, rec.Body)
+	}
+	if spy.last() != "" {
+		t.Fatalf("the hosted handler ran (%q) although access was denied", spy.last())
+	}
+	if len(access.ids) != 1 || access.ids[0] != reg.ID || access.orgs[0] != "org1" {
+		t.Fatalf("access checked for %v as %v, want the hosted registry %q as org1", access.ids, access.orgs, reg.ID)
+	}
+
+	spy = &spyHosted{}
+	deps = tfHostDeps(spy)
+	deps.UpstreamAccess = &stubUpstreamAccess{allow: true}
+	if rec := tfHostGet(NewTerraformHostHandler(deps), &reg, http.MethodGet, path, ""); rec.Code != http.StatusOK || spy.last() != "module-archive" {
+		t.Fatalf("allowed: status = %d body %s, want the hosted registry to answer", rec.Code, rec.Body)
+	}
+}

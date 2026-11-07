@@ -1,6 +1,7 @@
 package pypihosted
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -8,14 +9,17 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/pypiindex"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // uploadTimeLayout is the upload-time format of the simple API: UTC with six
@@ -52,8 +56,9 @@ func indexETag(format pypiindex.Format, parts ...any) string {
 
 // fileObjects builds the PEP 691 file objects of files, with their urls under
 // registryURL. Versions lists each release once, in the order its first file
-// was uploaded.
-func fileObjects(registryURL, name string, files []pypipackage.File) (versions []string, objects []any) {
+// was uploaded. A file whose version mark (nil: none) has a message for is
+// marked yanked with it.
+func fileObjects(registryURL, name string, files []pypipackage.File, mark func(version string) string) (versions []string, objects []any) {
 	versions, objects = []string{}, make([]any, 0, len(files))
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -84,9 +89,30 @@ func fileObjects(registryURL, name string, files []pypipackage.File) (versions [
 		case f.Yanked:
 			obj["yanked"] = true
 		}
+		if mark != nil {
+			if msg := mark(f.Version); msg != "" {
+				obj["yanked"] = msg
+			}
+		}
 		objects = append(objects, obj)
 	}
 	return versions, objects
+}
+
+// versionsOf lists each version of files once, with the bytes it holds for
+// the cache that keeps it.
+func versionsOf(files []pypipackage.File) ([]string, int, error) {
+	listed := make([]string, 0, len(files))
+	seen := make(map[string]bool, len(files))
+	size := 0
+	for _, f := range files {
+		if !seen[f.Version] {
+			seen[f.Version] = true
+			listed = append(listed, f.Version)
+			size += len(f.Version)
+		}
+	}
+	return listed, size, nil
 }
 
 // provenanceURL is where a file's PEP 740 provenance is served.
@@ -98,8 +124,10 @@ func provenanceURL(registryURL, name string, f pypipackage.File) string {
 // JSON or PEP 503 HTML per Accept) from the hosted registry reg's files. A
 // project the registry has never had is a 404, never a fetch from pypi.org; a
 // project whose releases were all removed is a 200 with no files, so a client
-// does not read the name as free. The ETag comes from the project's revision,
-// so a conditional request is a 304 after one indexed read.
+// does not read the name as free. A file of a version the governance blocklist
+// blocks stays listed, marked yanked with the reason its download gets, as
+// the blocklist says when the page is served. The ETag comes from the
+// project's revision and those marks.
 func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, normalizedName string) {
 	ctx := c.Request.Context()
 
@@ -119,17 +147,50 @@ func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, norm
 	}
 	registryURL := api.RegistryPublicURL(c, e.BaseURL, reg)
 	etag := indexETag(format, "project", pkg.ID, pkg.Revision, registryURL)
-	if api.WriteNotModified(c, etag, time.Time{}) {
+	// Without a blocklist nothing can be marked, so a conditional request is
+	// answered before the files are read.
+	marks := e.Gateway.HasBlocklist()
+	if !marks && api.WriteNotModified(c, etag, time.Time{}) {
 		return
 	}
-
-	files, err := e.Store.ListFiles(ctx, reg.TenantID, reg.ID, normalizedName)
-	if err != nil {
-		slog.WarnContext(ctx, "pypi hosted list files failed", "name", normalizedName, "err", err)
-		c.String(http.StatusBadGateway, "hosted index unavailable")
-		return
+	var files []pypipackage.File
+	listFiles := func(ctx context.Context) error {
+		var err error
+		files, err = e.Store.ListFiles(ctx, reg.TenantID, reg.ID, normalizedName)
+		return err
 	}
-	versions, objects := fileObjects(registryURL, normalizedName, files)
+	var mark func(string) string
+	if marks {
+		// The versions of a revision never change, so they are read once.
+		key := hosteddoc.Key{RegistryID: reg.ID, Variant: "versions\x00" + pkg.ID, Version: strconv.FormatInt(pkg.Revision, 10)}
+		listed, err := e.versions.Get(ctx, key, func(ctx context.Context) ([]string, int, error) {
+			if err := listFiles(ctx); err != nil {
+				return nil, 0, err
+			}
+			return versionsOf(files)
+		})
+		if err != nil {
+			slog.WarnContext(ctx, "pypi hosted list files failed", "name", normalizedName, "err", err)
+			c.String(http.StatusBadGateway, "hosted index unavailable")
+			return
+		}
+		var marked string
+		mark, marked = api.HostedListingMarks(ctx, e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: normalizedName}, listed)
+		if marked != "" {
+			etag = indexETag(format, "project", pkg.ID, pkg.Revision, registryURL, marked)
+		}
+		if api.WriteNotModified(c, etag, time.Time{}) {
+			return
+		}
+	}
+	if files == nil {
+		if err := listFiles(ctx); err != nil {
+			slog.WarnContext(ctx, "pypi hosted list files failed", "name", normalizedName, "err", err)
+			c.String(http.StatusBadGateway, "hosted index unavailable")
+			return
+		}
+	}
+	versions, objects := fileObjects(registryURL, normalizedName, files, mark)
 	doc := map[string]any{
 		"meta":     map[string]any{"api-version": pypiindex.APIVersion},
 		"name":     pkg.NormalizedName,

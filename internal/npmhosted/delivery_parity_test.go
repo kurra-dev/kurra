@@ -33,6 +33,6 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Artifact:  "/left-pad/-/left-pad-1.0.0.tgz",
 		Body:      []byte(tarball),
 		Key:       npmpackage.TarballKey(hostedID, "left-pad", "1.0.0"),
-		Metadata:  []string{"/left-pad"},
+		Metadata:  []string{"/left-pad", "/left-pad/1.0.0"},
 	})
 }

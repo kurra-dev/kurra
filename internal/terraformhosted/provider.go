@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
 	tfregistry "github.com/kurra-dev/kurra/internal/registry/terraform"
@@ -105,7 +106,7 @@ func (e *Handler) ProviderDownload(c *gin.Context, reg registries.Registry, name
 		if kind == tfregistry.HostedProviderZip {
 			t.OS, t.Arch = os, arch
 		}
-		return tfregistry.EncodeHostedToken(t, reg.TenantID)
+		return tfregistry.EncodeHostedToken(t, reg.TenantID, api.PrincipalFrom(c).OrganizationID)
 	}
 	base := fmt.Sprintf("/terraform/providers/v1/archive/%s/%s/%s", namespace, typ, url.PathEscape(v.Version))
 	// The URLs carry tokens that expire, so a copy must not be kept.

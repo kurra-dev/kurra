@@ -66,7 +66,7 @@ func NewTerraformHostHandler(deps Deps) http.Handler {
 	// authedRead registers a document route for GET and HEAD. A hosted registry
 	// answers both; a mirror proxies the document and answers GET only.
 	authedRead := func(g *gin.RouterGroup, path string, mirror gin.HandlerFunc, hosted func(c *gin.Context, reg registries.Registry)) {
-		chain := append(authed(terraformRequirePull), terraformByKind(deps, terraformMirrorGetOnly(mirror), hosted))
+		chain := append(authed(terraformRequirePull), terraformHostedEnabled(deps), terraformByKind(deps, terraformMirrorGetOnly(mirror), hosted))
 		g.GET(path, chain...)
 		g.HEAD(path, chain...)
 	}
@@ -241,19 +241,33 @@ func terraformByKind(deps Deps, mirror gin.HandlerFunc, hosted func(c *gin.Conte
 // 401 rather than another item).
 func hostedArchive(deps Deps, kind string, serve func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken)) func(c *gin.Context, reg registries.Registry) {
 	return func(c *gin.Context, reg registries.Registry) {
-		tok, tenantID, err := tfregistry.DecodeHostedToken(c.Param("enc"))
+		tok, tenantID, organizationID, err := tfregistry.DecodeHostedToken(c.Param("enc"))
 		if err != nil || tenantID != reg.TenantID || tok.RegistryID != reg.ID || tok.Kind != kind || !hostedTokenMatchesURL(c, tok) {
 			c.String(http.StatusUnauthorized, "invalid or expired download token")
 			return
 		}
-		principal := auth.Principal{TenantID: tenantID}
+		principal := auth.Principal{TenantID: tenantID, OrganizationID: organizationID}
 		setPrincipal(c, principal)
+		if !terraformUpstreamAccess(c, deps, reg) {
+			return
+		}
 		allowed, release := checkTenantRateLimit(c, deps, principal, writeRateLimited)
 		if !allowed {
 			return
 		}
 		defer release()
+		if refuseDisabledHostedRead(c, deps.Gateway, tenantID, reg) {
+			return
+		}
 		serve(c, reg, tok)
+	}
+}
+
+// terraformHostedEnabled refuses a read of a hosted registry whose ecosystem
+// the tenant switched off, as ResolveRegistry does for path-addressed routes.
+func terraformHostedEnabled(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		refuseDisabledHostedRead(c, deps.Gateway, PrincipalFrom(c).TenantID, RegistryFrom(c))
 	}
 }
 
