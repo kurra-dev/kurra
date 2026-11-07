@@ -228,9 +228,12 @@ type Snapshot struct {
 	// BuiltGeneration is the registry's change counter the snapshot was built
 	// at.
 	BuiltGeneration int64
-	State           string
-	Repomd          []byte
-	RepomdSHA256    string
+	// BuiltBlocks fingerprints what the governance blocklist refused when the
+	// snapshot was built; its repodata leaves those packages out.
+	BuiltBlocks  string
+	State        string
+	Repomd       []byte
+	RepomdSHA256 string
 	// Signature is the tenant's detached signature of Repomd as uploaded, set
 	// once the snapshot is active under tenant signing.
 	Signature   []byte
@@ -243,6 +246,15 @@ type Snapshot struct {
 type NewSnapshot struct {
 	// BuiltGeneration is the change counter the package list was read at.
 	BuiltGeneration int64
+	// BuiltBlocks is Snapshot.BuiltBlocks.
+	BuiltBlocks string
+	// Refresh records the snapshot although the registry's packages did not
+	// change, which is how a change to what the blocklist refuses reaches the
+	// repodata. It advances the change counter and is recorded only if the
+	// counter is still BuiltGeneration and the newest snapshot still has
+	// revision AfterRevision, so concurrent refreshes record one.
+	Refresh       bool
+	AfterRevision int64
 	// Pending records the snapshot as waiting for a signature instead of
 	// serving it.
 	Pending bool
@@ -325,7 +337,8 @@ type Store interface {
 	// SaveSnapshot records a snapshot built at s.BuiltGeneration, assigning
 	// the next revision. It reports false and records nothing when a snapshot
 	// built at that counter or a later one exists, so concurrent builders
-	// produce one snapshot. A snapshot that is not pending becomes active and
+	// produce one snapshot; a Refresh is recorded as NewSnapshot.Refresh
+	// says. A snapshot that is not pending becomes active and
 	// retires the active one; a pending one replaces the registry's earlier
 	// pending snapshot, which is retired.
 	SaveSnapshot(ctx context.Context, tenantID, registryID string, s NewSnapshot) (Snapshot, bool, error)

@@ -330,6 +330,68 @@ func TestSnapshots_ActiveReplacesActiveAndOnePerGeneration(t *testing.T) {
 	}
 }
 
+// A refresh records a snapshot of unchanged packages by advancing the change
+// counter; one with a stale revision or counter records nothing.
+func TestSnapshots_RefreshAdvancesTheCounterAndRecordsOne(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	if _, err := f.store.PublishPackage(ctx, f.tenant, f.registry, testPackage(t, "alpha", 0), noStore); err != nil {
+		t.Fatal(err)
+	}
+	gen, err := f.store.Generation(ctx, f.tenant, f.registry)
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, created, err := f.store.SaveSnapshot(ctx, f.tenant, f.registry, newSnapshot(gen, false))
+	if err != nil || !created || first.BuiltBlocks != "" {
+		t.Fatalf("first = %+v, created %v, err %v", first, created, err)
+	}
+
+	refresh := func(after, generation int64) rpmpackage.NewSnapshot {
+		ns := newSnapshot(generation, false)
+		ns.BuiltBlocks, ns.Refresh, ns.AfterRevision = "blocks", true, after
+		return ns
+	}
+	var recorded atomic.Int32
+	var wg sync.WaitGroup
+	for range 4 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, ok, err := f.store.SaveSnapshot(ctx, f.tenant, f.registry, refresh(first.Revision, gen))
+			if err != nil {
+				t.Error(err)
+			}
+			if ok {
+				recorded.Add(1)
+			}
+		}()
+	}
+	wg.Wait()
+	if recorded.Load() != 1 {
+		t.Fatalf("refreshes recorded = %d, want 1", recorded.Load())
+	}
+	active, err := f.store.ActiveSnapshot(ctx, f.tenant, f.registry)
+	if err != nil || active.Revision != first.Revision+1 || active.BuiltGeneration != gen+1 || active.BuiltBlocks != "blocks" {
+		t.Fatalf("active after the refresh = %+v, %v", active, err)
+	}
+	if g, _ := f.store.Generation(ctx, f.tenant, f.registry); g != gen+1 {
+		t.Fatalf("Generation = %d, want %d", g, gen+1)
+	}
+	if g, _ := f.store.CoveredGeneration(ctx, f.tenant, f.registry); g != gen+1 {
+		t.Fatalf("CoveredGeneration = %d, want %d", g, gen+1)
+	}
+
+	// A stale revision, or a package list read at an older counter, records
+	// nothing.
+	if _, created, err := f.store.SaveSnapshot(ctx, f.tenant, f.registry, refresh(first.Revision, gen+1)); err != nil || created {
+		t.Fatalf("refresh after a stale revision: created %v, err %v", created, err)
+	}
+	if _, created, err := f.store.SaveSnapshot(ctx, f.tenant, f.registry, refresh(active.Revision, gen)); err != nil || created {
+		t.Fatalf("refresh of a stale package list: created %v, err %v", created, err)
+	}
+}
+
 func TestSnapshots_ConcurrentBuildersOfOneGenerationRecordOne(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()
