@@ -68,9 +68,11 @@ type BlocklistVersionsChecker interface {
 	CheckVersions(ctx context.Context, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error)
 }
 
-// HostedBlocks is what the blocklist refuses among one ecosystem's hosted
-// packages for a tenant, for documents that list every package of a registry
-// at once.
+// HostedBlocks is what the manual blocks refuse among one ecosystem's packages
+// for a tenant, hosted or mirrored: what a hosted artifact is refused by, and
+// all a mirror's listing is marked from. It serves documents that list every
+// package of a registry at once, and listings too long to judge version by
+// version.
 type HostedBlocks interface {
 	// Blocked returns the verdict refusing name at version, and whether
 	// there is one: what Check returns for that hosted artifact.
@@ -80,7 +82,7 @@ type HostedBlocks interface {
 }
 
 // BlocklistEcosystemChecker is a BlocklistChecker that can answer for every
-// hosted package of an ecosystem at once.
+// package of an ecosystem at once from the manual blocks.
 type BlocklistEcosystemChecker interface {
 	HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string) (HostedBlocks, error)
 }

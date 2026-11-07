@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -69,6 +70,36 @@ func TestHelmMirror_IndexLeavesOutBlockedVersions(t *testing.T) {
 	}
 }
 
+// blocksFromCheck answers the ecosystem-wide read a mirror listing asks from
+// a fake blocklist's own Check, so a fake judges both the same way.
+type blocksFromCheck struct {
+	ecosystem, fingerprint string
+	checker                cache.BlocklistChecker
+}
+
+func ecosystemBlocks(checker cache.BlocklistChecker, ecosystem string) blocksFromCheck {
+	return blocksFromCheck{ecosystem: ecosystem, fingerprint: fmt.Sprint(checker), checker: checker}
+}
+
+func (b blocksFromCheck) Blocked(name, version string) (policy.Verdict, bool) {
+	v, err := b.checker.Check(context.Background(), auth.Principal{}, registry.Artifact{Ecosystem: b.ecosystem, Name: name, Version: version})
+	return v, err == nil && v.Decision != policy.Allow
+}
+
+func (b blocksFromCheck) Fingerprint() string { return b.fingerprint }
+
+func (b blockedVersionList) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string) (cache.HostedBlocks, error) {
+	return ecosystemBlocks(b, ecosystem), nil
+}
+
+func (b anyPackageVersionBlocklist) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string) (cache.HostedBlocks, error) {
+	return ecosystemBlocks(b, ecosystem), nil
+}
+
+func (b mavenLibBlocklist) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string) (cache.HostedBlocks, error) {
+	return ecosystemBlocks(b, ecosystem), nil
+}
+
 // A version the blocklist blocks is marked deprecated in a mirror's packument
 // as it is served, before anyone has tried the download, and latest moves off
 // it.
@@ -107,6 +138,29 @@ func TestNpmMirror_NothingBlockedLeavesPackumentUntouched(t *testing.T) {
 	rec := env.get("/npm/" + npmAgeSlug + "/pkg")
 	if strings.Contains(rec.Body.String(), "deprecated") || !strings.Contains(rec.Body.String(), `"latest":"2.0.0"`) {
 		t.Fatalf("body changed: %s", rec.Body)
+	}
+}
+
+// automatedOnlyBlocklist refuses every version through Check, as an advisory
+// or license checker would, and holds no manual block.
+type automatedOnlyBlocklist struct{}
+
+func (automatedOnlyBlocklist) Check(context.Context, auth.Principal, registry.Artifact) (policy.Verdict, error) {
+	return policy.Verdict{Decision: policy.Block, Reasons: []string{"advisory"}, Gates: []string{policy.GateAdvisory}}, nil
+}
+
+func (automatedOnlyBlocklist) HostedBlocks(context.Context, auth.Principal, string) (cache.HostedBlocks, error) {
+	return mirrorVersionBlocklist{}, nil
+}
+
+// A mirror's listing is marked from the manual blocks alone: the automated
+// checkers are not asked about every version it names.
+func TestNpmMirror_ListingAsksOnlyTheManualBlocks(t *testing.T) {
+	env := npmAgeEnv(t, ageTestRule{}, false)
+	env.deps.Gateway.Blocklist = automatedOnlyBlocklist{}
+	rec := env.get("/npm/" + npmAgeSlug + "/pkg")
+	if strings.Contains(rec.Body.String(), "deprecated") {
+		t.Fatalf("a version only an automated checker refuses was marked: %s", rec.Body)
 	}
 }
 

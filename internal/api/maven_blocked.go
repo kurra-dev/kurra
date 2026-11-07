@@ -8,7 +8,6 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"hash"
-	"log/slog"
 	"regexp"
 	"strings"
 
@@ -73,15 +72,11 @@ func mavenWithoutBlocked(ctx context.Context, gw *cache.Gateway, principal auth.
 	// The artifact is named as the download gate names it.
 	art := mavenMirrorArtifact(reg, xmlPath)
 	art.Name = mavenMetadataName(xmlPath)
-	blocked, err := gw.BlockedVersions(ctx, principal, art, listed)
-	if err != nil {
-		slog.WarnContext(ctx, "blocklist could not judge a maven listing; serving it unchanged", "name", art.Name, "err", err)
+	mark, _ := BlocklistMarks(ctx, gw, principal, art, listed)
+	if mark == nil {
 		return body, false
 	}
-	if len(blocked) == 0 {
-		return body, false
-	}
-	isBlocked := func(v string) bool { _, ok := blocked[v]; return ok }
+	isBlocked := func(v string) bool { return mark(v) != "" }
 
 	inner := mavenVersionItemRe.ReplaceAllFunc(body[block[2]:block[3]], func(item []byte) []byte {
 		if isBlocked(string(mavenVersionItemRe.FindSubmatch(item)[1])) {
