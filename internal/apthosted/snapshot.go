@@ -12,8 +12,37 @@ import (
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/debfile"
 	"github.com/kurra-dev/kurra/internal/registries"
 )
+
+// unblockedListing is what a suite lists when some packages are blocked: for
+// each package and architecture, the newest version the suite lists or
+// superseded that is not blocked, so a block on the newest offers the one
+// before it rather than none. members is in ListListed's order, which the
+// result keeps.
+func unblockedListing(members []aptpackage.Listed, blocks cache.HostedBlocks) []aptpackage.Listed {
+	best := map[string]int{}
+	for i, m := range members {
+		if _, blocked := blocks.Blocked(m.Name, m.Version); blocked {
+			continue
+		}
+		k := m.Name + "\x00" + m.Arch
+		if j, ok := best[k]; !ok || debfile.CompareVersions(m.Version, members[j].Version) > 0 {
+			best[k] = i
+		}
+	}
+	picked := make([]int, 0, len(best))
+	for _, i := range best {
+		picked = append(picked, i)
+	}
+	slices.Sort(picked)
+	out := make([]aptpackage.Listed, len(picked))
+	for n, i := range picked {
+		out[n] = members[i]
+	}
+	return out
+}
 
 // maxRegenerationPasses bounds how often one regeneration starts over because
 // more packages were listed while it ran.
@@ -144,15 +173,16 @@ func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, suite st
 		}
 		state, latest, hasLatest, refresh := p.state, p.latest, p.hasLatest, p.refresh
 
-		listed, err := h.Store.ListListed(ctx, reg.TenantID, reg.ID, suite)
+		var listed []aptpackage.Listed
+		if blocks == nil {
+			listed, err = h.Store.ListListed(ctx, reg.TenantID, reg.ID, suite)
+		} else {
+			var members []aptpackage.Listed
+			members, err = h.Store.ListMembers(ctx, reg.TenantID, reg.ID, suite)
+			listed = unblockedListing(members, blocks)
+		}
 		if err != nil {
 			return err
-		}
-		if blocks != nil {
-			listed = slices.DeleteFunc(listed, func(l aptpackage.Listed) bool {
-				_, blocked := blocks.Blocked(l.Name, l.Version)
-				return blocked
-			})
 		}
 		archs := suiteArchitectures(listed, registries.AptArchitectures(reg.Settings))
 		comps := suiteComponents(listed)

@@ -422,11 +422,11 @@ func TestUpload_WritesTheFileAgainWhenACleanupDeletedIt(t *testing.T) {
 	}
 }
 
-// fakeBlocklist blocks one package name.
-type fakeBlocklist struct{ name string }
+// fakeBlocklist blocks one package name, at one version when version is set.
+type fakeBlocklist struct{ name, version string }
 
 func (f fakeBlocklist) Check(_ context.Context, _ auth.Principal, art registry.Artifact) (policy.Verdict, error) {
-	if art.Name == f.name {
+	if _, blocked := f.Blocked(art.Name, art.Version); blocked {
 		return policy.Verdict{Decision: policy.Block}, nil
 	}
 	return policy.Verdict{Decision: policy.Allow}, nil
@@ -438,14 +438,47 @@ func (f fakeBlocklist) HostedBlocks(context.Context, auth.Principal, string, boo
 	return f, nil
 }
 
-func (f fakeBlocklist) Blocked(name, _ string) (policy.Verdict, bool) {
-	if name == f.name {
+func (f fakeBlocklist) Blocked(name, version string) (policy.Verdict, bool) {
+	if name == f.name && (f.version == "" || version == f.version) {
 		return policy.Verdict{Decision: policy.Block}, true
 	}
 	return policy.Verdict{}, false
 }
 
-func (f fakeBlocklist) Fingerprint() string { return f.name }
+func (f fakeBlocklist) Fingerprint() string { return f.name + "@" + f.version }
+
+// A block on the version a suite lists offers the newest version it superseded
+// instead, so apt installs that rather than finding nothing; unblocking lists
+// the newer one again.
+func TestServe_ABlockedNewestVersionListsTheOneBefore(t *testing.T) {
+	e := newEnv(t)
+	e.publish(t, e.hosted, "stable", hello("1.0"))
+	e.publish(t, e.hosted, "stable", hello("2.0"))
+	const packagesPath = "/apt/corp/dists/stable/main/binary-amd64/Packages"
+	version := func() string {
+		t.Helper()
+		packages := string(e.readFile(t, packagesPath))
+		_, rest, ok := strings.Cut(packages, "Package: hello\n")
+		if !ok {
+			return ""
+		}
+		_, v, _ := strings.Cut(rest, "Version: ")
+		v, _, _ = strings.Cut(v, "\n")
+		return v
+	}
+	if got := version(); got != "2.0" {
+		t.Fatalf("before the block the suite lists hello %q", got)
+	}
+
+	e.gateway.Blocklist = fakeBlocklist{name: "hello", version: "2.0"}
+	if got := version(); got != "1.0" {
+		t.Fatalf("with 2.0 blocked the suite lists hello %q, want the superseded 1.0", got)
+	}
+	e.gateway.Blocklist = fakeBlocklist{name: "nothing"}
+	if got := version(); got != "2.0" {
+		t.Fatalf("after unblocking the suite lists hello %q", got)
+	}
+}
 
 // A package blocked after it was listed is refused from then on and left out
 // of the next snapshot's indexes, so apt never selects it; the other packages
