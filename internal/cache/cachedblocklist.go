@@ -64,6 +64,15 @@ type blocklistListingEntry struct {
 	expiresAt time.Time
 }
 
+// blocklistEcosystemEntry is one tenant and ecosystem's HostedBlocks answer.
+// There is one per tenant and ecosystem, so they need no bound of their own.
+type blocklistEcosystemEntry struct {
+	blocks    HostedBlocks
+	tenantID  string
+	ecosystem string
+	expiresAt time.Time
+}
+
 // BlocklistInvalidator lets a write path evict a cached Checker.Check
 // verdict immediately, rather than waiting out CachedBlocklistChecker's
 // TTL — CachedBlocklistChecker.Invalidate satisfies this structurally.
@@ -104,6 +113,8 @@ type CachedBlocklistChecker struct {
 	// perShardListings.
 	listings         *shardmap.Map[blocklistListingEntry]
 	perShardListings int
+	// ecosystems are HostedBlocks answers.
+	ecosystems *shardmap.Map[blocklistEcosystemEntry]
 	// gen counts invalidations. A decision computed while one happened may
 	// have read what it invalidated, so it is returned but not cached.
 	gen       atomic.Uint64
@@ -137,6 +148,7 @@ func NewCachedBlocklistChecker(inner BlocklistChecker, opts ...BlocklistCacheOpt
 		entries:          shardmap.New[blocklistCacheEntry](shardmap.DefaultShards),
 		listings:         shardmap.New[blocklistListingEntry](shardmap.DefaultShards),
 		perShardListings: max(blocklistListingMaxEntries/shardmap.DefaultShards, 1),
+		ecosystems:       shardmap.New[blocklistEcosystemEntry](shardmap.DefaultShards),
 	}
 	WithBlocklistCacheMaxEntries(defaultBlocklistCacheMaxEntries)(c)
 	for _, opt := range opts {
@@ -239,6 +251,38 @@ func (c *CachedBlocklistChecker) CheckVersions(ctx context.Context, principal au
 // process.
 var listingSeed = maphash.MakeSeed()
 
+// HostedBlocks implements BlocklistEcosystemChecker when the inner checker
+// does. An answer is cached for the tenant and ecosystem like a verdict, and
+// dropped by an invalidation of any package of that ecosystem, so a
+// registry-wide document reflects a block as soon as a download would.
+func (c *CachedBlocklistChecker) HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string) (HostedBlocks, error) {
+	inner, ok := c.inner.(BlocklistEcosystemChecker)
+	if !ok {
+		return nil, nil
+	}
+	key := "ecosystem\x00" + principal.TenantID + "\x00" + ecosystem
+	now := time.Now()
+	if entry, ok := c.ecosystems.Load(key); ok && now.Before(entry.expiresAt) {
+		return entry.blocks, nil
+	}
+	c.sweepIfDue(now)
+	return singleflightDoValue(ctx, c.group, key, func(checkCtx context.Context) (HostedBlocks, error) {
+		gen := c.gen.Load()
+		blocks, err := inner.HostedBlocks(checkCtx, principal, ecosystem)
+		if err != nil {
+			return nil, err
+		}
+		entry := blocklistEcosystemEntry{blocks: blocks, tenantID: principal.TenantID, ecosystem: ecosystem, expiresAt: time.Now().Add(blocklistCacheTTL)}
+		c.ecosystems.Update(key, func(old blocklistEcosystemEntry, ok bool) (blocklistEcosystemEntry, bool) {
+			if c.gen.Load() != gen {
+				return old, ok
+			}
+			return entry, true
+		})
+		return blocks, nil
+	})
+}
+
 // blocklistVersionsKey keys one listing's verdicts: the tenant, the package and
 // a digest of the versions listed, computed on every listing request and so a
 // fast hash rather than a cryptographic one.
@@ -278,6 +322,7 @@ func (c *CachedBlocklistChecker) sweepIfDue(now time.Time) {
 		return now.After(e.expiresAt)
 	})
 	go c.listings.DeleteFunc(func(_ string, e blocklistListingEntry) bool { return now.After(e.expiresAt) })
+	go c.ecosystems.DeleteFunc(func(_ string, e blocklistEcosystemEntry) bool { return now.After(e.expiresAt) })
 }
 
 // Invalidate drops every cached verdict for tenantID+ecosystem+name,
@@ -299,6 +344,9 @@ func (c *CachedBlocklistChecker) Invalidate(tenantID, ecosystem, name string) {
 	c.listings.DeleteFunc(func(_ string, e blocklistListingEntry) bool {
 		return e.tenantID == tenantID && e.ecosystem == ecosystem && sameInvalidationName(ecosystem, e.name, name)
 	})
+	c.ecosystems.DeleteFunc(func(_ string, e blocklistEcosystemEntry) bool {
+		return e.tenantID == tenantID && e.ecosystem == ecosystem
+	})
 }
 
 // sameInvalidationName reports whether a cached verdict for entryName is
@@ -317,6 +365,7 @@ func (c *CachedBlocklistChecker) InvalidateTenant(tenantID string) {
 	c.gen.Add(1)
 	c.entries.DeleteFunc(func(_ string, e blocklistCacheEntry) bool { return e.tenantID == tenantID })
 	c.listings.DeleteFunc(func(_ string, e blocklistListingEntry) bool { return e.tenantID == tenantID })
+	c.ecosystems.DeleteFunc(func(_ string, e blocklistEcosystemEntry) bool { return e.tenantID == tenantID })
 }
 
 // InvalidateAll drops every cached verdict: an organization's settings changed,
@@ -325,6 +374,7 @@ func (c *CachedBlocklistChecker) InvalidateAll() {
 	c.gen.Add(1)
 	c.entries.DeleteFunc(func(string, blocklistCacheEntry) bool { return true })
 	c.listings.DeleteFunc(func(string, blocklistListingEntry) bool { return true })
+	c.ecosystems.DeleteFunc(func(string, blocklistEcosystemEntry) bool { return true })
 }
 
 // blocklistCacheKey mirrors FetchMetadataLive's own key construction
