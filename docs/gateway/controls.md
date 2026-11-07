@@ -247,8 +247,8 @@ an internal one.
   write evicts it; a tenant it never read counts as not set. The advisory checker has its own per-tenant switch (`advisory_fail_closed`) for its source lookup. The switch is
   settable through the settings API; there is no control for it in the console yet.
 - **Client sees** `451` with the reasons joined.
-- **Listings.** A version the blocklist blocks is marked or left out of the client's listings as they are served, so a
-  range never selects it; the console keeps listing it. See [governance blocks](#governance-blocks).
+- **Listings.** A version a manual block refuses is marked or left out of the client's listings as they are served, so
+  a range never selects it; the console keeps listing it. See [governance blocks](#governance-blocks).
 - **Freshness.** Decisions are cached for 30 seconds, evicted on verdict change, manual override and settings write, on
   every instance when Valkey is configured. See [Keeping decisions fresh](flows.md#keeping-decisions-fresh) and
   [data-model.md](data-model.md#in-process-caches).
@@ -403,9 +403,11 @@ written only in the file ([license checking](#license-checking-in-detail)).
 
 #### Governance blocks
 
-A version the governance blocklist blocks is known to the client from the listing, so a range or "latest" never selects
-it. The listing asks the blocklist as it is served (cached for a few seconds and dropped when an override changes), not
-after a download was refused, so a block shows at once. The console keeps listing the version with the reason, and its
+A version a manual block (a governance override) refuses is known to the client from the listing, so a range or
+"latest" never selects it. The listing reads the manual blocks as it is served (cached for a few seconds and dropped
+when an override changes), not after a download was refused, so a block shows at once. A mirror's listing is not
+judged by the advisory and license checkers, which would cost an upstream or database lookup per listed version; what
+they refuse reaches a listing as the other refusals below do. The console keeps listing the version with the reason, and its
 download is refused (451) either way. A blocklist that cannot answer leaves the listing as it is; the download gate still
 refuses.
 
