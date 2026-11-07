@@ -127,6 +127,7 @@ type dbSnapshot struct {
 	RegistryID      string     `bun:"registry_id,notnull"`
 	Revision        int64      `bun:"revision,notnull"`
 	BuiltGeneration int64      `bun:"built_generation,notnull"`
+	BuiltBlocks     string     `bun:"built_blocks,notnull"`
 	State           string     `bun:"state,notnull"`
 	Repomd          []byte     `bun:"repomd,notnull"`
 	RepomdSHA256    string     `bun:"repomd_sha256,notnull"`
@@ -139,7 +140,7 @@ type dbSnapshot struct {
 func (s dbSnapshot) toDomain() rpmpackage.Snapshot {
 	return rpmpackage.Snapshot{
 		ID: s.ID, TenantID: s.TenantID, RegistryID: s.RegistryID, Revision: s.Revision,
-		BuiltGeneration: s.BuiltGeneration, State: s.State, Repomd: s.Repomd, RepomdSHA256: s.RepomdSHA256,
+		BuiltGeneration: s.BuiltGeneration, BuiltBlocks: s.BuiltBlocks, State: s.State, Repomd: s.Repomd, RepomdSHA256: s.RepomdSHA256,
 		Signature: s.Signature, SignedBy: s.SignedBy, CreatedAt: s.CreatedAt, ActivatedAt: s.ActivatedAt,
 	}
 }
@@ -321,7 +322,8 @@ func (s *Store) CoveredGeneration(ctx context.Context, tenantID, registryID stri
 
 // SaveSnapshot records a snapshot under a lock on the registry's counter row,
 // so revisions are assigned in order and one snapshot is recorded per
-// counter value.
+// counter value. A refresh advances the counter, as the unique built
+// generation requires.
 func (s *Store) SaveSnapshot(ctx context.Context, tenantID, registryID string, ns rpmpackage.NewSnapshot) (rpmpackage.Snapshot, bool, error) {
 	var saved dbSnapshot
 	created := false
@@ -336,20 +338,25 @@ func (s *Store) SaveSnapshot(ctx context.Context, tenantID, registryID string, n
 			For("UPDATE").Scan(ctx); err != nil {
 			return err
 		}
-		var covered, revision int64
+		var covered, newest int64
 		if err := tx.NewSelect().Model((*dbSnapshot)(nil)).
-			ColumnExpr("coalesce(max(built_generation), -1)").
-			Where("registry_id = ?", registryID).Scan(ctx, &covered); err != nil {
+			ColumnExpr("coalesce(max(built_generation), -1), coalesce(max(revision), 0)").
+			Where("registry_id = ?", registryID).Scan(ctx, &covered, &newest); err != nil {
 			return err
 		}
-		if covered >= ns.BuiltGeneration {
+		generation := ns.BuiltGeneration
+		if ns.Refresh {
+			if newest != ns.AfterRevision || state.Generation != ns.BuiltGeneration {
+				return nil
+			}
+			if err := bumpGeneration(ctx, tx, tenantID, registryID); err != nil {
+				return err
+			}
+			generation = state.Generation + 1
+		} else if covered >= ns.BuiltGeneration {
 			return nil
 		}
-		if err := tx.NewSelect().Model((*dbSnapshot)(nil)).
-			ColumnExpr("coalesce(max(revision), 0) + 1").
-			Where("registry_id = ?", registryID).Scan(ctx, &revision); err != nil {
-			return err
-		}
+		revision := newest + 1
 		repomd, sum, err := ns.Build(revision)
 		if err != nil {
 			return err
@@ -370,8 +377,8 @@ func (s *Store) SaveSnapshot(ctx context.Context, tenantID, registryID string, n
 			return err
 		}
 		saved = dbSnapshot{
-			TenantID: tenantID, RegistryID: registryID, Revision: revision, BuiltGeneration: ns.BuiltGeneration,
-			State: status, Repomd: repomd, RepomdSHA256: sum,
+			TenantID: tenantID, RegistryID: registryID, Revision: revision, BuiltGeneration: generation,
+			BuiltBlocks: ns.BuiltBlocks, State: status, Repomd: repomd, RepomdSHA256: sum,
 		}
 		if status == rpmpackage.SnapshotActive {
 			now := time.Now()
