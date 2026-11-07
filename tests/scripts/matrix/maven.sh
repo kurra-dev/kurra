@@ -605,4 +605,97 @@ mx_check "delivery redirect: maven 3.9 resolves through the mirror from storage 
 mx_check "delivery redirect: maven 3.9 (preemptive auth) resolves through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_mvn "$SM" "$UPG" pub 1.0 "$MVN_PREEMPTIVE"
 mx_check "delivery redirect: gradle 8 resolves through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_gradle "$SM" "${UPG}:pub:1.0" 'pub-1\.0\.jar'
 
+# ================================================================ blocked versions
+# A manual block keeps the version out of maven-metadata.xml and refuses its
+# download with 451. Hosted: BLKG:blk 2.0.0 of registry A (1.0.0 stays).
+# Mirror: UPG:pub 1.0, the only version its upstream serves.
+BLKG="${GROUP}.blk"
+BLKP="$(printf '%s' "$BLKG" | tr . /)/blk"
+UPGPUB="$(printf '%s' "$UPG" | tr . /)/pub"
+is() { [ "$1" = "$2" ] || { echo "got '$1', expected '$2'"; return 1; }; } # GOT WANT
+# The blocks are set in this shell, so their cleanup is registered here too.
+mx_on_exit "mx_unblock maven true '${BLKG}:blk' 2.0.0"
+mx_on_exit "mx_unblock maven false '${UPG}:pub' 1.0"
+# gradle_range SLUG GROUP ARTIFACT RANGE: the jar Gradle resolves for the range
+gradle_range() {
+  local out
+  out="$(gradle_run "$1" "$MX_TOKEN" "$2:$3:$4")" || { printf '%s\n' "$out"; return 1; }
+  grep -o "RESOLVED $3-[^ ]*\.jar" <<<"$out" | sed "s/RESOLVED $3-//; s/\.jar//"
+}
+# maven_range SLUG GROUP ARTIFACT RANGE: the version Maven resolves for the range
+maven_range() {
+  local out gp
+  gp="$(printf '%s' "$2" | tr . /)"
+  MX_ARGS=(-e "KURRA_PASSWORD=${MX_TOKEN}")
+  out="$(mx_client maven "$MAVEN_IMG" bash -c "${TRUST}
+    mkdir -p /root/.m2 && cat > /root/.m2/settings.xml <<'XML'
+<settings>
+  <mirrors><mirror><id>kurra</id><mirrorOf>*</mirrorOf><url>${MX_BASE}/maven/$1/</url></mirror></mirrors>
+  <servers><server><id>kurra</id><username>x</username><password>\${env.KURRA_PASSWORD}</password></server></servers>
+</settings>
+XML
+    mkdir -p /p && cd /p && cat > pom.xml <<XML
+<project><modelVersion>4.0.0</modelVersion><groupId>m</groupId><artifactId>m</artifactId><version>1</version><packaging>pom</packaging>
+  <build><extensions><extension><groupId>$2</groupId><artifactId>$3</artifactId><version>$4</version></extension></extensions></build>
+</project>
+XML
+    mvn -B validate >/tmp/mvn.log 2>&1 || { cat /tmp/mvn.log; exit 1; }
+    ls /root/.m2/repository/${gp}/$3/ | grep -v '\.xml\|\.lastUpdated\|^resolver'")" || { printf '%s\n' "$out"; return 1; }
+  printf '%s\n' "$out"
+}
+blk_deploy() {
+  maven_deploy "$URL_A" "$BLKG" blk 1.0.0 "$MX_TOKEN" one && maven_deploy "$URL_A" "$BLKG" blk 2.0.0 "$MX_TOKEN" two
+}
+mx_check "blocked hosted: deploy 1.0.0 and 2.0.0 of an artifact" blk_deploy
+mx_check "blocked hosted: the block on 2.0.0 is set (201)" is "$(mx_block maven true "${BLKG}:blk" 2.0.0)" 201
+blk_meta_lacks() { # URL VERSION
+  local x
+  x="$(authed "$1")" || return 1
+  ! grep -q "<version>$2</version>" <<<"$x" || { echo "metadata still lists $2"; printf '%s\n' "$x"; return 1; }
+}
+mx_check "blocked hosted: maven-metadata.xml leaves 2.0.0 out" blk_meta_lacks "${URL_A}/${BLKP}/maven-metadata.xml" 2.0.0
+mx_check "blocked hosted: maven-metadata.xml still lists 1.0.0" body_has '<version>1.0.0</version>' "${URL_A}/${BLKP}/maven-metadata.xml"
+mx_check "blocked hosted: <latest> moved to 1.0.0" body_has '<latest>1.0.0</latest>' "${URL_A}/${BLKP}/maven-metadata.xml"
+mx_check "blocked hosted: <release> moved to 1.0.0" body_has '<release>1.0.0</release>' "${URL_A}/${BLKP}/maven-metadata.xml"
+blk_hosted_sidecar() {
+  local want got
+  want="$(authed "${URL_A}/${BLKP}/maven-metadata.xml" | digest sha1)"
+  got="$(authed "${URL_A}/${BLKP}/maven-metadata.xml.sha1" | tr -d ' \n')"
+  [ "$want" = "$got" ] || { echo "metadata sha1 ${got} != ${want}"; return 1; }
+}
+mx_check "blocked hosted: the metadata checksum matches the served metadata" blk_hosted_sidecar
+mx_check "blocked hosted: gradle resolves the range [1.0,3.0) to 1.0.0" is "$(gradle_range "$SA" "$BLKG" blk '[1.0,3.0)')" 1.0.0
+mx_check "blocked hosted: maven resolves the range [1.0,3.0) to 1.0.0" is "$(maven_range "$SA" "$BLKG" blk '[1.0,3.0)')" 1.0.0
+mx_check_fails "blocked hosted: gradle with an exact pin on 2.0.0 fails" 'Could not (resolve|find)|404|451|Not Found' \
+  gradle_resolve "$SA" "$MX_TOKEN" "${BLKG}:blk:2.0.0" 'blk-2\.0\.0\.jar'
+mx_check_fails "blocked hosted: maven with an exact pin on 2.0.0 fails" 'Unresolveable build extension|Could not find|404|451' \
+  maven_resolve "$SA" "$MX_TOKEN" "$BLKG" blk 2.0.0
+mx_check "blocked hosted: the 2.0.0 jar answers 451" mx_status 451 -H "Authorization: ${MX_BASIC}" "${URL_A}/${BLKP}/2.0.0/blk-2.0.0.jar"
+blk_reason() { mx_curl -H "Authorization: ${MX_BASIC}" "${URL_A}/${BLKP}/2.0.0/blk-2.0.0.jar" | grep -qF "$MX_BLOCK_REASON"; }
+mx_check "blocked hosted: the 451 body carries the reason" blk_reason
+mx_check "blocked hosted: unblocking answers 204" is "$(mx_unblock maven true "${BLKG}:blk" 2.0.0)" 204
+mx_check "blocked hosted: after the unblock gradle resolves the range to 2.0.0" is "$(gradle_range "$SA" "$BLKG" blk '[1.0,3.0)')" 2.0.0
+mx_check "blocked hosted: after the unblock maven resolves the range to 2.0.0" is "$(maven_range "$SA" "$BLKG" blk '[1.0,3.0)')" 2.0.0
+
+mx_check "blocked mirror: the block on the upstream's pub 1.0 is set (201)" is "$(mx_block maven false "${UPG}:pub" 1.0)" 201
+mx_check "blocked mirror: maven-metadata.xml leaves 1.0 out" blk_meta_lacks "${URL_M}/${UPGPUB}/maven-metadata.xml" 1.0
+blk_mirror_sidecar() {
+  local want got
+  want="$(authed "${URL_M}/${UPGPUB}/maven-metadata.xml" | digest sha1)"
+  got="$(authed "${URL_M}/${UPGPUB}/maven-metadata.xml.sha1" | tr -d ' \n')"
+  [ "$want" = "$got" ] || { echo "metadata sha1 ${got} != ${want}"; return 1; }
+}
+mx_check "blocked mirror: the metadata's .sha1 matches the served metadata" blk_mirror_sidecar
+mx_check "blocked mirror: the 1.0 jar answers 451" mx_status 451 -H "Authorization: ${MX_BASIC}" "${URL_M}/${UPGPUB}/1.0/pub-1.0.jar"
+mx_check "blocked mirror: the 1.0 pom answers 451" mx_status 451 -H "Authorization: ${MX_BASIC}" "${URL_M}/${UPGPUB}/1.0/pub-1.0.pom"
+blk_mirror_reason() { mx_curl -H "Authorization: ${MX_BASIC}" "${URL_M}/${UPGPUB}/1.0/pub-1.0.jar" | grep -qF "$MX_BLOCK_REASON"; }
+mx_check "blocked mirror: the 451 body carries the reason" blk_mirror_reason
+mx_check_fails "blocked mirror: gradle with an exact pin on 1.0 fails" 'Could not (resolve|find)|404|451|Not Found' \
+  gradle_resolve "$SM" "$MX_TOKEN" "${UPG}:pub:1.0" 'pub-1\.0\.jar'
+mx_check_fails "blocked mirror: maven with an exact pin on 1.0 fails" 'Unresolveable build extension|Could not find|404|451' \
+  maven_resolve "$SM" "$MX_TOKEN" "$UPG" pub 1.0
+mx_check "blocked mirror: unblocking answers 204" is "$(mx_unblock maven false "${UPG}:pub" 1.0)" 204
+mx_check "blocked mirror: after the unblock metadata lists 1.0 again" body_has '<version>1.0</version>' "${URL_M}/${UPGPUB}/maven-metadata.xml"
+mx_check "blocked mirror: after the unblock gradle resolves 1.0 again" gradle_resolve "$SM" "$MX_TOKEN" "${UPG}:pub:1.0" 'pub-1\.0\.jar'
+
 mx_finish
