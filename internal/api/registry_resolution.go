@@ -8,9 +8,11 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // registryContextKey is the gin.Context key the resolved registry is stored
@@ -31,6 +33,36 @@ func WithUpstreamAccess(access UpstreamAccessChecker) gin.HandlerFunc {
 		}
 		c.Next()
 	}
+}
+
+// hostedReadGateContextKey holds the gateway WithHostedReadGate installed.
+const hostedReadGateContextKey = "hosted_read_gate"
+
+// WithHostedReadGate is engine-level middleware making ResolveRegistry refuse
+// every read of a hosted registry whose ecosystem the tenant switched off, its
+// documents as well as its files. A mirror is gated where it fetches. A nil gw
+// installs nothing.
+func WithHostedReadGate(gw *cache.Gateway) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		if gw != nil {
+			c.Set(hostedReadGateContextKey, gw)
+		}
+		c.Next()
+	}
+}
+
+// refuseDisabledHostedRead answers a GET or HEAD of hosted registry reg whose
+// ecosystem tenantID's settings disable, and reports whether it did.
+func refuseDisabledHostedRead(c *gin.Context, gw *cache.Gateway, tenantID string, reg registries.Registry) bool {
+	method := c.Request.Method
+	if gw == nil || reg.Kind != registries.KindHosted || method != http.MethodGet && method != http.MethodHead {
+		return false
+	}
+	if !gw.EcosystemDisabled(c.Request.Context(), tenantID, string(reg.Ecosystem)) {
+		return false
+	}
+	WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(reg.Ecosystem)})
+	return true
 }
 
 // RegistryFrom returns the registry ResolveRegistry attached to c.
@@ -210,6 +242,9 @@ func ResolveRegistry(resolver *registries.Resolver, eco ecosystem.Ecosystem, slu
 				writeError(c, status, code, msg)
 				return
 			}
+		}
+		if gw, _ := c.Get(hostedReadGateContextKey); gw != nil && refuseDisabledHostedRead(c, gw.(*cache.Gateway), principal.TenantID, reg) {
+			return
 		}
 
 		c.Set(registryContextKey, reg)

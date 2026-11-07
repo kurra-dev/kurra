@@ -22,6 +22,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
+	settingkeys "github.com/kurra-dev/kurra/internal/settings"
 	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/usage/usagetest"
 )
@@ -335,6 +336,27 @@ func Run(t *testing.T, rig *Rig) {
 			rig.expectUnmetered(t, "a HEAD")
 		}
 		rig.noPresigns(t, "for metadata and HEAD")
+	})
+
+	// A tenant that switched the ecosystem off is refused every read, the
+	// registry's documents as well as its files.
+	t.Run("disabled_ecosystem", func(t *testing.T) {
+		reset()
+		rig.configure(registries.DeliveryRedirect, 1)
+		rig.setSetting(settingkeys.KeyDisabledEcosystems, []any{string(rig.Ecosystem)})
+		refused := func(method, path string) {
+			if rec := rig.Do(method, path, nil); rec.Code != http.StatusForbidden {
+				t.Errorf("%s %s = %d, want 403 (body %q)", method, path, rec.Code, rec.Body.String())
+			}
+		}
+		for _, path := range append([]string{rig.Artifact}, rig.Metadata...) {
+			refused(http.MethodGet, path)
+		}
+		if !rig.HeadUnrouted {
+			refused(http.MethodHead, rig.Artifact)
+		}
+		rig.noPresigns(t, "for a disabled ecosystem")
+		rig.expectUnmetered(t, "a refusal")
 	})
 
 	t.Run("blocked_file", func(t *testing.T) {

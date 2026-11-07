@@ -156,11 +156,9 @@ func HostedDocReadAllowed(c *gin.Context, gw *cache.Gateway, f HostedFile) bool 
 func hostedReadAllowed(c *gin.Context, gw *cache.Gateway, principal auth.Principal, f HostedFile, h HostedHooks) bool {
 	ctx := c.Request.Context()
 	eco := f.Registry.Ecosystem
-	if gw.Settings != nil {
-		if settings, err := gw.Settings.EffectiveSettings(ctx, principal.TenantID); err == nil && cache.IsEcosystemDisabled(settings, string(eco)) {
-			WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(eco)})
-			return false
-		}
+	if gw.EcosystemDisabled(ctx, principal.TenantID, string(eco)) {
+		WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(eco)})
+		return false
 	}
 	if h.OwnBlocklistPolicy {
 		return true

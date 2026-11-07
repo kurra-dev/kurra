@@ -32,6 +32,6 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Artifact: "/api/v1/crates/my-crate/1.0.0/download",
 		Body:     crate,
 		Key:      cargopackage.BlobKey(hostedID, hex.EncodeToString(sum[:])),
-		Metadata: []string{"/my/-c/my-crate"},
+		Metadata: []string{"/my/-c/my-crate", "/config.json"},
 	})
 }
