@@ -196,7 +196,10 @@ type Snapshot struct {
 	// BuiltGeneration is the repository's change counter the snapshot was built
 	// at.
 	BuiltGeneration int64
-	State           string
+	// BuiltBlocks fingerprints what the governance blocklist refused when the
+	// snapshot was built; its index leaves those packages out.
+	BuiltBlocks string
+	State       string
 
 	// Content is the unsigned index content segment, which a signature covers.
 	ContentSHA256 string
@@ -228,6 +231,14 @@ func (s Snapshot) ServedKey() string {
 type NewSnapshot struct {
 	// BuiltGeneration is the change counter the package list was read at.
 	BuiltGeneration int64
+	// BuiltBlocks is Snapshot.BuiltBlocks.
+	BuiltBlocks string
+	// Refresh records the snapshot although the repository's packages did
+	// not change, which is how a change to what the blocklist refuses reaches
+	// the index. It is recorded only if the repository's newest snapshot still
+	// has revision AfterRevision, so concurrent refreshes record one.
+	Refresh       bool
+	AfterRevision int64
 	// Pending records the snapshot as waiting for a signature instead of
 	// serving it.
 	Pending       bool
@@ -239,7 +250,8 @@ type NewSnapshot struct {
 // SaveResult is the outcome of SaveSnapshot.
 type SaveResult struct {
 	// Created is false when nothing was recorded because a snapshot built at
-	// that counter or a later one exists.
+	// that counter or a later one exists (or, for a refresh, a snapshot after
+	// AfterRevision).
 	Created  bool
 	Snapshot Snapshot
 	// Obsolete are the object keys of deleted snapshots that no remaining
@@ -378,7 +390,8 @@ type Store interface {
 	// SaveSnapshot records a snapshot of the repository, assigning the next
 	// revision, under the repository's lock. It records nothing and reports
 	// Created false when a snapshot built at that counter or a later one
-	// exists, so concurrent builders produce one snapshot. A snapshot that is
+	// exists, so concurrent builders produce one snapshot; a Refresh is
+	// recorded only after AfterRevision instead. A snapshot that is
 	// not pending becomes active and retires the active one; a pending one
 	// replaces the repository's earlier pending snapshot, which is retired.
 	// Retired snapshots beyond the newest KeepSnapshots are deleted.

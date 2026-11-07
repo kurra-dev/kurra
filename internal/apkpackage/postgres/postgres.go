@@ -85,6 +85,7 @@ type dbSnapshot struct {
 	Arch            string     `bun:"arch,notnull"`
 	Revision        int64      `bun:"revision,notnull"`
 	BuiltGeneration int64      `bun:"built_generation,notnull"`
+	BuiltBlocks     string     `bun:"built_blocks,notnull"`
 	State           string     `bun:"state,notnull"`
 	ContentSHA256   string     `bun:"content_sha256,notnull"`
 	ContentKey      string     `bun:"content_key,notnull"`
@@ -101,7 +102,7 @@ func (s dbSnapshot) toDomain() apkpackage.Snapshot {
 	return apkpackage.Snapshot{
 		ID: s.ID, TenantID: s.TenantID, RegistryID: s.RegistryID,
 		RepoRef:  apkpackage.RepoRef{Branch: s.Branch, Repo: s.Repo, Arch: s.Arch},
-		Revision: s.Revision, BuiltGeneration: s.BuiltGeneration, State: s.State,
+		Revision: s.Revision, BuiltGeneration: s.BuiltGeneration, BuiltBlocks: s.BuiltBlocks, State: s.State,
 		ContentSHA256: s.ContentSHA256, ContentKey: s.ContentKey, ContentSize: s.ContentSize,
 		SignedSHA256: s.SignedSHA256, SignedKey: s.SignedKey, SignedSize: s.SignedSize, SignedBy: s.SignedBy,
 		CreatedAt: s.CreatedAt, ActivatedAt: s.ActivatedAt,
@@ -450,7 +451,11 @@ func (s *Store) SaveSnapshot(ctx context.Context, tenantID, registryID string, r
 			covered = max(covered, e.BuiltGeneration)
 			newest = max(newest, e.Revision)
 		}
-		if covered >= ns.BuiltGeneration {
+		if ns.Refresh {
+			if newest != ns.AfterRevision {
+				return nil
+			}
+		} else if covered >= ns.BuiltGeneration {
 			return nil
 		}
 
@@ -471,7 +476,7 @@ func (s *Store) SaveSnapshot(ctx context.Context, tenantID, registryID string, r
 		}
 		saved := dbSnapshot{
 			TenantID: tenantID, RegistryID: registryID, Branch: repo.Branch, Repo: repo.Repo, Arch: repo.Arch,
-			Revision: newest + 1, BuiltGeneration: ns.BuiltGeneration, State: status,
+			Revision: newest + 1, BuiltGeneration: ns.BuiltGeneration, BuiltBlocks: ns.BuiltBlocks, State: status,
 			ContentSHA256: ns.ContentSHA256, ContentKey: ns.ContentKey, ContentSize: ns.ContentSize,
 		}
 		if status == apkpackage.SnapshotActive {
