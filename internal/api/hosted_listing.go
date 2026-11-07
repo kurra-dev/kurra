@@ -67,7 +67,7 @@ func BlocklistMarks(ctx context.Context, gw *cache.Gateway, principal auth.Princ
 // manualBlocks returns the versions of art's package a manual block refuses,
 // from the ecosystem's blocks read once and cached.
 func manualBlocks(ctx context.Context, gw *cache.Gateway, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
-	blocks, err := gw.HostedBlocks(ctx, principal, art.Ecosystem)
+	blocks, err := gw.HostedBlocks(ctx, principal, art.Ecosystem, art.Hosted)
 	if err != nil || blocks == nil {
 		return nil, err
 	}

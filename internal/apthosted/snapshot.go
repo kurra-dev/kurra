@@ -37,7 +37,7 @@ func validity(reg registries.Registry) time.Duration {
 // one rebuild; a caller whose change the shared rebuild missed, because it
 // began earlier, checks again and runs or joins the next one.
 func (h *Handler) regenerate(ctx context.Context, reg registries.Registry, suite string) error {
-	blocks, err := h.Gateway.HostedBlocks(ctx, auth.Principal{TenantID: reg.TenantID}, string(reg.Ecosystem))
+	blocks, err := h.Gateway.HostedBlocks(ctx, auth.Principal{TenantID: reg.TenantID}, string(reg.Ecosystem), true)
 	if err != nil {
 		// A snapshot built without the blocklist's answer would list what it
 		// refuses; the current one stays until the blocklist answers.

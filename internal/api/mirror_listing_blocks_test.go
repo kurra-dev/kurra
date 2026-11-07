@@ -27,7 +27,7 @@ func (b mirrorVersionBlocklist) Check(_ context.Context, _ auth.Principal, art r
 	return policy.Verdict{Decision: policy.Allow}, nil
 }
 
-func (b mirrorVersionBlocklist) HostedBlocks(context.Context, auth.Principal, string) (cache.HostedBlocks, error) {
+func (b mirrorVersionBlocklist) HostedBlocks(context.Context, auth.Principal, string, bool) (cache.HostedBlocks, error) {
 	return b, nil
 }
 
@@ -88,15 +88,15 @@ func (b blocksFromCheck) Blocked(name, version string) (policy.Verdict, bool) {
 
 func (b blocksFromCheck) Fingerprint() string { return b.fingerprint }
 
-func (b blockedVersionList) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string) (cache.HostedBlocks, error) {
+func (b blockedVersionList) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string, _ bool) (cache.HostedBlocks, error) {
 	return ecosystemBlocks(b, ecosystem), nil
 }
 
-func (b anyPackageVersionBlocklist) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string) (cache.HostedBlocks, error) {
+func (b anyPackageVersionBlocklist) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string, _ bool) (cache.HostedBlocks, error) {
 	return ecosystemBlocks(b, ecosystem), nil
 }
 
-func (b mavenLibBlocklist) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string) (cache.HostedBlocks, error) {
+func (b mavenLibBlocklist) HostedBlocks(_ context.Context, _ auth.Principal, ecosystem string, _ bool) (cache.HostedBlocks, error) {
 	return ecosystemBlocks(b, ecosystem), nil
 }
 
@@ -149,7 +149,7 @@ func (automatedOnlyBlocklist) Check(context.Context, auth.Principal, registry.Ar
 	return policy.Verdict{Decision: policy.Block, Reasons: []string{"advisory"}, Gates: []string{policy.GateAdvisory}}, nil
 }
 
-func (automatedOnlyBlocklist) HostedBlocks(context.Context, auth.Principal, string) (cache.HostedBlocks, error) {
+func (automatedOnlyBlocklist) HostedBlocks(context.Context, auth.Principal, string, bool) (cache.HostedBlocks, error) {
 	return mirrorVersionBlocklist{}, nil
 }
 

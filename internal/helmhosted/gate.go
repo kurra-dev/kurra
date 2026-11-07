@@ -312,7 +312,7 @@ func (g *gate) FilterTags(ctx context.Context, repo string, tags []string) ([]st
 	if !g.h.cfg.Gateway.HasBlocklist() {
 		return tags, nil
 	}
-	blocks, err := g.h.cfg.Gateway.HostedBlocks(ctx, ocihosted.PrincipalOf(ctx), string(ecosystem.Helm))
+	blocks, err := g.h.cfg.Gateway.HostedBlocks(ctx, ocihosted.PrincipalOf(ctx), string(ecosystem.Helm), true)
 	if err != nil {
 		slog.WarnContext(ctx, "helm tags: the blocklist could not judge the charts; listing every tag", "registry_id", g.reg.ID, "err", err)
 		return tags, nil
