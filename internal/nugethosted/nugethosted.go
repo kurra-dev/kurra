@@ -28,6 +28,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/config"
 	"github.com/kurra-dev/kurra/internal/hosted"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/registry"
@@ -64,6 +65,10 @@ type Handler struct {
 	// MaxPushBytes caps a pushed .nupkg; 0 means
 	// config.DefaultNuGetMaxPushBytes.
 	MaxPushBytes int64
+
+	// listing holds each package revision's versions for the governance
+	// marks of its documents.
+	listing api.HostedListingVersions
 }
 
 // Governed reports whether the handler was built with a Governance.
@@ -174,19 +179,49 @@ func packageETag(pkg nugetpackage.Package, variant string) string {
 // It sets the validators and Cache-Control either way. done reports that the
 // response is written: a 304, or the 404 or 502 of a package that cannot be
 // read.
-func (e *Handler) notModified(c *gin.Context, reg registries.Registry, id, variant string) (pkg nugetpackage.Package, etag string, done bool) {
-	pkg, err := e.Store.GetPackage(c.Request.Context(), reg.TenantID, reg.ID, id)
+func (e *Handler) notModified(c *gin.Context, reg registries.Registry, id, variant string) (pkg nugetpackage.Package, etag string, blocked func(versionKey string) string, done bool) {
+	ctx := c.Request.Context()
+	pkg, err := e.Store.GetPackage(ctx, reg.TenantID, reg.ID, id)
 	switch {
 	case errors.Is(err, nugetpackage.ErrNotFound):
 		c.String(http.StatusNotFound, "package not found")
-		return pkg, "", true
+		return pkg, "", nil, true
 	case err != nil:
 		lookupFailed(c, "package "+id, err)
-		return pkg, "", true
+		return pkg, "", nil, true
+	}
+	// What the governance blocklist blocks is part of every document of the
+	// package, so it is part of the validators too. Last-Modified, which a
+	// new block does not move, is left out while a blocklist could block
+	// anything.
+	key := hosteddoc.Key{RegistryID: reg.ID, Variant: "versions\x00" + pkg.ID, Version: strconv.FormatInt(pkg.Revision, 10)}
+	blocked, marked, err := e.listing.Marks(ctx, e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: pkg.Key}, key,
+		func(ctx context.Context) ([]string, error) {
+			_, versions, err := e.Store.ListVersions(ctx, reg.TenantID, reg.ID, id)
+			keys := make([]string, 0, len(versions))
+			for _, v := range versions {
+				keys = append(keys, v.VersionKey)
+			}
+			return keys, err
+		})
+	if err != nil {
+		lookupFailed(c, "versions "+id, err)
+		return pkg, "", nil, true
 	}
 	etag = packageETag(pkg, variant)
+	if marked != "" {
+		etag = strings.TrimSuffix(etag, `"`) + "-" + marked + `"`
+	}
 	c.Header("Cache-Control", cacheControl)
-	return pkg, etag, api.WriteNotModified(c, etag, pkg.UpdatedAt)
+	return pkg, etag, blocked, api.WriteNotModified(c, etag, e.lastModified(pkg))
+}
+
+// lastModified is what the package's documents send as Last-Modified.
+func (e *Handler) lastModified(pkg nugetpackage.Package) time.Time {
+	if e.Gateway.HasBlocklist() {
+		return time.Time{}
+	}
+	return pkg.UpdatedAt
 }
 
 // dropValidators removes the validators set before a 404 or 502 that
@@ -247,10 +282,13 @@ func (e *Handler) ServeServiceIndex(c *gin.Context, _ registries.Registry, publi
 // registry reg: every ready version, listed or not, as canonical lowercase
 // versions in NuGet order. A package with no ready version is a 404; it never
 // reaches an upstream. The list has a strong ETag and Last-Modified from the
-// package row, so a conditional request is a 304 after one indexed read.
+// package row, so a conditional request is a 304 after one indexed read. A
+// version the governance blocklist blocks is left out: restore resolves a
+// range from this list and does not skip an unlisted version, so leaving it
+// out is what keeps a range from selecting it.
 // https://learn.microsoft.com/nuget/api/package-base-address-resource
 func (e *Handler) ServeVersions(c *gin.Context, reg registries.Registry, id string) {
-	pkg, etag, done := e.notModified(c, reg, id, "versions")
+	pkg, etag, blocked, done := e.notModified(c, reg, id, "versions")
 	if done {
 		return
 	}
@@ -267,9 +305,11 @@ func (e *Handler) ServeVersions(c *gin.Context, reg registries.Registry, id stri
 	}
 	keys := make([]string, 0, len(versions))
 	for _, v := range sortedVersions(versions) {
-		keys = append(keys, v.VersionKey)
+		if blocked == nil || blocked(v.VersionKey) == "" {
+			keys = append(keys, v.VersionKey)
+		}
 	}
-	serveJSON(c, gin.H{"versions": keys}, etag, pkg.UpdatedAt)
+	serveJSON(c, gin.H{"versions": keys}, etag, e.lastModified(pkg))
 }
 
 // ServePackageFile serves id/version/filename from the hosted registry reg:
