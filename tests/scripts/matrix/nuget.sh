@@ -48,6 +48,9 @@ mx_init
 RUNID="${MX_RUN//[^0-9]/}"
 WORK="$(mktemp -d)"
 mx_on_exit "rm -rf '${WORK}'"
+# The SDK runs as the host user so the files it writes stay the host's, and
+# NuGet's named mutex needs that user to have a passwd entry.
+printf 'root:x:0:0:root:/root:/bin/bash\nmx:x:%s:%s:matrix:/tmp/home:/bin/bash\n' "$(id -u)" "$(id -g)" >"${WORK}/passwd"
 T="/api/v1/tenants/${MX_TENANT_ID}"
 
 fail_setup() {
@@ -195,7 +198,7 @@ mkcfg wrongm "wrong-password" "mirrorM=${URL_M}/v3/index.json"
 dn() {
   local dir="$1" cfg="$2"
   shift 2
-  MX_ARGS=(-u "$(id -u):$(id -g)" -v "${WORK}:/work" -w /work -e HOME=/tmp/home -e DOTNET_CLI_HOME=/tmp/home
+  MX_ARGS=(-u "$(id -u):$(id -g)" -v "${WORK}/passwd:/etc/passwd:ro" -v "${WORK}:/work" -w /work -e HOME=/tmp/home -e DOTNET_CLI_HOME=/tmp/home
     -e "NUGET_PACKAGES=/work/${dir}/pkgs" -e NUGET_HTTP_CACHE_PATH=/tmp/home/httpcache -e "KURRA_PASSWORD=${MX_TOKEN}"
     -e DOTNET_CLI_TELEMETRY_OPTOUT=1 -e DOTNET_NOLOGO=1 -e DOTNET_SKIP_FIRST_TIME_EXPERIENCE=1 -e NO_COLOR=1)
   mx_client dotnet "$DN_IMG" bash -c "mkdir -p /tmp/home /work/${dir} && cd /work/${dir} && cp /work/cfg-${cfg}.config NuGet.Config && $*"

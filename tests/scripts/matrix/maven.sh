@@ -286,7 +286,7 @@ EOF
 }
 
 # --------------------------------------------------------------- versions
-mx_check "maven 3.9 client" expect_output 'Apache Maven 3\.9' mx_client mvnv "$MAVEN_IMG" mvn --version
+mx_check "maven 3.9+ client" expect_output 'Apache Maven 3\.(9|[1-9][0-9])\.' mx_client mvnv "$MAVEN_IMG" mvn --version
 mx_check "gradle 8 client" expect_output 'Gradle 8\.' mx_client gradlev "$GRADLE_IMG" gradle --no-daemon --version
 registries_exist() {
   local n
