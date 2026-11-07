@@ -363,6 +363,25 @@ mx_check_fails "a wrong token is refused" '401|unauthorized' wrong_token
 mx_check "a mirror takes no ChartMuseum upload (405)" http 405 -X POST "$(murl "$SM")/api/charts"
 mx_check "a mirror takes no delete (405)" http 405 -X DELETE "$(murl "$SM")/api/charts/${CH}/1.1.0"
 
+# ============================================================ blocked versions
+# Helm is pulled by digest as readily as by tag, so the API takes a manual
+# block on a mirrored chart for the whole name only: a block on one version is
+# refused and the mirror's index keeps listing both versions.
+mx_on_exit "mx_unblock helm false '${CH}' 1.1.0"
+version_block_refused() {
+  local got
+  got="$(mx_block helm false "$CH" 1.1.0)"
+  [ "$got" = 422 ] || { echo "blocking one version of a mirrored chart answered ${got}, expected 422"; return 1; }
+}
+mx_check "a block on one version of a mirrored chart is refused (422: whole-name only)" version_block_refused
+index_unchanged() {
+  local v
+  v="$(listed_versions "$SG")"
+  [ "$v" = "1.0.0 1.1.0 " ] || { echo "versions: ${v}"; return 1; }
+}
+mx_check "the merging mirror's index still lists both versions" index_unchanged
+mx_check "the refused block left the chart downloadable" http 200 "$(murl "$SG")/charts/${CH}/${CH}-1.1.0.tgz"
+
 # ================================================================ delivery mode
 # A classic chart repository is proxy only (Helm sends its credentials again to
 # a redirect target and doesn't check a chart's digest): the API refuses

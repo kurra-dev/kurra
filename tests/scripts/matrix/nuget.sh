@@ -565,4 +565,70 @@ mx_check "delivery redirect: the mirror's nupkg bytes through the redirect are t
 mx_check "delivery redirect: dotnet restores a hosted nupkg from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_restore a "$LIB" 1.0.0 "$LIB_SHA"
 mx_check "delivery redirect: dotnet restores through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_restore m "$UP" 1.0.0 "$DLV_UPSTREAM_SHA"
 
+# ================================================================ blocked versions
+# A manual block keeps the version out of the flat-container index (restore
+# resolves from it), marks it unlisted and deprecated in registration, drops it
+# from search and refuses its download with 451. Hosted: BLK 2.0.0 of registry
+# A (1.0.0 stays). Mirror: UP 1.0.0, the only version its upstream serves.
+BLK="${PREFIX}.Blk"
+is() { [ "$1" = "$2" ] || { echo "got '$1', expected '$2'"; return 1; }; } # GOT WANT
+# The blocks are set in this shell, so their cleanup is registered here too.
+mx_on_exit "mx_unblock nuget true '$(lc "$BLK")' 2.0.0"
+mx_on_exit "mx_unblock nuget false '$(lc "$UP")' 1.0.0"
+# float_restore DIR CFG ID RANGE: restore with a floating range on a clean
+# cache and print the version it resolved to.
+float_restore() {
+  local out
+  rm -rf "${WORK:?}/$1"
+  mkdir -p "$WORK/$1"
+  printf '<Project Sdk="Microsoft.NET.Sdk">\n  <PropertyGroup><TargetFramework>net8.0</TargetFramework><NuGetAudit>false</NuGetAudit></PropertyGroup>\n  <ItemGroup>\n    <PackageReference Include="%s" Version="%s" />\n  </ItemGroup>\n</Project>\n' "$3" "$4" >"$WORK/$1/p.csproj"
+  out="$(dn "$1" "$2" "dotnet restore p.csproj" 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }
+  jq -r '.libraries | keys[]' "$WORK/$1/obj/project.assets.json" | grep -i "^$3/" | head -n 1 | cut -d/ -f2
+}
+blk_versions_lack() { # BASE ID VERSION
+  local v
+  v="$(get "$(flat "$1" "$2")/index.json" | jq -c '.versions')" || return 1
+  ! printf '%s' "$v" | grep -q "\"$3\"" || { echo "index.json still lists $3: $v"; return 1; }
+}
+blk_search_lacks() { # BASE ID Q VERSION
+  get "$1/v3/search?q=$3&prerelease=true" | jq -e --arg id "$2" --arg v "$4" '[.data[] | select(.id == $id) | .versions[]? | select(.version == $v)] | length == 0' >/dev/null \
+    || { echo "search still lists $2 $4:"; get "$1/v3/search?q=$3&prerelease=true" | jq -c --arg id "$2" '.data[] | select(.id == $id)'; return 1; }
+}
+blk_registration_marked() { # BASE ID VERSION: unlisted and deprecated with the reason
+  get "$1/v3/registration/$(lc "$2")/index.json" | jq -e --arg v "$3" --arg r "$MX_BLOCK_REASON" '
+    [.items[].items[] | .catalogEntry | select(.version == $v)] | length == 1 and all(.listed == false and ((.deprecation | tostring) | contains($r)))' >/dev/null \
+    || { echo "registration does not mark $3 unlisted and deprecated:"; get "$1/v3/registration/$(lc "$2")/index.json" | jq -c '[.items[].items[] | .catalogEntry | {version, listed, deprecation}]'; return 1; }
+}
+blk_reason() { mx_curl -u "x:${MX_TOKEN}" "$1" | grep -qF "$MX_BLOCK_REASON"; } # URL
+
+BLK_PKG1="$(mknupkg "$BLK" 1.0.0)"
+BLK_PKG2="$(mknupkg "$BLK" 2.0.0)"
+mx_check "blocked hosted: push 1.0.0 of an id" push a hostedA "$BLK_PKG1"
+mx_check "blocked hosted: push 2.0.0 of an id" push a hostedA "$BLK_PKG2"
+mx_check "blocked hosted: floating * resolves 2.0.0 before the block" is "$(float_restore f-pre a "$BLK" '*')" 2.0.0
+mx_check "blocked hosted: the block on 2.0.0 is set (201)" is "$(mx_block nuget true "$(lc "$BLK")" 2.0.0)" 201
+mx_check "blocked hosted: index.json leaves 2.0.0 out" blk_versions_lack "$URL_A" "$BLK" 2.0.0
+mx_check "blocked hosted: index.json still lists 1.0.0" expect_output '"1\.0\.0"' versions "$URL_A" "$BLK"
+mx_check "blocked hosted: registration marks 2.0.0 unlisted and deprecated with the reason" blk_registration_marked "$URL_A" "$BLK" 2.0.0
+mx_check "blocked hosted: search drops 2.0.0" blk_search_lacks "$URL_A" "$BLK" "$BLK" 2.0.0
+mx_check "blocked hosted: floating * resolves 1.0.0" is "$(float_restore f-blk a "$BLK" '*')" 1.0.0
+mx_check "blocked hosted: floating [1.0.0,3.0.0) resolves 1.0.0" is "$(float_restore f-blk2 a "$BLK" '[1.0.0,3.0.0)')" 1.0.0
+mx_check_fails "blocked hosted: an exact restore of 2.0.0 finds nothing" "$MX_NOTFOUND|451|NU1301" restore r-blk a "$BLK" 2.0.0
+mx_check "blocked hosted: the 2.0.0 package answers 451" http 451 "$(nupkg_url "$URL_A" "$BLK" 2.0.0)"
+mx_check "blocked hosted: the 451 body carries the reason" blk_reason "$(nupkg_url "$URL_A" "$BLK" 2.0.0)"
+mx_check "blocked hosted: unblocking answers 204" is "$(mx_unblock nuget true "$(lc "$BLK")" 2.0.0)" 204
+mx_check "blocked hosted: after the unblock floating * resolves 2.0.0 again" is "$(float_restore f-unb a "$BLK" '*')" 2.0.0
+
+mx_check "blocked mirror: the block on the upstream's 1.0.0 is set (201)" is "$(mx_block nuget false "$(lc "$UP")" 1.0.0)" 201
+mx_check "blocked mirror: index.json leaves 1.0.0 out" blk_versions_lack "$URL_M" "$UP" 1.0.0
+mx_check "blocked mirror: registration marks 1.0.0 unlisted and deprecated with the reason" blk_registration_marked "$URL_M" "$UP" 1.0.0
+mx_check "blocked mirror: search drops 1.0.0" blk_search_lacks "$URL_M" "$UP" MxUp 1.0.0
+mx_check_fails "blocked mirror: floating * finds nothing to resolve" "$MX_NOTFOUND|NU1103|451" float_restore f-mblk m "$UP" '*'
+mx_check_fails "blocked mirror: an exact restore of 1.0.0 finds nothing" "$MX_NOTFOUND|451|NU1301" restore r-mblk m "$UP" 1.0.0
+mx_check "blocked mirror: the 1.0.0 package answers 451" http 451 "$(nupkg_url "$URL_M" "$UP" 1.0.0)"
+mx_check "blocked mirror: the 451 body carries the reason" blk_reason "$(nupkg_url "$URL_M" "$UP" 1.0.0)"
+mx_check "blocked mirror: unblocking answers 204" is "$(mx_unblock nuget false "$(lc "$UP")" 1.0.0)" 204
+mx_check "blocked mirror: after the unblock floating * resolves 1.0.0 again" is "$(float_restore f-munb m "$UP" '*')" 1.0.0
+
 mx_finish
+

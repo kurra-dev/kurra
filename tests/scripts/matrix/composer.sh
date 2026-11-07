@@ -528,4 +528,53 @@ mx_check "delivery redirect: the mirror's dist bytes through the redirect are th
 mx_check "delivery redirect: composer installs a hosted dist from storage (shasum verified, no Authorization)" mx_dlv_redirect "$REG_A" dl_composer c-a "$PLAIN" "${PLAIN}@1.0.0"
 mx_check "delivery redirect: composer installs through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_composer c-mn "$UPN" "upstream ${UPN}"
 
+# ================================================================ blocked versions
+# A manual block keeps the version out of the p2 documents and refuses its
+# dist download with 451. Hosted: PLAIN 1.1.0 of registry A (1.0.0 stays).
+# Mirror: UPN 1.0.0, the only version its upstream serves.
+mx_delivery "$REG_A" proxy || fail_setup "could not put ${SA} back to proxy delivery"
+mx_delivery "$REG_M" proxy || fail_setup "could not put ${SM} back to proxy delivery"
+is() { [ "$1" = "$2" ] || { echo "got '$1', expected '$2'"; return 1; }; } # GOT WANT
+# The blocks are set in this shell, so their cleanup is registered here too.
+mx_on_exit "mx_unblock composer true '${PLAIN}' 1.1.0"
+mx_on_exit "mx_unblock composer false '${UPN}' 1.0.0"
+# resolved DIR REGISTRY-URL NAME CONSTRAINT: a clean install; prints the locked version.
+resolved() {
+  clean_cache "blk$RANDOM$RANDOM"
+  project "$1" "$2" "$(req "$3" "$4")"
+  cupdate "$1" >&2 || return 1
+  lock_field "$1" "$3" .version
+}
+BLK_DIST_A="$(lock_field c-new "$PLAIN" .dist.url)" # the dist URL of PLAIN 1.1.0
+BLK_DIST_M="$(lock_field c-mn "$UPN" .dist.url)"
+blk_p2_lacks() { # URL NAME VERSION
+  p2 "$1" "$2" | jq -e --arg n "$2" --arg v "$3" '[.packages[$n][]? | .version] | index($v) == null' >/dev/null \
+    || { echo "p2 still lists $3:"; p2 "$1" "$2" | jq -c --arg n "$2" '[.packages[$n][]? | .version]'; return 1; }
+}
+blk_reason() { mx_curl -H "Authorization: ${MX_BASIC}" "$1" | grep -qF "$MX_BLOCK_REASON"; } # URL
+mx_check "blocked hosted: before the block ^1.0 resolves 1.1.0" is "$(resolved c-blk-pre "$URL_A" "$PLAIN" '^1.0')" 1.1.0
+mx_check "blocked hosted: the dist URL of 1.1.0 is known" bash -c "[ -n '${BLK_DIST_A}' ]"
+mx_check "blocked hosted: the block on 1.1.0 is set (201)" is "$(mx_block composer true "$PLAIN" 1.1.0)" 201
+mx_check "blocked hosted: the p2 document leaves 1.1.0 out" blk_p2_lacks "$URL_A" "$PLAIN" 1.1.0
+mx_check "blocked hosted: the p2 document still lists 1.0.0" is "$(p2_versions "$URL_A" "$PLAIN")" 1.0.0
+mx_check "blocked hosted: composer update with ^1.0 resolves 1.0.0" is "$(resolved c-blk "$URL_A" "$PLAIN" '^1.0')" 1.0.0
+mx_check "blocked hosted: composer update with * resolves 1.0.0" is "$(resolved c-blk2 "$URL_A" "$PLAIN" '*')" 1.0.0
+blk_pin() { clean_cache "blk$RANDOM"; project c-blk-pin "$URL_A" "$(req "$PLAIN" '1.1.0')"; cupdate c-blk-pin; }
+mx_check_fails "blocked hosted: an exact pin on 1.1.0 finds nothing" 'does not match the constraint|could not be found|could not find|no matching' blk_pin
+mx_check "blocked hosted: the 1.1.0 dist answers 451" http 451 "$BLK_DIST_A"
+mx_check "blocked hosted: the 451 body carries the reason" blk_reason "$BLK_DIST_A"
+mx_check "blocked hosted: unblocking answers 204" is "$(mx_unblock composer true "$PLAIN" 1.1.0)" 204
+mx_check "blocked hosted: after the unblock ^1.0 resolves 1.1.0 again" is "$(resolved c-blk-unb "$URL_A" "$PLAIN" '^1.0')" 1.1.0
+
+mx_check "blocked mirror: the block on the upstream's 1.0.0 is set (201)" is "$(mx_block composer false "$UPN" 1.0.0)" 201
+mx_check "blocked mirror: the p2 document leaves 1.0.0 out" blk_p2_lacks "$URL_M" "$UPN" 1.0.0
+blk_mirror_any() { clean_cache "blk$RANDOM"; project c-blk-m "$URL_M" "$(req "$UPN" '*')"; cupdate c-blk-m; }
+mx_check_fails "blocked mirror: composer update with * finds nothing" 'could not be found|could not find|matching|no matching' blk_mirror_any
+blk_mirror_pin() { clean_cache "blk$RANDOM"; project c-blk-mp "$URL_M" "$(req "$UPN" '1.0.0')"; cupdate c-blk-mp; }
+mx_check_fails "blocked mirror: an exact pin on 1.0.0 finds nothing" 'could not be found|could not find|matching|no matching' blk_mirror_pin
+mx_check "blocked mirror: the 1.0.0 dist answers 451" http 451 "$BLK_DIST_M"
+mx_check "blocked mirror: the 451 body carries the reason" blk_reason "$BLK_DIST_M"
+mx_check "blocked mirror: unblocking answers 204" is "$(mx_unblock composer false "$UPN" 1.0.0)" 204
+mx_check "blocked mirror: after the unblock * resolves 1.0.0 again" is "$(resolved c-blk-munb "$URL_M" "$UPN" '*')" 1.0.0
+
 mx_finish

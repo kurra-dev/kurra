@@ -72,6 +72,7 @@ APPC="mxapp${RUNID}"
 RES="mxres${RUNID}"
 STRICT="mxstr${RUNID}"
 BIG="mxbig${RUNID}"
+BLK="mxblk${RUNID}"
 
 fail_setup() {
   echo "setup failed: $*" >&2
@@ -534,6 +535,81 @@ mx_check "the push is recorded in the audit log" published_audited
 big_chart() { package 4 "$BIG" >/dev/null && helm 4 a push "/work/pkg/${BIG}-1.0.0.tgz" "oci://${PA}/charts"; }
 mx_check_fails "an oversize chart (~2 MiB, the stack sets 1 MiB) is refused over helm push" 'SIZE_INVALID|413|exceeds|too large' big_chart
 mx_check "an oversize chart is refused by the classic upload (413)" expect_status 413 chartmuseum_post "$MX_TOKEN" "$SA" "pkg/${BIG}-1.0.0.tgz"
+
+# ============================================================ blocked versions
+# A manual block on one chart version leaves it out of the classic index and
+# the OCI tag list, so a version range resolves around it, and refuses its
+# download with 451. A chart is judged by its name and chart version.
+mx_on_exit "mx_unblock helm true '${BLK}' 2.0.0"
+expect_value() { # WANT CMD...: CMD prints WANT
+  local want="$1" got
+  shift
+  got="$("$@")"
+  [ "$got" = "$want" ] || { echo "got '${got}', expected '${want}'"; return 1; }
+}
+blk_tags() { # the tags the OCI repository lists
+  hc "$HA" -u "matrix:${MX_TOKEN}" "https://${PA}/v2/charts/${BLK}/tags/list" | jq -r '[.tags[]?] | sort | join(" ")'
+}
+blk_index_versions() { classic_get "$SA" index.yaml | awk -v n="$BLK" '/^  [^ -]/ {c = ($1 == n ":")} c && /^ +(- )?version:/ {print $NF}' | sort | tr '\n' ' '; }
+# blk_pull V SOURCE CONSTRAINT: pull with a version range and print the archive's name
+blk_pull() {
+  local v="$1" dir="pull/blk$1$RANDOM"
+  mkdir -p "${WORK}/${dir}"
+  helm "$v" a repo update >/dev/null || return 1
+  helm "$v" a pull "$2" --version "$3" -d "/work/${dir}" >/dev/null || return 1
+  ls "${WORK}/${dir}"
+}
+mkchart "$BLK" 1.0.0 b1
+package 4 "$BLK" >/dev/null || fail_setup "packaging ${BLK} 1.0.0"
+mkchart "$BLK" 2.0.0 b2
+package 4 "$BLK" >/dev/null || fail_setup "packaging ${BLK} 2.0.0"
+mx_check "push the first version of the chart to be blocked (1.0.0)" helm 4 a push "/work/pkg/${BLK}-1.0.0.tgz" "oci://${PA}/charts"
+mx_check "push the second version (2.0.0)" helm 4 a push "/work/pkg/${BLK}-2.0.0.tgz" "oci://${PA}/charts"
+mx_check "before the block the OCI tag list carries both versions" expect_value "1.0.0 2.0.0" blk_tags
+mx_check "before the block the classic index carries both versions" expect_value "1.0.0 2.0.0 " blk_index_versions
+mx_check "blocking 2.0.0 answers 201" expect_value 201 mx_block helm true "$BLK" 2.0.0
+mx_check "the OCI tag list leaves the blocked version out" expect_value "1.0.0" blk_tags
+mx_check "the classic index leaves the blocked version out" expect_value "1.0.0 " blk_index_versions
+blocked_download() {
+  local body
+  local got
+  got="$(classic_status "$SA" "charts/${BLK}/${BLK}-2.0.0.tgz")"
+  [ "$got" = 451 ] || { echo "the download answered ${got}, not 451"; return 1; }
+  body="$(classic_get "$SA" "charts/${BLK}/${BLK}-2.0.0.tgz")"
+  [[ "$body" == *"$MX_BLOCK_REASON"* ]] || { echo "451 body without the reason: ${body}"; return 1; }
+}
+mx_check "the blocked version's classic download is refused (451) with the reason" blocked_download
+blocked_manifest() { # the manifest of the blocked tag: GET and HEAD
+  hstatus "$HA" 451 -u "matrix:${MX_TOKEN}" -H 'Accept: application/vnd.oci.image.manifest.v1+json' "https://${PA}/v2/charts/${BLK}/manifests/2.0.0" &&
+    hstatus "$HA" 451 -I -u "matrix:${MX_TOKEN}" -H 'Accept: application/vnd.oci.image.manifest.v1+json' "https://${PA}/v2/charts/${BLK}/manifests/2.0.0"
+}
+mx_check "the blocked tag's OCI manifest is refused (451)" blocked_manifest
+mx_check "the other version's classic download is served" expect_status 200 classic_status "$SA" "charts/${BLK}/${BLK}-1.0.0.tgz"
+for V in 4 3; do
+  mx_check "Helm ${V}: a range from the classic repository resolves around the blocked version" \
+    expect_value "${BLK}-1.0.0.tgz" blk_pull "$V" "mx${RUNID}/${BLK}" '>=1.0.0'
+  exact_blocked() { helm "$V" a pull "mx${RUNID}/${BLK}" --version 2.0.0 -d "/work/pull/blkx${V}"; }
+  mx_check_fails "Helm ${V}: asking the classic repository for the blocked version fails" 'not found|no chart version' exact_blocked
+  mx_check "Helm ${V}: a range from the OCI repository resolves around the blocked version" \
+    expect_value "${BLK}-1.0.0.tgz" blk_pull "$V" "oci://${PA}/charts/${BLK}" '>=1.0.0'
+  exact_blocked_oci() { mkdir -p "${WORK}/pull/blkxo${V}" && helm "$V" a pull "oci://${PA}/charts/${BLK}" --version 2.0.0 -d "/work/pull/blkxo${V}"; }
+  mx_check_fails "Helm ${V}: asking the OCI repository for the blocked version fails" 'not found|404|451|MANIFEST_UNKNOWN|legal' exact_blocked_oci
+done
+BLKDEP="mxblkdep${RUNID}"
+mkdir -p "${WORK}/charts/${BLKDEP}/templates"
+printf 'apiVersion: v2\nname: %s\nversion: 0.1.0\ndependencies:\n  - name: %s\n    version: ">=1.0.0"\n    repository: "%s/%s"\n' \
+  "$BLKDEP" "$BLK" "$CLASSIC" "$SA" >"${WORK}/charts/${BLKDEP}/Chart.yaml"
+blk_dependency() {
+  rm -rf "${WORK}/charts/${BLKDEP}/charts" "${WORK}/charts/${BLKDEP}/Chart.lock"
+  helm 4 a dependency update "/work/charts/${BLKDEP}" >/dev/null || return 1
+  ls "${WORK}/charts/${BLKDEP}/charts"
+}
+mx_check "helm dependency update resolves a range around the blocked version" expect_value "${BLK}-1.0.0.tgz" blk_dependency
+mx_check "unblocking answers 204" expect_value 204 mx_unblock helm true "$BLK" 2.0.0
+mx_check "the OCI tag list carries both versions again" expect_value "1.0.0 2.0.0" blk_tags
+mx_check "the classic index carries both versions again" expect_value "1.0.0 2.0.0 " blk_index_versions
+mx_check "a range from the classic repository gets 2.0.0 again" expect_value "${BLK}-2.0.0.tgz" blk_pull 4 "mx${RUNID}/${BLK}" '>=1.0.0'
+mx_check "a range from the OCI repository gets 2.0.0 again" expect_value "${BLK}-2.0.0.tgz" blk_pull 3 "oci://${PA}/charts/${BLK}" '>=1.0.0'
 
 # ================================================================ delivery mode
 # Registry A serves the same chart over OCI (which may redirect) and from its

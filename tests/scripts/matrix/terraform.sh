@@ -752,4 +752,100 @@ for c in tf tofu; do
   mx_check "delivery redirect: ${c} installs a provider through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_provider "$c" "${PM}/${NSU}/${PROVN}"
 done
 
+# ================================================================ blocked versions
+# A manual block keeps the version out of the versions documents and refuses
+# its download with 451. Hosted: module PLAIN 1.1.0 and provider PPLAIN 2.0.0
+# of registry A (1.0.0 stays). Mirror: the upstream's only version (1.0.0) of
+# module MODN and provider PROVN.
+mx_delivery "$REG_A" proxy || fail_setup "could not put ${SA} back to proxy delivery"
+mx_delivery "$REG_M" proxy || fail_setup "could not put ${SM} back to proxy delivery"
+is() { [ "$1" = "$2" ] || { echo "got '$1', expected '$2'"; return 1; }; } # GOT WANT
+# The blocks are set in this shell, so their cleanup is registered here too.
+mx_on_exit "mx_unblock terraform true '${NSA}/${PLAIN}/${SYS}' 1.1.0"
+mx_on_exit "mx_unblock terraform true '${NSA}/${PPLAIN}' 2.0.0"
+mx_on_exit "mx_unblock terraform false 'modules/${NSU}/${MODN}/${SYS}' ${VER}"
+mx_on_exit "mx_unblock terraform false 'providers/${NSU}/${PROVN}' ${VER}"
+lock_version() { sed -n 's/^ *version *= *"\(.*\)"/\1/p' "$1/.terraform.lock.hcl" | head -n 1; } # DIR
+# resolved_module CLIENT DIR SOURCE CONSTRAINT / resolved_provider: init on a
+# clean directory and print the version chosen.
+resolved_module() {
+  module_config "$2" "$3" "$4"
+  module_init "$1" "$2" "$MX_TOKEN" >&2 || return 1
+  installed_module_version "$2"
+}
+resolved_provider() {
+  provider_config "$2" "$3" "$4"
+  provider_init "$1" "$2" "$MX_TOKEN" >&2 || return 1
+  lock_version "$2"
+}
+blk_versions_lack() { # JSON-ARRAY VERSION
+  ! printf '%s' "$1" | jq -e --arg v "$2" 'index($v) != null' >/dev/null || { echo "versions still list $2: $1"; return 1; }
+}
+blk_reason() { hc "$1" "${AUTH[@]}" "$2" | grep -qF "$MX_BLOCK_REASON"; } # HOST URL
+MOD_A="${PA}/${NSA}/${PLAIN}/${SYS}"
+PROV_A="${PA}/${NSA}/${PPLAIN}"
+
+mx_check "blocked hosted: publish a second provider version to registry A (2.0.0)" expect_status 201 upload_provider "$REG_A" "$NSA" "$PPLAIN" 2.0.0 "$WORK/prov-${PPLAIN}-b"
+for c in tf tofu; do
+  mx_check "blocked hosted: ${c} resolves ~> 1.0 to the newest module version (1.1.0) before the block" is "$(resolved_module "$c" "$(fresh_dir "blk-m-pre-$c")" "$MOD_A" "~> 1.0")" 1.1.0
+done
+blk_module_archive() { printf 'https://%s:%s%s' "$1" "$HOSTREG_PORT" "$(module_location "$1" "$2" "$3" "$4")"; } # HOST NS NAME VERSION
+blk_provider_zip() { printf 'https://%s:%s%s' "$1" "$HOSTREG_PORT" "$(hc "$1" "${AUTH[@]}" "$(provider_base "${1}:${HOSTREG_PORT}" "$2" "$3")/$4/download/linux/amd64" | jq -r '.download_url // empty')"; } # HOST NS TYPE VERSION
+# The download answers refuse a blocked version, so the locations they hand
+# out are read before the block.
+BLK_MOD_A_ARCHIVE="$(blk_module_archive "$HA" "$NSA" "$PLAIN" 1.1.0)"
+BLK_PROV_A_ZIP="$(blk_provider_zip "$HA" "$NSA" "$PPLAIN" 2.0.0)"
+mx_check "blocked hosted: the block on module 1.1.0 is set (201)" is "$(mx_block terraform true "${NSA}/${PLAIN}/${SYS}" 1.1.0)" 201
+mx_check "blocked hosted: the block on provider 2.0.0 is set (201)" is "$(mx_block terraform true "${NSA}/${PPLAIN}" 2.0.0)" 201
+mx_check "blocked hosted: the module versions document leaves 1.1.0 out" blk_versions_lack "$(module_versions "$HA" "$NSA" "$PLAIN")" 1.1.0
+mx_check "blocked hosted: the module versions document still lists 1.0.0" is "$(module_versions "$HA" "$NSA" "$PLAIN")" '["1.0.0"]'
+mx_check "blocked hosted: the provider versions document leaves 2.0.0 out" blk_versions_lack "$(provider_versions "$HA" "$NSA" "$PPLAIN")" 2.0.0
+mx_check "blocked hosted: the provider versions document still lists 1.0.0" is "$(provider_versions "$HA" "$NSA" "$PPLAIN")" '["1.0.0"]'
+for c in tf tofu; do
+  mx_check "blocked hosted: ${c} resolves the module range ~> 1.0 to 1.0.0" is "$(resolved_module "$c" "$(fresh_dir "blk-m-$c")" "$MOD_A" "~> 1.0")" 1.0.0
+  mx_check "blocked hosted: ${c} resolves the provider range >= 1.0 to 1.0.0" is "$(resolved_provider "$c" "$(fresh_dir "blk-p-$c")" "$PROV_A" ">= 1.0")" 1.0.0
+  blk_pin_module() { module_config "$d" "$MOD_A" "= 1.1.0"; module_init "$c" "$d" "$MX_TOKEN"; }
+  d="$(fresh_dir "blk-mpin-$c")"
+  mx_check_fails "blocked hosted: ${c} with an exact pin on module 1.1.0 finds nothing" 'no available version|Unresolvable module version|no available releases|no versions|not found|404|Could not retrieve' blk_pin_module
+  blk_pin_provider() { provider_config "$d" "$PROV_A" "= 2.0.0"; provider_init "$c" "$d" "$MX_TOKEN"; }
+  d="$(fresh_dir "blk-ppin-$c")"
+  mx_check_fails "blocked hosted: ${c} with an exact pin on provider 2.0.0 finds nothing" 'no available releases|does not have a provider|not found|404|Failed to query|Could not retrieve|no matching' blk_pin_provider
+done
+mx_check "blocked hosted: the module 1.1.0 download answers 451" hstatus "$HA" 451 "${AUTH[@]}" "$(module_base "$PA" "$NSA" "$PLAIN")/1.1.0/download"
+mx_check "blocked hosted: the module 451 body carries the reason" blk_reason "$HA" "$(module_base "$PA" "$NSA" "$PLAIN")/1.1.0/download"
+mx_check "blocked hosted: the module 1.1.0 archive answers 451" hstatus "$HA" 451 "$BLK_MOD_A_ARCHIVE"
+mx_check "blocked hosted: the provider 2.0.0 download answers 451" hstatus "$HA" 451 "${AUTH[@]}" "$(provider_base "$PA" "$NSA" "$PPLAIN")/2.0.0/download/linux/amd64"
+mx_check "blocked hosted: the provider 451 body carries the reason" blk_reason "$HA" "$(provider_base "$PA" "$NSA" "$PPLAIN")/2.0.0/download/linux/amd64"
+mx_check "blocked hosted: the provider 2.0.0 zip answers 451" hstatus "$HA" 451 "$BLK_PROV_A_ZIP"
+mx_check "blocked hosted: unblocking the module answers 204" is "$(mx_unblock terraform true "${NSA}/${PLAIN}/${SYS}" 1.1.0)" 204
+mx_check "blocked hosted: unblocking the provider answers 204" is "$(mx_unblock terraform true "${NSA}/${PPLAIN}" 2.0.0)" 204
+for c in tf tofu; do
+  mx_check "blocked hosted: after the unblock ${c} resolves the module range to 1.1.0" is "$(resolved_module "$c" "$(fresh_dir "blk-m-unb-$c")" "$MOD_A" "~> 1.0")" 1.1.0
+  mx_check "blocked hosted: after the unblock ${c} resolves the provider range to 2.0.0" is "$(resolved_provider "$c" "$(fresh_dir "blk-p-unb-$c")" "$PROV_A" ">= 1.0")" 2.0.0
+done
+
+BLK_MOD_M_ARCHIVE="$(blk_module_archive "$HM" "$NSU" "$MODN" "$VER")" # issued before the block
+BLK_PROV_M_ZIP="$(blk_provider_zip "$HM" "$NSU" "$PROVN" "$VER")"
+mx_check "blocked mirror: the block on the upstream module 1.0.0 is set (201)" is "$(mx_block terraform false "modules/${NSU}/${MODN}/${SYS}" "$VER")" 201
+mx_check "blocked mirror: the block on the upstream provider 1.0.0 is set (201)" is "$(mx_block terraform false "providers/${NSU}/${PROVN}" "$VER")" 201
+mx_check "blocked mirror: the module versions document leaves 1.0.0 out" blk_versions_lack "$(module_versions "$HM" "$NSU" "$MODN")" "$VER"
+mx_check "blocked mirror: the provider versions document leaves 1.0.0 out" blk_versions_lack "$(provider_versions "$HM" "$NSU" "$PROVN")" "$VER"
+for c in tf tofu; do
+  d="$(fresh_dir "blk-mm-$c")"
+  blk_mirror_module() { module_config "$d" "${PM}/${NSU}/${MODN}/${SYS}" ">= 1.0"; module_init "$c" "$d" "$MX_TOKEN"; }
+  mx_check_fails "blocked mirror: ${c} finds no module version to resolve" 'no available releases|no versions|not found|Unsatisfiable|404|Could not retrieve|451' blk_mirror_module
+  d="$(fresh_dir "blk-mp-$c")"
+  blk_mirror_provider() { provider_config "$d" "${PM}/${NSU}/${PROVN}" ">= 1.0"; provider_init "$c" "$d" "$MX_TOKEN"; }
+  mx_check_fails "blocked mirror: ${c} finds no provider version to resolve" 'no available releases|does not have a provider|not found|404|Failed to query|Could not retrieve|no matching|451' blk_mirror_provider
+done
+mx_check "blocked mirror: the module 1.0.0 download answers 451" hstatus "$HM" 451 "${AUTH[@]}" "$(module_base "$PM" "$NSU" "$MODN")/${VER}/download"
+mx_check "blocked mirror: the module 451 body carries the reason" blk_reason "$HM" "$(module_base "$PM" "$NSU" "$MODN")/${VER}/download"
+mx_check "blocked mirror: the module 1.0.0 archive answers 451" hstatus "$HM" 451 "$BLK_MOD_M_ARCHIVE"
+mx_check "blocked mirror: the provider 1.0.0 download answers 451" hstatus "$HM" 451 "${AUTH[@]}" "$(provider_base "$PM" "$NSU" "$PROVN")/${VER}/download/linux/amd64"
+mx_check "blocked mirror: the provider 1.0.0 zip answers 451" hstatus "$HM" 451 "$BLK_PROV_M_ZIP"
+mx_check "blocked mirror: unblocking the module answers 204" is "$(mx_unblock terraform false "modules/${NSU}/${MODN}/${SYS}" "$VER")" 204
+mx_check "blocked mirror: unblocking the provider answers 204" is "$(mx_unblock terraform false "providers/${NSU}/${PROVN}" "$VER")" 204
+mx_check "blocked mirror: after the unblock the module range resolves 1.0.0 again" is "$(resolved_module tf "$(fresh_dir blk-mm-unb)" "${PM}/${NSU}/${MODN}/${SYS}" ">= 1.0")" "$VER"
+mx_check "blocked mirror: after the unblock the provider range resolves 1.0.0 again" is "$(resolved_provider tf "$(fresh_dir blk-mp-unb)" "${PM}/${NSU}/${PROVN}" ">= 1.0")" "$VER"
+
 mx_finish

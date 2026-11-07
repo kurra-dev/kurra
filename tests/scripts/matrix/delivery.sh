@@ -224,11 +224,11 @@ else
 fi
 
 # =============================================================== governance
-GOV_BODY="{\"ecosystem\":\"npm\",\"name\":\"${PKG}\",\"version\":\"1.0.0\",\"decision\":\"block\",\"reason\":\"matrix delivery check\"}"
-mx_on_exit "mx_api -o /dev/null -X DELETE '${T}/artifacts/governance?ecosystem=npm&name=${PKG}&version=1.0.0'"
+# The package is published to a hosted registry, so its override is the hosted one.
+mx_on_exit "mx_unblock npm true '${PKG}' 1.0.0"
 gov_set() {
   local code
-  code="$(mx_api -o /dev/null -w '%{http_code}' -X POST -d "$GOV_BODY" "${T}/artifacts/governance")"
+  code="$(mx_block npm true "$PKG" 1.0.0)"
   case "$code" in 200 | 201 | 204) ;; *) echo "denylisting answered ${code}"; return 1 ;; esac
 }
 mx_check "governance: denylist ${PKG}@1.0.0" gov_set
@@ -246,7 +246,7 @@ mx_check_fails "governance: npm cannot install the denylisted version" '451|E451
 mx_check "governance: npm's failed install never reached storage" mx_storage_untouched
 gov_clear() {
   local code
-  code="$(mx_api -o /dev/null -w '%{http_code}' -X DELETE "${T}/artifacts/governance?ecosystem=npm&name=${PKG}&version=1.0.0")"
+  code="$(mx_unblock npm true "$PKG" 1.0.0)"
   case "$code" in 200 | 204) ;; *) echo "clearing the denylist entry answered ${code}"; return 1 ;; esac
 }
 mx_check "governance: lifting the denylist entry" gov_clear

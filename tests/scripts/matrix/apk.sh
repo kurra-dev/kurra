@@ -75,6 +75,7 @@ BADSIG="${NS}-bad"
 BIG="${NS}-big"
 RMP="${NS}-rem" # removed, restored
 RMQ="${NS}-prg" # removed, purged
+BLK="${NS}-blk" # two versions, the newer blocked
 SHADOW="mxshadow${RUNID}-pub"
 UPN="mxup${RUNID}-n"
 UPC="mxup${RUNID}-c"
@@ -111,6 +112,8 @@ apk_build \$D ${RMQ} 1.0-r0
 APK_SIGN=/work/keys/other-${RUNID} apk_build \$D ${BADSIG} 1.0-r0
 unset APK_SIGN
 apk_build \$D ${UNS} 1.0-r0
+apk_build \$D ${BLK} 1.0-r0
+apk_build \$D ${BLK} 2.0-r0
 APK_BIGBYTES=2097152 apk_build \$D ${BIG} 1.0-r0
 printf 'not an apk' >\$D/${NS}-junk-1.0-r0.apk
 
@@ -558,6 +561,59 @@ mx_check "revoke: the key is revoked" revoke_upstream_key
 mx_check "revoke: the cached package is refused on the next pull (451)" http 451 "$R_PKG"
 mx_check "revoke: it stays refused (451)" http 451 "$R_PKG"
 mx_check "revoke: the tenant's policy is put back" policy_restore
+
+# ============================================================ blocked versions
+# A manual block on one version of a hosted package leaves it out of the
+# rebuilt index (registry B signs nothing, so the next read rebuilds it) and
+# refuses its file with 451. A mirror's index is the upstream's signed bytes
+# and still lists the version; only its download is refused. Both are judged
+# by the package name and its pkgver.
+mx_on_exit "mx_unblock apk true '${BLK}' 2.0-r0"
+mx_on_exit "mx_unblock apk false '${UPN}' 1.0-r0"
+expect_value() { # WANT CMD...: CMD prints WANT
+  local want="$1" got
+  shift
+  got="$("$@")"
+  [ "$got" = "$want" ] || { echo "got '${got}', expected '${want}'"; return 1; }
+}
+refused_451() { # URL: 451, and the body carries the block's reason
+  local body
+  http 451 "$1" || return 1
+  body="$(mx_curl -H "Authorization: ${MX_BASIC}" "$1")"
+  [[ "$body" == *"$MX_BLOCK_REASON"* ]] || { echo "451 body without the reason: ${body}"; return 1; }
+}
+index_versions() { # SLUG NAME: the versions of NAME in the served x86_64 index
+  index_text "$1" x86_64 | awk -v n="$2" '/^P:/ {p = substr($0, 3)} /^V:/ && p == n {print substr($0, 3)}' | sort | tr '\n' ' '
+}
+BLK_CONF="$(NOKEY "$SB")"
+MIRROR_CONF="$(conf "$SM" "$UPSTREAM_KEY" "$UPSTREAM_KEY")"
+mx_check "upload the first version of the package to be blocked (1.0-r0)" upload_ok "$REG_B" "$(apkfile "$BLK" 1.0-r0)"
+mx_check "upload the second version (2.0-r0)" upload_ok "$REG_B" "$(apkfile "$BLK" 2.0-r0)"
+both "before the block apk installs the newest version" installs "$BLK_CONF" "$BLK" "$BLK" "${BLK}@2.0-r0" --allow-untrusted
+mx_check "blocking 2.0-r0 answers 201" expect_value 201 mx_block apk true "$BLK" 2.0-r0
+mx_check "the blocked version's file is refused (451) with the reason" refused_451 "$(pkg_url "$SB" "$BLK" 2.0-r0)"
+blocked_not_listed() {
+  local v
+  v="$(index_versions "$SB" "$BLK")"
+  case "$v" in *2.0-r0*) echo "the index lists the blocked version: ${v}"; return 1 ;; esac
+}
+mx_check "the rebuilt index no longer lists 2.0-r0" blocked_not_listed
+mx_check "the rebuilt index still lists 1.0-r0" expect_value "1.0-r0 " index_versions "$SB" "$BLK"
+both "with 2.0-r0 blocked the plain install gets 1.0-r0" installs "$BLK_CONF" "$BLK" "$BLK" "${BLK}@1.0-r0" --allow-untrusted
+blocked_pinned() { installs "$BLK_CONF" "${BLK}=2.0-r0" "$BLK" "${BLK}@2.0-r0" --allow-untrusted; }
+both_fails "installing the blocked version by number fails as not available" 'unable to select|no such package|constraint|not found' blocked_pinned
+mx_check "unblocking answers 204" expect_value 204 mx_unblock apk true "$BLK" 2.0-r0
+both "after the unblock the plain install gets 2.0-r0 again" installs "$BLK_CONF" "$BLK" "$BLK" "${BLK}@2.0-r0" --allow-untrusted
+mx_check "the unblocked file is served again" http 200 "$(pkg_url "$SB" "$BLK" 2.0-r0)"
+
+mx_check "blocking the mirror's package answers 201" expect_value 201 mx_block apk false "$UPN" 1.0-r0
+mx_check "the mirror's file is refused (451) with the reason" refused_451 "$UPSTREAM_PKG"
+mirror_still_listed() { expect_value "1.0-r0 " index_versions "$SM" "$UPN"; }
+mx_check "the mirror's signed index still lists the blocked version" mirror_still_listed
+mirror_blocked_install() { installs "$MIRROR_CONF" "${UPN}=1.0-r0" "$UPN" "${UPN}@1.0-r0"; }
+both_fails "apk installing the blocked mirrored version fails at the download (451)" '451|IO ERROR|unrecognized server error' mirror_blocked_install
+mx_check "unblocking the mirror's package answers 204" expect_value 204 mx_unblock apk false "$UPN" 1.0-r0
+both "after the unblock apk installs through the mirror again" installs "$MIRROR_CONF" "$UPN" "$UPN" "${UPN}@1.0-r0"
 
 # ================================================================ delivery mode
 # apk-tools sends its credentials again to a redirect target, which object

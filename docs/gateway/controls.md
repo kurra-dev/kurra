@@ -404,7 +404,9 @@ written only in the file ([license checking](#license-checking-in-detail)).
 #### Governance blocks
 
 A version a manual block (a governance override) refuses is known to the client from the listing, so a range or
-"latest" never selects it. The listing reads the manual blocks as it is served (cached for a few seconds and dropped
+"latest" never selects it. A package published to a hosted registry and the mirrors' package of the same name are
+blocked apart: an override set with `hosted: true` applies to the hosted package only, and one without it to the
+mirrors' package only. The listing reads the manual blocks as it is served (cached for a few seconds and dropped
 when an override changes), not after a download was refused, so a block shows at once. A mirror's listing is not
 judged by the advisory and license checkers, which would cost an upstream or database lookup per listed version; what
 they refuse reaches a listing as the other refusals below do. The console keeps listing the version with the reason, and its

@@ -70,6 +70,7 @@ GONE="${NS}-gone"
 SIGP="${NS}-sig"
 SIGR="${NS}-sigrm"
 BIG="${NS}-big"
+BLK="${NS}-blk" # two versions, the newer blocked
 STRICT="mxz${RUNID}-strict"
 RSV="mxrsv${RUNID}-name"
 TOOL="/usr/bin/mxtool${RUNID}"
@@ -111,6 +112,8 @@ build \$R/goneb ${GONE} 2.0 1
 build \$R/sig ${SIGP} 1.0 1
 build \$R/sigr ${SIGR} 1.0 1
 build \$R/shadow ${SHADOW} 1.0 1
+build \$R/blk1 ${BLK} 1.0 1
+build \$R/blk2 ${BLK} 2.0 1
 BIGBYTES=2097152 build \$R/big ${BIG} 1.0 1
 U=/work/up/Packages
 TAG=-upstream build \$U ${SHADOW} 1.0 1
@@ -490,6 +493,60 @@ mx_check "another package of the mirror is still served" installs client "$SM" d
 mx_check "an upload of a ~2 MiB package is rejected with 413 (the stack sets 1 MiB)" \
   upload_expect 413 "$REG_A" "$(rpmfile big "$BIG" 1.0 1)"
 mx_check "the rejected oversize package was not stored (404)" http 404 "$(pkg_url "$URL_A" "$BIG" 1.0 1)"
+
+# ============================================================ blocked versions
+# A manual block on one version of a hosted package leaves it out of the
+# rebuilt repodata (registry B signs nothing, so the next read rebuilds it) and
+# refuses its file with 451. A mirror's repodata is the upstream's and still
+# lists the version; only its download is refused. A hosted package is judged
+# by its version-release.arch, a mirrored one by version-release.
+mx_on_exit "mx_unblock rpm true '${BLK}' 2.0-1.noarch"
+mx_on_exit "mx_unblock rpm false '${UPN}' 1.0-1"
+expect_value() { # WANT CMD...: CMD prints WANT
+  local want="$1" got
+  shift
+  got="$("$@")"
+  [ "$got" = "$want" ] || { echo "got '${got}', expected '${want}'"; return 1; }
+}
+refused_451() { # URL: 451, and the body carries the block's reason
+  local body
+  http 451 "$1" || return 1
+  body="$(mx_curl -H "Authorization: ${MX_BASIC}" "$1")"
+  [[ "$body" == *"$MX_BLOCK_REASON"* ]] || { echo "451 body without the reason: ${body}"; return 1; }
+}
+mx_check "upload the first version of the package to be blocked (1.0-1)" pub "$REG_B" blk1 "$BLK" 1.0 1
+mx_check "upload the second version (2.0-1)" pub "$REG_B" blk2 "$BLK" 2.0 1
+mx_check "before the block dnf5 installs the newest version" installs client "$SB" dnf "$BLK" "$BLK" "${BLK}@2.0-1"
+mx_check "blocking 2.0-1.noarch answers 201" expect_value 201 mx_block rpm true "$BLK" 2.0-1.noarch
+mx_check "the blocked version's file is refused (451) with the reason" refused_451 "$(pkg_url "$URL_B" "$BLK" 2.0 1)"
+mx_check "the other version's file is still served" http 200 "$(pkg_url "$URL_B" "$BLK" 1.0 1)"
+blocked_not_listed() {
+  local out
+  out="$(client "$SB" "dnf repoquery ${BLK} 2>&1")" || { printf '%s\n' "$out"; return 1; }
+  printf '%s' "$out" | grep -q "${BLK}-0:1.0-1" && ! printf '%s' "$out" | grep -q "${BLK}-0:2.0-1" || { printf '%s\n' "$out"; return 1; }
+}
+mx_check "the rebuilt repodata lists only 1.0-1 (dnf5 repoquery)" blocked_not_listed
+mx_check "dnf5 installs the package by name and gets 1.0-1" installs client "$SB" dnf "$BLK" "$BLK" "${BLK}@1.0-1"
+mx_check "yum on rockylinux 9 installs the package by name and gets 1.0-1" installs rocky "$SB" yum "$BLK" "$BLK" "${BLK}@1.0-1"
+mx_check_fails "installing the blocked version by number fails as not available (dnf5)" 'no match|unable to find' \
+  dnf_fails client "$SB" dnf "${BLK}-2.0-1"
+mx_check_fails "installing the blocked version by number fails as not available (yum)" 'no match|unable to find' \
+  dnf_fails rocky "$SB" yum "${BLK}-2.0-1"
+mx_check "unblocking answers 204" expect_value 204 mx_unblock rpm true "$BLK" 2.0-1.noarch
+mx_check "after the unblock the plain install gets 2.0-1 again" installs client "$SB" dnf "$BLK" "$BLK" "${BLK}@2.0-1"
+mx_check "the unblocked file is served again" http 200 "$(pkg_url "$URL_B" "$BLK" 2.0 1)"
+
+MIRROR_BLK_URL="$(pkg_url "$URL_M" "$UPN" 1.0 1)"
+mx_check "blocking the mirror's package (1.0-1) answers 201" expect_value 201 mx_block rpm false "$UPN" 1.0-1
+mx_check "the mirror's file is refused (451) with the reason" refused_451 "$MIRROR_BLK_URL"
+mx_check "the mirror's repodata still lists the blocked version" \
+  expect_output "${UPN}-0:1.0-1" client "$SM" "dnf repoquery ${UPN} 2>&1"
+mx_check_fails "dnf5 installing the blocked mirrored version fails at the download (451)" '451|legal reasons' \
+  dnf_fails client "$SM" dnf "$UPN"
+mx_check_fails "yum on rockylinux 9 fails at the download too (451)" '451|legal reasons' \
+  dnf_fails rocky "$SM" yum "$UPN"
+mx_check "unblocking the mirror's package answers 204" expect_value 204 mx_unblock rpm false "$UPN" 1.0-1
+mx_check "after the unblock dnf5 installs through the mirror again" installs client "$SM" dnf "$UPN" "$UPN" "${UPN}@1.0-1"
 
 # ================================================================ delivery mode
 # Hosted registry A (PLAIN 1.0-1) and the mirror (UPN 1.0-1, cached above),

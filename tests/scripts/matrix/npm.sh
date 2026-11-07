@@ -430,4 +430,72 @@ for c in "${DLV_CLIENTS[@]}"; do
     mx_dlv_redirect "$REG_M" dl_loads "$c" "$URL_M" "$UPSTREAM_PKG" ""
 done
 
+# ============================================================ blocked versions
+# A manually blocked version stays in the console, its download is refused with
+# 451, and the packument marks it deprecated and moves latest off it.
+BLK="mxp${RUNID}-blk"
+AUTH=(-H "Authorization: Bearer ${MX_TOKEN}")
+mx_on_exit "mx_unblock npm true '${BLK}' 1.1.0"
+publish p-blk1 "$BLK" 1.0.0 "$URL_A" >/dev/null 2>&1 || fail_setup "publish ${BLK}@1.0.0"
+publish p-blk2 "$BLK" 1.1.0 "$URL_A" >/dev/null 2>&1 || fail_setup "publish ${BLK}@1.1.0"
+blk_resolves() { # WANT: a caret range installs WANT
+  install c-blk "$URL_A" "${BLK}@^1.0.0" >/dev/null || return 1
+  [ "$(jq -r --arg n "$BLK" '.packages["node_modules/" + $n].version' "$WORK/c-blk/package-lock.json")" = "$1" ] \
+    || { echo "locked $(jq -r --arg n "$BLK" '.packages["node_modules/" + $n].version' "$WORK/c-blk/package-lock.json"), expected $1"; return 1; }
+}
+mx_check "blocked: the range resolves to 1.1.0 before the block" blk_resolves 1.1.0
+blk_set() { [ "$(mx_block npm true "$BLK" 1.1.0)" = 201 ]; }
+blk_clear() { [ "$(mx_unblock npm true "$BLK" 1.1.0)" = 204 ]; }
+mx_check "blocked: block 1.1.0" blk_set
+blk_resolves_clean() { CACHE="blk$RANDOM$RANDOM" blk_resolves "$1"; }
+mx_check "blocked: a range resolves to 1.0.0, not the blocked 1.1.0" blk_resolves_clean 1.0.0
+blk_exact() { CACHE="blk$RANDOM$RANDOM" install c-blk-exact "$URL_A" "${BLK}@1.1.0"; }
+mx_check_fails "blocked: an exact install of 1.1.0 is refused" '451|E451|blocked|unavailable' blk_exact
+blk_tgz_451() {
+  mx_status 451 "${AUTH[@]}" "${URL_A}/${BLK}/-/${BLK}-1.1.0.tgz" || return 1
+  mx_curl "${AUTH[@]}" "${URL_A}/${BLK}/-/${BLK}-1.1.0.tgz" | grep -q "$MX_BLOCK_REASON" || { echo "451 body lacks the reason"; return 1; }
+}
+mx_check "blocked: the tarball download is 451 and the body carries the reason" blk_tgz_451
+blk_packument() {
+  packument "$URL_A" "$BLK" | jq -e --arg r "$MX_BLOCK_REASON" \
+    '(.versions["1.1.0"].deprecated | tostring | contains($r)) and .["dist-tags"].latest == "1.0.0"' >/dev/null \
+    || { packument "$URL_A" "$BLK" | jq -c '{latest: .["dist-tags"], dep: .versions["1.1.0"].deprecated}'; return 1; }
+}
+mx_check "blocked: the packument marks 1.1.0 deprecated with the reason and latest moves to 1.0.0" blk_packument
+mx_check "blocked: an unqualified install gets 1.0.0" blk_resolves_clean 1.0.0
+mx_check "blocked: unblock 1.1.0" blk_clear
+mx_check "blocked: after the unblock the range resolves to 1.1.0 again" blk_resolves_clean 1.1.0
+
+# The mirror's package is overridden apart from a hosted one; its only version
+# is marked and latest is dropped.
+mx_on_exit "mx_unblock npm false '${UPSTREAM_PKG}' 1.0.0"
+mblk_set() { [ "$(mx_block npm false "$UPSTREAM_PKG" 1.0.0)" = 201 ]; }
+mblk_clear() { [ "$(mx_unblock npm false "$UPSTREAM_PKG" 1.0.0)" = 204 ]; }
+mblk_install() { CACHE="mblk$RANDOM$RANDOM" install c-mblk "$URL_M" "${UPSTREAM_PKG}${1:-}"; }
+mx_check "blocked mirror: block the upstream package's 1.0.0" mblk_set
+mblk_packument() {
+  packument "$URL_M" "$UPSTREAM_PKG" | jq -e --arg r "$MX_BLOCK_REASON" \
+    '(.versions["1.0.0"].deprecated | tostring | contains($r)) and (.["dist-tags"].latest? != "1.0.0")' >/dev/null \
+    || { packument "$URL_M" "$UPSTREAM_PKG" | jq -c '{tags: .["dist-tags"], dep: .versions["1.0.0"].deprecated}'; return 1; }
+}
+mx_check "blocked mirror: the packument marks 1.0.0 deprecated with the reason and has no latest on it" mblk_packument
+mblk_exact() {
+  local out rc=0
+  out="$(CACHE="mblk$RANDOM$RANDOM" install c-mblk-exact "$URL_M" "${UPSTREAM_PKG}@1.0.0" 2>&1)" || rc=$?
+  printf '%s\n' "$out"
+  return "$rc"
+}
+mx_check_fails "blocked mirror: an exact install of 1.0.0 is refused" '451|E451|blocked|unavailable' mblk_exact
+mblk_tgz_451() {
+  mx_status 451 "${AUTH[@]}" "${URL_M}/${UPSTREAM_PKG}/-/${UPSTREAM_PKG}-1.0.0.tgz" || return 1
+  mx_curl "${AUTH[@]}" "${URL_M}/${UPSTREAM_PKG}/-/${UPSTREAM_PKG}-1.0.0.tgz" | grep -q "$MX_BLOCK_REASON" || { echo "451 body lacks the reason"; return 1; }
+}
+mx_check "blocked mirror: the tarball download is 451 and the body carries the reason" mblk_tgz_451
+mx_check "blocked mirror: unblock 1.0.0" mblk_clear
+mblk_resolves() {
+  mblk_install >/dev/null || return 1
+  [ "$(jq -r --arg n "$UPSTREAM_PKG" '.packages["node_modules/" + $n].version' "$WORK/c-mblk/package-lock.json")" = 1.0.0 ]
+}
+mx_check "blocked mirror: after the unblock the package installs through the mirror again" mblk_resolves
+
 mx_finish

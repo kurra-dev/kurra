@@ -463,4 +463,54 @@ mx_check "delivery redirect: the mirror's crate bytes through the redirect are t
 mx_check "delivery redirect: cargo fetches a hosted crate from storage (cksum verified, no Authorization)" mx_dlv_redirect "$REG_A" dl_fetch c-add
 mx_check "delivery redirect: cargo fetches through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_fetch c-mn
 
+# ============================================================ blocked versions
+# A manually blocked version stays in the console, its download is refused with
+# 451, and the sparse index marks it yanked so a resolver skips it.
+BLK="mxc${RUNID}-blk"
+mx_on_exit "mx_unblock cargo true '${BLK}' 1.1.0"
+publish p-blk1 "$BLK" 1.0.0 mxa >/dev/null 2>&1 || fail_setup "publish ${BLK} 1.0.0"
+publish p-blk2 "$BLK" 1.1.0 mxa >/dev/null 2>&1 || fail_setup "publish ${BLK} 1.1.0"
+blk_resolves() { # NAME REQ WANT: a fresh resolution of REQ picks WANT
+  clean_home "$1"
+  consumer "c-blk-$1" "$(dep_line bk "$BLK" "$2" mxa)" 'println!("{}", bk::value());'
+  [ "$(run_consumer "c-blk-$1")" = "${BLK}@$3" ] || { echo "did not build ${BLK}@$3"; return 1; }
+}
+mx_check "blocked: a requirement of 1 resolves to 1.1.0 before the block" blk_resolves pre 1 1.1.0
+blk_set() { [ "$(mx_block cargo true "$BLK" 1.1.0)" = 201 ]; }
+blk_clear() { [ "$(mx_unblock cargo true "$BLK" 1.1.0)" = 204 ]; }
+mx_check "blocked: block 1.1.0" blk_set
+mx_check "blocked: a requirement of 1 now resolves to 1.0.0" blk_resolves mid 1 1.0.0
+blk_pin() { clean_home pin; consumer c-blk-pin "$(dep_line bk "$BLK" '=1.1.0' mxa)" 'println!("{}", bk::value());'; run_consumer c-blk-pin; }
+mx_check_fails "blocked: an exact requirement on 1.1.0 fails as yanked" 'yanked' blk_pin
+blk_download() { mx_status 451 -H "Authorization: ${MX_TOKEN}" "${URL_A}/api/v1/crates/${BLK}/1.1.0/download"; }
+mx_check "blocked: the crate download is 451" blk_download
+blk_download_body() { mx_curl -H "Authorization: ${MX_TOKEN}" "${URL_A}/api/v1/crates/${BLK}/1.1.0/download" | grep -q "$MX_BLOCK_REASON"; }
+mx_check "blocked: the 451 body carries the reason" blk_download_body
+blk_index() { [ "$(yanked_flag_of "$BLK" 1.1.0)" = true ] && [ "$(yanked_flag_of "$BLK" 1.0.0)" = false ]; }
+yanked_flag_of() { index_lines "$URL_A" "$1" | jq -s -r --arg v "$2" '.[] | select(.vers == $v) | .yanked'; } # NAME VERSION
+mx_check "blocked: the sparse index marks 1.1.0 yanked and 1.0.0 not" blk_index
+mx_check "blocked: unblock 1.1.0" blk_clear
+mx_check "blocked: after the unblock a requirement of 1 resolves to 1.1.0 again" blk_resolves post 1 1.1.0
+
+# The mirror's crate is overridden apart from a hosted one; its only version is
+# yanked in the sparse index.
+mx_on_exit "mx_unblock cargo false '${UPN}' 1.0.0"
+mblk_set() { [ "$(mx_block cargo false "$UPN" 1.0.0)" = 201 ]; }
+mblk_clear() { [ "$(mx_unblock cargo false "$UPN" 1.0.0)" = 204 ]; }
+mblk_build() { # NAME REQ
+  clean_home "$1"
+  consumer "c-mblk-$1" "$(dep_line up "$UPN" "$2" mxm)" 'println!("{}", up::value());'
+  run_consumer "c-mblk-$1"
+}
+mx_check "blocked mirror: block the upstream crate's 1.0.0" mblk_set
+mblk_index() { [ "$(index_lines "$URL_M" "$UPN" | jq -s -r '.[] | select(.vers == "1.0.0") | .yanked')" = true ]; }
+mx_check "blocked mirror: the sparse index marks 1.0.0 yanked" mblk_index
+mx_check_fails "blocked mirror: resolving the crate fails as yanked" 'yanked' mblk_build mid 1
+mblk_download() { mx_status 451 -H "Authorization: ${MX_TOKEN}" "${URL_M}/api/v1/crates/${UPN}/1.0.0/download"; }
+mx_check "blocked mirror: the crate download is 451" mblk_download
+mblk_download_body() { mx_curl -H "Authorization: ${MX_TOKEN}" "${URL_M}/api/v1/crates/${UPN}/1.0.0/download" | grep -q "$MX_BLOCK_REASON"; }
+mx_check "blocked mirror: the 451 body carries the reason" mblk_download_body
+mx_check "blocked mirror: unblock 1.0.0" mblk_clear
+mx_check "blocked mirror: after the unblock the crate builds through the mirror again" mblk_build post 1
+
 mx_finish
