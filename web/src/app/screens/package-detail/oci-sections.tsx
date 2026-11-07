@@ -233,7 +233,7 @@ export function ChartMetadataSection({ m }: { m: PackageDetailModel }) {
   );
 }
 
-/** Enterprise: an automatically generated CycloneDX SBOM for the manifest, downloadable when ready. */
+/** Enterprise: the manifest's generated CycloneDX SBOM, or a homebrew bottle's embedded SPDX one, downloadable when ready. */
 export function SbomSection({ m }: { m: PackageDetailModel }) {
   const t = usePackageDetailMessages();
   const apiError = useApiErrorCopy();
@@ -306,16 +306,30 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
     ) : (
       <Unavailable>{t.sbomFailedNoRetry}</Unavailable>
     );
+  } else if (d?.status === "absent") {
+    // Nothing a retry can change: the bottle's bytes are fixed by its digest.
+    body = (
+      <Unavailable>
+        {t.sbomAbsent}
+        {d.error ? ` ${d.error}` : ""}
+      </Unavailable>
+    );
   } else if (d?.status === "pending") {
-    body = <p className="m-0 text-body text-fg-muted">{t.sbomGenerating}</p>;
+    body = (
+      <p className="m-0 text-body text-fg-muted">
+        {m.isHomebrew ? t.sbomReadingBottle : t.sbomGenerating}
+      </p>
+    );
   } else {
-    body = <Unavailable>{t.sbomNone}</Unavailable>;
+    body = (
+      <Unavailable>{m.isHomebrew ? t.sbomNoneBottle : t.sbomNone}</Unavailable>
+    );
   }
 
   return (
     <Section
       title={t.sbomPanel}
-      description={t.sbomDescription}
+      description={m.isHomebrew ? t.sbomDescriptionBottle : t.sbomDescription}
       locked={locked}
       status={
         m.entitlements.isLoading || (unlocked && s.isLoading)
