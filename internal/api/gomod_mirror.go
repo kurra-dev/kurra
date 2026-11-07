@@ -1,6 +1,8 @@
 package api
 
 import (
+	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -115,6 +117,45 @@ func writeGoMetadata(c *gin.Context, art registry.Artifact, res cache.MetadataRe
 	}
 }
 
+// goHideBlocked leaves the versions the blocklist blocks out of a version
+// list, and reports hidden when the one version @latest or a query answers is
+// blocked, which reads as nothing found. art is the module as the downloads
+// judge it.
+func goHideBlocked(ctx context.Context, gw *cache.Gateway, principal auth.Principal, art registry.Artifact, metaPath string, res cache.MetadataResponse) (cache.MetadataResponse, bool) {
+	art.Path = ""
+	if metaPath == "@v/list" {
+		var versions []string
+		for _, v := range strings.Split(string(res.Body), "\n") {
+			if v = strings.TrimSpace(v); v != "" {
+				versions = append(versions, v)
+			}
+		}
+		mark, _ := BlocklistMarks(ctx, gw, principal, art, versions)
+		if mark == nil {
+			return res, false
+		}
+		var kept []string
+		for _, v := range versions {
+			if mark(v) == "" {
+				kept = append(kept, v)
+			}
+		}
+		res.Body = []byte(strings.Join(kept, "\n"))
+		if len(kept) > 0 {
+			res.Body = append(res.Body, '\n')
+		}
+		return res, false
+	}
+	var info struct {
+		Version string `json:"Version"`
+	}
+	if json.Unmarshal(res.Body, &info) != nil || info.Version == "" {
+		return res, false
+	}
+	mark, _ := BlocklistMarks(ctx, gw, principal, art, []string{info.Version})
+	return res, mark != nil && mark(info.Version) != ""
+}
+
 // serveGoMirrorMeta live-proxies module's @latest (a single version's .info
 // JSON), @v/list (a newline-separated version list) or the .info of a version
 // query (a branch, a commit) — whichever metaPath the handler matched —
@@ -156,6 +197,13 @@ func serveGoMirrorMeta(c *gin.Context, deps Deps, reg registries.Registry, escap
 	contentType := "text/plain; charset=utf-8"
 	if strings.HasSuffix(metaPath, ".info") {
 		contentType = "application/json; charset=utf-8"
+	}
+	if res.StatusCode == http.StatusOK && deps.Gateway.HasBlocklist() {
+		var hidden bool
+		if res, hidden = goHideBlocked(c.Request.Context(), deps.Gateway, principal, art, metaPath, res); hidden {
+			c.String(http.StatusNotFound, "not found")
+			return
+		}
 	}
 	writeGoMetadata(c, art, res, contentType)
 }

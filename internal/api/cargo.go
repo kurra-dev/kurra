@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -575,6 +576,47 @@ func cargoIndexCksum(body []byte, version string) string {
 	return cksum
 }
 
+// cargoYankBlocked marks every version of the crate the blocklist blocks as
+// yanked in the index body, so cargo does not pick it for a new resolution;
+// a lockfile pin still reaches the download, which is refused with the
+// reason. Only the lines changed are rewritten.
+func cargoYankBlocked(ctx context.Context, gw *cache.Gateway, principal auth.Principal, art registry.Artifact, body []byte) []byte {
+	lines := bytes.Split(body, []byte("\n"))
+	type entry struct {
+		line int
+		vers string
+	}
+	var entries []entry
+	var versions []string
+	for i, line := range lines {
+		var e struct {
+			Vers string `json:"vers"`
+		}
+		if json.Unmarshal(line, &e) == nil && e.Vers != "" {
+			entries = append(entries, entry{i, e.Vers})
+			versions = append(versions, e.Vers)
+		}
+	}
+	mark, _ := BlocklistMarks(ctx, gw, principal, art, versions)
+	if mark == nil {
+		return body
+	}
+	for _, e := range entries {
+		if mark(e.vers) == "" {
+			continue
+		}
+		var obj map[string]json.RawMessage
+		if json.Unmarshal(lines[e.line], &obj) != nil {
+			continue
+		}
+		obj["yanked"] = json.RawMessage("true")
+		if out, err := json.Marshal(obj); err == nil {
+			lines[e.line] = out
+		}
+	}
+	return bytes.Join(lines, []byte("\n"))
+}
+
 // cargoIndexHandler answers a per-crate sparse-index file. A mirror
 // live-proxies its upstream's file through cache.Gateway.FetchMetadataLiveStale:
 // credentialed, rate-limited against the upstream's own budget, coalesced,
@@ -631,6 +673,9 @@ func cargoIndexHandler(c *gin.Context, deps Deps, path string) {
 		return
 	case http.StatusOK:
 		body := res.Body
+		if deps.Gateway.HasBlocklist() {
+			body = cargoYankBlocked(c.Request.Context(), deps.Gateway, principal, art, body)
+		}
 		// The upstream's own ETag is not passed through, so one derived from
 		// the bytes served lets cargo's If-None-Match be answered with a 304.
 		setStaleHeaders(c, res)
