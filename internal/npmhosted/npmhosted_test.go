@@ -601,7 +601,10 @@ func (e *npmEnv) addHosted(tenantID, slug string) registries.Registry {
 	return e.regs.add(registries.Registry{TenantID: tenantID, Ecosystem: ecosystem.NPM, Kind: registries.KindHosted, Slug: slug, DisplayName: slug})
 }
 
-func newNpmEnv(t *testing.T) *npmEnv {
+func newNpmEnv(t *testing.T) *npmEnv { return newNpmEnvTB(t) }
+
+// newNpmEnvTB is newNpmEnv for a benchmark too.
+func newNpmEnvTB(t testing.TB) *npmEnv {
 	t.Helper()
 	blobs := memstore.New()
 	packages := newFakeNpmPackageStore()
