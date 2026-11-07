@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -53,9 +54,9 @@ func indexETag(format pypiindex.Format, parts ...any) string {
 
 // fileObjects builds the PEP 691 file objects of files, with their urls under
 // registryURL. Versions lists each release once, in the order its first file
-// was uploaded. A file mark (nil: none) has a message for, by its name or its
-// version, is marked yanked with it.
-func fileObjects(registryURL, name string, files []pypipackage.File, mark func(key string) string) (versions []string, objects []any) {
+// was uploaded. A file whose version mark (nil: none) has a message for is
+// marked yanked with it.
+func fileObjects(registryURL, name string, files []pypipackage.File, mark func(version string) string) (versions []string, objects []any) {
 	versions, objects = []string{}, make([]any, 0, len(files))
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -87,11 +88,7 @@ func fileObjects(registryURL, name string, files []pypipackage.File, mark func(k
 			obj["yanked"] = true
 		}
 		if mark != nil {
-			msg := mark(f.Filename)
-			if msg == "" {
-				msg = mark(f.Version)
-			}
-			if msg != "" {
+			if msg := mark(f.Version); msg != "" {
 				obj["yanked"] = msg
 			}
 		}
@@ -109,8 +106,10 @@ func provenanceURL(registryURL, name string, f pypipackage.File) string {
 // JSON or PEP 503 HTML per Accept) from the hosted registry reg's files. A
 // project the registry has never had is a 404, never a fetch from pypi.org; a
 // project whose releases were all removed is a 200 with no files, so a client
-// does not read the name as free. The ETag comes from the project's revision,
-// so a conditional request is a 304 after one indexed read.
+// does not read the name as free. A file of a version the governance blocklist
+// blocks stays listed, marked yanked with the reason its download gets, as
+// the blocklist says when the page is served. The ETag comes from the
+// project's revision and those marks.
 func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, normalizedName string) {
 	ctx := c.Request.Context()
 
@@ -129,18 +128,21 @@ func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, norm
 		return
 	}
 	registryURL := api.RegistryPublicURL(c, e.BaseURL, reg)
-	// A file whose download a gate refused stays listed, marked yanked with
-	// the reason, as a mirror's page does; what is marked is part of the ETag.
-	mark, marked := api.HostedListingMarks(ctx, e.Refused, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: normalizedName})
-	etag := indexETag(format, "project", pkg.ID, pkg.Revision, registryURL, marked)
-	if api.WriteNotModified(c, etag, time.Time{}) {
-		return
-	}
-
 	files, err := e.Store.ListFiles(ctx, reg.TenantID, reg.ID, normalizedName)
 	if err != nil {
 		slog.WarnContext(ctx, "pypi hosted list files failed", "name", normalizedName, "err", err)
 		c.String(http.StatusBadGateway, "hosted index unavailable")
+		return
+	}
+	var listed []string
+	for _, f := range files {
+		if !slices.Contains(listed, f.Version) {
+			listed = append(listed, f.Version)
+		}
+	}
+	mark, marked := api.HostedListingMarks(ctx, e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: normalizedName}, listed)
+	etag := indexETag(format, "project", pkg.ID, pkg.Revision, registryURL, marked)
+	if api.WriteNotModified(c, etag, time.Time{}) {
 		return
 	}
 	versions, objects := fileObjects(registryURL, normalizedName, files, mark)

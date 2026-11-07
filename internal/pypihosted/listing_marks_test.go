@@ -8,33 +8,36 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kurra-dev/kurra/internal/blockindex"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/policy"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
-// fakeRefused is an api.RefusedVersions whose answer the test sets.
-type fakeRefused struct {
-	mu    sync.Mutex
-	files []blockindex.RefusedFile
+// versionBlocklist blocks the versions the test names.
+type versionBlocklist struct {
+	mu      sync.Mutex
+	blocked map[string]string // version -> reason
 }
 
-func (f *fakeRefused) ActiveVersions(_ context.Context, _, eco, name string) ([]blockindex.RefusedFile, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if eco != "pypi" || name != "my-package" {
-		return nil, nil
+func (b *versionBlocklist) Check(_ context.Context, _ auth.Principal, art registry.Artifact) (policy.Verdict, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if reason, ok := b.blocked[art.Version]; ok && art.Ecosystem == "pypi" && art.Name == "my-package" && art.Hosted {
+		return policy.Verdict{Decision: policy.Block, Reasons: []string{reason}, Gates: []string{policy.GateGovernance}}, nil
 	}
-	return f.files, nil
+	return policy.Verdict{Decision: policy.Allow}, nil
 }
 
-// A file whose version's download a gate refused stays in the simple index,
-// marked yanked with the reason, as a mirror's page marks it; the ETag moves
+// Every file of a version the blocklist blocks stays in the simple index,
+// marked yanked with the reason, from the moment it is blocked; the ETag moves
 // with what is marked.
-func TestSimpleIndex_MarksRefusedVersions(t *testing.T) {
+func TestSimpleIndex_MarksBlockedVersions(t *testing.T) {
 	e := newEnv(t)
-	refused := &fakeRefused{}
-	e.handler.Refused = refused
+	blocklist := &versionBlocklist{blocked: map[string]string{}}
+	e.handler.Gateway.Blocklist = blocklist
 	router := e.router()
 	mustUpload(t, router, uploadSpec{version: "1.0.0", content: []byte("one")})
+	mustUpload(t, router, uploadSpec{version: "1.0.0", filetype: "bdist_wheel", content: buildWheel(t, "my_package", "1.0.0", "")})
 	mustUpload(t, router, uploadSpec{version: "1.1.0", content: []byte("two")})
 
 	const path = "/pypi/main/simple/my-package/"
@@ -50,22 +53,30 @@ func TestSimpleIndex_MarksRefusedVersions(t *testing.T) {
 
 	before := get(router, path, "kurra_test").Header().Get("ETag")
 	if y := yanked(getIndex(t, e, path, "kurra_test"), "my-package-1.0.0.tar.gz"); y != nil {
-		t.Fatalf("1.0.0 yanked = %v with nothing refused", y)
+		t.Fatalf("1.0.0 yanked = %v with nothing blocked", y)
 	}
 
-	refused.files = []blockindex.RefusedFile{{Version: "1.0.0", Reasons: []string{"flagged by review"}}}
+	blocklist.mu.Lock()
+	blocklist.blocked["1.0.0"] = "flagged by review"
+	blocklist.mu.Unlock()
 	doc := getIndex(t, e, path, "kurra_test")
-	if y, _ := yanked(doc, "my-package-1.0.0.tar.gz").(string); !strings.Contains(y, "flagged by review") {
-		t.Errorf("1.0.0 yanked = %v, want the refusal's reason", yanked(doc, "my-package-1.0.0.tar.gz"))
+	for _, file := range []string{"my-package-1.0.0.tar.gz", "my_package-1.0.0-py3-none-any.whl"} {
+		if y, _ := yanked(doc, file).(string); !strings.Contains(y, "flagged by review") {
+			t.Errorf("%s yanked = %v, want the block's reason", file, yanked(doc, file))
+		}
 	}
 	if y := yanked(doc, "my-package-1.1.0.tar.gz"); y != nil {
 		t.Errorf("1.1.0 yanked = %v, want unmarked", y)
 	}
-	if after := get(router, path, "kurra_test").Header().Get("ETag"); after == before {
+	after := get(router, path, "kurra_test").Header().Get("ETag")
+	if after == before {
 		t.Fatal("the ETag did not change with what is marked")
 	}
 	if rec := doRequestIfNoneMatch(router, path, before); rec.Code != http.StatusOK {
 		t.Errorf("status = %d with the unmarked ETag, want 200", rec.Code)
+	}
+	if rec := doRequestIfNoneMatch(router, path, after); rec.Code != http.StatusNotModified {
+		t.Errorf("status = %d with the current ETag, want 304", rec.Code)
 	}
 }
 

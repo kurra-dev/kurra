@@ -99,8 +99,6 @@ type hostedEnv struct {
 	// Governance is the one governance every hosted handler audits, meters
 	// and asks through.
 	Governance hosted.Governance
-	// Refused lists gate refusals, which hosted listings mark.
-	Refused api.RefusedVersions
 
 	// Set by wireEcosystems and read by the wireX functions.
 	guardrail  *reservations.Guardrail

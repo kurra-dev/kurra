@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -130,4 +131,40 @@ func (g *Gateway) HostedVerification(ctx context.Context, tenantID, key string) 
 // Hosted reads call it themselves, since they don't go through FetchWithAdapter.
 func (g *Gateway) CheckBlocklist(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
 	return g.checkBlocklist(ctx, principal, art)
+}
+
+// BlockedVersions returns the verdict of each of versions of art's package
+// that the manual governance override blocks, for a listing that marks them.
+// It asks the blocklist itself, live, so a listing shows a block as soon as
+// it is set, and records no refusal, since nothing was refused. A blocklist
+// that can judge a package's versions together is asked once.
+func (g *Gateway) BlockedVersions(ctx context.Context, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
+	if g.Blocklist == nil || len(versions) == 0 {
+		return nil, nil
+	}
+	var verdicts map[string]policy.Verdict
+	if batch, ok := g.Blocklist.(BlocklistVersionsChecker); ok {
+		var err error
+		if verdicts, err = batch.CheckVersions(ctx, principal, art, versions); err != nil {
+			return nil, err
+		}
+	} else {
+		verdicts = make(map[string]policy.Verdict, len(versions))
+		for _, v := range versions {
+			a := art
+			a.Version, a.Path = v, ""
+			verdict, err := g.Blocklist.Check(ctx, principal, a)
+			if err != nil {
+				return nil, err
+			}
+			verdicts[v] = verdict
+		}
+	}
+	blocked := make(map[string]policy.Verdict)
+	for v, verdict := range verdicts {
+		if verdict.Decision == policy.Block {
+			blocked[v] = verdict
+		}
+	}
+	return blocked, nil
 }

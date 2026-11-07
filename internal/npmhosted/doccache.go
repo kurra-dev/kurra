@@ -35,24 +35,39 @@ type docCache struct {
 	bytes int
 }
 
-type docEntry struct {
-	key  docKey
-	body []byte
+// renderedDoc is a rendered packument and the versions it lists, which the
+// governance marks are asked about without parsing the body again.
+type renderedDoc struct {
+	body     []byte
+	versions []string
 }
 
-func (c *docCache) get(k docKey) ([]byte, bool) {
+func (d renderedDoc) size() int {
+	n := len(d.body)
+	for _, v := range d.versions {
+		n += len(v)
+	}
+	return n
+}
+
+type docEntry struct {
+	key docKey
+	doc renderedDoc
+}
+
+func (c *docCache) get(k docKey) (renderedDoc, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	el, ok := c.items[k]
 	if !ok {
-		return nil, false
+		return renderedDoc{}, false
 	}
 	c.order.MoveToFront(el)
-	return el.Value.(*docEntry).body, true
+	return el.Value.(*docEntry).doc, true
 }
 
-func (c *docCache) put(k docKey, body []byte) {
-	if len(body) > docCacheMaxDoc {
+func (c *docCache) put(k docKey, doc renderedDoc) {
+	if doc.size() > docCacheMaxDoc {
 		return
 	}
 	c.mu.Lock()
@@ -61,13 +76,13 @@ func (c *docCache) put(k docKey, body []byte) {
 		c.items = make(map[docKey]*list.Element)
 	}
 	if el, ok := c.items[k]; ok {
-		c.bytes -= len(el.Value.(*docEntry).body)
-		el.Value.(*docEntry).body = body
-		c.bytes += len(body)
+		c.bytes -= el.Value.(*docEntry).doc.size()
+		el.Value.(*docEntry).doc = doc
+		c.bytes += doc.size()
 		c.order.MoveToFront(el)
 	} else {
-		c.items[k] = c.order.PushFront(&docEntry{key: k, body: body})
-		c.bytes += len(body)
+		c.items[k] = c.order.PushFront(&docEntry{key: k, doc: doc})
+		c.bytes += doc.size()
 	}
 	for c.bytes > docCacheMaxBytes {
 		last := c.order.Back()
@@ -77,6 +92,6 @@ func (c *docCache) put(k docKey, body []byte) {
 		e := last.Value.(*docEntry)
 		c.order.Remove(last)
 		delete(c.items, e.key)
-		c.bytes -= len(e.body)
+		c.bytes -= e.doc.size()
 	}
 }
