@@ -439,6 +439,14 @@ by itself. `dnf --refresh` (or a shorter `metadata_expire` in the `.repo`
 file) picks up the new snapshot. A machine that already installed the package
 keeps it.
 
+A package the governance blocklist blocks is refused (451) from the moment it
+is blocked, and the registry builds new repodata without it, so dnf stops
+offering it once it refreshes its metadata. Unblocking lists it again the same
+way. The repodata is rebuilt only when what is blocked changes; while the
+blocklist cannot answer, the current snapshot stays. With tenant signing the new
+snapshot waits for the tenant's signature like any other: until it is signed,
+the signed repodata still lists the package and its download is refused.
+
 Purging a registry deletes its package, snapshot and counter rows through a
 purge hook and keeps the tombstones. The handler also answers the ever-hosted
 release check: a package name is released only when every package of that
