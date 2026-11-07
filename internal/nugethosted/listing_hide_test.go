@@ -120,3 +120,19 @@ func TestDocuments_BlockedVersion(t *testing.T) {
 		t.Errorf("download of the blocked version = %d, want 451", rec.Code)
 	}
 }
+
+// A package whose every version was removed is a 404 with a blocklist
+// configured too, not a failed lookup.
+func TestDocuments_AllVersionsRemovedWithBlocklist(t *testing.T) {
+	e := newEnv(t)
+	e.gateway.Blocklist = &versionBlocklist{blocked: map[string]bool{}}
+	router := e.router()
+	mustPush(t, router, buildNupkg(t, pkgOpts{id: "Acme.Gone", version: "1.0.0"}))
+	e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": "Acme.Gone", "version": "1.0.0"})
+
+	for _, path := range []string{"/v3-flatcontainer/acme.gone/index.json", "/v3/registration/acme.gone/index.json"} {
+		if rec := get(router, hostedURL+path); rec.Code != http.StatusNotFound {
+			t.Errorf("%s = %d %s, want 404", path, rec.Code, rec.Body)
+		}
+	}
+}
