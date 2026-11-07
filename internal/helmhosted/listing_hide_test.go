@@ -138,3 +138,41 @@ func TestTagList_LeavesOutBlockedVersions(t *testing.T) {
 		t.Fatalf("tags = %q, want the blocked version left out", got)
 	}
 }
+
+// A block on one chart version refuses every way of pulling it: by its tag,
+// by its manifest's digest and by its chart archive's digest. The version
+// left unblocked is served each way.
+func TestOCIRead_ABlockedVersionIsRefusedByTagAndDigest(t *testing.T) {
+	s := newStack(t)
+	bl := &ecosystemBlocklist{blocked: map[string]bool{}}
+	s.gateway.Blocklist = bl
+	allowed := newChart(t, "mychart", "1.0.0", "a")
+	blocked := newChart(t, "mychart", "1.1.0+build.1", "b")
+	for _, p := range []struct {
+		c       chart
+		created string
+	}{{allowed, created1}, {blocked, created2}} {
+		if rec := s.push(s.regA.Hostname, "member", "mychart", p.c, p.created); rec.Code != http.StatusCreated {
+			t.Fatalf("push = %d %s", rec.Code, rec.Body)
+		}
+	}
+	bl.mu.Lock()
+	bl.blocked["mychart 1.1.0+build.1"] = true
+	bl.mu.Unlock()
+
+	for _, tc := range []struct {
+		what, path string
+		want       int
+	}{
+		{"the blocked tag", "/v2/mychart/manifests/1.1.0_build.1", http.StatusUnavailableForLegalReasons},
+		{"the blocked manifest by digest", "/v2/mychart/manifests/" + sum(blocked.manifest(created2)), http.StatusUnavailableForLegalReasons},
+		{"the blocked chart archive", "/v2/mychart/blobs/" + sum(blocked.archive), http.StatusUnavailableForLegalReasons},
+		{"the allowed tag", "/v2/mychart/manifests/1.0.0", http.StatusOK},
+		{"the allowed manifest by digest", "/v2/mychart/manifests/" + sum(allowed.manifest(created1)), http.StatusOK},
+		{"the allowed chart archive", "/v2/mychart/blobs/" + sum(allowed.archive), http.StatusOK},
+	} {
+		if got := s.do(s.regA.Hostname, http.MethodGet, tc.path, "readonly", nil, "Accept", "application/vnd.oci.image.manifest.v1+json").Code; got != tc.want {
+			t.Errorf("%s = %d, want %d", tc.what, got, tc.want)
+		}
+	}
+}
