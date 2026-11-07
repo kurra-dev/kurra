@@ -14364,11 +14364,23 @@ msgstr "Workflow"
 msgid "package-detail.provenance.view-run"
 msgstr "View build run"
 
+#. Shown when a Homebrew bottle has no embedded SBOM, or one that is too large or not valid. A bottle is Homebrew's name for a prebuilt package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.absent"
+msgstr "This bottle has no SBOM Kurra can read."
+
 #. Description of the SBOM panel. CycloneDX is a format name.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sbom.description"
 msgstr "A software bill of materials (SBOM) lists the components in this image or chart. Kurra generates it in CycloneDX format."
+
+#. Description of the SBOM panel for a Homebrew bottle. Homebrew is a product name, a bottle is its name for a prebuilt package, and SPDX is a format name.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.description-bottle"
+msgstr "A software bill of materials (SBOM) describes what this bottle was built from. Homebrew embeds it in the bottle in SPDX format, and Kurra reads it when the bottle is cached."
 
 #. Button that downloads the generated SBOM.
 #. js-lingui-explicit-id
@@ -14406,11 +14418,23 @@ msgstr "SBOM generation"
 msgid "package-detail.sbom.none"
 msgstr "No SBOM has been generated for this image or chart yet."
 
+#. Shown when Kurra has not yet looked for the SBOM in a Homebrew bottle. A bottle is Homebrew's name for a prebuilt package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.none-bottle"
+msgstr "Kurra hasn't read this bottle's SBOM yet."
+
 #. Heading of the panel about the software bill of materials (SBOM).
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.sbom.panel"
 msgstr "SBOM"
+
+#. Status text while Kurra reads the SBOM out of a Homebrew bottle. A bottle is Homebrew's name for a prebuilt package.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.reading-bottle"
+msgstr "Reading the bottle's SBOM"
 
 #. Status of an SBOM that is generated and can be downloaded.
 #. js-lingui-explicit-id

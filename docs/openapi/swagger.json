@@ -15533,7 +15533,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `sbom:read` permission on `tenant_id`. digest is a manifest digest (docker or\nhelm only). status \"not_available\" (a 200, not a 404) means generation was never\ntriggered for this artifact at all.",
+                "description": "Requires the `sbom:read` permission on `tenant_id`. digest is a manifest digest (docker or\nhelm), whose SBOM kurra generates in CycloneDX, or a homebrew bottle's digest, whose SBOM\nis the SPDX one the bottle embeds. status \"not_available\" (a 200, not a 404) means generation\nwas never triggered for this artifact at all; \"absent\" means the bottle has no SBOM kurra can\nread, with the reason in error.",
                 "produces": [
                     "application/json"
                 ],
@@ -15552,7 +15552,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm",
+                        "description": "Ecosystem: docker, helm or homebrew",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -15572,7 +15572,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Manifest digest",
+                        "description": "Manifest digest, or a homebrew bottle's digest",
                         "name": "digest",
                         "in": "query",
                         "required": true
@@ -15626,7 +15626,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm",
+                        "description": "Ecosystem: docker, helm or homebrew",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -15646,7 +15646,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Manifest digest",
+                        "description": "Manifest digest, or a homebrew bottle's digest",
                         "name": "digest",
                         "in": "query",
                         "required": true
@@ -15706,7 +15706,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Ecosystem: docker or helm",
+                        "description": "Ecosystem: docker, helm or homebrew",
                         "name": "ecosystem",
                         "in": "query",
                         "required": true
@@ -15726,7 +15726,7 @@
                     },
                     {
                         "type": "string",
-                        "description": "Manifest digest",
+                        "description": "Manifest digest, or a homebrew bottle's digest",
                         "name": "digest",
                         "in": "query",
                         "required": true

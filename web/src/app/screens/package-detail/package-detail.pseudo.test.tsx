@@ -146,7 +146,9 @@ const allow = [
   "Error:",
   "Terraform",
   "Docker",
+  "Homebrew",
   "HashiCorp",
+  "server text",
   /^[A-Z][a-z]{2} \d{1,2}, \d{4}/,
   /^lodash/,
   /^npm Registry/,
@@ -422,6 +424,60 @@ describe("package detail under the pseudo-locale", () => {
     });
     await screen.findByRole("heading", { name: "nginx" });
     await waitFor(() => expect(document.body.textContent).toMatch(/Ƒàĩĺēď/));
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("a Homebrew bottle's embedded SBOM, asked for by the bottle's digest", async () => {
+    const digest = "sha256:" + "e".repeat(64);
+    const bottle = {
+      ecosystem: "homebrew",
+      name: "jq",
+      version: "1.8.2",
+      path: "blobs/" + digest,
+      platform: "arm64_tahoe",
+    };
+    const { container } = renderPane({
+      ecosystem: "homebrew",
+      name: "jq",
+      versions: [summary(bottle)],
+      lookup: detail(bottle),
+      sbom: {
+        status: "ready",
+        format: "spdx-json",
+        size_bytes: 1626,
+        generated_at: NOW,
+      },
+    });
+    await screen.findByRole("heading", { name: "jq" });
+    await waitFor(() => expect(document.body.textContent).toMatch(/spdx-json/));
+    const sbomURL = vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => new URL(String(input), "http://x"))
+      .find((u) => u.pathname.endsWith("/sbom"));
+    expect(sbomURL?.searchParams.get("ecosystem")).toBe("homebrew");
+    expect(sbomURL?.searchParams.get("digest")).toBe(digest);
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
+  it("a Homebrew bottle with no SBOM to read", async () => {
+    const bottle = {
+      ecosystem: "homebrew",
+      name: "jq",
+      version: "1.8.2",
+      path: "blobs/sha256:" + "e".repeat(64),
+    };
+    const { container } = renderPane({
+      ecosystem: "homebrew",
+      name: "jq",
+      versions: [summary(bottle)],
+      lookup: detail(bottle),
+      sbom: { status: "absent", error: "server text" },
+    });
+    await screen.findByRole("heading", { name: "jq" });
+    await waitFor(() =>
+      expect(document.body.textContent).toMatch(/server text/),
+    );
+    expect(screen.queryByRole("button", { name: /Ŕēţŕŷ/ })).toBeNull();
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
