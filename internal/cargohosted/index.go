@@ -2,6 +2,7 @@ package cargohosted
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -10,12 +11,15 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/cargopackage"
+	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // pubtimeLayout is the RFC 3339 form the index's pubtime takes.
@@ -53,27 +57,66 @@ func (e *Handler) ServeIndex(c *gin.Context, reg registries.Registry, name strin
 		cargoError(c, http.StatusNotFound, "crate not found")
 		return
 	}
-	etag := indexETag(pkg)
-	c.Header("Cache-Control", "private, no-cache")
-	if api.WriteNotModified(c, etag, pkg.UpdatedAt) {
+	var versions []cargopackage.Version
+	listVersions := func(ctx context.Context) error {
+		var err error
+		_, versions, err = e.Store.ListVersions(ctx, reg.TenantID, reg.ID, name)
+		return err
+	}
+	failed := func(err error) {
+		c.Writer.Header().Del("ETag")
+		c.Writer.Header().Del("Last-Modified")
+		if errors.Is(err, cargopackage.ErrNotFound) {
+			cargoError(c, http.StatusNotFound, "crate not found")
+			return
+		}
+		lookupFailed(c, "index "+name, err)
+	}
+	// A version the governance blocklist blocks is listed yanked, so cargo
+	// resolves around it as the blocklist says when the file is served. The
+	// marks are part of the ETag; Last-Modified, which a new block does not
+	// move, is left out while a blocklist could mark anything.
+	key := hosteddoc.Key{RegistryID: reg.ID, Variant: "versions\x00" + pkg.ID, Version: strconv.FormatInt(pkg.Revision, 10)}
+	mark, marked, err := e.listing.Marks(ctx, e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: name}, key,
+		func(ctx context.Context) ([]string, error) {
+			if err := listVersions(ctx); err != nil {
+				return nil, err
+			}
+			names := make([]string, 0, len(versions))
+			for _, v := range versions {
+				names = append(names, v.Version)
+			}
+			return names, nil
+		})
+	if err != nil {
+		failed(err)
 		return
 	}
-	_, versions, err := e.Store.ListVersions(ctx, reg.TenantID, reg.ID, name)
-	switch {
-	case errors.Is(err, cargopackage.ErrNotFound):
-		c.Writer.Header().Del("ETag")
-		c.Writer.Header().Del("Last-Modified")
-		cargoError(c, http.StatusNotFound, "crate not found")
+	etag := indexETag(pkg)
+	if marked != "" {
+		etag = strings.TrimSuffix(etag, `"`) + "-" + marked + `"`
+	}
+	lastModified := pkg.UpdatedAt
+	if e.Gateway.HasBlocklist() {
+		lastModified = time.Time{}
+	}
+	c.Header("Cache-Control", "private, no-cache")
+	if api.WriteNotModified(c, etag, lastModified) {
 		return
-	case err != nil:
-		c.Writer.Header().Del("ETag")
-		c.Writer.Header().Del("Last-Modified")
-		lookupFailed(c, "index "+name, err)
-		return
+	}
+	if versions == nil {
+		if err := listVersions(ctx); err != nil {
+			failed(err)
+			return
+		}
 	}
 	var buf bytes.Buffer
 	for _, v := range versions {
-		line, err := json.Marshal(cargoIndexLine(pkg.Name, v))
+		entry := cargoIndexLine(pkg.Name, v)
+		if mark != nil && mark(v.Version) != "" {
+			entry["yanked"] = true
+		}
+		line, err := json.Marshal(entry)
 		if err != nil {
 			slog.WarnContext(ctx, "cargo index line encode failed", "name", name, "version", v.Version, "err", err)
 			continue
@@ -81,7 +124,7 @@ func (e *Handler) ServeIndex(c *gin.Context, reg registries.Registry, name strin
 		buf.Write(line)
 		buf.WriteByte('\n')
 	}
-	api.ServeBuffered(c, "text/plain; charset=utf-8", etag, pkg.UpdatedAt, buf.Bytes())
+	api.ServeBuffered(c, "text/plain; charset=utf-8", etag, lastModified, buf.Bytes())
 }
 
 // cargoIndexLine builds one sparse-index NDJSON line for v. The crate is named

@@ -149,7 +149,10 @@ func (e *Handler) ServeUnsupported(c *gin.Context, reg registries.Registry) {
 // the most recent pseudo-version by its time. Retracted and deprecated
 // versions are listed and served like any other: the go command reads the
 // retract and Deprecated directives from the go.mod it fetches and filters
-// them itself. See docs/go/README.md.
+// them itself. See docs/go/README.md. A version the governance blocklist
+// blocks is left out of both, so neither @latest nor an upgrade selects it;
+// a requirement that names it still reaches its .info, .mod and .zip, which
+// refuse it with the reason.
 func (e *Handler) ServeMeta(c *gin.Context, reg registries.Registry, escapedModule, metaPath string) {
 	_, versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, escapedModule)
 	switch {
@@ -162,11 +165,17 @@ func (e *Handler) ServeMeta(c *gin.Context, reg registries.Registry, escapedModu
 	}
 
 	name := gomodpath.Canonical(escapedModule)
+	kept := e.unblocked(c, reg, name, versions)
 	switch metaPath {
 	case "@v/list":
-		e.serveDoc(c, reg, name, "", "text/plain; charset=utf-8", listBody(versions), time.Time{})
+		e.serveDoc(c, reg, name, "", "text/plain; charset=utf-8", listBody(kept), time.Time{})
 	case "@latest":
-		latest, ok := pickLatest(versions)
+		latest, ok := pickLatest(kept)
+		if !ok {
+			// Every version is blocked: the newest is refused with the reason
+			// rather than reported missing.
+			latest, ok = pickLatest(versions)
+		}
 		if !ok {
 			c.String(http.StatusNotFound, "no versions published")
 			return
@@ -175,6 +184,29 @@ func (e *Handler) ServeMeta(c *gin.Context, reg registries.Registry, escapedModu
 	default:
 		c.String(http.StatusNotFound, "not found")
 	}
+}
+
+// unblocked is versions without those the governance blocklist blocks, asked
+// as the document is served.
+func (e *Handler) unblocked(c *gin.Context, reg registries.Registry, name string, versions []gomodpackage.Version) []gomodpackage.Version {
+	if !e.Gateway.HasBlocklist() {
+		return versions
+	}
+	names := make([]string, 0, len(versions))
+	for _, v := range versions {
+		names = append(names, v.Version)
+	}
+	mark, _ := api.HostedListingMarks(c.Request.Context(), e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: name}, names)
+	if mark == nil {
+		return versions
+	}
+	kept := make([]gomodpackage.Version, 0, len(versions))
+	for _, v := range versions {
+		if mark(v.Version) == "" {
+			kept = append(kept, v)
+		}
+	}
+	return kept
 }
 
 // listBody is the @v/list document: the non-pseudo versions in semantic
