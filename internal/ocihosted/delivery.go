@@ -35,7 +35,25 @@ func (h *Handler) readAllowed(c *gin.Context, reg registries.Registry, principal
 		return false
 	}
 	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: h.nameOf(target.Name), Version: target.Ref, Hosted: true}
-	return !api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
+	if h.ReadVersions == nil {
+		return !api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
+	}
+	versions, err := h.ReadVersions(ctx, reg, target)
+	if err != nil {
+		slog.ErrorContext(ctx, "oci hosted: the versions a read names could not be read", "registry_id", reg.ID, "repo", target.Name, "err", err)
+		c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"errors": []gin.H{{"code": "UNKNOWN", "message": "could not check the read"}}})
+		return false
+	}
+	if len(versions) == 0 {
+		versions = []string{""}
+	}
+	for _, v := range versions {
+		art.Version = v
+		if api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art)) {
+			return false
+		}
+	}
+	return true
 }
 
 // redirect is the wire handler's delivery hook: a blob GET on a registry

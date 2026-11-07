@@ -53,6 +53,12 @@ type Handler struct {
 	// Customize adjusts the engine configuration of a registry before its
 	// engine is built, to add a gate or other rules.
 	Customize func(reg registries.Registry, cfg *ociregistry.Config)
+	// ReadVersions, when set, names the versions a read is of, for the
+	// blocklist to judge each: a read by digest names the versions whose
+	// content it is. None means the read is judged without a version, so only
+	// a block on the whole name refuses it. When nil, the read's reference is
+	// its version.
+	ReadVersions func(ctx context.Context, reg registries.Registry, target ociwire.Target) ([]string, error)
 	// Published, when set, hears of every manifest pushed under a tag, once it
 	// is stored.
 	Published func(ctx context.Context, p Publication)
