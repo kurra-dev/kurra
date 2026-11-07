@@ -2,6 +2,7 @@ package helmhosted_test
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
@@ -97,5 +98,43 @@ func TestClassicIndex_LeavesOutBlockedVersions(t *testing.T) {
 	}
 	if after == before {
 		t.Fatal("the ETag did not change with what is blocked")
+	}
+}
+
+// A blocked chart version is left out of the OCI tag list too, its tag
+// written with an underscore for a plus.
+func TestTagList_LeavesOutBlockedVersions(t *testing.T) {
+	s := newStack(t)
+	bl := &ecosystemBlocklist{blocked: map[string]bool{}}
+	s.gateway.Blocklist = bl
+	for i, v := range []string{"1.0.0", "1.1.0+build.1"} {
+		created := created1
+		if i == 1 {
+			created = created2
+		}
+		if rec := s.push(s.regA.Hostname, "member", "mychart", newChart(t, "mychart", v, "a"), created); rec.Code != http.StatusCreated {
+			t.Fatalf("push %s = %d %s", v, rec.Code, rec.Body)
+		}
+	}
+	tags := func() string {
+		t.Helper()
+		rec := s.do(s.regA.Hostname, http.MethodGet, "/v2/mychart/tags/list", "readonly", nil)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("tags/list = %d %s", rec.Code, rec.Body)
+		}
+		var body struct{ Tags []string }
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(body.Tags, " ")
+	}
+	if got := tags(); got != "1.0.0 1.1.0_build.1" {
+		t.Fatalf("tags with nothing blocked: %q", got)
+	}
+	bl.mu.Lock()
+	bl.blocked["mychart 1.1.0+build.1"] = true
+	bl.mu.Unlock()
+	if got := tags(); got != "1.0.0" {
+		t.Fatalf("tags = %q, want the blocked version left out", got)
 	}
 }

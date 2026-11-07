@@ -322,6 +322,13 @@ func (e *Engine) Tags(ctx context.Context, repo, last string, n int) (TagPage, e
 		page.Tags = tags[:limit]
 		page.Next = page.Tags[limit-1]
 	}
+	// Next stays the last tag read, so a page the gate shortens does not
+	// end the listing.
+	if tg, ok := e.cfg.Gate.(TagListGate); ok && len(page.Tags) > 0 {
+		if page.Tags, err = tg.FilterTags(ctx, repo, page.Tags); err != nil {
+			return TagPage{}, err
+		}
+	}
 	if page.Tags == nil {
 		page.Tags = []string{}
 	}
