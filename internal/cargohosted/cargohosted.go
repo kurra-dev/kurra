@@ -55,6 +55,10 @@ type Handler struct {
 	// MaxPublishBytes caps an uploaded .crate; 0 means
 	// config.DefaultCargoMaxPublishBytes.
 	MaxPublishBytes int64
+
+	// listing holds each crate revision's versions for the index's
+	// governance marks.
+	listing api.HostedListingVersions
 }
 
 func (e *Handler) maxCrateBytes() int64 {
