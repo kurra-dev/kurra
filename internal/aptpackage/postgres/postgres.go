@@ -85,6 +85,7 @@ type dbSnapshot struct {
 	Suite           string                 `bun:"suite,notnull"`
 	Revision        int64                  `bun:"revision,notnull"`
 	BuiltGeneration int64                  `bun:"built_generation,notnull"`
+	BuiltBlocks     string                 `bun:"built_blocks,notnull"`
 	State           string                 `bun:"state,notnull"`
 	Release         []byte                 `bun:"release,notnull"`
 	ReleaseSHA256   string                 `bun:"release_sha256,notnull"`
@@ -101,7 +102,7 @@ type dbSnapshot struct {
 func (s dbSnapshot) toDomain() aptpackage.Snapshot {
 	return aptpackage.Snapshot{
 		ID: s.ID, TenantID: s.TenantID, RegistryID: s.RegistryID, Suite: s.Suite, Revision: s.Revision,
-		BuiltGeneration: s.BuiltGeneration, State: s.State, Release: s.Release, ReleaseSHA256: s.ReleaseSHA256,
+		BuiltGeneration: s.BuiltGeneration, BuiltBlocks: s.BuiltBlocks, State: s.State, Release: s.Release, ReleaseSHA256: s.ReleaseSHA256,
 		Date: s.ReleaseDate, ValidUntil: s.ValidUntil, Files: s.Files,
 		ReleaseGPG: s.ReleaseGPG, InRelease: s.InRelease, SignedBy: s.SignedBy,
 		CreatedAt: s.CreatedAt, ActivatedAt: s.ActivatedAt,
@@ -391,7 +392,7 @@ func (s *Store) SaveSnapshot(ctx context.Context, tenantID, registryID, suite st
 		}
 		saved = dbSnapshot{
 			TenantID: tenantID, RegistryID: registryID, Suite: suite, Revision: revision, BuiltGeneration: ns.BuiltGeneration,
-			State: status, Release: built.Release, ReleaseSHA256: hex.EncodeToString(sum[:]),
+			BuiltBlocks: ns.BuiltBlocks, State: status, Release: built.Release, ReleaseSHA256: hex.EncodeToString(sum[:]),
 			ReleaseDate: built.Date, ValidUntil: built.ValidUntil, Files: files,
 		}
 		if status == aptpackage.SnapshotActive {

@@ -206,9 +206,12 @@ type Snapshot struct {
 	Revision int64
 	// BuiltGeneration is the suite's change counter the snapshot was built at.
 	BuiltGeneration int64
-	State           string
-	Release         []byte
-	ReleaseSHA256   string
+	// BuiltBlocks fingerprints what the governance blocklist refused when the
+	// snapshot was built; its indexes leave those packages out.
+	BuiltBlocks   string
+	State         string
+	Release       []byte
+	ReleaseSHA256 string
 	// Date is the Release file's Date field and ValidUntil its Valid-Until,
 	// when it has one.
 	Date       time.Time
@@ -235,8 +238,11 @@ type Built struct {
 type NewSnapshot struct {
 	// BuiltGeneration is the change counter the package list was read at.
 	BuiltGeneration int64
+	// BuiltBlocks is Snapshot.BuiltBlocks.
+	BuiltBlocks string
 	// Refresh records the snapshot although the suite's packages did not
-	// change, which is how a Valid-Until period is renewed. It is recorded
+	// change, which is how a Valid-Until period is renewed and how a change
+	// to what the blocklist refuses reaches the indexes. It is recorded
 	// only if the suite's newest snapshot still has revision AfterRevision, so
 	// concurrent refreshes record one.
 	Refresh       bool

@@ -72,10 +72,10 @@ func TestHostedFileRefused_UnavailableBlocklist(t *testing.T) {
 		t.Fatal("a tenant that did not ask to refuse was refused")
 	}
 
-	// apt keeps its own policy: flagged, never refused here.
+	// apt refuses as every other ecosystem does.
 	aptRec := catalog.Record{Ecosystem: "apt-published", Name: "nginx", Version: "1.0.0", Path: "pool/nginx.deb"}
-	if _, refused := hostedFileRefused(context.Background(), build(map[string]any{cache.GovernanceFailClosedKey: true}), principal, aptRec); refused {
-		t.Fatal("an apt hosted serve flags rather than blocks; the console must not refuse it")
+	if _, refused := hostedFileRefused(context.Background(), build(map[string]any{cache.GovernanceFailClosedKey: true}), principal, aptRec); !refused {
+		t.Fatal("an apt hosted file was not refused by a fail-closed tenant whose blocklist could not answer")
 	}
 }
 
@@ -89,24 +89,20 @@ func TestGovernanceRefusal_Unavailable(t *testing.T) {
 	}
 }
 
-// The hosted RPM *package* serve does not set OwnBlocklistPolicy (only its
-// metadata serve does), so the wire blocks a denied RPM package — the console
-// must too. apt and apk flag on their package serves, so those stay skipped.
-// Regression guard for the 2026-10-19c security audit Finding 6.
-func TestHostedFileRefused_RPMPackageIsBlockedButAptApkFlag(t *testing.T) {
+// The hosted rpm, apt and apk package serves refuse a denied package, so the
+// console must too.
+func TestHostedFileRefused_RPMAptApkPackagesAreBlocked(t *testing.T) {
 	gw := cache.New(storagetest.Shared{Store: storagetest.NewPresignStore()})
-	gw.Blocklist = ecosystemBlocklist{ecosystem: ecosystem.RPM}
 	deps := Deps{Gateway: gw}
 	principal := auth.Principal{TenantID: "t1"}
-
-	rpmRec := catalog.Record{Ecosystem: "rpm-published", Name: "nginx", Version: "1.0.0", Path: "nginx-1.0.0.rpm"}
-	if _, refused := hostedFileRefused(context.Background(), deps, principal, rpmRec); !refused {
-		t.Fatal("a denied hosted rpm package was skipped by the console blocklist; it must be refused like the wire")
-	}
-
-	gw.Blocklist = ecosystemBlocklist{ecosystem: ecosystem.Apt}
-	aptRec := catalog.Record{Ecosystem: "apt-published", Name: "nginx", Version: "1.0.0", Path: "pool/nginx.deb"}
-	if _, refused := hostedFileRefused(context.Background(), deps, principal, aptRec); refused {
-		t.Fatal("an apt hosted serve flags rather than blocks; the console must not refuse it")
+	for eco, rec := range map[ecosystem.Ecosystem]catalog.Record{
+		ecosystem.RPM: {Ecosystem: "rpm-published", Name: "nginx", Version: "1.0.0", Path: "nginx-1.0.0.rpm"},
+		ecosystem.Apt: {Ecosystem: "apt-published", Name: "nginx", Version: "1.0.0", Path: "pool/nginx.deb"},
+		ecosystem.Apk: {Ecosystem: "apk-published", Name: "nginx", Version: "1.0.0", Path: "nginx-1.0.0.apk"},
+	} {
+		gw.Blocklist = ecosystemBlocklist{ecosystem: eco}
+		if _, refused := hostedFileRefused(context.Background(), deps, principal, rec); !refused {
+			t.Errorf("a denied hosted %s package was not refused by the console; it must be refused like the wire", eco)
+		}
 	}
 }
