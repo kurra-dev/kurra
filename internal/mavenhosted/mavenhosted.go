@@ -427,7 +427,7 @@ func (e *Handler) readFailed(c *gin.Context, path string, err error) {
 // ready build of a snapshot, the plugin prefixes of a group, or the artifact
 // and group documents merged where a path is both.
 func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, p mavenpackage.Path) {
-	doc, ok, err := e.metadataFor(c.Request.Context(), reg, p.Dirs)
+	doc, ok, err := e.metadataFor(c.Request.Context(), api.PrincipalFrom(c), reg, p.Dirs)
 	switch {
 	case err != nil:
 		lookupFailed(c, "metadata "+strings.Join(p.Dirs, "/"), err)
@@ -449,6 +449,10 @@ func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, p maven
 	setDigestHeaders(c, g.sha1, g.md5, g.sha256, g.sha512)
 	c.Header("Cache-Control", cacheMetadata)
 	modified := doc.modified()
+	if e.Gateway.HasBlocklist() {
+		// A new block changes the versions listed but not lastUpdated.
+		modified = time.Time{}
+	}
 	if p.Checksum != "" {
 		api.ServeBuffered(c, "text/plain", fileETag(g.sha256, p.Checksum), modified, []byte(g.checksum(p.Checksum)))
 		return
@@ -457,9 +461,35 @@ func (e *Handler) serveMetadata(c *gin.Context, reg registries.Registry, p maven
 	api.ServeBuffered(c, "text/plain; charset=utf-8", fileETag(g.sha256, ""), modified, g.body)
 }
 
+// unblocked is versions without those the governance blocklist blocks for the
+// artifact name ("groupId:artifactId"), asked as the document is served.
+func (e *Handler) unblocked(ctx context.Context, principal auth.Principal, reg registries.Registry, name string, versions []mavenpackage.Version) []mavenpackage.Version {
+	if !e.Gateway.HasBlocklist() {
+		return versions
+	}
+	names := make([]string, 0, len(versions))
+	for _, v := range versions {
+		names = append(names, v.Version)
+	}
+	mark, _ := api.HostedListingMarks(ctx, e.Gateway, principal, registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: name}, names)
+	if mark == nil {
+		return versions
+	}
+	kept := make([]mavenpackage.Version, 0, len(versions))
+	for _, v := range versions {
+		if mark(v.Version) == "" {
+			kept = append(kept, v)
+		}
+	}
+	return kept
+}
+
 // metadataFor builds the document at the directory dirs (the path without
-// maven-metadata.xml); ok is false when the registry has nothing there.
-func (e *Handler) metadataFor(ctx context.Context, reg registries.Registry, dirs []string) (doc metadataDoc, ok bool, err error) {
+// maven-metadata.xml); ok is false when the registry has nothing there. An
+// artifact's version the governance blocklist blocks is left out, so a version
+// range never selects it; a dependency that names it still reaches its files,
+// which refuse it with the reason.
+func (e *Handler) metadataFor(ctx context.Context, principal auth.Principal, reg registries.Registry, dirs []string) (doc metadataDoc, ok bool, err error) {
 	last := dirs[len(dirs)-1]
 	if strings.HasSuffix(last, "-SNAPSHOT") && len(dirs) >= 3 {
 		groupID, artifactID := strings.Join(dirs[:len(dirs)-2], "."), dirs[len(dirs)-2]
@@ -479,7 +509,7 @@ func (e *Handler) metadataFor(ctx context.Context, reg registries.Registry, dirs
 		switch {
 		case err == nil:
 			doc.GroupID, doc.ArtifactID = groupID, artifactID
-			doc.Versioning = artifactMetadata(pkg, versions)
+			doc.Versioning = artifactMetadata(pkg, e.unblocked(ctx, principal, reg, groupID+":"+artifactID, versions))
 			ok = true
 		case !errors.Is(err, mavenpackage.ErrNotFound):
 			return metadataDoc{}, false, err
