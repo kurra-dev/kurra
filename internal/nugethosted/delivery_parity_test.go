@@ -30,6 +30,13 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Artifact:  "/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.1.0.0.nupkg",
 		Body:      nupkg,
 		Key:       nugetpackage.BlobKey(hostedID, hex.EncodeToString(sum[:])),
-		Metadata:  []string{"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.nuspec"},
+		Metadata: []string{
+			"/v3-flatcontainer/acme.widgets/1.0.0/acme.widgets.nuspec",
+			"/v3/index.json",
+			"/v3-flatcontainer/acme.widgets/index.json",
+			"/v3/registration/acme.widgets/index.json",
+			"/v3/search?q=acme",
+			"/v3/autocomplete?q=acme",
+		},
 	})
 }

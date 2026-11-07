@@ -34,18 +34,21 @@ func (e *ErrEcosystemDisabled) Error() string {
 	return fmt.Sprintf("cache: ecosystem %s is disabled for this tenant", e.Ecosystem)
 }
 
-// checkEcosystemEnabled refuses an artifact whose ecosystem the tenant's
-// effective settings disable. A settings lookup that fails allows: a hiccup
-// must not start blocking an ecosystem nobody disabled.
-func (g *Gateway) checkEcosystemEnabled(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
+// EcosystemDisabled reports whether tenantID's effective settings disable
+// ecosystem. A settings lookup that fails reports false: a hiccup must not
+// start blocking an ecosystem nobody disabled.
+func (g *Gateway) EcosystemDisabled(ctx context.Context, tenantID, ecosystem string) bool {
 	if g.Settings == nil {
-		return nil
+		return false
 	}
-	effective, err := g.Settings.EffectiveSettings(ctx, principal.TenantID)
-	if err != nil {
-		return nil
-	}
-	if IsEcosystemDisabled(effective, art.Ecosystem) {
+	effective, err := g.Settings.EffectiveSettings(ctx, tenantID)
+	return err == nil && IsEcosystemDisabled(effective, ecosystem)
+}
+
+// checkEcosystemEnabled refuses an artifact whose ecosystem the tenant's
+// effective settings disable.
+func (g *Gateway) checkEcosystemEnabled(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
+	if g.EcosystemDisabled(ctx, principal.TenantID, art.Ecosystem) {
 		return &ErrEcosystemDisabled{Ecosystem: art.Ecosystem}
 	}
 	return nil

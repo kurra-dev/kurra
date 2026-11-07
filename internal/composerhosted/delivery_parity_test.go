@@ -33,6 +33,6 @@ func TestHostedDeliveryParity(t *testing.T) {
 		Artifact: e.zipPath(t, router, "acme/widgets", "1.0.0"),
 		Body:     zip,
 		Key:      composerpackage.BlobKey(hostedID, hex.EncodeToString(sum[:])),
-		Metadata: []string{composerPath(hostedSlug, "p2/acme/widgets.json"), composerPath(hostedSlug, "packages.json")},
+		Metadata: []string{composerPath(hostedSlug, "p2/acme/widgets.json"), composerPath(hostedSlug, "packages.json"), composerPath(hostedSlug, "packages/list.json")},
 	})
 }

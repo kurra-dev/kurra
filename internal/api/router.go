@@ -972,7 +972,7 @@ func NewRouter(deps Deps) http.Handler {
 	// to be queued before any handler starts writing a body) — gin's
 	// c.Next() cascade makes both hold given this order.
 	engine.Use(SecurityHeaders(httpsBase(deps)))
-	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), StreamTransfers(deps), AbortConnection(), gin.Recovery(), bodyReadDeadline(deps), WithUpstreamAccess(deps.UpstreamAccess), WithAuditLogger(deps.Audit))
+	engine.Use(TracingMiddleware(deps.TracerProvider, deps.MeterProvider), TraceIDHeader(), RequestLogger(), StreamTransfers(deps), AbortConnection(), gin.Recovery(), bodyReadDeadline(deps), WithUpstreamAccess(deps.UpstreamAccess), WithHostedReadGate(deps.Gateway), WithAuditLogger(deps.Audit))
 
 	engine.GET("/healthz", handleHealth)
 	engine.GET("/readyz", handleReadyz(deps.Readiness))

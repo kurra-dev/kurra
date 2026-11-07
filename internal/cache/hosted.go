@@ -10,6 +10,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/catalog"
+	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signature"
 	"github.com/kurra-dev/kurra/internal/storage"
@@ -130,4 +131,63 @@ func (g *Gateway) HostedVerification(ctx context.Context, tenantID, key string) 
 // Hosted reads call it themselves, since they don't go through FetchWithAdapter.
 func (g *Gateway) CheckBlocklist(ctx context.Context, principal auth.Principal, art registry.Artifact) error {
 	return g.checkBlocklist(ctx, principal, art)
+}
+
+// BlockedVersions returns the verdict of each of versions of art's package
+// that the manual governance override blocks, for a listing that marks them.
+// It asks the blocklist itself, live, so a listing shows a block as soon as
+// it is set, and records no refusal, since nothing was refused. A blocklist
+// that can judge a package's versions together is asked once.
+func (g *Gateway) BlockedVersions(ctx context.Context, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
+	if g.Blocklist == nil || len(versions) == 0 {
+		return nil, nil
+	}
+	verdicts, err := checkVersions(ctx, g.Blocklist, principal, art, versions)
+	if err != nil {
+		return nil, err
+	}
+	var blocked map[string]policy.Verdict
+	for v, verdict := range verdicts {
+		if verdict.Decision == policy.Block {
+			if blocked == nil {
+				blocked = make(map[string]policy.Verdict)
+			}
+			blocked[v] = verdict
+		}
+	}
+	return blocked, nil
+}
+
+// HasBlocklist reports whether a manual governance blocklist is configured,
+// so a listing knows whether it can have anything to mark.
+func (g *Gateway) HasBlocklist() bool { return g != nil && g.Blocklist != nil }
+
+// checkVersions asks b about versions of art's package together when it can,
+// and one version at a time otherwise, returning the verdicts other than
+// Allow.
+func checkVersions(ctx context.Context, b BlocklistChecker, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
+	if batch, ok := b.(BlocklistVersionsChecker); ok {
+		return batch.CheckVersions(ctx, principal, art, versions)
+	}
+	return checkEachVersion(ctx, b, principal, art, versions)
+}
+
+// checkEachVersion is checkVersions through Check alone.
+func checkEachVersion(ctx context.Context, b BlocklistChecker, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
+	var out map[string]policy.Verdict
+	for _, v := range versions {
+		a := art
+		a.Version, a.Path = v, ""
+		verdict, err := b.Check(ctx, principal, a)
+		if err != nil {
+			return nil, err
+		}
+		if verdict.Decision != policy.Allow {
+			if out == nil {
+				out = make(map[string]policy.Verdict)
+			}
+			out[v] = verdict
+		}
+	}
+	return out, nil
 }

@@ -1,10 +1,12 @@
 package npmhosted
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"strings"
@@ -15,6 +17,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry/npm"
 )
 
 const (
@@ -124,57 +128,101 @@ func (e *Handler) ServeMetadata(c *gin.Context, reg registries.Registry, path st
 }
 
 // servePackument serves the packument of pkg. The revision and update time
-// on the package row are read first and decide everything cheap: a matching
-// If-None-Match is a 304, and a rendered document for that revision may be
-// reused. Only a miss reads the versions.
+// on the package row decide everything cheap: a document rendered for them
+// is reused, and only a miss reads the versions. A version the governance
+// blocklist blocks stays listed, marked deprecated with the reason its
+// download gets, as the blocklist says when the packument is served; the
+// marks are part of the ETag. Without a blocklist nothing can be marked, so
+// a matching If-None-Match is a 304 before any document is read.
 func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg npmpackage.Package) {
+	ctx := c.Request.Context()
 	base := api.RegistryPublicURL(c, e.BaseURL, reg)
 	abbreviated := wantsAbbreviated(c)
 	etag := etagFor(pkg, base, abbreviated)
-
 	h := c.Writer.Header()
-	h.Set("ETag", etag)
-	h.Set("Vary", "Accept")
-	h.Set("Cache-Control", "private, no-cache")
-	if etagMatches(c.GetHeader("If-None-Match"), etag) {
-		c.Status(http.StatusNotModified)
+	validators := func(etag string) bool {
+		h.Set("ETag", etag)
+		h.Set("Vary", "Accept")
+		h.Set("Cache-Control", "private, no-cache")
+		if etagMatches(c.GetHeader("If-None-Match"), etag) {
+			c.Status(http.StatusNotModified)
+			return true
+		}
+		return false
+	}
+	marks := e.Gateway.HasBlocklist()
+	if !marks && validators(etag) {
 		return
+	}
+
+	key := docKey{
+		registryID: reg.ID, name: pkg.Name, packageID: pkg.ID, rev: pkg.Rev,
+		updatedNano: pkg.UpdatedAt.UnixNano(), base: base, abbreviated: abbreviated,
+	}
+	doc, ok := e.docs.get(key)
+	if !ok {
+		versions, err := e.Store.ListVersions(ctx, reg.TenantID, reg.ID, pkg.Name)
+		if err != nil {
+			lookupFailed(c, pkg.Name, err)
+			return
+		}
+		if len(versions) == 0 {
+			// Every version was removed (or the first publish is still in
+			// flight): the registry keeps the name but serves nothing.
+			for _, k := range []string{"ETag", "Vary", "Cache-Control"} {
+				h.Del(k)
+			}
+			notFound(c, "Not found")
+			return
+		}
+		body, err := json.Marshal(buildPackument(base, pkg, versions, abbreviated))
+		if err != nil {
+			lookupFailed(c, pkg.Name, err)
+			return
+		}
+		doc = renderedDoc{body: body, versions: make([]string, 0, len(versions))}
+		for _, v := range versions {
+			doc.versions = append(doc.versions, v.Version)
+		}
+		e.docs.put(key, doc)
 	}
 
 	contentType := contentTypeFull
 	if abbreviated {
 		contentType = contentTypeAbbreviated
 	}
-	key := docKey{
-		registryID: reg.ID, name: pkg.Name, packageID: pkg.ID, rev: pkg.Rev,
-		updatedNano: pkg.UpdatedAt.UnixNano(), base: base, abbreviated: abbreviated,
-	}
-	if body, ok := e.docs.get(key); ok {
-		c.Data(http.StatusOK, contentType, body)
+	if !marks {
+		c.Data(http.StatusOK, contentType, doc.body)
 		return
 	}
+	mark, marked := api.HostedListingMarks(ctx, e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: pkg.Name}, doc.versions)
+	if marked != "" {
+		etag = strings.TrimSuffix(etag, `"`) + "-" + marked + `"`
+	}
+	if validators(etag) {
+		return
+	}
+	c.Data(http.StatusOK, contentType, e.markedBody(ctx, key, doc, marked, mark))
+}
 
-	versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, pkg.Name)
+// markedBody is doc's body with mark applied, kept in the document cache
+// under the marks' fingerprint so a blocked version costs one re-encoding of
+// the packument, not one per request.
+func (e *Handler) markedBody(ctx context.Context, key docKey, doc renderedDoc, marked string, mark func(string) string) []byte {
+	if mark == nil {
+		return doc.body
+	}
+	key.marks = marked
+	if cached, ok := e.docs.get(key); ok {
+		return cached.body
+	}
+	out, _, err := npm.MarkPackument(doc.body, nil, func(version string, _ time.Time) string { return mark(version) })
 	if err != nil {
-		lookupFailed(c, pkg.Name, err)
-		return
+		slog.WarnContext(ctx, "npm hosted packument marking failed; serving unmarked", "name", key.name, "err", err)
+		return doc.body
 	}
-	if len(versions) == 0 {
-		// Every version was removed (or the first publish is still in
-		// flight): the registry keeps the name but serves nothing.
-		for _, k := range []string{"ETag", "Vary", "Cache-Control"} {
-			h.Del(k)
-		}
-		notFound(c, "Not found")
-		return
-	}
-	body, err := json.Marshal(buildPackument(base, pkg, versions, abbreviated))
-	if err != nil {
-		lookupFailed(c, pkg.Name, err)
-		return
-	}
-	e.docs.put(key, body)
-	c.Data(http.StatusOK, contentType, body)
+	e.docs.put(key, renderedDoc{body: out})
+	return out
 }
 
 // serveVersion serves one version's document; version is a published version

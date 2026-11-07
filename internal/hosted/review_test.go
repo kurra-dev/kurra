@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"unicode/utf8"
@@ -169,9 +170,30 @@ func TestRefusalMessage_Bounded(t *testing.T) {
 }
 
 func TestChecksFor(t *testing.T) {
-	for _, op := range []Operation{OpPublish, OpDelete} {
-		if got := ChecksFor(hostedReg, op); len(got) != 0 {
-			t.Errorf("ChecksFor(%s) = %v, want none", op, got)
-		}
+	if got := ChecksFor(hostedReg, OpPublish); !slices.Equal(got, []Check{CheckEcosystem}) {
+		t.Errorf("ChecksFor(publish) = %v, want [ecosystem]", got)
+	}
+	if got := ChecksFor(hostedReg, OpDelete); len(got) != 0 {
+		t.Errorf("ChecksFor(delete) = %v, want none", got)
+	}
+}
+
+func TestEcosystemEnabled(t *testing.T) {
+	var asked []string
+	check := EcosystemEnabled{Disabled: func(_ context.Context, tenantID, eco string) bool {
+		asked = append(asked, tenantID+"/"+eco)
+		return eco == "npm"
+	}}
+	ok, reason, err := check.Check(t.Context(), Request{Registry: hostedReg})
+	if err != nil || ok || !strings.Contains(reason, "npm ecosystem is disabled") {
+		t.Fatalf("disabled: ok = %v, reason %q, err %v; want a refusal naming npm", ok, reason, err)
+	}
+	if want := hostedReg.TenantID + "/npm"; len(asked) != 1 || asked[0] != want {
+		t.Fatalf("asked about %v, want [%s]", asked, want)
+	}
+	other := hostedReg
+	other.Ecosystem = "pypi"
+	if ok, _, err := check.Check(t.Context(), Request{Registry: other}); err != nil || !ok {
+		t.Fatalf("enabled: ok = %v, err %v; want allowed", ok, err)
 	}
 }

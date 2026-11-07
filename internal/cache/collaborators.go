@@ -59,6 +59,15 @@ type BlocklistChecker interface {
 	Check(ctx context.Context, principal auth.Principal, art registry.Artifact) (policy.Verdict, error)
 }
 
+// BlocklistVersionsChecker is a BlocklistChecker that can also judge many
+// versions of art's package at once, as a listing needs: the verdict of each
+// version is the one Check would give art with that Version, keyed by the
+// version as given. Only verdicts other than Allow are returned; a version
+// missing from the map is allowed.
+type BlocklistVersionsChecker interface {
+	CheckVersions(ctx context.Context, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error)
+}
+
 // SBOMTrigger optionally requests SBOM generation for a freshly-cached
 // docker/helm artifact, or the extraction of a homebrew bottle's embedded
 // SBOM — see the SBOM design. Structural, not typed

@@ -43,25 +43,28 @@ func (t HostedToken) fields() []string {
 	return []string{t.Kind, t.RegistryID, t.Namespace, t.Name, t.System, t.VersionKey, t.OS, t.Arch}
 }
 
-// EncodeHostedToken signs t for tenantID. The result is a path segment.
-func EncodeHostedToken(t HostedToken, tenantID string) string {
-	return registry.EncodeOpaqueUpstreamURL(hostedURLPurpose, strings.Join(t.fields(), "|"), tenantID)
+// EncodeHostedToken signs t for tenantID and organizationID, the organization
+// of the request it is minted for, which the download's client IP check needs.
+// The result is a path segment.
+func EncodeHostedToken(t HostedToken, tenantID, organizationID string) string {
+	return registry.EncodeOpaqueUpstreamURL(hostedURLPurpose, strings.Join(t.fields(), "|"), tenantID+"|"+organizationID)
 }
 
 // DecodeHostedToken reverses EncodeHostedToken, rejecting a missing,
 // malformed, tampered or expired token, and one minted for a mirror's
 // download.
-func DecodeHostedToken(s string) (t HostedToken, tenantID string, err error) {
-	payload, tenantID, err := registry.DecodeOpaqueUpstreamURL(hostedURLPurpose, s)
+func DecodeHostedToken(s string) (t HostedToken, tenantID, organizationID string, err error) {
+	payload, who, err := registry.DecodeOpaqueUpstreamURL(hostedURLPurpose, s)
 	if err != nil {
-		return HostedToken{}, "", err
+		return HostedToken{}, "", "", err
 	}
 	parts := strings.Split(payload, "|")
-	if len(parts) != 8 {
-		return HostedToken{}, "", errors.New("terraform: malformed hosted download token")
+	tenantID, organizationID, ok := strings.Cut(who, "|")
+	if len(parts) != 8 || !ok || tenantID == "" {
+		return HostedToken{}, "", "", errors.New("terraform: malformed hosted download token")
 	}
 	return HostedToken{
 		Kind: parts[0], RegistryID: parts[1], Namespace: parts[2], Name: parts[3],
 		System: parts[4], VersionKey: parts[5], OS: parts[6], Arch: parts[7],
-	}, tenantID, nil
+	}, tenantID, organizationID, nil
 }

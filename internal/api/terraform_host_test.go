@@ -336,7 +336,7 @@ func hostedTokenFor(reg registries.Registry, tenant string, mutate func(*tfregis
 	if mutate != nil {
 		mutate(&tok)
 	}
-	return tfregistry.EncodeHostedToken(tok, tenant)
+	return tfregistry.EncodeHostedToken(tok, tenant, "org1")
 }
 
 func TestTerraformHost_HostedArchiveTokenChecks(t *testing.T) {

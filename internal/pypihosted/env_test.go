@@ -428,7 +428,10 @@ type env struct {
 	ageRemovals    func(name string, d time.Duration)
 }
 
-func newEnv(t *testing.T) *env {
+func newEnv(t *testing.T) *env { return newEnvTB(t) }
+
+// newEnvTB is newEnv for a benchmark too.
+func newEnvTB(t testing.TB) *env {
 	t.Helper()
 	e := &env{blobs: memstore.New(), packages: newFakeStore(), regs: &fakeRegistries{}, tenant: "t1", hosted: hostedID}
 	e.ageRemovals = func(name string, d time.Duration) { e.packages.backdate("t1", hostedID, name, d) }
@@ -544,7 +547,7 @@ func digests(content []byte) (sha, md, b2 string) {
 }
 
 // body builds the multipart body of the spec, with every field twine sends.
-func (s uploadSpec) body(t *testing.T) (*bytes.Buffer, string) {
+func (s uploadSpec) body(t testing.TB) (*bytes.Buffer, string) {
 	t.Helper()
 	s = s.filled()
 	sha, md, b2 := digests(s.content)
@@ -598,7 +601,7 @@ func (s uploadSpec) body(t *testing.T) (*bytes.Buffer, string) {
 
 // upload posts the spec to /pypi/<slug>/legacy/ the way twine does (HTTP
 // Basic, the token as the password).
-func upload(t *testing.T, router http.Handler, s uploadSpec) *httptest.ResponseRecorder {
+func upload(t testing.TB, router http.Handler, s uploadSpec) *httptest.ResponseRecorder {
 	t.Helper()
 	s = s.filled()
 	body, contentType := s.body(t)
@@ -611,7 +614,7 @@ func upload(t *testing.T, router http.Handler, s uploadSpec) *httptest.ResponseR
 }
 
 // mustUpload uploads and requires 200.
-func mustUpload(t *testing.T, router http.Handler, s uploadSpec) {
+func mustUpload(t testing.TB, router http.Handler, s uploadSpec) {
 	t.Helper()
 	if rec := upload(t, router, s); rec.Code != http.StatusOK {
 		t.Fatalf("upload %s: status = %d, body = %s", s.filled().filename, rec.Code, rec.Body.String())
