@@ -241,13 +241,16 @@ func terraformByKind(deps Deps, mirror gin.HandlerFunc, hosted func(c *gin.Conte
 // 401 rather than another item).
 func hostedArchive(deps Deps, kind string, serve func(c *gin.Context, reg registries.Registry, tok tfregistry.HostedToken)) func(c *gin.Context, reg registries.Registry) {
 	return func(c *gin.Context, reg registries.Registry) {
-		tok, tenantID, err := tfregistry.DecodeHostedToken(c.Param("enc"))
+		tok, tenantID, organizationID, err := tfregistry.DecodeHostedToken(c.Param("enc"))
 		if err != nil || tenantID != reg.TenantID || tok.RegistryID != reg.ID || tok.Kind != kind || !hostedTokenMatchesURL(c, tok) {
 			c.String(http.StatusUnauthorized, "invalid or expired download token")
 			return
 		}
-		principal := auth.Principal{TenantID: tenantID}
+		principal := auth.Principal{TenantID: tenantID, OrganizationID: organizationID}
 		setPrincipal(c, principal)
+		if !terraformUpstreamAccess(c, deps, reg) {
+			return
+		}
 		allowed, release := checkTenantRateLimit(c, deps, principal, writeRateLimited)
 		if !allowed {
 			return

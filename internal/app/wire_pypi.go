@@ -25,6 +25,7 @@ func wirePyPI(e *hostedEnv) hostedWiring {
 		Provenance:     e.Ext.PyPIProvenance,
 		MaxUploadBytes: e.Cfg.PublishLimits.PyPI,
 		BaseURL:        e.PublicBaseURL,
+		Refused:        e.Refused,
 	}
 
 	// Removes pending hosted-PyPI file rows that crashed uploads left

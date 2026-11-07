@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 	"strings"
@@ -15,6 +16,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/npmpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
+	"github.com/kurra-dev/kurra/internal/registry/npm"
 )
 
 const (
@@ -126,11 +129,17 @@ func (e *Handler) ServeMetadata(c *gin.Context, reg registries.Registry, path st
 // servePackument serves the packument of pkg. The revision and update time
 // on the package row are read first and decide everything cheap: a matching
 // If-None-Match is a 304, and a rendered document for that revision may be
-// reused. Only a miss reads the versions.
+// reused. Only a miss reads the versions. A version whose downloads a gate
+// refused stays listed, marked deprecated with the reason, as a mirror's
+// packument does; what is marked is part of the ETag.
 func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg npmpackage.Package) {
 	base := api.RegistryPublicURL(c, e.BaseURL, reg)
 	abbreviated := wantsAbbreviated(c)
 	etag := etagFor(pkg, base, abbreviated)
+	mark, marked := api.HostedListingMarks(c.Request.Context(), e.Refused, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: pkg.Name})
+	if marked != "" {
+		etag = strings.TrimSuffix(etag, `"`) + "-" + marked + `"`
+	}
 
 	h := c.Writer.Header()
 	h.Set("ETag", etag)
@@ -149,8 +158,19 @@ func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg np
 		registryID: reg.ID, name: pkg.Name, packageID: pkg.ID, rev: pkg.Rev,
 		updatedNano: pkg.UpdatedAt.UnixNano(), base: base, abbreviated: abbreviated,
 	}
-	if body, ok := e.docs.get(key); ok {
+	write := func(body []byte) {
+		if mark != nil {
+			out, _, err := npm.MarkPackument(body, nil, func(version string, _ time.Time) string { return mark(version) })
+			if err != nil {
+				slog.WarnContext(c.Request.Context(), "npm hosted packument marking failed; serving unmarked", "name", pkg.Name, "err", err)
+			} else {
+				body = out
+			}
+		}
 		c.Data(http.StatusOK, contentType, body)
+	}
+	if body, ok := e.docs.get(key); ok {
+		write(body)
 		return
 	}
 
@@ -174,7 +194,7 @@ func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg np
 		return
 	}
 	e.docs.put(key, body)
-	c.Data(http.StatusOK, contentType, body)
+	write(body)
 }
 
 // serveVersion serves one version's document; version is a published version

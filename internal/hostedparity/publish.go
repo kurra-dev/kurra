@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -378,6 +379,32 @@ func RunPublish(t *testing.T, rig *PublishRig) {
 		if n := len(rig.Gov.Requests()); n != 0 {
 			t.Errorf("Decide calls = %d with no governance wired", n)
 		}
+	})
+
+	// A tenant that switched the ecosystem off is refused a publish by the
+	// governance's own check, not only by a canned answer. Last, since a rig
+	// may give a version past the others the content of one already published.
+	t.Run("disabled_ecosystem", func(t *testing.T) {
+		if rig.settings == nil {
+			t.Skip("the rig's fixture was not made by Install, so it holds no tenant settings")
+		}
+		reset(t, 5)
+		rig.disableEcosystem(string(rig.Ecosystem))
+		defer rig.disableEcosystem("")
+		before := rig.snapshot()
+		res := rig.Publish(t, 5)
+		if res.Rec.Code != refusal {
+			t.Fatalf("status = %d, want %d (body %q)", res.Rec.Code, refusal, res.Rec.Body.String())
+		}
+		if body := res.Rec.Body.String(); !strings.Contains(body, "ecosystem is disabled") {
+			t.Errorf("body %q does not say the ecosystem is disabled", body)
+		}
+		req := oneDecide(t, res)
+		if !slices.Contains(req.Checks, hosted.CheckEcosystem) {
+			t.Errorf("checks = %v, want the ecosystem check asked for", req.Checks)
+		}
+		oneRefusedEvent(t, hosted.OutcomeRefused, "ecosystem")
+		unchanged(t, before, "a publish of a disabled ecosystem")
 	})
 }
 

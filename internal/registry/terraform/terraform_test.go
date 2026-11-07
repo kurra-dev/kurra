@@ -74,7 +74,7 @@ func TestMirrorToken_RejectsClientCraftedURL(t *testing.T) {
 }
 
 func TestMirrorToken_HostedTokenIsNotAMirrorToken(t *testing.T) {
-	hosted := EncodeHostedToken(HostedToken{Kind: HostedProviderZip, RegistryID: "r1"}, "t1")
+	hosted := EncodeHostedToken(HostedToken{Kind: HostedProviderZip, RegistryID: "r1"}, "t1", "o1")
 	if _, _, _, err := DecodeMirrorURL(zipTarget(), hosted); err == nil {
 		t.Fatal("a hosted registry's token was accepted as a mirror's")
 	}

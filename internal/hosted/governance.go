@@ -33,6 +33,7 @@ const (
 type Check string
 
 const (
+	CheckEcosystem Check = "ecosystem" // the tenant has the ecosystem switched on
 	CheckScan      Check = "scan"      // vulnerability scan of the content
 	CheckSBOM      Check = "sbom"      // SBOM presence or generation
 	CheckLicense   Check = "license"   // license policy
