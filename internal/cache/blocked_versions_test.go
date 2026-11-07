@@ -46,9 +46,65 @@ func (b *batchBlocklist) CheckVersions(ctx context.Context, p auth.Principal, ar
 		if err != nil {
 			return nil, err
 		}
-		out[v] = verdict
+		if verdict.Decision != policy.Allow {
+			out[v] = verdict
+		}
 	}
 	return out, nil
+}
+
+// A listing's verdicts are cached like a download's, and the invalidation an
+// override change sends drops them, so the next listing asks again.
+func TestCachedBlocklistChecker_CheckVersions(t *testing.T) {
+	ctx := context.Background()
+	p := auth.Principal{TenantID: "t1"}
+	art := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Hosted: true}
+	versions := []string{"1.0.0", "1.1.0"}
+	inner := &batchBlocklist{perVersionBlocklist: perVersionBlocklist{block: map[string]policy.Decision{}}}
+	c := NewCachedBlocklistChecker(inner)
+
+	ask := func(vs []string) map[string]policy.Verdict {
+		t.Helper()
+		got, err := c.CheckVersions(ctx, p, art, vs)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got
+	}
+	if got := ask(versions); len(got) != 0 {
+		t.Fatalf("verdicts = %v, want none with nothing blocked", got)
+	}
+	ask(versions)
+	if inner.batches != 1 {
+		t.Fatalf("inner asked %d times for the same listing, want once", inner.batches)
+	}
+
+	inner.block["1.1.0"] = policy.Block
+	c.Invalidate("t1", "npm", "left-pad")
+	if got := ask(versions); got["1.1.0"].Decision != policy.Block || inner.batches != 2 {
+		t.Fatalf("after invalidation: verdicts %v after %d lookups, want 1.1.0 blocked after 2", got, inner.batches)
+	}
+
+	ask(append(versions, "1.2.0"))
+	if inner.batches != 3 {
+		t.Fatalf("a listing with a new version was answered from the old entry")
+	}
+
+	c.Invalidate("t1", "npm", "other")
+	ask(versions)
+	if inner.batches != 3 {
+		t.Fatalf("invalidating another package dropped this one's entry")
+	}
+
+	inner.err = errors.New("store down")
+	c.InvalidateTenant("t1")
+	if _, err := c.CheckVersions(ctx, p, art, versions); err == nil {
+		t.Fatal("a failed lookup was answered")
+	}
+	inner.err = nil
+	if got := ask(versions); got["1.1.0"].Decision != policy.Block {
+		t.Fatalf("after a failure: verdicts %v, want the lookup retried", got)
+	}
 }
 
 func TestBlockedVersions(t *testing.T) {

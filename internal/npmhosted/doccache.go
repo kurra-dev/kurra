@@ -24,6 +24,9 @@ type docKey struct {
 	updatedNano int64
 	base        string
 	abbreviated bool
+	// marks fingerprints the governance marks applied; empty for the
+	// unmarked document.
+	marks string
 }
 
 // docCache is a size-bounded least-recently-used cache of rendered

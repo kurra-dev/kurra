@@ -142,29 +142,52 @@ func (g *Gateway) BlockedVersions(ctx context.Context, principal auth.Principal,
 	if g.Blocklist == nil || len(versions) == 0 {
 		return nil, nil
 	}
-	var verdicts map[string]policy.Verdict
-	if batch, ok := g.Blocklist.(BlocklistVersionsChecker); ok {
-		var err error
-		if verdicts, err = batch.CheckVersions(ctx, principal, art, versions); err != nil {
-			return nil, err
-		}
-	} else {
-		verdicts = make(map[string]policy.Verdict, len(versions))
-		for _, v := range versions {
-			a := art
-			a.Version, a.Path = v, ""
-			verdict, err := g.Blocklist.Check(ctx, principal, a)
-			if err != nil {
-				return nil, err
-			}
-			verdicts[v] = verdict
-		}
+	verdicts, err := checkVersions(ctx, g.Blocklist, principal, art, versions)
+	if err != nil {
+		return nil, err
 	}
-	blocked := make(map[string]policy.Verdict)
+	var blocked map[string]policy.Verdict
 	for v, verdict := range verdicts {
 		if verdict.Decision == policy.Block {
+			if blocked == nil {
+				blocked = make(map[string]policy.Verdict)
+			}
 			blocked[v] = verdict
 		}
 	}
 	return blocked, nil
+}
+
+// HasBlocklist reports whether a manual governance blocklist is configured,
+// so a listing knows whether it can have anything to mark.
+func (g *Gateway) HasBlocklist() bool { return g != nil && g.Blocklist != nil }
+
+// checkVersions asks b about versions of art's package together when it can,
+// and one version at a time otherwise, returning the verdicts other than
+// Allow.
+func checkVersions(ctx context.Context, b BlocklistChecker, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
+	if batch, ok := b.(BlocklistVersionsChecker); ok {
+		return batch.CheckVersions(ctx, principal, art, versions)
+	}
+	return checkEachVersion(ctx, b, principal, art, versions)
+}
+
+// checkEachVersion is checkVersions through Check alone.
+func checkEachVersion(ctx context.Context, b BlocklistChecker, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
+	var out map[string]policy.Verdict
+	for _, v := range versions {
+		a := art
+		a.Version, a.Path = v, ""
+		verdict, err := b.Check(ctx, principal, a)
+		if err != nil {
+			return nil, err
+		}
+		if verdict.Decision != policy.Allow {
+			if out == nil {
+				out = make(map[string]policy.Verdict)
+			}
+			out[v] = verdict
+		}
+	}
+	return out, nil
 }
