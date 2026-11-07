@@ -126,21 +126,50 @@ func (e *Handler) ServeMetadata(c *gin.Context, reg registries.Registry, path st
 	}
 }
 
-// servePackument serves the packument of pkg. The revision and update time
-// on the package row are read first and decide everything cheap: a matching
-// If-None-Match is a 304, and a rendered document for that revision may be
-// reused. Only a miss reads the versions. A version whose downloads a gate
-// refused stays listed, marked deprecated with the reason, as a mirror's
-// packument does; what is marked is part of the ETag.
+// servePackument serves the packument of pkg. A document rendered for the
+// package row's revision and update time is reused; only a miss reads the
+// versions. A version the governance blocklist blocks stays listed, marked
+// deprecated with the reason its download gets, as the blocklist says when
+// the packument is served; the marks are part of the ETag, so a matching
+// If-None-Match is a 304 only while they are unchanged.
 func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg npmpackage.Package) {
+	ctx := c.Request.Context()
 	base := api.RegistryPublicURL(c, e.BaseURL, reg)
 	abbreviated := wantsAbbreviated(c)
+	key := docKey{
+		registryID: reg.ID, name: pkg.Name, packageID: pkg.ID, rev: pkg.Rev,
+		updatedNano: pkg.UpdatedAt.UnixNano(), base: base, abbreviated: abbreviated,
+	}
+	doc, ok := e.docs.get(key)
+	if !ok {
+		versions, err := e.Store.ListVersions(ctx, reg.TenantID, reg.ID, pkg.Name)
+		if err != nil {
+			lookupFailed(c, pkg.Name, err)
+			return
+		}
+		if len(versions) == 0 {
+			// Every version was removed (or the first publish is still in
+			// flight): the registry keeps the name but serves nothing.
+			notFound(c, "Not found")
+			return
+		}
+		body, err := json.Marshal(buildPackument(base, pkg, versions, abbreviated))
+		if err != nil {
+			lookupFailed(c, pkg.Name, err)
+			return
+		}
+		doc = renderedDoc{body: body, versions: make([]string, 0, len(versions))}
+		for _, v := range versions {
+			doc.versions = append(doc.versions, v.Version)
+		}
+		e.docs.put(key, doc)
+	}
+
 	etag := etagFor(pkg, base, abbreviated)
-	mark, marked := api.HostedListingMarks(c.Request.Context(), e.Refused, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: pkg.Name})
+	mark, marked := api.HostedListingMarks(ctx, e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: pkg.Name}, doc.versions)
 	if marked != "" {
 		etag = strings.TrimSuffix(etag, `"`) + "-" + marked + `"`
 	}
-
 	h := c.Writer.Header()
 	h.Set("ETag", etag)
 	h.Set("Vary", "Accept")
@@ -154,47 +183,16 @@ func (e *Handler) servePackument(c *gin.Context, reg registries.Registry, pkg np
 	if abbreviated {
 		contentType = contentTypeAbbreviated
 	}
-	key := docKey{
-		registryID: reg.ID, name: pkg.Name, packageID: pkg.ID, rev: pkg.Rev,
-		updatedNano: pkg.UpdatedAt.UnixNano(), base: base, abbreviated: abbreviated,
-	}
-	write := func(body []byte) {
-		if mark != nil {
-			out, _, err := npm.MarkPackument(body, nil, func(version string, _ time.Time) string { return mark(version) })
-			if err != nil {
-				slog.WarnContext(c.Request.Context(), "npm hosted packument marking failed; serving unmarked", "name", pkg.Name, "err", err)
-			} else {
-				body = out
-			}
+	body := doc.body
+	if mark != nil {
+		out, _, err := npm.MarkPackument(body, nil, func(version string, _ time.Time) string { return mark(version) })
+		if err != nil {
+			slog.WarnContext(ctx, "npm hosted packument marking failed; serving unmarked", "name", pkg.Name, "err", err)
+		} else {
+			body = out
 		}
-		c.Data(http.StatusOK, contentType, body)
 	}
-	if body, ok := e.docs.get(key); ok {
-		write(body)
-		return
-	}
-
-	versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, pkg.Name)
-	if err != nil {
-		lookupFailed(c, pkg.Name, err)
-		return
-	}
-	if len(versions) == 0 {
-		// Every version was removed (or the first publish is still in
-		// flight): the registry keeps the name but serves nothing.
-		for _, k := range []string{"ETag", "Vary", "Cache-Control"} {
-			h.Del(k)
-		}
-		notFound(c, "Not found")
-		return
-	}
-	body, err := json.Marshal(buildPackument(base, pkg, versions, abbreviated))
-	if err != nil {
-		lookupFailed(c, pkg.Name, err)
-		return
-	}
-	e.docs.put(key, body)
-	write(body)
+	c.Data(http.StatusOK, contentType, body)
 }
 
 // serveVersion serves one version's document; version is a published version

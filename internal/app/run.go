@@ -928,9 +928,6 @@ func run(version string, ed Edition) int {
 	hostedCheckers[hosted.CheckEcosystem] = hosted.EcosystemEnabled{Disabled: gateway.EcosystemDisabled}
 	hostedGovernance := hosted.NewDefault(auditLogger, usageStore, hostedCheckers)
 
-	// Gate refusals, which hosted listings mark as mirror listings do.
-	blockedArtifacts := blockindexpg.New(database)
-
 	// The handler, background jobs and guardrail prober of every hosted
 	// ecosystem. Its Deps fields are filled below, from hostedDeps.
 	wired, err := wireEcosystems(hostedEnv{
@@ -951,7 +948,6 @@ func run(version string, ed Edition) int {
 		Ext:            ext,
 		Stores:         stores,
 		Governance:     hostedGovernance,
-		Refused:        blockedArtifacts,
 	})
 	if err != nil {
 		log.Fatalf("%v", err)
@@ -992,6 +988,7 @@ func run(version string, ed Edition) int {
 
 	// Every gate refusal is indexed, since a refused pull never reaches the
 	// catalog.
+	blockedArtifacts := blockindexpg.New(database)
 	refusalRecorder := blockindex.NewRecorder(blockedArtifacts, logger)
 	gateway.Refusals = refusalRecorder
 	// Not derived from the signal context: refusals recorded while the

@@ -174,6 +174,26 @@ func (c *CachedBlocklistChecker) Check(ctx context.Context, principal auth.Princ
 	})
 }
 
+// CheckVersions implements BlocklistVersionsChecker. A listing is answered
+// live by an inner checker that can judge the versions together, so a block
+// shows in it as soon as it is set; otherwise each version goes through Check.
+func (c *CachedBlocklistChecker) CheckVersions(ctx context.Context, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error) {
+	if batch, ok := c.inner.(BlocklistVersionsChecker); ok {
+		return batch.CheckVersions(ctx, principal, art, versions)
+	}
+	out := make(map[string]policy.Verdict, len(versions))
+	for _, v := range versions {
+		a := art
+		a.Version, a.Path = v, ""
+		verdict, err := c.Check(ctx, principal, a)
+		if err != nil {
+			return nil, err
+		}
+		out[v] = verdict
+	}
+	return out, nil
+}
+
 // lastBlock returns key's verdict if it is a Block that expired no longer ago
 // than blocklistStaleBlockTTL.
 func (c *CachedBlocklistChecker) lastBlock(key string) (policy.Verdict, bool) {

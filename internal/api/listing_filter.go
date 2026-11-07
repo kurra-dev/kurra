@@ -2,12 +2,8 @@ package api
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
 	"path"
-	"slices"
-	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/auth"
@@ -107,43 +103,16 @@ func ageBlockedMessage(art registry.Artifact, reason string) string {
 // keyed by file. nil when the tenant has no refused versions of art's package
 // or the lookup is unavailable; the download gate still refuses.
 func refusedMarker(ctx context.Context, deps Deps, principal auth.Principal, art registry.Artifact) func(key string) string {
-	if deps.BlockedArtifacts == nil {
+	if deps.BlockedArtifacts == nil || principal.TenantID == "" {
 		return nil
 	}
-	mark, _ := refusedMarks(ctx, deps.BlockedArtifacts, &deps, principal, art)
-	return mark
-}
-
-// RefusedVersions lists the versions of a package a gate refused for a tenant
-// (blockindex.Store).
-type RefusedVersions interface {
-	ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]blockindex.RefusedFile, error)
-}
-
-// HostedListingMarks is refusedMarker for a hosted registry's listing of art's
-// package, which marks a version its downloads are refused like a mirror's
-// listing does. fingerprint changes whenever what is marked does, for the
-// listing's validator; it is empty when nothing is marked.
-func HostedListingMarks(ctx context.Context, index RefusedVersions, principal auth.Principal, art registry.Artifact) (mark func(key string) string, fingerprint string) {
-	if index == nil {
-		return nil, ""
-	}
-	return refusedMarks(ctx, index, nil, principal, art)
-}
-
-// refusedMarks is refusedMarker over index; deps, when set, describes the
-// advisories a message names.
-func refusedMarks(ctx context.Context, index RefusedVersions, deps *Deps, principal auth.Principal, art registry.Artifact) (func(key string) string, string) {
-	if principal.TenantID == "" {
-		return nil, ""
-	}
-	refused, err := index.ActiveVersions(ctx, principal.TenantID, art.Ecosystem, art.Name)
+	refused, err := deps.BlockedArtifacts.ActiveVersions(ctx, principal.TenantID, art.Ecosystem, art.Name)
 	if err != nil {
 		slog.WarnContext(ctx, "blocked versions lookup failed; not marking them", "ecosystem", art.Ecosystem, "name", art.Name, "err", err)
-		return nil, ""
+		return nil
 	}
 	if len(refused) == 0 {
-		return nil, ""
+		return nil
 	}
 	return func(key string) string {
 		if key == "" {
@@ -166,18 +135,6 @@ func refusedMarks(ctx context.Context, index RefusedVersions, deps *Deps, princi
 		}
 		a := art
 		a.Version, a.Path = match.Version, match.Path
-		return oneLine(blockedMessage(ctx, deps, a, verdict))
-	}, refusedFingerprint(refused)
-}
-
-// refusedFingerprint is a digest of refused, the same whatever order the index
-// listed it in.
-func refusedFingerprint(refused []blockindex.RefusedFile) string {
-	lines := make([]string, 0, len(refused))
-	for _, r := range refused {
-		lines = append(lines, strings.Join([]string{r.Version, r.Path, strings.Join(r.Reasons, "\x01"), strings.Join(r.References, "\x01")}, "\x00"))
+		return oneLine(blockedMessage(ctx, &deps, a, verdict))
 	}
-	slices.Sort(lines)
-	sum := sha256.Sum256([]byte(strings.Join(lines, "\x02")))
-	return hex.EncodeToString(sum[:8])
 }
