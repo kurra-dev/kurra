@@ -281,7 +281,7 @@ func registrationVariant(publicURL string, semver2 bool, doc string) string {
 // Last-Modified from the package row, so a conditional request is a 304 after
 // one indexed read.
 func (e *Handler) registrationVersions(c *gin.Context, reg registries.Registry, id string, semver2 bool, publicURL, doc string) (pkg nugetpackage.Package, versions []nugetpackage.Version, etag string, ok bool) {
-	pkg, etag, done := e.notModified(c, reg, id, registrationVariant(publicURL, semver2, doc))
+	pkg, etag, blocked, done := e.notModified(c, reg, id, registrationVariant(publicURL, semver2, doc))
 	if done {
 		return pkg, nil, "", false
 	}
@@ -302,7 +302,27 @@ func (e *Handler) registrationVersions(c *gin.Context, reg registries.Registry, 
 		c.String(http.StatusNotFound, "package not found")
 		return pkg, nil, "", false
 	}
+	for i := range versions {
+		markBlocked(&versions[i], blocked)
+	}
 	return pkg, versions, etag, true
+}
+
+// markBlocked shows a version the governance blocklist blocks as unlisted
+// and, unless its author deprecated it, deprecated with the reason its
+// download gets, which `dotnet list package --deprecated` and IDEs show.
+func markBlocked(v *nugetpackage.Version, blocked func(string) string) {
+	if blocked == nil {
+		return
+	}
+	msg := blocked(v.VersionKey)
+	if msg == "" {
+		return
+	}
+	v.Listed = false
+	if v.Deprecation == nil {
+		v.Deprecation = &nugetpackage.Deprecation{Reasons: []string{"Other"}, Message: msg}
+	}
 }
 
 // ServeRegistrationIndex serves id's registration index from the hosted
@@ -338,7 +358,7 @@ func (e *Handler) ServeRegistrationIndex(c *gin.Context, reg registries.Registry
 		index.Items = append(index.Items, page)
 	}
 	index.Count = len(index.Items)
-	serveJSON(c, index, etag, pkg.UpdatedAt)
+	serveJSON(c, index, etag, e.lastModified(pkg))
 }
 
 // ServeRegistrationPage serves one page of id's registration: the versions
@@ -369,7 +389,7 @@ func (e *Handler) ServeRegistrationPage(c *gin.Context, reg registries.Registry,
 	for _, v := range items {
 		page.Items = append(page.Items, leafFor(urls, pkg, v))
 	}
-	serveJSON(c, page, etag, pkg.UpdatedAt)
+	serveJSON(c, page, etag, e.lastModified(pkg))
 }
 
 // ServeRegistrationLeaf serves the registration leaf of one version. The
@@ -380,7 +400,7 @@ func (e *Handler) ServeRegistrationLeaf(c *gin.Context, reg registries.Registry,
 		c.String(http.StatusNotFound, "package not found")
 		return
 	}
-	pkg, etag, done := e.notModified(c, reg, id, registrationVariant(publicURL, semver2, "leaf/"+key))
+	pkg, etag, blocked, done := e.notModified(c, reg, id, registrationVariant(publicURL, semver2, "leaf/"+key))
 	if done {
 		return
 	}
@@ -400,11 +420,12 @@ func (e *Handler) ServeRegistrationLeaf(c *gin.Context, reg registries.Registry,
 		c.String(http.StatusNotFound, "package not found")
 		return
 	}
+	markBlocked(&v, blocked)
 	urls := newRegistrationURLs(publicURL, semver2)
 	leaf := urls.leaf(pkg.Key, v.VersionKey)
 	serveJSON(c, standaloneLeaf{
 		ID: leaf, Type: "Package", CatalogEntry: leaf, Listed: v.Listed,
 		PackageContent: urls.content(pkg.Key, v.VersionKey), Published: publishedOf(v),
 		Registration: urls.index(pkg.Key),
-	}, etag, pkg.UpdatedAt)
+	}, etag, e.lastModified(pkg))
 }

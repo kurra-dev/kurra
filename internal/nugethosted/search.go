@@ -8,8 +8,10 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/api"
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // Search paging bounds, the same ones nuget.org applies.
@@ -143,9 +145,17 @@ func (e *Handler) ServeAutocomplete(c *gin.Context, reg registries.Registry) {
 			lookupFailed(c, "autocomplete "+id, err)
 			return
 		}
+		var blocked func(string) string
+		if e.Gateway.HasBlocklist() {
+			keys := make([]string, 0, len(versions))
+			for _, v := range versions {
+				keys = append(keys, v.VersionKey)
+			}
+			blocked, _ = api.HostedListingMarks(c.Request.Context(), e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: nugetpackage.IDKey(id)}, keys)
+		}
 		out := []string{}
 		for _, v := range sortedVersions(versions) {
-			if v.Listed && q.Keeps(v) {
+			if v.Listed && q.Keeps(v) && (blocked == nil || blocked(v.VersionKey) == "") {
 				out = append(out, v.VersionKey)
 			}
 		}
