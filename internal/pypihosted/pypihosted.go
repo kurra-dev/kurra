@@ -56,6 +56,9 @@ type Handler struct {
 	// BaseURL is the instance's public base URL (KURRA_BASE_URL); the file
 	// URLs in an index are built on it.
 	BaseURL string
+	// Refused lists the files whose downloads a gate refused, which the simple
+	// index marks yanked with the reason. nil marks nothing.
+	Refused api.RefusedVersions
 }
 
 // Governed reports whether the handler was built with a Governance.

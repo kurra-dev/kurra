@@ -83,6 +83,9 @@ type Handler struct {
 	// BaseURL is the instance's public base URL (KURRA_BASE_URL); the
 	// tarball URLs in a packument are built on it.
 	BaseURL string
+	// Refused lists the versions whose downloads a gate refused, which the
+	// packument marks deprecated with the reason. nil marks nothing.
+	Refused api.RefusedVersions
 
 	// docs holds rendered packuments by revision; see servePackument.
 	docs docCache

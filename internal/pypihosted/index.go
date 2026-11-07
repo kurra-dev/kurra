@@ -16,6 +16,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/pypiindex"
 	"github.com/kurra-dev/kurra/internal/pypipackage"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // uploadTimeLayout is the upload-time format of the simple API: UTC with six
@@ -52,8 +53,9 @@ func indexETag(format pypiindex.Format, parts ...any) string {
 
 // fileObjects builds the PEP 691 file objects of files, with their urls under
 // registryURL. Versions lists each release once, in the order its first file
-// was uploaded.
-func fileObjects(registryURL, name string, files []pypipackage.File) (versions []string, objects []any) {
+// was uploaded. A file mark (nil: none) has a message for, by its name or its
+// version, is marked yanked with it.
+func fileObjects(registryURL, name string, files []pypipackage.File, mark func(key string) string) (versions []string, objects []any) {
 	versions, objects = []string{}, make([]any, 0, len(files))
 	seen := map[string]bool{}
 	for _, f := range files {
@@ -83,6 +85,15 @@ func fileObjects(registryURL, name string, files []pypipackage.File) (versions [
 			obj["yanked"] = f.YankedReason
 		case f.Yanked:
 			obj["yanked"] = true
+		}
+		if mark != nil {
+			msg := mark(f.Filename)
+			if msg == "" {
+				msg = mark(f.Version)
+			}
+			if msg != "" {
+				obj["yanked"] = msg
+			}
 		}
 		objects = append(objects, obj)
 	}
@@ -118,7 +129,10 @@ func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, norm
 		return
 	}
 	registryURL := api.RegistryPublicURL(c, e.BaseURL, reg)
-	etag := indexETag(format, "project", pkg.ID, pkg.Revision, registryURL)
+	// A file whose download a gate refused stays listed, marked yanked with
+	// the reason, as a mirror's page does; what is marked is part of the ETag.
+	mark, marked := api.HostedListingMarks(ctx, e.Refused, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: normalizedName})
+	etag := indexETag(format, "project", pkg.ID, pkg.Revision, registryURL, marked)
 	if api.WriteNotModified(c, etag, time.Time{}) {
 		return
 	}
@@ -129,7 +143,7 @@ func (e *Handler) ServeSimpleIndex(c *gin.Context, reg registries.Registry, norm
 		c.String(http.StatusBadGateway, "hosted index unavailable")
 		return
 	}
-	versions, objects := fileObjects(registryURL, normalizedName, files)
+	versions, objects := fileObjects(registryURL, normalizedName, files, mark)
 	doc := map[string]any{
 		"meta":     map[string]any{"api-version": pypiindex.APIVersion},
 		"name":     pkg.NormalizedName,

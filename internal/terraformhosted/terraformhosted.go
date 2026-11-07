@@ -197,7 +197,7 @@ func (e *Handler) ModuleDownload(c *gin.Context, reg registries.Registry, namesp
 	tok := tfregistry.EncodeHostedToken(tfregistry.HostedToken{
 		Kind: tfregistry.HostedModule, RegistryID: reg.ID,
 		Namespace: namespace, Name: name, System: system, VersionKey: key,
-	}, reg.TenantID)
+	}, reg.TenantID, api.PrincipalFrom(c).OrganizationID)
 	// The location carries a token that expires, so a copy must not be kept.
 	c.Header("Cache-Control", "no-store")
 	c.Header("X-Terraform-Get", fmt.Sprintf("/terraform/modules/v1/archive/%s/%s/%s/%s/%s?archive=tar.gz&checksum=sha256:%s",

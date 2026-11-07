@@ -21,6 +21,7 @@ func wireNPM(e *hostedEnv) hostedWiring {
 		Guardrail:       e.guardrail,
 		Provenance:      e.Ext.NPMProvenance,
 		MaxPublishBytes: e.Cfg.PublishLimits.Npm,
+		Refused:         e.Refused,
 	}
 
 	// Removes pending hosted-npm versions that crashed publishes left

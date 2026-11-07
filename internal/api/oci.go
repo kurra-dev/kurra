@@ -838,7 +838,12 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 	// the identical 451 response a blocked digest-addressed fetch gets.
 	// The gateway's own check also indexes the refusal, so a tag pull that is
 	// turned away shows in the blocked-artifacts index like a digest pull.
+	// The name gates a blob or digest pull runs come first, so a tag, tag
+	// list or referrers index of a refused repository is not served either.
 	ctx := c.Request.Context()
+	if !checkEcosystemEnabled(c, deps, principal, art) || !checkReputationGate(c, deps, principal, art) {
+		return
+	}
 	if err := deps.Gateway.CheckBlocklist(ctx, principal, art); err != nil {
 		handleFetchError(c, deps, art, err)
 		return

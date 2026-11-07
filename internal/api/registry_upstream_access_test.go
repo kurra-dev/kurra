@@ -21,11 +21,13 @@ type stubUpstreamAccess struct {
 	err   error
 	calls int
 	ids   []string
+	orgs  []string
 }
 
-func (s *stubUpstreamAccess) Allowed(_ context.Context, id string, _ auth.Principal, _ net.IP) (bool, error) {
+func (s *stubUpstreamAccess) Allowed(_ context.Context, id string, p auth.Principal, _ net.IP) (bool, error) {
 	s.calls++
 	s.ids = append(s.ids, id)
+	s.orgs = append(s.orgs, p.OrganizationID)
 	return s.allow, s.err
 }
 

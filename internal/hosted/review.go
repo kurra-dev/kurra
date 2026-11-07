@@ -101,9 +101,27 @@ func quoteBounded(s string, limit int) string {
 }
 
 // ChecksFor returns the checks a request for op on reg opts into, in the
-// order to run them. It returns none: no ecosystem opts in yet. Every
-// publish path builds its Request.Checks here, so an opt-in decided by the
-// registry or its tenant lands in this one place.
+// order to run them: a publish asks whether the tenant has the ecosystem
+// switched on. Every publish path builds its Request.Checks here, so an
+// opt-in decided by the registry or its tenant lands in this one place.
 func ChecksFor(reg registries.Registry, op Operation) []Check {
+	if op == OpPublish {
+		return []Check{CheckEcosystem}
+	}
 	return nil
+}
+
+// EcosystemEnabled is the Checker of CheckEcosystem: it refuses an operation
+// on a registry whose ecosystem its tenant switched off. Disabled reports
+// that, as cache.Gateway.EcosystemDisabled does.
+type EcosystemEnabled struct {
+	Disabled func(ctx context.Context, tenantID, ecosystem string) bool
+}
+
+func (e EcosystemEnabled) Check(ctx context.Context, req Request) (bool, string, error) {
+	eco := string(req.Registry.Ecosystem)
+	if e.Disabled(ctx, req.Registry.TenantID, eco) {
+		return false, "the " + eco + " ecosystem is disabled for this tenant", nil
+	}
+	return true, "", nil
 }
