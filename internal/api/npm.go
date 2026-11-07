@@ -505,7 +505,7 @@ func serveNpmMetadata(c *gin.Context, deps Deps, principal auth.Principal, reg r
 	if version == "" {
 		ctx := c.Request.Context()
 		if marks := newListingMarks(ctx, deps, principal, art, adapter); marks.Active() {
-			marked, changed, merr := npm.MarkPackument(rewritten, marks.Times, marks.Mark)
+			marked, changed, merr := npm.MarkPackument(rewritten, marks.Times, marks.Prepare, marks.Mark)
 			if merr != nil {
 				slog.WarnContext(ctx, "npm packument marking failed; serving unmarked", "name", name, "err", merr)
 			} else if changed {

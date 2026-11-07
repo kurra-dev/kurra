@@ -337,11 +337,11 @@ func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name s
 		if marks.Active() {
 			yank = marks.Mark
 		}
-		out, err := renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, yank)
+		out, err := renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, marks.Prepare, yank)
 		if err != nil && yank != nil {
 			// Serve the page unmarked rather than fail the listing.
 			slog.WarnContext(c.Request.Context(), "pypi listing marking failed", "name", name, "err", err)
-			return renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, nil)
+			return renderPypiMirrorIndex(b, res.ContentType, adapter.IndexURL(name), RegistryPublicURL(c, deps.BaseURL, reg), name, format, nil, nil)
 		}
 		return out, err
 	})
@@ -356,8 +356,8 @@ func serveMirrorIndex(c *gin.Context, deps Deps, reg registries.Registry, name s
 // pageURL) to format with every file url pointing at the registry's files
 // route. A file on a host that is not http(s) is dropped. A file yank (nil:
 // none) returns a message for, given its file name and upload-time, is marked
-// yanked with it.
-func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name string, format pypiindex.Format, yank func(string, time.Time) string) ([]byte, error) {
+// yanked with it; prepare (optional) is first given every file name.
+func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name string, format pypiindex.Format, prepare func([]string), yank func(string, time.Time) string) ([]byte, error) {
 	page, err := url.Parse(pageURL)
 	if err != nil {
 		return nil, err
@@ -367,6 +367,15 @@ func renderPypiMirrorIndex(body []byte, contentType, pageURL, registryURL, name 
 		return nil, err
 	}
 	if yank != nil {
+		if prepare != nil {
+			var files []string
+			for _, f := range pypiindex.Files(doc) {
+				if n, _ := f["filename"].(string); n != "" {
+					files = append(files, n)
+				}
+			}
+			prepare(files)
+		}
 		pypireg.MarkYanked(doc, yank)
 	}
 	pypiindex.RewriteFiles(doc, page, func(abs *url.URL) (string, bool) {

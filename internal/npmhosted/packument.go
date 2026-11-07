@@ -216,7 +216,7 @@ func (e *Handler) markedBody(ctx context.Context, key docKey, doc renderedDoc, m
 	if cached, ok := e.docs.get(key); ok {
 		return cached.body
 	}
-	out, _, err := npm.MarkPackument(doc.body, nil, func(version string, _ time.Time) string { return mark(version) })
+	out, _, err := npm.MarkPackument(doc.body, nil, nil, func(version string, _ time.Time) string { return mark(version) })
 	if err != nil {
 		slog.WarnContext(ctx, "npm hosted packument marking failed; serving unmarked", "name", key.name, "err", err)
 		return doc.body
