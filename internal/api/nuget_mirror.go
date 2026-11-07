@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -302,7 +303,54 @@ func (m *nugetMirror) serveVersions(c *gin.Context, reg registries.Registry, id 
 	if !ok {
 		return
 	}
-	m.serveDoc(c, res, res.Body)
+	m.serveDoc(c, res, m.leaveBlockedOut(c, principal, reg, id, res.Body))
+}
+
+// blockMarks asks the blocklist about versions of id as a download of them
+// would be asked. It is nil when nothing is blocked.
+func (m *nugetMirror) blockMarks(c *gin.Context, principal auth.Principal, reg registries.Registry, id string, versions []string) func(string) string {
+	if len(versions) == 0 || !m.deps.Gateway.HasBlocklist() {
+		return nil
+	}
+	mark, _ := BlocklistMarks(c.Request.Context(), m.deps.Gateway, principal, nugetMirrorArtifact(reg, strings.ToLower(id), "", ""), versions)
+	return mark
+}
+
+// leaveBlockedOut removes the versions the governance blocklist blocks from a
+// flat-container version list, which NuGet restore reads as every version it
+// may pick. The list is passed on as it is when none is blocked.
+func (m *nugetMirror) leaveBlockedOut(c *gin.Context, principal auth.Principal, reg registries.Registry, id string, body []byte) []byte {
+	var doc map[string]any
+	if !m.deps.Gateway.HasBlocklist() || json.Unmarshal(body, &doc) != nil {
+		return body
+	}
+	list, ok := doc["versions"].([]any)
+	if !ok {
+		return body
+	}
+	versions := make([]string, 0, len(list))
+	for _, v := range list {
+		if s, ok := v.(string); ok {
+			versions = append(versions, nugetreg.NormalizeVersion(s))
+		}
+	}
+	mark := m.blockMarks(c, principal, reg, id, versions)
+	if mark == nil {
+		return body
+	}
+	kept := make([]any, 0, len(list))
+	for _, v := range list {
+		if s, ok := v.(string); ok && mark(nugetreg.NormalizeVersion(s)) != "" {
+			continue
+		}
+		kept = append(kept, v)
+	}
+	doc["versions"] = kept
+	out, err := json.Marshal(doc)
+	if err != nil {
+		return body
+	}
+	return out
 }
 
 // servePackage serves the .nupkg or .nuspec of one version, cache-through.
@@ -398,7 +446,18 @@ func (m *nugetMirror) serveRegistration(c *gin.Context, reg registries.Registry,
 		return
 	}
 	body, ok := rewriteOrFail(c, "nuget", res.Body, func(b []byte) ([]byte, error) {
-		return nugetreg.RewriteRegistration(b, hive, resources.PackageBase, publicURL, semver2)
+		out, err := nugetreg.RewriteRegistration(b, hive, resources.PackageBase, publicURL, semver2)
+		if err != nil || !m.deps.Gateway.HasBlocklist() {
+			return out, err
+		}
+		versions, err := nugetreg.RegistrationVersions(out)
+		if err != nil {
+			return nil, err
+		}
+		if mark := m.blockMarks(c, principal, reg, id, versions); mark != nil {
+			return nugetreg.MarkRegistration(out, mark)
+		}
+		return out, nil
 	})
 	if !ok {
 		return
@@ -517,9 +576,43 @@ func (m *nugetMirror) serveSearch(c *gin.Context, reg registries.Registry, publi
 	}
 	body, ok := rewriteOrFail(c, "nuget", res.Body, func(b []byte) ([]byte, error) {
 		if autocomplete {
-			return nugetreg.RewriteAutocomplete(b, deny)
+			out, err := nugetreg.RewriteAutocomplete(b, deny)
+			if err != nil || !m.deps.Gateway.HasBlocklist() || params.Get("id") == "" {
+				return out, err
+			}
+			versions, err := nugetreg.AutocompleteValues(out)
+			if err != nil {
+				return nil, err
+			}
+			for i := range versions {
+				versions[i] = nugetreg.NormalizeVersion(versions[i])
+			}
+			if mark := m.blockMarks(c, principal, reg, params.Get("id"), versions); mark != nil {
+				return nugetreg.DropBlockedFromAutocomplete(out, func(v string) bool { return mark(v) != "" })
+			}
+			return out, nil
 		}
-		return nugetreg.RewriteSearch(b, resources, publicURL, deny)
+		out, err := nugetreg.RewriteSearch(b, resources, publicURL, deny)
+		if err != nil || !m.deps.Gateway.HasBlocklist() {
+			return out, err
+		}
+		byID, err := nugetreg.SearchVersions(out)
+		if err != nil {
+			return nil, err
+		}
+		marks := map[string]func(string) string{}
+		for id, versions := range byID {
+			if mark := m.blockMarks(c, principal, reg, id, versions); mark != nil {
+				marks[id] = mark
+			}
+		}
+		if len(marks) == 0 {
+			return out, nil
+		}
+		return nugetreg.DropBlockedFromSearch(out, func(id, version string) bool {
+			mark := marks[id]
+			return mark != nil && mark(version) != ""
+		})
 	})
 	if !ok {
 		return
