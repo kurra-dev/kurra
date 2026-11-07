@@ -73,6 +73,9 @@ func blockedBy(blocks cache.HostedBlocks, name string) func(rubygemspackage.Vers
 // document gives for it, so both are built from this one answer; one that
 // cannot be had leaves both unmarked, and the downloads still refuse.
 func (e *Handler) hostedBlocks(c *gin.Context, reg registries.Registry) cache.HostedBlocks {
+	if !e.Gateway.HasBlocklist() {
+		return nil
+	}
 	blocks, err := e.Gateway.HostedBlocks(c.Request.Context(), api.PrincipalFrom(c), string(reg.Ecosystem))
 	if err != nil {
 		slog.WarnContext(c.Request.Context(), "blocklist could not judge the compact index; serving it unmarked", "err", err)
