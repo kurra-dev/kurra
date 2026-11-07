@@ -123,8 +123,21 @@ func sortVersions[T any](items []T, version func(T) string) {
 	})
 }
 
+// blockedVersions reports, for the versions of name a version list holds,
+// which the governance blocklist blocks, asked as the list is served; nil
+// when none is. A list leaves them out, so a version constraint never selects
+// one; the console still shows them, and their downloads are refused.
+func (e *Handler) blockedVersions(c *gin.Context, reg registries.Registry, name string, versions []string) func(version string) string {
+	if !e.Gateway.HasBlocklist() {
+		return nil
+	}
+	mark, _ := api.HostedListingMarks(c.Request.Context(), e.Gateway, api.PrincipalFrom(c), registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: name}, versions)
+	return mark
+}
+
 // ModuleVersions serves the module's version list. A module with no ready
-// version is a 404 and never reaches an upstream.
+// version is a 404 and never reaches an upstream. A blocked version is left
+// out (blockedVersions).
 func (e *Handler) ModuleVersions(c *gin.Context, reg registries.Registry, namespace, name, system string) {
 	_, versions, err := e.Store.ListVersions(c.Request.Context(), reg.TenantID, reg.ID, namespace, name, system)
 	switch {
@@ -136,12 +149,20 @@ func (e *Handler) ModuleVersions(c *gin.Context, reg registries.Registry, namesp
 		return
 	}
 	sortVersions(versions, func(v terraformpackage.Version) string { return v.Version })
-	entries := make([]gin.H, len(versions))
+	module := terraformpackage.ModuleName(namespace, name, system)
+	listed := make([]string, len(versions))
 	for i, v := range versions {
-		entries[i] = gin.H{"version": v.Version}
+		listed[i] = v.Version
+	}
+	blocked := e.blockedVersions(c, reg, module, listed)
+	entries := make([]gin.H, 0, len(versions))
+	for _, v := range versions {
+		if blocked == nil || blocked(v.Version) == "" {
+			entries = append(entries, gin.H{"version": v.Version})
+		}
 	}
 	serveJSON(c, gin.H{"modules": []gin.H{{
-		"source":   terraformpackage.ModuleName(namespace, name, system),
+		"source":   module,
 		"versions": entries,
 	}}})
 }
