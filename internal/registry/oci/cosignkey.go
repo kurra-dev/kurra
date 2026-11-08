@@ -68,8 +68,8 @@ func (a *Adapter) verifyCosignKeyLegacy(ctx context.Context, art registry.Artifa
 	// covered, not keep them Verified on every later fill. See
 	// the 2026-10-18 security audit Finding 7.
 	if a.Lineage != nil && art.RegistryID != "" {
-		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageSignature, digest); err == nil && ok && signerIsActive(signer, keys) {
-			v.State, v.KeyID = registry.VerificationVerified, signer
+		if p, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageSignature, digest); err == nil && ok && signerIsActive(p.Signer, keys) {
+			v.State, v.KeyID = registry.VerificationVerified, p.Signer
 			return v
 		}
 	}
@@ -115,7 +115,7 @@ func (a *Adapter) verifyCosignKeyLegacy(ctx context.Context, art registry.Artifa
 			continue
 		}
 		v.State, v.KeyID = registry.VerificationVerified, verified.SignerFingerprint
-		a.noteChildren(ctx, art, digest, LineageSignature, v.KeyID, content.Path)
+		a.noteChildren(ctx, art, digest, LineageSignature, v, content.Path)
 		return v
 	}
 	switch {

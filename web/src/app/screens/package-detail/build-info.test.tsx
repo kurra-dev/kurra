@@ -62,6 +62,7 @@ function model(
     platforms: [],
     platformDigest: "",
     buildInfo: { isLoading: data === undefined, data: data && { data } },
+    artifact: {},
     ...over,
   } as unknown as PackageDetailModel;
 }
@@ -219,6 +220,41 @@ describe("BuildInfoSection", () => {
         "Couldn't read the build provenance: the upstream does not have the manifest",
       ),
     ).toBeInTheDocument();
+  });
+
+  it("points to the Provenance panel when the image's signed provenance verified", () => {
+    const signed = (state: string) =>
+      ({
+        artifact: {
+          data: {
+            registry_signature: {
+              scheme: "attestation",
+              state,
+              provenance: {
+                repository: "https://github.com/actions/runner",
+                predicate_type: "https://slsa.dev/provenance/v1",
+              },
+            },
+          },
+        },
+      }) as unknown as Partial<PackageDetailModel>;
+    const view = renderWithProviders(
+      <BuildInfoSection m={model([fetched], signed("verified"))} />,
+    );
+    expect(
+      screen.getByText(/build provenance its publisher signed/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "See Provenance" }),
+    ).toHaveAttribute("href", "#provenance-panel");
+    view.unmount();
+
+    renderWithProviders(
+      <BuildInfoSection m={model([fetched], signed("invalid"))} />,
+    );
+    expect(
+      screen.queryByText(/build provenance its publisher signed/),
+    ).not.toBeInTheDocument();
   });
 
   it("is absent for an image no Docker mirror recorded", () => {

@@ -25,7 +25,10 @@ import (
 // type https://sigstore.dev/cosign/sign/v1, in a DSSE envelope. A keyless
 // signature carries a Fulcio certificate and is the build attestation; one made
 // with a key carries a hint of the key and is judged against the keys registered
-// on the mirror, as the registry signature.
+// on the mirror, as the registry signature. A keyless bundle whose statement is
+// SLSA build provenance about the image (GitHub's attest-build-provenance, cosign
+// attest) is a build attestation too: its certificate names the build the same
+// way.
 //
 // A registry that has the referrers API lists them at /v2/<name>/referrers/<digest>;
 // one that does not answers 404, and a client then reads the image index tagged
@@ -35,6 +38,8 @@ const (
 	bundleArtifactPrefix = "application/vnd.dev.sigstore.bundle"
 	bundleArtifactType   = "application/vnd.dev.sigstore.bundle.v0.3+json"
 	cosignSignPredicate  = "https://sigstore.dev/cosign/sign/v1"
+	slsaV02Predicate     = "https://slsa.dev/provenance/v0.2"
+	slsaV1Predicate      = "https://slsa.dev/provenance/v1"
 
 	// maxBundleReferrers bounds how many referrers of an image are read as
 	// bundles, maxBundleBytes the size of one bundle, and a referrers answer is
@@ -61,6 +66,9 @@ type bundleInfo struct {
 	// subject is the sha256 digest of the image the bundle's statement is
 	// about, as sha256:<hex>; empty when the statement names none.
 	subject string
+	// predicate is the statement's predicate type: the cosign signature type,
+	// or SLSA provenance for a keyless bundle.
+	predicate string
 }
 
 // refLookup is what refers to a manifest, as far as a mirror reads it: the
@@ -301,10 +309,11 @@ func (a *Adapter) referrerLayer(ctx context.Context, repo func(string) registry.
 	return "", nil, nil
 }
 
-// classifyBundle says what kind of cosign signature raw is: a DSSE envelope of
-// an in-toto statement of the cosign signature type, with a certificate
-// (keyless) or the hint of a key. Any other bundle, an attestation of some
-// other kind or one that is not a statement, is not a signature and is ignored.
+// classifyBundle says what kind of signature raw is: a DSSE envelope of an
+// in-toto statement of the cosign signature type, with a certificate (keyless)
+// or the hint of a key, or a keyless one of SLSA provenance. Any other bundle,
+// an attestation of some other kind, SLSA provenance signed with a key or one
+// that is not a statement, is ignored.
 func classifyBundle(raw []byte) (bundleInfo, bool) {
 	var doc struct {
 		VerificationMaterial struct {
@@ -330,7 +339,7 @@ func classifyBundle(raw []byte) (bundleInfo, bool) {
 			Digest map[string]string `json:"digest"`
 		} `json:"subject"`
 	}
-	if json.Unmarshal(statement, &st) != nil || st.PredicateType != cosignSignPredicate {
+	if json.Unmarshal(statement, &st) != nil {
 		return bundleInfo{}, false
 	}
 	var subject string
@@ -341,13 +350,16 @@ func classifyBundle(raw []byte) (bundleInfo, bool) {
 		}
 	}
 	vm := doc.VerificationMaterial
+	keyless := len(vm.Certificate) > 0 || len(vm.X509CertificateChain) > 0
 	switch {
-	case len(vm.Certificate) > 0 || len(vm.X509CertificateChain) > 0:
-		return bundleInfo{raw: raw, keyless: true, subject: subject}, true
-	case len(vm.PublicKey) > 0:
-		return bundleInfo{raw: raw, subject: subject}, true
+	case !keyless && len(vm.PublicKey) == 0:
+		return bundleInfo{}, false
+	case st.PredicateType == cosignSignPredicate:
+	case keyless && (st.PredicateType == slsaV1Predicate || st.PredicateType == slsaV02Predicate):
+	default:
+		return bundleInfo{}, false
 	}
-	return bundleInfo{}, false
+	return bundleInfo{raw: raw, keyless: keyless, subject: subject, predicate: st.PredicateType}, true
 }
 
 // verifyBundlesKeyless judges the keyless bundles published for the manifest as
@@ -372,9 +384,9 @@ func (a *Adapter) verifyBundlesKeyless(ctx context.Context, art registry.Artifac
 		}
 		id, err := sigstoreverify.Verify(sigstoreverify.Input{Bundle: b.raw, Algorithm: "sha256", Digest: sum, ExtraTrustedRoot: sigstoreverify.ExtraTrustedRootFrom(ctx)})
 		switch {
-		case err == nil && id.PredicateType == cosignSignPredicate:
+		case err == nil && id.PredicateType == b.predicate:
 			v.State, v.KeyID, v.Provenance = registry.VerificationVerified, id.Label(), id.Provenance()
-			a.noteChildren(ctx, art, digest, LineageAttestation, v.KeyID, content.Path)
+			a.noteChildren(ctx, art, digest, LineageAttestation, v, content.Path)
 			return v
 		case err == nil:
 			failed = true
@@ -419,7 +431,7 @@ func (a *Adapter) verifyBundlesKey(ctx context.Context, art registry.Artifact, c
 		switch {
 		case err == nil && res.PredicateType == cosignSignPredicate:
 			v.State, v.KeyID = registry.VerificationVerified, from[res.Key].Fingerprint
-			a.noteChildren(ctx, art, digest, LineageSignature, v.KeyID, content.Path)
+			a.noteChildren(ctx, art, digest, LineageSignature, v, content.Path)
 			return v
 		default:
 			unregistered = true

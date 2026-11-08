@@ -100,8 +100,8 @@ func (a *Adapter) verifyCosignLegacy(ctx context.Context, art registry.Artifact,
 	// A manifest listed by an index whose signature was verified is vouched for
 	// by it, without asking the registry again.
 	if a.Lineage != nil && art.RegistryID != "" {
-		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageAttestation, digest); err == nil && ok {
-			v.State, v.KeyID = registry.VerificationVerified, signer
+		if p, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageAttestation, digest); err == nil && ok {
+			v.State, v.KeyID, v.Provenance = registry.VerificationVerified, p.Signer, p.Provenance
 			return v
 		}
 	}
@@ -151,7 +151,7 @@ func (a *Adapter) verifyCosignLegacy(ctx context.Context, art registry.Artifact,
 			continue
 		}
 		v.State, v.KeyID, v.Provenance = registry.VerificationVerified, id.Label(), id.Provenance()
-		a.noteChildren(ctx, art, digest, LineageAttestation, v.KeyID, content.Path)
+		a.noteChildren(ctx, art, digest, LineageAttestation, v, content.Path)
 		return v
 	}
 	switch {
@@ -259,9 +259,10 @@ func (a *Adapter) readSignatureImage(ctx context.Context, art registry.Artifact,
 	return imageLookup{img: signatureImage{sm: sm, cred: cred}}
 }
 
-// noteChildren remembers the manifests a verified index lists, best-effort: a
-// manifest whose parent is not remembered is simply judged on its own.
-func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, digest string, kind LineageKind, signer, manifestPath string) {
+// noteChildren remembers the manifests an index verified as v lists,
+// best-effort: a manifest whose parent is not remembered is simply judged on
+// its own.
+func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, digest string, kind LineageKind, v registry.Verification, manifestPath string) {
 	if a.Lineage == nil || art.RegistryID == "" {
 		return
 	}
@@ -286,7 +287,8 @@ func (a *Adapter) noteChildren(ctx context.Context, art registry.Artifact, diges
 	if len(children) == 0 {
 		return
 	}
-	if err := a.Lineage.NoteChildren(ctx, art.RegistryID, art.Name, kind, digest, signer, children); err != nil {
+	parent := SignedIndex{Digest: digest, Signer: v.KeyID, Provenance: v.Provenance}
+	if err := a.Lineage.NoteChildren(ctx, art.RegistryID, art.Name, kind, parent, children); err != nil {
 		slog.WarnContext(ctx, "could not remember the manifests of a signed index", "repo", art.Name, "digest", digest, "err", err)
 	}
 }
