@@ -607,6 +607,62 @@ function ecosystemFields(
           ]),
           default: "cache_first",
         },
+        {
+          key: "build_info",
+          type: "select",
+          label: t({
+            id: "registry-common.settings.build-info-label",
+            message: "Build info",
+            comment:
+              "Label of the setting that decides how a Docker mirror reads the build provenance an image publishes: its Dockerfile, source and the images it was built from.",
+          }),
+          help: t({
+            id: "registry-common.settings.build-info-help",
+            message:
+              "Reads the build provenance an image publishes (its Dockerfile, source and the images it was built from) for the package page. Automatic reads only what clients already pulled when the upstream is Docker Hub without a credential, so the shared anonymous pull limit is not touched, and fetches from the upstream otherwise.",
+            comment:
+              "Helper text of the build info setting. Docker Hub limits anonymous pulls per address, and fetching provenance counts as a pull.",
+          }),
+          options: opts(
+            [
+              "auto",
+              t({
+                id: "registry-common.settings.build-info-auto",
+                message: "Automatic",
+                comment:
+                  "Option of the build info setting: decide by upstream (only what clients pulled for Docker Hub without a credential, fetch otherwise).",
+              }),
+            ],
+            [
+              "fetch",
+              t({
+                id: "registry-common.settings.build-info-fetch",
+                message: "Fetch from the upstream",
+                comment:
+                  "Option of the build info setting: fetch the provenance from the upstream when no client has pulled it.",
+              }),
+            ],
+            [
+              "cache",
+              t({
+                id: "registry-common.settings.build-info-cache",
+                message: "Only what clients pulled",
+                comment:
+                  "Option of the build info setting: read the provenance only when a client's pull already brought it through the mirror, never fetching it.",
+              }),
+            ],
+            [
+              "off",
+              t({
+                id: "registry-common.settings.build-info-off",
+                message: "Off",
+                comment:
+                  "Option of the build info setting: never read build provenance.",
+              }),
+            ],
+          ),
+          default: "auto",
+        },
       ];
     if (ecosystem === "terraform")
       return [
