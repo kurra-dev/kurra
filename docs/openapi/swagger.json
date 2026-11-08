@@ -26789,6 +26789,48 @@
                 }
             }
         },
+        "ImageEvaluation": {
+            "type": "object",
+            "required": [
+                "state"
+            ],
+            "properties": {
+                "awaiting": {
+                    "description": "Awaiting are the purls of the packages not checked yet because their\nadvisory data is still syncing.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "reason": {
+                    "description": "Reason says why for not_evaluated and pending.",
+                    "type": "string",
+                    "enum": [
+                        "no_sbom",
+                        "sbom_pending",
+                        "sbom_failed",
+                        "queued"
+                    ]
+                },
+                "state": {
+                    "description": "State is not_evaluated (nothing is known, never that the image is\nclean), pending, evaluated, or stale (the advisory data changed and it\nis being checked again; the advisories are the last results).",
+                    "type": "string",
+                    "enum": [
+                        "not_evaluated",
+                        "pending",
+                        "evaluated",
+                        "stale"
+                    ]
+                },
+                "unevaluated": {
+                    "description": "Unevaluated are the packages that cannot be checked, by reason, most\npackages first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ImageUnevaluatedGroup"
+                    }
+                }
+            }
+        },
         "ImagePackage": {
             "type": "object",
             "required": [
@@ -26808,6 +26850,36 @@
                 },
                 "version": {
                     "type": "string"
+                }
+            }
+        },
+        "ImageUnevaluatedGroup": {
+            "type": "object",
+            "required": [
+                "code",
+                "purls"
+            ],
+            "properties": {
+                "code": {
+                    "type": "string",
+                    "enum": [
+                        "no_advisory_source",
+                        "unmatchable",
+                        "unknown_release",
+                        "generic_binary",
+                        "unparseable_version",
+                        "unparseable_purl",
+                        "covered_by_os_package"
+                    ]
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "purls": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 }
             }
         },
@@ -31004,6 +31076,14 @@
                 },
                 "epss_synced_at": {
                     "type": "string"
+                },
+                "image": {
+                    "description": "Image is where a mirrored image's evaluation stands; only on a docker\nimage manifest whose edition evaluates images.",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/ImageEvaluation"
+                        }
+                    ]
                 },
                 "kev_as_of": {
                     "description": "KEVAsOf is the UTC date of the CISA catalogue in use and KEVSyncedAt when\nit was last confirmed current; omitted when the catalogue is unavailable.",

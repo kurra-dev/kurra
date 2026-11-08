@@ -95,6 +95,56 @@ func TestImageVulnerabilitiesForDetail(t *testing.T) {
 	}
 }
 
+// reportSource answers every image with one report.
+type reportSource struct {
+	fakeImageSource
+	report ImageVulnerabilityReport
+}
+
+func (s *reportSource) ImageVulnerabilities(context.Context, auth.Principal, string, string) (ImageVulnerabilityReport, error) {
+	return s.report, nil
+}
+
+// The detail says where an image's evaluation stands, with the packages that
+// cannot be checked and those awaiting data; a source that gives no state is
+// read from Checked and Stale.
+func TestImageVulnerabilitiesForDetail_Evaluation(t *testing.T) {
+	principal := auth.Principal{TenantID: "t1", OrganizationID: "org1"}
+	detail := func(r ImageVulnerabilityReport) vulnerabilityStatus {
+		return imageVulnerabilitiesForDetail(context.Background(), Deps{ImageAdvisories: &reportSource{report: r}}, principal, "library/app", "manifests/sha256:a")
+	}
+
+	st := detail(ImageVulnerabilityReport{Reason: "queued", State: "pending", ReasonCode: "queued"})
+	if st.Status != "not_checked" || st.Image == nil || st.Image.State != "pending" || st.Image.Reason != "queued" {
+		t.Errorf("pending: %+v %+v", st, st.Image)
+	}
+
+	st = detail(ImageVulnerabilityReport{
+		Checked: true, Advisories: json.RawMessage(imageAdvisories), CheckedAt: time.Now(), State: "evaluated",
+		Awaiting:    []string{"pkg:apk/wolfi/glibc@2.40-r1"},
+		Unevaluated: []ImageUnevaluated{{Code: "covered_by_os_package", Detail: "python3-jwt", Purls: []string{"pkg:pypi/pyjwt@2.3.0"}}},
+	})
+	if st.Status != "checked" || st.Image == nil || st.Image.State != "evaluated" {
+		t.Fatalf("evaluated: %+v %+v", st, st.Image)
+	}
+	if len(st.Image.Awaiting) != 1 || len(st.Image.Unevaluated) != 1 || st.Image.Unevaluated[0].Detail != "python3-jwt" || st.Image.Unevaluated[0].Purls[0] != "pkg:pypi/pyjwt@2.3.0" {
+		t.Errorf("packages not checked: %+v", st.Image)
+	}
+
+	for _, c := range []struct {
+		report ImageVulnerabilityReport
+		want   string
+	}{
+		{ImageVulnerabilityReport{Reason: "no SBOM"}, "not_evaluated"},
+		{ImageVulnerabilityReport{Checked: true, Advisories: json.RawMessage(`[]`)}, "evaluated"},
+		{ImageVulnerabilityReport{Checked: true, Advisories: json.RawMessage(`[]`), Stale: true}, "stale"},
+	} {
+		if st := detail(c.report); st.Image == nil || st.Image.State != c.want {
+			t.Errorf("%+v: image = %+v; want state %s", c.report, st.Image, c.want)
+		}
+	}
+}
+
 type advisoriesBody struct {
 	Data []securityAdvisoryRow `json:"data"`
 	Meta securityAdvisoryMeta  `json:"meta"`

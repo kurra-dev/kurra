@@ -159,11 +159,11 @@ export function usePoliciesMessages() {
         days > 0
           ? daysText(days)
           : t({
-            id: "policies.min-age-none",
-            message: "No minimum",
-            comment:
-              "Value of a minimum age that isn't set, so new versions are not held back.",
-          }),
+              id: "policies.min-age-none",
+              message: "No minimum",
+              comment:
+                "Value of a minimum age that isn't set, so new versions are not held back.",
+            }),
       minAgeDaysUnit: t({
         id: "policies.min-age-days-unit",
         message: "days",
@@ -307,17 +307,17 @@ export function usePoliciesMessages() {
         const wait = daysText(floor);
         return eco === null
           ? t({
-            id: "policies.min-age-below-floor",
-            message: `The minimum age can't be less than the organization's ${{ wait }}.`,
-            comment:
-              "Error when a tenant's minimum age is below the organization's. The placeholder is a number of days such as 7 days.",
-          })
+              id: "policies.min-age-below-floor",
+              message: `The minimum age can't be less than the organization's ${{ wait }}.`,
+              comment:
+                "Error when a tenant's minimum age is below the organization's. The placeholder is a number of days such as 7 days.",
+            })
           : t({
-            id: "policies.min-age-eco-below-floor",
-            message: `The ${{ eco }} minimum age can't be less than the organization's ${{ wait }}.`,
-            comment:
-              "Error when a tenant's minimum age for one ecosystem is below the organization's. The first placeholder is an ecosystem name, the second a number of days such as 30 days.",
-          });
+              id: "policies.min-age-eco-below-floor",
+              message: `The ${{ eco }} minimum age can't be less than the organization's ${{ wait }}.`,
+              comment:
+                "Error when a tenant's minimum age for one ecosystem is below the organization's. The first placeholder is an ecosystem name, the second a number of days such as 30 days.",
+            });
       },
       minAgeLockedTitle: t({
         id: "policies.min-age-locked-title",
@@ -390,17 +390,17 @@ export function usePoliciesMessages() {
       modeBelowFloor: (eco: string | null, mode: string) =>
         eco === null
           ? t({
-            id: "policies.mode-below-floor",
-            message: `The policy can't be less strict than the organization's ${{ mode }}.`,
-            comment:
-              "Error when a tenant's policy is less strict than the organization's. The placeholder is a policy option such as Warn or Require.",
-          })
+              id: "policies.mode-below-floor",
+              message: `The policy can't be less strict than the organization's ${{ mode }}.`,
+              comment:
+                "Error when a tenant's policy is less strict than the organization's. The placeholder is a policy option such as Warn or Require.",
+            })
           : t({
-            id: "policies.mode-eco-below-floor",
-            message: `The ${{ eco }} policy can't be less strict than the organization's ${{ mode }}.`,
-            comment:
-              "Error when a tenant's policy for one ecosystem is less strict than the organization's. The first placeholder is an ecosystem name, the second a policy option such as Warn or Require.",
-          }),
+              id: "policies.mode-eco-below-floor",
+              message: `The ${{ eco }} policy can't be less strict than the organization's ${{ mode }}.`,
+              comment:
+                "Error when a tenant's policy for one ecosystem is less strict than the organization's. The first placeholder is an ecosystem name, the second a policy option such as Warn or Require.",
+            }),
       verificationModeLabel: t({
         id: "policies.verification-mode-label",
         message: "Verification policy",
@@ -685,6 +685,57 @@ export function usePoliciesMessages() {
         message:
           "If the first-pull check errors or times out, Kurra blocks the version. When off, it allows the version. Applies only while the check on first pull is on.",
         comment: "Help text under the fail closed switch.",
+      }),
+      imageModeLabel: t({
+        id: "policies.image-mode-label",
+        message: "Container images",
+        comment:
+          "Label of the setting for what Kurra does with the advisories found in a container image's packages.",
+      }),
+      imageModeHelp: t({
+        id: "policies.image-mode-help",
+        message:
+          "After an image is cached, Kurra checks the packages its SBOM lists against advisory data. Report shows what it finds on the image's page and in Security advisories. Block also refuses later pulls of an image with an advisory at or above the block severity that a newer package fixes. The first pull of an image is never refused.",
+        comment:
+          "Help text under the container images setting. SBOM is a software bill of materials. The block severity is the setting above it.",
+      }),
+      imageModeValue: (value: string) => {
+        switch (value) {
+          case "off":
+            return t({
+              id: "policies.image-mode-off",
+              message: "Off",
+              comment:
+                "Container images setting: their packages aren't checked.",
+            });
+          case "block":
+            return t({
+              id: "policies.image-mode-block",
+              message: "Block",
+              comment:
+                "Container images setting: report findings and refuse later pulls of an image with a blocking one.",
+            });
+          default:
+            return t({
+              id: "policies.image-mode-report",
+              message: "Report",
+              comment:
+                "Container images setting: check their packages and show the findings, without refusing pulls.",
+            });
+        }
+      },
+      imageBlockUnknownLabel: t({
+        id: "policies.image-block-unknown-label",
+        message: "Block images on advisories with no severity",
+        comment:
+          "Label of the switch that lets an advisory whose source gives no severity refuse a container image pull.",
+      }),
+      imageBlockUnknownHelp: t({
+        id: "policies.image-block-unknown-help",
+        message:
+          "Some advisory sources give no severity, so the block severity can't be compared. When on, such an advisory with a fix blocks a container image in Block mode. When off, it never does.",
+        comment:
+          "Help text under the switch for container image advisories with no severity.",
       }),
       ecosystemName,
       ecosystemLabel: (eco: string) =>

@@ -1249,6 +1249,147 @@ export function usePackageDetailMessages() {
           comment:
             "Under an image advisory's title: the packages inside the image it affects, already joined into a list.",
         }),
+      imageSbomPending: t({
+        id: "package-detail.image.sbom-pending",
+        message:
+          "This image's SBOM is still being generated. Its packages are checked against advisory data once it's ready.",
+        comment:
+          "Advisories panel of a container image whose software bill of materials (SBOM) is not ready yet.",
+      }),
+      imageQueued: t({
+        id: "package-detail.image.queued",
+        message:
+          "This image's packages are queued to be checked against advisory data.",
+        comment:
+          "Advisories panel of a container image whose SBOM is ready but whose packages have not been checked yet.",
+      }),
+      imageNoSbom: t({
+        id: "package-detail.image.no-sbom",
+        message:
+          "No SBOM was generated for this image, so its packages haven't been checked. That doesn't mean it has no vulnerabilities.",
+        comment:
+          "Advisories panel of a container image with no software bill of materials (SBOM), so nothing is known about its packages.",
+      }),
+      imageSbomFailed: t({
+        id: "package-detail.image.sbom-failed",
+        message:
+          "This image's SBOM couldn't be generated, so its packages haven't been checked. That doesn't mean it has no vulnerabilities.",
+        comment:
+          "Advisories panel of a container image whose software bill of materials (SBOM) failed to generate.",
+      }),
+      imageStale: t({
+        id: "package-detail.image.stale",
+        message:
+          "The advisory data changed since this image was checked. It's being checked again; these are the last results.",
+        comment:
+          "Note above a container image's advisories while it is re-checked after the advisory data changed.",
+      }),
+      imageNotChecked: t({
+        id: "package-detail.image.not-checked",
+        message: "Packages not checked",
+        comment:
+          "Heading, under a container image's advisories, of the packages inside it that were not checked against advisory data. Followed by their count.",
+      }),
+      imageShowPackages: t({
+        id: "package-detail.image.show-packages",
+        message: "Show packages",
+        comment:
+          "Button that lists, under each reason, the packages of a container image that were not checked.",
+      }),
+      imageHidePackages: t({
+        id: "package-detail.image.hide-packages",
+        message: "Hide packages",
+        comment:
+          "Button that hides the lists of packages of a container image that were not checked.",
+      }),
+      imageNotCheckedReason: (code: string, count: number) => {
+        switch (code) {
+          case "awaiting":
+            return t({
+              id: "package-detail.image.reason-awaiting",
+              message: plural(count, {
+                one: "# package waits for its advisory data to finish syncing",
+                other:
+                  "# packages wait for their advisory data to finish syncing",
+              }),
+              comment:
+                "Group of a container image's packages not checked yet because the advisory data for their distribution is still being downloaded.",
+            });
+          case "covered_by_os_package":
+            return t({
+              id: "package-detail.image.reason-covered-by-os-package",
+              message: plural(count, {
+                one: "# package installed by an operating system package, which is checked instead",
+                other:
+                  "# packages installed by operating system packages, which are checked instead",
+              }),
+              comment:
+                "Group of a container image's language packages (for example a Python library) that a distribution package installed; the distribution package is checked against its own advisories instead.",
+            });
+          case "no_advisory_source":
+            return t({
+              id: "package-detail.image.reason-no-advisory-source",
+              message: plural(count, {
+                one: "# package from a source with no advisory data",
+                other: "# packages from sources with no advisory data",
+              }),
+              comment:
+                "Group of a container image's packages whose distribution or package type publishes no advisories Kurra reads, for example Amazon Linux.",
+            });
+          case "unmatchable":
+            return t({
+              id: "package-detail.image.reason-unmatchable",
+              message: plural(count, {
+                one: "# package whose advisories can't be matched reliably",
+                other: "# packages whose advisories can't be matched reliably",
+              }),
+              comment:
+                "Group of a container image's packages whose advisory records exist but can't be matched to the installed packages correctly, for example Red Hat's.",
+            });
+          case "unknown_release":
+            return t({
+              id: "package-detail.image.reason-unknown-release",
+              message: plural(count, {
+                one: "# package from a release the advisory data doesn't cover",
+                other:
+                  "# packages from a release the advisory data doesn't cover",
+              }),
+              comment:
+                "Group of a container image's packages from a distribution release with no advisory data, for example Debian unstable.",
+            });
+          case "generic_binary":
+            return t({
+              id: "package-detail.image.reason-generic-binary",
+              message: plural(count, {
+                one: "# program found by its files, not installed by a package manager",
+                other:
+                  "# programs found by their files, not installed by a package manager",
+              }),
+              comment:
+                "Group of a container image's programs, for example a Node.js or Python build, found by their files rather than a package manager, so no advisory names them.",
+            });
+          case "unparseable_version":
+            return t({
+              id: "package-detail.image.reason-unparseable-version",
+              message: plural(count, {
+                one: "# package with a version that can't be compared",
+                other: "# packages with a version that can't be compared",
+              }),
+              comment:
+                "Group of a container image's packages with a missing or unreadable version.",
+            });
+          default:
+            return t({
+              id: "package-detail.image.reason-other",
+              message: plural(count, {
+                one: "# package that can't be identified",
+                other: "# packages that can't be identified",
+              }),
+              comment:
+                "Group of a container image's packages whose identifier can't be read, or not checked for another reason.",
+            });
+        }
+      },
       advisoriesBySeverity: t({
         id: "package-detail.advisories.by-severity",
         message: "Show advisories by severity",

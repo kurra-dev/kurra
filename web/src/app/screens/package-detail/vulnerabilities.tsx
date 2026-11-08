@@ -15,6 +15,7 @@ import {
   type SeverityLevel,
 } from "@/components/severity-pill";
 import { EMPTY_VALUE } from "@/hooks";
+import { cn } from "@/lib/utils";
 
 import type {
   AdvisoryDetail,
@@ -26,6 +27,8 @@ import type {
 import { EpssFooter } from "../../lib/epss-footer";
 import { AdvisoriesTable } from "./advisories-table";
 import { countBySeverity, fixablePackages } from "./advisory-summary";
+import { ImageNotChecked, ImageStaleNote } from "./image-evaluation";
+import { imageNotEvaluatedText } from "./image-evaluation-model";
 import type { FileDetailsQuery } from "./files-tables";
 import { isEcosystem, lastPathSegment } from "./format";
 import { KevEntries } from "./kev-entries";
@@ -55,9 +58,11 @@ export function VulnerabilitiesSection({
     return (
       <Section title={t.advisoriesPanel}>
         <Unavailable>
-          {v.status === "not_checked"
-            ? t.advisoriesNotChecked
-            : t.advisoriesNotAvailable}
+          {v.image
+            ? imageNotEvaluatedText(v.image, t)
+            : v.status === "not_checked"
+              ? t.advisoriesNotChecked
+              : t.advisoriesNotAvailable}
         </Unavailable>
       </Section>
     );
@@ -65,8 +70,14 @@ export function VulnerabilitiesSection({
   const advisories = v.advisories ?? [];
   if (advisories.length === 0) {
     return (
-      <Section title={t.advisoriesPanel}>
-        <p className="m-0 flex flex-wrap items-center gap-2 text-body text-fg-muted">
+      <Section title={t.advisoriesPanel} flush={!!v.image}>
+        {v.image?.state === "stale" ? <ImageStaleNote /> : null}
+        <p
+          className={cn(
+            "m-0 flex flex-wrap items-center gap-2 text-body text-fg-muted",
+            v.image && "px-4 py-3",
+          )}
+        >
           <Badge>{t.advisoriesNone}</Badge>
           <span>
             <Trans
@@ -77,6 +88,7 @@ export function VulnerabilitiesSection({
             </Trans>
           </span>
         </p>
+        {v.image ? <ImageNotChecked image={v.image} /> : null}
       </Section>
     );
   }
@@ -137,6 +149,7 @@ function AdvisoriesPanel({
         </span>
       }
     >
+      {v.image?.state === "stale" ? <ImageStaleNote /> : null}
       {levels.length > 1 ? (
         <div className="border-b border-border-default px-4 py-2">
           <SegmentedControl
@@ -154,6 +167,7 @@ function AdvisoriesPanel({
         level={level}
         onClearLevel={() => setLevel(undefined)}
       />
+      {v.image ? <ImageNotChecked image={v.image} /> : null}
       <KevEntries advisories={advisories} />
       <EpssFooter
         epssAsOf={v.epss_as_of}

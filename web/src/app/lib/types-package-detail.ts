@@ -33,6 +33,10 @@ export type AdvisoryDetail = Schema<"AdvisoryDetail">;
 // status: "not_available" | "not_checked" | "checked"; `checked_at` and `advisories` come with "checked".
 export type VulnerabilityStatus = Schema<"VulnerabilityStatus">;
 
+// A mirrored image's evaluation, on its VulnerabilityStatus as `image`. state: "not_evaluated" | "pending" |
+// "evaluated" | "stale"; reason, for the first two: "no_sbom" | "sbom_pending" | "sbom_failed" | "queued".
+export type ImageEvaluation = Schema<"ImageEvaluation">;
+
 // status: "evaluated" | "not_available" | "error"; an evaluated decision is "allow", "block" or "warn" (a likely
 // lookalike that is served with a warning rather than blocked).
 export type ReputationStatus = Schema<"ReputationStatus">;

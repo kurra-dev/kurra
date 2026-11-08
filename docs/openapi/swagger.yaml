@@ -2377,6 +2377,44 @@ definitions:
     - severity
     - summary
     type: object
+  ImageEvaluation:
+    properties:
+      awaiting:
+        description: |-
+          Awaiting are the purls of the packages not checked yet because their
+          advisory data is still syncing.
+        items:
+          type: string
+        type: array
+      reason:
+        description: Reason says why for not_evaluated and pending.
+        enum:
+        - no_sbom
+        - sbom_pending
+        - sbom_failed
+        - queued
+        type: string
+      state:
+        description: |-
+          State is not_evaluated (nothing is known, never that the image is
+          clean), pending, evaluated, or stale (the advisory data changed and it
+          is being checked again; the advisories are the last results).
+        enum:
+        - not_evaluated
+        - pending
+        - evaluated
+        - stale
+        type: string
+      unevaluated:
+        description: |-
+          Unevaluated are the packages that cannot be checked, by reason, most
+          packages first.
+        items:
+          $ref: '#/definitions/ImageUnevaluatedGroup'
+        type: array
+    required:
+    - state
+    type: object
   ImagePackage:
     properties:
       fixed_in:
@@ -2391,6 +2429,28 @@ definitions:
     - name
     - purl
     - version
+    type: object
+  ImageUnevaluatedGroup:
+    properties:
+      code:
+        enum:
+        - no_advisory_source
+        - unmatchable
+        - unknown_release
+        - generic_binary
+        - unparseable_version
+        - unparseable_purl
+        - covered_by_os_package
+        type: string
+      detail:
+        type: string
+      purls:
+        items:
+          type: string
+        type: array
+    required:
+    - code
+    - purls
     type: object
   IntegrityStatus:
     properties:
@@ -5725,6 +5785,12 @@ definitions:
         type: string
       epss_synced_at:
         type: string
+      image:
+        allOf:
+        - $ref: '#/definitions/ImageEvaluation'
+        description: |-
+          Image is where a mirrored image's evaluation stands; only on a docker
+          image manifest whose edition evaluates images.
       kev_as_of:
         description: |-
           KEVAsOf is the UTC date of the CISA catalogue in use and KEVSyncedAt when
