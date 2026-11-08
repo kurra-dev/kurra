@@ -2514,6 +2514,24 @@ msgstr ""
 msgid "app-lib-rest.cvss-value-none"
 msgstr ""
 
+#. Drawer value for Unblocked by: no person did it; Kurra did, for the reason shown under it.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.actor-automatic"
+msgstr ""
+
+#. Drawer value for Blocked by or Unblocked by: Kurra has no record of who it was, for example a block from before this was recorded.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.actor-not-recorded"
+msgstr ""
+
+#. Drawer value for Blocked by: no person blocked it; the check named under Gate did.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.actor-policy"
+msgstr ""
+
 #. Accessible name of a link to the page about an advisory. The placeholder is the advisory id.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -2662,6 +2680,42 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/overrides.messages.ts
 msgid "blocked-packages.bulk-skipped"
+msgstr ""
+
+#. Note under Unblocked by (Automatically): the regular background check found an exception that lets the package through.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.cause-auto-recheck-excepted"
+msgstr ""
+
+#. Note under Unblocked by (Automatically): the regular background check found the reason for the block no longer applies.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.cause-auto-recheck-resolved"
+msgstr ""
+
+#. Note under Unblocked by: what the person did.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.cause-block-removed"
+msgstr ""
+
+#. Note under Unblocked by: what the person did.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.cause-exception"
+msgstr ""
+
+#. Note under Unblocked by: the person asked Kurra to check the package again, and the check let it through.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.cause-recheck"
+msgstr ""
+
+#. Note under Unblocked by (Automatically): the version became old enough for the release-age policy.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.cause-release-age"
 msgstr ""
 
 #. An applied filter. The first placeholder is the filter name, the second its value.
@@ -3330,6 +3384,12 @@ msgstr ""
 msgid "blocked-packages.fact-available-at"
 msgstr ""
 
+#. Drawer label: the person who blocked the package by hand, or that a policy blocked it automatically.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-blocked-by"
+msgstr ""
+
 #. Drawer label: how many pulls were refused.
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
@@ -3376,6 +3436,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/blocked-packages/blocked-packages.messages.ts
 msgid "blocked-packages.fact-status"
+msgstr ""
+
+#. Drawer label: the person whose action ended the block or let the package through, or that it happened automatically.
+#. js-lingui-explicit-id
+#: src/app/screens/blocked-packages/blocked-packages.messages.ts
+msgid "blocked-packages.fact-unblocked-by"
 msgstr ""
 
 #. Drawer label: the package version.
@@ -9827,6 +9893,12 @@ msgstr ""
 msgid "org-members.empty-title"
 msgstr ""
 
+#. Accessible name of the toolbar that narrows the list. Filter is a verb here.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.filters-label"
+msgstr ""
+
 #. Button that opens the dialog to give a person an organization role.
 #. js-lingui-explicit-id
 #: src/app/screens/org-members/org-members.messages.ts
@@ -9915,6 +9987,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/org-members/org-members.messages.ts
 msgid "org-members.no-candidates"
+msgstr ""
+
+#. Title when the search matches nobody.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.no-match-title"
 msgstr ""
 
 #. Body of the no-access state, at most 140 characters. An organization role (owner, auditor or viewer) is separate from the role in a tenant. Owner and auditor are organization role names.
@@ -10143,6 +10221,24 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/org-members/org-members.messages.ts
 msgid "org-members.scope"
+msgstr ""
+
+#. Applied filter chip for the search text. The placeholder is what was typed.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.search-chip"
+msgstr ""
+
+#. Accessible name of the search field above the list.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.search-label"
+msgstr ""
+
+#. Placeholder of the search field above the list of organization members.
+#. js-lingui-explicit-id
+#: src/app/screens/org-members/org-members.messages.ts
+msgid "org-members.search-placeholder"
 msgstr ""
 
 #. Warning when an owner changes their own organization role.
@@ -14373,6 +14469,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.image.stale"
+msgstr ""
+
+#. Cell value in an image layer's Advisories column: the image was checked against advisories as a whole, but its advisories cannot be traced to the layer that holds each package, so the image's Advisories panel holds them.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.oci.advisories-image-wide"
 msgstr ""
 
 #. Cell value: Kurra doesn't check Docker or Helm layers against advisories.
@@ -19666,34 +19768,28 @@ msgstr ""
 msgid "search-query.label-version"
 msgstr ""
 
+#. Label above the packages inside a container image that an advisory affects.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-affected-packages"
+msgstr ""
+
+#. Option of the severity control that shows every advisory, whatever its severity.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-all-severities"
+msgstr ""
+
+#. Accessible name of the control that shows only the advisories of one severity.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-by-severity"
+msgstr ""
+
 #. Column header: the versions an advisory applies to.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.adv-col-affected"
-msgstr ""
-
-#. Column header: the advisory's identifiers, for example GHSA and CVE ids.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.adv-col-id"
-msgstr ""
-
-#. Column header: the advisory's title as its source wrote it.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.adv-col-name"
-msgstr ""
-
-#. Column header.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.adv-col-severity"
-msgstr ""
-
-#. Hidden column header over the buttons that open an advisory's details.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.adv-col-toggle"
 msgstr ""
 
 #. The version that fixes an advisory. The placeholder is a version or a version range.
@@ -20080,12 +20176,6 @@ msgstr ""
 msgid "security-advisories.description"
 msgstr ""
 
-#. Heading of the list of advisories in the row detail.
-#. js-lingui-explicit-id
-#: src/app/screens/security-advisories/advisories.messages.ts
-msgid "security-advisories.detail-advisories"
-msgstr ""
-
 #. Label for the versions an advisory applies to.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
@@ -20228,6 +20318,36 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.document-title"
+msgstr ""
+
+#. Under the title of the side panel listing a version's advisories. The number is how many it has.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.drawer-description"
+msgstr ""
+
+#. Title of the side panel of advisories while its version is loading or not found.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.drawer-fallback-title"
+msgstr ""
+
+#. Accessible name of the loading placeholder in the side panel.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.drawer-loading"
+msgstr ""
+
+#. Shown in the side panel of advisories when the version it was opened for is not in the list shown.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.drawer-missing"
+msgstr ""
+
+#. Chip in the side panel of advisories naming the tenant whose cached version it shows. The placeholder is the tenant name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.drawer-scope"
 msgstr ""
 
 #. Body when the list is empty. A tenant is a team or business unit with its own registries.
@@ -20390,6 +20510,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.severity-moderate"
+msgstr ""
+
+#. Button in the row detail that opens a side panel listing the version's advisories. The number is how many it has.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.show-advisories"
 msgstr ""
 
 #. Accessible name of the main table.
