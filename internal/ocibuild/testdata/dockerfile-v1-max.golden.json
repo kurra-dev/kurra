@@ -1,0 +1,38 @@
+{
+  "ManifestDigest": "",
+  "StatementDigest": "",
+  "PredicateType": "https://slsa.dev/provenance/v1",
+  "BuilderID": "https://github.com/moby/buildkit/actions/runs/36745621169/attempts/1",
+  "SourceRepository": "https://github.com/moby/buildkit",
+  "SourceRef": "468f8d000bafc7ba010fd1ed3b18abf0207a0747",
+  "SourcePath": "frontend/dockerfile/cmd/dockerfile-frontend/Dockerfile",
+  "Materials": [
+    {
+      "ref": "docker/buildkit-syft-scanner:1.12.0",
+      "digest": "sha256:ae4f3b554449e7e25548e7d8ccc029d17357348e30c6e3df01b92bc93654d6a9",
+      "platform": "linux/amd64"
+    },
+    {
+      "ref": "docker/dockerfile-upstream:master",
+      "digest": "sha256:f5108b738d03a3635f9acbe5a0f11018f72b9b005da19b7e960330d8963baf01",
+      "frontend": true
+    },
+    {
+      "ref": "golang:1.26-alpine3.23",
+      "digest": "sha256:a8fa79c5bd40d880b52bd3b6d7669ecdcfd00e85facdd427d279efb5ddd79cb1",
+      "platform": "linux/amd64"
+    },
+    {
+      "ref": "tonistiigi/xx:1.9.0",
+      "digest": "sha256:c64defb9ed5a91eacb37f96ccc3d4cd72521c4bd18d5442905b95e2226b0e707",
+      "platform": "linux/amd64"
+    },
+    {
+      "ref": "https://github.com/moby/buildkit",
+      "digest": "sha1:468f8d000bafc7ba010fd1ed3b18abf0207a0747"
+    }
+  ],
+  "Dockerfile": "# syntax=docker/dockerfile-upstream:master\n\nARG GO_VERSION=1.26\nARG ALPINE_VERSION=3.23\nARG XX_VERSION=1.9.0\n\n# xx is a helper for cross-compilation\nFROM --platform=$BUILDPLATFORM tonistiigi/xx:${XX_VERSION} AS xx\n\nFROM --platform=$BUILDPLATFORM golang:${GO_VERSION}-alpine${ALPINE_VERSION} AS base\nRUN apk add git bash\nCOPY --from=xx / /\nWORKDIR /src\nENV GOFLAGS=-mod=vendor\n\nFROM base AS version\nARG CHANNEL=mainline\nARG BUILDTAGS\nRUN --mount=target=. \u003c\u003cEOT\n  set -e\n  tagsFile=\"./frontend/dockerfile/release/$CHANNEL/tags\"\n  if [ ! -f \"$tagsFile\" ]; then\n    echo \"No build tags found for $CHANNEL.\"\n    exit 1\n  fi\n  if [ \"$CHANNEL\" = \"mainline\" ]; then\n    VERSION=$(git describe --always --tags --match \"dockerfile/[0-9]*\" --exclude \"dockerfile/*-labs*\")\n    EXACT_TAG=$(git describe --exact-match --tags --match \"dockerfile/[0-9]*\" --exclude \"dockerfile/*-labs*\" 2\u003e/dev/null || true)\n  else\n    VERSION=$(git describe --always --tags --match \"dockerfile/[0-9]*-$CHANNEL\")\n    EXACT_TAG=$(git describe --exact-match --tags --match \"dockerfile/[0-9]*-$CHANNEL\" 2\u003e/dev/null || true)\n  fi\n  BUILTIN_VERSION=$(sed -n 's/^const version = \"\\(.*\\)\"$/\\1/p' ./frontend/dockerfile/version/version.go)\n  case \"$BUILTIN_VERSION\" in\n    *.*.*) EXPECTED_VERSION=\"$BUILTIN_VERSION\" ;;\n    *.*) EXPECTED_VERSION=\"$BUILTIN_VERSION.0\" ;;\n    *)\n      echo \"invalid frontend/dockerfile/version/version.go version: $BUILTIN_VERSION\"\n      exit 1\n      ;;\n  esac\n  case \"$EXACT_TAG\" in\n    dockerfile/*)\n      ACTUAL_VERSION=${EXACT_TAG#dockerfile/}\n      ACTUAL_VERSION=${ACTUAL_VERSION%%-*}\n      if [ \"$ACTUAL_VERSION\" != \"$EXPECTED_VERSION\" ]; then\n        echo \"frontend/dockerfile/version/version.go version $BUILTIN_VERSION does not match external frontend version $EXACT_TAG\"\n        exit 1\n      fi\n      ;;\n  esac\n  PKG=github.com/moby/buildkit/frontend/dockerfile/cmd/dockerfile-frontend\n  REVISION=$(git rev-parse HEAD)$(if ! git diff --no-ext-diff --quiet --exit-code; then echo .m; fi)\n  echo \"-X main.Version=${VERSION} -X main.Revision=${REVISION} -X main.Package=${PKG}\" | tee /tmp/.ldflags\n  echo -n \"$BUILDTAGS $(cat $tagsFile)\" | tee /tmp/.buildtags\nEOT\n\nFROM base AS build\nRUN apk add --no-cache file\nARG TARGETPLATFORM\nRUN --mount=target=. --mount=type=cache,target=/root/.cache \\\n  --mount=target=/go/pkg/mod,type=cache \\\n  --mount=source=/tmp/.ldflags,target=/tmp/.ldflags,from=version \\\n  --mount=source=/tmp/.buildtags,target=/tmp/.buildtags,from=version \u003c\u003cEOT\n  set -e\n  ldflags=$(cat /tmp/.ldflags)\n  buildtags=$(cat /tmp/.buildtags)\n  set -x\n  CGO_ENABLED=0 xx-go build -o /dockerfile-frontend -ldflags \"-d $ldflags\" -tags \"$buildtags netgo static_build osusergo\" ./frontend/dockerfile/cmd/dockerfile-frontend\n  xx-verify --static /dockerfile-frontend\nEOT\n\nFROM scratch AS release\nLABEL moby.buildkit.frontend.network.none=\"true\"\nLABEL moby.buildkit.frontend.caps=\"moby.buildkit.frontend.inputs,moby.buildkit.frontend.subrequests,moby.buildkit.frontend.contexts,moby.buildkit.frontend.gitquerystring,moby.buildkit.frontend.contexts.zstd\"\nCOPY --from=build /dockerfile-frontend /bin/dockerfile-frontend\nENTRYPOINT [\"/bin/dockerfile-frontend\"]\n\nFROM release\n",
+  "DockerfileTruncated": false,
+  "SubjectMatches": true
+}
