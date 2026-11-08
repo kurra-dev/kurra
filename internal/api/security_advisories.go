@@ -296,7 +296,9 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 		withImages := len(ecosystems) == 0 || slices.Contains(ecosystems, imageEcosystem)
 		images := ImageAdvisoryFilter{MinSeverity: filter.MinSeverity, Decisions: decisionFilter}
 		pageLimit := pagination.BoundLimit(limit, pagination.DefaultLimit, pagination.MaxLimit)
-		rows, meta, err := listWithImages(ctx, deps.ImageAdvisories, tenantID, images, filter.Cursor, pageLimit, withImages, packages)
+		listed := principal
+		listed.TenantID = tenantID
+		rows, meta, err := listWithImages(ctx, deps.ImageAdvisories, listed, images, filter.Cursor, pageLimit, withImages, packages)
 		if errors.Is(err, pagination.ErrInvalidCursor) {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
 			return

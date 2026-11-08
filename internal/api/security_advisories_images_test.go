@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -26,8 +27,11 @@ type fakeImageSource struct {
 	calls int
 }
 
-func (f *fakeImageSource) ListImageAdvisories(_ context.Context, tenantID string, flt ImageAdvisoryFilter) (ImageAdvisoryPage, error) {
+func (f *fakeImageSource) ListImageAdvisories(_ context.Context, principal auth.Principal, flt ImageAdvisoryFilter) (ImageAdvisoryPage, error) {
 	f.calls++
+	if principal.TenantID != "t1" || principal.OrganizationID != "org1" {
+		return ImageAdvisoryPage{}, errors.New("listed for the wrong tenant or organization")
+	}
 	var rows []ImageAdvisoryRow
 	for _, r := range f.rows {
 		d := r.Decision
