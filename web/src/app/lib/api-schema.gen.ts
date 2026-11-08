@@ -1756,6 +1756,60 @@ export interface components {
             /** @description Version is the version's canonical form. */
             version: string;
         };
+        OciBuildAnnotations: {
+            base_digest?: string;
+            base_name?: string;
+            revision?: string;
+            source?: string;
+        };
+        OciBuildAttestation: {
+            attestation_digest: string;
+            builder_id?: string;
+            /**
+             * @description Dockerfile is the Dockerfile text the build embedded; absent when the
+             *     provenance carries none.
+             */
+            dockerfile?: string;
+            dockerfile_truncated: boolean;
+            materials: components["schemas"]["OciBuildMaterial"][];
+            predicate_type: string;
+            source_path?: string;
+            source_ref?: string;
+            source_repository?: string;
+            statement_digest: string;
+            /**
+             * @description SubjectMatches reports whether the provenance names this image's
+             *     digest as its subject.
+             */
+            subject_matches: boolean;
+        };
+        OciBuildInfo: {
+            annotations: components["schemas"]["OciBuildAnnotations"];
+            attestation?: components["schemas"]["OciBuildAttestation"];
+            checked_at?: string;
+            /**
+             * @description Mode is the mirror's build_info setting with auto resolved: fetch,
+             *     cache or off.
+             * @enum {string}
+             */
+            mode: "fetch" | "cache" | "off";
+            reason?: string;
+            registry_id: string;
+            /** @description ReportedBy is the upstream registry host the information came from. */
+            reported_by: string;
+            /**
+             * @description State is where reading the provenance stands.
+             * @enum {string}
+             */
+            state: "pending" | "fetched" | "none" | "not_cached" | "unlinked" | "unsupported" | "too_large" | "malformed" | "error" | "skipped";
+        };
+        OciBuildMaterial: {
+            digest?: string;
+            /** @description Frontend marks the BuildKit frontend (the Dockerfile syntax) image. */
+            frontend: boolean;
+            platform?: string;
+            ref: string;
+        };
         OciChartDependency: {
             name: string;
             repository: string;
