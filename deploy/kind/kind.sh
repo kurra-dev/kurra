@@ -21,7 +21,9 @@
 # docker build and reuses KIND_IMAGE), KIND_HTTP_PORT (80), KIND_HTTPS_PORT
 # (443; other values suit host-side clients only, the base URL then carries
 # the port), KIND_PG_PORT (5432), KIND_S3_PORT (9000), KIND_VALKEY_PORT
-# (6379), KIND_ENV_FILE (the .env to read, see apply_dev_env), EDITION (oss;
+# (6379), KIND_ENV_FILE (the .env to read, see apply_dev_env), KIND_OSV_SYNC
+# (empty; 1 turns the OSV advisory sync on, with room for its first import),
+# EDITION (oss;
 # enterprise builds enterprise/cmd/kurra with the dev license key compiled
 # in and runs it with deploy/dev-license/license, which `make dev-up
 # EDITION=enterprise` mints first, and Valkey).
@@ -40,6 +42,7 @@ KIND_HTTPS_PORT="${KIND_HTTPS_PORT:-443}"
 KIND_PG_PORT="${KIND_PG_PORT:-5432}"
 KIND_S3_PORT="${KIND_S3_PORT:-9000}"
 KIND_VALKEY_PORT="${KIND_VALKEY_PORT:-6379}"
+KIND_OSV_SYNC="${KIND_OSV_SYNC:-}"
 LICENSE_DIR="deploy/dev-license"
 
 # A cluster other than the default keeps its own state beside it.
@@ -273,6 +276,8 @@ install_kurra() {
   image_id="$(docker image inspect -f '{{.Id}}' "$KIND_IMAGE")"
   # A changed .env must roll the pods, which read it only at start.
   [ -z "$DEV_ENV_SUM" ] || extra+=(--set-string "podAnnotations.dev-env-checksum=${DEV_ENV_SUM}")
+  # The first import spools and decodes several archives at once per replica.
+  [ -z "$KIND_OSV_SYNC" ] || extra+=(--set "env.osvSyncEnabled=true" --set-string "resources.limits.memory=1536Mi")
   # The enterprise build reads its license from the kurra-license Secret and
   # shares its runtime through the stack's Valkey.
   if [ "$EDITION" = "enterprise" ]; then
