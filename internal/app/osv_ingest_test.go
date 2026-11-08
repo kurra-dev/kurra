@@ -14,7 +14,7 @@ import (
 func TestOSVIngestExtension_RegistersWorkersBelowRescueWindow(t *testing.T) {
 	for _, enabled := range []bool{true, false} {
 		reg := jobqueue.NewRegistry()
-		if err := newOSVIngestExtension(reg, nil, enabled, nil, noop.NewMeterProvider()); err != nil {
+		if err := newOSVIngestExtension(reg, nil, enabled, nil, nil, nil, noop.NewMeterProvider()); err != nil {
 			t.Fatalf("newOSVIngestExtension(enabled=%v): %v", enabled, err)
 		}
 		kinds := map[string]time.Duration{}

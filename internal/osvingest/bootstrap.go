@@ -70,6 +70,7 @@ type BootstrapWorker struct {
 
 	Store   osv.Store
 	Metrics *Metrics
+	Changes ChangeListener // optional
 	// httpClient is overridable by tests (see bootstrap_test.go); nil
 	// means newHTTPClient() at Work time.
 	httpClient *http.Client
@@ -149,7 +150,7 @@ func (w *BootstrapWorker) ingest(ctx context.Context, eco string) (time.Time, er
 	if err != nil {
 		return time.Time{}, fmt.Errorf("osvingest: bootstrap: open zip: %w", err)
 	}
-	return ingestZipEntries(ctx, zr, w.Store, eco)
+	return ingestZipEntries(ctx, zr, w.Store, w.Changes, eco)
 }
 
 // failed records a failed attempt so the coordinator backs off, and turns a
@@ -212,7 +213,7 @@ func downloadIdle(ctx context.Context, client *http.Client, url string, dst *os.
 // *river.Job) so it's unit-testable against an in-memory zip fixture and a
 // fake osv.Store — same "plain logic vs. thin River adapter" split
 // advisory.Sweep/SweepWorker already establishes.
-func ingestZipEntries(ctx context.Context, zr *zip.Reader, store osv.Store, ecosystemLabel string) (time.Time, error) {
+func ingestZipEntries(ctx context.Context, zr *zip.Reader, store osv.Store, changes ChangeListener, ecosystemLabel string) (time.Time, error) {
 	g, gctx := errgroup.WithContext(ctx)
 
 	files := make(chan *zip.File)
@@ -236,7 +237,7 @@ func ingestZipEntries(ctx context.Context, zr *zip.Reader, store osv.Store, ecos
 
 	for range bootstrapConcurrency {
 		g.Go(func() error {
-			b := &batcher{store: store}
+			b := &batcher{store: store, changes: changes}
 			var localNewest time.Time
 			for f := range files {
 				v, err := decodeZipEntry(f)

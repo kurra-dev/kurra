@@ -155,3 +155,14 @@ type Store interface {
 	// Enabled = true — DeltaSyncCoordinatorWorker's whole fan-out source.
 	ListEnabledEcosystems(ctx context.Context) ([]string, error)
 }
+
+// FamilyFinder reads the records of an OSV family no kurra ecosystem maps to
+// (Wolfi, Bitnami), which FindAffecting never returns. A Store may implement
+// it; callers check with a type assertion.
+type FamilyFinder interface {
+	// FindAffectingInFamily returns every non-withdrawn Affected entry whose
+	// ecosystem is family, with or without a release ("Wolfi",
+	// "Bitnami:..."), naming lookupName. A family kurra maps is never matched:
+	// FindAffecting reads those.
+	FindAffectingInFamily(ctx context.Context, family, lookupName string) ([]AffectedRecord, error)
+}
