@@ -1,3 +1,4 @@
+import { useMemo, useState } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Badge } from "@/components/badge";
@@ -5,9 +6,18 @@ import {
   DescriptionList,
   DescriptionListItem,
 } from "@/components/description-list";
+import {
+  SegmentedControl,
+  type SegmentedTextOption,
+} from "@/components/segmented-control";
+import {
+  useSeverityMessages,
+  type SeverityLevel,
+} from "@/components/severity-pill";
 import { EMPTY_VALUE } from "@/hooks";
 
 import type {
+  AdvisoryDetail,
   ArtifactDetail,
   ArtifactSummary,
   SigningKey,
@@ -15,6 +25,7 @@ import type {
 } from "../../lib/types-package-detail";
 import { EpssFooter } from "../../lib/epss-footer";
 import { AdvisoriesTable } from "./advisories-table";
+import { countBySeverity, fixablePackages } from "./advisory-summary";
 import type { FileDetailsQuery } from "./files-tables";
 import { isEcosystem, lastPathSegment } from "./format";
 import { KevEntries } from "./kev-entries";
@@ -69,6 +80,39 @@ export function VulnerabilitiesSection({
       </Section>
     );
   }
+  return <AdvisoriesPanel vulnerabilities={v} advisories={advisories} />;
+}
+
+/** Checked advisories: a severity breakdown in the heading that filters the table, and the table. */
+function AdvisoriesPanel({
+  vulnerabilities: v,
+  advisories,
+}: {
+  vulnerabilities: VulnerabilityStatus;
+  advisories: readonly AdvisoryDetail[];
+}) {
+  const t = usePackageDetailMessages();
+  const severity = useSeverityMessages();
+  const [level, setLevel] = useState<SeverityLevel | undefined>();
+  const levels = useMemo(() => countBySeverity(advisories), [advisories]);
+  const fixable = useMemo(() => fixablePackages(advisories), [advisories]);
+  // Shown only with two levels or more, so "All" and at least two others.
+  const options: [
+    SegmentedTextOption,
+    SegmentedTextOption,
+    ...SegmentedTextOption[],
+  ] = [
+    {
+      value: "all",
+      label: t.advisoriesAllSeverities,
+      count: advisories.length,
+    },
+    ...levels.map((l) => ({
+      value: l.level,
+      label: severity.labels[l.level],
+      count: l.count,
+    })),
+  ] as [SegmentedTextOption, SegmentedTextOption, ...SegmentedTextOption[]];
   return (
     <Section
       title={t.advisoriesPanel}
@@ -76,17 +120,40 @@ export function VulnerabilitiesSection({
       id="advisories-panel"
       flush
       actions={
-        <span className="text-small text-fg-muted">
-          <Trans
-            id="package-detail.advisories.last-checked"
-            comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."
-          >
-            Last checked <Time iso={v.checked_at} />.
-          </Trans>
+        <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small text-fg-muted">
+          {fixable ? (
+            <span data-slot="advisories-fixable">
+              {t.advisoriesFixable(fixable.fixable, fixable.packages)}
+            </span>
+          ) : null}
+          <span>
+            <Trans
+              id="package-detail.advisories.last-checked"
+              comment="Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago."
+            >
+              Last checked <Time iso={v.checked_at} />.
+            </Trans>
+          </span>
         </span>
       }
     >
-      <AdvisoriesTable advisories={advisories} />
+      {levels.length > 1 ? (
+        <div className="border-b border-border-default px-4 py-2">
+          <SegmentedControl
+            aria-label={t.advisoriesBySeverity}
+            options={options}
+            value={level ?? "all"}
+            onValueChange={(next) =>
+              setLevel(next === "all" ? undefined : (next as SeverityLevel))
+            }
+          />
+        </div>
+      ) : null}
+      <AdvisoriesTable
+        advisories={advisories}
+        level={level}
+        onClearLevel={() => setLevel(undefined)}
+      />
       <KevEntries advisories={advisories} />
       <EpssFooter
         epssAsOf={v.epss_as_of}
