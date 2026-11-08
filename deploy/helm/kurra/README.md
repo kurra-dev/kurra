@@ -259,6 +259,14 @@ with an `emptyDir` of several GB (at least the largest archive), and set a
 memory request and limit under `resources`: the default `resources: {}`
 sets none.
 
+The enterprise image also syncs the Wolfi, Chainguard and Bitnami OSV
+families, to check the packages of cached container images: about 1.5 GB
+more to download and about 6 GB more in the database, and Chainguard's
+archive (about 1.2 GB) becomes the largest one in `/tmp`. Choose them with
+`KURRA_OSV_IMAGE_FAMILIES` under `extraEnv` (a comma-separated subset of
+`Wolfi,Chainguard,Bitnami`, or `none`; all three when unset). See the
+deploy README's "OSV advisory data" section.
+
 ## EPSS exploit scores
 
 `env.epssEnabled` (rendered as `KURRA_EPSS_ENABLED`, default `true`) keeps a

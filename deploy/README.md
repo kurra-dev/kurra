@@ -258,6 +258,23 @@ directory must fit at least the largest archive, and up to four are spooled
 at once; with a read-only root filesystem, mount a volume of several GB at
 `/tmp`. Set `KURRA_OSV_SYNC_ENABLED=false` (`env.osvSyncEnabled`) to turn it off.
 
+**Enterprise only: container image contents.** The enterprise build checks
+the packages each cached image's SBOM lists against these advisories. Many
+images are built from Wolfi, Chainguard or Bitnami packages, which no kurra
+ecosystem syncs, so the enterprise build syncs those three OSV families as
+well:
+
+| Variable | Default | What it does |
+|---|---|---|
+| `KURRA_OSV_IMAGE_FAMILIES` | all three | The extra OSV families synced for image contents: a comma-separated subset of `Wolfi`, `Chainguard` and `Bitnami`, or `none`. An unknown name fails startup. An image's packages from a family that is not synced are listed as not evaluated. |
+
+The three add about 1.5 GB compressed to the first download and about 6 GB
+to the database (Chainguard about 4.3 GB, Wolfi about 1.6 GB). Chainguard's
+archive, about 1.2 GB, then becomes the largest one spooled to the temp
+directory. With the Helm chart, set it under `extraEnv`. Whether findings
+are only reported or also refuse later pulls of an image is the
+`advisory_image_mode` setting (Policies in the console).
+
 ## EPSS exploit scores
 
 kurra keeps a local copy of the [FIRST.org EPSS](https://www.first.org/epss/)
