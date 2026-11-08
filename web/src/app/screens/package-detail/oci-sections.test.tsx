@@ -57,11 +57,12 @@ const layer0 = entries[1]!.digest;
 function advisory(
   id: string,
   packages: { name: string; layer?: string }[],
+  severity = "high",
 ): AdvisoryDetail {
   return {
     id,
     title: id,
-    severity: "high",
+    severity,
     url: "",
     packages: packages.map((p) => ({
       purl: `pkg:apk/alpine/${p.name}@1`,
@@ -133,7 +134,7 @@ describe("LayersSection", () => {
     expect(screen.getAllByText("Whole image only")).toHaveLength(2);
   });
 
-  it("counts each layer's advisories, once each however many of its packages they affect, as a link to them", async () => {
+  it("counts each layer's advisories by severity, once each however many of its packages they affect, as a link to them", async () => {
     const shown = vi.fn();
     const on = (e: Event) => shown((e as CustomEvent).detail);
     window.addEventListener(LAYER_EVENT, on);
@@ -145,17 +146,28 @@ describe("LayersSection", () => {
               { name: "musl", layer: layer0 },
               { name: "zlib", layer: layer0 },
             ]),
-            advisory("CVE-2", [{ name: "musl", layer: layer0 }]),
+            advisory("CVE-2", [{ name: "musl", layer: layer0 }], "critical"),
             advisory("CVE-3", [{ name: "other" }]),
+            advisory("CVE-4", [{ name: "zlib", layer: layer0 }], "info"),
           ])}
         />,
       );
       const table = screen.getByRole("table");
       // Layer 0 is step 2's (RUN b); layer 1, step 3's, has none.
       const link = within(table).getByRole("link", {
-        name: "Show the 2 advisories for the layer of step 2",
+        name: "Show the advisories for the layer of step 2: 1 critical, 1 high, 0 moderate, 0 low, 1 other",
       });
-      expect(link).toHaveTextContent("2 advisories");
+      const cells = [...link.querySelectorAll<HTMLElement>("[data-level]")];
+      expect(cells.map((c) => [c.dataset.level, c.textContent])).toEqual([
+        ["critical", "1"],
+        ["high", "1"],
+        ["moderate", "0"],
+        ["low", "0"],
+      ]);
+      expect(cells[0]).toHaveAttribute("title", "Critical");
+      expect(cells[0]).toHaveClass("text-severity-critical");
+      expect(cells[2]).toHaveClass("text-fg-muted");
+      expect(link).toHaveTextContent("+1");
       expect(link).toHaveAttribute("href", "#advisories-panel");
       expect(within(table).getAllByText("None")).toHaveLength(1);
       expect(within(table).queryByText("Whole image only")).toBeNull();

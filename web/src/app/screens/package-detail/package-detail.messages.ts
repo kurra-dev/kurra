@@ -806,28 +806,42 @@ export function usePackageDetailMessages() {
         comment:
           "Cell value in an image layer's Advisories column: no advisory affects a package in this layer.",
       }),
-      layerAdvisoriesCount: (count: number) =>
-        t({
-          id: "package-detail.oci.advisories-count",
-          message: plural(count, {
-            one: "# advisory",
-            other: "# advisories",
-          }),
-          comment:
-            "Link in an image layer's Advisories column: how many of the image's advisories affect a package in this layer. It shows them in the Advisories panel.",
-        }),
-      layerAdvisoriesShow: (count: number, step: number) => {
+      layerAdvisoriesShow: (
+        step: number,
+        c: {
+          critical: number;
+          high: number;
+          moderate: number;
+          low: number;
+          other: number;
+        },
+      ) => {
         const n = format.number(step);
-        return t({
-          id: "package-detail.oci.advisories-show",
-          message: `${plural(count, {
-            one: "Show the advisory",
-            other: "Show the # advisories",
-          })} for the layer of step ${{ n }}`,
-          comment:
-            "Accessible name of the link in an image layer's Advisories column. It shows only the advisories that affect a package in the layer that step made, in the Advisories panel.",
-        });
+        const critical = format.number(c.critical);
+        const high = format.number(c.high);
+        const moderate = format.number(c.moderate);
+        const low = format.number(c.low);
+        const other = format.number(c.other);
+        return c.other > 0
+          ? t({
+              id: "package-detail.oci.advisories-show-other",
+              message: `Show the advisories for the layer of step ${{ n }}: ${{ critical }} critical, ${{ high }} high, ${{ moderate }} moderate, ${{ low }} low, ${{ other }} other`,
+              comment:
+                "Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel. Other counts advisories of informational or unknown severity.",
+            })
+          : t({
+              id: "package-detail.oci.advisories-show-levels",
+              message: `Show the advisories for the layer of step ${{ n }}: ${{ critical }} critical, ${{ high }} high, ${{ moderate }} moderate, ${{ low }} low`,
+              comment:
+                "Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel.",
+            });
       },
+      layerAdvisoriesOther: t({
+        id: "package-detail.oci.advisories-other",
+        message: "Informational or unknown severity",
+        comment:
+          "Tooltip on the extra count after an image layer's severity counts: advisories that are not critical, high, moderate or low.",
+      }),
       manifestNotRecorded: t({
         id: "package-detail.oci.manifest-not-recorded",
         message: "Kurra hasn't recorded the structure of this manifest yet.",

@@ -22,7 +22,11 @@ import type {
   VulnerabilityStatus,
 } from "../../lib/types-package-detail";
 import { showLayerAdvisories } from "./advisory-reveal";
-import { advisoriesByLayer } from "./advisory-summary";
+import {
+  advisoriesByLayer,
+  COUNTED_LEVELS,
+  otherCount,
+} from "./advisory-summary";
 import { FLUSH_TABLE } from "./flush-table";
 import {
   formatBytes,
@@ -36,6 +40,7 @@ import {
   type PackageDetailMessages,
 } from "./package-detail.messages";
 import { Section, Time, Unavailable } from "./parts";
+import { SeverityCounts } from "./severity-counts";
 import type { PackageDetailModel } from "./use-package-detail";
 
 interface ChartPartRow {
@@ -100,13 +105,21 @@ function stepColumns(
         id: "vulns",
         header: t.colAdvisories,
         priority: 3,
-        width: 128,
+        width: 200,
         sortable: true,
-        sortValue: (r) => (r.layer ? (byLayer.get(r.layer.digest) ?? 0) : null),
+        // Most severe first: by critical count, then high, moderate and low.
+        sortValue: (r) => {
+          if (!r.layer) return null;
+          const c = byLayer.get(r.layer.digest);
+          return COUNTED_LEVELS.reduce(
+            (v, l) => v * 1e4 + Math.min(c?.byLevel[l] ?? 0, 9999),
+            0,
+          );
+        },
         cell: (r) => {
           if (!r.layer) return EMPTY_VALUE;
-          const count = byLayer.get(r.layer.digest) ?? 0;
-          if (count === 0) {
+          const counts = byLayer.get(r.layer.digest);
+          if (!counts) {
             return (
               <span className="text-fg-muted">{t.layerAdvisoriesNone}</span>
             );
@@ -115,13 +128,23 @@ function stepColumns(
           return (
             <Link
               href="#advisories-panel"
-              aria-label={t.layerAdvisoriesShow(count, r.n)}
+              variant="muted"
+              aria-label={t.layerAdvisoriesShow(r.n, {
+                critical: counts.byLevel.critical ?? 0,
+                high: counts.byLevel.high ?? 0,
+                moderate: counts.byLevel.moderate ?? 0,
+                low: counts.byLevel.low ?? 0,
+                other: otherCount(counts),
+              })}
               onClick={(e) => {
                 e.preventDefault();
                 showLayerAdvisories({ digest, step: r.n });
               }}
             >
-              {t.layerAdvisoriesCount(count)}
+              <SeverityCounts
+                counts={counts}
+                otherLabel={t.layerAdvisoriesOther}
+              />
             </Link>
           );
         },

@@ -14483,12 +14483,6 @@ msgstr ""
 msgid "package-detail.image.stale"
 msgstr ""
 
-#. Link in an image layer's Advisories column: how many of the image's advisories affect a package in this layer. It shows them in the Advisories panel.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.advisories-count"
-msgstr ""
-
 #. Cell value in an image layer's Advisories column: the image was checked against advisories as a whole, but its advisories cannot be traced to the layer that holds each package, so the image's Advisories panel holds them.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -14507,10 +14501,22 @@ msgstr ""
 msgid "package-detail.oci.advisories-not-checked"
 msgstr ""
 
-#. Accessible name of the link in an image layer's Advisories column. It shows only the advisories that affect a package in the layer that step made, in the Advisories panel.
+#. Tooltip on the extra count after an image layer's severity counts: advisories that are not critical, high, moderate or low.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.advisories-show"
+msgid "package-detail.oci.advisories-other"
+msgstr ""
+
+#. Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.oci.advisories-show-levels"
+msgstr ""
+
+#. Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel. Other counts advisories of informational or unknown severity.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.oci.advisories-show-other"
 msgstr ""
 
 #. Label of the version of the application a Helm chart deploys.
