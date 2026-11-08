@@ -608,6 +608,10 @@ type Deps struct {
 	// the SLSA attestation design.
 	Provenance ProvenanceReader `wire:"optional"`
 
+	// ImageAdvisories lists the container images whose packages have
+	// advisories on the security advisories list; nil lists none.
+	ImageAdvisories ImageAdvisorySource `wire:"optional"`
+
 	// Blocklist optionally reports an artifact's current manual
 	// governance status (denylist/isolate) on the detail response — see
 	// cache.BlocklistChecker's doc. nil (the OSS default) means every

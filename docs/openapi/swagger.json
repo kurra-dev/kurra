@@ -6360,6 +6360,219 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/image-advisories": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sbom:read` permission on `tenant_id`. The packages an image's SBOM lists, checked\nagainst OSV advisories in the background after the image is cached. state not_evaluated (with\na reason) means nothing is known yet, never that the image is clean; stale means the advisory\ndata changed since and a new evaluation is queued. Packages that cannot be checked are listed\nin unevaluated, by reason. blocks marks the vulnerabilities that refuse a later pull in block mode.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sbom",
+                    "enterprise"
+                ],
+                "summary": "Get a mirrored image's advisory evaluation",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Repository name",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Image manifest digest",
+                        "name": "digest",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ImageAdvisoryReport"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: missing name/digest",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/image-advisories/exceptions": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `governance:read` permission on `tenant_id`. Expired exceptions are listed too;\nthey no longer let anything through.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "governance",
+                    "enterprise"
+                ],
+                "summary": "List a tenant's image advisory exceptions",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/ImageAdvisoryExceptions"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `governance:write` permission on `tenant_id`. Until expires_at (at most a year\nahead), a pull is not refused for vulnerability_id, in every image or only digest, for every\npackage or only component (a purl without its version). reason is required.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "governance",
+                    "enterprise"
+                ],
+                "summary": "Let a vulnerability through image advisory blocking",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The exception",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateImageAdvisoryExceptionRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/imageadvisory.Exception"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: a field is missing or invalid",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/image-advisories/exceptions/{exception_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `governance:write` permission on `tenant_id`.",
+                "tags": [
+                    "governance",
+                    "enterprise"
+                ],
+                "summary": "Remove an image advisory exception",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Exception ID",
+                        "name": "exception_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "No Content"
+                    },
+                    "404": {
+                        "description": "not_found: no such exception",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/invites": {
             "get": {
                 "security": [
@@ -23873,6 +24086,13 @@
                         "$ref": "#/definitions/KnownExploited"
                     }
                 },
+                "packages": {
+                    "description": "Packages are, for a container image, the packages inside it the\nadvisory affects and the releases that fix them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ImagePackage"
+                    }
+                },
                 "severity": {
                     "type": "string"
                 },
@@ -25260,6 +25480,36 @@
                 }
             }
         },
+        "CreateImageAdvisoryExceptionRequest": {
+            "type": "object",
+            "required": [
+                "component",
+                "digest",
+                "expires_at",
+                "reason",
+                "vulnerability_id"
+            ],
+            "properties": {
+                "component": {
+                    "description": "Component narrows the exception to one package: a purl without its\nversion (\"pkg:deb/debian/openssl\"). Empty covers every package.",
+                    "type": "string"
+                },
+                "digest": {
+                    "description": "Digest narrows it to one image manifest digest. Empty covers every image.",
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "vulnerability_id": {
+                    "description": "VulnerabilityID is a CVE or any id an advisory goes by (GHSA, DSA, GO-...).",
+                    "type": "string"
+                }
+            }
+        },
         "CreateInviteRequest": {
             "type": "object",
             "required": [
@@ -26391,6 +26641,170 @@
                 },
                 "size_bytes": {
                     "type": "integer"
+                },
+                "version": {
+                    "type": "string"
+                }
+            }
+        },
+        "ImageAdvisoryExceptions": {
+            "type": "object",
+            "required": [
+                "exceptions"
+            ],
+            "properties": {
+                "exceptions": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/imageadvisory.Exception"
+                    }
+                }
+            }
+        },
+        "ImageAdvisoryReport": {
+            "type": "object",
+            "required": [
+                "awaiting",
+                "floor",
+                "mode",
+                "state",
+                "unevaluated",
+                "vulnerabilities"
+            ],
+            "properties": {
+                "awaiting": {
+                    "description": "Awaiting are the packages whose advisory data has not finished syncing.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "evaluated_at": {
+                    "type": "string"
+                },
+                "floor": {
+                    "description": "Floor is the severity at or above which a fixable vulnerability blocks\nin block mode: advisory_block_severity, else high.",
+                    "type": "string"
+                },
+                "mode": {
+                    "description": "Mode is the tenant's advisory_image_mode: off, report or block.",
+                    "type": "string"
+                },
+                "reason": {
+                    "description": "Reason says why the state is not_evaluated or pending: no_sbom,\nsbom_pending, sbom_failed or queued.",
+                    "type": "string"
+                },
+                "state": {
+                    "description": "State is not_evaluated, pending, evaluated or stale (the advisory data\nchanged since; the findings are the last evaluation's).",
+                    "type": "string"
+                },
+                "summary": {
+                    "$ref": "#/definitions/imageadvisory.Summary"
+                },
+                "unevaluated": {
+                    "description": "Unevaluated are the packages that cannot be evaluated, by reason.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ImageAdvisoryUnevaluated"
+                    }
+                },
+                "vulnerabilities": {
+                    "description": "Vulnerabilities are counted once each, by CVE where there is one, most\nsevere first.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ImageAdvisoryVulnerability"
+                    }
+                }
+            }
+        },
+        "ImageAdvisoryUnevaluated": {
+            "type": "object",
+            "required": [
+                "code",
+                "purls"
+            ],
+            "properties": {
+                "code": {
+                    "description": "Code is no_advisory_source, unmatchable, unknown_release,\ngeneric_binary, unparseable_version or unparseable_purl; Detail what it\nis about (amzn, redhat, python).",
+                    "type": "string"
+                },
+                "detail": {
+                    "type": "string"
+                },
+                "purls": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            }
+        },
+        "ImageAdvisoryVulnerability": {
+            "type": "object",
+            "required": [
+                "aliases",
+                "blocks",
+                "excepted",
+                "fixable",
+                "id",
+                "packages",
+                "severity",
+                "summary"
+            ],
+            "properties": {
+                "aliases": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "blocks": {
+                    "description": "Blocks says it refuses a pull of this image in block mode; Excepted\nthat it would, but exceptions cover every package with a fix.",
+                    "type": "boolean"
+                },
+                "excepted": {
+                    "type": "boolean"
+                },
+                "fixable": {
+                    "description": "Fixable says a fixed release is newer than what the image has, for at\nleast one package.",
+                    "type": "boolean"
+                },
+                "id": {
+                    "description": "ID is the CVE when its advisories name one, else the advisory's id\n(Finding.Key); Aliases the other ids they go by.",
+                    "type": "string"
+                },
+                "packages": {
+                    "description": "Packages are the image's packages it affects, with the fixed release\nnewer than each one's, if any advisory gives one.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/imageadvisory.AffectedPackage"
+                    }
+                },
+                "severity": {
+                    "description": "the highest any advisory gives",
+                    "type": "string"
+                },
+                "summary": {
+                    "type": "string"
+                }
+            }
+        },
+        "ImagePackage": {
+            "type": "object",
+            "required": [
+                "name",
+                "purl",
+                "version"
+            ],
+            "properties": {
+                "fixed_in": {
+                    "type": "string"
+                },
+                "name": {
+                    "type": "string"
+                },
+                "purl": {
+                    "type": "string"
                 },
                 "version": {
                     "type": "string"
@@ -28674,6 +29088,7 @@
                 "advisory_count",
                 "checked_at",
                 "ecosystem",
+                "kind",
                 "name",
                 "version",
                 "worst_severity"
@@ -28700,14 +29115,28 @@
                 "ecosystem": {
                     "type": "string"
                 },
+                "fixable_count": {
+                    "type": "integer"
+                },
                 "kev_count": {
                     "type": "integer"
                 },
                 "kev_ransomware": {
                     "type": "boolean"
                 },
+                "kind": {
+                    "description": "Kind is \"package\" for a cached package version, \"image\" for a\ncontainer image digest whose packages have advisories; an image's\nversion is its manifest digest.",
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
+                },
+                "package_count": {
+                    "description": "PackageCount and FixableCount are an image's: how many of its packages\nthe advisories affect, and how many have a fixed release newer than\nthe image's. Stale says the advisory data changed since the image was\nevaluated and a new evaluation is queued. Omitted on package rows.",
+                    "type": "integer"
+                },
+                "stale": {
+                    "type": "boolean"
                 },
                 "version": {
                     "type": "string"
@@ -28788,6 +29217,13 @@
                 },
                 "modified": {
                     "type": "string"
+                },
+                "packages": {
+                    "description": "Packages are, on an image row, the packages inside the image the\nadvisory affects and the releases that fix them.",
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/ImagePackage"
+                    }
                 },
                 "patched_versions": {
                     "type": "string"
@@ -30969,6 +31405,105 @@
                 "KindRemoved",
                 "KindPurged"
             ]
+        },
+        "imageadvisory.AffectedPackage": {
+            "type": "object",
+            "required": [
+                "purl"
+            ],
+            "properties": {
+                "fixed_in": {
+                    "type": "string"
+                },
+                "purl": {
+                    "type": "string"
+                }
+            }
+        },
+        "imageadvisory.Exception": {
+            "type": "object",
+            "required": [
+                "created_at",
+                "expires_at",
+                "id",
+                "reason",
+                "tenant_id",
+                "vulnerability_id"
+            ],
+            "properties": {
+                "component": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "type": "string"
+                },
+                "digest": {
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "reason": {
+                    "type": "string"
+                },
+                "tenant_id": {
+                    "type": "string"
+                },
+                "vulnerability_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "imageadvisory.Summary": {
+            "type": "object",
+            "required": [
+                "awaiting",
+                "by_severity",
+                "components",
+                "fixable",
+                "undecided",
+                "unevaluated",
+                "vulnerabilities"
+            ],
+            "properties": {
+                "awaiting": {
+                    "type": "integer"
+                },
+                "by_severity": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "components": {
+                    "description": "Components are the packages that can be evaluated; Awaiting those whose\nOSV family has not finished syncing, so are not evaluated yet.",
+                    "type": "integer"
+                },
+                "fixable": {
+                    "description": "Fixable are the vulnerabilities with a fixed release newer than what\nthe image has, for at least one package they affect.",
+                    "type": "integer"
+                },
+                "undecided": {
+                    "description": "Undecided counts records that named a package but whose versions could\nnot be compared with it.",
+                    "type": "integer"
+                },
+                "unevaluated": {
+                    "description": "Unevaluated counts the packages that cannot be evaluated, by Reason.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "integer"
+                    }
+                },
+                "vulnerabilities": {
+                    "type": "integer"
+                }
+            }
         },
         "internal_api.blockedArtifactListResponse": {
             "type": "object",

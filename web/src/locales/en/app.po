@@ -13368,6 +13368,24 @@ msgstr "Searching packages"
 msgid "package-browser.version-count"
 msgstr "{count, plural, one {# version} other {# versions}}"
 
+#. Under an image advisory's title: the packages inside the image it affects, already joined into a list.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.affects"
+msgstr "Affects {packages}"
+
+#. Option of the severity filter in the advisories panel's heading: show advisories of every severity. Followed by the total count.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.all-severities"
+msgstr "All"
+
+#. Accessible name of the control in the advisories panel's heading that shows all advisories or only those of one severity. Each option shows its count.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.by-severity"
+msgstr "Show advisories by severity"
+
 #. Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13403,6 +13421,18 @@ msgstr "Low-confidence match"
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.confidence-medium"
 msgstr "Medium-confidence match"
+
+#. In a container image's advisories panel: how many of the image's affected packages have a fixed release, for example 49 of 51 affected packages have a fix.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.fixable"
+msgstr "{n} of {packages, plural, one {# affected package has a fix} other {# affected packages have a fix}}"
+
+#. Under an image advisory's title: a package inside the image it affects, and the newer release that fixes it. The placeholders are the package name, its version in the image and the fixed version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.image-package-fixed"
+msgstr "{name} {version}, fixed in {fixedIn}"
 
 #. Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago.
 #. js-lingui-explicit-id
@@ -19535,6 +19565,12 @@ msgstr "Details"
 msgid "security-advisories.adv-fixed-in"
 msgstr "Fixed in {version}"
 
+#. Under a package inside a container image that an advisory affects: no newer release fixes it yet.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-no-fix"
+msgstr "No fix released"
+
 #. Shown when the advisory source gave no version range.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
@@ -19943,6 +19979,12 @@ msgstr "Weaknesses"
 msgid "security-advisories.detail-decision"
 msgstr "Decision"
 
+#. Label in the row detail of a container image, for its manifest digest (sha256:...).
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-digest"
+msgstr "Digest"
+
 #. Label in the row detail.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
@@ -19955,11 +19997,23 @@ msgstr "Ecosystem"
 msgid "security-advisories.detail-exploit"
 msgstr "Exploit likelihood"
 
+#. Label in the row detail of a container image: how many affected packages have a newer release that fixes them.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-fixable"
+msgstr "Packages with a fix"
+
 #. Label for the version that fixes an advisory.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.detail-fixed"
 msgstr "Fixed in"
+
+#. Label in the row detail of a container image, above the image (repository) name.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-image"
+msgstr "Image"
 
 #. Label for the advisories that led to the automatic decision.
 #. js-lingui-explicit-id
@@ -19984,6 +20038,12 @@ msgstr "No automatic decision is recorded for this version."
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.detail-package"
 msgstr "Package"
+
+#. Label in the row detail of a container image: how many of the packages inside the image the advisories affect.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-packages-affected"
+msgstr "Packages affected"
 
 #. Label for the date an advisory was published.
 #. js-lingui-explicit-id
@@ -20014,6 +20074,12 @@ msgstr "Loading reasons"
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.detail-severity"
 msgstr "Highest severity"
+
+#. Note in the row detail of a container image.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.detail-stale"
+msgstr "The advisory data changed since this image was checked; it is being checked again. These are the last results."
 
 #. Label in the row detail, for the package version.
 #. js-lingui-explicit-id

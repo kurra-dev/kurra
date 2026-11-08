@@ -1185,6 +1185,7 @@ func run(version string, ed Edition) int {
 		KEV:                   kevStore,
 		TerraformAttestations: terraformAttestationStore,
 		Provenance:            ext.Provenance,
+		ImageAdvisories:       ext.ImageAdvisories,
 
 		TerraformAttestationRecorder: terraformAttestationStore,
 

@@ -56,8 +56,12 @@ export interface SecurityAdvisoriesProps {
   onOpenHref: (href: string) => void;
 }
 
-/** Ecosystems offered by the filter: the ones kurra indexes advisories for; any other value in the URL or the rows stays choosable. */
+/**
+ * Ecosystems offered by the filter: the ones kurra indexes advisories for, and docker for container images (whose
+ * packages' advisories are counted per image digest); any other value in the URL or the rows stays choosable.
+ */
 const KNOWN_ECOSYSTEMS = [
+  "docker",
   "npm",
   "cargo",
   "go",

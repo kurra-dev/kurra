@@ -16,7 +16,7 @@ import {
 import { Timestamp } from "../../lib/timestamp";
 import type { RowAdvisory } from "../../lib/types-advisories";
 import { useAdvisoriesMessages } from "./advisories.messages";
-import { cweUrl, fixedIn, formatRange } from "./advisory-fields";
+import { affectedVersions, cweUrl, fixedVersions } from "./advisory-fields";
 
 /** How far along a metric's scale a value sits (worse for the target is longer): [filled, of]. */
 const LEVEL: Record<CvssMetricKey, Record<string, [number, number]>> = {
@@ -94,8 +94,8 @@ export function AdvisoryDetail({ advisory: a }: { advisory: RowAdvisory }) {
   const v3 = parsed?.kind === "v3" ? parsed : undefined;
   const score = a.cvss?.score ?? v3?.score;
   const fromSource = a.cvss?.score !== undefined;
-  const affected = formatRange(a.vulnerable_versions, t.advRangeOr);
-  const fixed = fixedIn(a, t.advRangeOr);
+  const affected = affectedVersions(a, t.advRangeOr);
+  const fixed = fixedVersions(a, t.advRangeOr);
   return (
     <div
       data-slot="advisory-detail"

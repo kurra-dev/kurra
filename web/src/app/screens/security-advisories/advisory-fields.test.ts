@@ -1,6 +1,48 @@
 import { describe, expect, it } from "vitest";
 
-import { advisoryIds, cweUrl, idLink } from "./advisory-fields";
+import {
+  advisoryIds,
+  affectedVersions,
+  cweUrl,
+  fixedVersions,
+  idLink,
+} from "./advisory-fields";
+
+describe("affected and fixed versions", () => {
+  const join = (parts: string[]) => parts.join(" or ");
+
+  it("names a container image's affected packages and their fixed releases", () => {
+    const a = {
+      id: "CVE-2025-58050",
+      packages: [
+        {
+          purl: "pkg:apk/alpine/pcre2@10.43-r1",
+          name: "pcre2",
+          version: "10.43-r1",
+          fixed_in: "10.46-r0",
+        },
+        {
+          purl: "pkg:apk/alpine/libpcre2-8@10.43-r1",
+          name: "libpcre2-8",
+          version: "10.43-r1",
+        },
+      ],
+    };
+    expect(affectedVersions(a, join)).toBe(
+      "pcre2 10.43-r1 or libpcre2-8 10.43-r1",
+    );
+    expect(fixedVersions(a, join)).toBe("pcre2 10.46-r0");
+    expect(
+      fixedVersions({ id: "x", packages: [a.packages[1]!] }, join),
+    ).toBeUndefined();
+  });
+
+  it("reads a package advisory's own ranges", () => {
+    const a = { id: "1", vulnerable_versions: ">=1.0.0 <1.11.1" };
+    expect(affectedVersions(a, join)).toBe(">= 1.0.0, < 1.11.1");
+    expect(fixedVersions(a, join)).toBe("1.11.1");
+  });
+});
 
 describe("OSV advisory ids", () => {
   it("links a RUSTSEC or PYSEC id to osv.dev and leaves a bare number unlinked", () => {
