@@ -274,7 +274,7 @@ func recordedImageSize(ctx context.Context, reads ociReads, tenantID, ecosystem,
 }
 
 // @Summary		Get one image config's build history
-// @Description	Requires the `oci_images:read` permission on `tenant_id`. Backs a package detail page's Layers panel: the per-layer "created by" command extracted from the image config blob's own "history" array, recorded the first time kurra downloaded that config blob from upstream. Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this was recorded.
+// @Description	Requires the `oci_images:read` permission on `tenant_id`. Backs a package detail page's Layers panel: the per-layer "created by" command extracted from the image config blob's own "history" array, recorded the first time kurra downloaded that config blob from upstream, or read back from the tenant's cache the first time it is asked for. Empty (not 404) for a config digest this tenant has not cached.
 // @Tags			artifacts
 // @Produce		json
 // @Security		BearerAuth
@@ -302,16 +302,20 @@ func getOCIImageHistoryHandler(deps Deps) gin.HandlerFunc {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "ecosystem, name, and config_digest query parameters are required")
 			return
 		}
-		reads, ecosystem := ociReadsFor(deps, ecosystem)
+		reads, base := ociReadsFor(deps, ecosystem)
 		if reads == nil {
 			c.JSON(http.StatusOK, gin.H{"data": []ociImageHistoryEntrySummary{}})
 			return
 		}
 
-		entries, err := reads.GetImageHistory(c.Request.Context(), tenantID, ecosystem, name, configDigest)
+		entries, err := reads.GetImageHistory(c.Request.Context(), tenantID, base, name, configDigest)
 		if err != nil {
 			WriteInternalError(c, err, "get oci image history")
 			return
+		}
+		if len(entries) == 0 && base == ecosystem {
+			// A mirror's config cached by a path that did not record its history.
+			entries = backfillOCIImageHistory(c.Request.Context(), deps, tenantID, base, name, configDigest)
 		}
 
 		summaries := make([]ociImageHistoryEntrySummary, len(entries))
