@@ -15,8 +15,7 @@ export function idLink(id: string): AdvisoryId {
   if (GHSA.test(id)) return { id, href: `https://github.com/advisories/${id}` };
   if (CVE.test(id))
     return { id, href: `https://nvd.nist.gov/vuln/detail/${id.toUpperCase()}` };
-  if (OSV.test(id))
-    return { id, href: `https://osv.dev/vulnerability/${id}` };
+  if (OSV.test(id)) return { id, href: `https://osv.dev/vulnerability/${id}` };
   return { id };
 }
 
@@ -68,6 +67,37 @@ export function fixedIn(a: RowAdvisory, join: JoinRanges): string | undefined {
     (m) => m[1] === "<",
   );
   return upper.length === 1 ? upper[0]![2] : undefined;
+}
+
+/**
+ * What the advisory affects: for a container image's advisory, the packages inside the image at their versions
+ * (`pcre2 10.43-r1`); otherwise the source's affected range.
+ */
+export function affectedVersions(
+  a: RowAdvisory,
+  join: JoinRanges,
+): string | undefined {
+  if (a.packages && a.packages.length > 0) {
+    return join(a.packages.map((p) => `${p.name} ${p.version}`));
+  }
+  return formatRange(a.vulnerable_versions, join);
+}
+
+/**
+ * What fixes the advisory: for a container image's advisory, each package's fixed release (`pcre2 10.46-r0`), none
+ * when no package has one; otherwise `fixedIn`.
+ */
+export function fixedVersions(
+  a: RowAdvisory,
+  join: JoinRanges,
+): string | undefined {
+  if (a.packages && a.packages.length > 0) {
+    const fixed = a.packages
+      .filter((p) => p.fixed_in)
+      .map((p) => `${p.name} ${p.fixed_in}`);
+    return fixed.length > 0 ? join(fixed) : undefined;
+  }
+  return fixedIn(a, join);
 }
 
 /** The MITRE page for a weakness id: `CWE-459` or `459` gives its definition; `NVD-CWE-Other` and the like have none. */
