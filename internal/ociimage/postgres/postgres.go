@@ -96,6 +96,7 @@ func (s *Store) RecordManifest(ctx context.Context, tenantID, upstreamID, ecosys
 			MediaType:      e.MediaType,
 			SizeBytes:      e.SizeBytes,
 			Platform:       e.Platform,
+			RefDigest:      e.RefDigest,
 		}
 	}
 	// A concurrent recorder losing the race above hits the unique index

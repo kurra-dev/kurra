@@ -28,6 +28,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/homebrewpackage"
 	"github.com/kurra-dev/kurra/internal/kev"
 	"github.com/kurra-dev/kurra/internal/oauthcode"
+	"github.com/kurra-dev/kurra/internal/ocibuild"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/orgaccess"
@@ -536,6 +537,9 @@ type Deps struct {
 	// it nil skips recording and gets an empty result from the oci-images
 	// endpoints, as with Catalog above.
 	OCIImages ociimage.Store `wire:"required"`
+	// OCIBuildInfo records the build annotations and provenance of images
+	// pulled through a Docker mirror. A test that leaves it nil records none.
+	OCIBuildInfo ocibuild.Store `wire:"required"`
 	// OCIHostedImages backs the same endpoints for an image or chart
 	// published to a hosted registry, which keeps its own tags and manifests.
 	// A test that leaves it nil gets empty answers.

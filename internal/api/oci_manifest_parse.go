@@ -6,6 +6,7 @@ import (
 	"log/slog"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/ocibuild"
 	"github.com/kurra-dev/kurra/internal/ociimage"
 )
 
@@ -21,6 +22,19 @@ type ociDescriptor struct {
 		OS           string `json:"os"`
 		Variant      string `json:"variant"`
 	} `json:"platform"`
+	Annotations map[string]string `json:"annotations"`
+}
+
+// refDigest is, for an index's attestation manifest, the platform manifest
+// digest it describes; empty for any other descriptor.
+func (d ociDescriptor) refDigest() string {
+	if d.Annotations[ocibuild.AnnotationReferenceType] != ocibuild.ReferenceTypeAttestation {
+		return ""
+	}
+	if ref := d.Annotations[ocibuild.AnnotationReferenceDigest]; ociimage.ValidDigest(ref) {
+		return ref
+	}
+	return ""
 }
 
 // ociManifestStructure decodes exactly the fields this file needs off a
@@ -30,9 +44,10 @@ type ociDescriptor struct {
 // the same schema-drift-resistant partial-decode approach
 // ociManifestEnvelope already uses for Content-Type sniffing.
 type ociManifestStructure struct {
-	Config    *ociDescriptor  `json:"config"`
-	Layers    []ociDescriptor `json:"layers"`
-	Manifests []ociDescriptor `json:"manifests"`
+	Config      *ociDescriptor    `json:"config"`
+	Layers      []ociDescriptor   `json:"layers"`
+	Manifests   []ociDescriptor   `json:"manifests"`
+	Annotations map[string]string `json:"annotations"`
 }
 
 // platformLabel renders d.Platform as "os/arch[/variant]" — empty for a
@@ -104,6 +119,7 @@ func parseOCIManifestEntries(body []byte) (entries []ociimage.ManifestEntry, ok 
 			MediaType: c.MediaType,
 			SizeBytes: c.Size,
 			Platform:  c.platformLabel(),
+			RefDigest: c.refDigest(),
 		})
 	}
 	return entries, true
