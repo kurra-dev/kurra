@@ -68,6 +68,27 @@ type BlocklistVersionsChecker interface {
 	CheckVersions(ctx context.Context, principal auth.Principal, art registry.Artifact, versions []string) (map[string]policy.Verdict, error)
 }
 
+// HostedBlocks is what the manual blocks refuse among one ecosystem's packages
+// for a tenant, hosted or mirrored: what a hosted artifact is refused by, and
+// all a mirror's listing is marked from. It serves documents that list every
+// package of a registry at once, and listings too long to judge version by
+// version.
+type HostedBlocks interface {
+	// Blocked returns the verdict refusing name at version, and whether
+	// there is one.
+	Blocked(name, version string) (policy.Verdict, bool)
+	// Fingerprint changes whenever an answer of Blocked may have.
+	Fingerprint() string
+}
+
+// BlocklistEcosystemChecker is a BlocklistChecker that can answer for every
+// package of an ecosystem at once from the manual blocks: those of its hosted
+// packages (hosted) or those of its mirrors' packages, which are overridden
+// apart.
+type BlocklistEcosystemChecker interface {
+	HostedBlocks(ctx context.Context, principal auth.Principal, ecosystem string, hosted bool) (HostedBlocks, error)
+}
+
 // SBOMTrigger optionally requests SBOM generation for a freshly-cached
 // docker/helm artifact, or the extraction of a homebrew bottle's embedded
 // SBOM — see the SBOM design. Structural, not typed

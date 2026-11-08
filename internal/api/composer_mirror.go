@@ -237,7 +237,14 @@ func composerProxyP2(c *gin.Context, deps Deps, adapter *composerregistry.Adapte
 		return
 	}
 	rewritten, ok := rewriteOrFail(c, "composer", res.Body, func(b []byte) ([]byte, error) {
-		return rewriteComposerP2DistURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), reg.ID, principal.TenantID)
+		out, err := rewriteComposerP2DistURLs(b, RegistryPublicURL(c, deps.BaseURL, reg), reg.ID, principal.TenantID)
+		if err != nil || !deps.Gateway.HasBlocklist() {
+			return out, err
+		}
+		return composerDropBlocked(out, func(pkg string, versions []string) func(string) string {
+			mark, _ := BlocklistMarks(c.Request.Context(), deps.Gateway, principal, composerMirrorNamed(reg, pkg), versions)
+			return mark
+		})
 	})
 	if !ok {
 		return
@@ -734,6 +741,86 @@ func rewriteComposerDist(dist map[string]any, registryURL, registryID, tenantID,
 		return
 	}
 	dist["url"] = registryURL + "/dist/" + name + "/" + registry.EncodeOpaqueUpstreamURL(composerDistPurpose(registryID, name), u, tenantID)
+}
+
+// composerMirrorNamed is the artifact a download of a version of package name
+// is judged as: the mirror's, named by the lower-case package name.
+func composerMirrorNamed(reg registries.Registry, name string) registry.Artifact {
+	art := composerMirrorArtifact(reg, "")
+	art.Name = strings.ToLower(name)
+	return art
+}
+
+// composerDropBlocked leaves out of a provider document the versions the
+// governance blocklist blocks, so that no constraint resolves to one. marks
+// answers for a package's versions, as listed. A minified document is
+// expanded first, as removing an entry would otherwise change the next one's
+// fields, and served unminified. A document with nothing blocked is returned
+// as it is.
+func composerDropBlocked(body []byte, marks func(pkg string, versions []string) func(string) string) ([]byte, error) {
+	var doc map[string]any
+	if err := decodeComposerJSON(body, &doc); err != nil {
+		return nil, err
+	}
+	pkgs, _ := doc["packages"].(map[string]any)
+	_, minified := doc["minified"]
+	byPkg := map[string]func(string) string{}
+	lists := map[string][]map[string]any{}
+	for key, versions := range pkgs {
+		var entries []map[string]any
+		switch v := versions.(type) {
+		case []any:
+			for _, e := range v {
+				entry, ok := e.(map[string]any)
+				if !ok {
+					return body, nil
+				}
+				entries = append(entries, entry)
+			}
+		case map[string]any:
+			for k, e := range v {
+				entry, ok := e.(map[string]any)
+				if !ok {
+					return body, nil
+				}
+				if _, has := entry["version"]; !has {
+					entry = maps.Clone(entry)
+					entry["version"] = k
+				}
+				entries = append(entries, entry)
+			}
+		default:
+			return body, nil
+		}
+		if minified {
+			entries = composerExpandVersions(entries)
+		}
+		lists[key] = entries
+		names := make([]string, 0, len(entries))
+		for _, e := range entries {
+			if v, _ := e["version"].(string); v != "" {
+				names = append(names, v)
+			}
+		}
+		if mark := marks(key, names); mark != nil {
+			byPkg[key] = mark
+		}
+	}
+	if len(byPkg) == 0 {
+		return body, nil
+	}
+	for key, entries := range lists {
+		kept := make([]any, 0, len(entries))
+		for _, e := range entries {
+			if v, _ := e["version"].(string); byPkg[key] != nil && v != "" && byPkg[key](v) != "" {
+				continue
+			}
+			kept = append(kept, e)
+		}
+		pkgs[key] = kept
+	}
+	delete(doc, "minified")
+	return encodeComposerJSON(doc)
 }
 
 // composerFindDist finds in a provider document the URL of the dist of name

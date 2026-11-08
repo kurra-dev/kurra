@@ -447,4 +447,72 @@ mx_check "delivery redirect: the mirror's gem bytes through the redirect are the
 mx_check "delivery redirect: bundler installs a hosted gem from storage (no Authorization)" mx_dlv_redirect "$REG_A" dl_bundle c-a "$PLAIN" MXVAL "${PLAIN}@1.0.0"
 mx_check "delivery redirect: bundler installs through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_bundle c-mn "$UPN" MXUP upstream
 
+# ============================================================ blocked versions
+# A manually blocked version stays in the console, its download is refused with
+# 451, and the compact index drops it from info and yanks it in versions.
+BLK="mxr${RUNID}-blk"
+mx_on_exit "mx_unblock rubygems true '${BLK}' 1.1.0"
+publish p-blk1 "$BLK" 1.0.0 "$URL_A" >/dev/null 2>&1 || fail_setup "push ${BLK} 1.0.0"
+publish p-blk2 "$BLK" 1.1.0 "$URL_A" >/dev/null 2>&1 || fail_setup "push ${BLK} 1.1.0"
+blk_resolves() { # NAME REQ WANT: a fresh bundle install of REQ locks WANT
+  clean_home "$1"
+  project "c-blk-$1" "$SRC_A" "$(gem_line "$BLK" "$2")"
+  install "c-blk-$1" >/dev/null && runs "c-blk-$1" "$BLK" "$3"
+}
+mx_check "blocked: a requirement of >= 1.0 installs 1.1.0 before the block" blk_resolves pre '>= 1.0' 1.1.0
+blk_set() { [ "$(mx_block rubygems true "$BLK" 1.1.0)" = 201 ]; }
+blk_clear() { [ "$(mx_unblock rubygems true "$BLK" 1.1.0)" = 204 ]; }
+mx_check "blocked: block 1.1.0" blk_set
+mx_check "blocked: a requirement of >= 1.0 now installs 1.0.0" blk_resolves mid '>= 1.0' 1.0.0
+blk_pin() { clean_home pin; project c-blk-pin "$SRC_A" "$(gem_line "$BLK" '= 1.1.0')"; install c-blk-pin; }
+mx_check_fails "blocked: an exact requirement on 1.1.0 cannot be resolved" 'could not find|not find gem' blk_pin
+blk_download() { http 451 "${URL_A}/gems/${BLK}-1.1.0.gem"; }
+mx_check "blocked: the gem download is 451" blk_download
+blk_download_body() { mx_curl -H "Authorization: ${MX_TOKEN}" "${URL_A}/gems/${BLK}-1.1.0.gem" | grep -q "$MX_BLOCK_REASON"; }
+mx_check "blocked: the 451 body carries the reason" blk_download_body
+blk_info() { info "$URL_A" "$BLK" | grep -q '^1.0.0 ' && ! info "$URL_A" "$BLK" | grep -q '^1.1.0 '; }
+mx_check "blocked: info lists 1.0.0 and leaves out 1.1.0" blk_info
+md5_of() { if command -v md5sum >/dev/null; then md5sum; else md5 -r; fi | awk '{print $1}'; }
+blk_versions() {
+  local line
+  line="$(versions "$URL_A" | grep "^${BLK} ")"
+  printf '%s' "$line" | grep -q "^${BLK} 1.0.0,-1.1.0 " || { echo "versions line: $line"; return 1; }
+  [ "$(printf '%s' "$line" | awk '{print $3}')" = "$(info "$URL_A" "$BLK" | md5_of)" ] || { echo "versions md5 differs from info: $line"; return 1; }
+}
+mx_check "blocked: versions yanks 1.1.0 with an md5 matching info" blk_versions
+mx_check "blocked: unblock 1.1.0" blk_clear
+mx_check "blocked: after the unblock a requirement of >= 1.0 installs 1.1.0 again" blk_resolves post '>= 1.0' 1.1.0
+
+# The mirror's gem is overridden apart from a hosted one; its only version is
+# left out of info and yanked in versions.
+mx_on_exit "mx_unblock rubygems false '${UPN}' 1.0.0"
+mblk_set() { [ "$(mx_block rubygems false "$UPN" 1.0.0)" = 201 ]; }
+mblk_clear() { [ "$(mx_unblock rubygems false "$UPN" 1.0.0)" = 204 ]; }
+mblk_bundle() { # NAME
+  clean_home "$1"
+  project "c-mblk-$1" "$SRC_M" "$(gem_line "$UPN" '>= 0')"
+  install "c-mblk-$1"
+}
+mx_check "blocked mirror: block the upstream gem's 1.0.0" mblk_set
+mblk_info() { ! info "$URL_M" "$UPN" | grep -q '^1.0.0 '; }
+mx_check "blocked mirror: info leaves out 1.0.0" mblk_info
+mblk_versions() {
+  local line
+  # The upstream's own line passes through; the yank line after it wins.
+  line="$(versions "$URL_M" | grep "^${UPN} " | tail -n 1)"
+  printf '%s' "$line" | grep -q "^${UPN} -1.0.0 " || { echo "versions line: $line"; return 1; }
+  [ "$(printf '%s' "$line" | awk '{print $3}')" = "$(info "$URL_M" "$UPN" | md5_of)" ] || { echo "versions md5 differs from info: $line"; return 1; }
+}
+mx_check "blocked mirror: versions yanks 1.0.0 with an md5 matching info" mblk_versions
+mx_check_fails "blocked mirror: bundler cannot resolve the gem" 'could not find|not find gem' mblk_bundle mid
+mblk_download() { http 451 "${URL_M}/gems/${UPN}-1.0.0.gem"; }
+mx_check "blocked mirror: the gem download is 451" mblk_download
+mblk_download_body() { mx_curl -H "Authorization: ${MX_TOKEN}" "${URL_M}/gems/${UPN}-1.0.0.gem" | grep -q "$MX_BLOCK_REASON"; }
+mx_check "blocked mirror: the 451 body carries the reason" mblk_download_body
+mx_check "blocked mirror: unblock 1.0.0" mblk_clear
+mblk_back() {
+  mblk_bundle post >/dev/null && ruby_run "cd c-mblk-post && bundle exec ruby -e 'require \"${UPN}\"; puts MXUP'" | grep -q '^upstream$'
+}
+mx_check "blocked mirror: after the unblock bundler installs the gem through the mirror again" mblk_back
+
 mx_finish

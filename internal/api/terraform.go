@@ -253,7 +253,7 @@ func terraformProviderVersionsHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		serveTerraformMirrorDocument(c, deps, tfregistry.ProviderName(seg[0], seg[1]), "", tfregistry.VersionsPath, seg[0]+"/"+seg[1], nil)
+		serveTerraformMirrorDocument(c, deps, tfregistry.ProviderName(seg[0], seg[1]), "", tfregistry.VersionsPath, seg[0]+"/"+seg[1], terraformHideBlocked(c, deps))
 	}
 }
 
@@ -280,7 +280,7 @@ func terraformModuleVersionsHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		serveTerraformMirrorDocument(c, deps, tfregistry.ModuleName(seg[0], seg[1], seg[2]), "", tfregistry.VersionsPath, seg[0]+"/"+seg[1]+"/"+seg[2], nil)
+		serveTerraformMirrorDocument(c, deps, tfregistry.ModuleName(seg[0], seg[1], seg[2]), "", tfregistry.VersionsPath, seg[0]+"/"+seg[1]+"/"+seg[2], terraformHideBlocked(c, deps))
 	}
 }
 
@@ -319,12 +319,75 @@ func serveTerraformMirrorDocument(c *gin.Context, deps Deps, name, version, path
 	c.Data(http.StatusOK, "application/json", body)
 }
 
+// terraformHideBlocked is the rewrite for a versions document that leaves the
+// versions the blocklist blocks out of every "versions" array (the provider's
+// own, and each module entry's). nil when there is no blocklist, so the
+// document is served as the upstream sent it.
+func terraformHideBlocked(c *gin.Context, deps Deps) func(*tfregistry.Adapter, registry.Artifact, map[string]any) error {
+	if !deps.Gateway.HasBlocklist() {
+		return nil
+	}
+	ctx, principal := c.Request.Context(), PrincipalFrom(c)
+	return func(_ *tfregistry.Adapter, art registry.Artifact, doc map[string]any) error {
+		art.Path = ""
+		holders := []map[string]any{doc}
+		if mods, ok := doc["modules"].([]any); ok {
+			for _, m := range mods {
+				if mm, ok := m.(map[string]any); ok {
+					holders = append(holders, mm)
+				}
+			}
+		}
+		changed := false
+		for _, h := range holders {
+			entries, ok := h["versions"].([]any)
+			if !ok {
+				continue
+			}
+			versionOf := func(e any) string {
+				m, _ := e.(map[string]any)
+				v, _ := m["version"].(string)
+				return v
+			}
+			var versions []string
+			for _, e := range entries {
+				if v := versionOf(e); v != "" {
+					versions = append(versions, v)
+				}
+			}
+			mark, _ := BlocklistMarks(ctx, deps.Gateway, principal, art, versions)
+			if mark == nil {
+				continue
+			}
+			kept := make([]any, 0, len(entries))
+			for _, e := range entries {
+				if mark(versionOf(e)) == "" {
+					kept = append(kept, e)
+				}
+			}
+			h["versions"] = kept
+			changed = true
+		}
+		if !changed {
+			return errTerraformUnchanged
+		}
+		return nil
+	}
+}
+
+// errTerraformUnchanged is what a rewrite returns when it changed nothing, so
+// the upstream's bytes are served as they came.
+var errTerraformUnchanged = errors.New("terraform document unchanged")
+
 func terraformRewriteJSON(body []byte, rewrite func(doc map[string]any) error) ([]byte, error) {
 	var doc map[string]any
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, err
 	}
 	if err := rewrite(doc); err != nil {
+		if errors.Is(err, errTerraformUnchanged) {
+			return body, nil
+		}
 		return nil, err
 	}
 	return json.Marshal(doc)
@@ -364,6 +427,15 @@ func terraformProviderDownloadMetaHandler(deps Deps) gin.HandlerFunc {
 		}
 		namespace, typ, version, os_, arch := seg[0], seg[1], seg[2], seg[3], seg[4]
 		principal, reg := PrincipalFrom(c), RegistryFrom(c)
+		// A blocked version is refused here, with the reason, rather than at
+		// the zip this document points at, as a module's download is.
+		if deps.Gateway != nil {
+			art := terraformMirrorArtifact(reg, tfregistry.ProviderName(namespace, typ), version, "download/"+os_+"/"+arch)
+			if err := deps.Gateway.CheckBlocklist(c.Request.Context(), principal, art); err != nil {
+				handleFetchError(c, deps, art, err)
+				return
+			}
+		}
 		target := func(kind string) tfregistry.MirrorTarget {
 			t := tfregistry.MirrorTarget{Kind: kind, RegistryID: reg.ID, Namespace: namespace, Name: typ, Version: version}
 			if kind == tfregistry.MirrorProviderZip {

@@ -19,6 +19,8 @@ import (
 	"context"
 	"net/http"
 	"path"
+	"slices"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -29,6 +31,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/ocihosted"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
+	"github.com/kurra-dev/kurra/internal/ociwire"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/reservations"
@@ -114,6 +117,7 @@ func New(cfg Config) *Handler {
 		MaxManifestBytes: 1 << 20,
 		Gateway:          cfg.Gateway,
 		Published:        cfg.Published,
+		ReadVersions:     h.readVersions,
 		Customize: func(reg registries.Registry, c *ociregistry.Config) {
 			c.Gate = &gate{h: h, reg: reg}
 			c.TagDeleteRemoves = true
@@ -121,6 +125,37 @@ func New(cfg Config) *Handler {
 		},
 	})
 	return h
+}
+
+// readVersions names the chart versions a read of the registry is of, so a
+// block on a version refuses a pull by digest as it refuses one by tag: a tag
+// is its version (an underscore standing for a plus), a manifest by digest the
+// version recorded for it, and a blob the versions whose chart archive or
+// provenance file it is.
+func (h *Handler) readVersions(ctx context.Context, reg registries.Registry, t ociwire.Target) ([]string, error) {
+	switch {
+	case t.Ref == "" || !t.Manifest && !t.Blob:
+		return nil, nil
+	case !strings.Contains(t.Ref, ":"):
+		return []string{strings.ReplaceAll(t.Ref, "_", "+")}, nil
+	case t.Manifest:
+		v, ok, err := h.cfg.Charts.ByManifest(ctx, reg.TenantID, reg.ID, t.Name, t.Ref)
+		if err != nil || !ok {
+			return nil, err
+		}
+		return []string{v.Version}, nil
+	}
+	pushes, err := h.cfg.Charts.ByContent(ctx, reg.TenantID, reg.ID, t.Name, t.Ref)
+	if err != nil {
+		return nil, err
+	}
+	versions := make([]string, 0, len(pushes))
+	for _, v := range pushes {
+		if !slices.Contains(versions, v.Version) {
+			versions = append(versions, v.Version)
+		}
+	}
+	return versions, nil
 }
 
 // Governed reports whether the handler was built with a Governance.

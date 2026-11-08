@@ -77,7 +77,8 @@ func TestGoMirror_ControlsSeeTheModulesOwnSpelling(t *testing.T) {
 		if n != "github.com/Azure/x" {
 			t.Errorf("blocklist asked about name %q, want github.com/Azure/x", n)
 		}
-		if v := versions[i]; v != "" && v != "v1.0.0-RC1" {
+		// v1.0.0 is the version the upstream's list and @latest answer.
+		if v := versions[i]; v != "" && v != "v1.0.0-RC1" && v != "v1.0.0" {
 			t.Errorf("blocklist asked about version %q, want v1.0.0-RC1", v)
 		}
 	}

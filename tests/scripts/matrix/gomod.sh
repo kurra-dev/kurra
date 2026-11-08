@@ -501,4 +501,49 @@ done
 mx_check "delivery redirect: go refuses a redirect from https kurra to http storage" \
   mx_dlv_downgrade 'redirected from secure URL .* to insecure URL' "$REG_A" dl_go "$GO_IMG" "$URL_A" c-basic
 
+# ================================================================ blocked versions
+# A manual block keeps the version out of the listings (@v/list, @latest) and
+# refuses its download with 451. Hosted: PLAIN v1.1.0 of registry A. Mirror:
+# UPN v1.0.0, the only version its upstream serves.
+BLK_AUTH=(-H "Authorization: ${MX_BASIC}")
+latest_of() { # DIR: the version `go get MODULE@latest` resolves in a clean cache
+  GH="$(fresh)" goc "cd $1 && go get ${PLAIN}@latest && go list -m -f '{{.Version}}' ${PLAIN}" | tail -n 1
+}
+latest_is() { [ "$(latest_of "$1")" = "$2" ] || { echo "resolved '$(latest_of "$1")', expected $2"; return 1; }; } # DIR VERSION
+proj c-blk "$PLAIN"
+is() { [ "$1" = "$2" ] || { echo "got '$1', expected '$2'"; return 1; }; } # GOT WANT
+# The block is set in this shell, so its cleanup is registered here too.
+mx_on_exit "mx_unblock go true '${PLAIN}' v1.1.0"
+mx_on_exit "mx_unblock go false '${UPN}' v1.0.0"
+mx_check "blocked hosted: the block on v1.1.0 is set (201)" is "$(mx_block go true "$PLAIN" v1.1.0)" 201
+blk_list_lacks() { local l; l="$(mx_curl -f "${BLK_AUTH[@]}" "$1")"; ! printf '%s\n' "$l" | grep -qx "$2" || { echo "listing still names $2"; return 1; }; } # URL VERSION
+list_has() { get "$1" | grep -qx "$2"; } # URL VERSION
+mx_check "blocked hosted: @v/list leaves v1.1.0 out" blk_list_lacks "${URL_A}/${PLAIN}/@v/list" v1.1.0
+mx_check "blocked hosted: @v/list still lists v1.0.0" list_has "${URL_A}/${PLAIN}/@v/list" v1.0.0
+latest_doc() { get "${URL_A}/${PLAIN}/@latest" | grep -q 'v1.0.0' && ! get "${URL_A}/${PLAIN}/@latest" | grep -q 'v1.1.0'; }
+mx_check "blocked hosted: @latest answers v1.0.0, the newest unblocked version" latest_doc
+mx_check "blocked hosted: go get @latest resolves v1.0.0" latest_is c-blk v1.0.0
+mx_check "blocked hosted: go list -m -versions leaves v1.1.0 out" expect_output "^${PLAIN} v1.0.0\$" goc "cd c-blk && go list -m -versions ${PLAIN}"
+blk_pin() { GH="$(fresh)" goc "cd c-blk && go get ${PLAIN}@v1.1.0"; }
+mx_check_fails "blocked hosted: an exact pin on v1.1.0 fails" '451|not found|unavailable|reading .*/go/'"${SA}"'/' blk_pin
+mx_check "blocked hosted: the v1.1.0 zip answers 451" http 451 "${URL_A}/${PLAIN}/@v/v1.1.0.zip"
+blk_reason() { mx_curl "${BLK_AUTH[@]}" "${URL_A}/${PLAIN}/@v/v1.1.0.zip" | grep -qF "$MX_BLOCK_REASON"; }
+mx_check "blocked hosted: the 451 body carries the reason" blk_reason
+mx_check "blocked hosted: unblocking answers 204" is "$(mx_unblock go true "$PLAIN" v1.1.0)" 204
+mx_check "blocked hosted: after the unblock go get @latest resolves v1.1.0 again" latest_is c-blk v1.1.0
+
+mx_check "blocked mirror: the block on the upstream's v1.0.0 is set (201)" is "$(mx_block go false "$UPN" v1.0.0)" 201
+blk_mirror_list() { local l; l="$(mx_curl -f "${BLK_AUTH[@]}" "${URL_M}/${UPN}/@v/list")"; ! printf '%s\n' "$l" | grep -qx v1.0.0; }
+mx_check "blocked mirror: @v/list leaves v1.0.0 out" blk_mirror_list
+mx_check "blocked mirror: @latest naming the blocked version is a 404" http 404 "${URL_M}/${UPN}/@latest"
+proj c-blk-m "$UPN"
+blk_mirror_latest() { GP="$URL_M" GH="$(fresh)" goc "cd c-blk-m && go get ${UPN}@latest"; }
+mx_check_fails "blocked mirror: go get @latest finds nothing to resolve" '404|not found|no matching versions|unrecognized import' blk_mirror_latest
+blk_mirror_pin() { GP="$URL_M" GH="$(fresh)" goc "cd c-blk-m && go get ${UPN}@v1.0.0"; }
+mx_check_fails "blocked mirror: an exact pin on v1.0.0 fails" '451|not found|unavailable|reading .*/go/'"${SM}"'/' blk_mirror_pin
+mx_check "blocked mirror: the zip answers 451" http 451 "${URL_M}/${UPN}/@v/v1.0.0.zip"
+mx_check "blocked mirror: unblocking answers 204" is "$(mx_unblock go false "$UPN" v1.0.0)" 204
+blk_mirror_back() { GP="$URL_M" GH="$(fresh)" goc "cd c-blk-m && go get ${UPN}@latest && go list -m -f '{{.Version}}' ${UPN}" | tail -n 1 | grep -qx v1.0.0; }
+mx_check "blocked mirror: after the unblock go get @latest resolves v1.0.0 again" blk_mirror_back
+
 mx_finish

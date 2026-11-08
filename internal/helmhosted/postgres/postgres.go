@@ -259,6 +259,25 @@ func (st *Store) ByManifest(ctx context.Context, tenantID, registryID, repo, dig
 	return v, err == nil, err
 }
 
+func (st *Store) ByContent(ctx context.Context, tenantID, registryID, repo, digest string) ([]helmhosted.Version, error) {
+	var rows []versionRow
+	err := st.db.NewRaw(`SELECT `+versionColumns+` FROM helm_chart_versions hv
+		WHERE hv.tenant_id = ? AND hv.registry_id = ? AND hv.repo = ? AND (hv.chart_digest = ? OR hv.prov_digest = ?)`,
+		tenantID, registryID, repo, digest, digest).Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]helmhosted.Version, 0, len(rows))
+	for _, r := range rows {
+		v, err := r.version()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
 func (st *Store) DeleteRegistryRows(ctx context.Context, tenantID, registryID string) error {
 	return st.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		for _, table := range []string{"helm_chart_versions", "helm_chart_repos"} {

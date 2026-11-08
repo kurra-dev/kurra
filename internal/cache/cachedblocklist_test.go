@@ -152,6 +152,31 @@ func TestCachedBlocklistChecker_Invalidate(t *testing.T) {
 	}
 }
 
+// An override of a hosted package is written under the ecosystem's hosted
+// name, so its invalidation drops the hosted verdict and not the mirrors'.
+func TestCachedBlocklistChecker_InvalidateHostedApart(t *testing.T) {
+	inner := &countingBlocklistChecker{verdict: policy.Verdict{Decision: policy.Allow}}
+	c := NewCachedBlocklistChecker(inner)
+	principal := auth.Principal{TenantID: "t1"}
+	hosted := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0", Hosted: true}
+	mirrored := registry.Artifact{Ecosystem: "npm", Name: "left-pad", Version: "1.0.0"}
+	for _, art := range []registry.Artifact{hosted, mirrored} {
+		if _, err := c.Check(context.Background(), principal, art); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	c.Invalidate("t1", "npm-published", "left-pad")
+	for _, art := range []registry.Artifact{hosted, mirrored} {
+		if _, err := c.Check(context.Background(), principal, art); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := inner.calls.Load(); got != 3 {
+		t.Fatalf("inner.Check called %d times, want 3 (only the hosted verdict refreshed)", got)
+	}
+}
+
 // A Go module's override applies to its escaped and real spellings and a
 // block to every letter case, so an invalidation reaches all of them.
 func TestCachedBlocklistChecker_InvalidateGoSpellings(t *testing.T) {

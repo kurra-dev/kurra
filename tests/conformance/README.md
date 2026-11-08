@@ -207,10 +207,10 @@ scenario passes:
 
 Behaviours the scenarios deliberately record rather than judge:
 
-- A blocked version stays in the package's listing and is refused when
-  downloaded, so a client whose range selects it fails with the reason
-  (`governance-block-keeps-the-version-listed`). The exception is npm, which
-  marks the version deprecated so ranges resolve to an allowed release.
+- A blocked version is marked in the package's listing where the format has a
+  marker its resolver reads (npm deprecated, PyPI and Cargo yanked) and left out
+  elsewhere, so a range resolves to an allowed release; installing exactly the
+  blocked version fails (`governance-block-newest-version`).
 - An upstream `401` is relayed to the client as `401`
   (`upstream-credential`).
 - A `disabled_ecosystems` setting refuses artifact downloads but not package

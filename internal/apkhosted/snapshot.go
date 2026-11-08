@@ -7,8 +7,11 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 
 	"github.com/kurra-dev/kurra/internal/apkpackage"
+	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/storage"
 )
@@ -22,12 +25,19 @@ const maxRegenerationPasses = 5
 // behind share one rebuild; a caller whose change the shared rebuild missed,
 // because it began earlier, checks again and runs or joins the next one.
 func (h *Handler) regenerate(ctx context.Context, reg registries.Registry, ref apkpackage.RepoRef) error {
+	blocks, err := h.Gateway.HostedBlocks(ctx, auth.Principal{TenantID: reg.TenantID}, string(reg.Ecosystem), true)
+	if err != nil {
+		// A snapshot built without the blocklist's answer would list what it
+		// refuses; the current one stays until the blocklist answers.
+		slog.WarnContext(ctx, "apk hosted regeneration deferred: the blocklist could not answer", "registry_id", reg.ID, "repository", ref.String(), "err", err)
+		return nil
+	}
 	for range maxRegenerationPasses {
-		if _, behind, err := h.behind(ctx, reg, ref); err != nil || !behind {
+		if _, build, err := h.plan(ctx, reg, ref, blocks); err != nil || !build {
 			return err
 		}
 		err := h.rebuilds.Do(ctx, reg.ID+"\x00"+ref.String(), func(ctx context.Context) error {
-			return h.rebuild(ctx, reg, ref)
+			return h.rebuild(ctx, reg, ref, blocks)
 		})
 		if err != nil {
 			return err
@@ -36,21 +46,50 @@ func (h *Handler) regenerate(ctx context.Context, reg registries.Registry, ref a
 	return fmt.Errorf("apk index of %s still changing after %d passes", ref, maxRegenerationPasses)
 }
 
-// behind returns the repository's change counter and whether its newest
-// snapshot was built at an older one; false for an unknown repository.
-func (h *Handler) behind(ctx context.Context, reg registries.Registry, ref apkpackage.RepoRef) (int64, bool, error) {
+// repoPlan is what a rebuild of a repository starts from.
+type repoPlan struct {
+	generation int64
+	latest     apkpackage.Snapshot
+	hasLatest  bool
+	// refresh is set when the packages are covered but the newest snapshot
+	// was built with another answer from the blocklist.
+	refresh bool
+}
+
+// blocksFingerprint is what a snapshot records of blocks: empty when nothing
+// can be blocked.
+func blocksFingerprint(blocks cache.HostedBlocks) string {
+	if blocks == nil {
+		return ""
+	}
+	return blocks.Fingerprint()
+}
+
+// plan reports whether the repository needs a new snapshot, and what building
+// it starts from: the newest snapshot was built at an older change counter
+// than the repository's or with another answer from the blocklist. False for
+// an unknown repository.
+func (h *Handler) plan(ctx context.Context, reg registries.Registry, ref apkpackage.RepoRef, blocks cache.HostedBlocks) (repoPlan, bool, error) {
 	repo, err := h.Store.GetRepo(ctx, reg.TenantID, reg.ID, ref)
 	if errors.Is(err, apkpackage.ErrNotFound) {
-		return 0, false, nil
+		return repoPlan{}, false, nil
 	}
 	if err != nil {
-		return 0, false, err
+		return repoPlan{}, false, err
 	}
 	latest, err := h.Store.LatestSnapshot(ctx, reg.TenantID, reg.ID, ref)
+	hasLatest := err == nil
 	if err != nil && !errors.Is(err, apkpackage.ErrNotFound) {
-		return 0, false, err
+		return repoPlan{}, false, err
 	}
-	return repo.Generation, err != nil || latest.BuiltGeneration < repo.Generation, nil
+	p := repoPlan{generation: repo.Generation, latest: latest, hasLatest: hasLatest}
+	if hasLatest && latest.BuiltGeneration >= repo.Generation {
+		if latest.BuiltBlocks == blocksFingerprint(blocks) {
+			return p, false, nil
+		}
+		p.refresh = true
+	}
+	return p, true, nil
 }
 
 // rebuild brings the repository's snapshots up to its listed packages: while
@@ -60,21 +99,32 @@ func (h *Handler) behind(ctx context.Context, reg registries.Registry, ref apkpa
 // it as pending, anything else as the active one. A repository whose packages
 // were all removed gets an index with no packages.
 //
+// A package the governance blocklist refuses (blocks) is left out of the
+// index, so apk never selects it; its download is refused. A change to what
+// is refused records a fresh snapshot of the same packages.
+//
 // It holds no lock across storage writes. Concurrent rebuilds (on other
-// replicas) each build, and the store records one snapshot per counter value,
-// so a rebuild that loses finds its change covered. Index objects are
-// content-addressed, so a loser's writes are harmless.
-func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, ref apkpackage.RepoRef) error {
+// replicas) each build, and the store records one snapshot per counter value
+// (or refresh), so a rebuild that loses finds its change covered. Index
+// objects are content-addressed, so a loser's writes are harmless.
+func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, ref apkpackage.RepoRef, blocks cache.HostedBlocks) error {
 	pending := registries.ApkSigning(reg.Settings) == registries.SigningTenant
 	for range maxRegenerationPasses {
-		generation, behind, err := h.behind(ctx, reg, ref)
-		if err != nil || !behind {
+		p, build, err := h.plan(ctx, reg, ref, blocks)
+		if err != nil || !build {
 			return err
 		}
 
 		listed, err := h.Store.ListListed(ctx, reg.TenantID, reg.ID, ref)
 		if err != nil {
 			return err
+		}
+		if blocks != nil {
+			// The same name and version the package download is judged by.
+			listed = slices.DeleteFunc(listed, func(pkg apkpackage.Package) bool {
+				_, blocked := blocks.Blocked(pkg.Name, pkg.Version)
+				return blocked
+			})
 		}
 		content, err := buildIndex(ref, listed)
 		if err != nil {
@@ -84,13 +134,19 @@ func (h *Handler) rebuild(ctx context.Context, reg registries.Registry, ref apkp
 		if err := h.putObject(ctx, reg, key, content.data); err != nil {
 			return err
 		}
-		res, err := h.Store.SaveSnapshot(ctx, reg.TenantID, reg.ID, ref, apkpackage.NewSnapshot{
-			BuiltGeneration: generation,
+		ns := apkpackage.NewSnapshot{
+			BuiltGeneration: p.generation,
+			BuiltBlocks:     blocksFingerprint(blocks),
+			Refresh:         p.refresh,
 			Pending:         pending,
 			ContentSHA256:   content.sha256,
 			ContentKey:      key,
 			ContentSize:     int64(len(content.data)),
-		})
+		}
+		if p.hasLatest {
+			ns.AfterRevision = p.latest.Revision
+		}
+		res, err := h.Store.SaveSnapshot(ctx, reg.TenantID, reg.ID, ref, ns)
 		if err != nil {
 			return err
 		}

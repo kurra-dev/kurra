@@ -96,6 +96,10 @@ func newFakeNuGetUpstream(t *testing.T, name string) *fakeNuGetUpstream {
 	flat := func(w http.ResponseWriter, r *http.Request) {
 		rest := strings.TrimPrefix(r.URL.Path, "/flat/")
 		parts := strings.Split(rest, "/")
+		if parts[0] == nugetMultiID && len(parts) == 2 && parts[1] == "index.json" {
+			_, _ = w.Write([]byte(`{"versions":["` + strings.Join(nugetMultiVersions, `","`) + `"]}`))
+			return
+		}
 		version, ok := nugetFakePackages[parts[0]]
 		if !ok {
 			http.NotFound(w, r)
@@ -146,12 +150,19 @@ func newFakeNuGetUpstream(t *testing.T, name string) *fakeNuGetUpstream {
 		}
 		switch r.URL.Path {
 		case "/query":
+			if r.URL.Query().Get("q") == "multi" {
+				_, _ = w.Write([]byte(nugetMultiSearch(hive)))
+				return
+			}
 			_, _ = w.Write([]byte(`{"totalHits":3,"data":[` +
 				nugetSearchRow(hive, "Newtonsoft.Json", "13.0.3") + `,` +
 				nugetSearchRow(hive, "Acme.Secret", "1.0.0") + `,` +
 				nugetSearchRow(hive, "Other.Pkg", "2.0.0") + `]}`))
 		case "/autocomplete":
-			if id := r.URL.Query().Get("id"); id != "" {
+			if id := r.URL.Query().Get("id"); id == nugetMultiID {
+				_, _ = w.Write([]byte(`{"totalHits":3,"data":["` + strings.Join(nugetMultiVersions, `","`) + `"]}`))
+				return
+			} else if id != "" {
 				_, _ = w.Write([]byte(`{"totalHits":1,"data":["` + nugetFakePackages[strings.ToLower(id)] + `"]}`))
 				return
 			}
@@ -233,6 +244,10 @@ func (u *fakeNuGetUpstream) registration(w http.ResponseWriter, r *http.Request)
 	hive := u.feed.URL + "/" + hiveName + "/"
 	parts := strings.Split(strings.TrimPrefix(r.URL.Path, "/"+hiveName+"/"), "/")
 	id := parts[0]
+	if id == nugetMultiID {
+		u.multiRegistration(w, hive, parts[1:])
+		return
+	}
 	version, ok := nugetFakePackages[id]
 	if !ok {
 		http.NotFound(w, r)

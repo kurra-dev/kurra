@@ -48,7 +48,7 @@ func markSet(versions ...string) func(string, time.Time) string {
 
 func npmMarkRun(t *testing.T, body []byte, mark func(string, time.Time) string) (npmMarkOut, bool) {
 	t.Helper()
-	out, changed, err := MarkPackument(body, nil, mark)
+	out, changed, err := MarkPackument(body, nil, nil, mark)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -121,7 +121,7 @@ func TestMarkPackument_AllMarked(t *testing.T) {
 
 func TestMarkPackument_NothingMarkedIsUnchanged(t *testing.T) {
 	body := npmMarkDoc(t, "1.0.0", nil, nil, "1.0.0")
-	out, changed, err := MarkPackument(body, nil, markSet())
+	out, changed, err := MarkPackument(body, nil, nil, markSet())
 	if err != nil || changed || string(out) != string(body) {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
@@ -131,7 +131,7 @@ func TestMarkPackument_MissingTimeIsZeroAndResolvable(t *testing.T) {
 	body := npmMarkDoc(t, "1.0.0", nil, map[string]string{"1.0.0": "2020-01-01T00:00:00Z"}, "1.0.0", "1.1.0")
 	seen := map[string]time.Time{}
 	record := func(v string, at time.Time) string { seen[v] = at; return "" }
-	if _, _, err := MarkPackument(body, nil, record); err != nil {
+	if _, _, err := MarkPackument(body, nil, nil, record); err != nil {
 		t.Fatal(err)
 	}
 	if !seen["1.1.0"].IsZero() || seen["1.0.0"].IsZero() {
@@ -144,7 +144,7 @@ func TestMarkPackument_MissingTimeIsZeroAndResolvable(t *testing.T) {
 	_, _, err := MarkPackument(body, func(vs []string) map[string]time.Time {
 		asked = vs
 		return map[string]time.Time{"1.1.0": resolved}
-	}, record)
+	}, nil, record)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -155,11 +155,11 @@ func TestMarkPackument_MissingTimeIsZeroAndResolvable(t *testing.T) {
 
 func TestMarkPackument_NoVersionsKeyAndBadJSON(t *testing.T) {
 	body := []byte(`{"name":"p","version":"1.0.0"}`)
-	out, changed, err := MarkPackument(body, nil, markSet("1.0.0"))
+	out, changed, err := MarkPackument(body, nil, nil, markSet("1.0.0"))
 	if err != nil || changed || string(out) != string(body) {
 		t.Fatalf("changed=%v err=%v", changed, err)
 	}
-	if _, _, err := MarkPackument([]byte("nope"), nil, markSet()); err == nil {
+	if _, _, err := MarkPackument([]byte("nope"), nil, nil, markSet()); err == nil {
 		t.Fatal("expected parse error")
 	}
 }

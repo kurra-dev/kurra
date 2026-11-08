@@ -247,6 +247,8 @@ an internal one.
   write evicts it; a tenant it never read counts as not set. The advisory checker has its own per-tenant switch (`advisory_fail_closed`) for its source lookup. The switch is
   settable through the settings API; there is no control for it in the console yet.
 - **Client sees** `451` with the reasons joined.
+- **Listings.** A version a manual block refuses is marked or left out of the client's listings as they are served, so
+  a range never selects it; the console keeps listing it. See [governance blocks](#governance-blocks).
 - **Freshness.** Decisions are cached for 30 seconds, evicted on verdict change, manual override and settings write, on
   every instance when Valkey is configured. See [Keeping decisions fresh](flows.md#keeping-decisions-fresh) and
   [data-model.md](data-model.md#in-process-caches).
@@ -399,10 +401,43 @@ written only in the file ([license checking](#license-checking-in-detail)).
 
 ### Listing markers by ecosystem
 
-A version a gate refuses (a blocked artifact, or a version inside the minimum release age) is marked in a listing only
-where the format has a marker that carries the reason and that the ecosystem's resolver reads. A marker without the
-reason is not used: a client that asks for exactly that version would be turned away without being told why. "Checked"
-means the real client was run against the listing, by hand or by the conformance suite
+#### Governance blocks
+
+A version a manual block (a governance override) refuses is known to the client from the listing, so a range or
+"latest" never selects it. A package published to a hosted registry and the mirrors' package of the same name are
+blocked apart: an override set with `hosted: true` applies to the hosted package only, and one without it to the
+mirrors' package only. The listing reads the manual blocks as it is served (cached for a few seconds and dropped
+when an override changes), not after a download was refused, so a block shows at once. A mirror's listing is not
+judged by the advisory and license checkers, which would cost an upstream or database lookup per listed version; what
+they refuse reaches a listing as the other refusals below do. The console keeps listing the version with the reason, and its
+download is refused (451) either way. A blocklist that cannot answer leaves the listing as it is; the download gate still
+refuses.
+
+Where the format has a marker the resolver reads, the version is marked; otherwise it is left out. Leaving a version out
+has a cost: a client that pins exactly that version sees "not found" (Cargo: "version is yanked") instead of the
+reason, which the console shows.
+
+| Ecosystem | Hosted | Mirror |
+| --- | --- | --- |
+| npm | `deprecated` with the reason; `latest` moves off it | same |
+| PyPI | files `yanked` with the reason | same |
+| Cargo | `yanked: true` | same |
+| Go | left out of `@v/list`; `@latest` answers the newest version not blocked (with every version blocked, the newest, whose download is refused) | left out of `@v/list`; an upstream `@latest` naming it is a 404 |
+| Maven | left out of `maven-metadata.xml`; `latest` and `release` move off it | same, and the metadata's `.sha1`/`.md5`/`.sha256`/`.sha512` are those of the served document |
+| NuGet | left out of the flat-container `index.json`, which restore resolves from; unlisted and deprecated with the reason in the registration; left out of search | same |
+| Terraform | left out of the versions documents | same |
+| Composer | left out of the `p2` documents | same (a minified list is served expanded) |
+| RubyGems | left out of `info/<gem>`; shown yanked (`-<version>`) in `versions` with the checksum of the served `info` | same |
+| Helm | left out of `index.yaml` and of the OCI tag list; a pull by tag, manifest digest or chart digest is refused alike | a block names the whole chart (a version-scoped one is refused when set), and the chart is left out of `index.yaml` |
+| apt, Alpine, RPM | left out of the index on its next build; under tenant signing, once the tenant signs | unchanged: the index is the upstream's signed bytes |
+| Docker and other OCI images, Homebrew | unchanged (a Docker block names the whole image) | unchanged |
+
+#### Other refusals
+
+A version another gate refuses (one in the blocked-artifact index, or inside the minimum release age) is marked in a
+listing only where the format has a marker that carries the reason and that the ecosystem's resolver reads. A marker
+without the reason is not used: a client that asks for exactly that version would be turned away without being told
+why. "Checked" means the real client was run against the listing, by hand or by the conformance suite
 (`min-age-too-new-latest-version`, which fails if the client or the refusal behaves differently).
 
 | Ecosystem | Marker | What the resolver does |
@@ -418,9 +453,9 @@ means the real client was run against the listing, by hand or by the conformance
 | Terraform, Helm, apt, Alpine, RPM | none is used: the listings are the upstream's signed or protocol documents, or a marker would carry no reason | checked (Terraform 1.16, Helm 4.3, apt-get 3.0, apk 3, dnf 5): picks the newest version, then the download is refused with the reason |
 
 Where nothing is marked the failure happens at download, and the client prints what
-[the message in a refusal](#the-message-in-a-refusal) describes for its ecosystem. Dropping a version from a listing
-would steer these resolvers too, but is not done: a client that asks for exactly that version would see "not found"
-instead of the reason.
+[the message in a refusal](#the-message-in-a-refusal) describes for its ecosystem. Dropping these versions from a
+listing would steer the resolvers too, but is not done for them: a client that asks for exactly that version would see
+"not found" instead of the reason.
 
 ## Upstream verification (signature and attestation)
 
