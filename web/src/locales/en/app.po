@@ -14502,17 +14502,11 @@ msgstr "None"
 msgid "package-detail.oci.advisories-not-checked"
 msgstr "Not checked"
 
-#. Tooltip on the extra count after an image layer's severity counts: advisories that are not critical, high, moderate or low.
+#. Tooltip on the last of an image layer's severity counts: advisories that are not critical, high, moderate or low.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.advisories-other"
 msgstr "Informational or unknown severity"
-
-#. Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel.
-#. js-lingui-explicit-id
-#: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.oci.advisories-show-levels"
-msgstr "Show the advisories for the layer of step {n}: {critical} critical, {high} high, {moderate} moderate, {low} low"
 
 #. Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel. Other counts advisories of informational or unknown severity.
 #. js-lingui-explicit-id

@@ -163,11 +163,17 @@ describe("LayersSection", () => {
         ["high", "1"],
         ["moderate", "0"],
         ["low", "0"],
+        ["other", "1"],
       ]);
       expect(cells[0]).toHaveAttribute("title", "Critical");
       expect(cells[0]).toHaveClass("text-severity-critical");
       expect(cells[2]).toHaveClass("text-fg-muted");
-      expect(link).toHaveTextContent("+1");
+      expect(cells[4]).toHaveAttribute(
+        "title",
+        "Informational or unknown severity",
+      );
+      expect(cells[4]).toHaveClass("text-severity-info");
+      expect(link).not.toHaveTextContent("+");
       expect(link).toHaveAttribute("href", "#advisories-panel");
       expect(within(table).getAllByText("None")).toHaveLength(1);
       expect(within(table).queryByText("Whole image only")).toBeNull();
