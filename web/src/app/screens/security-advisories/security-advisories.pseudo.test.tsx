@@ -8,6 +8,7 @@ import { untranslatedText } from "@/test/pseudo";
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
 import type { SecurityAdvisoryRow } from "../../lib/types-advisories";
+import type { AdvisoriesSearch } from "./advisories-state";
 import { SecurityAdvisories } from "./security-advisories";
 
 const me: Me = {
@@ -97,7 +98,7 @@ function stubApi(world: {
   );
 }
 
-function renderPage(m: Me = me) {
+function renderPage(m: Me = me, search: AdvisoriesSearch = {}) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -105,7 +106,7 @@ function renderPage(m: Me = me) {
     <QueryClientProvider client={client}>
       <AuthProvider me={m}>
         <SecurityAdvisories
-          search={{}}
+          search={search}
           onSearchChange={() => undefined}
           onOpenHref={() => undefined}
         />
@@ -137,7 +138,7 @@ afterEach(() => {
 });
 
 describe("security advisories under the pseudo-locale", () => {
-  it("draws the table, the row detail, an advisory's CVSS breakdown and the filters from the catalog", async () => {
+  it("draws the table, the row detail and the filters from the catalog", async () => {
     stubApi({ entitled: true });
     const { container, user } = renderPage();
     await screen.findByText("express@4.17.1");
@@ -149,15 +150,27 @@ describe("security advisories under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
 
     await user.click(container.querySelector('button[aria-expanded="false"]')!);
-    await user.click(
-      container.querySelector(
-        '[data-slot="advisory-table"] button[aria-expanded="false"]',
-      )!,
-    );
     expect(untranslatedText(container, { allow })).toEqual([]);
 
     await user.click(container.querySelectorAll('[role="combobox"]')[1]!);
     expect(untranslatedText(document.body, { allow })).toEqual([]);
+  });
+
+  it("draws the advisories drawer and an advisory's CVSS breakdown from the catalog", async () => {
+    stubApi({ entitled: true });
+    const { user } = renderPage(me, { advisories: "npm|express|4.17.1" });
+    const drawer = await screen.findByRole("dialog");
+    await waitFor(() =>
+      expect(
+        drawer.querySelector('[data-slot="advisory-item"]'),
+      ).not.toBeNull(),
+    );
+    await user.click(
+      drawer.querySelector(
+        '[data-slot="advisory-list"] button[aria-expanded="false"]',
+      )!,
+    );
+    expect(untranslatedText(drawer, { allow })).toEqual([]);
   });
 
   it("draws the locked-decisions notice, the empty state and the error from the catalog", async () => {

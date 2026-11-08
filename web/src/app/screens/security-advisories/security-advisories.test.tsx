@@ -29,7 +29,15 @@ const t = {
   noPermissionTitle: "You don't have access to security advisories",
   advisoryTableLabel: (pkg: string) => `Advisories for ${pkg}`,
   advisoryTruncated: (shown: number) =>
-    `Showing the ${shown} most severe advisories. The package page lists all of them.`,
+    shown === 1
+      ? "Showing the most severe advisory. The package page lists all of them."
+      : `Showing the ${shown} most severe advisories. The package page lists all of them.`,
+  showAdvisories: (n: number) =>
+    n === 1 ? "Show the advisory" : `Show ${n} advisories`,
+  drawerPackageLink: "Package page",
+  drawerDescription: (n: number) => `${n} known advisories, most severe first.`,
+  drawerMissing:
+    "This version isn't on the current page of the list. Close this panel and find it in the list, or open its package page.",
   matchingCount: (n: number) => `${n} matching versions`,
   filterDecision: "Decision",
   filterSeverity: "Severity from",
@@ -191,6 +199,7 @@ describe("validateAdvisoriesSearch", () => {
         decision: "not_evaluated",
         after: "c1",
         limit: "25",
+        advisories: "npm|express|4.17.1",
       }),
     ).toEqual({
       ecosystem: "npm",
@@ -198,6 +207,7 @@ describe("validateAdvisoriesSearch", () => {
       decision: "not_evaluated",
       after: "c1",
       limit: 25,
+      advisories: "npm|express|4.17.1",
     });
     expect(
       validateAdvisoriesSearch({
@@ -211,6 +221,7 @@ describe("validateAdvisoriesSearch", () => {
       decision: undefined,
       after: undefined,
       limit: undefined,
+      advisories: undefined,
     });
   });
 });
@@ -382,10 +393,31 @@ describe("table", () => {
     expect(screen.getByText("425")).toBeInTheDocument();
     expect(screen.getByText("280")).toBeInTheDocument();
     expect(screen.getByText(t.detailStale)).toBeInTheDocument();
+    // The advisories are in the drawer, not the row.
+    expect(
+      document.querySelector('[data-slot="advisory-packages"]'),
+    ).toBeNull();
+    await user.click(
+      screen.getByRole("button", { name: t.showAdvisories(289) }),
+    );
+    const drawer = await screen.findByRole("dialog", {
+      name: "aquasecurity/trivy@sha256:4a9bf53aa85c",
+    });
+    expect(within(drawer).getByText(t.detailStale)).toBeInTheDocument();
+    expect(
+      within(drawer).getByRole("link", { name: t.drawerPackageLink }),
+    ).toHaveAttribute(
+      "href",
+      `/dashboard/packages?ecosystem=docker&name=aquasecurity%2Ftrivy&path=${encodeURIComponent(`manifests/${digest}`)}`,
+    );
     // Each advisory says which package inside the image it affects and what fixes it.
-    const packages = document.querySelector('[data-slot="advisory-packages"]');
+    const packages = drawer.querySelector('[data-slot="advisory-packages"]');
     expect(packages).toHaveTextContent("libcrypto3 3.3.2-r1");
     expect(packages).toHaveTextContent("Fixed in 3.3.3-r0");
+    expect(within(drawer).getByText("Heap overflow")).toBeInTheDocument();
+    expect(
+      within(drawer).getByText(t.advisoryTruncated(1)),
+    ).toBeInTheDocument();
   });
 
   it("blocks a version from the row menu with a reason", async () => {
@@ -630,16 +662,32 @@ describe("advisories, total and decision filter", () => {
     ],
   });
 
-  it("lists each advisory in a table in the row detail, links open in a new tab, and notes a truncated list", async () => {
+  it("keeps the advisories out of the expanded row and offers a button that opens them in a drawer", async () => {
     stubApi({ rows: [withAdvisories] });
-    const { user } = renderPage();
+    const changes: Partial<AdvisoriesSearch>[] = [];
+    const { user } = renderPage({ onChange: (p) => changes.push(p) });
     await user.click(
       (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
     );
-    const table = await screen.findByRole("table", {
+    const detail = document.querySelector<HTMLElement>(
+      '[data-slot="table-row-detail"]',
+    )!;
+    expect(within(detail).queryByRole("table")).toBeNull();
+    expect(within(detail).queryByText("Prototype pollution")).toBeNull();
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    await user.click(
+      within(detail).getByRole("button", { name: t.showAdvisories(12) }),
+    );
+    expect(changes).toContainEqual({ advisories: "npm|@scope/left-pad|1.0.0" });
+    const drawer = await screen.findByRole("dialog", {
+      name: "@scope/left-pad@1.0.0",
+    });
+    expect(within(drawer).getByText(t.drawerDescription(12))).toBeVisible();
+    const list = within(drawer).getByRole("list", {
       name: t.advisoryTableLabel("@scope/left-pad@1.0.0"),
     });
-    const link = within(table).getByRole("link", {
+    const link = within(list).getByRole("link", {
       name: /Prototype pollution/,
     });
     expect(link.getAttribute("href")).toBe(
@@ -647,8 +695,87 @@ describe("advisories, total and decision filter", () => {
     );
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toContain("noopener");
-    expect(within(table).getByText("No link here")).toBeInTheDocument();
-    expect(screen.getByText(t.advisoryTruncated(2))).toBeInTheDocument();
+    expect(within(list).getByText("No link here")).toBeInTheDocument();
+    expect(
+      within(drawer).getByText(t.advisoryTruncated(2)),
+    ).toBeInTheDocument();
+    // Each advisory opens its own CVSS detail inside the drawer.
+    await user.click(
+      within(drawer).getAllByRole("button", { name: /^Show details for/ })[0]!,
+    );
+    expect(
+      drawer.querySelector('[data-slot="advisory-detail"]'),
+    ).not.toBeNull();
+  });
+
+  it("goes to the package page from the drawer through onOpenHref", async () => {
+    stubApi({ rows: [withAdvisories] });
+    const open = vi.fn();
+    const { user } = renderPage({
+      initial: { advisories: "npm|@scope/left-pad|1.0.0" },
+      onOpenHref: open,
+    });
+    const drawer = await screen.findByRole("dialog", {
+      name: "@scope/left-pad@1.0.0",
+    });
+    await user.click(
+      within(drawer).getByRole("link", { name: t.drawerPackageLink }),
+    );
+    expect(open).toHaveBeenCalledWith(
+      "/dashboard/packages?ecosystem=npm&name=%40scope%2Fleft-pad&version=1.0.0",
+    );
+  });
+
+  it("opens from the URL and closes with Close or Escape, clearing the URL", async () => {
+    stubApi({ rows: [withAdvisories] });
+    const changes: Partial<AdvisoriesSearch>[] = [];
+    const { user } = renderPage({
+      initial: { advisories: "npm|@scope/left-pad|1.0.0" },
+      onChange: (p) => changes.push(p),
+    });
+    const drawer = await screen.findByRole("dialog", {
+      name: "@scope/left-pad@1.0.0",
+    });
+    await user.click(within(drawer).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(changes).toContainEqual({ advisories: undefined });
+
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
+    );
+    await user.click(
+      screen.getByRole("button", { name: t.showAdvisories(12) }),
+    );
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("says so when the URL's row is not on the page", async () => {
+    stubApi({ rows: [withAdvisories] });
+    renderPage({ initial: { advisories: "npm|gone|9.9.9" } });
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText(t.drawerMissing)).toBeVisible();
+  });
+
+  it("closes the drawer when a filter changes", async () => {
+    stubApi({ rows: [withAdvisories] });
+    const changes: Partial<AdvisoriesSearch>[] = [];
+    const { user } = renderPage({
+      initial: { advisories: "npm|@scope/left-pad|1.0.0" },
+      onChange: (p) => changes.push(p),
+    });
+    await screen.findByRole("dialog");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(
+      await screen.findByRole("combobox", { name: t.filterSeverity }),
+    );
+    await user.click(await screen.findByRole("option", { name: "High" }));
+    expect(changes.at(-1)).toMatchObject({
+      min_severity: "high",
+      advisories: undefined,
+    });
   });
 
   it("does not render a non-http advisory url as a link", async () => {
@@ -659,12 +786,17 @@ describe("advisories, total and decision filter", () => {
         }),
       ],
     });
-    const { user } = renderPage();
-    await user.click(
-      (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
-    );
-    expect(await screen.findByText("Bad")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /Bad/ })).toBeNull();
+    renderPage({ initial: { advisories: "npm|@scope/left-pad|1.0.0" } });
+    const drawer = await screen.findByRole("dialog");
+    expect(await within(drawer).findByText("Bad")).toBeInTheDocument();
+    expect(within(drawer).queryByRole("link", { name: /Bad/ })).toBeNull();
+  });
+
+  it("has no axe violations with the drawer open", async () => {
+    stubApi({ rows: [withAdvisories] });
+    renderPage({ initial: { advisories: "npm|@scope/left-pad|1.0.0" } });
+    await screen.findByRole("dialog", { name: "@scope/left-pad@1.0.0" });
+    expect(await axe(document.body)).toHaveNoViolations();
   });
 
   it("shows the total when the server returns it and nothing when it does not", async () => {

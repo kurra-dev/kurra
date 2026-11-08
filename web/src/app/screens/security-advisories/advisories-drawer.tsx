@@ -1,0 +1,103 @@
+import { Chip } from "@/components/chip-scoped-label";
+import {
+  Drawer,
+  DrawerBody,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerPageLink,
+  DrawerTitle,
+} from "@/components/drawer";
+import { InlineAlert } from "@/components/inline-alert";
+import { Skeleton } from "@/components/skeleton";
+
+import { useAdvisoriesMessages } from "./advisories.messages";
+import { AdvisoryList } from "./advisory-list";
+import { coordinate, isImage, packageHref, type AdvisoryRow } from "./rows";
+
+export interface AdvisoriesDrawerProps {
+  tenantName: string;
+  /** The row the URL names, when it is on the page loaded. */
+  row: AdvisoryRow | undefined;
+  /** The list page's state: the row can only be missing once it is ready. */
+  status: "loading" | "error" | "ready";
+  onClose: () => void;
+  /** Go to a page of this app (the row's package page). */
+  onOpen: (href: string) => void;
+}
+
+/** One row's advisories in a drawer beside the list, with a link to its package page. */
+export function AdvisoriesDrawer({
+  tenantName,
+  row,
+  status,
+  onClose,
+  onOpen,
+}: AdvisoriesDrawerProps) {
+  const t = useAdvisoriesMessages();
+  const r = row?.row;
+  const href = r ? packageHref(r) : undefined;
+  return (
+    <Drawer
+      variant="inspector"
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DrawerContent data-slot="advisories-drawer" dismissOnOutsidePress>
+        <DrawerHeader scope={<Chip>{t.drawerScope(tenantName)}</Chip>}>
+          <DrawerTitle className="font-mono wrap-anywhere">
+            {r ? coordinate(r) : t.drawerFallbackTitle}
+          </DrawerTitle>
+          {r ? (
+            <DrawerDescription>
+              {t.drawerDescription(r.advisory_count)}
+            </DrawerDescription>
+          ) : null}
+          {href ? (
+            <DrawerPageLink
+              href={href}
+              onClick={(e) => {
+                if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) {
+                  e.preventDefault();
+                  onOpen(href);
+                }
+              }}
+            >
+              {t.openPackage}
+            </DrawerPageLink>
+          ) : null}
+        </DrawerHeader>
+        <DrawerBody>
+          {r ? (
+            <div className="flex min-w-0 flex-col gap-3">
+              {isImage(r) && r.stale ? (
+                <p className="m-0 text-small text-fg-muted">{t.detailStale}</p>
+              ) : null}
+              <AdvisoryList
+                advisories={r.advisories ?? []}
+                total={r.advisory_count}
+                caption={coordinate(r)}
+              />
+            </div>
+          ) : status === "loading" ? (
+            <div
+              role="status"
+              aria-label={t.drawerLoading}
+              className="grid gap-2"
+            >
+              <Skeleton style={{ width: "60%" }} />
+              <Skeleton style={{ width: "80%" }} />
+              <Skeleton style={{ width: "40%" }} />
+            </div>
+          ) : status === "error" ? (
+            <InlineAlert tone="error" title={t.loadErrorTitle} />
+          ) : (
+            <p className="m-0 text-body text-fg-muted">{t.drawerMissing}</p>
+          )}
+        </DrawerBody>
+      </DrawerContent>
+    </Drawer>
+  );
+}
