@@ -129,7 +129,7 @@ func TestModeOf(t *testing.T) {
 func TestRead_FetchesAndParses(t *testing.T) {
 	src := &fakeSource{mirror: fetchMirror(), upstream: nginxContent(t)}
 	r := &Reader{Store: &memStore{link: Link{ParentSeen: true, AttestationDigest: nginxAttestation}}, Source: src}
-	out, err := r.Read(context.Background(), nginxKey)
+	out, err := r.Read(context.Background(), Record{Key: nginxKey})
 	if err != nil || out.State != StateFetched || out.Att == nil {
 		t.Fatalf("Read = %+v, %v", out, err)
 	}
@@ -144,7 +144,7 @@ func TestRead_FetchesAndParses(t *testing.T) {
 func TestRead_CacheModeReadsWhatClientsPulled(t *testing.T) {
 	src := &fakeSource{mirror: anonymousHub(), cached: nginxContent(t)}
 	r := &Reader{Store: &memStore{link: Link{ParentSeen: true, AttestationDigest: nginxAttestation}}, Source: src}
-	out, err := r.Read(context.Background(), nginxKey)
+	out, err := r.Read(context.Background(), Record{Key: nginxKey})
 	if err != nil || out.State != StateFetched {
 		t.Fatalf("Read = %+v, %v", out, err)
 	}
@@ -155,7 +155,7 @@ func TestRead_CacheModeReadsWhatClientsPulled(t *testing.T) {
 	// Nothing cached: not_cached, and worth waiting for.
 	src = &fakeSource{mirror: anonymousHub(), upstream: nginxContent(t)}
 	r.Source = src
-	out, err = r.Read(context.Background(), nginxKey)
+	out, err = r.Read(context.Background(), Record{Key: nginxKey})
 	if err != nil || out.State != StateNotCached || !out.Wait || len(src.fetches) != 0 {
 		t.Fatalf("Read = %+v, %v, fetches %v; want not_cached with no upstream read", out, err, src.fetches)
 	}
@@ -200,7 +200,7 @@ func TestRead_Outcomes(t *testing.T) {
 				}
 			}
 			r := &Reader{Store: &memStore{link: tc.link}, Source: tc.src}
-			out, err := r.Read(context.Background(), nginxKey)
+			out, err := r.Read(context.Background(), Record{Key: nginxKey})
 			if err != nil || out.State != tc.want || out.Wait != tc.wait || !strings.Contains(out.Reason, tc.contains) {
 				t.Fatalf("Read = %+v, %v; want %s (wait %v) with %q", out, err, tc.want, tc.wait, tc.contains)
 			}
@@ -208,11 +208,67 @@ func TestRead_Outcomes(t *testing.T) {
 	}
 }
 
+// A row read before (a new parser asks again) is parsed from the statement it
+// found, still in the cache: no attestation manifest, no upstream request.
+func TestRead_ReparsesTheCachedStatement(t *testing.T) {
+	content := nginxContent(t)
+	statement := map[string][]byte{"blobs/" + nginxStatement: content["blobs/"+nginxStatement]}
+	prev := Record{Key: nginxKey, State: StatePending, AttestationDigest: nginxAttestation, StatementDigest: nginxStatement}
+	linked := Link{ParentSeen: true, AttestationDigest: nginxAttestation}
+
+	// Neither the cache nor the upstream has the attestation manifest.
+	src := &fakeSource{mirror: fetchMirror(), cached: statement, upstream: map[string][]byte{}}
+	r := &Reader{Store: &memStore{link: linked}, Source: src}
+	out, err := r.Read(context.Background(), prev)
+	if err != nil || out.State != StateFetched || out.Att == nil || out.Att.ManifestDigest != nginxAttestation || out.Att.StatementDigest != nginxStatement {
+		t.Fatalf("Read = %+v, %v; want fetched from the cached statement", out, err)
+	}
+	if len(src.fetches) != 0 {
+		t.Fatalf("upstream reads = %v, want none", src.fetches)
+	}
+
+	// The same under a cache-only mirror.
+	src = &fakeSource{mirror: anonymousHub(), cached: statement}
+	r.Source = src
+	if out, err := r.Read(context.Background(), prev); err != nil || out.State != StateFetched {
+		t.Fatalf("cache-only Read = %+v, %v; want fetched", out, err)
+	}
+
+	// The index links another attestation now: read it afresh.
+	src = &fakeSource{mirror: fetchMirror(), cached: statement, upstream: content}
+	r = &Reader{Store: &memStore{link: Link{ParentSeen: true, AttestationDigest: nginxAttestation}}, Source: src}
+	stale := prev
+	stale.AttestationDigest = "sha256:" + strings.Repeat("9", 64)
+	if out, err := r.Read(context.Background(), stale); err != nil || out.State != StateFetched || len(src.fetches) != 1 {
+		t.Fatalf("Read = %+v, %v, fetches %v; want the manifest fetched again", out, err, src.fetches)
+	}
+
+	// The statement left the cache: read it afresh too.
+	src = &fakeSource{mirror: fetchMirror(), upstream: content}
+	r.Source = src
+	if out, err := r.Read(context.Background(), prev); err != nil || out.State != StateFetched || len(src.fetches) != 2 {
+		t.Fatalf("Read = %+v, %v, fetches %v; want manifest and statement fetched", out, err, src.fetches)
+	}
+}
+
+// A read that stops after the attestation manifest keeps the digests it found,
+// so the next one can go straight to the statement.
+func TestRead_KeepsWhatItFound(t *testing.T) {
+	content := nginxContent(t)
+	manifest := map[string][]byte{"manifests/" + nginxAttestation: content["manifests/"+nginxAttestation]}
+	src := &fakeSource{mirror: anonymousHub(), cached: manifest}
+	r := &Reader{Store: &memStore{link: Link{ParentSeen: true, AttestationDigest: nginxAttestation}}, Source: src}
+	out, err := r.Read(context.Background(), Record{Key: nginxKey})
+	if err != nil || out.State != StateNotCached || out.AttestationDigest != nginxAttestation || out.StatementDigest != nginxStatement {
+		t.Fatalf("Read = %+v, %v; want not_cached with both digests", out, err)
+	}
+}
+
 func TestRead_RetriesTransientFailures(t *testing.T) {
 	throttled := &ThrottledError{Reason: "backoff", RetryAfter: time.Minute}
 	src := &fakeSource{mirror: fetchMirror(), err: throttled}
 	r := &Reader{Store: &memStore{link: Link{ParentSeen: true, AttestationDigest: nginxAttestation}}, Source: src}
-	if _, err := r.Read(context.Background(), nginxKey); !errors.Is(err, throttled) {
+	if _, err := r.Read(context.Background(), Record{Key: nginxKey}); !errors.Is(err, throttled) {
 		t.Fatalf("Read err = %v, want the throttling", err)
 	}
 }
@@ -276,6 +332,32 @@ func TestWorker(t *testing.T) {
 		}
 		if err := w.Work(context.Background(), job(time.Minute, 5)); err != nil || len(store.saved) != 1 || store.saved[0].State != StateError || store.saved[0].Attempts != 5 {
 			t.Fatalf("last attempt: err %v, saved %+v; want an error row", err, store.saved)
+		}
+	})
+	t.Run("a failure keeps what the last read found", func(t *testing.T) {
+		read := pending
+		read.AttestationDigest, read.StatementDigest = nginxAttestation, nginxStatement
+		store := &memStore{rec: read, found: true, link: linked}
+		src := &fakeSource{mirror: fetchMirror(), err: errors.New("connection reset")}
+		w := &Worker{Store: store, Reader: &Reader{Store: store, Source: src}, Now: func() time.Time { return now }}
+		if err := w.Work(context.Background(), job(time.Minute, 5)); err != nil || len(store.saved) != 1 {
+			t.Fatalf("err %v, saved %+v", err, store.saved)
+		}
+		if s := store.saved[0]; s.AttestationDigest != nginxAttestation || s.StatementDigest != nginxStatement {
+			t.Fatalf("saved %+v; want the digests kept", s)
+		}
+	})
+	t.Run("a re-read from the cache saves its digests", func(t *testing.T) {
+		read := pending
+		read.AttestationDigest, read.StatementDigest = nginxAttestation, nginxStatement
+		store := &memStore{rec: read, found: true, link: linked}
+		cached := map[string][]byte{"blobs/" + nginxStatement: nginxContent(t)["blobs/"+nginxStatement]}
+		w := &Worker{Store: store, Reader: &Reader{Store: store, Source: &fakeSource{mirror: fetchMirror(), cached: cached}}, Now: func() time.Time { return now }}
+		if err := w.Work(context.Background(), job(time.Second, 1)); err != nil || len(store.saved) != 1 {
+			t.Fatalf("err %v, saved %+v", err, store.saved)
+		}
+		if s := store.saved[0]; s.State != StateFetched || s.ParserVersion != ParserVersion || s.StatementDigest != nginxStatement {
+			t.Fatalf("saved %+v", s)
 		}
 	})
 }
