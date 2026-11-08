@@ -1,6 +1,7 @@
-import { screen, within } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
 import { expectEveryColumnSortable } from "@/test/sortable";
@@ -10,7 +11,7 @@ import type {
   OCIManifestEntry,
 } from "../../lib/types-package-detail";
 import { LAYER_EVENT } from "./advisory-reveal";
-import { LayersSection } from "./oci-sections";
+import { LayersSection, SbomSection } from "./oci-sections";
 import type { PackageDetailModel } from "./use-package-detail";
 
 const entry = (
@@ -255,5 +256,68 @@ describe("LayersSection", () => {
       />,
     );
     expect(screen.getByText("Loading layers")).toBeInTheDocument();
+  });
+});
+
+describe("SbomSection", () => {
+  const filter = {
+    ecosystem: "docker",
+    name: "library/alpine",
+    digest: "sha256:a",
+  };
+  const ready = (over: Partial<PackageDetailModel>) =>
+    ({
+      tenantID: "t1",
+      entitled: () => true,
+      entitlements: { isLoading: false },
+      sbomStatus: {
+        isLoading: false,
+        data: {
+          status: "ready",
+          format: "CycloneDX",
+          generated_at: "2026-01-01T00:00:00Z",
+        },
+      },
+      sbomFilter: filter,
+      canRetrySBOM: true,
+      isHomebrew: false,
+      ...over,
+    }) as unknown as PackageDetailModel;
+  const render = (m: PackageDetailModel) =>
+    renderWithProviders(
+      <QueryClientProvider client={new QueryClient()}>
+        <SbomSection m={m} />
+      </QueryClientProvider>,
+    );
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("regenerates a ready image SBOM", async () => {
+    const fetch = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ status: "pending" }), {
+          status: 202,
+          headers: { "content-type": "application/json" },
+        }),
+    );
+    vi.stubGlobal("fetch", fetch);
+    const { user } = render(ready({}));
+    await user.click(screen.getByRole("button", { name: "Regenerate" }));
+    await waitFor(() => expect(fetch).toHaveBeenCalled());
+    const [url, init] = fetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(init.method).toBe("POST");
+    expect(url).toContain("/tenants/t1/sbom/retry");
+    expect(url).toContain("digest=sha256%3Aa");
+  });
+
+  it("offers no regeneration for a bottle's SBOM, or to someone who can't retry", () => {
+    const bottle = render(ready({ isHomebrew: true }));
+    expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+    bottle.unmount();
+    render(ready({ canRetrySBOM: false }));
+    expect(screen.queryByRole("button", { name: "Regenerate" })).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Download SBOM" }),
+    ).toBeInTheDocument();
   });
 });

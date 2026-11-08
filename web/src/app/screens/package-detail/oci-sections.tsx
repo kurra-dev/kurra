@@ -347,6 +347,11 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
       onSuccess: () => toast.success(t.sbomRetried),
       onError: () => toast.error(t.sbomRetryFailed),
     });
+  const onRegenerate = () =>
+    retry.mutate(m.sbomFilter, {
+      onSuccess: () => toast.success(t.sbomRegenerated),
+      onError: () => toast.error(t.sbomRegenerateFailed),
+    });
 
   let body: ReactNode;
   const d = s.data;
@@ -367,6 +372,16 @@ export function SbomSection({ m }: { m: PackageDetailModel }) {
         <Button loading={download.isPending} onClick={onDownload}>
           {t.sbomDownload}
         </Button>
+        {/* A bottle's SBOM is the one it carries, so only a generated one can be made again. */}
+        {m.canRetrySBOM && !m.isHomebrew ? (
+          <Button
+            variant="ghost"
+            loading={retry.isPending}
+            onClick={onRegenerate}
+          >
+            {t.sbomRegenerate}
+          </Button>
+        ) : null}
       </div>
     );
   } else if (d?.status === "failed") {

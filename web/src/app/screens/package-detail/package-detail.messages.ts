@@ -1167,6 +1167,22 @@ export function usePackageDetailMessages() {
         message: "Couldn't retry SBOM generation",
         comment: "Notification when starting SBOM generation again failed.",
       }),
+      sbomRegenerate: t({
+        id: "package-detail.sbom.regenerate",
+        message: "Regenerate",
+        comment:
+          "Button beside a ready SBOM that generates it again, for example to pick up details a newer Kurra records.",
+      }),
+      sbomRegenerated: t({
+        id: "package-detail.sbom.regenerated",
+        message: "Regenerating the SBOM",
+        comment: "Notification after SBOM regeneration was started.",
+      }),
+      sbomRegenerateFailed: t({
+        id: "package-detail.sbom.regenerate-failed",
+        message: "Couldn't regenerate the SBOM",
+        comment: "Notification when starting SBOM regeneration failed.",
+      }),
       sbomFailedNoRetry: t({
         id: "package-detail.sbom.failed-no-retry",
         message:
