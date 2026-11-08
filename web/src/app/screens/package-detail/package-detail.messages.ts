@@ -822,25 +822,18 @@ export function usePackageDetailMessages() {
         const moderate = format.number(c.moderate);
         const low = format.number(c.low);
         const other = format.number(c.other);
-        return c.other > 0
-          ? t({
-              id: "package-detail.oci.advisories-show-other",
-              message: `Show the advisories for the layer of step ${{ n }}: ${{ critical }} critical, ${{ high }} high, ${{ moderate }} moderate, ${{ low }} low, ${{ other }} other`,
-              comment:
-                "Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel. Other counts advisories of informational or unknown severity.",
-            })
-          : t({
-              id: "package-detail.oci.advisories-show-levels",
-              message: `Show the advisories for the layer of step ${{ n }}: ${{ critical }} critical, ${{ high }} high, ${{ moderate }} moderate, ${{ low }} low`,
-              comment:
-                "Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel.",
-            });
+        return t({
+          id: "package-detail.oci.advisories-show-other",
+          message: `Show the advisories for the layer of step ${{ n }}: ${{ critical }} critical, ${{ high }} high, ${{ moderate }} moderate, ${{ low }} low, ${{ other }} other`,
+          comment:
+            "Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel. Other counts advisories of informational or unknown severity.",
+        });
       },
       layerAdvisoriesOther: t({
         id: "package-detail.oci.advisories-other",
         message: "Informational or unknown severity",
         comment:
-          "Tooltip on the extra count after an image layer's severity counts: advisories that are not critical, high, moderate or low.",
+          "Tooltip on the last of an image layer's severity counts: advisories that are not critical, high, moderate or low.",
       }),
       manifestNotRecorded: t({
         id: "package-detail.oci.manifest-not-recorded",
