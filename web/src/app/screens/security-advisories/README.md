@@ -10,8 +10,12 @@ ledger. Route: `routes/_authenticated.compliance.security.tsx` (`validateSearch`
 What the old page did, and what it needs from the API:
 
 1. **List**: `GET /api/v1/tenants/{tenant}/security/advisories`, one row per cached (ecosystem, name, version) with 1+ advisory:
-   `ecosystem`, `name`, `version`, `worst_severity`, `advisory_count`, `checked_at`, optional `decision`, and `advisories`
-   (up to 10 `{id, title, url, severity}`, worst first). `meta` carries `total` (rows matching the filters).
+   `kind` (`package`), `ecosystem`, `name`, `version`, `worst_severity`, `advisory_count`, `checked_at`, optional `decision`,
+   and `advisories` (up to 10 `{id, title, url, severity}`, worst first). `meta` carries `total` (rows matching the filters).
+   With an edition that evaluates container images, the image rows come first: `kind` `image`, `ecosystem` `docker`, the
+   manifest digest as `version`, the image's vulnerabilities (one per CVE) as its advisories, `package_count`,
+   `fixable_count`, and `stale` while a re-evaluation is queued. An image row shows its digest shortened, has no block
+   action (the image advisory setting blocks images), and its detail shows the packages affected and those with a fix.
 2. **Columns**: package as `name@version` (link to the package detail), ecosystem badge, worst severity badge ("-" when
    empty), advisory count, Decision, last checked (local date time).
 3. **Filters (server side)**: `ecosystem` (every ecosystem with advisory data: npm, cargo, go, maven, nuget, pypi, rubygems),

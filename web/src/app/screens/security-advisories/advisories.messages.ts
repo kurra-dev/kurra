@@ -300,6 +300,36 @@ export function useAdvisoriesMessages() {
         message: "Version",
         comment: "Label in the row detail, for the package version.",
       }),
+      detailImage: t({
+        id: "security-advisories.detail-image",
+        message: "Image",
+        comment:
+          "Label in the row detail of a container image, above the image (repository) name.",
+      }),
+      detailDigest: t({
+        id: "security-advisories.detail-digest",
+        message: "Digest",
+        comment:
+          "Label in the row detail of a container image, for its manifest digest (sha256:...).",
+      }),
+      detailPackagesAffected: t({
+        id: "security-advisories.detail-packages-affected",
+        message: "Packages affected",
+        comment:
+          "Label in the row detail of a container image: how many of the packages inside the image the advisories affect.",
+      }),
+      detailFixable: t({
+        id: "security-advisories.detail-fixable",
+        message: "Packages with a fix",
+        comment:
+          "Label in the row detail of a container image: how many affected packages have a newer release that fixes them.",
+      }),
+      detailStale: t({
+        id: "security-advisories.detail-stale",
+        message:
+          "The advisory data changed since this image was checked; it is being checked again. These are the last results.",
+        comment: "Note in the row detail of a container image.",
+      }),
       detailEcosystem: t({
         id: "security-advisories.detail-ecosystem",
         message: "Ecosystem",
@@ -490,16 +520,16 @@ export function useAdvisoriesMessages() {
       cvssNoBreakdown: (v: string | undefined) =>
         v
           ? t({
-            id: "security-advisories.cvss-no-breakdown-version",
-            message: `A breakdown is available only for CVSS 3.x vectors. This vector is CVSS ${{ v }}.`,
-            comment:
-              "The placeholder is a CVSS version such as 4.0. 3.x means 3.0 or 3.1.",
-          })
+              id: "security-advisories.cvss-no-breakdown-version",
+              message: `A breakdown is available only for CVSS 3.x vectors. This vector is CVSS ${{ v }}.`,
+              comment:
+                "The placeholder is a CVSS version such as 4.0. 3.x means 3.0 or 3.1.",
+            })
           : t({
-            id: "security-advisories.cvss-no-breakdown",
-            message: "A breakdown is available only for CVSS 3.x vectors.",
-            comment: "3.x means 3.0 or 3.1.",
-          }),
+              id: "security-advisories.cvss-no-breakdown",
+              message: "A breakdown is available only for CVSS 3.x vectors.",
+              comment: "3.x means 3.0 or 3.1.",
+            }),
       cvssNone: t({
         id: "security-advisories.cvss-none",
         message: "The advisory has no CVSS vector.",
@@ -670,8 +700,7 @@ export function useAdvisoriesMessages() {
       }),
       emptyDescription: t({
         id: "security-advisories.empty-description",
-        message:
-          "No version in this tenant's cache has an advisory on file.",
+        message: "No version in this tenant's cache has an advisory on file.",
         comment:
           "Body when the list is empty. A tenant is a team or business unit with its own registries.",
       }),
@@ -692,21 +721,21 @@ export function useAdvisoriesMessages() {
       resultAnnouncement: (count: number, more: boolean) =>
         more
           ? t({
-            id: "security-advisories.result-announcement-more",
-            message: plural(count, {
-              one: "# version shown. More are available.",
-              other: "# versions shown. More are available.",
-            }),
-            comment: "Announced to screen readers after the list loads.",
-          })
+              id: "security-advisories.result-announcement-more",
+              message: plural(count, {
+                one: "# version shown. More are available.",
+                other: "# versions shown. More are available.",
+              }),
+              comment: "Announced to screen readers after the list loads.",
+            })
           : t({
-            id: "security-advisories.result-announcement",
-            message: plural(count, {
-              one: "# version shown.",
-              other: "# versions shown.",
+              id: "security-advisories.result-announcement",
+              message: plural(count, {
+                one: "# version shown.",
+                other: "# versions shown.",
+              }),
+              comment: "Announced to screen readers after the list loads.",
             }),
-            comment: "Announced to screen readers after the list loads.",
-          }),
       rangeLabel: t({
         id: "security-advisories.range-label",
         message: "Advisory list pages",

@@ -17,7 +17,13 @@ import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { useAdvisoriesMessages } from "./advisories.messages";
 import { AdvisoryTable } from "./advisory-table";
 import { DecisionCell } from "./decision-pill";
-import { coordinate, packageHref, type AdvisoryRow } from "./rows";
+import {
+  coordinate,
+  fullCoordinate,
+  isImage,
+  packageHref,
+  type AdvisoryRow,
+} from "./rows";
 
 export interface VerdictLookup {
   /** The enterprise verdict list applies (entitled). */
@@ -49,19 +55,36 @@ export function RowDetail({
   const tier = epss ? m.tierCopy(epss.tier) : undefined;
   const href = packageHref(r);
   const { verdict } = lookup;
+  const image = isImage(r);
   return (
     <div className="flex min-w-0 flex-col gap-3">
+      {image && r.stale ? (
+        <p className="m-0 text-small text-fg-muted">{t.detailStale}</p>
+      ) : null}
       <DescriptionList variant="grid" density="compact">
         <DescriptionListItem
-          term={t.detailPackage}
+          term={image ? t.detailImage : t.detailPackage}
           mono
-          copy={{ value: coordinate(r), label: t.copyCoordinates }}
+          copy={{ value: fullCoordinate(r), label: t.copyCoordinates }}
         >
           {r.name}
         </DescriptionListItem>
-        <DescriptionListItem term={t.detailVersion} mono>
+        <DescriptionListItem
+          term={image ? t.detailDigest : t.detailVersion}
+          mono
+        >
           {r.version}
         </DescriptionListItem>
+        {image ? (
+          <>
+            <DescriptionListItem term={t.detailPackagesAffected}>
+              {formatNumber(r.package_count ?? 0)}
+            </DescriptionListItem>
+            <DescriptionListItem term={t.detailFixable}>
+              {formatNumber(r.fixable_count ?? 0)}
+            </DescriptionListItem>
+          </>
+        ) : null}
         <DescriptionListItem term={t.detailEcosystem}>
           {ecosystemLabel(r.ecosystem)}
         </DescriptionListItem>
@@ -77,7 +100,7 @@ export function RowDetail({
         <DescriptionListItem term={t.detailDecision}>
           <DecisionCell decision={r.decision} />
         </DescriptionListItem>
-        {lookup.enabled && r.decision ? (
+        {lookup.enabled && r.decision && !image ? (
           <>
             <DescriptionListItem
               term={t.detailReasons}
