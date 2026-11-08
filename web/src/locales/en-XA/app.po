@@ -13373,6 +13373,18 @@ msgstr ""
 msgid "package-detail.advisories.affects"
 msgstr ""
 
+#. Option of the severity filter in the advisories panel's heading: show advisories of every severity. Followed by the total count.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.all-severities"
+msgstr ""
+
+#. Accessible name of the control in the advisories panel's heading that shows all advisories or only those of one severity. Each option shows its count.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.by-severity"
+msgstr ""
+
 #. Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13409,10 +13421,10 @@ msgstr ""
 msgid "package-detail.advisories.confidence-medium"
 msgstr ""
 
-#. Under an image advisory's title: a package inside the image it affects. The placeholders are the package name and its version in the image.
+#. In a container image's advisories panel: how many of the image's affected packages have a fixed release, for example 49 of 51 affected packages have a fix.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
-msgid "package-detail.advisories.image-package"
+msgid "package-detail.advisories.fixable"
 msgstr ""
 
 #. Under an image advisory's title: a package inside the image it affects, and the newer release that fixes it. The placeholders are the package name, its version in the image and the fixed version.
