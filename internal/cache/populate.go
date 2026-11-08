@@ -206,8 +206,10 @@ func (g *Gateway) populate(ctx context.Context, store storage.Store, key string,
 	// Docker and helm images and charts get a generated SBOM, homebrew
 	// bottles the one they embed. See SBOMTrigger's doc for why art's own
 	// content (a blob vs. a manifest) is enterprise/sbom's call, not this
-	// package's.
-	if g.Jobs != nil && (art.Ecosystem == string(ecosystem.Docker) || art.Ecosystem == string(ecosystem.Helm) || art.Ecosystem == string(ecosystem.Homebrew)) {
+	// package's; a manifest that holds no image (an attestation a client
+	// pulled, a signature) is the one exception, since only the bytes say so.
+	if g.Jobs != nil && (art.Ecosystem == string(ecosystem.Docker) || art.Ecosystem == string(ecosystem.Helm) || art.Ecosystem == string(ecosystem.Homebrew)) &&
+		!holdsNoImage(art, spool) {
 		g.Jobs.Trigger(ctx, principal, art)
 	}
 	s.setStored(info, w.handOff(), g.spoolLeaveFor(ctx, store, key, info.ETag))
