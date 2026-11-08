@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/signingkeys"
 )
 
@@ -33,12 +34,21 @@ func signerIsActive(signer string, keys []signingkeys.Key) bool {
 // attestation) and with a registered key (the registry signature), and a child
 // is vouched for by each separately: a kind says which.
 type Lineage interface {
-	// NoteChildren records that parent, a verified index in repo, lists
-	// children, and who signed it in the way kind says.
-	NoteChildren(ctx context.Context, registryID, repo string, kind LineageKind, parent, signer string, children []string) error
+	// NoteChildren records that parent, an index in repo verified in the way
+	// kind says, lists children.
+	NoteChildren(ctx context.Context, registryID, repo string, kind LineageKind, parent SignedIndex, children []string) error
 	// SignedParent returns the index, verified in the way kind says, that lists
 	// child in repo.
-	SignedParent(ctx context.Context, registryID, repo string, kind LineageKind, child string) (parent, signer string, ok bool, err error)
+	SignedParent(ctx context.Context, registryID, repo string, kind LineageKind, child string) (parent SignedIndex, ok bool, err error)
+}
+
+// SignedIndex is a verified index as its children inherit it: who signed it,
+// and for a build attestation where and how its certificate says it was built,
+// so a child shows the same provenance.
+type SignedIndex struct {
+	Digest     string
+	Signer     string
+	Provenance *registry.Provenance
 }
 
 // LineageKind is how a signed index was verified.
@@ -66,32 +76,30 @@ const maxIndexChildren = 1024
 // no database.
 type MemoryLineage struct {
 	mu sync.Mutex
-	m  map[string]memoryParent
+	m  map[string]SignedIndex
 }
 
-type memoryParent struct{ parent, signer string }
-
 // NewMemoryLineage returns an empty MemoryLineage.
-func NewMemoryLineage() *MemoryLineage { return &MemoryLineage{m: map[string]memoryParent{}} }
+func NewMemoryLineage() *MemoryLineage { return &MemoryLineage{m: map[string]SignedIndex{}} }
 
 func lineageKey(registryID, repo string, kind LineageKind, child string) string {
 	return registryID + "\x00" + repo + "\x00" + string(kind) + "\x00" + child
 }
 
 // NoteChildren implements Lineage.
-func (l *MemoryLineage) NoteChildren(_ context.Context, registryID, repo string, kind LineageKind, parent, signer string, children []string) error {
+func (l *MemoryLineage) NoteChildren(_ context.Context, registryID, repo string, kind LineageKind, parent SignedIndex, children []string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	for _, c := range children {
-		l.m[lineageKey(registryID, repo, kind, c)] = memoryParent{parent: parent, signer: signer}
+		l.m[lineageKey(registryID, repo, kind, c)] = parent
 	}
 	return nil
 }
 
 // SignedParent implements Lineage.
-func (l *MemoryLineage) SignedParent(_ context.Context, registryID, repo string, kind LineageKind, child string) (string, string, bool, error) {
+func (l *MemoryLineage) SignedParent(_ context.Context, registryID, repo string, kind LineageKind, child string) (SignedIndex, bool, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	p, ok := l.m[lineageKey(registryID, repo, kind, child)]
-	return p.parent, p.signer, ok, nil
+	return p, ok, nil
 }
