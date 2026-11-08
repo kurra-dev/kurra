@@ -163,13 +163,14 @@ export const daysControl = (opts: {
     );
   };
 
-/** A tenant's pick of two values (block or allow, off or auto). */
+/** A tenant's pick of a few values (block or allow; off, report or block). */
 export const choiceControl = (
-  values: readonly [string, string],
+  values: readonly [string, string, ...string[]],
   label: (value: string) => string,
   reason: string,
 ) =>
   function ChoiceControl(ctx: SettingControlContext) {
+    const [first, second, ...rest] = values;
     return (
       <SegmentedControl
         id={ctx.id}
@@ -179,8 +180,9 @@ export const choiceControl = (
         unavailable={ctx.readOnly ? { reason } : undefined}
         onValueChange={(v) => ctx.onValueChange(v)}
         options={[
-          { value: values[0], label: label(values[0]) },
-          { value: values[1], label: label(values[1]) },
+          { value: first, label: label(first) },
+          { value: second, label: label(second) },
+          ...rest.map((v) => ({ value: v, label: label(v) })),
         ]}
       />
     );

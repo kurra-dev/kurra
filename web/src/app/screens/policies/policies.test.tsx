@@ -7,7 +7,10 @@ import { untranslatedText } from "@/test/pseudo";
 import { axe, renderWithProviders } from "@/test/render";
 
 import { AuthProvider } from "../../lib/auth";
-import { coverageNeedsShown } from "../../lib/control-coverage";
+import {
+  COVERAGE_ECOSYSTEMS,
+  coverageNeedsShown,
+} from "../../lib/control-coverage";
 import type { Me } from "../../lib/types";
 import type { SettingsMap } from "../../lib/types-policies";
 import { NEED_GLYPH } from "./coverage-need-glyph";
@@ -50,6 +53,7 @@ interface World {
   otherTenantSettings?: SettingsMap;
   orgSettings?: SettingsMap;
   advisoryEntitled?: boolean;
+  sbomEntitled?: boolean;
   minAgeEntitled?: boolean;
   verificationEntitled?: boolean;
   /** The server's per-field messages for a rejected write. */
@@ -116,6 +120,7 @@ function stubApi(world: World = {}) {
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({
         advisory_block: world.advisoryEntitled ?? true,
+        sbom: world.sbomEntitled ?? true,
         minimum_age: world.minAgeEntitled ?? true,
         registry_signatures: world.verificationEntitled ?? true,
       });
@@ -485,6 +490,53 @@ describe("Policies (organization level)", () => {
     renderPolicies(viewer, { level: "organization" });
     await screen.findByRole("heading", { name: /Security advisories/ });
     expect(screen.queryByRole("radio", { name: /Organization/ })).toBeNull();
+  });
+});
+
+describe("Policies (container images)", () => {
+  const tenantPuts = (fn: ReturnType<typeof stubApi>) =>
+    puts(fn, "/api/v1/tenants/t1/settings");
+  const ready = () => screen.findByText("Container images", { exact: true });
+
+  it("defaults to Report and saves the tenant's own mode and severity switch", async () => {
+    const fn = stubApi({ tenantSettings: { keep: 1 } });
+    const { user } = renderPolicies();
+    await ready();
+    const mode = row("Container images");
+    expect(mode.getAttribute("data-setting-kind")).toBe("inherited");
+    expect(within(mode).getByText("Report")).toBeTruthy();
+    expect(
+      within(mode).getByText(/first pull of an image is never refused/),
+    ).toBeTruthy();
+
+    await user.click(within(mode).getByRole("button", { name: /Override/ }));
+    await user.click(within(mode).getByRole("radio", { name: "Block" }));
+    const unknown = row("Block images on advisories with no severity");
+    await user.click(within(unknown).getByRole("button", { name: /Override/ }));
+    await user.click(within(unknown).getByRole("switch"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(tenantPuts(fn)).toHaveLength(1));
+    expect(tenantPuts(fn)[0]).toEqual({
+      keep: 1,
+      advisory_image_mode: "block",
+      advisory_image_block_unknown_severity: true,
+    });
+  });
+
+  it("locks the mode the organization sets", async () => {
+    stubApi({ orgSettings: { advisory_image_mode: "off" } });
+    renderPolicies();
+    await ready();
+    const mode = row("Container images");
+    expect(mode.getAttribute("data-setting-kind")).toBe("locked");
+    expect(within(mode).getAllByText("Off").length).toBeGreaterThan(0);
+  });
+
+  it("leaves the rows out without SBOMs, which images are checked from", async () => {
+    stubApi({ sbomEntitled: false });
+    renderPolicies();
+    await screen.findByRole("heading", { name: "Minimum release age" });
+    expect(screen.queryByText("Container images", { exact: true })).toBeNull();
   });
 });
 
@@ -999,7 +1051,9 @@ describe("Policies (control coverage)", () => {
       ]),
     );
     // One row per ecosystem, besides the header.
-    expect(within(table).getAllByRole("row")).toHaveLength(15);
+    expect(within(table).getAllByRole("row")).toHaveLength(
+      COVERAGE_ECOSYSTEMS.length + 1,
+    );
   });
 
   it("says which controls cover an ecosystem, and which do not", async () => {
@@ -1028,18 +1082,16 @@ describe("Policies (control coverage)", () => {
         .getAllByRole("row")
         .find((r) => within(r).queryByText(name, { exact: true }) !== null)!;
 
-    // An image's contents could be matched against advisories, and kurra does not do it
+    // A chart's images could be found and matched against advisories, and kurra does not do it
     // yet: a gap. NuGet's protocol carries no build attestation: nothing to use.
-    expect(cellsOf(rowOf("Docker")).join(" ")).toContain(
+    expect(cellsOf(rowOf("Helm")).join(" ")).toContain(
       "Gap: the ecosystem has this and Kurra does not use it",
     );
     expect(cellsOf(rowOf("NuGet")).join(" ")).toContain(
       "Not offered: the ecosystem has no such mechanism",
     );
     // A gap is explained under the table with the server's own words.
-    expect(
-      screen.getByText(/Kurra generates an SBOM of each image/),
-    ).toBeTruthy();
+    expect(screen.getByText(/its risk is the images it deploys/)).toBeTruthy();
   });
 
   it("shows what a check needs as a glyph under its tick, and explains each glyph once", async () => {
@@ -1166,7 +1218,7 @@ describe("Policies (pseudo-locale)", () => {
     /^(PyPI|Maven|NuGet|Go|Cargo|RubyGems|Composer)$/,
     // Product names in the menus that add an ecosystem to the verification and attestation lists, and in the
     // coverage table.
-    /^(Alpine \(apk\)|Docker|Helm|Terraform)$/,
+    /^(Alpine \(apk\)|Docker|Helm|Homebrew|Terraform)$/,
   ];
   const settled = (container: HTMLElement) =>
     waitFor(
