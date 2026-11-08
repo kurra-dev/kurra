@@ -185,10 +185,16 @@ describe("LayersSection", () => {
     }
   });
 
-  it("says no layer has advisories when the checked image has none", () => {
-    renderWithProviders(<LayersSection m={checked([])} />);
+  it("shows a layer with no advisories as all-zero counts, named none, and not as a link", () => {
+    const { container } = renderWithProviders(
+      <LayersSection m={checked([])} />,
+    );
     expect(screen.getAllByText("None")).toHaveLength(2);
     expect(screen.queryByRole("link")).toBeNull();
+    const boxes = container.querySelectorAll('[data-slot="severity-counts"]');
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0]).toHaveTextContent("00000");
+    expect(boxes[0]!.querySelectorAll(".text-fg-muted")).toHaveLength(5);
   });
 
   it("lists the layers alone when the image has no recorded history", () => {

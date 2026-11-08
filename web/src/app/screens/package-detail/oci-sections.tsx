@@ -107,21 +107,29 @@ function stepColumns(
         priority: 3,
         width: 200,
         sortable: true,
-        // Most severe first: by critical count, then high, moderate and low.
+        // Most severe first: by critical count, then high, moderate, low and the rest.
         sortValue: (r) => {
           if (!r.layer) return null;
           const c = byLayer.get(r.layer.digest);
-          return COUNTED_LEVELS.reduce(
-            (v, l) => v * 1e4 + Math.min(c?.byLevel[l] ?? 0, 9999),
-            0,
-          );
+          const counts = [
+            ...COUNTED_LEVELS.map((l) => c?.byLevel[l] ?? 0),
+            c ? otherCount(c) : 0,
+          ];
+          return counts.reduce((v, n) => v * 1e3 + Math.min(n, 999), 0);
         },
         cell: (r) => {
           if (!r.layer) return EMPTY_VALUE;
           const counts = byLayer.get(r.layer.digest);
           if (!counts) {
+            // Nothing to show in the Advisories panel, so not a link.
             return (
-              <span className="text-fg-muted">{t.layerAdvisoriesNone}</span>
+              <span>
+                <SeverityCounts
+                  counts={{ total: 0, byLevel: {} }}
+                  otherLabel={t.layerAdvisoriesOther}
+                />
+                <span className="sr-only">{t.layerAdvisoriesNone}</span>
+              </span>
             );
           }
           const digest = r.layer.digest;
