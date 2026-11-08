@@ -83,6 +83,21 @@ func TestCheck_EnumValuesAreChecked(t *testing.T) {
 	}
 }
 
+func TestCheck_AdvisoryImageSettings(t *testing.T) {
+	for _, mode := range []string{"off", "report", "block"} {
+		if problems, _ := Check(map[string]any{KeyAdvisoryImageMode: mode, KeyAdvisoryImageBlockUnknownSeverity: true}); len(problems) != 0 {
+			t.Errorf("%s: problems = %v", mode, problems)
+		}
+	}
+	problems, _ := Check(map[string]any{KeyAdvisoryImageMode: "warn", KeyAdvisoryImageBlockUnknownSeverity: "yes"})
+	if got := problemKeys(problems); !slices.Equal(got, []string{KeyAdvisoryImageBlockUnknownSeverity, KeyAdvisoryImageMode}) {
+		t.Errorf("problem keys = %v", got)
+	}
+	if IsOrgOnly(KeyAdvisoryImageMode) || IsOrgOnly(KeyAdvisoryImageBlockUnknownSeverity) {
+		t.Error("a tenant may set its own image advisory settings")
+	}
+}
+
 // direct is retired: it is still accepted, for ever, but no longer offered.
 func TestCheck_RetiredFetchModeIsAcceptedButNotOffered(t *testing.T) {
 	if problems, _ := Check(map[string]any{KeyFetchMode: "direct", KeyFetchModeOverrides: map[string]any{"npm": "direct"}}); len(problems) != 0 {
