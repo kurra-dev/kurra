@@ -64,7 +64,18 @@ function stubApi(world: {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
-      const p = new URL(input, "http://x").pathname;
+      const url = new URL(input, "http://x");
+      const p = url.pathname;
+      if (p.endsWith("/security/advisories/row")) {
+        const match = (world.rows ?? rows).find(
+          (r) =>
+            r.name === url.searchParams.get("name") &&
+            r.version === url.searchParams.get("version"),
+        );
+        return match
+          ? json({ data: match, meta: {} })
+          : json({ error: { code: "not_found", message: "x" } }, 404);
+      }
       if (p.endsWith("/security/advisories")) {
         if (world.fail)
           return json({ error: { code: "internal_error", message: "x" } }, 500);

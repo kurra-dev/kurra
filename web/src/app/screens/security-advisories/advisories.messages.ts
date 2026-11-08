@@ -473,9 +473,9 @@ export function useAdvisoriesMessages() {
       drawerMissing: t({
         id: "security-advisories.drawer-missing",
         message:
-          "This version isn't on the current page of the list. Close this panel and find it in the list, or open its package page.",
+          "No advisories are on file for this version in this tenant. It may no longer be cached, or its advisories may have been withdrawn.",
         comment:
-          "Shown in the side panel of advisories when the version it was opened for is not in the list shown.",
+          "Shown in the side panel of advisories when the version it was opened for has no advisories, or this tenant no longer has it cached.",
       }),
       cvssHeading: t({
         id: "security-advisories.cvss-heading",

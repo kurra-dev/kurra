@@ -457,9 +457,10 @@ export function SecurityAdvisories({
           />
           {search.advisories ? (
             <AdvisoriesDrawer
+              tenantID={tenantID}
               tenantName={me.tenant.name}
+              id={search.advisories}
               row={rows.find((r) => r.id === search.advisories)}
-              status={status}
               onClose={() => onSearchChange({ advisories: undefined })}
               onOpen={onOpenHref}
             />
