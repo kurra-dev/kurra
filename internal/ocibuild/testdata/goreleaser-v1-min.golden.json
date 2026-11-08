@@ -1,0 +1,44 @@
+{
+  "ManifestDigest": "",
+  "StatementDigest": "",
+  "PredicateType": "https://slsa.dev/provenance/v1",
+  "BuilderID": "",
+  "SourceRepository": "",
+  "SourceRef": "",
+  "SourcePath": "Dockerfile",
+  "Materials": [
+    {
+      "ref": "anchore/syft:v1.55.0",
+      "digest": "sha256:4cc92b64ca74ffca4c94d4c8fcc01f217731375300be14d0b6eeb2e82eaa110a",
+      "platform": "linux/amd64"
+    },
+    {
+      "ref": "docker/buildkit-syft-scanner:stable-1",
+      "digest": "sha256:873a7458c3c8ac8e32c7b796c10e1600b07b963d2aa000a72a2d97aaaa2d6315",
+      "platform": "linux/amd64"
+    },
+    {
+      "ref": "docker/buildx-bin:v0.38",
+      "digest": "sha256:8701a4994fb475672faddca19708b10d8d7d545d19dc6fc662811c6e234efe65",
+      "platform": "linux/amd64"
+    },
+    {
+      "ref": "docker:29.5.3-cli-alpine3.23",
+      "digest": "sha256:873de13208aab9c1de73fe984fd45883e01464fcfcc85efa20aa56a9ccfe7aa6",
+      "platform": "linux/amd64"
+    },
+    {
+      "ref": "golang:1.27.3-alpine",
+      "digest": "sha256:d200d2dd76b03a99b52651fd1325aff7dcd35422c35c01bac56571b0507f3deb",
+      "platform": "linux/amd64"
+    },
+    {
+      "ref": "gcr.io/projectsigstore/cosign:v3.1.4",
+      "digest": "sha256:0f06154836d2de34f887a5c273506d52ca43edaa1d9e53e6510fa78a48f69c2d",
+      "platform": "linux/amd64"
+    }
+  ],
+  "Dockerfile": "",
+  "DockerfileTruncated": false,
+  "SubjectMatches": true
+}
