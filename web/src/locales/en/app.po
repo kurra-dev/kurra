@@ -13518,6 +13518,12 @@ msgstr "Low-confidence match"
 msgid "package-detail.advisories.confidence-medium"
 msgstr "Medium-confidence match"
 
+#. Accessible name of the list of filters applied to a container image's advisories panel, for example the layer one.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.filters"
+msgstr "Advisory filters"
+
 #. In a container image's advisories panel: how many of the image's affected packages have a fixed release, for example 49 of 51 affected packages have a fix.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13535,6 +13541,12 @@ msgstr "{name} {version}, fixed in {fixedIn}"
 #: src/app/screens/package-detail/vulnerabilities.tsx
 msgid "package-detail.advisories.last-checked"
 msgstr "Last checked <0/>."
+
+#. Removable filter in a container image's advisories panel: only the advisories that affect a package in the layer one step of the Layers table made are shown. The number is the step's position.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.layer-filter"
+msgstr "Layer of step {step}"
 
 #. How many advisories have the highest severity, in a list such as 8 critical and 3 high. The placeholder is a number.
 #. js-lingui-explicit-id
@@ -14472,17 +14484,35 @@ msgstr "Show packages"
 msgid "package-detail.image.stale"
 msgstr "The advisory data changed since this image was checked. It's being checked again; these are the last results."
 
+#. Link in an image layer's Advisories column: how many of the image's advisories affect a package in this layer. It shows them in the Advisories panel.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.oci.advisories-count"
+msgstr "{count, plural, one {# advisory} other {# advisories}}"
+
 #. Cell value in an image layer's Advisories column: the image was checked against advisories as a whole, but its advisories cannot be traced to the layer that holds each package, so the image's Advisories panel holds them.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.advisories-image-wide"
 msgstr "Whole image only"
 
+#. Cell value in an image layer's Advisories column: no advisory affects a package in this layer.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.oci.advisories-none"
+msgstr "None"
+
 #. Cell value: Kurra doesn't check Docker or Helm layers against advisories.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.oci.advisories-not-checked"
 msgstr "Not checked"
+
+#. Accessible name of the link in an image layer's Advisories column. It shows only the advisories that affect a package in the layer that step made, in the Advisories panel.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.oci.advisories-show"
+msgstr "{count, plural, one {Show the advisory} other {Show the # advisories}} for the layer of step {n}"
 
 #. Label of the version of the application a Helm chart deploys.
 #. js-lingui-explicit-id
@@ -20339,7 +20369,7 @@ msgstr "Advisories"
 msgid "security-advisories.drawer-loading"
 msgstr "Loading advisories"
 
-#. Shown in the side panel of advisories when the version it was opened for is not in the list shown.
+#. Shown in the side panel of advisories when the version it was opened for has no advisories, or this tenant no longer has it cached.
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.drawer-missing"
