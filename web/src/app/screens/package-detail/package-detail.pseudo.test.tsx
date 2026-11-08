@@ -74,6 +74,7 @@ interface World {
   tags?: unknown[];
   lookup?: unknown;
   manifest?: unknown[];
+  buildInfo?: unknown[];
   sbom?: unknown;
   on?: boolean;
   versionsStatus?: number;
@@ -98,6 +99,8 @@ function stubApi(w: World) {
       if (p.endsWith("/oci-images/manifest"))
         return json({ data: w.manifest ?? [] });
       if (p.endsWith("/oci-images/history")) return json({ data: [] });
+      if (p.endsWith("/oci-images/build-info"))
+        return json({ data: w.buildInfo ?? [] });
       if (p.endsWith("/oci-images/chart-metadata"))
         return json({ found: false, data: {} });
       if (p.endsWith("/sbom"))
@@ -165,6 +168,16 @@ const allow = [
   /^terraform-provider-random/,
   /^registry\.terraform\.io/,
   /^SHA256SUMS/,
+  // Upstream values in the build info panel.
+  /^debian:trixie-slim/,
+  /^sha256:/,
+  /^github\.com/,
+  /^mainline\/debian/,
+  /^6fabb4c960a0/,
+  /^tianon\/buildkit/,
+  /^FROM /,
+  /^RUN /,
+  /^\d+$/,
   /ago$/,
   /^just now$/,
   /^in /,
@@ -209,9 +222,9 @@ describe("package detail under the pseudo-locale", () => {
       expect(document.querySelector("#trust-panel")).not.toBeNull(),
     );
     await waitFor(() =>
-      expect(
-        document.querySelector("#advisory-panel"),
-      ).toHaveTextContent(/[À-ÿ]/),
+      expect(document.querySelector("#advisory-panel")).toHaveTextContent(
+        /[À-ÿ]/,
+      ),
     );
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
@@ -237,7 +250,8 @@ describe("package detail under the pseudo-locale", () => {
             workflow_url: `https://github.com/lodash/lodash/blob/${commit}/.github/workflows/release.yml`,
             trigger: "push",
             runner: "github-hosted",
-            run_url: "https://github.com/lodash/lodash/actions/runs/1/attempts/1",
+            run_url:
+              "https://github.com/lodash/lodash/actions/runs/1/attempts/1",
             predicate_type: "https://slsa.dev/provenance/v1",
             log_index: 1234,
             log_url: "https://search.sigstore.dev/?logIndex=1234",
@@ -272,9 +286,9 @@ describe("package detail under the pseudo-locale", () => {
     });
     await screen.findByRole("heading", { name: "lodash" });
     await waitFor(() =>
-      expect(
-        document.querySelector("#minimum-age-panel"),
-      ).toHaveTextContent(/[À-ÿ]/),
+      expect(document.querySelector("#minimum-age-panel")).toHaveTextContent(
+        /[À-ÿ]/,
+      ),
     );
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
@@ -391,10 +405,37 @@ describe("package detail under the pseudo-locale", () => {
         size_bytes: 4096,
         generated_at: NOW,
       },
+      buildInfo: [
+        {
+          registry_id: "r1",
+          reported_by: "ghcr.io",
+          mode: "fetch",
+          state: "fetched",
+          annotations: {
+            base_name: "debian:trixie-slim",
+            base_digest: "sha256:" + "e".repeat(64),
+          },
+          attestation: {
+            attestation_digest: "sha256:" + "a".repeat(64),
+            statement_digest: "sha256:" + "b".repeat(64),
+            predicate_type: "https://slsa.dev/provenance/v1",
+            source_repository: "https://github.com/nginx/docker-nginx",
+            source_ref: "6fabb4c960a02a1e576d2789974c45f4cd2aa854",
+            source_path: "mainline/debian/Dockerfile",
+            materials: [{ ref: "tianon/buildkit:0.16", frontend: true }],
+            dockerfile: "FROM debian:trixie-slim\nRUN true\n",
+            dockerfile_truncated: true,
+            subject_matches: false,
+          },
+        },
+      ],
     });
     await screen.findByRole("heading", { name: "nginx" });
     await screen.findByRole("table");
     await waitFor(() => expect(document.body.textContent).toMatch(/CycloneDX/));
+    await waitFor(() =>
+      expect(document.body.textContent).toMatch(/debian:trixie-slim/),
+    );
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
