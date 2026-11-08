@@ -69,7 +69,8 @@ type DeltaSyncWorker struct {
 
 	Store      osv.Store
 	Metrics    *Metrics
-	httpClient *http.Client // overridable by tests, nil means newHTTPClient()
+	Changes    ChangeListener // optional
+	httpClient *http.Client   // overridable by tests, nil means newHTTPClient()
 
 	// Chunking overrides for tests; zero means the defaults above.
 	chunkThreshold int
@@ -167,7 +168,7 @@ func (w *DeltaSyncWorker) sync(ctx context.Context, eco string) error {
 		for i, r := range chunk {
 			ids[i] = r.ID
 		}
-		if err := fetchAndUpsertIDs(ctx, client, w.Store, eco, ids); err != nil {
+		if err := fetchAndUpsertIDs(ctx, client, w.Store, w.Changes, eco, ids); err != nil {
 			return err
 		}
 		cursor, done := chunk[len(chunk)-1].Modified, time.Now()
@@ -260,7 +261,7 @@ func scanModifiedIDs(ctx context.Context, r io.Reader, since time.Time) ([]modif
 // retrying this whole function after a partial failure safe. A record the
 // bucket no longer has (404) is skipped: it was deleted after the list was
 // written, and one missing record must not freeze the whole ecosystem.
-func fetchAndUpsertIDs(ctx context.Context, client *http.Client, store osv.Store, ecosystem string, ids []string) error {
+func fetchAndUpsertIDs(ctx context.Context, client *http.Client, store osv.Store, changes ChangeListener, ecosystem string, ids []string) error {
 	g, gctx := errgroup.WithContext(ctx)
 
 	work := make(chan string)
@@ -278,7 +279,7 @@ func fetchAndUpsertIDs(ctx context.Context, client *http.Client, store osv.Store
 
 	for range deltaConcurrency {
 		g.Go(func() error {
-			b := &batcher{store: store}
+			b := &batcher{store: store, changes: changes}
 			for id := range work {
 				v, found, err := fetchRecord(gctx, client, ecosystem, id)
 				if err != nil {

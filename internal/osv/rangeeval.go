@@ -102,11 +102,17 @@ func AffectsIn(kurraEcosystem, osvEcosystem, version string, aff Affected) (affe
 // Ranges only run once no exact match already resolved it, and only for
 // ranges of a type this package can evaluate.
 func Affects(kurraEcosystem, version string, aff Affected) (affected bool, ok bool) {
+	return AffectsWith(comparators[kurraEcosystem], version, aff)
+}
+
+// AffectsWith is Affects with the caller's own comparator, for a family
+// none of this package's comparators orders (npm, Bitnami). A nil cmp
+// evaluates aff.Versions only.
+func AffectsWith(cmp VersionComparator, version string, aff Affected) (affected bool, ok bool) {
 	if slices.Contains(aff.Versions, version) {
 		return true, true
 	}
 
-	cmp, hasComparator := comparators[kurraEcosystem]
 	evaluatedAnyRange := false
 	for _, r := range aff.Ranges {
 		// GIT-typed ranges are commit-reachability, not a version
@@ -114,7 +120,7 @@ func Affects(kurraEcosystem, version string, aff Affected) (affected bool, ok bo
 		// also carries an ECOSYSTEM/SEMVER range for the same interval
 		// (the common case) still gets evaluated via that other range;
 		// skipping this one isn't a failure by itself.
-		if r.Type == "GIT" || !hasComparator {
+		if r.Type == "GIT" || cmp == nil {
 			continue
 		}
 		result, determined := rangeContains(cmp, version, r)

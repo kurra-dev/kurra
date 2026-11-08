@@ -50,7 +50,7 @@ func enabledSet(t *testing.T, store *fakeStore) []string {
 func TestReconcile_EnabledEnablesEverySupportedEcosystem(t *testing.T) {
 	store := newFakeStore()
 	enq := &recordingEnqueuer{}
-	if err := Reconcile(context.Background(), store, enq, &recordingAudit{}, true); err != nil {
+	if err := Reconcile(context.Background(), store, enq, &recordingAudit{}, true, nil); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
 	want := osv.SyncEcosystems()
@@ -165,7 +165,7 @@ func TestReconcile_DisabledByConfig(t *testing.T) {
 	store.syncStates["npm"] = osv.SyncState{Enabled: true, KurraEcosystem: "npm"}
 	enq, rec := &recordingEnqueuer{}, &recordingAudit{}
 
-	if err := Reconcile(ctx, store, enq, rec, false); err != nil {
+	if err := Reconcile(ctx, store, enq, rec, false, []string{"Wolfi"}); err != nil {
 		t.Fatalf("Reconcile: %v", err)
 	}
 	if got := enabledSet(t, store); len(got) != 0 {
@@ -181,7 +181,7 @@ func TestReconcile_DisabledByConfig(t *testing.T) {
 		t.Errorf("audit = %v, want %v", got, want)
 	}
 
-	if err := Reconcile(ctx, store, enq, rec, false); err != nil {
+	if err := Reconcile(ctx, store, enq, rec, false, nil); err != nil {
 		t.Fatalf("second Reconcile: %v", err)
 	}
 	if len(rec.events) != 1 {
@@ -227,6 +227,53 @@ func TestReconcile_RejectsUnsupportedEcosystem(t *testing.T) {
 	}
 }
 
+// An extra family is enabled and bootstrapped alongside the mapped ones,
+// with no kurra ecosystem, and disabled once it is no longer asked for.
+func TestReconcile_ExtraFamilies(t *testing.T) {
+	ctx := context.Background()
+	store := newFakeStore()
+	enq, rec := &recordingEnqueuer{}, &recordingAudit{}
+
+	if err := Reconcile(ctx, store, enq, rec, true, []string{"Wolfi", "Bitnami"}); err != nil {
+		t.Fatalf("Reconcile: %v", err)
+	}
+	enabled := enabledSet(t, store)
+	for _, f := range []string{"Wolfi", "Bitnami", "npm"} {
+		if !slices.Contains(enabled, f) {
+			t.Errorf("enabled = %v, want %s in it", enabled, f)
+		}
+	}
+	if wolfi := store.syncStates["Wolfi"]; wolfi.KurraEcosystem != "" {
+		t.Errorf("Wolfi kurra ecosystem = %q, want none", wolfi.KurraEcosystem)
+	}
+	if !slices.Contains(enq.bootstraps, "Wolfi") || !slices.Contains(enq.bootstraps, "Bitnami") {
+		t.Errorf("bootstraps = %v, want Wolfi and Bitnami", enq.bootstraps)
+	}
+
+	rec = &recordingAudit{}
+	if err := Reconcile(ctx, store, &recordingEnqueuer{}, rec, true, []string{"Wolfi"}); err != nil {
+		t.Fatalf("second Reconcile: %v", err)
+	}
+	if store.syncStates["Bitnami"].Enabled {
+		t.Error("Bitnami still enabled after it was dropped from the extra families")
+	}
+	if got, want := rec.summary(), []string{"osv.sync.disable Bitnami not_requested"}; !slices.Equal(got, want) {
+		t.Errorf("audit = %v, want %v", got, want)
+	}
+}
+
+func TestReconcile_RejectsBadExtraFamily(t *testing.T) {
+	for _, extra := range []string{"Debian", "Homebrew", "Wolfi:1"} {
+		store := newFakeStore()
+		if err := Reconcile(context.Background(), store, &recordingEnqueuer{}, &recordingAudit{}, true, []string{extra}); err == nil {
+			t.Errorf("Reconcile accepted extra family %q", extra)
+		}
+		if len(store.syncStates) != 0 {
+			t.Errorf("%q: sync state written: %+v", extra, store.syncStates)
+		}
+	}
+}
+
 type failingStore struct{ *fakeStore }
 
 func (failingStore) EnableEcosystem(context.Context, string, string) (bool, error) {
@@ -236,7 +283,7 @@ func (failingStore) EnableEcosystem(context.Context, string, string) (bool, erro
 // A failed write is reported and not audited as a change.
 func TestReconcile_StoreFailureNotAudited(t *testing.T) {
 	rec := &recordingAudit{}
-	err := Reconcile(context.Background(), failingStore{newFakeStore()}, &recordingEnqueuer{}, rec, true)
+	err := Reconcile(context.Background(), failingStore{newFakeStore()}, &recordingEnqueuer{}, rec, true, nil)
 	if err == nil {
 		t.Fatal("Reconcile swallowed a store failure")
 	}
