@@ -105,9 +105,14 @@ func (s *contentSpool) fail() {
 }
 
 // judgesBytes reports whether a check of art reads its file from disk: a
-// describer, or with records kept, a content verifier or a build attestation.
+// describer, an image or chart manifest an SBOM may be asked for (the trigger
+// is skipped for one that holds no image), or with records kept, a content
+// verifier or a build attestation.
 func (g *Gateway) judgesBytes(adapter registry.Adapter, art registry.Artifact) bool {
 	if _, describes := describerFor(adapter, art); describes {
+		return true
+	}
+	if g.Jobs != nil && isOCIManifest(art) {
 		return true
 	}
 	if g.Signatures == nil {
