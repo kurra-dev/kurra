@@ -965,10 +965,13 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		} else {
 			// Recorded here because this is the one place an index pulled by
 			// tag is seen: the manifests it lists are then pulled by digest.
-			// Not again when it was just judged, under the ecosystem it was
-			// pulled through.
+			// Not verified again when it was just judged, under the ecosystem
+			// it was pulled through: that verdict was judged before the file
+			// was stored, so it is written to the file's record now.
 			if !recorded || manifestArt.Ecosystem != judged.Ecosystem {
 				deps.Gateway.VerifyPopulated(ctx, principal, manifestArt, adapter, body)
+			} else {
+				deps.Gateway.KeepJudged(ctx, principal, manifestArt)
 			}
 		}
 	}
