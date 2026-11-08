@@ -82,6 +82,7 @@ var settingKeys = map[ecosystem.Ecosystem]map[string]keyScope{
 	},
 	ecosystem.Docker: {
 		SettingBlobFetchMode:         scopeMirror,
+		SettingBuildInfo:             scopeMirror,
 		SettingGCGraceHours:          scopeHosted,
 		SettingUntaggedRetentionDays: scopeHosted,
 	},

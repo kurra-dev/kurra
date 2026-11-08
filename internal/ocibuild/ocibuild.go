@@ -203,9 +203,10 @@ type Store interface {
 	NoteAnnotations(ctx context.Context, tenantID, registryID, name string, children map[string]Annotations) error
 	// Request records a pull of the platform image k with its own
 	// annotations, which win over the index's. enqueue reports whether the
-	// image's provenance should be read now: the row was never requested, a
-	// pending request went stale, the last read found it not cached, or the
-	// row was read by an older parser.
+	// image's provenance should be read now: the row was never requested or
+	// was skipped, a pending request went stale, a read that found it not
+	// cached or failed is old enough to try again, or the row was read by an
+	// older parser.
 	Request(ctx context.Context, k Key, ann Annotations, parserVersion int) (enqueue bool, err error)
 	// Get returns k's row; found is false when there is none.
 	Get(ctx context.Context, k Key) (rec Record, found bool, err error)

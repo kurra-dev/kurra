@@ -149,7 +149,7 @@ func TestRequest_RequeuesByState(t *testing.T) {
 		parser  int
 		requeue bool
 	}{
-		{ocibuild.StateNotCached, parserVersion, true},
+		{ocibuild.StateNotCached, parserVersion, false},
 		{ocibuild.StateSkipped, parserVersion, true},
 		{ocibuild.StateFetched, parserVersion, false},
 		{ocibuild.StateFetched, parserVersion - 1, true},
@@ -173,10 +173,12 @@ func TestRequest_RequeuesByState(t *testing.T) {
 		}
 	}
 
-	// A pending row is requested again once stale; an error row a day later.
+	// A pending row is requested again once stale, a not-cached one ten
+	// minutes later, an error row a day later.
 	stale := f.key(digest("stale"))
 	failed := f.key(digest("failed"))
-	for _, k := range []ocibuild.Key{stale, failed} {
+	uncached := f.key(digest("uncached"))
+	for _, k := range []ocibuild.Key{stale, failed, uncached} {
 		if _, err := f.store.Request(ctx, k, ocibuild.Annotations{}, parserVersion); err != nil {
 			t.Fatalf("Request: %v", err)
 		}
@@ -184,10 +186,13 @@ func TestRequest_RequeuesByState(t *testing.T) {
 	if err := f.store.Save(ctx, ocibuild.Record{Key: failed, State: ocibuild.StateError, ParserVersion: parserVersion, CheckedAt: time.Now().Add(-25 * time.Hour)}); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
+	if err := f.store.Save(ctx, ocibuild.Record{Key: uncached, State: ocibuild.StateNotCached, ParserVersion: parserVersion, CheckedAt: time.Now().Add(-11 * time.Minute)}); err != nil {
+		t.Fatalf("Save: %v", err)
+	}
 	if _, err := f.db.NewRaw("UPDATE oci_image_build_info SET requested_at = now() - interval '1 hour' WHERE manifest_digest = ?", stale.Digest).Exec(ctx); err != nil {
 		t.Fatalf("age row: %v", err)
 	}
-	for _, k := range []ocibuild.Key{stale, failed} {
+	for _, k := range []ocibuild.Key{stale, failed, uncached} {
 		if enqueue, err := f.store.Request(ctx, k, ocibuild.Annotations{}, parserVersion); err != nil || !enqueue {
 			t.Errorf("Request of %s: enqueue=%v err=%v, want true", k.Digest, enqueue, err)
 		}
