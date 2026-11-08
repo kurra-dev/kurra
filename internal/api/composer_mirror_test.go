@@ -92,6 +92,11 @@ func newFakeComposerUpstream(t *testing.T, name string) *fakeComposerUpstream {
 				`{"version":"1.0.0","dist":{"type":"zip","url":"` + u.dist.URL + `/psr/log/1.0.0.zip","reference":"ref100","shasum":""}}]}}`))
 		case r.URL.Path == "/p2/psr/log~dev.json":
 			_, _ = w.Write([]byte(`{"packages":{"psr/log":[{"name":"psr/log","version":"dev-main","dist":{"type":"zip","url":"` + u.dist.URL + `/psr/log/dev.zip","reference":"refdev"}}]}}`))
+		case r.URL.Path == "/p2/mid/pkg.json":
+			_, _ = w.Write([]byte(`{"minified":"composer/2.0","packages":{"mid/pkg":[` +
+				`{"name":"mid/pkg","version":"3.0.0","description":"newest","license":["MIT"],"dist":{"type":"zip","url":"` + u.dist.URL + `/mid/3.zip","reference":"ref3"}},` +
+				`{"version":"2.0.0","description":"middle","dist":{"type":"zip","url":"` + u.dist.URL + `/mid/2.zip","reference":"ref2"}},` +
+				`{"version":"1.0.0","description":"__unset","dist":{"type":"zip","url":"` + u.dist.URL + `/mid/1.zip","reference":"ref1"}}]}}`))
 		case r.URL.Path == "/p2/tok/pkg.json":
 			_, _ = w.Write([]byte(`{"packages":{"tok/pkg":[{"name":"tok/pkg","version":"1.0.0","dist":{"type":"zip","url":"` + u.dist.URL + `/tok/pkg/1.0.0.zip?token=abc"}}]}}`))
 		case r.URL.Path == "/p2/same/origin.json":

@@ -89,6 +89,7 @@ BIG="${NS}-big"
 DI="${NS}-di"
 RMP="${NS}-rem"  # removed, restored
 RMQ="${NS}-purge" # removed, purged
+BLK="${NS}-blk"   # two versions, the newer blocked
 SHADOW="mxshadow${RUNID}-pub"
 UPN="mxup${RUNID}-n"
 UPC="mxup${RUNID}-c"
@@ -122,6 +123,8 @@ BIGBYTES=2097152 build \$D ${BIG} 1.0-1
 build \$D ${DI} 1.0-1
 build \$D ${RMP} 1.0-1
 build \$D ${RMQ} 1.0-1
+build \$D ${BLK} 1.0-1
+build \$D ${BLK} 2.0-1
 cp \$D/${DI}_1.0-1_all.deb \$D/${DI}_1.0-1_all.udeb
 printf 'Format: 1.0\nSource: ${NS}\nVersion: 1.0-1\n' >\$D/${NS}_1.0-1.dsc
 
@@ -757,6 +760,59 @@ mirror_packages_hash() { authed "$(dist_url "$SM")" | awk '/^SHA256:/ {s=1; next
 mx_check "the mirror still lists the name in its untouched Packages index" listed_on_mirror
 mirror_other_ok() { installs "$(conf "$SM" upstream.asc)" "$UPN" "$UPN" "${UPN}@1.0-1"; }
 both "another package of the mirror is still served" mirror_other_ok
+
+# ============================================================ blocked versions
+# A manual block on one version of a hosted package leaves it out of the index
+# (registry B signs nothing, so the next read rebuilds it) and refuses its file
+# with 451. A mirror's index is the upstream's signed bytes and still lists the
+# version; only its download is refused.
+mx_on_exit "mx_unblock apt true '${BLK}' 2.0-1"
+mx_on_exit "mx_unblock apt false '${UPN}' 1.0-1"
+expect_value() { # WANT CMD...: CMD prints WANT
+  local want="$1" got
+  shift
+  got="$("$@")"
+  [ "$got" = "$want" ] || { echo "got '${got}', expected '${want}'"; return 1; }
+}
+refused_451() { # URL: 451, and the body carries the block's reason
+  local body
+  http 451 "$1" || return 1
+  body="$(mx_curl -H "Authorization: ${MX_BASIC}" "$1")"
+  [[ "$body" == *"$MX_BLOCK_REASON"* ]] || { echo "451 body without the reason: ${body}"; return 1; }
+}
+listed_versions() { # CONF NAME: the versions apt-cache lists for NAME after an update
+  local out
+  out="$(client "$1" "apt-get update -q 2>&1; echo; apt-cache madison $2 | awk '{print \$3}' | sort | tr '\n' ' '")" || { printf '%s\n' "$out" >&2; return 1; }
+  [ -n "$(printf '%s' "$out" | tail -n 1)" ] || printf '%s\n' "$out" >&2
+  printf '%s' "$out" | tail -n 1
+}
+BLK_CONF="$(conf "$SB" trusted)"
+MIRROR_CONF="$(conf "$SM" upstream.asc)"
+mx_check "upload the first version of the package to be blocked (1.0-1)" upload_ok "$REG_B" "$(debfile "$BLK" 1.0-1)"
+mx_check "upload the second version (2.0-1)" upload_ok "$REG_B" "$(debfile "$BLK" 2.0-1)"
+both "before the block apt installs the newest version" installs "$BLK_CONF" "$BLK" "$BLK" "${BLK}@2.0-1"
+mx_check "blocking 2.0-1 answers 201" expect_value 201 mx_block apt true "$BLK" 2.0-1
+mx_check "the blocked version's file is refused (451) with the reason" refused_451 "$(pool_url "$SB" "$BLK" 2.0-1)"
+# The suite lists one version per package; with the newest blocked it lists
+# the version that one superseded instead.
+blocked_not_listed() { expect_value "1.0-1 " listed_versions "$BLK_CONF" "$BLK"; }
+both "the rebuilt index lists 1.0-1 in place of the blocked 2.0-1" blocked_not_listed
+both "with 2.0-1 blocked the plain install gets 1.0-1" installs "$BLK_CONF" "$BLK" "$BLK" "${BLK}@1.0-1"
+blocked_pinned() { installs "$BLK_CONF" "${BLK}=2.0-1" "$BLK" "${BLK}@2.0-1"; }
+both_fails "installing the blocked version by number fails as not available" 'Version .* not found|not available|Unable to locate' blocked_pinned
+mx_check "unblocking answers 204" expect_value 204 mx_unblock apt true "$BLK" 2.0-1
+both "after the unblock the index lists 2.0-1 again and the plain install gets it" installs "$BLK_CONF" "$BLK" "$BLK" "${BLK}@2.0-1"
+mx_check "the unblocked file is served again" http 200 "$(pool_url "$SB" "$BLK" 2.0-1)"
+
+MIRROR_BLK_URL="${BASE}/apt/${SM}/pool/main/m/${UPN}/${UPN}_1.0-1_all.deb"
+mx_check "blocking the mirror's package answers 201" expect_value 201 mx_block apt false "$UPN" 1.0-1
+mx_check "the mirror's file is refused (451) with the reason" refused_451 "$MIRROR_BLK_URL"
+mirror_still_listed() { expect_value "1.0-1 " listed_versions "$MIRROR_CONF" "$UPN"; }
+both "the mirror's signed index still lists the blocked version" mirror_still_listed
+mirror_blocked_install() { installs "$MIRROR_CONF" "${UPN}=1.0-1" "$UPN" "${UPN}@1.0-1"; }
+both_fails "apt installing the blocked mirrored version fails at the download (451)" '451|legal reasons' mirror_blocked_install
+mx_check "unblocking the mirror's package answers 204" expect_value 204 mx_unblock apt false "$UPN" 1.0-1
+both "after the unblock apt installs through the mirror again" installs "$MIRROR_CONF" "$UPN" "$UPN" "${UPN}@1.0-1"
 
 # ================================================================ delivery mode
 # Hosted registry A (PLAIN 1.1-1, the version its signed index lists now) and

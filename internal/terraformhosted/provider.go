@@ -34,13 +34,21 @@ func (e *Handler) ProviderVersions(c *gin.Context, reg registries.Registry, name
 		return
 	}
 	sortVersions(versions, func(v terraformpackage.ProviderVersion) string { return v.Version })
-	entries := make([]gin.H, len(versions))
+	listed := make([]string, len(versions))
 	for i, v := range versions {
+		listed[i] = v.Version
+	}
+	blocked := e.blockedVersions(c, reg, terraformpackage.ProviderName(namespace, typ), listed)
+	entries := make([]gin.H, 0, len(versions))
+	for _, v := range versions {
+		if blocked != nil && blocked(v.Version) != "" {
+			continue
+		}
 		platforms := make([]gin.H, len(v.Packages))
 		for j, p := range v.Packages {
 			platforms[j] = gin.H{"os": p.OS, "arch": p.Arch}
 		}
-		entries[i] = gin.H{"version": v.Version, "protocols": v.Protocols, "platforms": platforms}
+		entries = append(entries, gin.H{"version": v.Version, "protocols": v.Protocols, "platforms": platforms})
 	}
 	serveJSON(c, gin.H{"versions": entries})
 }
@@ -94,6 +102,9 @@ func (e *Handler) ProviderDownload(c *gin.Context, reg registries.Registry, name
 	pkg, ok := v.Package(os, arch)
 	if !ok {
 		notFound(c, "provider platform")
+		return
+	}
+	if e.refusedRead(c, reg, terraformpackage.ProviderName(namespace, typ), v.Version) {
 		return
 	}
 	signer, ok := e.providerKey(c, reg, v.SigningKeyID)

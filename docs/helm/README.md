@@ -134,8 +134,10 @@ install --verify` fetch. The file is named `<name>-<version>.tgz` because Helm
     `subject` is refused, and provenance travels in the chart's own manifest, not
     as a referrer.
   - A chart manifest pushed by digest is served by digest only once its version
-    has been tagged, which is when the version is published. `oras tag` of a chart that was only pushed by digest
-    therefore answers 404.
+    has been tagged, which is when the version is published. The one exception
+    is a token that may push, which reads it back for ten minutes after the push
+    (Helm 4 pushes by digest, reads the manifest back, then tags it), unless the
+    version it carries was removed. A token that may only pull never sees it.
   - **A published version is immutable.** Pushing the same chart again is
     accepted (`helm package` of unchanged files gives a new manifest every time,
     because Helm records a creation time in it, so the manifest digest is not the

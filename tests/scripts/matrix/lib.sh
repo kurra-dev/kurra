@@ -139,6 +139,29 @@ mx_drop_principal() {
   mx_api -o /dev/null -X DELETE "/api/v1/tenants/${MX_TENANT_ID}/service-principals/$1"
 }
 
+# The reason every matrix block carries, for a check that the client was told.
+MX_BLOCK_REASON="kurra matrix blocked this version"
+
+# mx_block ECOSYSTEM HOSTED NAME VERSION: block one version through a manual
+# governance override. HOSTED is true for the package published to a hosted
+# registry and false for the mirrors' package of that name, which are
+# overridden apart. Prints the status (201 when set). It is called in a
+# subshell (a check, or $(...)), so the caller registers the matching
+# mx_on_exit "mx_unblock ..." itself.
+mx_block() {
+  local body
+  body="$(jq -cn --arg e "$1" --argjson h "$2" --arg n "$3" --arg v "$4" --arg r "$MX_BLOCK_REASON" \
+    '{ecosystem: $e, hosted: $h, name: $n, version: $v, decision: "block", reason: $r}')"
+  mx_api -o /dev/null -w '%{http_code}' -X POST -d "$body" "/api/v1/tenants/${MX_TENANT_ID}/artifacts/governance"
+}
+
+# mx_unblock ECOSYSTEM HOSTED NAME VERSION: clear what mx_block set. Prints
+# the status (204 when cleared).
+mx_unblock() {
+  mx_api -o /dev/null -w '%{http_code}' -X DELETE -G --data-urlencode "ecosystem=$1" --data-urlencode "hosted=$2" \
+    --data-urlencode "name=$3" --data-urlencode "version=$4" "/api/v1/tenants/${MX_TENANT_ID}/artifacts/governance"
+}
+
 # mx_init checks the stack, mints a throwaway service-principal token on the
 # tenant (MX_TOKEN, MX_BASIC) and starts the namespace holder.
 mx_init() {

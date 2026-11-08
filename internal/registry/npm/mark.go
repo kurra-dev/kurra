@@ -15,13 +15,14 @@ import (
 // is not deprecated when a range allows one. mark is called with the version
 // and its release time, the "time" entry (zero when absent or unparseable).
 // When some versions have no time, resolve (optional) is called once with them
-// and may supply the missing times. changed is false, and out is body, when
+// and may supply the missing times. prepare (optional) is called once with
+// every version before mark is. changed is false, and out is body, when
 // nothing was marked.
 //
 // If "latest" pointed at a marked version it moves to the highest unmarked
 // stable version, or is dropped when only prereleases (or nothing) remain.
 // Every other field is carried through untouched.
-func MarkPackument(body []byte, resolve func(versions []string) map[string]time.Time, mark func(version string, releasedAt time.Time) string) (out []byte, changed bool, err error) {
+func MarkPackument(body []byte, resolve func(versions []string) map[string]time.Time, prepare func(versions []string), mark func(version string, releasedAt time.Time) string) (out []byte, changed bool, err error) {
 	var doc map[string]json.RawMessage
 	if err := json.Unmarshal(body, &doc); err != nil {
 		return nil, false, fmt.Errorf("npm: parse packument: %w", err)
@@ -60,6 +61,13 @@ func MarkPackument(body []byte, resolve func(versions []string) map[string]time.
 		}
 	}
 
+	if prepare != nil {
+		all := make([]string, 0, len(versions))
+		for v := range versions {
+			all = append(all, v)
+		}
+		prepare(all)
+	}
 	marks := map[string]string{}
 	for v := range versions {
 		if msg := mark(v, released[v]); msg != "" {

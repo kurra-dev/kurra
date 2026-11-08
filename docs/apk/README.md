@@ -157,11 +157,13 @@ in `warnings`. The same holds for a restore: the file is served at once and
 the repositories list it again once the new snapshot is signed. Sign after
 every removal or restore.
 
-A package an administrator blocked after it was listed is still served, and
-the index that lists it is not changed: a 403 on one file would abort a whole
-install. The first download after the block, and one more for each hour it
-goes on, is recorded in the audit log as `hosted.blocked_served`. Removing the
-package is what makes the block effective.
+A package the governance blocklist blocks is refused (451) from the moment it
+is blocked, and the registry builds a new `APKINDEX` without it, so `apk update`
+stops offering it. Unblocking lists it again the same way. The index is rebuilt
+only when what is blocked changes; while the blocklist cannot answer, the
+current one stays. With tenant signing the new index waits for the tenant's
+signature like any other: until it is signed, the signed index still lists the
+package and its download is refused.
 
 ### Files nothing references
 

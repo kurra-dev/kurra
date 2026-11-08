@@ -399,6 +399,12 @@ func rubygemsMirrorIndex(c *gin.Context, deps Deps, kind, name string) {
 			return
 		}
 	}
+	switch {
+	case name != "":
+		body = rubygemsHideBlockedInfo(body, rubygemsMirrorBlocks(c, deps, principal), name)
+	case kind == "versions":
+		body = rubygemsMarkBlockedVersions(c.Request.Context(), deps, principal, reg, adapter, rubygemsMirrorBlocks(c, deps, principal), body)
+	}
 	serveRubyGemsIndex(c, res, body)
 }
 

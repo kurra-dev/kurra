@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/api"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/hosteddoc"
 	"github.com/kurra-dev/kurra/internal/registries"
 	"github.com/kurra-dev/kurra/internal/rubygemspackage"
@@ -24,14 +26,16 @@ const indexTime = "2006-01-02T15:04:05Z"
 
 // infoBody builds a gem's compact-index info document: "---" then one line per
 // ready version, "<version>[-platform] <deps>|checksum:<sha256>[,ruby:<req>],created_at:<time>".
-// Removed versions are left out. created_at is what Bundler's cooldown reads
-// to hold back a version that is too new. It is built from the rows on every
-// read. https://guides.rubygems.org/rubygems-org-compact-index-api/
-func infoBody(versions []rubygemspackage.Version) []byte {
+// Removed versions are left out, and so are those blocked reports, which the
+// versions document then marks as it marks a removed one. created_at is what
+// Bundler's cooldown reads to hold back a version that is too new. It is built
+// from the rows on every read.
+// https://guides.rubygems.org/rubygems-org-compact-index-api/
+func infoBody(versions []rubygemspackage.Version, blocked func(rubygemspackage.Version) bool) []byte {
 	var buf bytes.Buffer
 	buf.WriteString("---\n")
 	for _, v := range versions {
-		if v.State != rubygemspackage.StateReady {
+		if v.State != rubygemspackage.StateReady || blocked(v) {
 			continue
 		}
 		buf.WriteString(versionToken(v))
@@ -50,6 +54,34 @@ func infoBody(versions []rubygemspackage.Version) []byte {
 		buf.WriteByte('\n')
 	}
 	return buf.Bytes()
+}
+
+// blockedBy reports the versions of name blocks refuses, judged by the
+// version as its download is; nothing is blocked with no blocks.
+func blockedBy(blocks cache.HostedBlocks, name string) func(rubygemspackage.Version) bool {
+	return func(v rubygemspackage.Version) bool {
+		if blocks == nil {
+			return false
+		}
+		_, blocked := blocks.Blocked(name, versionToken(v))
+		return blocked
+	}
+}
+
+// hostedBlocks is what the governance blocklist refuses among the registry's
+// gems. Bundler checks each info document against the checksum the versions
+// document gives for it, so both are built from this one answer; one that
+// cannot be had leaves both unmarked, and the downloads still refuse.
+func (e *Handler) hostedBlocks(c *gin.Context, reg registries.Registry) cache.HostedBlocks {
+	if !e.Gateway.HasBlocklist() {
+		return nil
+	}
+	blocks, err := e.Gateway.HostedBlocks(c.Request.Context(), api.PrincipalFrom(c), string(reg.Ecosystem), true)
+	if err != nil {
+		slog.WarnContext(c.Request.Context(), "blocklist could not judge the compact index; serving it unmarked", "err", err)
+		return nil
+	}
+	return blocks
 }
 
 // versionToken is the version as the index spells it: "1.0.0", or
@@ -74,8 +106,10 @@ type compactIndex struct {
 // created_at header, "---", then "<gem> <v1,-v2,...> <md5 of the gem's info
 // document>" per gem, a "-" prefix marking a removed (yanked) version, as
 // rubygems.org writes it; the names document is "---" and one gem name per
-// line. Only one gem's versions are held at a time.
-func buildCompactIndex(ctx context.Context, store rubygemspackage.Store, reg registries.Registry) (*compactIndex, int, error) {
+// line. Only one gem's versions are held at a time. A version blocks refuses
+// is marked as a removed one is, so Bundler resolves around it as it does
+// around a yanked version.
+func buildCompactIndex(ctx context.Context, store rubygemspackage.Store, reg registries.Registry, blocks cache.HostedBlocks) (*compactIndex, int, error) {
 	var (
 		lines, names bytes.Buffer
 		created      time.Time
@@ -89,14 +123,15 @@ func buildCompactIndex(ctx context.Context, store rubygemspackage.Store, reg reg
 			return
 		}
 		tokens = tokens[:0]
+		blocked := blockedBy(blocks, name)
 		for _, v := range gem {
 			t := versionToken(v)
-			if v.Removed() {
+			if v.Removed() || blocked(v) {
 				t = "-" + t
 			}
 			tokens = append(tokens, t)
 		}
-		sum := md5.Sum(infoBody(gem)) //nolint:gosec // see the crypto/md5 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
+		sum := md5.Sum(infoBody(gem, blocked)) //nolint:gosec // see the crypto/md5 import comment // nosemgrep: go.lang.security.audit.crypto.use_of_weak_crypto.use-of-md5
 		fmt.Fprintf(&lines, "%s %s %s\n", name, strings.Join(tokens, ","), hex.EncodeToString(sum[:]))
 		names.WriteString(name + "\n")
 		gem = gem[:0]
@@ -126,21 +161,27 @@ func buildCompactIndex(ctx context.Context, store rubygemspackage.Store, reg reg
 }
 
 // loadIndex returns the registry's compact-index documents, built at most
-// once per change to the registry.
-func (e *Handler) loadIndex(ctx context.Context, reg registries.Registry) (*compactIndex, error) {
+// once per change to the registry or to what blocks refuses.
+func (e *Handler) loadIndex(ctx context.Context, reg registries.Registry, blocks cache.HostedBlocks) (*compactIndex, error) {
 	gen, err := e.Store.Generation(ctx, reg.TenantID, reg.ID)
 	if err != nil {
 		return nil, err
 	}
-	return e.docs.Get(ctx, hosteddoc.Key{RegistryID: reg.ID, Variant: "compact-index", Version: gen},
-		func(ctx context.Context) (*compactIndex, int, error) { return buildCompactIndex(ctx, e.Store, reg) })
+	version := gen
+	if blocks != nil {
+		version += "\x00" + blocks.Fingerprint()
+	}
+	return e.docs.Get(ctx, hosteddoc.Key{RegistryID: reg.ID, Variant: "compact-index", Version: version},
+		func(ctx context.Context) (*compactIndex, int, error) {
+			return buildCompactIndex(ctx, e.Store, reg, blocks)
+		})
 }
 
 // ServeVersions serves the versions document of the hosted registry reg: the
 // registry's own gems only, never merged with rubygems.org. It is rebuilt
 // after a write to the registry, not on every read.
 func (e *Handler) ServeVersions(c *gin.Context, reg registries.Registry) {
-	idx, err := e.loadIndex(c.Request.Context(), reg)
+	idx, err := e.loadIndex(c.Request.Context(), reg, e.hostedBlocks(c, reg))
 	if err != nil {
 		lookupFailed(c, "versions", err)
 		return
@@ -150,7 +191,7 @@ func (e *Handler) ServeVersions(c *gin.Context, reg registries.Registry) {
 
 // ServeNames serves the names document of the hosted registry reg.
 func (e *Handler) ServeNames(c *gin.Context, reg registries.Registry) {
-	idx, err := e.loadIndex(c.Request.Context(), reg)
+	idx, err := e.loadIndex(c.Request.Context(), reg, e.hostedBlocks(c, reg))
 	if err != nil {
 		lookupFailed(c, "names", err)
 		return
@@ -176,7 +217,7 @@ func (e *Handler) ServeInfo(c *gin.Context, reg registries.Registry, name string
 		c.String(http.StatusNotFound, "gem not found")
 		return
 	}
-	api.ServeCompactIndex(c, "", infoBody(versions))
+	api.ServeCompactIndex(c, "", infoBody(versions, blockedBy(e.hostedBlocks(c, reg), name)))
 }
 
 // ServeLegacy answers the routes of the Marshal-era indexes
@@ -185,7 +226,7 @@ func (e *Handler) ServeInfo(c *gin.Context, reg registries.Registry, name string
 // is unusable, and an empty registry has no compact index to speak of, so
 // that case says so.
 func (e *Handler) ServeLegacy(c *gin.Context, reg registries.Registry) {
-	if idx, err := e.loadIndex(c.Request.Context(), reg); err == nil && idx.empty {
+	if idx, err := e.loadIndex(c.Request.Context(), reg, e.hostedBlocks(c, reg)); err == nil && idx.empty {
 		c.String(http.StatusNotFound, "this hosted registry has no gems yet: push one with `gem push`; it serves Bundler's compact index only, not the legacy indexes")
 		return
 	}

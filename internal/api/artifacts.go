@@ -1062,9 +1062,9 @@ func hostedFileServed(c *gin.Context, deps Deps, tenantID string, rec catalog.Re
 
 // hostedFileRefused applies to a hosted file what hostedReadAllowed applies to
 // its wire read, under the registry's own ecosystem rather than the catalog's
-// "<ecosystem>-published": the tenant's disabled ecosystems and, for an
-// ecosystem without its own policy, the governance blocklist. The gates the
-// presign runs look rules up under the catalog ecosystem, which none names.
+// "<ecosystem>-published": the tenant's disabled ecosystems and the governance
+// blocklist. The gates the presign runs look rules up under the catalog
+// ecosystem, which none names.
 func hostedFileRefused(ctx context.Context, deps Deps, principal auth.Principal, rec catalog.Record) (string, bool) {
 	eco, hosted := catalog.SplitEcosystem(rec.Ecosystem)
 	if !hosted || deps.Gateway == nil {
@@ -1073,9 +1073,6 @@ func hostedFileRefused(ctx context.Context, deps Deps, principal auth.Principal,
 	gw := deps.Gateway
 	if gw.EcosystemDisabled(ctx, principal.TenantID, eco) {
 		return "the " + eco + " ecosystem is disabled for this tenant", true
-	}
-	if ecosystemFlagsNotBlocks(eco) {
-		return "", false
 	}
 	art := registry.Artifact{Ecosystem: eco, Name: rec.Name, Version: rec.Version, Path: rec.Path, Hosted: true}
 	var blocked *cache.ErrArtifactBlocked
@@ -1135,15 +1132,6 @@ func mirrorReservationDenied(c *gin.Context, deps Deps, principal auth.Principal
 		}
 	}
 	return false, false
-}
-
-// ecosystemFlagsNotBlocks reports whether a hosted serve of eco sets
-// OwnBlocklistPolicy — it flags a denied package rather than refusing it, so
-// the console's blocklist check must skip it to match the wire. apt and apk
-// set it on their package serves; rpm sets it only on its metadata serve, so a
-// denied rpm package IS refused on the wire and must be here too.
-func ecosystemFlagsNotBlocks(eco string) bool {
-	return eco == string(ecosystem.Apt) || eco == string(ecosystem.Apk)
 }
 
 // hostedFileChecker is the HostedFileChecker of ecosystem's hosted registries,

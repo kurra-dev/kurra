@@ -14,6 +14,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/aptpackage"
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -421,57 +422,87 @@ func TestUpload_WritesTheFileAgainWhenACleanupDeletedIt(t *testing.T) {
 	}
 }
 
-// fakeBlocklist blocks one package name.
-type fakeBlocklist struct{ name string }
+// fakeBlocklist blocks one package name, at one version when version is set.
+type fakeBlocklist struct{ name, version string }
 
 func (f fakeBlocklist) Check(_ context.Context, _ auth.Principal, art registry.Artifact) (policy.Verdict, error) {
-	if art.Name == f.name {
+	if _, blocked := f.Blocked(art.Name, art.Version); blocked {
 		return policy.Verdict{Decision: policy.Block}, nil
 	}
 	return policy.Verdict{Decision: policy.Allow}, nil
 }
 
-// A package blocked after it was listed is served until it is removed, and
-// the audit log says so, once for a run of downloads.
-func TestServe_ABlockedPackageIsServedAndFlaggedInTheAuditLog(t *testing.T) {
+// HostedBlocks answers for the whole ecosystem, as the enterprise blocklist
+// does.
+func (f fakeBlocklist) HostedBlocks(context.Context, auth.Principal, string, bool) (cache.HostedBlocks, error) {
+	return f, nil
+}
+
+func (f fakeBlocklist) Blocked(name, version string) (policy.Verdict, bool) {
+	if name == f.name && (f.version == "" || version == f.version) {
+		return policy.Verdict{Decision: policy.Block}, true
+	}
+	return policy.Verdict{}, false
+}
+
+func (f fakeBlocklist) Fingerprint() string { return f.name + "@" + f.version }
+
+// A block on the version a suite lists offers the newest version it superseded
+// instead, so apt installs that rather than finding nothing; unblocking lists
+// the newer one again.
+func TestServe_ABlockedNewestVersionListsTheOneBefore(t *testing.T) {
+	e := newEnv(t)
+	e.publish(t, e.hosted, "stable", hello("1.0"))
+	e.publish(t, e.hosted, "stable", hello("2.0"))
+	const packagesPath = "/apt/corp/dists/stable/main/binary-amd64/Packages"
+	version := func() string {
+		t.Helper()
+		packages := string(e.readFile(t, packagesPath))
+		_, rest, ok := strings.Cut(packages, "Package: hello\n")
+		if !ok {
+			return ""
+		}
+		_, v, _ := strings.Cut(rest, "Version: ")
+		v, _, _ = strings.Cut(v, "\n")
+		return v
+	}
+	if got := version(); got != "2.0" {
+		t.Fatalf("before the block the suite lists hello %q", got)
+	}
+
+	e.gateway.Blocklist = fakeBlocklist{name: "hello", version: "2.0"}
+	if got := version(); got != "1.0" {
+		t.Fatalf("with 2.0 blocked the suite lists hello %q, want the superseded 1.0", got)
+	}
+	e.gateway.Blocklist = fakeBlocklist{name: "nothing"}
+	if got := version(); got != "2.0" {
+		t.Fatalf("after unblocking the suite lists hello %q", got)
+	}
+}
+
+// A package blocked after it was listed is refused from then on and left out
+// of the next snapshot's indexes, so apt never selects it; the other packages
+// stay listed and served. Unblocking lists it again.
+func TestServe_ABlockedPackageIsRefusedAndLeftOutOfTheIndex(t *testing.T) {
 	e := newEnv(t)
 	e.publish(t, e.hosted, "stable", hello("1.0"))
 	e.publish(t, e.hosted, "stable", deb{name: "keep", version: "1.0", arch: "amd64"})
-	e.audits.take()
+	const packagesPath = "/apt/corp/dists/stable/main/binary-amd64/Packages"
+	if packages := string(e.readFile(t, packagesPath)); !strings.Contains(packages, "Package: hello") {
+		t.Fatalf("Packages before the block:\n%s", packages)
+	}
+
 	e.gateway.Blocklist = fakeBlocklist{name: "hello"}
-
-	flagged := func() []audit.Event {
-		var out []audit.Event
-		for _, ev := range e.audits.take() {
-			if ev.Action == audit.ActionHostedBlockedServed {
-				out = append(out, ev)
-			}
-		}
-		return out
-	}
-	requireStatus(t, e.requestWith(http.MethodHead, helloPool, tokenMember, nil), http.StatusOK)
+	requireStatus(t, e.getMember(helloPool), http.StatusUnavailableForLegalReasons)
 	requireStatus(t, e.getMember("/apt/corp/pool/k/keep/keep_1.0_amd64.deb"), http.StatusOK)
-	if got := flagged(); len(got) != 0 {
-		t.Fatalf("a HEAD or an allowed package was flagged: %+v", got)
+	packages := string(e.readFile(t, packagesPath))
+	if strings.Contains(packages, "Package: hello") || !strings.Contains(packages, "Package: keep") {
+		t.Fatalf("Packages after the block:\n%s", packages)
 	}
 
-	requireStatus(t, e.getMember(helloPool), http.StatusOK)
-	requireStatus(t, e.getMember(helloPool), http.StatusOK)
-	got := flagged()
-	if len(got) != 1 || !strings.Contains(got[0].Artifact, "hello") || !strings.Contains(got[0].Detail, "served=true") {
-		t.Fatalf("flag events = %+v, want one for hello", got)
+	e.gateway.Blocklist = fakeBlocklist{name: "nothing"}
+	if packages := string(e.readFile(t, packagesPath)); !strings.Contains(packages, "Package: hello") {
+		t.Fatalf("Packages after unblocking:\n%s", packages)
 	}
-	// After the interval the flag is repeated.
-	e.advance(2 * time.Hour)
 	requireStatus(t, e.getMember(helloPool), http.StatusOK)
-	if got := flagged(); len(got) != 1 {
-		t.Errorf("flag events after the interval = %d, want 1", len(got))
-	}
-	// The index still lists the package: a new snapshot does not drop it by
-	// itself, removing it does.
-	if packages := string(e.readFile(t, "/apt/corp/dists/stable/main/binary-amd64/Packages")); !strings.Contains(packages, "Package: hello") {
-		t.Errorf("Packages:\n%s", packages)
-	}
-	e.remove(t, e.hosted, ref("hello", "1.0", "amd64"))
-	requireStatus(t, e.getMember(helloPool), http.StatusNotFound)
 }

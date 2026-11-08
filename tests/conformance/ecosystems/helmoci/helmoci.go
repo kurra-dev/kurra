@@ -83,7 +83,8 @@ func (Adapter) Supports(c engine.Capability) bool {
 	switch c {
 	case engine.CapAttestation, engine.CapAuth, engine.CapAuthChallenge, engine.CapBadAttestation, engine.CapBadSignature, engine.CapFallsBack,
 		engine.CapIntegrity, engine.CapNameJudgedOnFiles, engine.CapOrgTrustRoot, engine.CapRedirectDelivery, engine.CapRegistrySignature,
-		engine.CapSignedPackage, engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUnsignedPackage, engine.CapUpstreamRefusalAs403:
+		engine.CapSignedPackage, engine.CapTokenChallenge, engine.CapTyposquat, engine.CapUnsignedPackage, engine.CapUpstreamRefusalAs403,
+		engine.CapWholeNameOverrides:
 		return true
 	}
 	return false

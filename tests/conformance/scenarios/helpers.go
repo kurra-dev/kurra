@@ -133,6 +133,24 @@ func governancePath(c *engine.Ctx, name, version string) string {
 	return "/artifacts/governance?" + q.Encode()
 }
 
+// marksWithReason reports whether the ecosystem's listing marks a blocked
+// version with the reason and still lets an exact pin reach its download (npm
+// deprecated, PyPI yanked); elsewhere a blocked version is yanked without a
+// reason (Cargo) or left out of the listing.
+func marksWithReason(c *engine.Ctx) bool {
+	return c.Spec.Ecosystem == "npm" || c.Spec.Ecosystem == "pypi"
+}
+
+// signedIndex reports whether a mirror's listing is the upstream's signed
+// index, which kurra cannot change, so a blocked version stays in it.
+func signedIndex(c *engine.Ctx) bool {
+	switch c.Spec.Ecosystem {
+	case "apt", "apk", "rpm":
+		return true
+	}
+	return false
+}
+
 func containsFold(s, sub string) bool {
 	return strings.Contains(strings.ToLower(s), strings.ToLower(sub))
 }

@@ -584,4 +584,73 @@ if [ "$HAVE_POETRY" = 1 ]; then
   mx_check "delivery redirect: poetry installs through the mirror from storage (no Authorization)" mx_dlv_redirect "$REG_M" dl_poetry popr-m "$(mod "$UPJ")" upstream
 fi
 
+# ============================================================ blocked versions
+# A manually blocked version stays in the console, its file download is refused
+# with 451, and the index marks its files yanked with the reason.
+BLK="mxpy${RUNID}-blk"
+BLKMOD="$(mod "$BLK")"
+build_proj p-blk1 "$BLK" 1.0
+build_proj p-blk2 "$BLK" 1.1
+mx_on_exit "mx_unblock pypi true '${BLK}' 1.1"
+upload p-blk1 "$URL_A" >/dev/null 2>&1 || fail_setup "upload ${BLK} 1.0"
+upload p-blk2 "$URL_A" >/dev/null 2>&1 || fail_setup "upload ${BLK} 1.1"
+BLK_WHEEL="$(wheel_of p-blk2)"
+blk_picks() { # WANT: an unpinned install gets WANT
+  pip_target pip blk-pick "$SA" "$BLK" && has_module blk-pick "$BLKMOD" "1 $1"
+}
+mx_check "blocked: an unpinned install picks 1.1 before the block" blk_picks 1.1
+blk_set() { [ "$(mx_block pypi true "$BLK" 1.1)" = 201 ]; }
+blk_clear() { [ "$(mx_unblock pypi true "$BLK" 1.1)" = 204 ]; }
+mx_check "blocked: block 1.1" blk_set
+mx_check "blocked: an unpinned install skips the blocked 1.1 and gets 1.0" blk_picks 1.0
+blk_pin() { pip_target pip blk-pin "$SA" "${BLK}==1.1"; }
+mx_check_fails "blocked: a pinned install of 1.1 fails with the 451" '451|unavailable for legal reasons' blk_pin
+blk_download() {
+  mx_status 451 -u "x:${MX_TOKEN}" "${URL_A}/files/${BLK}/${BLK_WHEEL}" || return 1
+  mx_curl -u "x:${MX_TOKEN}" "${URL_A}/files/${BLK}/${BLK_WHEEL}" | grep -q "$MX_BLOCK_REASON" || { echo "451 body lacks the reason"; return 1; }
+}
+mx_check "blocked: the file download is 451 and the body carries the reason" blk_download
+blk_index() {
+  index "$URL_A" "$BLK" | jq -e --arg r "$MX_BLOCK_REASON" \
+    '[.files[] | select(.filename | contains("-1.1")) | .yanked] | length > 0 and all(type == "string" and contains($r))' >/dev/null \
+    || { index "$URL_A" "$BLK" | jq -c '[.files[] | {filename, yanked}]'; return 1; }
+}
+mx_check "blocked: the index marks 1.1's files yanked with the reason" blk_index
+mx_check "blocked: unblock 1.1" blk_clear
+mx_check "blocked: after the unblock an unpinned install gets 1.1 again" blk_picks 1.1
+
+# The mirror's package is overridden apart from a hosted one; its only version
+# is yanked with the reason, so an unpinned install finds no candidate.
+mx_on_exit "mx_unblock pypi false '${UPJ}' 1.0"
+MBLK_FILE_URL="$(index "$URL_M" "$UPJ" | jq -r '.files[0].url')"
+mblk_set() { [ "$(mx_block pypi false "$UPJ" 1.0)" = 201 ]; }
+mblk_clear() { [ "$(mx_unblock pypi false "$UPJ" 1.0)" = 204 ]; }
+mx_check "blocked mirror: block the upstream project's 1.0" mblk_set
+mblk_index() { # ACCEPT: every file of 1.0 is yanked with the reason
+  local body
+  body="$(index "$URL_M" "$UPJ" "$1")" || return 1
+  if [ "$1" = text/html ]; then
+    printf '%s' "$body" | grep -q 'data-yanked=' && printf '%s' "$body" | grep -q "$MX_BLOCK_REASON" \
+      || { printf '%s\n' "$body"; return 1; }
+  else
+    printf '%s' "$body" | jq -e --arg r "$MX_BLOCK_REASON" \
+      '.files | length > 0 and all(.yanked | type == "string" and contains($r))' >/dev/null \
+      || { printf '%s' "$body" | jq -c '[.files[] | {filename, yanked}]'; return 1; }
+  fi
+}
+mx_check "blocked mirror: the JSON index marks 1.0's files yanked with the reason" mblk_index application/vnd.pypi.simple.v1+json
+mx_check "blocked mirror: the HTML index marks 1.0's files yanked with the reason" mblk_index text/html
+mblk_unpinned() { pip_target pip mblk-pick "$SM" "$UPJ"; }
+mx_check_fails "blocked mirror: an unpinned install finds no unyanked candidate" 'No matching distribution|Could not find a version' mblk_unpinned
+mblk_pinned() { pip_target pip mblk-pin "$SM" "${UPJ}==1.0"; }
+mx_check_fails "blocked mirror: a pinned install of 1.0 fails with the 451" '451|unavailable for legal reasons' mblk_pinned
+mblk_download() {
+  mx_status 451 -u "x:${MX_TOKEN}" "$MBLK_FILE_URL" || return 1
+  mx_curl -u "x:${MX_TOKEN}" "$MBLK_FILE_URL" | grep -q "$MX_BLOCK_REASON" || { echo "451 body lacks the reason"; return 1; }
+}
+mx_check "blocked mirror: the file download is 451 and the body carries the reason" mblk_download
+mx_check "blocked mirror: unblock 1.0" mblk_clear
+mblk_back() { pip_target pip mblk-back "$SM" "$UPJ" && has_upstream_module mblk-back "$UPJ"; }
+mx_check "blocked mirror: after the unblock an unpinned install works again" mblk_back
+
 mx_finish

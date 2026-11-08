@@ -85,6 +85,7 @@ type dbSnapshot struct {
 	Suite           string                 `bun:"suite,notnull"`
 	Revision        int64                  `bun:"revision,notnull"`
 	BuiltGeneration int64                  `bun:"built_generation,notnull"`
+	BuiltBlocks     string                 `bun:"built_blocks,notnull"`
 	State           string                 `bun:"state,notnull"`
 	Release         []byte                 `bun:"release,notnull"`
 	ReleaseSHA256   string                 `bun:"release_sha256,notnull"`
@@ -101,7 +102,7 @@ type dbSnapshot struct {
 func (s dbSnapshot) toDomain() aptpackage.Snapshot {
 	return aptpackage.Snapshot{
 		ID: s.ID, TenantID: s.TenantID, RegistryID: s.RegistryID, Suite: s.Suite, Revision: s.Revision,
-		BuiltGeneration: s.BuiltGeneration, State: s.State, Release: s.Release, ReleaseSHA256: s.ReleaseSHA256,
+		BuiltGeneration: s.BuiltGeneration, BuiltBlocks: s.BuiltBlocks, State: s.State, Release: s.Release, ReleaseSHA256: s.ReleaseSHA256,
 		Date: s.ReleaseDate, ValidUntil: s.ValidUntil, Files: s.Files,
 		ReleaseGPG: s.ReleaseGPG, InRelease: s.InRelease, SignedBy: s.SignedBy,
 		CreatedAt: s.CreatedAt, ActivatedAt: s.ActivatedAt,
@@ -270,18 +271,27 @@ func (s *Store) PublishPackageChecked(ctx context.Context, tenantID, registryID,
 }
 
 func (s *Store) ListListed(ctx context.Context, tenantID, registryID, suite string) ([]aptpackage.Listed, error) {
+	return s.listSuite(ctx, tenantID, registryID, suite, false)
+}
+
+func (s *Store) ListMembers(ctx context.Context, tenantID, registryID, suite string) ([]aptpackage.Listed, error) {
+	return s.listSuite(ctx, tenantID, registryID, suite, true)
+}
+
+func (s *Store) listSuite(ctx context.Context, tenantID, registryID, suite string, superseded bool) ([]aptpackage.Listed, error) {
 	var rows []dbPackage
-	if err := s.db.NewSelect().Model(&rows).
+	q := s.db.NewSelect().Model(&rows).
 		ColumnExpr("p.*").
 		ColumnExpr("m.component").
 		Join("JOIN apt_suite_packages AS m ON m.package_id = p.id").
 		Where("m.tenant_id = ?", tenantID).
 		Where("m.registry_id = ?", registryID).
 		Where("m.suite = ?", suite).
-		Where("m.superseded_at IS NULL").
-		Where("p.removed_at IS NULL").
-		Order("p.name", "p.arch", "m.component", "p.id").
-		Scan(ctx); err != nil {
+		Where("p.removed_at IS NULL")
+	if !superseded {
+		q = q.Where("m.superseded_at IS NULL")
+	}
+	if err := q.Order("p.name", "p.arch", "m.component", "p.id").Scan(ctx); err != nil {
 		return nil, err
 	}
 	out := make([]aptpackage.Listed, len(rows))
@@ -391,7 +401,7 @@ func (s *Store) SaveSnapshot(ctx context.Context, tenantID, registryID, suite st
 		}
 		saved = dbSnapshot{
 			TenantID: tenantID, RegistryID: registryID, Suite: suite, Revision: revision, BuiltGeneration: ns.BuiltGeneration,
-			State: status, Release: built.Release, ReleaseSHA256: hex.EncodeToString(sum[:]),
+			BuiltBlocks: ns.BuiltBlocks, State: status, Release: built.Release, ReleaseSHA256: hex.EncodeToString(sum[:]),
 			ReleaseDate: built.Date, ValidUntil: built.ValidUntil, Files: files,
 		}
 		if status == aptpackage.SnapshotActive {

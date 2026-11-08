@@ -367,6 +367,34 @@ func snap(gen int64, pending bool, tag string) apkpackage.NewSnapshot {
 	}
 }
 
+// A refresh records a snapshot of the same counter, with its blocks
+// fingerprint, only while the newest snapshot is the one it was built after.
+func TestSnapshots_RefreshAtTheSameGeneration(t *testing.T) {
+	f := setup(t)
+	ctx := context.Background()
+	publish(t, f, f.registry, pkg(t, "tool", "1.0-r0", "x86_64"), edgeMain)
+	gen := generation(t, f, f.registry, edgeMain)
+	first, err := f.store.SaveSnapshot(ctx, f.tenant, f.registry, edgeMain, snap(gen, false, "a"))
+	if err != nil || !first.Created {
+		t.Fatalf("first = %+v, %v", first, err)
+	}
+	refresh := snap(gen, false, "b")
+	refresh.Refresh, refresh.AfterRevision, refresh.BuiltBlocks = true, first.Snapshot.Revision, "blocks-1"
+	second, err := f.store.SaveSnapshot(ctx, f.tenant, f.registry, edgeMain, refresh)
+	if err != nil || !second.Created || second.Snapshot.Revision != 2 || second.Snapshot.BuiltGeneration != gen {
+		t.Fatalf("refresh = %+v, %v", second, err)
+	}
+	// A concurrent refresh built after the same revision records nothing.
+	again, err := f.store.SaveSnapshot(ctx, f.tenant, f.registry, edgeMain, refresh)
+	if err != nil || again.Created {
+		t.Fatalf("stale refresh = %+v, %v", again, err)
+	}
+	latest, err := f.store.LatestSnapshot(ctx, f.tenant, f.registry, edgeMain)
+	if err != nil || latest.Revision != 2 || latest.BuiltBlocks != "blocks-1" {
+		t.Fatalf("latest = %+v, %v", latest, err)
+	}
+}
+
 func TestSnapshots_ActiveReplacesActiveAndRevisionsGrow(t *testing.T) {
 	f := setup(t)
 	ctx := context.Background()

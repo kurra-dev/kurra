@@ -141,6 +141,10 @@ const (
 	// reserves with 404, the only status the client takes as "not in this
 	// source", instead of 403.
 	CapDenialAsNotFound Capability = "denial-as-not-found"
+	// CapWholeNameOverrides means a mirror's governance override names the
+	// whole package, never one version: the client pulls by digest as well as
+	// by tag, so a version-scoped one is refused when set.
+	CapWholeNameOverrides Capability = "whole-name-overrides"
 	// CapSignedPackage means the fixture can serve a package whose signature
 	// verifies (FixtureSigned).
 	CapSignedPackage Capability = "signed-package"

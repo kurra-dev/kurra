@@ -9,23 +9,31 @@ import (
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/fileversion"
 	"github.com/kurra-dev/kurra/internal/policy"
 	"github.com/kurra-dev/kurra/internal/registry"
 )
 
 // listingMarks says, for a listing that carries a per-version or per-file
 // marker (npm's "deprecated", PyPI's "yanked"), why a download will be
-// refused: the version is refused by a gate (the blocked-artifact index) or is
-// inside the minimum release age. Nothing is hidden from any listing: a refused
+// refused: the governance blocklist blocks it (asked live, see Prepare), a gate
+// refused it before (the blocked-artifact index), or it is inside the minimum
+// release age. Nothing is hidden from any listing: a refused
 // version stays listed, so a client that asks for it, or whose range selects
 // it, reaches the download and reads the reason there. The download gates
 // enforce the policy; the marker only tells a client early. Every method is
 // safe on a nil *listingMarks (nothing is marked).
 type listingMarks struct {
-	ctx     context.Context
-	art     registry.Artifact
-	rule    ageRule
-	refused func(key string) string
+	ctx       context.Context
+	deps      Deps
+	principal auth.Principal
+	art       registry.Artifact
+	rule      ageRule
+	refused   func(key string) string
+	// blocked is the governance blocklist's message per version, asked live
+	// by Prepare; versionOf maps a key to its version.
+	blocked   func(version string) string
+	versionOf func(key string) string
 }
 
 // ageRule is the part of cache.AgeRule a listing uses.
@@ -44,14 +52,43 @@ func newListingMarks(ctx context.Context, deps Deps, principal auth.Principal, a
 		}
 	}
 	refused := refusedMarker(ctx, deps, principal, art)
-	if rule == nil && refused == nil {
+	if rule == nil && refused == nil && !deps.Gateway.HasBlocklist() {
 		return nil
 	}
-	return &listingMarks{ctx: ctx, art: art, rule: rule, refused: refused}
+	m := &listingMarks{ctx: ctx, deps: deps, principal: principal, art: art, rule: rule, refused: refused}
+	if art.Ecosystem == string(ecosystem.PyPI) {
+		m.versionOf = func(file string) string {
+			v, _ := fileversion.PyPI(art.Name, file)
+			return v
+		}
+	}
+	return m
 }
 
 // Active reports whether anything may be marked.
 func (m *listingMarks) Active() bool { return m != nil }
+
+// Prepare asks the governance blocklist about every key the listing holds at
+// once, so a block shows before anyone has tried the download.
+func (m *listingMarks) Prepare(keys []string) {
+	if m == nil || !m.deps.Gateway.HasBlocklist() {
+		return
+	}
+	versions := keys
+	if m.versionOf != nil {
+		seen := map[string]bool{}
+		versions = versions[:0:0]
+		for _, k := range keys {
+			if v := m.versionOf(k); v != "" && !seen[v] {
+				seen[v] = true
+				versions = append(versions, v)
+			}
+		}
+	}
+	a := m.art
+	a.Version, a.Path, a.Hosted = "", "", false
+	m.blocked, _ = BlocklistMarks(m.ctx, m.deps.Gateway, m.principal, a, versions)
+}
 
 // Mark returns the message to mark key (a version, or a file name for
 // listings keyed by file), published at releasedAt (zero when the document
@@ -59,6 +96,15 @@ func (m *listingMarks) Active() bool { return m != nil }
 func (m *listingMarks) Mark(key string, releasedAt time.Time) string {
 	if m == nil || key == "" {
 		return ""
+	}
+	if m.blocked != nil {
+		v := key
+		if m.versionOf != nil {
+			v = m.versionOf(key)
+		}
+		if msg := m.blocked(v); v != "" && msg != "" {
+			return msg
+		}
 	}
 	if m.refused != nil {
 		if msg := m.refused(key); msg != "" {

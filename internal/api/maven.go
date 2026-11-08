@@ -104,7 +104,7 @@ func mavenParsePath(path string) (name, version string, ok bool) {
 // the group's last segment being an artifact: its name is a guess, used only to
 // judge the name's reputation.
 func mavenMetadataName(path string) string {
-	dir, file, _ := cutLastSlash(path)
+	dir, file := cutLastSlash(path)
 	if !strings.HasPrefix(file, "maven-metadata.xml") {
 		return ""
 	}
@@ -118,11 +118,11 @@ func mavenMetadataName(path string) string {
 	return strings.Join(segs[:len(segs)-1], ".") + ":" + segs[len(segs)-1]
 }
 
-func cutLastSlash(s string) (before, after string, found bool) {
+func cutLastSlash(s string) (before, after string) {
 	if i := strings.LastIndex(s, "/"); i >= 0 {
-		return s[:i], s[i+1:], true
+		return s[:i], s[i+1:]
 	}
-	return "", s, false
+	return "", s
 }
 
 // registerMavenRoutes mounts the Maven 2 repository layout under
@@ -468,6 +468,7 @@ func mavenProxyMetadata(c *gin.Context, deps Deps, reg registries.Registry, adap
 	}
 	switch res.StatusCode {
 	case http.StatusOK:
+		res = mavenHideBlocked(c, deps, reg, adapter, path, res)
 		setStaleHeaders(c, res)
 		writeMavenDocument(c, res)
 	case http.StatusNotFound, http.StatusGone:
@@ -479,6 +480,39 @@ func mavenProxyMetadata(c *gin.Context, deps Deps, reg registries.Registry, adap
 		slog.WarnContext(c.Request.Context(), "maven upstream metadata unusable", "path", path, "status", res.StatusCode)
 		c.String(http.StatusBadGateway, "upstream unavailable")
 	}
+}
+
+// mavenHideBlocked takes the versions the governance blocklist blocks out of an
+// artifact's maven-metadata.xml, and answers its checksum files with the
+// checksum of the XML as served, so a version range or LATEST/RELEASE never
+// selects a blocked version. Any other document, and any listing with nothing
+// blocked, is returned as it is.
+func mavenHideBlocked(c *gin.Context, deps Deps, reg registries.Registry, adapter *mavenreg.Adapter, path string, res cache.MetadataResponse) cache.MetadataResponse {
+	if !deps.Gateway.HasBlocklist() {
+		return res
+	}
+	xmlPath, sum, ok := mavenArtifactMetadataPath(path)
+	if !ok {
+		return res
+	}
+	ctx, principal := c.Request.Context(), PrincipalFrom(c)
+	xml := res
+	if sum != "" {
+		var err error
+		xml, err = deps.Gateway.FetchMetadataLiveThrottled(ctx, principal, mavenMirrorArtifact(reg, xmlPath), adapter)
+		if err != nil || xml.StatusCode != http.StatusOK {
+			return res
+		}
+	}
+	body, changed := mavenWithoutBlocked(ctx, deps.Gateway, principal, reg, xmlPath, xml.Body)
+	if !changed {
+		return res
+	}
+	if sum != "" {
+		body = []byte(mavenChecksumOf(sum, body) + "\n")
+	}
+	res.Body = body
+	return res
 }
 
 // writeMavenDocument writes a live-proxied document with its length; a HEAD

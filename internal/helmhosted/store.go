@@ -84,6 +84,9 @@ type Store interface {
 	LiveVersion(ctx context.Context, tenantID, registryID, name, version string) (Version, bool, error)
 	// ByManifest returns the push recorded for a manifest of a repository.
 	ByManifest(ctx context.Context, tenantID, registryID, repo, digest string) (Version, bool, error)
+	// ByContent returns the pushes recorded in a repository whose chart
+	// archive or provenance file is the blob digest names.
+	ByContent(ctx context.Context, tenantID, registryID, repo, digest string) ([]Version, error)
 	// DeleteRegistryRows removes every row of the registry. Deleting nothing
 	// is not an error.
 	DeleteRegistryRows(ctx context.Context, tenantID, registryID string) error

@@ -21,6 +21,6 @@ func (h *Handler) classicReadAllowed(c *gin.Context, reg registries.Registry, na
 		api.WriteEcosystemDisabled(c, registry.Artifact{Ecosystem: string(reg.Ecosystem)})
 		return false
 	}
-	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: name, Version: version}
+	art := registry.Artifact{Ecosystem: string(reg.Ecosystem), Name: name, Version: version, Hosted: true}
 	return !api.WriteBlocklistRefusal(c, art, gw.CheckBlocklist(ctx, principal, art))
 }
