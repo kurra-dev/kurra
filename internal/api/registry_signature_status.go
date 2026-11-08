@@ -113,7 +113,9 @@ func upstreamAttestationForDetail(ctx context.Context, deps Deps, principal auth
 	if !mirror {
 		return nil
 	}
-	adapter, ok := mirrorReleaseAdapter(deps, reg)
+	// The adapter the registry signature is judged with, so a Docker mirror's
+	// build attestation (a keyless cosign signature or SLSA provenance) shows.
+	adapter, ok := mirrorVerifierAdapter(deps, reg)
 	if !ok {
 		return nil
 	}

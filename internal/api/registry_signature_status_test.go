@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -215,6 +216,30 @@ func TestUpstreamAttestationForDetail(t *testing.T) {
 	env.rec.UpstreamID = private.ID
 	if got := upstreamAttestationForDetail(ctx, env.deps, principal, "t1", env.rec, false); got != nil {
 		t.Fatalf("a private registry reports %+v", got)
+	}
+}
+
+// A Docker mirror's image has a build attestation (a keyless cosign signature,
+// or SLSA provenance) beside its key-based registry signature, and the detail
+// reports it with the provenance its certificate names.
+func TestUpstreamAttestationForDetail_DockerMirror(t *testing.T) {
+	env := newSignatureEnv(t)
+	ctx := context.Background()
+	principal := auth.Principal{TenantID: "t1", OrganizationID: "o1"}
+	ghcr, err := env.store.Create(ctx, registries.Registry{TenantID: "t1", Ecosystem: ecosystem.Docker, Kind: registries.KindMirror, Slug: "ghcr-att", DisplayName: "ghcr", UpstreamURL: "https://ghcr.io"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := "sha256:" + strings.Repeat("a", 64)
+	env.rec = catalog.Record{Ecosystem: "docker", Name: "actions/actions-runner", Path: "manifests/" + digest, UpstreamID: ghcr.ID, StorageKey: sigKey}
+
+	prov := &registry.Provenance{Repository: "https://github.com/actions/runner", PredicateType: "https://slsa.dev/provenance/v1"}
+	if err := env.deps.Gateway.Signatures.SaveAttestation(ctx, "t1", sigKey, signature.Record{State: signature.StateVerified, Scheme: "attestation", KeyID: "https://github.com/actions/runner/.github/workflows/release.yml@refs/heads/main", Provenance: prov, VerifiedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	got := upstreamAttestationForDetail(ctx, env.deps, principal, "t1", env.rec, false)
+	if got == nil || got.State != "verified" || got.Scheme != "attestation" || got.Provenance == nil || got.Provenance.Repository != prov.Repository {
+		t.Fatalf("docker mirror: upstream attestation = %+v", got)
 	}
 }
 
