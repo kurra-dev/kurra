@@ -1461,6 +1461,7 @@ export interface components {
         };
         ImagePackage: {
             fixed_in?: string;
+            layer?: string;
             name: string;
             purl: string;
             version: string;

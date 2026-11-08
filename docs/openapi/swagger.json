@@ -16148,6 +16148,87 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/security/advisories/row": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `governance:read` permission on `tenant_id`, like the list. The list carries at most the ten most severe advisories per row; this returns them all, most severe first, with the same fields and EPSS and KEV readings. The row is a version this tenant has cached (ecosystem, name, version), or a mirrored image (ecosystem docker, version its manifest digest). A version the tenant has not cached, or with nothing on file, is a 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "security"
+                ],
+                "summary": "Get every advisory of one row of this tenant's security advisories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ecosystem",
+                        "name": "ecosystem",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package or repository name",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version, or an image's manifest digest",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "$ref": "#/definitions/SecurityAdvisory"
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/SecurityAdvisoryMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: ecosystem, name and version are required",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/security/advisory-verdicts": {
             "get": {
                 "security": [
@@ -26840,6 +26921,9 @@
             ],
             "properties": {
                 "fixed_in": {
+                    "type": "string"
+                },
+                "layer": {
                     "type": "string"
                 },
                 "name": {

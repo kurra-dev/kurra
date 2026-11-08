@@ -2419,6 +2419,8 @@ definitions:
     properties:
       fixed_in:
         type: string
+      layer:
+        type: string
       name:
         type: string
       purl:
@@ -18605,6 +18607,64 @@ paths:
       security:
       - BearerAuth: []
       summary: List this tenant's cached packages with known advisories
+      tags:
+      - security
+  /api/v1/tenants/{tenant_id}/security/advisories/row:
+    get:
+      description: Requires the `governance:read` permission on `tenant_id`, like
+        the list. The list carries at most the ten most severe advisories per row;
+        this returns them all, most severe first, with the same fields and EPSS and
+        KEV readings. The row is a version this tenant has cached (ecosystem, name,
+        version), or a mirrored image (ecosystem docker, version its manifest digest).
+        A version the tenant has not cached, or with nothing on file, is a 404.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Package or repository name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Version, or an image's manifest digest
+        in: query
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                $ref: '#/definitions/SecurityAdvisory'
+              meta:
+                $ref: '#/definitions/SecurityAdvisoryMeta'
+            type: object
+        "400":
+          description: 'bad_request: ecosystem, name and version are required'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get every advisory of one row of this tenant's security advisories
       tags:
       - security
   /api/v1/tenants/{tenant_id}/security/advisory-verdicts:
