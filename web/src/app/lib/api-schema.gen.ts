@@ -1435,11 +1435,41 @@ export interface components {
             severity: string;
             summary: string;
         };
+        ImageEvaluation: {
+            /**
+             * @description Awaiting are the purls of the packages not checked yet because their
+             *     advisory data is still syncing.
+             */
+            awaiting?: string[];
+            /**
+             * @description Reason says why for not_evaluated and pending.
+             * @enum {string}
+             */
+            reason?: "no_sbom" | "sbom_pending" | "sbom_failed" | "queued";
+            /**
+             * @description State is not_evaluated (nothing is known, never that the image is
+             *     clean), pending, evaluated, or stale (the advisory data changed and it
+             *     is being checked again; the advisories are the last results).
+             * @enum {string}
+             */
+            state: "not_evaluated" | "pending" | "evaluated" | "stale";
+            /**
+             * @description Unevaluated are the packages that cannot be checked, by reason, most
+             *     packages first.
+             */
+            unevaluated?: components["schemas"]["ImageUnevaluatedGroup"][];
+        };
         ImagePackage: {
             fixed_in?: string;
             name: string;
             purl: string;
             version: string;
+        };
+        ImageUnevaluatedGroup: {
+            /** @enum {string} */
+            code: "no_advisory_source" | "unmatchable" | "unknown_release" | "generic_binary" | "unparseable_version" | "unparseable_purl" | "covered_by_os_package";
+            detail?: string;
+            purls: string[];
         };
         IntegrityStatus: {
             /** @description Digest is the sha256 the index gave, when it gave one. */
@@ -3365,6 +3395,11 @@ export interface components {
              */
             epss_as_of?: string;
             epss_synced_at?: string;
+            /**
+             * @description Image is where a mirrored image's evaluation stands; only on a docker
+             *     image manifest whose edition evaluates images.
+             */
+            image?: components["schemas"]["ImageEvaluation"];
             /**
              * @description KEVAsOf is the UTC date of the CISA catalogue in use and KEVSyncedAt when
              *     it was last confirmed current; omitted when the catalogue is unavailable.
