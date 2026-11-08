@@ -20,6 +20,7 @@
 #   KIND_HTTP_PORT=80 KIND_PG_PORT=5432 KIND_S3_PORT=9000 KIND_VALKEY_PORT=6379  the other host ports
 #   KIND_CLUSTER=kurra-kind       the kind cluster's name
 #   KIND_ENV_FILE=path            dev-up: the .env whose GitHub/SSO/telemetry settings it passes on (default: .env)
+#   KIND_OSV_SYNC=1               dev-up: turn the OSV advisory sync on (off by default: the first import is several GB)
 #   KFQ_EDITION=oss KFQ_IMAGE=head kind-fq-deploy: the fair-queuing validation's configuration;
 #   KFQ_REPLICAS=1 KFQ_ROUTING=haproxy   also KFQ_TOTAL, KFQ_FQ, KFQ_SPOOL_BUDGET, KFQ_QUOTA_WINDOW
 #                                 (see tests/kindfq/kindfq.sh); KFQ_SCENARIO, KFQ_BASE, KFQ_REF and
@@ -84,9 +85,10 @@ KIND_HTTPS_PORT  ?= 443
 KIND_PG_PORT     ?= 5432
 KIND_S3_PORT     ?= 9000
 KIND_VALKEY_PORT ?= 6379
+KIND_OSV_SYNC    ?=
 KIND_ENV = KIND_CLUSTER=$(KIND_CLUSTER) KIND_REPLICAS=$(KIND_REPLICAS) KIND_BUILD=$(KIND_BUILD) \
 	KIND_HTTP_PORT=$(KIND_HTTP_PORT) KIND_HTTPS_PORT=$(KIND_HTTPS_PORT) KIND_PG_PORT=$(KIND_PG_PORT) \
-	KIND_S3_PORT=$(KIND_S3_PORT) KIND_VALKEY_PORT=$(KIND_VALKEY_PORT) EDITION=$(EDITION)
+	KIND_S3_PORT=$(KIND_S3_PORT) KIND_VALKEY_PORT=$(KIND_VALKEY_PORT) KIND_OSV_SYNC=$(KIND_OSV_SYNC) EDITION=$(EDITION)
 
 # Where `make dev-deps` publishes the dependencies, for `make run` and the
 # live-service tests.

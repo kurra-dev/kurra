@@ -59,6 +59,7 @@ images.
 | `KIND_PG_PORT`, `KIND_S3_PORT`, `KIND_VALKEY_PORT` | `5432`, `9000`, `6379` | host ports for the dependencies |
 | `KIND_CLUSTER` | `kurra-kind` | cluster name; another name keeps its state in `.work-<name>` |
 | `KIND_ENV_FILE` | `.env` | the `.env` whose GitHub/SSO/telemetry settings are passed on |
+| `KIND_OSV_SYNC` | empty | `1` turns the OSV advisory sync on and raises kurra's memory limit to 1.5 GiB for its first import |
 
 A second stack beside the first needs every port changed, for example
 `KIND_CLUSTER=two KIND_HTTP_PORT=8080 KIND_HTTPS_PORT=8443 KIND_PG_PORT=15432 KIND_S3_PORT=19000 KIND_VALKEY_PORT=16379 make dev-up`;
@@ -84,6 +85,9 @@ puts the OSS build back on the same database. saas runs as a local process
   treats a Service port of 443 as HTTPS and would speak TLS to the plain-HTTP
   listener, which answers 500.
 - The OSV, EPSS and KEV syncs are off so the stack comes up in minutes.
+  `KIND_OSV_SYNC=1` turns the OSV sync on; its first import downloads
+  several GB (more again with the enterprise build's image families) and
+  takes a while to fill the database.
 - `ingress/traefik-values.yaml` sets the `web` and `websecure` entrypoints'
   `respondingTimeouts.readTimeout` to `0s`: Traefik's default of 60s caps how
   long reading a whole request may take and cuts any longer upload, while kurra
