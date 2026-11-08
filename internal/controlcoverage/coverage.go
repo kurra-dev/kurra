@@ -166,11 +166,8 @@ const (
 	distroNames    = "Package names are set by the distribution, not by whoever publishes, so there is no popular name to imitate."
 	noPushTime     = "The registry protocol states no push time, and an image's created time is written by whoever built it."
 	noAttestations = "The registry publishes no build attestations."
-	// noImageAdvisories is the known gap behind the Docker and Helm advisory
-	// entries. The SBOM is generated; matching it is not yet done.
-	noImageAdvisories = "Not covered yet: Kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
-	byMirrorKeys      = ", against keys registered on the mirror."
-	publicRegistry    = ", for packages from the public registry."
+	byMirrorKeys   = ", against keys registered on the mirror."
+	publicRegistry = ", for packages from the public registry."
 )
 
 // table is the coverage of every ecosystem in registries.Ecosystems.
@@ -278,7 +275,7 @@ var table = map[ecosystem.Ecosystem]map[Control]Entry{
 		DigestCheck:       partial("A manifest or blob requested by digest is held to it. A tag names no digest, so what it resolves to is not held."),
 		Reputation:        covered(""),
 		MinimumAge:        ecosystemLacks(noPushTime),
-		Advisory:          kurraLacks(noImageAdvisories),
+		Advisory:          partialKurra("Checked after the image is cached, from its SBOM: each package is matched against the advisories of its distribution or language, and in block mode a later pull of an image with a fixable advisory at or above the block severity is refused. The first pull is never checked. Packages from Red Hat and UBI, Amazon Linux, Photon OS and SUSE Linux Enterprise, and programs found by their files rather than a package manager (a Node.js or Python build), are listed as not evaluated."),
 		License:           ecosystemLacks("An image has no per-artifact license source."),
 		RegistrySignature: covered("The registry protocol has no registry signature of its own. An image signed with a cosign key is checked against the keys registered on the mirror, whether the signature is a signature image or a bundle attached as an OCI referrer; a signature does not name its key, so an image signed by a key the mirror does not hold is unverifiable. A Notation signature attached as an OCI referrer is trusted when its certificate chain contains a certificate registered on the mirror, and is held to the image, its expiry and the validity of its certificates; revocation of the signing certificate and timestamp countersignatures are not checked. Keyless cosign signatures are judged under the build attestation policy.").with(NeedsKeys),
 		BuildAttestation:  covered("Keyless cosign signature, whether a signature image or a bundle attached as an OCI referrer. BuildKit's in-toto attestations are not checked."),
