@@ -189,6 +189,8 @@ import (
 	"github.com/kurra-dev/kurra/internal/nugetpackage"
 	oauthcodepg "github.com/kurra-dev/kurra/internal/oauthcode/postgres"
 	"github.com/kurra-dev/kurra/internal/observability"
+	"github.com/kurra-dev/kurra/internal/ocibuild"
+	ocibuildpg "github.com/kurra-dev/kurra/internal/ocibuild/postgres"
 	ociimagehostedpg "github.com/kurra-dev/kurra/internal/ociimage/hostedpg"
 	ociimagepg "github.com/kurra-dev/kurra/internal/ociimage/postgres"
 	"github.com/kurra-dev/kurra/internal/ociregistry"
@@ -568,6 +570,7 @@ func run(version string, ed Edition) int {
 		usageStore.Close(closeCtx)
 	}()
 	ociImageStore := ociimagepg.New(database)
+	ociBuildStore := ocibuildpg.New(database)
 	// Organization memberships are the only source of org-scoped
 	// permissions, in every build; see internal/orgaccess.
 	orgMembershipStore := orgaccesspg.New(database)
@@ -889,6 +892,7 @@ func run(version string, ed Edition) int {
 		rpmpackage.NewPurgeHook(stores.RPM), aptpackage.NewPurgeHook(stores.Apt),
 		apkpackage.NewPurgeHook(stores.Apk), homebrewpackage.NewPurgeHook(homebrewStore),
 		terraformpackage.NewPurgeHook(stores.TerraformModules, stores.TerraformProviders),
+		ocibuild.NewPurgeHook(ociBuildStore),
 	}
 	// Mirrors have catalog rows too, so this covers every ecosystem.
 	for _, eco := range ecosystem.All {
@@ -1168,6 +1172,7 @@ func run(version string, ed Edition) int {
 		Usage:                 usageStore,
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,
+		OCIBuildInfo:          ociBuildStore,
 		OCIHostedImages:       ociimagehostedpg.New(database, gateway.TenantStorage),
 		Advisory:              advisoryResolver,
 		OSV:                   osvStore,

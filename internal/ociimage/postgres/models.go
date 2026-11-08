@@ -48,6 +48,7 @@ type dbManifestEntry struct {
 	MediaType      string `bun:"media_type,notnull"`
 	SizeBytes      int64  `bun:"size_bytes,notnull"`
 	Platform       string `bun:"platform,notnull"`
+	RefDigest      string `bun:"ref_digest,nullzero"`
 }
 
 func (r dbManifestEntry) toDomain() ociimage.ManifestEntry {
@@ -58,6 +59,7 @@ func (r dbManifestEntry) toDomain() ociimage.ManifestEntry {
 		MediaType: r.MediaType,
 		SizeBytes: r.SizeBytes,
 		Platform:  r.Platform,
+		RefDigest: r.RefDigest,
 	}
 }
 
