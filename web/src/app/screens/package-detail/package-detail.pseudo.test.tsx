@@ -500,6 +500,50 @@ describe("package detail under the pseudo-locale", () => {
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
+  it("a multi-arch image's SBOM, asked for by the platform shown and never the index", async () => {
+    const index = "sha256:" + "1".repeat(64);
+    const amd64 = "sha256:" + "2".repeat(64);
+    const { container } = renderPane({
+      ecosystem: "docker",
+      name: "nginx",
+      versions: [],
+      tags: [
+        {
+          tag: "latest",
+          manifest_digest: index,
+          media_type: "application/vnd.oci.image.index.v1+json",
+          resolved_at: NOW,
+        },
+      ],
+      manifest: [
+        {
+          role: "manifest",
+          position: 0,
+          digest: amd64,
+          media_type: "application/vnd.oci.image.manifest.v1+json",
+          size_bytes: 10,
+          platform: "linux/amd64",
+        },
+      ],
+      sbom: {
+        status: "ready",
+        format: "CycloneDX",
+        size_bytes: 4096,
+        generated_at: NOW,
+      },
+    });
+    await screen.findByRole("heading", { name: "nginx" });
+    await waitFor(() => expect(document.body.textContent).toMatch(/CycloneDX/));
+    const asked = vi
+      .mocked(fetch)
+      .mock.calls.map(([input]) => new URL(String(input), "http://x"))
+      .filter((u) => u.pathname.endsWith("/sbom"))
+      .map((u) => u.searchParams.get("digest"));
+    expect(asked).toContain(amd64);
+    expect(asked).not.toContain(index);
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
   it("a Homebrew bottle with no SBOM to read", async () => {
     const bottle = {
       ecosystem: "homebrew",

@@ -331,13 +331,16 @@ export function usePackageDetail(input: PackageDetailInput) {
       Boolean(imageDigest),
   );
 
-  // An SBOM covers the whole image or chart, keyed by the manifest digest, or
-  // one homebrew bottle, keyed by the bottle's digest.
-  const sbomDigest = isHomebrew
-    ? bottleDigestOf(selected?.path)
-    : manifestDigest;
+  // An SBOM covers one image or chart, keyed by its manifest digest (a multi-arch index has none: each platform image
+  // has its own, so it follows the platform shown), or one homebrew bottle, keyed by the bottle's digest. An image's
+  // waits for the manifest, which says whether the digest is an index's.
+  const sbomDigest = isHomebrew ? bottleDigestOf(selected?.path) : imageDigest;
   const sbomFilter = { ecosystem, name, digest: sbomDigest };
-  const sbomStatus = useSBOMStatus(tenantID, sbomFilter, Boolean(sbomDigest));
+  const sbomStatus = useSBOMStatus(
+    tenantID,
+    sbomFilter,
+    Boolean(sbomDigest) && (isHomebrew || manifest.isSuccess),
+  );
 
   const entitlements = useEntitlements(me.organization.id);
   // A plan this caller can't read (null, no organization role) locks nothing: the server decides.
