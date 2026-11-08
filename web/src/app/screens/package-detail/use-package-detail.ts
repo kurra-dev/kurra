@@ -3,11 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 
 import { useAuth } from "../../lib/auth";
+import { splitCatalogEcosystem } from "../../lib/ecosystem-id";
 import {
   useAdvisoryVerdicts,
   useArtifact,
   useArtifactDetails,
   useEntitlements,
+  useOCIBuildInfo,
   useOCIChartMetadata,
   useOCIImageHistory,
   useOCIImageTags,
@@ -315,6 +317,19 @@ export function usePackageDetail(input: PackageDetailInput) {
   const imageEntries = isImageIndex ? platformEntries : manifestEntries;
   const imageHistory = (isImageIndex ? platformHistory : history).data?.data;
   const imageLoading = (isImageIndex ? platformManifest : manifest).isLoading;
+  // Build info is recorded for an image pulled through a Docker mirror; a chart or a hosted image has none. It waits
+  // for the manifest, which says whether the digest is an index's (whose platform image it is asked for) or an image's.
+  const imageDigest = isImageIndex ? platformDigest : manifestDigest;
+  const catalog = splitCatalogEcosystem(ecosystem);
+  const buildInfo = useOCIBuildInfo(
+    tenantID,
+    { name, digest: imageDigest },
+    catalog.ecosystem === "docker" &&
+      !catalog.hosted &&
+      manifest.isSuccess &&
+      !isHelmChart &&
+      Boolean(imageDigest),
+  );
 
   // An SBOM covers the whole image or chart, keyed by the manifest digest, or
   // one homebrew bottle, keyed by the bottle's digest.
@@ -381,6 +396,7 @@ export function usePackageDetail(input: PackageDetailInput) {
     imageEntries,
     imageHistory: imageHistory ?? [],
     imageLoading,
+    buildInfo,
     sbomFilter,
     sbomStatus,
     entitlements,

@@ -23,6 +23,7 @@ import type {
   GovernanceDecision,
   GovernanceOverride,
   ListMeta,
+  OCIBuildInfo,
   OCIImageHistoryEntry,
   OCIImageTag,
   OCIManifestEntry,
@@ -54,6 +55,12 @@ export interface OCIConfigFilter {
   ecosystem: string;
   name: string;
   config_digest: string;
+}
+
+/** One platform image of a Docker mirror's repository: build info is a mirror's, so it takes no ecosystem. */
+export interface OCIBuildInfoFilter {
+  name: string;
+  digest: string;
 }
 
 const t = (tenantID: string) => `/api/v1/tenants/${tenantID}`;
@@ -183,6 +190,17 @@ export const detailApi = {
     request<{ data: OCIImageHistoryEntry[] }>(
       "GET",
       `${t(tenantID)}/oci-images/history${identityQuery(params)}`,
+      undefined,
+      { signal },
+    ),
+  ociBuildInfo: (
+    tenantID: string,
+    params: OCIBuildInfoFilter,
+    signal?: AbortSignal,
+  ) =>
+    request<{ data: OCIBuildInfo[] }>(
+      "GET",
+      `${t(tenantID)}/oci-images/build-info${queryString(params)}`,
       undefined,
       { signal },
     ),
@@ -348,6 +366,21 @@ export function useOCIImageHistory(
   return useQuery({
     queryKey: ociImageHistoryKey(tenantID, filter),
     queryFn: ({ signal }) => detailApi.ociHistory(tenantID, filter, signal),
+    enabled,
+  });
+}
+
+export const ociBuildInfoKey = (tenantID: string, filter: OCIBuildInfoFilter) =>
+  ["oci-build-info", tenantID, filter] as const;
+
+export function useOCIBuildInfo(
+  tenantID: string,
+  filter: OCIBuildInfoFilter,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ociBuildInfoKey(tenantID, filter),
+    queryFn: ({ signal }) => detailApi.ociBuildInfo(tenantID, filter, signal),
     enabled,
   });
 }

@@ -879,6 +879,186 @@ export function usePackageDetailMessages() {
           "Shown when a Helm chart's metadata isn't recorded. Chart.yaml is a file name.",
       }),
 
+      // Build info
+      buildInfoPanel: t({
+        id: "package-detail.build-info.panel",
+        message: "Build info",
+        comment:
+          "Heading of the panel showing what a container image's build says about itself: its Dockerfile, source and the images it was built from.",
+      }),
+      buildInfoReportedBy: (host: string) =>
+        t({
+          id: "package-detail.build-info.reported-by",
+          message: `Reported by ${{ host }}. The provenance is unsigned: Kurra checks it belongs to this image, not who wrote it.`,
+          comment:
+            "Panel description when Kurra read the image's build provenance. The placeholder is the registry host it came from, such as ghcr.io. Kurra checks the provenance names this image's digest, but nothing signs it, so who produced it and whether it is true cannot be checked.",
+        }),
+      buildInfoReportedByAnnotations: (host: string) =>
+        t({
+          id: "package-detail.build-info.reported-by-annotations",
+          message: `Reported by ${{ host }} in the image's annotations, which are unsigned.`,
+          comment:
+            "Panel description when only the image's annotations are known, no provenance. The placeholder is the registry host, such as ghcr.io. Annotations are labels on the image that anyone who can push it can set.",
+        }),
+      buildInfoForPlatform: (platform: string) =>
+        t({
+          id: "package-detail.build-info.for-platform",
+          message: `Shown for ${{ platform }}.`,
+          comment:
+            "Second sentence of the panel description on a multi-platform image. The placeholder is a platform such as linux/amd64.",
+        }),
+      buildInfoBaseImage: t({
+        id: "package-detail.build-info.base-image",
+        message: "Base image",
+        comment:
+          "Term: the image this image was built on top of, as the image's annotations name it.",
+      }),
+      buildInfoSource: t({
+        id: "package-detail.build-info.source",
+        message: "Source",
+        comment: "Term: the source repository the image was built from.",
+      }),
+      buildInfoRevision: t({
+        id: "package-detail.build-info.revision",
+        message: "Revision",
+        comment:
+          "Term: the commit or ref of the source repository the image was built from.",
+      }),
+      buildInfoDockerfilePath: t({
+        id: "package-detail.build-info.dockerfile-path",
+        message: "Dockerfile path",
+        comment: "Term: where the Dockerfile sits in the source repository.",
+      }),
+      buildInfoBuilder: t({
+        id: "package-detail.build-info.builder",
+        message: "Builder",
+        comment:
+          "Term: who or what ran the build, as the provenance names it (often a CI run URL).",
+      }),
+      buildInfoStatement: t({
+        id: "package-detail.build-info.statement",
+        message: "Provenance",
+        comment:
+          "Term: the kind of provenance statement read, such as SLSA provenance v1.",
+      }),
+      buildInfoMaterials: t({
+        id: "package-detail.build-info.materials",
+        message: "Pulled into the build",
+        comment:
+          "Heading of the list of images and repositories the build used: base images, build stages, tools.",
+      }),
+      buildInfoMaterialsHelp: t({
+        id: "package-detail.build-info.materials-help",
+        message:
+          "Every image and repository the build used, as its provenance lists them: base images, build stages and tools.",
+        comment: "One line under the heading of the list of build inputs.",
+      }),
+      colBuildInput: t({
+        id: "package-detail.build-info.col-input",
+        message: "Input",
+        comment:
+          "Column header: an image or source repository the build used, such as golang:1.26-alpine.",
+      }),
+      colBuildRole: t({
+        id: "package-detail.build-info.col-role",
+        message: "Role",
+        comment:
+          "Column header: what the input was to the build, such as the base image. Empty for an input the provenance does not say more about.",
+      }),
+      colBuildDigest: t({
+        id: "package-detail.build-info.col-digest",
+        message: "Digest",
+        comment:
+          "Column header: the content hash that pins the input, or a git commit for a repository.",
+      }),
+      buildInfoRoleBase: t({
+        id: "package-detail.build-info.role-base",
+        message: "Base image",
+        comment:
+          "Role of the build input whose digest is the one the image's own annotations name as its base image.",
+      }),
+      buildInfoFrontend: t({
+        id: "package-detail.build-info.frontend",
+        message: "Dockerfile syntax",
+        comment:
+          "Role of the build input that is the BuildKit frontend, the image that parses the Dockerfile rather than one the image is built from.",
+      }),
+      buildInfoRoleSource: t({
+        id: "package-detail.build-info.role-source",
+        message: "Source repository",
+        comment: "Role of a build input that is a git repository.",
+      }),
+      buildInfoDockerfile: t({
+        id: "package-detail.build-info.dockerfile",
+        message: "Dockerfile",
+        comment:
+          "Heading of the part showing the image's Dockerfile, and the code block's label when its path is unknown.",
+      }),
+      buildInfoDockerfileHelp: t({
+        id: "package-detail.build-info.dockerfile-help",
+        message:
+          "The file the image was built from, as its provenance recorded it: every build stage, with comments and arguments as written. Layers shows what ended up in the image instead: the final stage's steps, after the base image's own, so the two can look different.",
+        comment:
+          "One line under the Dockerfile heading, explaining why it differs from the Layers panel. Layers is the name of another panel on the page; keep it the same as that panel's heading.",
+      }),
+      buildInfoDockerfileTruncated: t({
+        id: "package-detail.build-info.dockerfile-truncated",
+        message:
+          "The Dockerfile is longer than Kurra keeps; only its start is shown.",
+        comment: "Note under a Dockerfile that was cut to a size limit.",
+      }),
+      buildInfoNoDockerfile: t({
+        id: "package-detail.build-info.no-dockerfile",
+        message:
+          "The provenance carries no Dockerfile: the image was built with minimal provenance.",
+        comment:
+          "Shown in place of the Dockerfile when the image's provenance does not include it. Minimal is the name of a BuildKit provenance mode.",
+      }),
+      buildInfoSubjectMismatch: t({
+        id: "package-detail.build-info.subject-mismatch",
+        message:
+          "The provenance does not name this image as what it describes, so it may belong to another build.",
+        comment:
+          "Warning when the provenance statement's subject is not this image's digest.",
+      }),
+      buildInfoPending: t({
+        id: "package-detail.build-info.pending",
+        message: "Reading the build provenance.",
+        comment: "Shown while Kurra has yet to read the image's provenance.",
+      }),
+      buildInfoNone: t({
+        id: "package-detail.build-info.none",
+        message: "This image publishes no build provenance.",
+        comment:
+          "Shown when the image has no provenance statement to read. Its annotations, if any, are still shown.",
+      }),
+      buildInfoNotCached: t({
+        id: "package-detail.build-info.not-cached",
+        message:
+          "Not read yet. This mirror reads build provenance only when a client's pull brings it through (Docker with the containerd image store does), so it costs the upstream nothing.",
+        comment:
+          "Shown when the mirror is set to read provenance only from what clients pulled and none has yet. Containerd is the name of a component; don't translate it.",
+      }),
+      buildInfoUnlinked: t({
+        id: "package-detail.build-info.unlinked",
+        message:
+          "This image's index was recorded before Kurra kept build provenance, so it is not read.",
+        comment: "Shown for an image recorded by an older version of Kurra.",
+      }),
+      buildInfoOff: t({
+        id: "package-detail.build-info.off",
+        message: "Build provenance is not read for this mirror.",
+        comment:
+          "Shown when the mirror's build info setting is off. The image's annotations, if any, are still shown.",
+      }),
+      buildInfoFailed: (reason: string) =>
+        t({
+          id: "package-detail.build-info.failed",
+          message: `Couldn't read the build provenance: ${reason}`,
+          comment:
+            "Shown when reading the provenance failed. The placeholder is the server's reason, in English.",
+        }),
+
       // SBOM
       sbomPanel: t({
         id: "package-detail.sbom.panel",

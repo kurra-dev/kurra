@@ -81,6 +81,12 @@ export type OCIManifestEntry = Schema<"OciManifestEntry">;
 
 export type OCIImageHistoryEntry = Schema<"OciImageHistoryEntry">;
 
+// One mirror's build info for a platform image: annotations and BuildKit provenance, reported by the upstream and
+// never verified.
+export type OCIBuildInfo = Schema<"OciBuildInfo">;
+
+export type OCIBuildMaterial = Schema<"OciBuildMaterial">;
+
 export type ChartMaintainer = Schema<"OciChartMaintainer">;
 
 export type ChartDependency = Schema<"OciChartDependency">;
