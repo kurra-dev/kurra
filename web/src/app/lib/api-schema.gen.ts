@@ -708,6 +708,19 @@ export interface components {
             };
             slug: string;
         };
+        CreateImageAdvisoryExceptionRequest: {
+            /**
+             * @description Component narrows the exception to one package: a purl without its
+             *     version ("pkg:deb/debian/openssl"). Empty covers every package.
+             */
+            component: string;
+            /** @description Digest narrows it to one image manifest digest. Empty covers every image. */
+            digest: string;
+            expires_at: string;
+            reason: string;
+            /** @description VulnerabilityID is a CVE or any id an advisory goes by (GHSA, DSA, GO-...). */
+            vulnerability_id: string;
+        };
         CreateInviteRequest: {
             github_login: string;
             role: string;
@@ -1305,6 +1318,117 @@ export interface components {
             repository: string;
             size_bytes: number;
             version: string;
+        };
+        "imageadvisory.AffectedPackage": {
+            fixed_in?: string;
+            purl: string;
+        };
+        "imageadvisory.Exception": {
+            component?: string;
+            created_at: string;
+            created_by?: string;
+            digest?: string;
+            expires_at: string;
+            id: string;
+            reason: string;
+            tenant_id: string;
+            vulnerability_id: string;
+        };
+        "imageadvisory.Summary": {
+            awaiting: number;
+            by_severity: {
+                [key: string]: number;
+            };
+            /**
+             * @description Components are the packages that can be evaluated; Awaiting those whose
+             *     OSV family has not finished syncing, so are not evaluated yet.
+             */
+            components: number;
+            /**
+             * @description Fixable are the vulnerabilities with a fixed release newer than what
+             *     the image has, for at least one package they affect.
+             */
+            fixable: number;
+            /**
+             * @description Undecided counts records that named a package but whose versions could
+             *     not be compared with it.
+             */
+            undecided: number;
+            /** @description Unevaluated counts the packages that cannot be evaluated, by Reason. */
+            unevaluated: {
+                [key: string]: number;
+            };
+            vulnerabilities: number;
+        };
+        ImageAdvisoryExceptions: {
+            exceptions: components["schemas"]["imageadvisory.Exception"][];
+        };
+        ImageAdvisoryReport: {
+            /** @description Awaiting are the packages whose advisory data has not finished syncing. */
+            awaiting: string[];
+            evaluated_at?: string;
+            /**
+             * @description Floor is the severity at or above which a fixable vulnerability blocks
+             *     in block mode: advisory_block_severity, else high.
+             */
+            floor: string;
+            /** @description Mode is the tenant's advisory_image_mode: off, report or block. */
+            mode: string;
+            /**
+             * @description Reason says why the state is not_evaluated or pending: no_sbom,
+             *     sbom_pending, sbom_failed or queued.
+             */
+            reason?: string;
+            /**
+             * @description State is not_evaluated, pending, evaluated or stale (the advisory data
+             *     changed since; the findings are the last evaluation's).
+             */
+            state: string;
+            summary?: components["schemas"]["imageadvisory.Summary"];
+            /** @description Unevaluated are the packages that cannot be evaluated, by reason. */
+            unevaluated: components["schemas"]["ImageAdvisoryUnevaluated"][];
+            /**
+             * @description Vulnerabilities are counted once each, by CVE where there is one, most
+             *     severe first.
+             */
+            vulnerabilities: components["schemas"]["ImageAdvisoryVulnerability"][];
+        };
+        ImageAdvisoryUnevaluated: {
+            /**
+             * @description Code is no_advisory_source, unmatchable, unknown_release,
+             *     generic_binary, unparseable_version or unparseable_purl; Detail what it
+             *     is about (amzn, redhat, python).
+             */
+            code: string;
+            detail?: string;
+            purls: string[];
+        };
+        ImageAdvisoryVulnerability: {
+            aliases: string[];
+            /**
+             * @description Blocks says it refuses a pull of this image in block mode; Excepted
+             *     that it would, but exceptions cover every package with a fix.
+             */
+            blocks: boolean;
+            excepted: boolean;
+            /**
+             * @description Fixable says a fixed release is newer than what the image has, for at
+             *     least one package.
+             */
+            fixable: boolean;
+            /**
+             * @description ID is the CVE when its advisories name one, else the advisory's id
+             *     (Finding.Key); Aliases the other ids they go by.
+             */
+            id: string;
+            /**
+             * @description Packages are the image's packages it affects, with the fixed release
+             *     newer than each one's, if any advisory gives one.
+             */
+            packages: components["schemas"]["imageadvisory.AffectedPackage"][];
+            /** @description the highest any advisory gives */
+            severity: string;
+            summary: string;
         };
         IntegrityStatus: {
             /** @description Digest is the sha256 the index gave, when it gave one. */
@@ -2418,9 +2542,24 @@ export interface components {
              */
             decision?: string;
             ecosystem: string;
+            fixable_count?: number;
             kev_count?: number;
             kev_ransomware?: boolean;
+            /**
+             * @description Kind is "package" for a cached package version, "image" for a
+             *     container image digest whose packages have advisories; an image's
+             *     version is its manifest digest.
+             */
+            kind: string;
             name: string;
+            /**
+             * @description PackageCount and FixableCount are an image's: how many of its packages
+             *     the advisories affect, and how many have a fixed release newer than
+             *     the image's. Stale says the advisory data changed since the image was
+             *     evaluated and a new evaluation is queued. Omitted on package rows.
+             */
+            package_count?: number;
+            stale?: boolean;
             version: string;
             /**
              * @description WorstEPSS is the highest-probability EPSS reading among all of the

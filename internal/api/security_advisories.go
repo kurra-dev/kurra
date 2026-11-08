@@ -87,6 +87,10 @@ type rowCVSS struct {
 // advisories from npm's advisory API, every other indexed ecosystem's from
 // OSV data.
 type securityAdvisoryRow struct {
+	// Kind is "package" for a cached package version, "image" for a
+	// container image digest whose packages have advisories; an image's
+	// version is its manifest digest.
+	Kind          string `json:"kind"`
 	Ecosystem     string `json:"ecosystem"`
 	Name          string `json:"name"`
 	Version       string `json:"version"`
@@ -116,6 +120,14 @@ type securityAdvisoryRow struct {
 	WorstKEV      *knownExploited `json:"worst_kev,omitempty"`
 	KEVCount      *int            `json:"kev_count,omitempty"`
 	KEVRansomware *bool           `json:"kev_ransomware,omitempty"`
+
+	// PackageCount and FixableCount are an image's: how many of its packages
+	// the advisories affect, and how many have a fixed release newer than
+	// the image's. Stale says the advisory data changed since the image was
+	// evaluated and a new evaluation is queued. Omitted on package rows.
+	PackageCount *int `json:"package_count,omitempty"`
+	FixableCount *int `json:"fixable_count,omitempty"`
+	Stale        bool `json:"stale,omitempty"`
 
 	// rawAdvisories is the cached advisory array, kept on an emitted row only
 	// so the response-wide EPSS pass can read every advisory, not just the
@@ -264,24 +276,27 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 		principal := PrincipalFrom(c)
 		licensed := decisionLicensedForOrg(ctx, deps, principal.OrganizationID)
 
-		var (
-			rows []securityAdvisoryRow
-			meta securityAdvisoryMeta
-			err  error
-		)
-		switch {
-		case len(decisionFilter) == 0:
-			rows, meta, err = listAdvisoryPage(ctx, deps, principal, tenantID, filter, licensed)
-		case !licensed && slices.Contains(decisionFilter, decisionNotEvaluated):
-			// Every row lacks a decision: same as no filter.
-			rows, meta, err = listAdvisoryPage(ctx, deps, principal, tenantID, filter, licensed)
-		case !licensed:
-			// Nothing has a decision to match.
-			zero := 0
-			rows, meta = []securityAdvisoryRow{}, securityAdvisoryMeta{Total: &zero}
-		default:
-			rows, meta, err = listAdvisoryPageByDecision(ctx, deps, principal, tenantID, filter, decisionFilter)
+		packages := func(cursor string, limit int) ([]securityAdvisoryRow, securityAdvisoryMeta, error) {
+			f := filter
+			f.Cursor, f.Limit = cursor, limit
+			switch {
+			case len(decisionFilter) == 0:
+				return listAdvisoryPage(ctx, deps, principal, tenantID, f, licensed)
+			case !licensed && slices.Contains(decisionFilter, decisionNotEvaluated):
+				// Every row lacks a decision: same as no filter.
+				return listAdvisoryPage(ctx, deps, principal, tenantID, f, licensed)
+			case !licensed:
+				// Nothing has a decision to match.
+				zero := 0
+				return []securityAdvisoryRow{}, securityAdvisoryMeta{Total: &zero}, nil
+			default:
+				return listAdvisoryPageByDecision(ctx, deps, principal, tenantID, f, decisionFilter)
+			}
 		}
+		withImages := len(ecosystems) == 0 || slices.Contains(ecosystems, imageEcosystem)
+		images := ImageAdvisoryFilter{MinSeverity: filter.MinSeverity, Decisions: decisionFilter}
+		pageLimit := pagination.BoundLimit(limit, pagination.DefaultLimit, pagination.MaxLimit)
+		rows, meta, err := listWithImages(ctx, deps.ImageAdvisories, tenantID, images, filter.Cursor, pageLimit, withImages, packages)
 		if errors.Is(err, pagination.ErrInvalidCursor) {
 			WriteError(c, http.StatusBadRequest, CodeBadRequest, "invalid cursor")
 			return
@@ -299,6 +314,7 @@ func listSecurityAdvisoriesHandler(deps Deps) gin.HandlerFunc {
 func buildAdvisoryRow(ctx context.Context, deps Deps, principal auth.Principal, r advisory.TenantAdvisoryRow, licensed bool) securityAdvisoryRow {
 	raw := advisory.ParseRawAdvisories(r.Entry.Advisories)
 	row := securityAdvisoryRow{
+		Kind:          rowKindPackage,
 		Ecosystem:     r.Ecosystem,
 		Name:          r.Name,
 		Version:       r.Version,

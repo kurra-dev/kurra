@@ -189,6 +189,9 @@ type Extensions struct {
 	PyPIProvenance  pypihosted.ProvenanceIngester
 	Provenance      api.ProvenanceReader
 
+	// ImageAdvisories lists images on the security advisories list.
+	ImageAdvisories api.ImageAdvisorySource
+
 	UpstreamAccess api.UpstreamAccessChecker
 
 	// TenantRestoreHooks clean up grants an edition keeps outside the core
