@@ -1021,6 +1021,19 @@ export function usePackageDetailMessages() {
         comment:
           "Warning when the provenance statement's subject is not this image's digest.",
       }),
+      buildInfoSignedProvenance: t({
+        id: "package-detail.build-info.signed-provenance",
+        message:
+          "This image also has build provenance its publisher signed, and Kurra verified it.",
+        comment:
+          "Note at the top of the Build info panel when the image carries signed provenance (a Sigstore-signed attestation) that was verified, unlike the unsigned build info below it.",
+      }),
+      buildInfoSeeProvenance: t({
+        id: "package-detail.build-info.see-provenance",
+        message: "See Provenance",
+        comment:
+          "Link from that note to the Provenance panel on the same page. Provenance is that panel's heading; keep it the same.",
+      }),
       buildInfoPending: t({
         id: "package-detail.build-info.pending",
         message: "Reading the build provenance.",

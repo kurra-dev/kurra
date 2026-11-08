@@ -13668,6 +13668,18 @@ msgstr "Base image"
 msgid "package-detail.build-info.role-source"
 msgstr "Source repository"
 
+#. Link from that note to the Provenance panel on the same page. Provenance is that panel's heading; keep it the same.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.see-provenance"
+msgstr "See Provenance"
+
+#. Note at the top of the Build info panel when the image carries signed provenance (a Sigstore-signed attestation) that was verified, unlike the unsigned build info below it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.signed-provenance"
+msgstr "This image also has build provenance its publisher signed, and Kurra verified it."
+
 #. Term: the source repository the image was built from.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts

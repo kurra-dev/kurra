@@ -116,8 +116,8 @@ func (a *Adapter) verifyNotation(ctx context.Context, art registry.Artifact, con
 	// through a Notation-kind lineage entry so a cosign-vouched child is never
 	// accepted here. See the 2026-10-18 security audit Finding 7.
 	if a.Lineage != nil && art.RegistryID != "" {
-		if _, signer, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageNotation, digest); err == nil && ok && signerIsActive(signer, from) {
-			v.State, v.KeyID = registry.VerificationVerified, signer
+		if p, ok, err := a.Lineage.SignedParent(ctx, art.RegistryID, art.Name, LineageNotation, digest); err == nil && ok && signerIsActive(p.Signer, from) {
+			v.State, v.KeyID = registry.VerificationVerified, p.Signer
 			return v
 		}
 	}
@@ -141,7 +141,7 @@ func (a *Adapter) verifyNotation(ctx context.Context, art registry.Artifact, con
 		switch {
 		case err == nil:
 			v.State, v.KeyID, v.Reason = registry.VerificationVerified, from[res.Trusted].Fingerprint, reasonNotationRevocation
-			a.noteChildren(ctx, art, digest, LineageNotation, v.KeyID, content.Path)
+			a.noteChildren(ctx, art, digest, LineageNotation, v, content.Path)
 			return v
 		case errors.Is(err, notationverify.ErrUntrusted):
 			untrusted = true
