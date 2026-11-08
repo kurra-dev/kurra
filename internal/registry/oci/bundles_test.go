@@ -475,6 +475,40 @@ func TestVerifyAttestation_AKeylessBundleNoSigstoreVouchesForIsInvalid(t *testin
 	}
 }
 
+// GitHub's attest-build-provenance publishes SLSA provenance about the image as
+// a keyless bundle; verified, it is the image's build attestation, and its
+// certificate names the build. The bundle is the real one published for an
+// index of ghcr.io/actions/actions-runner, through the fallback tag as ghcr.io
+// lists it.
+func TestVerifyAttestation_AKeylessSLSAProvenanceBundle(t *testing.T) {
+	const index = "sha256:759a1d94a15b05941aba5196974ff43fe15b4cbba29b694b35cbc32a1166b232"
+	bundle, err := os.ReadFile("testdata/actions-runner.slsa-bundle.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := newReferrerRegistry(t, false)
+	r.attach(index, index, bundle, bundleArtifactType)
+
+	art, file := imageArtOf("docker", index), writeManifest(t, imageManifest)
+	att := r.adapter(keysOf(t, newKey(t))).VerifyAttestation(context.Background(), art, file)
+	if att.State != registry.VerificationVerified || att.Scheme != registry.SchemeAttestation || att.Provenance == nil {
+		t.Fatalf("build attestation = %+v", att)
+	}
+	p := att.Provenance
+	if p.Repository != "https://github.com/actions/runner" || p.PredicateType != slsaV1Predicate || p.Commit == "" || p.Workflow == "" {
+		t.Fatalf("provenance = %+v", p)
+	}
+
+	// The same bundle says nothing about another image.
+	other := digestOf([]byte("another image"))
+	r = newReferrerRegistry(t, false)
+	r.attach(other, other, bundle, bundleArtifactType)
+	art = imageArtOf("docker", other)
+	if att := r.adapter(keysOf(t, newKey(t))).VerifyAttestation(context.Background(), art, file); att.State == registry.VerificationVerified {
+		t.Fatalf("a bundle about another image verified: %+v", att)
+	}
+}
+
 func TestClassifyBundle(t *testing.T) {
 	digest := digestOf(imageManifest)
 	statement := func(predicate string) string {
@@ -492,7 +526,10 @@ func TestClassifyBundle(t *testing.T) {
 		{"keyless, one certificate", map[string]any{"verificationMaterial": map[string]any{"certificate": map[string]string{"rawBytes": "AA"}}, "dsseEnvelope": dsse(cosignSignPredicate)}, true, true},
 		{"keyless, a chain", map[string]any{"verificationMaterial": map[string]any{"x509CertificateChain": map[string]any{}}, "dsseEnvelope": dsse(cosignSignPredicate)}, true, true},
 		{"a key", map[string]any{"verificationMaterial": map[string]any{"publicKey": map[string]string{"hint": "AA"}}, "dsseEnvelope": dsse(cosignSignPredicate)}, true, false},
-		{"another predicate", map[string]any{"verificationMaterial": map[string]any{"publicKey": map[string]string{"hint": "AA"}}, "dsseEnvelope": dsse("https://slsa.dev/provenance/v1")}, false, false},
+		{"keyless SLSA provenance v1", map[string]any{"verificationMaterial": map[string]any{"certificate": map[string]string{"rawBytes": "AA"}}, "dsseEnvelope": dsse(slsaV1Predicate)}, true, true},
+		{"keyless SLSA provenance v0.2", map[string]any{"verificationMaterial": map[string]any{"certificate": map[string]string{"rawBytes": "AA"}}, "dsseEnvelope": dsse(slsaV02Predicate)}, true, true},
+		{"SLSA provenance signed with a key", map[string]any{"verificationMaterial": map[string]any{"publicKey": map[string]string{"hint": "AA"}}, "dsseEnvelope": dsse(slsaV1Predicate)}, false, false},
+		{"keyless, another predicate", map[string]any{"verificationMaterial": map[string]any{"certificate": map[string]string{"rawBytes": "AA"}}, "dsseEnvelope": dsse("https://spdx.dev/Document")}, false, false},
 		{"no verification material", map[string]any{"verificationMaterial": map[string]any{}, "dsseEnvelope": dsse(cosignSignPredicate)}, false, false},
 		{"a message signature", map[string]any{"verificationMaterial": map[string]any{"publicKey": map[string]string{"hint": "AA"}}, "messageSignature": map[string]any{}}, false, false},
 	} {

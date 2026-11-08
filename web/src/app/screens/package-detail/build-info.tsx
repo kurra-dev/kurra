@@ -24,7 +24,12 @@ import {
   type PackageDetailMessages,
 } from "./package-detail.messages";
 import { Section, Unavailable } from "./parts";
-import { bareUrl, httpsHref, statementOf } from "./provenance-facts";
+import {
+  bareUrl,
+  httpsHref,
+  provenanceOf,
+  statementOf,
+} from "./provenance-facts";
 import type { PackageDetailModel } from "./use-package-detail";
 
 /** A value, linked when it is an https URL. */
@@ -194,6 +199,8 @@ export function BuildInfoSection({ m }: { m: PackageDetailModel }) {
   const statement = statementOf(a?.predicate_type);
   const source = a?.source_repository ?? ann?.source;
   const revision = a?.source_ref ?? ann?.revision;
+  // Provenance its publisher signed (a keyless cosign signature or SLSA provenance) is verified, and has a panel.
+  const signed = m.artifact.data ? provenanceOf(m.artifact.data) : undefined;
 
   return (
     <Section
@@ -203,6 +210,12 @@ export function BuildInfoSection({ m }: { m: PackageDetailModel }) {
     >
       {b ? (
         <div className="flex flex-col gap-4">
+          {signed ? (
+            <InlineAlert tone="success">
+              {t.buildInfoSignedProvenance}{" "}
+              <Link href="#provenance-panel">{t.buildInfoSeeProvenance}</Link>
+            </InlineAlert>
+          ) : null}
           {status ? <Unavailable>{status}</Unavailable> : null}
           {a && !a.subject_matches ? (
             <InlineAlert tone="warning">

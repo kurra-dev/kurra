@@ -74,7 +74,9 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   the checksum database, has no box naming the publisher. Who built it, and how, is the Provenance panel. For an
   ecosystem whose attestation is its only check (PyPI, RubyGems, OCI) the attestation is `registry_signature`; npm has
   it as a second record, `upstream_attestation`, beside a real registry signature. The API never repeats one record
-  under both names, so the Trust ledger shows one attestation row per file.
+  under both names, so the Trust ledger shows one attestation row per file. An OCI image's attestation is a keyless
+  Sigstore bundle about it or its index: a cosign signature, or SLSA build provenance (GitHub's attest-build-provenance,
+  `cosign attest`); the Provenance panel's Attestation card names which ("SLSA provenance v1").
 - **Provenance** is a `Section` directly below Trust, driven by the `provenance` object on that attestation record
   (`provenance.tsx`, with `provenance-facts.ts` choosing the record and naming platforms, runners and statements). It
   is absent unless an attestation **verified** and its certificate names the build, so a file with none shows no
@@ -113,7 +115,8 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   for the input pinned to the digest the annotations name as the base (the provenance never says which input is the
   base: a multi-stage build lists every stage's), "Source repository" for a git input; any other input shows a dash.
   A state other than `fetched` is one muted line saying why, and the annotations still show. Links only for https URLs
-  (`httpsHref`).
+  (`httpsHref`). When the image also has signed provenance that verified (the Provenance panel shows), the panel opens
+  with a success note linking to it, since everything else in it is unsigned.
 - Every section, sidebar or main, is a `Section` (Panel with a header strip).
 
 ## Advisories and exploit likelihood
