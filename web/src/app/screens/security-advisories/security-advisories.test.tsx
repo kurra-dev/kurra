@@ -37,7 +37,7 @@ const t = {
   drawerPackageLink: "Package page",
   drawerDescription: (n: number) => `${n} known advisories, most severe first.`,
   drawerMissing:
-    "This version isn't on the current page of the list. Close this panel and find it in the list, or open its package page.",
+    "No advisories are on file for this version in this tenant. It may no longer be cached, or its advisories may have been withdrawn.",
   matchingCount: (n: number) => `${n} matching versions`,
   filterDecision: "Decision",
   filterSeverity: "Severity from",
@@ -89,6 +89,8 @@ interface World {
   total?: boolean;
   /** Extra list meta, for example the EPSS and OSV dates. */
   meta?: Record<string, unknown>;
+  /** What the row endpoint adds to a row, by name: its whole advisory list. */
+  fullRows?: Record<string, Partial<SecurityAdvisoryRow>>;
 }
 
 function stubApi(world: World = {}) {
@@ -97,6 +99,21 @@ function stubApi(world: World = {}) {
   const fn = vi.fn(async (input: string) => {
     const url = new URL(input, "http://x");
     const p = url.pathname;
+    if (p.endsWith("/security/advisories/row")) {
+      const q = url.searchParams;
+      const match = rows.find(
+        (r) =>
+          r.ecosystem === q.get("ecosystem") &&
+          r.name === q.get("name") &&
+          r.version === q.get("version"),
+      );
+      return match
+        ? json({
+            data: { ...match, ...world.fullRows?.[match.name] },
+            meta: {},
+          })
+        : json({ error: { code: "not_found", message: "none" } }, 404);
+    }
     if (p.endsWith("/security/advisories")) {
       if (world.status)
         return json(
@@ -751,11 +768,37 @@ describe("advisories, total and decision filter", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
-  it("says so when the URL's row is not on the page", async () => {
+  it("says so when the URL's row has no advisories on file for this tenant", async () => {
     stubApi({ rows: [withAdvisories] });
     renderPage({ initial: { advisories: "npm|gone|9.9.9" } });
     const drawer = await screen.findByRole("dialog");
     expect(await within(drawer).findByText(t.drawerMissing)).toBeVisible();
+  });
+
+  it("reads every advisory of the row, not only the few the list carries", async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({
+      id: `GHSA-many-${i}`,
+      title: `Advisory number ${i}`,
+      severity: "high",
+    }));
+    const fn = stubApi({
+      rows: [withAdvisories],
+      fullRows: {
+        [withAdvisories.name]: { advisories: many, advisory_count: 30 },
+      },
+    });
+    renderPage({
+      initial: { advisories: `npm|${withAdvisories.name}|1.0.0` },
+    });
+    const drawer = await screen.findByRole("dialog");
+    expect(
+      await within(drawer).findByText("Advisory number 0"),
+    ).toBeInTheDocument();
+    expect(within(drawer).getByText(/of 30/)).toBeInTheDocument();
+    const row = calls(fn, "/security/advisories/row")[0]!.searchParams;
+    expect([row.get("ecosystem"), row.get("name"), row.get("version")]).toEqual(
+      ["npm", withAdvisories.name, "1.0.0"],
+    );
   });
 
   it("closes the drawer when a filter changes", async () => {

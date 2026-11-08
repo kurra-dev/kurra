@@ -9,9 +9,29 @@ import {
 
 import { request } from "../api";
 import { queryString } from "../query-string";
-import type { AdvisoriesFilters, AdvisoriesPage } from "../types-advisories";
+import type {
+  AdvisoriesFilters,
+  AdvisoriesMeta,
+  AdvisoriesPage,
+  SecurityAdvisoryRow,
+} from "../types-advisories";
+
+/** One row of the list, named by its ecosystem, name and version (an image's manifest digest). */
+export interface AdvisoryRowKey {
+  ecosystem: string;
+  name: string;
+  version: string;
+}
 
 export const advisoriesApi = {
+  /** One row with every advisory; the list carries only the most severe few. */
+  row: (tenantID: string, key: AdvisoryRowKey, signal?: AbortSignal) =>
+    request<{ data: SecurityAdvisoryRow; meta: AdvisoriesMeta }>(
+      "GET",
+      `/api/v1/tenants/${tenantID}/security/advisories/row${queryString({ ...key })}`,
+      undefined,
+      { signal },
+    ),
   list: (
     tenantID: string,
     filters: AdvisoriesFilters,
@@ -46,6 +66,18 @@ export const advisoriesOptions = (
       advisoriesApi.list(tenantID, filters, { cursor, limit }, signal),
     placeholderData: keepPreviousData,
   });
+
+/** Every advisory of one row, for its drawer. */
+export function useAdvisoryRow(
+  tenantID: string,
+  key: AdvisoryRowKey | undefined,
+) {
+  return useQuery({
+    queryKey: ["security-advisories", tenantID, "row", key ?? null] as const,
+    queryFn: ({ signal }) => advisoriesApi.row(tenantID, key!, signal),
+    enabled: key !== undefined,
+  });
+}
 
 /**
  * One page of the list. The server cursor only moves forward, so a page is a query of its own (keyed on its

@@ -14,6 +14,21 @@ export const rowId = (r: {
   version: string;
 }) => `${r.ecosystem}|${r.name}|${r.version}`;
 
+/** A `rowId` read back: the ecosystem and version never hold a `|`, the name may. */
+export function parseRowId(
+  id: string | undefined,
+): { ecosystem: string; name: string; version: string } | undefined {
+  if (!id) return undefined;
+  const first = id.indexOf("|");
+  const last = id.lastIndexOf("|");
+  if (first <= 0 || last <= first || last === id.length - 1) return undefined;
+  return {
+    ecosystem: id.slice(0, first),
+    name: id.slice(first + 1, last),
+    version: id.slice(last + 1),
+  };
+}
+
 export const toRows = (data: readonly SecurityAdvisoryRow[]): AdvisoryRow[] =>
   data.map((row) => ({ id: rowId(row), row }));
 
