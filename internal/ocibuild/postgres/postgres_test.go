@@ -231,6 +231,12 @@ func TestStore_TenantIsolation(t *testing.T) {
 	if enqueue, err := f.store.Request(ctx, other, ocibuild.Annotations{}, parserVersion); err != nil || !enqueue {
 		t.Fatalf("Request on the other mirror: enqueue=%v err=%v, want true", enqueue, err)
 	}
+	for _, tc := range []struct{ tenant, registry string }{{f.tenantID, f.mirrorID}, {f.otherTenantID, f.otherMirrorID}} {
+		recs, err := f.store.List(ctx, tc.tenant, repo, platform)
+		if err != nil || len(recs) != 1 || recs[0].RegistryID != tc.registry {
+			t.Fatalf("List for tenant %s = %+v, %v; want its own mirror's row only", tc.tenant, recs, err)
+		}
+	}
 	if err := f.store.ForgetRegistry(ctx, f.tenantID, f.mirrorID); err != nil {
 		t.Fatalf("ForgetRegistry: %v", err)
 	}
