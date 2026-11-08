@@ -86,14 +86,29 @@ export function affectsLayer(a: AdvisoryDetail, digest: string): boolean {
   return (a.packages ?? []).some((p) => p.layer === digest);
 }
 
+/** How many advisories affect one layer, in all and at each severity. */
+export interface LayerAdvisories {
+  total: number;
+  byLevel: Partial<Record<Level, number>>;
+}
+
+/** The levels a layer's counts show, most severe first; the rest are summed after them. */
+export const COUNTED_LEVELS = ["critical", "high", "moderate", "low"] as const;
+export type CountedLevel = (typeof COUNTED_LEVELS)[number];
+
+/** A layer's advisories of none of the counted levels: informational or of unknown severity. */
+export function otherCount(c: LayerAdvisories): number {
+  return COUNTED_LEVELS.reduce((n, l) => n - (c.byLevel[l] ?? 0), c.total);
+}
+
 /**
  * How many of an image's advisories affect a package in each layer, by layer digest; undefined when no affected
  * package names its layer (an SBOM generated before layers were recorded), so no layer can be said to have none.
  */
 export function advisoriesByLayer(
   advisories: readonly AdvisoryDetail[],
-): Map<string, number> | undefined {
-  const counts = new Map<string, number>();
+): Map<string, LayerAdvisories> | undefined {
+  const counts = new Map<string, LayerAdvisories>();
   let known = false;
   for (const a of advisories) {
     const layers = new Set<string>();
@@ -101,7 +116,13 @@ export function advisoriesByLayer(
       if (p.layer) layers.add(p.layer);
     }
     known ||= layers.size > 0;
-    for (const l of layers) counts.set(l, (counts.get(l) ?? 0) + 1);
+    const level = severityLevel(a.severity);
+    for (const l of layers) {
+      const c = counts.get(l) ?? { total: 0, byLevel: {} };
+      c.total += 1;
+      c.byLevel[level] = (c.byLevel[level] ?? 0) + 1;
+      counts.set(l, c);
+    }
   }
   return known || advisories.length === 0 ? counts : undefined;
 }
