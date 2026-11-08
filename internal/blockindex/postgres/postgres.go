@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/uptrace/bun"
 
+	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/blockindex"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/policy"
@@ -37,6 +38,11 @@ type dbBlockedArtifact struct {
 	Status         string          `bun:"status,notnull"`
 	ResolvedAt     *time.Time      `bun:"resolved_at"`
 	AvailableAt    *time.Time      `bun:"available_at"`
+	BlockedBy      *string         `bun:"blocked_by"`
+	ResolvedBy     *string         `bun:"resolved_by"`
+	Resolution     *string         `bun:"resolution"`
+	BlockedByName  *string         `bun:"blocked_by_name,scanonly"`
+	ResolvedByName *string         `bun:"resolved_by_name,scanonly"`
 }
 
 func (r dbBlockedArtifact) toDomain() blockindex.Entry {
@@ -44,6 +50,8 @@ func (r dbBlockedArtifact) toDomain() blockindex.Entry {
 		ID: r.ID, TenantID: r.TenantID, Ecosystem: r.Ecosystem, Name: r.Name, Version: r.Version, Path: r.Path,
 		Gate: r.Gate, FirstBlockedAt: r.FirstBlockedAt, LastBlockedAt: r.LastBlockedAt,
 		BlockCount: r.BlockCount, Status: r.Status, ResolvedAt: r.ResolvedAt, AvailableAt: r.AvailableAt,
+		BlockedBy: deref(r.BlockedBy), BlockedByName: deref(r.BlockedByName),
+		ResolvedBy: deref(r.ResolvedBy), ResolvedByName: deref(r.ResolvedByName), Resolution: deref(r.Resolution),
 	}
 	_ = json.Unmarshal(r.Reasons, &e.Reasons)
 	_ = json.Unmarshal(r.ReferenceIDs, &e.References)
@@ -77,31 +85,37 @@ func (s *Store) Upsert(ctx context.Context, e blockindex.Event, count int64, at 
 	_, err = s.db.NewRaw(`
 INSERT INTO blocked_artifacts AS b
     (tenant_id, ecosystem, name, version, path, gate, reasons, reference_ids,
-     first_blocked_at, last_blocked_at, block_count, available_at)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     first_blocked_at, last_blocked_at, block_count, available_at, blocked_by)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 ON CONFLICT (tenant_id, ecosystem, name, version, path, gate) DO UPDATE SET
     reasons         = EXCLUDED.reasons,
     reference_ids   = EXCLUDED.reference_ids,
     available_at    = EXCLUDED.available_at,
+    blocked_by      = EXCLUDED.blocked_by,
     last_blocked_at = GREATEST(b.last_blocked_at, EXCLUDED.last_blocked_at),
     block_count     = b.block_count + EXCLUDED.block_count,
     status          = CASE WHEN ? THEN b.status ELSE 'active' END,
-    resolved_at     = CASE WHEN ? THEN b.resolved_at ELSE NULL END`,
+    resolved_at     = CASE WHEN ? THEN b.resolved_at ELSE NULL END,
+    resolved_by     = CASE WHEN ? THEN b.resolved_by ELSE NULL END,
+    resolution      = CASE WHEN ? THEN b.resolution ELSE NULL END`,
 		e.TenantID, e.Ecosystem, e.Name, e.Version, e.Path, e.Gate, reasons, refs,
-		at, at, max(count, 1), e.AvailableAt, e.Backlog, e.Backlog).Exec(ctx)
+		at, at, max(count, 1), e.AvailableAt, nullable(e.BlockedBy),
+		e.Backlog, e.Backlog, e.Backlog, e.Backlog).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("blockindex: upsert: %w", err)
 	}
 	return nil
 }
 
-func (s *Store) Resolve(ctx context.Context, tenantID, ecosystem, name, version string, gates []string) error {
+func (s *Store) Resolve(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, ch blockindex.Change) error {
 	if len(gates) == 0 {
 		return nil
 	}
 	q := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
 		Set("status = ?", blockindex.StatusResolved).
 		Set("resolved_at = now()").
+		Set("resolved_by = ?", nullable(ch.By)).
+		Set("resolution = ?", nullable(ch.Cause)).
 		Where("tenant_id = ? AND ecosystem = ? AND name = ?", tenantID, ecosystem, name).
 		Where("gate IN (?)", bun.List(gates)).
 		Where("status IN (?)", bun.List([]string{blockindex.StatusActive, blockindex.StatusExcepted}))
@@ -114,16 +128,19 @@ func (s *Store) Resolve(ctx context.Context, tenantID, ecosystem, name, version 
 	return nil
 }
 
-func (s *Store) MarkExcepted(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, excepted bool) error {
+func (s *Store) MarkExcepted(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, excepted bool, ch blockindex.Change) error {
 	if len(gates) == 0 {
 		return nil
 	}
 	from, to := blockindex.StatusActive, blockindex.StatusExcepted
 	if !excepted {
 		from, to = to, from
+		ch = blockindex.Change{}
 	}
 	q := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
 		Set("status = ?", to).
+		Set("resolved_by = ?", nullable(ch.By)).
+		Set("resolution = ?", nullable(ch.Cause)).
 		Where("tenant_id = ? AND ecosystem = ? AND name = ?", tenantID, ecosystem, name).
 		Where("gate IN (?)", bun.List(gates)).
 		Where("status = ?", from)
@@ -157,16 +174,20 @@ func (s *Store) ListOpen(ctx context.Context, gates []string, afterID string, li
 	return out, nil
 }
 
-func (s *Store) SetStatus(ctx context.Context, tenantID, id, status string) (blockindex.Entry, error) {
+func (s *Store) SetStatus(ctx context.Context, tenantID, id, status string, ch blockindex.Change) (blockindex.Entry, error) {
 	if _, err := uuid.Parse(id); err != nil {
 		return blockindex.Entry{}, blockindex.ErrNotFound
+	}
+	if status == blockindex.StatusActive {
+		ch = blockindex.Change{}
 	}
 	var row dbBlockedArtifact
 	err := s.db.NewRaw(`
 UPDATE blocked_artifacts AS b
-SET status = ?, resolved_at = CASE WHEN ? = 'resolved' THEN now() ELSE NULL END
+SET status = ?, resolved_at = CASE WHEN ? = 'resolved' THEN now() ELSE NULL END,
+    resolved_by = ?, resolution = ?
 WHERE b.tenant_id = ? AND b.id = ?
-RETURNING b.*`, status, status, tenantID, id).Scan(ctx, &row)
+RETURNING b.*, `+actorNames, status, status, nullable(ch.By), nullable(ch.Cause), tenantID, id).Scan(ctx, &row)
 	if errors.Is(err, sql.ErrNoRows) {
 		return blockindex.Entry{}, blockindex.ErrNotFound
 	}
@@ -232,6 +253,8 @@ func (s *Store) ResolveAged(ctx context.Context, now time.Time) (int64, error) {
 	res, err := s.db.NewUpdate().Model((*dbBlockedArtifact)(nil)).
 		Set("status = ?", blockindex.StatusResolved).
 		Set("resolved_at = ?", now).
+		Set("resolved_by = NULL").
+		Set("resolution = ?", blockindex.CauseReleaseAge).
 		Where("status = ? AND available_at IS NOT NULL AND available_at <= ?", blockindex.StatusActive, now).
 		Exec(ctx)
 	if err != nil {
@@ -259,7 +282,8 @@ func (s *Store) ListAcross(ctx context.Context, tenantIDs []string, f blockindex
 		return blockindex.Page{Entries: []blockindex.Entry{}}, nil
 	}
 	limit := pagination.BoundLimit(f.Limit, pagination.DefaultLimit, pagination.MaxLimit)
-	q := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).Where("b.tenant_id IN (?)", bun.List(tenantIDs))
+	q := s.db.NewSelect().Model((*dbBlockedArtifact)(nil)).ColumnExpr("b.*").ColumnExpr(actorNames).
+		Where("b.tenant_id IN (?)", bun.List(tenantIDs))
 	if len(f.Statuses) > 0 {
 		q = q.Where("b.status IN (?)", bun.List(f.Statuses))
 	}
@@ -306,7 +330,8 @@ func (s *Store) Get(ctx context.Context, tenantID, id string) (blockindex.Entry,
 		return blockindex.Entry{}, blockindex.ErrNotFound
 	}
 	var row dbBlockedArtifact
-	err := s.db.NewSelect().Model(&row).Where("b.tenant_id = ? AND b.id = ?", tenantID, id).Scan(ctx)
+	err := s.db.NewSelect().Model(&row).ColumnExpr("b.*").ColumnExpr(actorNames).
+		Where("b.tenant_id = ? AND b.id = ?", tenantID, id).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return blockindex.Entry{}, blockindex.ErrNotFound
 	}
@@ -325,6 +350,36 @@ func jsonList(v []string) (json.RawMessage, error) {
 		return nil, fmt.Errorf("blockindex: encode: %w", err)
 	}
 	return raw, nil
+}
+
+const uuidPattern = `^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`
+
+// actorName is the display name of the actor in column col of b: a user's
+// email, or the name of a service principal of b's tenant; NULL otherwise.
+func actorName(col string) string {
+	id := fmt.Sprintf("substr(b.%s, %d)", col, len(auth.ServicePrincipalActorPrefix)+1)
+	return fmt.Sprintf(`CASE
+    WHEN b.%[1]s ~ '%[2]s' THEN (SELECT u.email FROM users AS u WHERE u.id = b.%[1]s::uuid)
+    WHEN b.%[1]s LIKE '%[3]s%%' AND %[4]s ~ '%[2]s'
+        THEN (SELECT sp.name FROM service_principals AS sp WHERE sp.id = %[4]s::uuid AND sp.tenant_id = b.tenant_id)
+END`, col, uuidPattern, auth.ServicePrincipalActorPrefix, id)
+}
+
+// actorNames selects BlockedByName and ResolvedByName.
+var actorNames = actorName("blocked_by") + " AS blocked_by_name, " + actorName("resolved_by") + " AS resolved_by_name"
+
+func nullable(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func escapeLike(s string) string {

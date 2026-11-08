@@ -794,6 +794,47 @@ export function usePackageDetailMessages() {
         comment:
           "Cell value: Kurra doesn't check Docker or Helm layers against advisories.",
       }),
+      layerAdvisoriesImageWide: t({
+        id: "package-detail.oci.advisories-image-wide",
+        message: "Whole image only",
+        comment:
+          "Cell value in an image layer's Advisories column: the image was checked against advisories as a whole, but its advisories cannot be traced to the layer that holds each package, so the image's Advisories panel holds them.",
+      }),
+      layerAdvisoriesNone: t({
+        id: "package-detail.oci.advisories-none",
+        message: "None",
+        comment:
+          "Cell value in an image layer's Advisories column: no advisory affects a package in this layer.",
+      }),
+      layerAdvisoriesShow: (
+        step: number,
+        c: {
+          critical: number;
+          high: number;
+          moderate: number;
+          low: number;
+          other: number;
+        },
+      ) => {
+        const n = format.number(step);
+        const critical = format.number(c.critical);
+        const high = format.number(c.high);
+        const moderate = format.number(c.moderate);
+        const low = format.number(c.low);
+        const other = format.number(c.other);
+        return t({
+          id: "package-detail.oci.advisories-show-other",
+          message: `Show the advisories for the layer of step ${{ n }}: ${{ critical }} critical, ${{ high }} high, ${{ moderate }} moderate, ${{ low }} low, ${{ other }} other`,
+          comment:
+            "Accessible name of the link in an image layer's Advisories column, which shows how many of the image's advisories affect a package in the layer that step made, at each severity. It shows only those advisories, in the Advisories panel. Other counts advisories of informational or unknown severity.",
+        });
+      },
+      layerAdvisoriesOther: t({
+        id: "package-detail.oci.advisories-other",
+        message: "Informational or unknown severity",
+        comment:
+          "Tooltip on the last of an image layer's severity counts: advisories that are not critical, high, moderate or low.",
+      }),
       manifestNotRecorded: t({
         id: "package-detail.oci.manifest-not-recorded",
         message: "Kurra hasn't recorded the structure of this manifest yet.",
@@ -1414,6 +1455,19 @@ export function usePackageDetailMessages() {
             "In a container image's advisories panel: how many of the image's affected packages have a fixed release, for example 49 of 51 affected packages have a fix.",
         });
       },
+      advisoriesFilters: t({
+        id: "package-detail.advisories.filters",
+        message: "Advisory filters",
+        comment:
+          "Accessible name of the list of filters applied to a container image's advisories panel, for example the layer one.",
+      }),
+      advisoriesLayerFilter: (step: number) =>
+        t({
+          id: "package-detail.advisories.layer-filter",
+          message: `Layer of step ${{ step: format.number(step) }}`,
+          comment:
+            "Removable filter in a container image's advisories panel: only the advisories that affect a package in the layer one step of the Layers table made are shown. The number is the step's position.",
+        }),
       advisoryConfidence: (confidence: "low" | "medium") =>
         confidence === "low"
           ? t({

@@ -10,7 +10,9 @@
 // Extraction is transparent and piggybacked on a real pull: it only ever
 // runs the moment kurra downloads a config blob from upstream for the
 // first time (see maybeRecordOCIConfigMetadata's caller, ociBlobGetHandler)
-// — never on a cache hit, and never as a proactive fetch of its own. Helm's
+// — never as a proactive upstream fetch of its own. A config cached some
+// other way is read back from the cache when its history is first asked
+// for (backfillOCIImageHistory). Helm's
 // own config-blob metadata (Chart.yaml, not a "history" array) shares that
 // same entry point — see oci_helm_chart_metadata.go.
 package api
@@ -20,14 +22,17 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
 	"strings"
 
 	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ociimage"
+	"github.com/kurra-dev/kurra/internal/storage"
 )
 
 // ociMaxConfigBytesForHistory bounds how large a blob kurra will buffer in
@@ -143,6 +148,52 @@ func maybeRecordOCIConfigMetadata(ctx context.Context, deps Deps, tenantID, upst
 		}
 	}
 	return body, true, nil
+}
+
+// backfillOCIImageHistory reads a mirror image's config blob from the
+// tenant's cache and records its history, for a config cached by a path
+// that never passed through ociBlobGetHandler (an SBOM build fetching the
+// image itself) or cached before history was recorded. Nil when the tenant
+// has not cached that config, or on any error: the history stays empty.
+func backfillOCIImageHistory(ctx context.Context, deps Deps, tenantID, ecosystem, name, configDigest string) []ociimage.HistoryEntry {
+	if deps.OCIImages == nil || deps.Catalog == nil || deps.Gateway == nil || !ociimage.ValidDigest(configDigest) {
+		return nil
+	}
+	rec, err := deps.Catalog.Get(ctx, tenantID, ecosystem, name, "", "blobs/"+configDigest)
+	if err != nil {
+		if !errors.Is(err, catalog.ErrNotFound) && !errors.Is(err, catalog.ErrAmbiguous) {
+			slog.WarnContext(ctx, "oci config lookup for history failed", "ecosystem", ecosystem, "name", name, "digest", configDigest, "err", err)
+		}
+		return nil
+	}
+	size, mediaType, ok, err := deps.OCIImages.ConfigDigestSize(ctx, tenantID, rec.UpstreamID, ecosystem, name, configDigest)
+	if err != nil || !ok || mediaType == ociimage.HelmConfigMediaType || size <= 0 || size > ociMaxConfigBytesForHistory {
+		return nil
+	}
+	store, err := deps.Gateway.TenantStorage(ctx, tenantID)
+	if err != nil {
+		return nil
+	}
+	rc, err := store.Get(ctx, rec.StorageKey)
+	if err != nil {
+		if !errors.Is(err, storage.ErrNotFound) {
+			slog.WarnContext(ctx, "oci config read for history failed", "ecosystem", ecosystem, "name", name, "digest", configDigest, "err", err)
+		}
+		return nil
+	}
+	defer func() { _ = rc.Close() }()
+	body, err := io.ReadAll(io.LimitReader(rc, size+1))
+	if err != nil || !configBlobMatches(body, size, configDigest) {
+		return nil
+	}
+	entries, ok := parseOCIImageHistory(body)
+	if !ok {
+		return nil
+	}
+	if err := deps.OCIImages.RecordImageHistory(ctx, tenantID, rec.UpstreamID, ecosystem, name, configDigest, entries); err != nil {
+		slog.WarnContext(ctx, "record oci image history failed", "ecosystem", ecosystem, "name", name, "digest", configDigest, "err", err)
+	}
+	return entries
 }
 
 // configBlobMatches reports whether body is size bytes long and, for a sha256

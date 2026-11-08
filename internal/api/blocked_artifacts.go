@@ -53,6 +53,22 @@ type blockedArtifactResponse struct {
 	// AvailableAt is when a version refused for its release age clears the
 	// policy; the entry resolves then.
 	AvailableAt *time.Time `json:"available_at,omitempty"`
+	// BlockedByID is the user who set a manual block (the governance gate)
+	// and BlockedByName their email; absent for an automated gate and for
+	// an entry recorded before blockers were.
+	BlockedByID   string `json:"blocked_by_id,omitempty"`
+	BlockedByName string `json:"blocked_by_name,omitempty"`
+	// ResolvedByID is the actor whose action resolved or excepted the entry
+	// (a user id, or a service principal or token reference) and
+	// ResolvedByName their display name when known; absent when the system
+	// did it or nobody was recorded.
+	ResolvedByID   string `json:"resolved_by_id,omitempty"`
+	ResolvedByName string `json:"resolved_by_name,omitempty"`
+	// Resolution is what moved the entry out of active: the manual block
+	// was removed, an exception was set, a re-check found it no longer
+	// refused (or excepted), or the minimum release age passed. Absent while
+	// active and on entries changed before causes were recorded.
+	Resolution string `json:"resolution,omitempty" enums:"block_removed,exception,recheck,release_age"`
 }
 
 type blockedArtifactListResponse struct {
@@ -119,6 +135,8 @@ func toBlockedArtifactResponse(e blockindex.Entry) blockedArtifactResponse {
 		Gate: e.Gate, Reasons: e.Reasons, ReferenceIDs: e.References,
 		FirstBlockedAt: e.FirstBlockedAt.UTC(), LastBlockedAt: e.LastBlockedAt.UTC(),
 		BlockCount: e.BlockCount, Status: e.Status, ResolvedAt: utcPtr(e.ResolvedAt), AvailableAt: utcPtr(e.AvailableAt),
+		BlockedByID: e.BlockedBy, BlockedByName: e.BlockedByName,
+		ResolvedByID: e.ResolvedBy, ResolvedByName: e.ResolvedByName, Resolution: e.Resolution,
 	}
 	if r.Reasons == nil {
 		r.Reasons = []string{}
@@ -342,7 +360,8 @@ func recheckBlockedArtifactHandler(deps Deps) gin.HandlerFunc {
 				FieldError{Field: "gate", Message: "not re-checkable"})
 			return
 		}
-		updated, err := blockindex.Recheck(ctx, deps.BlockedArtifacts, deps.BlockRechecker, PrincipalFrom(c).OrganizationID, e)
+		principal := PrincipalFrom(c)
+		updated, err := blockindex.Recheck(ctx, deps.BlockedArtifacts, deps.BlockRechecker, principal.OrganizationID, e, principal.Actor())
 		if err != nil {
 			slog.WarnContext(ctx, "recheck blocked artifact", "entry_id", e.ID, "err", err)
 			WriteError(c, http.StatusBadGateway, CodeBadGateway, "the check could not be completed; try again later")

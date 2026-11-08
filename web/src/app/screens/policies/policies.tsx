@@ -323,6 +323,7 @@ export function Policies({
           ) : null}
           <SettingsInheritance
             key={level}
+            fill
             level={
               level === "organization"
                 ? {

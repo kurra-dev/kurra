@@ -1,6 +1,6 @@
 // The per-ecosystem shapes of the detail body, as the old screen branched: generic (npm, nuget, cargo, PyPI and the
 // rest), multi-file (terraform, maven, go) and OCI (docker, helm). Each returns its main-column sections and its
-// sidebar; the trust panel is appended by the pane for every shape.
+// sidebar; the trust panel is put first by the pane for every shape. An SBOM sits in the sidebar, under the checksums.
 import type { ReactNode } from "react";
 
 import type { ArtifactDetail } from "../../lib/types-package-detail";
@@ -48,7 +48,11 @@ export function genericBody(
   t: PackageDetailMessages,
 ): Body {
   return {
-    sidebar: <ArtifactFacts artifact={a} source={sourceOf(m)} />,
+    sidebar: (
+      <ArtifactFacts artifact={a} source={sourceOf(m)}>
+        {m.isHomebrew ? <SbomSection m={m} /> : null}
+      </ArtifactFacts>
+    ),
     main: (
       <>
         {filesSection(m, dl, t)}
@@ -58,7 +62,6 @@ export function genericBody(
             <SignatureSection artifact={a} ecosystem={m.ecosystem} />
           </>
         ) : null}
-        {m.isHomebrew ? <SbomSection m={m} /> : null}
       </>
     ),
   };
@@ -191,7 +194,9 @@ export function ociBody(
         artifact={a}
         tag={m.currentTag}
         source={sourceOf(m)}
-      />
+      >
+        <SbomSection m={m} />
+      </ManifestFacts>
     ),
     main: (
       <>
@@ -204,7 +209,6 @@ export function ociBody(
         ) : (
           <BuildInfoSection m={m} />
         )}
-        <SbomSection m={m} />
         {a ? (
           <>
             <VulnerabilitiesSection vulnerabilities={a.vulnerabilities} />

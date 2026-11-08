@@ -17,7 +17,16 @@ import {
   useDownloadSBOM,
   useRetrySBOM,
 } from "../../lib/queries/package-detail";
-import type { OCIManifestEntry } from "../../lib/types-package-detail";
+import type {
+  OCIManifestEntry,
+  VulnerabilityStatus,
+} from "../../lib/types-package-detail";
+import { showLayerAdvisories } from "./advisory-reveal";
+import {
+  advisoriesByLayer,
+  COUNTED_LEVELS,
+  otherCount,
+} from "./advisory-summary";
 import { FLUSH_TABLE } from "./flush-table";
 import {
   formatBytes,
@@ -31,6 +40,7 @@ import {
   type PackageDetailMessages,
 } from "./package-detail.messages";
 import { Section, Time, Unavailable } from "./parts";
+import { SeverityCounts } from "./severity-counts";
 import type { PackageDetailModel } from "./use-package-detail";
 
 interface ChartPartRow {
@@ -80,7 +90,88 @@ function chartColumns(
 // An image reads as its Dockerfile: one row per instruction, with the layer (and its size) the instruction produced.
 function stepColumns(
   t: PackageDetailMessages,
+  vulnerabilities: VulnerabilityStatus | undefined,
 ): readonly TableColumn<StepRow>[] {
+  const checked = vulnerabilities?.status === "checked";
+  // An image whose SBOM did not record layers has advisories for the whole image only.
+  const byLayer = checked
+    ? advisoriesByLayer(vulnerabilities.advisories ?? [])
+    : undefined;
+  const wholeImage = checked
+    ? t.layerAdvisoriesImageWide
+    : t.layerAdvisoriesNotChecked;
+  const advisories: TableColumn<StepRow> = byLayer
+    ? {
+        id: "vulns",
+        header: t.colAdvisories,
+        priority: 3,
+        width: 200,
+        sortable: true,
+        // Most severe first: by critical count, then high, moderate, low and the rest.
+        sortValue: (r) => {
+          if (!r.layer) return null;
+          const c = byLayer.get(r.layer.digest);
+          const counts = [
+            ...COUNTED_LEVELS.map((l) => c?.byLevel[l] ?? 0),
+            c ? otherCount(c) : 0,
+          ];
+          return counts.reduce((v, n) => v * 1e3 + Math.min(n, 999), 0);
+        },
+        cell: (r) => {
+          if (!r.layer) return EMPTY_VALUE;
+          const counts = byLayer.get(r.layer.digest);
+          if (!counts) {
+            // Nothing to show in the Advisories panel, so not a link.
+            return (
+              <span>
+                <SeverityCounts
+                  counts={{ total: 0, byLevel: {} }}
+                  otherLabel={t.layerAdvisoriesOther}
+                />
+                <span className="sr-only">{t.layerAdvisoriesNone}</span>
+              </span>
+            );
+          }
+          const digest = r.layer.digest;
+          return (
+            <Link
+              href="#advisories-panel"
+              variant="muted"
+              aria-label={t.layerAdvisoriesShow(r.n, {
+                critical: counts.byLevel.critical ?? 0,
+                high: counts.byLevel.high ?? 0,
+                moderate: counts.byLevel.moderate ?? 0,
+                low: counts.byLevel.low ?? 0,
+                other: otherCount(counts),
+              })}
+              onClick={(e) => {
+                e.preventDefault();
+                showLayerAdvisories({ digest, step: r.n });
+              }}
+            >
+              <SeverityCounts
+                counts={counts}
+                otherLabel={t.layerAdvisoriesOther}
+              />
+            </Link>
+          );
+        },
+      }
+    : {
+        id: "vulns",
+        header: t.colAdvisories,
+        priority: 3,
+        width: 112,
+        // Every layer reads the same, so the order stays as given.
+        sortable: true,
+        sortValue: (r) => (r.layer ? wholeImage : null),
+        cell: (r) =>
+          r.layer ? (
+            <span className="text-fg-muted">{wholeImage}</span>
+          ) : (
+            EMPTY_VALUE
+          ),
+      };
   return [
     {
       id: "step",
@@ -107,26 +198,13 @@ function stepColumns(
       id: "size",
       header: t.colSize,
       priority: 1,
+      width: 104,
       kind: "numeric",
       sortable: true,
       sortValue: (r) => r.layer?.size_bytes ?? null,
       cell: (r) => (r.layer ? formatBytes(r.layer.size_bytes) : EMPTY_VALUE),
     },
-    {
-      id: "vulns",
-      header: t.colAdvisories,
-      priority: 3,
-      width: 112,
-      // Every layer reads "not checked" until layer scanning exists, so the order stays as given.
-      sortable: true,
-      sortValue: (r) => (r.layer ? t.layerAdvisoriesNotChecked : null),
-      cell: (r) =>
-        r.layer ? (
-          <span className="text-fg-muted">{t.layerAdvisoriesNotChecked}</span>
-        ) : (
-          EMPTY_VALUE
-        ),
-    },
+    advisories,
   ];
 }
 
@@ -170,7 +248,7 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
           clientSort
           className={FLUSH_TABLE}
           caption={title}
-          columns={stepColumns(t)}
+          columns={stepColumns(t, m.artifact.data?.vulnerabilities)}
           rows={steps}
           getRowLabel={(r) => t.stepLabel(r.n)}
           detailToggle="always"

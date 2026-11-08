@@ -69,3 +69,17 @@ func TestGatewayFetch_RefusalWithoutGatesUsesFallback(t *testing.T) {
 		t.Fatalf("events = %+v, want one governance refusal", recorded.events)
 	}
 }
+
+// A manual block's refusal names the person who set it.
+func TestGatewayFetch_RefusalNamesWhoBlocked(t *testing.T) {
+	adapter := &fakeAdapter{name: "npm"}
+	gw := New(storagetest.Shared{Store: memstore.New()}, WithUpstreamRateLimit(0, 0))
+	recorded := &recordedRefusals{}
+	gw.Refusals = recorded
+	gw.Blocklist = fakeBlocklistChecker{verdict: policy.Verdict{Decision: policy.Block, Gates: []string{policy.GateGovernance}, DecidedBy: "u1"}}
+
+	_, _, _ = gw.FetchWithAdapter(context.Background(), auth.Principal{TenantID: "t1"}, registry.Artifact{Ecosystem: "npm", Name: "p", Path: "p-1.0.0.tgz"}, adapter)
+	if len(recorded.events) != 1 || recorded.events[0].BlockedBy != "u1" {
+		t.Fatalf("events = %+v, want one refusal blocked by u1", recorded.events)
+	}
+}

@@ -2419,6 +2419,8 @@ definitions:
     properties:
       fixed_in:
         type: string
+      layer:
+        type: string
       name:
         type: string
       purl:
@@ -6206,6 +6208,14 @@ definitions:
       block_count:
         description: BlockCount counts refused downloads.
         type: integer
+      blocked_by_id:
+        description: |-
+          BlockedByID is the user who set a manual block (the governance gate)
+          and BlockedByName their email; absent for an automated gate and for
+          an entry recorded before blockers were.
+        type: string
+      blocked_by_name:
+        type: string
       ecosystem:
         type: string
       first_blocked_at:
@@ -6250,7 +6260,28 @@ definitions:
         items:
           $ref: '#/definitions/internal_api.blockedReferenceResponse'
         type: array
+      resolution:
+        description: |-
+          Resolution is what moved the entry out of active: the manual block
+          was removed, an exception was set, a re-check found it no longer
+          refused (or excepted), or the minimum release age passed. Absent while
+          active and on entries changed before causes were recorded.
+        enum:
+        - block_removed
+        - exception
+        - recheck
+        - release_age
+        type: string
       resolved_at:
+        type: string
+      resolved_by_id:
+        description: |-
+          ResolvedByID is the actor whose action resolved or excepted the entry
+          (a user id, or a service principal or token reference) and
+          ResolvedByName their display name when known; absent when the system
+          did it or nobody was recorded.
+        type: string
+      resolved_by_name:
         type: string
       status:
         enum:
@@ -11739,9 +11770,9 @@ paths:
       description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
         a package detail page''s Layers panel: the per-layer "created by" command
         extracted from the image config blob''s own "history" array, recorded the
-        first time kurra downloaded that config blob from upstream. Empty (not 404)
-        for a config digest kurra has never downloaded, or downloaded before this
-        was recorded.'
+        first time kurra downloaded that config blob from upstream, or read back from
+        the tenant''s cache the first time it is asked for. Empty (not 404) for a
+        config digest this tenant has not cached.'
       parameters:
       - description: Tenant ID
         in: path
@@ -18576,6 +18607,64 @@ paths:
       security:
       - BearerAuth: []
       summary: List this tenant's cached packages with known advisories
+      tags:
+      - security
+  /api/v1/tenants/{tenant_id}/security/advisories/row:
+    get:
+      description: Requires the `governance:read` permission on `tenant_id`, like
+        the list. The list carries at most the ten most severe advisories per row;
+        this returns them all, most severe first, with the same fields and EPSS and
+        KEV readings. The row is a version this tenant has cached (ecosystem, name,
+        version), or a mirrored image (ecosystem docker, version its manifest digest).
+        A version the tenant has not cached, or with nothing on file, is a 404.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Ecosystem
+        in: query
+        name: ecosystem
+        required: true
+        type: string
+      - description: Package or repository name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Version, or an image's manifest digest
+        in: query
+        name: version
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                $ref: '#/definitions/SecurityAdvisory'
+              meta:
+                $ref: '#/definitions/SecurityAdvisoryMeta'
+            type: object
+        "400":
+          description: 'bad_request: ecosystem, name and version are required'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get every advisory of one row of this tenant's security advisories
       tags:
       - security
   /api/v1/tenants/{tenant_id}/security/advisory-verdicts:

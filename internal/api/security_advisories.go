@@ -337,12 +337,18 @@ func buildAdvisoryRow(ctx context.Context, deps Deps, principal auth.Principal, 
 // rowAdvisories returns up to maxRowAdvisories advisories, most severe
 // first (stable, so ties keep upstream order).
 func rowAdvisories(raw []advisory.RawAdvisory) []rowAdvisory {
+	return sortedRowAdvisories(raw, maxRowAdvisories)
+}
+
+// sortedRowAdvisories returns raw most severe first, at most limit of them;
+// 0 keeps all.
+func sortedRowAdvisories(raw []advisory.RawAdvisory, limit int) []rowAdvisory {
 	sorted := slices.Clone(raw)
 	slices.SortStableFunc(sorted, func(a, b advisory.RawAdvisory) int {
 		return advisory.SeverityRank(b.Severity) - advisory.SeverityRank(a.Severity)
 	})
-	if len(sorted) > maxRowAdvisories {
-		sorted = sorted[:maxRowAdvisories]
+	if limit > 0 && len(sorted) > limit {
+		sorted = sorted[:limit]
 	}
 	out := make([]rowAdvisory, len(sorted))
 	for i, a := range sorted {

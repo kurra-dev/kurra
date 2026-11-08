@@ -62,7 +62,7 @@ func (w *RecheckWorker) Work(ctx context.Context, _ *river.Job[RecheckArgs]) err
 				}
 				orgs[e.TenantID] = orgID
 			}
-			updated, err := Recheck(ctx, w.Store, w.Rechecker, orgID, e)
+			updated, err := Recheck(ctx, w.Store, w.Rechecker, orgID, e, "")
 			checked++
 			if err != nil {
 				failed++

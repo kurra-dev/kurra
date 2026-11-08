@@ -41,10 +41,34 @@ type Event struct {
 	// AvailableAt is when a version refused for its release age clears the
 	// policy; nil when unknown or not age-related.
 	AvailableAt *time.Time
+	// BlockedBy is the user who set a manual block; empty for an automated
+	// gate or when nobody is recorded.
+	BlockedBy string
 	// Backlog marks a write that only adds refusals counted earlier (a
 	// coalesced flush). It must not reactivate an entry: an exception or a
 	// resolution that came after those refusals still stands.
 	Backlog bool
+}
+
+// Causes of an entry leaving active, recorded as Entry.Resolution.
+const (
+	// CauseBlockRemoved: the manual block was cleared.
+	CauseBlockRemoved = "block_removed"
+	// CauseException: an exception was set for the artifact.
+	CauseException = "exception"
+	// CauseRecheck: a re-check found the artifact no longer refused, or
+	// covered by an exception.
+	CauseRecheck = "recheck"
+	// CauseReleaseAge: the minimum release age passed.
+	CauseReleaseAge = "release_age"
+)
+
+// Change says what moved entries out of active and who did it.
+type Change struct {
+	// By is the actor (auth.Principal.Actor) whose action it was; empty
+	// when the system did it.
+	By    string
+	Cause string
 }
 
 // ListedGates are the gates whose refusals mark a version in package
@@ -70,6 +94,18 @@ type Entry struct {
 	Status      string
 	ResolvedAt  *time.Time
 	AvailableAt *time.Time
+	// BlockedBy is the user who set a manual block, and BlockedByName their
+	// email; empty for an automated gate or an entry recorded before
+	// blockers were.
+	BlockedBy     string
+	BlockedByName string
+	// ResolvedBy is the actor whose action resolved or excepted the entry,
+	// and ResolvedByName their display name when known; empty when the
+	// system did it or nobody was recorded. Resolution is the Cause*; empty
+	// while active and on entries changed before causes were recorded.
+	ResolvedBy     string
+	ResolvedByName string
+	Resolution     string
 }
 
 // Filter narrows List. Empty slices match everything.
@@ -97,13 +133,14 @@ type Store interface {
 	Upsert(ctx context.Context, e Event, count int64, at time.Time) error
 	// Resolve sets the tenant's active and excepted entries for
 	// ecosystem/name in gates to resolved, for a refusal that has been
-	// lifted. version "" covers every version. A later refusal makes an
-	// entry active again.
-	Resolve(ctx context.Context, tenantID, ecosystem, name, version string, gates []string) error
+	// lifted, recording ch. version "" covers every version. A later
+	// refusal makes an entry active again.
+	Resolve(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, ch Change) error
 	// MarkExcepted sets the tenant's entries for ecosystem/name in gates to
-	// excepted (excepted true) or back to active (false). version "" covers
-	// every version. Entries in other statuses are left alone.
-	MarkExcepted(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, excepted bool) error
+	// excepted (excepted true), recording ch, or back to active (false).
+	// version "" covers every version. Entries in other statuses are left
+	// alone.
+	MarkExcepted(ctx context.Context, tenantID, ecosystem, name, version string, gates []string, excepted bool, ch Change) error
 	List(ctx context.Context, tenantID string, f Filter) (Page, error)
 	// ListAcross is List over several tenants, such as an organization's.
 	ListAcross(ctx context.Context, tenantIDs []string, f Filter) (Page, error)
@@ -111,15 +148,17 @@ type Store interface {
 	// ListOpen pages every tenant's active and excepted entries in gates,
 	// by id, after the given id ("" starts).
 	ListOpen(ctx context.Context, gates []string, afterID string, limit int) ([]Entry, error)
-	// SetStatus moves an entry to status; resolved stamps resolved_at.
-	SetStatus(ctx context.Context, tenantID, id, status string) (Entry, error)
+	// SetStatus moves an entry to status; resolved stamps resolved_at. ch is
+	// recorded for resolved and excepted, and cleared for active.
+	SetStatus(ctx context.Context, tenantID, id, status string, ch Change) (Entry, error)
 	// PruneResolved deletes entries resolved before cutoff.
 	PruneResolved(ctx context.Context, cutoff time.Time) (int64, error)
 	// ActiveVersions lists the versions and files of one package a
 	// ListedGates gate currently refuses for the tenant, with what the gates
 	// said, for marking them in listings.
 	ActiveVersions(ctx context.Context, tenantID, ecosystem, name string) ([]RefusedFile, error)
-	// ResolveAged resolves every active entry whose AvailableAt has passed.
+	// ResolveAged resolves every active entry whose AvailableAt has passed,
+	// with CauseReleaseAge.
 	ResolveAged(ctx context.Context, now time.Time) (int64, error)
 }
 
@@ -176,8 +215,9 @@ type Rechecker interface {
 }
 
 // Recheck re-evaluates e and stores its new status, returning the entry as
-// it now stands.
-func Recheck(ctx context.Context, store Store, rechecker Rechecker, orgID string, e Entry) (Entry, error) {
+// it now stands. by is the actor who asked for the re-check; empty for the
+// system.
+func Recheck(ctx context.Context, store Store, rechecker Rechecker, orgID string, e Entry, by string) (Entry, error) {
 	status, err := rechecker.Recheck(ctx, orgID, e)
 	if err != nil {
 		return e, err
@@ -185,7 +225,7 @@ func Recheck(ctx context.Context, store Store, rechecker Rechecker, orgID string
 	if status == "" || status == e.Status {
 		return e, nil
 	}
-	return store.SetStatus(ctx, e.TenantID, e.ID, status)
+	return store.SetStatus(ctx, e.TenantID, e.ID, status, Change{By: by, Cause: CauseRecheck})
 }
 
 // recordInterval bounds how often one entry is written; refusals in

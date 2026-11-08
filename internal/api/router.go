@@ -1342,6 +1342,7 @@ func NewRouter(deps Deps) http.Handler {
 	// ungated — raw advisory data has no kurra-side judgment or per-
 	// tenant cost to compute.
 	tenants.GET("/security/advisories", RequireAdminPermission(rbac.PermissionGovernanceRead), listSecurityAdvisoriesHandler(deps))
+	tenants.GET("/security/advisories/row", RequireAdminPermission(rbac.PermissionGovernanceRead), securityAdvisoryRowHandler(deps))
 	// Every artifact a gate refused, cached or not.
 	tenants.GET("/security/blocked-artifacts", RequireAdminPermission(rbac.PermissionGovernanceRead), listBlockedArtifactsHandler(deps))
 	tenants.GET("/security/blocked-artifacts/:entry_id", RequireAdminPermission(rbac.PermissionGovernanceRead), getBlockedArtifactHandler(deps))

@@ -232,10 +232,12 @@ export function PackageBrowser({
         }
       >
         <h1 className="sr-only">{t.pageTitle}</h1>
+        {/* The free space is split 2:3 around the landing group, so it sits about 40% down the page. */}
+        {landing && <div aria-hidden className="min-h-0 flex-[2]" />}
         <div
           className={
             landing
-              ? "m-auto flex w-full max-w-form flex-col items-center gap-6"
+              ? "mx-auto flex w-full max-w-form shrink-0 flex-col items-center gap-6"
               : "mx-auto w-full max-w-form"
           }
         >
@@ -252,6 +254,7 @@ export function PackageBrowser({
             </div>
           )}
         </div>
+        {landing && <div aria-hidden className="min-h-0 flex-[3]" />}
       </header>
 
       {mode === "unselected" ? (

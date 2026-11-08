@@ -41,6 +41,19 @@ const scored = (
   },
 });
 
+describe("AdvisoriesTable column widths", () => {
+  it("fixes the exploit signals column so the advisory title takes the free width", () => {
+    renderWithProviders(<AdvisoriesTable advisories={list} />);
+    const inner = document.querySelector<HTMLElement>(
+      '[data-slot="table-inner"]',
+    )!;
+    const tracks = inner.style.getPropertyValue("--x-table-cols-wide");
+    expect(tracks).toContain("184px");
+    expect(tracks).not.toContain("1fr");
+    expect(tracks.match(/fr\b/g)).toHaveLength(1);
+  });
+});
+
 describe("AdvisoriesTable exploit likelihood", () => {
   const mixed = [
     advisory("GHSA-1", "Unscored one", "high"),
