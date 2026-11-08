@@ -210,6 +210,9 @@ type Store interface {
 	Request(ctx context.Context, k Key, ann Annotations, parserVersion int) (enqueue bool, err error)
 	// Get returns k's row; found is false when there is none.
 	Get(ctx context.Context, k Key) (rec Record, found bool, err error)
+	// List returns the tenant's rows for one platform image, one per mirror
+	// it was pulled through, ordered by registry id.
+	List(ctx context.Context, tenantID, name, digest string) ([]Record, error)
 	// AttestationFor finds k's attestation manifest in the indexes recorded
 	// for its repository.
 	AttestationFor(ctx context.Context, k Key) (Link, error)
