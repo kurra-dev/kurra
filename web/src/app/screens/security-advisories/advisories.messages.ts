@@ -362,11 +362,6 @@ export function useAdvisoriesMessages() {
         message: "Decision",
         comment: "Label in the row detail.",
       }),
-      detailAdvisories: t({
-        id: "security-advisories.detail-advisories",
-        message: "Advisories",
-        comment: "Heading of the list of advisories in the row detail.",
-      }),
       advisoryTableLabel: (pkg: string) =>
         t({
           id: "security-advisories.advisory-table-label",
@@ -374,28 +369,6 @@ export function useAdvisoriesMessages() {
           comment:
             "Accessible name of the table of advisories. The placeholder is a package name and version.",
         }),
-      advColToggle: t({
-        id: "security-advisories.adv-col-toggle",
-        message: "Details",
-        comment:
-          "Hidden column header over the buttons that open an advisory's details.",
-      }),
-      advColId: t({
-        id: "security-advisories.adv-col-id",
-        message: "Identifiers",
-        comment:
-          "Column header: the advisory's identifiers, for example GHSA and CVE ids.",
-      }),
-      advColName: t({
-        id: "security-advisories.adv-col-name",
-        message: "Title",
-        comment: "Column header: the advisory's title as its source wrote it.",
-      }),
-      advColSeverity: t({
-        id: "security-advisories.adv-col-severity",
-        message: "Severity",
-        comment: "Column header.",
-      }),
       advColAffected: t({
         id: "security-advisories.adv-col-affected",
         message: "Affected versions",
@@ -440,6 +413,70 @@ export function useAdvisoriesMessages() {
       }),
       advRangeOr: (ranges: string[]) =>
         format.list(ranges, { type: "disjunction" }),
+      advAffectedPackages: t({
+        id: "security-advisories.adv-affected-packages",
+        message: "Affected packages",
+        comment:
+          "Label above the packages inside a container image that an advisory affects.",
+      }),
+      advBySeverity: t({
+        id: "security-advisories.adv-by-severity",
+        message: "Advisories by severity",
+        comment:
+          "Accessible name of the control that shows only the advisories of one severity.",
+      }),
+      advAllSeverities: t({
+        id: "security-advisories.adv-all-severities",
+        message: "All",
+        comment:
+          "Option of the severity control that shows every advisory, whatever its severity.",
+      }),
+      showAdvisories: (count: number) =>
+        t({
+          id: "security-advisories.show-advisories",
+          message: plural(count, {
+            one: "Show the advisory",
+            other: "Show # advisories",
+          }),
+          comment:
+            "Button in the row detail that opens a side panel listing the version's advisories. The number is how many it has.",
+        }),
+      drawerDescription: (count: number) =>
+        t({
+          id: "security-advisories.drawer-description",
+          message: plural(count, {
+            one: "One known advisory.",
+            other: "# known advisories, most severe first.",
+          }),
+          comment:
+            "Under the title of the side panel listing a version's advisories. The number is how many it has.",
+        }),
+      drawerScope: (tenant: string) =>
+        t({
+          id: "security-advisories.drawer-scope",
+          message: `Tenant ${{ tenant }}`,
+          comment:
+            "Chip in the side panel of advisories naming the tenant whose cached version it shows. The placeholder is the tenant name.",
+        }),
+      drawerFallbackTitle: t({
+        id: "security-advisories.drawer-fallback-title",
+        message: "Advisories",
+        comment:
+          "Title of the side panel of advisories while its version is loading or not found.",
+      }),
+      drawerLoading: t({
+        id: "security-advisories.drawer-loading",
+        message: "Loading advisories",
+        comment:
+          "Accessible name of the loading placeholder in the side panel.",
+      }),
+      drawerMissing: t({
+        id: "security-advisories.drawer-missing",
+        message:
+          "This version isn't on the current page of the list. Close this panel and find it in the list, or open its package page.",
+        comment:
+          "Shown in the side panel of advisories when the version it was opened for is not in the list shown.",
+      }),
       cvssHeading: t({
         id: "security-advisories.cvss-heading",
         message: "CVSS",

@@ -42,13 +42,14 @@ import {
   type AdvisoriesSearch,
 } from "./advisories-state";
 import { EpssFooter } from "../../lib/epss-footer";
+import { AdvisoriesDrawer } from "./advisories-drawer";
 import { advisoryColumns } from "./columns";
 import { FilterSelect, type FilterOption } from "./filters";
 import { RowDetail } from "./row-detail";
 import { rowId, rowLabel, toRows } from "./rows";
 
 export interface SecurityAdvisoriesProps {
-  /** The URL's params: filters, `after` and `limit`. */
+  /** The URL's params: filters, `after`, `limit` and the row whose advisories drawer is open. */
   search: AdvisoriesSearch;
   /** Merge these into the URL (a key set to undefined is removed). The route pushes, so Back undoes a change. */
   onSearchChange: (patch: Partial<AdvisoriesSearch>) => void;
@@ -187,9 +188,9 @@ export function SecurityAdvisories({
     );
   });
 
-  // Every change of a filter or the page size starts again from the first page.
+  // Every change of a filter or the page size starts again from the first page, without the drawer's row.
   const change = (patch: Partial<AdvisoriesSearch>) =>
-    onSearchChange({ ...patch, after: undefined });
+    onSearchChange({ ...patch, after: undefined, advisories: undefined });
   const clearAll = () =>
     change({
       ecosystem: undefined,
@@ -364,6 +365,9 @@ export function SecurityAdvisories({
                 <RowDetail
                   row={row}
                   onOpen={onOpenHref}
+                  onShowAdvisories={() =>
+                    onSearchChange({ advisories: row.id })
+                  }
                   lookup={{
                     enabled: entitled,
                     loading: verdicts.isPending,
@@ -411,7 +415,10 @@ export function SecurityAdvisories({
                     onCursorChange={(cursor) => {
                       if (cursor !== null && cursor === next?.cursor)
                         trail.advance(cursor);
-                      onSearchChange({ after: cursor ?? undefined });
+                      onSearchChange({
+                        after: cursor ?? undefined,
+                        advisories: undefined,
+                      });
                     }}
                     previous={trail.previous}
                     next={next}
@@ -448,6 +455,15 @@ export function SecurityAdvisories({
             target={blockTarget}
             onClose={() => setBlockTarget(null)}
           />
+          {search.advisories ? (
+            <AdvisoriesDrawer
+              tenantName={me.tenant.name}
+              row={rows.find((r) => r.id === search.advisories)}
+              status={status}
+              onClose={() => onSearchChange({ advisories: undefined })}
+              onOpen={onOpenHref}
+            />
+          ) : null}
         </>
       )}
     </div>
