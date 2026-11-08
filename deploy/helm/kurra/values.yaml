@@ -424,6 +424,10 @@ extraEnv: []
 #   value: "id:1234567"
 # - name: KURRA_GITHUB_JOIN_EMAIL_DOMAINS # domains whose every mailbox you control
 #   value: "acme.com"
+# Enterprise image only: the OSV families synced for container image
+# contents (all three when unset; about 6 GB of database together):
+# - name: KURRA_OSV_IMAGE_FAMILIES
+#   value: "Wolfi,Bitnami"            # or "none"
 extraEnvFrom: []
 # - secretRef:
 #     name: my-github-oauth-secret

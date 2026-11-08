@@ -14280,6 +14280,102 @@ msgstr "Manual decisions require the Enterprise plan."
 msgid "package-detail.header.need-governance-write"
 msgstr "Setting a manual decision needs the governance:write permission. Ask an administrator for access."
 
+#. Button that hides the lists of packages of a container image that were not checked.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.hide-packages"
+msgstr "Hide packages"
+
+#. Advisories panel of a container image with no software bill of materials (SBOM), so nothing is known about its packages.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.no-sbom"
+msgstr "No SBOM was generated for this image, so its packages haven't been checked. That doesn't mean it has no vulnerabilities."
+
+#. Heading, under a container image's advisories, of the packages inside it that were not checked against advisory data. Followed by their count.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.not-checked"
+msgstr "Packages not checked"
+
+#. Advisories panel of a container image whose SBOM is ready but whose packages have not been checked yet.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.queued"
+msgstr "This image's packages are queued to be checked against advisory data."
+
+#. Group of a container image's packages not checked yet because the advisory data for their distribution is still being downloaded.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.reason-awaiting"
+msgstr "{count, plural, one {# package waits for its advisory data to finish syncing} other {# packages wait for their advisory data to finish syncing}}"
+
+#. Group of a container image's language packages (for example a Python library) that a distribution package installed; the distribution package is checked against its own advisories instead.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.reason-covered-by-os-package"
+msgstr "{count, plural, one {# package installed by an operating system package, which is checked instead} other {# packages installed by operating system packages, which are checked instead}}"
+
+#. Group of a container image's programs, for example a Node.js or Python build, found by their files rather than a package manager, so no advisory names them.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.reason-generic-binary"
+msgstr "{count, plural, one {# program found by its files, not installed by a package manager} other {# programs found by their files, not installed by a package manager}}"
+
+#. Group of a container image's packages whose distribution or package type publishes no advisories Kurra reads, for example Amazon Linux.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.reason-no-advisory-source"
+msgstr "{count, plural, one {# package from a source with no advisory data} other {# packages from sources with no advisory data}}"
+
+#. Group of a container image's packages whose identifier can't be read, or not checked for another reason.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.reason-other"
+msgstr "{count, plural, one {# package that can't be identified} other {# packages that can't be identified}}"
+
+#. Group of a container image's packages from a distribution release with no advisory data, for example Debian unstable.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.reason-unknown-release"
+msgstr "{count, plural, one {# package from a release the advisory data doesn't cover} other {# packages from a release the advisory data doesn't cover}}"
+
+#. Group of a container image's packages whose advisory records exist but can't be matched to the installed packages correctly, for example Red Hat's.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.reason-unmatchable"
+msgstr "{count, plural, one {# package whose advisories can't be matched reliably} other {# packages whose advisories can't be matched reliably}}"
+
+#. Group of a container image's packages with a missing or unreadable version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.reason-unparseable-version"
+msgstr "{count, plural, one {# package with a version that can't be compared} other {# packages with a version that can't be compared}}"
+
+#. Advisories panel of a container image whose software bill of materials (SBOM) failed to generate.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.sbom-failed"
+msgstr "This image's SBOM couldn't be generated, so its packages haven't been checked. That doesn't mean it has no vulnerabilities."
+
+#. Advisories panel of a container image whose software bill of materials (SBOM) is not ready yet.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.sbom-pending"
+msgstr "This image's SBOM is still being generated. Its packages are checked against advisory data once it's ready."
+
+#. Button that lists, under each reason, the packages of a container image that were not checked.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.show-packages"
+msgstr "Show packages"
+
+#. Note above a container image's advisories while it is re-checked after the advisory data changed.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.image.stale"
+msgstr "The advisory data changed since this image was checked. It's being checked again; these are the last results."
+
 #. Cell value: Kurra doesn't check Docker or Helm layers against advisories.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -16121,6 +16217,48 @@ msgstr "Minimum release age"
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.group-verification"
 msgstr "Upstream verification"
+
+#. Help text under the switch for container image advisories with no severity.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.image-block-unknown-help"
+msgstr "Some advisory sources give no severity, so the block severity can't be compared. When on, such an advisory with a fix blocks a container image in Block mode. When off, it never does."
+
+#. Label of the switch that lets an advisory whose source gives no severity refuse a container image pull.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.image-block-unknown-label"
+msgstr "Block images on advisories with no severity"
+
+#. Container images setting: report findings and refuse later pulls of an image with a blocking one.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.image-mode-block"
+msgstr "Block"
+
+#. Help text under the container images setting. SBOM is a software bill of materials. The block severity is the setting above it.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.image-mode-help"
+msgstr "After an image is cached, Kurra checks the packages its SBOM lists against advisory data. Report shows what it finds on the image's page and in Security advisories. Block also refuses later pulls of an image with an advisory at or above the block severity that a newer package fixes. The first pull of an image is never refused."
+
+#. Label of the setting for what Kurra does with the advisories found in a container image's packages.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.image-mode-label"
+msgstr "Container images"
+
+#. Container images setting: their packages aren't checked.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.image-mode-off"
+msgstr "Off"
+
+#. Container images setting: check their packages and show the findings, without refusing pulls.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.image-mode-report"
+msgstr "Report"
 
 #. Why a value can't be edited yet. Override is the name of a button on the same row.
 #. js-lingui-explicit-id

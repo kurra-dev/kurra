@@ -55,7 +55,15 @@ export const ADVISORY_KEYS = {
   block: "advisory_block_severity",
   firstPull: "advisory_block_first_pull",
   failClosed: "advisory_fail_closed",
+  imageMode: "advisory_image_mode",
+  imageBlockUnknown: "advisory_image_block_unknown_severity",
 } as const;
+
+/** What a container image's packages are checked against advisories for; unset means report. */
+export const IMAGE_MODES = ["off", "report", "block"] as const;
+export const DEFAULT_IMAGE_MODE = "report";
+const isImageMode = (v: unknown): v is (typeof IMAGE_MODES)[number] =>
+  (IMAGE_MODES as readonly unknown[]).includes(v);
 
 /** Ecosystems with one fixed public upstream and no upstream row of their own: the only ones a denylist can switch off. */
 export const ECOSYSTEMS = [
@@ -111,8 +119,15 @@ export const OWNED_KEYS: readonly string[] = [
   ...VERIFICATION_OWNED_KEYS,
 ];
 
-const BOOLEAN_FIELDS: readonly Field[] = ["enabled", "firstPull", "failClosed"];
+const BOOLEAN_FIELDS: readonly Field[] = [
+  "enabled",
+  "firstPull",
+  "failClosed",
+  "imageBlockUnknown",
+];
 const SEVERITY_FIELDS: readonly Field[] = ["block"];
+/** Plain-override choices, like the switches: the organization's value is locked in. */
+const CHOICE_FIELDS: readonly Field[] = ["imageMode"];
 
 export const disabledList = (m: SettingsMap): string[] | undefined =>
   Array.isArray(m[DISABLED_KEY])
@@ -313,6 +328,19 @@ export function tenantStates(own: SettingsMap, org: SettingsMap): States {
       };
     } else out[id] = { kind: "inherited", inherited: false };
   }
+  for (const f of CHOICE_FIELDS) {
+    const k = keyOf(f);
+    const id = settingId(f);
+    if (isImageMode(org[k])) {
+      out[id] = { kind: "locked", value: org[k], lockedBy: "organization" };
+    } else if (isImageMode(own[k])) {
+      out[id] = {
+        kind: "overridden",
+        value: own[k],
+        inherited: DEFAULT_IMAGE_MODE,
+      };
+    } else out[id] = { kind: "inherited", inherited: DEFAULT_IMAGE_MODE };
+  }
   for (const f of SEVERITY_FIELDS) {
     const k = keyOf(f);
     const floor = isSeverity(org[k]) ? org[k] : undefined;
@@ -407,7 +435,7 @@ export function applyTenantChanges(
   let list = disabledList(own);
   let listTouched = false;
 
-  for (const f of [...BOOLEAN_FIELDS, ...SEVERITY_FIELDS]) {
+  for (const f of [...BOOLEAN_FIELDS, ...SEVERITY_FIELDS, ...CHOICE_FIELDS]) {
     const v = byId.get(settingId(f));
     if (v !== undefined) next[keyOf(f)] = v;
   }
@@ -492,7 +520,7 @@ function setOrDelete(map: SettingsMap, key: string, value: unknown) {
 /** The tenant's own map with one row's override removed (it inherits again). */
 export function resetTenantSetting(own: SettingsMap, id: string): SettingsMap {
   const next: SettingsMap = { ...own };
-  for (const f of [...BOOLEAN_FIELDS, ...SEVERITY_FIELDS]) {
+  for (const f of [...BOOLEAN_FIELDS, ...SEVERITY_FIELDS, ...CHOICE_FIELDS]) {
     if (settingId(f) === id) delete next[keyOf(f)];
   }
   for (const eco of ECOSYSTEMS) {

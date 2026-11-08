@@ -52,6 +52,68 @@ type ImageVulnerabilityReport struct {
 	CheckedAt  time.Time
 	// Stale says a re-evaluation is queued; the advisories are the last ones.
 	Stale bool
+	// State is not_evaluated, pending, evaluated or stale. ReasonCode says why
+	// for not_evaluated and pending: no_sbom, sbom_pending, sbom_failed or
+	// queued. A source that leaves State empty is read from Checked and Stale.
+	State      string
+	ReasonCode string
+	// Awaiting are the purls of the packages whose advisory data has not
+	// finished syncing, so are not checked yet.
+	Awaiting []string
+	// Unevaluated are the packages that cannot be checked, by reason.
+	Unevaluated []ImageUnevaluated
+}
+
+// ImageUnevaluated is the packages of an image that cannot be checked for
+// one reason: Code (no_advisory_source, unmatchable, unknown_release,
+// generic_binary, unparseable_version, unparseable_purl,
+// covered_by_os_package) and what it is about (amzn, redhat, an OS package).
+type ImageUnevaluated struct {
+	Code   string
+	Detail string
+	Purls  []string
+}
+
+// imageEvaluation is where a mirrored image's evaluation stands, on its
+// vulnerability status.
+type imageEvaluation struct {
+	// State is not_evaluated (nothing is known, never that the image is
+	// clean), pending, evaluated, or stale (the advisory data changed and it
+	// is being checked again; the advisories are the last results).
+	State string `json:"state" enums:"not_evaluated,pending,evaluated,stale"`
+	// Reason says why for not_evaluated and pending.
+	Reason string `json:"reason,omitempty" enums:"no_sbom,sbom_pending,sbom_failed,queued"`
+	// Awaiting are the purls of the packages not checked yet because their
+	// advisory data is still syncing.
+	Awaiting []string `json:"awaiting,omitempty"`
+	// Unevaluated are the packages that cannot be checked, by reason, most
+	// packages first.
+	Unevaluated []imageUnevaluatedGroup `json:"unevaluated,omitempty"`
+} //@name ImageEvaluation
+
+type imageUnevaluatedGroup struct {
+	Code   string   `json:"code" enums:"no_advisory_source,unmatchable,unknown_release,generic_binary,unparseable_version,unparseable_purl,covered_by_os_package"`
+	Detail string   `json:"detail,omitempty"`
+	Purls  []string `json:"purls"`
+} //@name ImageUnevaluatedGroup
+
+// evaluationOf is report's imageEvaluation.
+func evaluationOf(report ImageVulnerabilityReport) *imageEvaluation {
+	e := &imageEvaluation{State: report.State, Reason: report.ReasonCode, Awaiting: report.Awaiting}
+	if e.State == "" {
+		switch {
+		case !report.Checked:
+			e.State = "not_evaluated"
+		case report.Stale:
+			e.State = "stale"
+		default:
+			e.State = "evaluated"
+		}
+	}
+	for _, u := range report.Unevaluated {
+		e.Unevaluated = append(e.Unevaluated, imageUnevaluatedGroup(u))
+	}
+	return e
 }
 
 // imageVulnerabilitiesForDetail is a mirrored image manifest's vulnerability
@@ -68,7 +130,9 @@ func imageVulnerabilitiesForDetail(ctx context.Context, deps Deps, principal aut
 		return notCheckedVulnerabilityStatus("image advisory check temporarily unavailable")
 	}
 	if !report.Checked {
-		return notCheckedVulnerabilityStatus(report.Reason)
+		status := notCheckedVulnerabilityStatus(report.Reason)
+		status.Image = evaluationOf(report)
+		return status
 	}
 	raw := advisory.ParseRawAdvisories(report.Advisories)
 	details := make([]advisoryDetail, len(raw))
@@ -80,7 +144,7 @@ func imageVulnerabilitiesForDetail(ctx context.Context, deps Deps, principal aut
 		}
 	}
 	checkedAt := report.CheckedAt
-	status := vulnerabilityStatus{Status: "checked", CheckedAt: &checkedAt, Advisories: details}
+	status := vulnerabilityStatus{Status: "checked", CheckedAt: &checkedAt, Advisories: details, Image: evaluationOf(report)}
 	if report.Stale {
 		status.Reason = "the advisory data changed since this image was checked; it is being checked again, and these are the last results"
 	}

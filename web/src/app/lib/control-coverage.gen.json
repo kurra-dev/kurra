@@ -592,9 +592,9 @@
         {
           "control": "advisory",
           "name": "Advisory blocking",
-          "level": "not_covered",
+          "level": "partial",
           "cause": "kurra",
-          "detail": "Not covered yet: Kurra generates an SBOM of each image but does not match its packages against advisories, so an image is never reported as clean. That match would run in the background, after the image is cached."
+          "detail": "Checked after the image is cached, from its SBOM: each package is matched against the advisories of its distribution or language, and in block mode a later pull of an image with a fixable advisory at or above the block severity is refused. The first pull is never checked. Packages from Red Hat and UBI, Amazon Linux, Photon OS and SUSE Linux Enterprise, and programs found by their files rather than a package manager (a Node.js or Python build), are listed as not evaluated."
         },
         {
           "control": "license",

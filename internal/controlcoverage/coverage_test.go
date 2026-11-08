@@ -160,11 +160,11 @@ func TestDigestAdaptersMatchTheTable(t *testing.T) {
 	}
 }
 
-// Advisory blocking covers npm through its own advisories and every
-// ecosystem the OSV index holds.
+// Advisory blocking covers npm through its own advisories, every ecosystem
+// the OSV index holds, and Docker through its images' SBOMs.
 func TestAdvisoryCoverageIsNPMAndTheOSVIndex(t *testing.T) {
 	want := slices.Clone(advisory.OSVIndexedEcosystems)
-	want = append(want, string(ecosystem.NPM))
+	want = append(want, string(ecosystem.NPM), string(ecosystem.Docker))
 	for _, eco := range ecosystem.All {
 		if got := controlcoverage.Applies(eco, controlcoverage.Advisory); got != slices.Contains(want, string(eco)) {
 			t.Errorf("%s: advisory coverage is %v, but the OSV index and npm say %v", eco, got, !got)
@@ -359,20 +359,20 @@ func TestSnapshotCarriesTheCause(t *testing.T) {
 	doc := controlcoverage.Snapshot()
 	var found bool
 	for _, row := range doc.Data {
-		if row.Ecosystem != ecosystem.Docker {
+		if row.Ecosystem != ecosystem.Helm {
 			continue
 		}
 		for _, c := range row.Controls {
 			if c.Control == string(controlcoverage.Advisory) {
 				found = true
 				if c.Level != string(controlcoverage.NotCovered) || c.Cause != string(controlcoverage.KurraLacks) {
-					t.Errorf("docker advisory blocking = %s/%s, want not_covered/kurra", c.Level, c.Cause)
+					t.Errorf("helm advisory blocking = %s/%s, want not_covered/kurra", c.Level, c.Cause)
 				}
 			}
 		}
 	}
 	if !found {
-		t.Fatal("the snapshot has no docker advisory blocking")
+		t.Fatal("the snapshot has no helm advisory blocking")
 	}
 }
 
