@@ -172,11 +172,16 @@ type Record struct {
 	Reason string
 	Ann    Annotations
 	// Att is set when State is StateFetched.
-	Att           *Attestation
-	Attempts      int
-	ParserVersion int
-	RequestedAt   time.Time
-	CheckedAt     time.Time
+	Att *Attestation
+	// AttestationDigest and StatementDigest are what the last read that got
+	// that far found, kept when the row is requested again, so a new parser
+	// can read the statement from the cache without the attestation manifest.
+	AttestationDigest string
+	StatementDigest   string
+	Attempts          int
+	ParserVersion     int
+	RequestedAt       time.Time
+	CheckedAt         time.Time
 }
 
 // Link is how a platform image's attestation manifest was found.

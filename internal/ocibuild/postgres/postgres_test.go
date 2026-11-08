@@ -281,8 +281,21 @@ func TestSave_RoundTrip(t *testing.T) {
 	if err := f.store.Save(ctx, ocibuild.Record{Key: k, State: ocibuild.StateNone, ParserVersion: parserVersion, CheckedAt: checked}); err != nil {
 		t.Fatalf("Save none: %v", err)
 	}
-	if rec, _, _ = f.store.Get(ctx, k); rec.Att != nil || rec.State != ocibuild.StateNone {
+	if rec, _, _ = f.store.Get(ctx, k); rec.Att != nil || rec.State != ocibuild.StateNone || rec.StatementDigest != "" {
 		t.Fatalf("record after none = %+v", rec)
+	}
+
+	// A read that stopped short keeps the digests it found, and they survive
+	// the row being requested again.
+	att0, stmt0 := digest("att0"), digest("stmt0")
+	if err := f.store.Save(ctx, ocibuild.Record{Key: k, State: ocibuild.StateNotCached, AttestationDigest: att0, StatementDigest: stmt0, ParserVersion: parserVersion, CheckedAt: checked}); err != nil {
+		t.Fatalf("Save not_cached: %v", err)
+	}
+	if _, err := f.store.Request(ctx, k, ocibuild.Annotations{}, parserVersion+1); err != nil {
+		t.Fatalf("Request: %v", err)
+	}
+	if rec, _, _ = f.store.Get(ctx, k); rec.State != ocibuild.StatePending || rec.AttestationDigest != att0 || rec.StatementDigest != stmt0 {
+		t.Fatalf("record after a new request = %+v; want pending with the digests kept", rec)
 	}
 }
 
