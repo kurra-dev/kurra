@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { OrgMember } from "../../lib/types-activity";
 import type { OrgMembership } from "../../lib/types-org-members";
 import {
+  filterMembers,
   grantCandidates,
   isLastOwner,
   joinMemberships,
@@ -46,6 +47,24 @@ describe("peopleById", () => {
       tenants: ["platform-team", "data-eng"],
     });
     expect(byId.size).toBe(3);
+  });
+});
+
+describe("filterMembers", () => {
+  const rows = joinMemberships(
+    [membership("u1", "owner"), membership("u2", "auditor")],
+    PEOPLE,
+  );
+  const roleName = (r: string) => r[0]!.toUpperCase() + r.slice(1);
+  const emails = (q: string | undefined) =>
+    filterMembers(rows, q, roleName).map((r) => r.email);
+
+  it("matches the email, the role as shown and a tenant, ignoring case", () => {
+    expect(emails("BOB@")).toEqual(["bob@acme.test"]);
+    expect(emails("Audit")).toEqual(["bob@acme.test"]);
+    expect(emails("data-eng")).toEqual(["ada@acme.test"]);
+    expect(emails("  ")).toEqual(["ada@acme.test", "bob@acme.test"]);
+    expect(emails(undefined)).toHaveLength(2);
   });
 });
 

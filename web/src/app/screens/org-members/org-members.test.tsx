@@ -212,6 +212,21 @@ describe("Organization members: list", () => {
     expect(document.title).toBe("Organization members | Kurra");
   });
 
+  it("narrows the list by search text, and says when nobody matches", async () => {
+    stub(world());
+    const { user } = renderPage();
+    await rowOf("ada@acme.test");
+    const box = screen.getByRole("searchbox", {
+      name: "Search organization members",
+    });
+    await user.type(box, "auditor");
+    await waitFor(() => expect(screen.queryByText("ada@acme.test")).toBeNull());
+    expect(await rowOf("bob@acme.test")).toBeTruthy();
+    await user.clear(box);
+    await user.type(box, "nobody-here");
+    expect(await screen.findByText("No matching members")).toBeInTheDocument();
+  });
+
   it("shows user ids when the list of people can't be read, and says so", async () => {
     stub(world({ people: [] }));
     renderPage({

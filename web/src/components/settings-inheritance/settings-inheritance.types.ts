@@ -77,6 +77,8 @@ export type SettingsInheritanceProps = Omit<
   unavailable?: { reason: ReactNode };
   onError?: (error: unknown) => void;
   messages?: Partial<SettingsInheritanceMessages>;
+  /** Fill the container instead of the form's width, for a page whose other content is wider. */
+  fill?: boolean;
 };
 
 export type SettingsInheritanceGroupProps = { group: SettingGroup };

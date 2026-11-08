@@ -59,6 +59,7 @@ import {
 import {
   chipFit,
   column,
+  fillColumn,
   reservedChip,
   actionBar,
   comparisonWrap,
@@ -73,6 +74,8 @@ type Drafts = Readonly<Record<string, SettingValue>>;
 
 type Ctx = {
   level: SettingsLevel;
+  /** The column class: the form's width, or the whole container with `fill`. */
+  column: string;
   drafts: Drafts;
   resetting: ReadonlySet<string>;
   messages: SettingsInheritanceMessages;
@@ -218,11 +221,12 @@ function Row({ setting }: { setting: SettingDefinition }) {
 export function SettingsInheritanceGroup({
   group,
 }: SettingsInheritanceGroupProps) {
+  const ctx = useContext(SihContext);
   return (
     <Panel
       variant="flush"
       data-slot="settings-inheritance-group"
-      className={column}
+      className={ctx?.column ?? column}
     >
       <PanelHeader>
         <PanelTitle level={2}>{group.title}</PanelTitle>
@@ -407,6 +411,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
     unavailable,
     onError,
     messages,
+    fill = false,
     className,
     ref,
     ...rest
@@ -582,9 +587,11 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
     setSaveError(null);
   };
 
+  const columnClass = fill ? fillColumn : column;
   const value = useMemo<Ctx>(
     () => ({
       level,
+      column: columnClass,
       drafts,
       resetting,
       messages: m,
@@ -593,7 +600,17 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
       override,
       reset,
     }),
-    [level, drafts, resetting, m, unavailable, setDraft, override, reset],
+    [
+      level,
+      columnClass,
+      drafts,
+      resetting,
+      m,
+      unavailable,
+      setDraft,
+      override,
+      reset,
+    ],
   );
 
   const scope = level.kind === "tenant" ? level.tenant : level.organization;
@@ -622,7 +639,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
           blocker={navigationBlocker}
           proceeded={proceeded}
         />
-        <FormLayoutHeader className={column}>
+        <FormLayoutHeader className={columnClass}>
           <div className={headerCluster}>
             <FormLayoutTitle level={titleLevel}>{title}</FormLayoutTitle>
             <Chip mono data-slot="settings-inheritance-scope">
@@ -648,13 +665,13 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
           <InlineAlert
             tone="error"
             data-slot="settings-inheritance-error"
-            className={column}
+            className={columnClass}
           >
             {saveError}
           </InlineAlert>
         ) : null}
         {dirty ? (
-          <FormLayoutFooter sticky className={cn(column, actionBar)}>
+          <FormLayoutFooter sticky className={cn(columnClass, actionBar)}>
             <FormLayoutStatus>
               <Icon name="edit" size={16} />
               {m.unsavedChanges}
