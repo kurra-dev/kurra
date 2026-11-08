@@ -198,6 +198,7 @@ function stepColumns(
       id: "size",
       header: t.colSize,
       priority: 1,
+      width: 104,
       kind: "numeric",
       sortable: true,
       sortValue: (r) => r.layer?.size_bytes ?? null,
