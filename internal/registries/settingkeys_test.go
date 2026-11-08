@@ -56,7 +56,7 @@ var acceptedKeys = map[shape][]string{
 	{ecosystem.RPM, registries.KindHosted}:       {"signing"},
 	{ecosystem.Apk, registries.KindMirror}:       {"architectures", "branches", "repositories"},
 	{ecosystem.Apk, registries.KindHosted}:       {"architectures", "repositories", "signing"},
-	{ecosystem.Docker, registries.KindMirror}:    {"blob_fetch_mode"},
+	{ecosystem.Docker, registries.KindMirror}:    {"blob_fetch_mode", "build_info"},
 	{ecosystem.Docker, registries.KindHosted}:    {"gc_grace_hours", "untagged_retention_days"},
 	{ecosystem.Helm, registries.KindMirror}:      {"chart_hosts", "merge_pruned_versions", "oci"},
 	{ecosystem.Helm, registries.KindHosted}:      {"gc_grace_hours", "oci", "signature_policy", "untagged_retention_days"},
@@ -80,6 +80,8 @@ func validValue(s shape, key string) any {
 		return "allow"
 	case "blob_fetch_mode":
 		return "cache_first"
+	case "build_info":
+		return "cache"
 	case "gc_grace_hours", "untagged_retention_days", "valid_until_days":
 		return float64(30)
 	case "merge_pruned_versions", "oci":
@@ -263,6 +265,7 @@ func TestValidateSettings_KeyOfTheOtherKind(t *testing.T) {
 		{shape{ecosystem.Maven, registries.KindMirror}, "version_policy", "applies to hosted registries only"},
 		{shape{ecosystem.Terraform, registries.KindHosted}, "module_passthrough", "applies to mirror registries only"},
 		{shape{ecosystem.Docker, registries.KindHosted}, "blob_fetch_mode", "applies to mirror registries only"},
+		{shape{ecosystem.Docker, registries.KindHosted}, "build_info", "applies to mirror registries only"},
 		{shape{ecosystem.Apk, registries.KindHosted}, "branches", ""},
 	}
 	for _, tc := range cases {

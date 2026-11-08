@@ -205,6 +205,34 @@ func effectiveSettings(eco ecosystem.Ecosystem, settings map[string]any) map[str
 	return out
 }
 
+// SettingBuildInfo is how a Docker mirror reads the build provenance an image
+// publishes in its attestation manifest.
+const SettingBuildInfo = "build_info"
+
+// Build info modes.
+const (
+	// BuildInfoAuto is BuildInfoCache for a Docker Hub mirror without a
+	// credential, whose pulls share the anonymous limit, and BuildInfoFetch
+	// for any other mirror (the default).
+	BuildInfoAuto = "auto"
+	// BuildInfoFetch reads the provenance from the cache, or fetches it from
+	// the upstream when no client has pulled it.
+	BuildInfoFetch = "fetch"
+	// BuildInfoCache reads the provenance only when a client has pulled it, so
+	// it costs the upstream nothing.
+	BuildInfoCache = "cache"
+	// BuildInfoOff never reads it.
+	BuildInfoOff = "off"
+)
+
+// BuildInfo is the build info mode in settings, auto when unset.
+func BuildInfo(settings map[string]any) string {
+	if m, _ := settings[SettingBuildInfo].(string); m != "" {
+		return m
+	}
+	return BuildInfoAuto
+}
+
 // Settings of a hosted Docker registry's garbage collection.
 const (
 	// SettingGCGraceHours is how long a blob nothing refers to is kept
@@ -269,12 +297,21 @@ func validateDockerSettings(kind Kind, settings map[string]any) error {
 			if m, ok := value.(string); !ok || (m != BlobFetchCacheFirst && m != BlobFetchDirect) {
 				return &SettingsError{Key: key, Message: "must be " + BlobFetchCacheFirst}
 			}
+		case SettingBuildInfo:
+			if kind != KindMirror {
+				return &SettingsError{Key: key, Message: "applies to mirror registries only"}
+			}
+			switch value {
+			case BuildInfoAuto, BuildInfoFetch, BuildInfoCache, BuildInfoOff:
+			default:
+				return &SettingsError{Key: key, Message: "must be one of " + BuildInfoAuto + ", " + BuildInfoFetch + ", " + BuildInfoCache + ", " + BuildInfoOff}
+			}
 		case SettingGCGraceHours, SettingUntaggedRetentionDays:
 			if err := validateGCSetting(kind, key, value); err != nil {
 				return err
 			}
 		default:
-			return &SettingsError{Key: key, Message: "is not a setting of a Docker registry; they are " + SettingBlobFetchMode +
+			return &SettingsError{Key: key, Message: "is not a setting of a Docker registry; they are " + SettingBlobFetchMode + " and " + SettingBuildInfo +
 				" (mirrors) and " + SettingGCGraceHours + " and " + SettingUntaggedRetentionDays + " (hosted)"}
 		}
 	}

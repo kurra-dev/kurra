@@ -37,7 +37,8 @@
       "untagged_retention_days"
     ],
     "mirror": [
-      "blob_fetch_mode"
+      "blob_fetch_mode",
+      "build_info"
     ]
   },
   "go": {

@@ -36,9 +36,10 @@ func TestOf(t *testing.T) {
 	reg := registries.Registry{
 		ID: "r1", TenantID: "t1", Ecosystem: ecosystem.Docker,
 		UpstreamURL: "http://host.docker.internal:5001", UpstreamCredentialID: "c1",
+		Settings: map[string]any{registries.SettingBuildInfo: registries.BuildInfoCache},
 	}
 	m, ok := Of(reg)
-	want := Mirror{Ecosystem: ecosystem.Docker, Host: "host.docker.internal:5001", Scheme: "http", RegistryID: "r1", TenantID: "t1", CredentialID: "c1"}
+	want := Mirror{Ecosystem: ecosystem.Docker, Host: "host.docker.internal:5001", Scheme: "http", RegistryID: "r1", TenantID: "t1", CredentialID: "c1", BuildInfo: registries.BuildInfoCache}
 	if !ok || m != want {
 		t.Fatalf("Of = %+v, %v; want %+v", m, ok, want)
 	}
