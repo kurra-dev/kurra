@@ -7,12 +7,17 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/auth"
+	"github.com/kurra-dev/kurra/internal/cache"
+	"github.com/kurra-dev/kurra/internal/catalog"
 	"github.com/kurra-dev/kurra/internal/ociimage"
+	"github.com/kurra-dev/kurra/internal/storage/memstore"
+	"github.com/kurra-dev/kurra/internal/storage/storagetest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -439,6 +444,65 @@ func TestOCIManifestGetHandler_RecordsManifestStructure(t *testing.T) {
 // --- getOCIImageHistoryHandler ----------------------------------------------
 
 func TestGetOCIImageHistoryHandler(t *testing.T) {
+	// A config this tenant cached without its history being recorded, holding body.
+	cachedConfig := func(t *testing.T, body string) (Deps, *fakeOCIImageStore, string) {
+		t.Helper()
+		cfgDigest := ociDigestOf(ociImageConfigBodyWithHistory)
+		store := &fakeOCIImageStore{
+			configSizeBytes:     int64(len(body)),
+			configSizeMediaType: "application/vnd.oci.image.config.v1+json",
+			configSizeOK:        true,
+		}
+		blobs := memstore.New()
+		if _, err := blobs.Put(context.Background(), "t1/docker/cfg", strings.NewReader(body)); err != nil {
+			t.Fatal(err)
+		}
+		deps := Deps{
+			OCIImages: store,
+			Gateway:   cache.New(storagetest.Shared{Store: blobs}),
+			Catalog: &fakeCatalogReader{records: map[string]catalog.Record{
+				"docker/library/alpine//blobs/" + cfgDigest: {StorageKey: "t1/docker/cfg", UpstreamID: "u1"},
+			}},
+		}
+		return deps, store, cfgDigest
+	}
+	getHistory := func(deps Deps, cfgDigest string) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/tenants/t1/oci-images/history?ecosystem=docker&name=library/alpine&config_digest="+cfgDigest, nil)
+		c.Params = gin.Params{{Key: "tenant_id", Value: "t1"}}
+		c.Set(principalContextKey, auth.Principal{TenantID: "t1", Role: tenancy.RoleReader})
+		getOCIImageHistoryHandler(deps)(c)
+		return rec
+	}
+
+	t.Run("reads and records the history of a config cached without it", func(t *testing.T) {
+		deps, store, cfgDigest := cachedConfig(t, ociImageConfigBodyWithHistory)
+		rec := getHistory(deps, cfgDigest)
+
+		var body struct {
+			Data []ociImageHistoryEntrySummary `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		if rec.Code != http.StatusOK || len(body.Data) != 2 || !body.Data[1].EmptyLayer {
+			t.Fatalf("status = %d, data = %+v", rec.Code, body.Data)
+		}
+		if len(store.historyCalls) != 1 || store.historyCalls[0].upstreamID != "u1" || store.historyCalls[0].configDigest != cfgDigest {
+			t.Fatalf("RecordImageHistory calls = %+v", store.historyCalls)
+		}
+	})
+
+	t.Run("leaves the history empty when the cached config is not the digest's bytes", func(t *testing.T) {
+		deps, store, cfgDigest := cachedConfig(t, strings.Replace(ociImageConfigBodyWithHistory, "abc", "xyz", 1))
+		rec := getHistory(deps, cfgDigest)
+
+		if rec.Code != http.StatusOK || strings.TrimSpace(rec.Body.String()) != `{"data":[]}` || len(store.historyCalls) != 0 {
+			t.Fatalf("status = %d, body = %s, calls = %+v", rec.Code, rec.Body.String(), store.historyCalls)
+		}
+	})
+
 	t.Run("returns the data envelope from a real history", func(t *testing.T) {
 		store := &fakeOCIImageStore{history: []ociimage.HistoryEntry{
 			{Position: 0, CreatedBy: "/bin/sh -c #(nop) ADD file:abc in / "},

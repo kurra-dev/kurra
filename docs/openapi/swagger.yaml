@@ -11770,9 +11770,9 @@ paths:
       description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
         a package detail page''s Layers panel: the per-layer "created by" command
         extracted from the image config blob''s own "history" array, recorded the
-        first time kurra downloaded that config blob from upstream. Empty (not 404)
-        for a config digest kurra has never downloaded, or downloaded before this
-        was recorded.'
+        first time kurra downloaded that config blob from upstream, or read back from
+        the tenant''s cache the first time it is asked for. Empty (not 404) for a
+        config digest this tenant has not cached.'
       parameters:
       - description: Tenant ID
         in: path
