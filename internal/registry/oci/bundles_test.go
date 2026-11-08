@@ -177,6 +177,21 @@ func (r *referrerRegistry) attach(image, subject string, bundle []byte, artifact
 	return d
 }
 
+// attachListedAs is attach for a referrer listed under another type than its
+// bundle layer's, as cosign's bundle format lists its signatures in the
+// fallback tag's index.
+func (r *referrerRegistry) attachListedAs(image string, bundle []byte, listed string) string {
+	d := r.attach(image, image, bundle, bundleArtifactType)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.referrers[image] {
+		if r.referrers[image][i].Digest == d {
+			r.referrers[image][i].ArtifactType = listed
+		}
+	}
+	return d
+}
+
 func (r *referrerRegistry) adapter(keys signingkeys.Provider) *Adapter {
 	u, _ := url.Parse(r.srv.URL)
 	a := New("docker", u.Host)
@@ -233,6 +248,32 @@ func TestVerifyContent_AKeyBasedBundleOfAnImage(t *testing.T) {
 				t.Fatalf("build attestation = %+v", att)
 			}
 		})
+	}
+}
+
+// cosign's bundle format lists a signature in the fallback tag's index under
+// the empty config type, or none: it is still read, by its layer.
+func TestVerifyContent_ABundleListedWithoutItsTypeIsRead(t *testing.T) {
+	const emptyConfig = "application/vnd.oci.empty.v1+json"
+	for _, listed := range []string{emptyConfig, ""} {
+		t.Run("listed as "+listed, func(t *testing.T) {
+			digest, key := digestOf(imageManifest), newKey(t)
+			r := newReferrerRegistry(t, false)
+			r.attachListedAs(digest, keyedBundleOf(t, key, digest, cosignSignPredicate), listed)
+			if sig, _ := judge(r.adapter(keysOf(t, key)), digest, t); sig.State != registry.VerificationVerified {
+				t.Fatalf("registry signature = %+v, want verified", sig)
+			}
+		})
+	}
+	// A referrer listed without a type that holds no bundle stays unread.
+	digest, key := digestOf(imageManifest), newKey(t)
+	r := newReferrerRegistry(t, false)
+	r.attach(digest, digest, []byte(`{"spdxVersion":"SPDX-2.3"}`), "application/spdx+json")
+	r.mu.Lock()
+	r.referrers[digest][0].ArtifactType = emptyConfig
+	r.mu.Unlock()
+	if sig, _ := judge(r.adapter(keysOf(t, key)), digest, t); sig.State != registry.VerificationUnsigned {
+		t.Fatalf("registry signature = %+v, want unsigned", sig)
 	}
 }
 
