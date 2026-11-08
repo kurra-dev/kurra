@@ -131,7 +131,7 @@ func (a *Adapter) bundleLookup(ctx context.Context, art registry.Artifact, conte
 	var out []bundleInfo
 	considered := 0
 	for _, d := range refs.descriptors {
-		if !strings.HasPrefix(d.ArtifactType, bundleArtifactPrefix) || !digestRef.MatchString(d.Digest) {
+		if !mayBeBundle(d.ArtifactType) || !digestRef.MatchString(d.Digest) {
 			continue
 		}
 		if considered++; considered > maxBundleReferrers {
@@ -154,6 +154,18 @@ func (a *Adapter) bundleLookup(ctx context.Context, art registry.Artifact, conte
 	e.mu.Unlock()
 	return l
 }
+
+// mayBeBundle reports a referrer that may hold a Sigstore bundle, by the type it
+// is listed under: the bundle type, or none at all. cosign's bundle format lists
+// its signatures in the fallback tag's index under the empty config type
+// (application/vnd.oci.empty.v1+json), so the listing cannot be trusted to name
+// it; referrerLayer reads only a layer that is a bundle.
+func mayBeBundle(artifactType string) bool {
+	return strings.HasPrefix(artifactType, bundleArtifactPrefix) || artifactType == "" || artifactType == ociEmptyMediaType
+}
+
+// ociEmptyMediaType is the OCI empty descriptor's media type.
+const ociEmptyMediaType = "application/vnd.oci.empty.v1+json"
 
 // referrerDescriptor is an entry of a referrers answer.
 type referrerDescriptor struct {
