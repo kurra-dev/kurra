@@ -98,4 +98,19 @@ func TestLineage_KindsAreKeptApart(t *testing.T) {
 	if p, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageAttestation, child); !ok || p.Digest != keyless.Digest {
 		t.Fatalf("attestation kind was overwritten: %+v %v", p, ok)
 	}
+
+	// A Notation signature is a third kind, kept apart from the cosign ones.
+	notary := oci.SignedIndex{Digest: "sha256:" + strings.Repeat("a3", 32), Signer: "EF01"}
+	if _, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageNotation, child); ok {
+		t.Fatal("a cosign signature was read as a Notation signature")
+	}
+	if err := lin.NoteChildren(ctx, reg.ID, "app", oci.LineageNotation, notary, []string{child}); err != nil {
+		t.Fatal(err)
+	}
+	if p, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageNotation, child); !ok || p.Digest != notary.Digest || p.Signer != notary.Signer {
+		t.Fatalf("notation kind = %+v %v", p, ok)
+	}
+	if p, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageSignature, child); !ok || p.Digest != keyed.Digest {
+		t.Fatalf("signature kind was overwritten: %+v %v", p, ok)
+	}
 }
