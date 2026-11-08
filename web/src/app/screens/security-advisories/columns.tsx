@@ -53,7 +53,7 @@ export function advisoryColumns(
             href={href}
             variant="identity"
             mono
-            className="font-normal!"
+            className="min-w-0 font-normal! wrap-anywhere"
             aria-label={t.openPackageLabel(coordinate(r.row))}
             onClick={(e) => {
               if (
