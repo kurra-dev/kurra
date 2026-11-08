@@ -28,6 +28,28 @@ type RawAdvisory struct {
 	Upstream  json.RawMessage `json:"upstream"`
 	Published json.RawMessage `json:"published"`
 	Modified  json.RawMessage `json:"modified"`
+	// Packages are, for a container image's advisory, the packages inside
+	// the image it affects.
+	Packages json.RawMessage `json:"packages"`
+}
+
+// ImagePackage is a package inside a container image that an advisory
+// affects, with the release that fixes it when one is newer than the image's.
+type ImagePackage struct {
+	Purl    string `json:"purl"`
+	Name    string `json:"name"`
+	Version string `json:"version"`
+	FixedIn string `json:"fixed_in,omitempty"`
+} //@name ImagePackage
+
+// ImagePackages are the image packages a has, nil when it names none or they
+// do not decode.
+func (a RawAdvisory) ImagePackages() []ImagePackage {
+	var out []ImagePackage
+	if len(a.Packages) == 0 || json.Unmarshal(a.Packages, &out) != nil {
+		return nil
+	}
+	return out
 }
 
 // ID is an advisory id: a JSON number for npm, a string ("GHSA-…",

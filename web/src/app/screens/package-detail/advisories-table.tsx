@@ -9,6 +9,7 @@ import {
   SEVERITY_RANK,
   SeverityPill,
   severityLevel,
+  type SeverityLevel,
 } from "@/components/severity-pill";
 import { Table, type TableColumn, type TableSort } from "@/components/table";
 import { hasRansomware, kevScore } from "@/lib/kev";
@@ -48,13 +49,18 @@ function compare(
 
 /**
  * The advisories of a version as a sortable table, five rows to a page. Sorting is on the whole list, not the page
- * shown, and starts with the most severe first. Each row is findable by `revealAdvisory` (the Trust row's links),
- * which moves to the page that holds it.
+ * shown, and starts with the most severe first. `level` shows only that severity. Each row is findable by
+ * `revealAdvisory` (the Trust row's links), which moves to the page that holds it, clearing `level` when it hides
+ * the row.
  */
 export function AdvisoriesTable({
   advisories,
+  level,
+  onClearLevel,
 }: {
   advisories: readonly AdvisoryDetail[];
+  level?: SeverityLevel;
+  onClearLevel?: () => void;
 }) {
   const t = usePackageDetailMessages();
   const kev = useKevMessages();
@@ -65,7 +71,7 @@ export function AdvisoriesTable({
   });
   const [view, setView] = useState({ page: 0, reveal: "", tick: 0 });
 
-  const sorted = useMemo(() => {
+  const all = useMemo(() => {
     const rows = advisories.map((advisory) => ({
       id: rowId(advisory.id),
       advisory,
@@ -95,6 +101,13 @@ export function AdvisoriesTable({
         compare(sort.key as Exclude<SortKey, "epss">, x.advisory, y.advisory),
     );
   }, [advisories, sort]);
+  const sorted = useMemo(
+    () =>
+      level
+        ? all.filter((r) => severityLevel(r.advisory.severity) === level)
+        : all,
+    [all, level],
+  );
 
   const pages = Math.max(1, Math.ceil(sorted.length / ADVISORIES_PER_PAGE));
   const page = Math.min(view.page, pages - 1);
@@ -104,8 +117,12 @@ export function AdvisoriesTable({
   useEffect(() => {
     const on = (e: Event) => {
       const id = rowId((e as CustomEvent<string>).detail);
-      const at = sorted.findIndex((r) => r.id === id);
-      if (at < 0) return;
+      let at = sorted.findIndex((r) => r.id === id);
+      if (at < 0) {
+        at = all.findIndex((r) => r.id === id);
+        if (at < 0) return;
+        onClearLevel?.();
+      }
       setView((v) => ({
         page: Math.floor(at / ADVISORIES_PER_PAGE),
         reveal: id,
@@ -114,7 +131,14 @@ export function AdvisoriesTable({
     };
     window.addEventListener(REVEAL_EVENT, on);
     return () => window.removeEventListener(REVEAL_EVENT, on);
-  }, [sorted]);
+  }, [all, sorted, onClearLevel]);
+
+  // A new level starts on its first page.
+  const [shownLevel, setShownLevel] = useState(level);
+  if (shownLevel !== level) {
+    setShownLevel(level);
+    if (!view.reveal) setView((v) => ({ ...v, page: 0 }));
+  }
 
   // After the revealed advisory's page has rendered.
   useEffect(() => {
@@ -137,8 +161,9 @@ export function AdvisoriesTable({
       id: "epss",
       header: kev.columnHeader,
       priority: 2,
-      // The badge (about 167px) and a likelihood pill (about 115px) side by side, plus the cell's padding.
-      width: 320,
+      // Room for the badge (about 167px) and the cell's padding; a likelihood pill beside it wraps below when the
+      // column is narrower, so the advisory's title keeps the width.
+      minWidth: 184,
       sortable: true,
       cell: (r) => (
         <div className="flex flex-wrap items-center gap-1">
@@ -154,9 +179,24 @@ export function AdvisoriesTable({
       priority: 1,
       sortable: true,
       cell: (r) => {
-        const { component, confidence } = r.advisory;
+        const { component, confidence, packages } = r.advisory;
         const notes = [
           component ? t.advisoryComponent(component) : "",
+          packages && packages.length > 0
+            ? t.advisoryAffects(
+                packages
+                  .map((p) =>
+                    p.fixed_in
+                      ? t.advisoryImagePackageFixed(
+                          p.name,
+                          p.version,
+                          p.fixed_in,
+                        )
+                      : t.advisoryImagePackage(p.name, p.version),
+                  )
+                  .join("; "),
+              )
+            : "",
           confidence === "low" || confidence === "medium"
             ? t.advisoryConfidence(confidence)
             : "",

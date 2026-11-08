@@ -33,6 +33,10 @@ const t = {
   matchingCount: (n: number) => `${n} matching versions`,
   filterDecision: "Decision",
   filterSeverity: "Severity from",
+  detailDigest: "Digest",
+  detailPackagesAffected: "Packages affected",
+  detailStale:
+    "The advisory data changed since this image was checked; it is being checked again. These are the last results.",
 };
 
 const me: Me = {
@@ -54,6 +58,7 @@ const row = (
   i: number,
   extra: Partial<SecurityAdvisoryRow> = {},
 ): SecurityAdvisoryRow => ({
+  kind: "package",
   ecosystem: "npm",
   name: i === 0 ? "@scope/left-pad" : `pkg-${i}`,
   version: `1.${i}.0`,
@@ -321,6 +326,66 @@ describe("table", () => {
       (await screen.findAllByText(/GHSA-aaaa-bbbb/)).length,
     ).toBeGreaterThan(0);
     expect(screen.queryByText(t.decisionsLockedTitle)).not.toBeInTheDocument();
+  });
+
+  it("lists a container image by its short digest, without a block action, with its packages in the details", async () => {
+    const digest =
+      "sha256:4a9bf53aa85c0123456789abcdef0123456789abcdef0123456789abcdef0123";
+    stubApi({
+      governance: true,
+      rows: [
+        row(1, {
+          kind: "image",
+          ecosystem: "docker",
+          name: "aquasecurity/trivy",
+          version: digest,
+          advisory_count: 289,
+          package_count: 425,
+          fixable_count: 280,
+          stale: true,
+          advisories: [
+            {
+              id: "CVE-2026-4738",
+              title: "Heap overflow",
+              severity: "critical",
+              url: "https://osv.dev/vulnerability/CVE-2026-4738",
+              packages: [
+                {
+                  purl: "pkg:apk/alpine/libcrypto3@3.3.2-r1?distro=alpine-3.20.3",
+                  name: "libcrypto3",
+                  version: "3.3.2-r1",
+                  fixed_in: "3.3.3-r0",
+                },
+              ],
+            },
+          ],
+        }),
+      ],
+    });
+    const { user } = renderPage();
+    const table = await screen.findByRole("table", { name: t.tableLabel });
+    const link = await within(table).findByRole("link", {
+      name: t.openPackageLabel("aquasecurity/trivy@sha256:4a9bf53aa85c"),
+    });
+    expect(link.getAttribute("href")).toBe(
+      `/dashboard/packages?ecosystem=docker&name=aquasecurity%2Ftrivy&path=${encodeURIComponent(`manifests/${digest}`)}`,
+    );
+    expect(
+      within(table).queryByRole("button", { name: /actions/i }),
+    ).not.toBeInTheDocument();
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
+    );
+    expect(await screen.findByText(t.detailDigest)).toBeInTheDocument();
+    expect(screen.getByText(digest)).toBeInTheDocument();
+    expect(screen.getByText(t.detailPackagesAffected)).toBeInTheDocument();
+    expect(screen.getByText("425")).toBeInTheDocument();
+    expect(screen.getByText("280")).toBeInTheDocument();
+    expect(screen.getByText(t.detailStale)).toBeInTheDocument();
+    // Each advisory says which package inside the image it affects and what fixes it.
+    const packages = document.querySelector('[data-slot="advisory-packages"]');
+    expect(packages).toHaveTextContent("libcrypto3 3.3.2-r1");
+    expect(packages).toHaveTextContent("Fixed in 3.3.3-r0");
   });
 
   it("blocks a version from the row menu with a reason", async () => {

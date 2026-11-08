@@ -197,6 +197,36 @@ describe("AdvisoriesTable exploit signals", () => {
     expect(own).not.toHaveTextContent(/bundled|confidence/);
   });
 
+  it("says under an image advisory's title which packages inside the image it affects and what fixes them", () => {
+    renderWithProviders(
+      <AdvisoriesTable
+        advisories={[
+          {
+            ...advisory("CVE-2026-1", "Heap overflow", "critical"),
+            packages: [
+              {
+                purl: "pkg:deb/debian/libssl3@3.0.11-1?distro=debian-12",
+                name: "libssl3",
+                version: "3.0.11-1",
+                fixed_in: "3.0.15-1",
+              },
+              {
+                purl: "pkg:deb/debian/zlib1g@1.2.13",
+                name: "zlib1g",
+                version: "1.2.13",
+              },
+            ],
+          },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("row", { name: /Heap overflow/ }),
+    ).toHaveTextContent(
+      "Affects libssl3 3.0.11-1, fixed in 3.0.15-1; zlib1g 1.2.13",
+    );
+  });
+
   it("does not render a catalogue link as an anchor in the table cell", () => {
     renderWithProviders(<AdvisoriesTable advisories={mixed} />);
     expect(

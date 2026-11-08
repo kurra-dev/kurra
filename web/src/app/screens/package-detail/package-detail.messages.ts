@@ -1228,6 +1228,51 @@ export function usePackageDetailMessages() {
           comment:
             "Under an advisory's title: the advisory is against a component this package bundles, not the package's own code. The placeholder is the component's name, as written.",
         }),
+      // A name and version, as the image lists them: nothing to translate.
+      advisoryImagePackage: (name: string, version: string) =>
+        `${name} ${version}`,
+      advisoryImagePackageFixed: (
+        name: string,
+        version: string,
+        fixedIn: string,
+      ) =>
+        t({
+          id: "package-detail.advisories.image-package-fixed",
+          message: `${{ name }} ${{ version }}, fixed in ${{ fixedIn }}`,
+          comment:
+            "Under an image advisory's title: a package inside the image it affects, and the newer release that fixes it. The placeholders are the package name, its version in the image and the fixed version.",
+        }),
+      advisoryAffects: (packages: string) =>
+        t({
+          id: "package-detail.advisories.affects",
+          message: `Affects ${{ packages }}`,
+          comment:
+            "Under an image advisory's title: the packages inside the image it affects, already joined into a list.",
+        }),
+      advisoriesBySeverity: t({
+        id: "package-detail.advisories.by-severity",
+        message: "Show advisories by severity",
+        comment:
+          "Accessible name of the control in the advisories panel's heading that shows all advisories or only those of one severity. Each option shows its count.",
+      }),
+      advisoriesAllSeverities: t({
+        id: "package-detail.advisories.all-severities",
+        message: "All",
+        comment:
+          "Option of the severity filter in the advisories panel's heading: show advisories of every severity. Followed by the total count.",
+      }),
+      advisoriesFixable: (fixable: number, packages: number) => {
+        const n = format.number(fixable);
+        return t({
+          id: "package-detail.advisories.fixable",
+          message: `${{ n }} of ${plural(packages, {
+            one: "# affected package has a fix",
+            other: "# affected packages have a fix",
+          })}`,
+          comment:
+            "In a container image's advisories panel: how many of the image's affected packages have a fixed release, for example 49 of 51 affected packages have a fix.",
+        });
+      },
       advisoryConfidence: (confidence: "low" | "medium") =>
         confidence === "low"
           ? t({

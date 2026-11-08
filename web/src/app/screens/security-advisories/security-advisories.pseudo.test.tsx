@@ -27,6 +27,7 @@ const json = (body: unknown, status = 200) =>
 
 const rows: SecurityAdvisoryRow[] = [
   {
+    kind: "package",
     ecosystem: "npm",
     name: "express",
     version: "4.17.1",

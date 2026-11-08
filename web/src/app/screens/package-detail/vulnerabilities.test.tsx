@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
 
+import type { AdvisoryDetail } from "../../lib/types-package-detail";
 import { revealAdvisory } from "./advisory-reveal";
 import { VulnerabilitiesSection } from "./vulnerabilities";
 
@@ -242,5 +243,83 @@ describe("VulnerabilitiesSection known exploited", () => {
       "href",
       "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
     );
+  });
+});
+
+describe("VulnerabilitiesSection severity breakdown", () => {
+  function mixed() {
+    const v = status(12);
+    const severities = ["critical", "high", "high", "low"];
+    v.advisories.forEach((a, i) => {
+      a.severity = severities[i % severities.length]!;
+    });
+    return v; // 3 critical (1, 5, 9), 6 high, 3 low
+  }
+
+  it("counts each severity in the heading, most severe first, and filters the table by one", async () => {
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={mixed()} />,
+    );
+    await screen.findByText("Advisory 1");
+    const levels = within(
+      screen.getByRole("radiogroup", { name: "Show advisories by severity" }),
+    )
+      .getAllByRole("radio")
+      .map((r) => r.getAttribute("aria-label") ?? r.textContent);
+    expect(levels).toHaveLength(4);
+    expect(levels.join("|")).toMatch(/All.*12.*Critical.*3.*High.*6.*Low.*3/);
+
+    await user.click(screen.getByRole("radio", { name: /Critical/ }));
+    expect(titles()).toEqual(["Advisory 1", "Advisory 5", "Advisory 9"]);
+    expect(screen.queryByRole("button", { name: "Next page" })).toBeNull();
+
+    await user.click(screen.getByRole("radio", { name: /All/ }));
+    expect(screen.getByText("1 to 5 of 12")).toBeInTheDocument();
+  });
+
+  it("shows no breakdown when every advisory has the same severity", async () => {
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={status(7)} />);
+    await screen.findByText("Advisory 1");
+    expect(screen.queryByRole("radiogroup")).toBeNull();
+  });
+
+  it("starts a newly chosen severity on its first page", async () => {
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={mixed()} />,
+    );
+    await screen.findByText("Advisory 1");
+    await user.click(screen.getByRole("button", { name: "Next page" }));
+    await user.click(screen.getByRole("radio", { name: /High/ }));
+    expect(screen.getByText("1 to 5 of 6")).toBeInTheDocument();
+  });
+
+  it("clears the severity when a revealed advisory is hidden by it", async () => {
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={mixed()} />,
+    );
+    await screen.findByText("Advisory 1");
+    await user.click(screen.getByRole("radio", { name: /Critical/ }));
+    act(() => revealAdvisory("GHSA-12"));
+    expect(await screen.findByText("Advisory 12")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: /All/ })).toBeChecked();
+  });
+
+  it("says how many of an image's affected packages have a fix", async () => {
+    const v = mixed();
+    const pkg = (name: string, fixed_in?: string) => ({
+      purl: `pkg:apk/alpine/${name}@1.0-r0`,
+      name,
+      version: "1.0-r0",
+      fixed_in,
+    });
+    const advisories: AdvisoryDetail[] = v.advisories;
+    advisories[0]!.packages = [pkg("pcre2", "1.1-r0"), pkg("zlib")];
+    advisories[1]!.packages = [pkg("zlib", "1.2-r0"), pkg("musl")];
+    renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={{ ...v, advisories }} />,
+    );
+    expect(
+      await screen.findByText("2 of 3 affected packages have a fix"),
+    ).toBeInTheDocument();
   });
 });

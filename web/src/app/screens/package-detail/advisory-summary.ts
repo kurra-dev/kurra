@@ -66,3 +66,37 @@ export function summariseMatched(
     kevCount: ordered.filter((id) => onKev.has(id)).length,
   };
 }
+
+/** How many advisories there are at each severity, most severe first; only levels that occur. */
+export function countBySeverity(
+  advisories: readonly AdvisoryDetail[],
+): { level: Level; count: number }[] {
+  const counts = new Map<Level, number>();
+  for (const a of advisories) {
+    const level = severityLevel(a.severity);
+    counts.set(level, (counts.get(level) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort(([x], [y]) => SEVERITY_RANK[y] - SEVERITY_RANK[x])
+    .map(([level, count]) => ({ level, count }));
+}
+
+/**
+ * A container image's affected packages and how many of them have a fixed release for at least one of their
+ * advisories; undefined for a package's own advisories, which name no packages.
+ */
+export function fixablePackages(
+  advisories: readonly AdvisoryDetail[],
+): { packages: number; fixable: number } | undefined {
+  const affected = new Set<string>();
+  const fixable = new Set<string>();
+  for (const a of advisories) {
+    for (const p of a.packages ?? []) {
+      affected.add(p.purl);
+      if (p.fixed_in) fixable.add(p.purl);
+    }
+  }
+  return affected.size > 0
+    ? { packages: affected.size, fixable: fixable.size }
+    : undefined;
+}

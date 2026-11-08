@@ -685,6 +685,11 @@ func lookupArtifactHandler(deps Deps) gin.HandlerFunc {
 			if advisory.IsDistro(pullEcosystem) {
 				return distroVulnerabilitiesForDetail(ctx, deps, tenantID, rec)
 			}
+			if pullEcosystem == imageEcosystem && !hostedFile && deps.ImageAdvisories != nil {
+				principal := PrincipalFrom(c)
+				principal.TenantID = tenantID
+				return imageVulnerabilitiesForDetail(ctx, deps, principal, name, rec.Path)
+			}
 			return vulnerabilitiesForDetail(ctx, deps, pullEcosystem, name, rec.Version, rec.Path)
 		}
 		detail := artifactDetail{

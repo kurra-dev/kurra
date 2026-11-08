@@ -23,7 +23,7 @@ import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { EcosystemGlyphTile } from "../package-browser/ecosystems";
 import type { AdvisoriesMessages } from "./advisories.messages";
 import { DecisionCell } from "./decision-pill";
-import { coordinate, packageHref, type AdvisoryRow } from "./rows";
+import { coordinate, isImage, packageHref, type AdvisoryRow } from "./rows";
 
 /**
  * Columns in the order a reviewer reads a row. A column sorts the rows loaded so far (the API has one order). `onOpen`
@@ -53,7 +53,7 @@ export function advisoryColumns(
             href={href}
             variant="identity"
             mono
-            className="font-normal!"
+            className="min-w-0 font-normal! wrap-anywhere"
             aria-label={t.openPackageLabel(coordinate(r.row))}
             onClick={(e) => {
               if (
@@ -158,8 +158,9 @@ export function advisoryColumns(
       kind: "actions",
       priority: 1,
       width: 56,
+      // Blocking a version is a package override; an image is blocked by the image advisory setting.
       cell: (r) =>
-        r.row.decision === "block" ? null : (
+        r.row.decision === "block" || isImage(r.row) ? null : (
           <DropdownMenu>
             <DropdownMenuRowActionsTrigger rowName={coordinate(r.row)} />
             <DropdownMenuContent align="end">
