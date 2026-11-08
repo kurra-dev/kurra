@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
 
-import type { AdvisoryDetail } from "../../lib/types-package-detail";
+import type {
+  AdvisoryDetail,
+  ImageEvaluation,
+} from "../../lib/types-package-detail";
 import { revealAdvisory } from "./advisory-reveal";
 import { VulnerabilitiesSection } from "./vulnerabilities";
 
@@ -320,6 +323,105 @@ describe("VulnerabilitiesSection severity breakdown", () => {
     );
     expect(
       await screen.findByText("2 of 3 affected packages have a fix"),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("VulnerabilitiesSection container image", () => {
+  it("says why an image has no result yet, never that it is clean", async () => {
+    const cases = [
+      ["pending", "sbom_pending", /SBOM is still being generated/],
+      ["pending", "queued", /queued to be checked/],
+      ["not_evaluated", "no_sbom", /No SBOM was generated.*doesn't mean/],
+      ["not_evaluated", "sbom_failed", /couldn't be generated.*doesn't mean/],
+    ] as const;
+    for (const [state, reason, text] of cases) {
+      const { unmount } = renderWithProviders(
+        <VulnerabilitiesSection
+          vulnerabilities={{
+            status: "not_checked",
+            reason: "English text the panel does not show",
+            image: { state, reason },
+          }}
+        />,
+      );
+      expect(await screen.findByText(text)).toBeInTheDocument();
+      expect(screen.queryByText(/No known advisories/)).toBeNull();
+      unmount();
+    }
+  });
+
+  it("notes a re-check and lists the packages not checked, by reason, on request", async () => {
+    const image: ImageEvaluation = {
+      state: "stale",
+      awaiting: ["pkg:apk/wolfi/glibc@2.40-r1"],
+      unevaluated: [
+        {
+          code: "covered_by_os_package",
+          detail: "python3-jwt",
+          purls: ["pkg:pypi/pyjwt@2.3.0"],
+        },
+        {
+          code: "covered_by_os_package",
+          detail: "python3-cryptography",
+          purls: ["pkg:pypi/cryptography@3.4.8"],
+        },
+        {
+          code: "generic_binary",
+          detail: "node",
+          purls: ["pkg:generic/node@22.1.0"],
+        },
+      ],
+    };
+    const v = { ...status(2), image };
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={v} />,
+    );
+    expect(
+      await screen.findByText(/advisory data changed since this image/),
+    ).toBeInTheDocument();
+    const section = screen
+      .getByRole("heading", { name: /Packages not checked/ })
+      .closest("section")!;
+    const reasons = within(section as HTMLElement)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent);
+    expect(reasons).toEqual([
+      "1 package waits for its advisory data to finish syncing",
+      "2 packages installed by operating system packages, which are checked instead",
+      "1 program found by its files, not installed by a package manager",
+    ]);
+    expect(screen.queryByText("pyjwt 2.3.0")).toBeNull();
+
+    await user.click(screen.getByRole("button", { name: "Show packages" }));
+    expect(screen.getByText("pyjwt 2.3.0")).toBeInTheDocument();
+    expect(screen.getByText("(python3-jwt)")).toBeInTheDocument();
+    expect(screen.getByText("glibc 2.40-r1")).toBeInTheDocument();
+    // A program's detail would only repeat its name.
+    expect(screen.queryByText("(node)")).toBeNull();
+  });
+
+  it("lists the packages not checked under an image with no advisories too", async () => {
+    renderWithProviders(
+      <VulnerabilitiesSection
+        vulnerabilities={{
+          ...status(0),
+          image: {
+            state: "evaluated",
+            unevaluated: [
+              {
+                code: "no_advisory_source",
+                detail: "amzn",
+                purls: ["pkg:rpm/amzn/bash@5.2"],
+              },
+            ],
+          },
+        }}
+      />,
+    );
+    expect(await screen.findByText(/No known advisories/)).toBeInTheDocument();
+    expect(
+      screen.getByText("1 package from a source with no advisory data"),
     ).toBeInTheDocument();
   });
 });
