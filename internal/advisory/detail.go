@@ -34,12 +34,14 @@ type RawAdvisory struct {
 }
 
 // ImagePackage is a package inside a container image that an advisory
-// affects, with the release that fixes it when one is newer than the image's.
+// affects, with the release that fixes it when one is newer than the image's,
+// and the digest of the image layer it is in when that is known.
 type ImagePackage struct {
 	Purl    string `json:"purl"`
 	Name    string `json:"name"`
 	Version string `json:"version"`
 	FixedIn string `json:"fixed_in,omitempty"`
+	Layer   string `json:"layer,omitempty"`
 } //@name ImagePackage
 
 // ImagePackages are the image packages a has, nil when it names none or they

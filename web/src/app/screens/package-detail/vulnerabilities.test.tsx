@@ -7,7 +7,7 @@ import type {
   AdvisoryDetail,
   ImageEvaluation,
 } from "../../lib/types-package-detail";
-import { revealAdvisory } from "./advisory-reveal";
+import { revealAdvisory, showLayerAdvisories } from "./advisory-reveal";
 import { VulnerabilitiesSection } from "./vulnerabilities";
 
 const scrollIntoView = vi.fn();
@@ -324,6 +324,83 @@ describe("VulnerabilitiesSection severity breakdown", () => {
     expect(
       await screen.findByText("2 of 3 affected packages have a fix"),
     ).toBeInTheDocument();
+  });
+});
+
+describe("VulnerabilitiesSection layer filter", () => {
+  const L1 = `sha256:${"1".repeat(64)}`;
+  const L2 = `sha256:${"2".repeat(64)}`;
+  // Advisories 1 and 3 affect a package in L1; 2 and 3 one in L2.
+  function layered() {
+    const v = status(4);
+    const pkg = (name: string, layer: string) => ({
+      purl: `pkg:apk/alpine/${name}@1.0-r0`,
+      name,
+      version: "1.0-r0",
+      layer,
+    });
+    const advisories: AdvisoryDetail[] = v.advisories;
+    advisories[0]!.severity = "critical";
+    advisories[0]!.packages = [pkg("musl", L1)];
+    advisories[1]!.packages = [pkg("zlib", L2)];
+    advisories[2]!.packages = [pkg("musl", L1), pkg("zlib", L2)];
+    return { ...v, advisories };
+  }
+
+  it("shows only the layer's advisories behind a removable filter, with the layer's severity counts", async () => {
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={layered()} />,
+    );
+    await screen.findByText("Advisory 4");
+    act(() => showLayerAdvisories({ digest: L1, step: 3 }));
+    expect(titles()).toEqual(["Advisory 1", "Advisory 3"]);
+    expect(scrollIntoView).toHaveBeenCalled();
+    const levels = within(
+      screen.getByRole("radiogroup", { name: "Show advisories by severity" }),
+    )
+      .getAllByRole("radio")
+      .map((r) => r.getAttribute("aria-label") ?? r.textContent);
+    expect(levels.join("|")).toMatch(/All.*2.*Critical.*1.*High.*1/);
+
+    const filters = screen.getByRole("list", { name: "Advisory filters" });
+    expect(filters).toHaveTextContent("Layer of step 3");
+    await user.click(
+      within(filters).getByRole("button", { name: /Layer of step 3/ }),
+    );
+    expect(titles()).toHaveLength(4);
+    expect(screen.queryByRole("list", { name: "Advisory filters" })).toBeNull();
+  });
+
+  it("clears a picked severity when a layer is shown", async () => {
+    const { user } = renderWithProviders(
+      <VulnerabilitiesSection vulnerabilities={layered()} />,
+    );
+    await screen.findByText("Advisory 4");
+    await user.click(screen.getByRole("radio", { name: /Critical/ }));
+    act(() => showLayerAdvisories({ digest: L2, step: 4 }));
+    expect(titles()).toEqual(["Advisory 2", "Advisory 3"]);
+  });
+
+  it("clears the layer when a revealed advisory is hidden by it", async () => {
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={layered()} />);
+    await screen.findByText("Advisory 4");
+    act(() => showLayerAdvisories({ digest: L1, step: 3 }));
+    act(() => revealAdvisory("GHSA-4"));
+    expect(await screen.findByText("Advisory 4")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Advisory filters" })).toBeNull();
+  });
+
+  it("names a package once when it is listed for more than one layer", async () => {
+    const v = layered();
+    v.advisories[1]!.packages = [
+      ...v.advisories[1]!.packages!,
+      { ...v.advisories[1]!.packages![0]!, layer: L1 },
+    ];
+    renderWithProviders(<VulnerabilitiesSection vulnerabilities={v} />);
+    const row = (await screen.findByText("Advisory 2")).closest(
+      '[data-slot="table-row"]',
+    ) as HTMLElement;
+    expect(row.textContent?.match(/zlib/g)).toHaveLength(1);
   });
 });
 
