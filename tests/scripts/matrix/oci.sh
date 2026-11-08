@@ -32,6 +32,11 @@
 #     layers and manifests included, while a repository that was only hosted is
 #     not (the reference carries its own host, so the ever-hosted record does
 #     not feed the deny list); a mirror takes no pushes
+#   build info: an image published with BuildKit attestations is pulled through
+#     a mirror that fetches (crane) and one that reads only what clients pulled
+#     (both Docker stores); the first reads the pulled platform's provenance
+#     from the upstream, the second reads what the containerd store pulled
+#     through it and never asks the upstream for what the classic store did not
 #   conformance: the OCI Distribution v1.1 suite (pull, push, content discovery,
 #     content management) against a hosted registry
 #   delivery mode: crane, skopeo, oras, podman, ctr (containerd) and both
@@ -76,6 +81,7 @@ SB="mxob${RUNID}"
 SC="mxoc${RUNID}"
 SM1="mxom${RUNID}"
 SM2="mxon${RUNID}"
+SM3="mxop${RUNID}"
 MIRROR_HOST="matrix-registry.${HOSTREG_DOMAIN}"
 # Repository-name prefixes, unique per run so earlier runs' reservations never
 # overlap.
@@ -83,6 +89,7 @@ TP="team${RUNID}"      # reserved on registry A: the images the clients push
 RP="resv${RUNID}"      # served by the fake upstream, later reserved on A
 EP="evh${RUNID}"       # served by the fake upstream, later hosted on B
 UP="up${RUNID}"        # served by the fake upstream
+BP="bi${RUNID}"        # served by the fake upstream with BuildKit attestations
 CP="conf${RUNID}"      # reserved on A for the conformance suite
 STP="strict${RUNID}"   # strict-mode refusal on C, then reserved
 UPUSER="mxuser"
@@ -98,7 +105,7 @@ FAKE_CT="kurra-matrix-fakeoci-${MX_RUN}"
 docker run -d --name "$FAKE_CT" --label "kurra-matrix=${MX_RUN}" -p 8080 -p 8081 \
   -v "${PWD}/tests/scripts/matrix/files/fake-oci-registry.py:/fake.py:ro" \
   "$PY_IMG" python /fake.py 8080 8081 "$UPUSER" "$UPSECRET" \
-  "${UP}/anon" "${UP}/cred" "${RP}/app" "${EP}/app" >/dev/null
+  "${UP}/anon" "${UP}/cred" "${RP}/app" "${EP}/app" "${BP}/fetch+att" "${BP}/cd+att" "${BP}/classic+att" >/dev/null
 FAKE_PORT="$(docker port "$FAKE_CT" 8080/tcp | head -n 1 | awk -F: '{print $NF}')"
 FILES_PORT="$(docker port "$FAKE_CT" 8081/tcp | head -n 1 | awk -F: '{print $NF}')"
 for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -114,6 +121,7 @@ GATEWAY_IP="$(docker exec kurra-matrix-kurra getent ahostsv4 host.docker.interna
 curl -sf -o /dev/null -X PUT -d "http://${GATEWAY_IP}:${FILES_PORT}" "http://localhost:${FAKE_PORT}/__files_base" \
   || fail_setup "could not configure the fake registry"
 fake_requests() { curl -sf "http://localhost:${FAKE_PORT}/__requests"; }
+fake_digest() { curl -sf "http://localhost:${FAKE_PORT}/__digests/$1" | jq -r --arg k "$2" '.[$k] // empty'; } # REPO KEY
 UPSTREAM_URL="http://host.docker.internal:${FAKE_PORT}"
 
 CRED="$(mx_api -X POST -d "{\"name\":\"mx-oci-cred-${RUNID}\",\"scheme\":\"basic\",\"username\":\"${UPUSER}\",\"secret\":\"${UPSECRET}\",\"allowed_upstreams\":[\"${UPSTREAM_URL}\"]}" "${T}/upstream-credentials" | jq -r '.id // empty')"
@@ -133,12 +141,14 @@ create_registry() { # BODY ID_VAR HOST_VAR
   printf -v "$3" '%s' "$host"
 }
 
-REG_A="" HA="" REG_B="" HB="" REG_C="" HC="" REG_M1="" H1="" REG_M2="" H2=""
+REG_A="" HA="" REG_B="" HB="" REG_C="" HC="" REG_M1="" H1="" REG_M2="" H2="" REG_M3="" H3=""
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"hosted\",\"slug\":\"${SA}\"}" REG_A HA
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"hosted\",\"slug\":\"${SB}\"}" REG_B HB
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"hosted\",\"slug\":\"${SC}\"}" REG_C HC
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"mirror\",\"slug\":\"${SM1}\",\"upstream_url\":\"${UPSTREAM_URL}\"}" REG_M1 H1
 create_registry "{\"ecosystem\":\"docker\",\"kind\":\"mirror\",\"slug\":\"${SM2}\",\"upstream_url\":\"${UPSTREAM_URL}\",\"upstream_credential_id\":\"${CRED}\"}" REG_M2 H2
+# Reads build provenance only from what clients pulled through it.
+create_registry "{\"ecosystem\":\"docker\",\"kind\":\"mirror\",\"slug\":\"${SM3}\",\"upstream_url\":\"${UPSTREAM_URL}\",\"settings\":{\"build_info\":\"cache\"}}" REG_M3 H3
 
 admin() { mx_api -o /dev/null -w '%{http_code}' -X "$1" ${3:+-d "$3"} "$2"; } # METHOD PATH [BODY] -> status
 reserve() { admin POST "${T}/registries/$1/reservations" "{\"pattern\":\"$2\"}"; } # REGISTRY PREFIX -> status
@@ -154,8 +164,9 @@ PB="${HB}:${HOSTREG_PORT}"
 PC="${HC}:${HOSTREG_PORT}"
 P1="${H1}:${HOSTREG_PORT}"
 P2="${H2}:${HOSTREG_PORT}"
+P3="${H3}:${HOSTREG_PORT}"
 PM="${MIRROR_HOST}:${HOSTREG_PORT}"
-echo "setup: hosted ${PA}, ${PB}, ${PC}; mirrors ${P1}, ${P2}, ${PM}"
+echo "setup: hosted ${PA}, ${PB}, ${PC}; mirrors ${P1}, ${P2}, ${P3}, ${PM}"
 
 RO="$(mx_mint_token "kurra-matrix-ro-${MX_RUN}" pull)"
 RO_TOKEN="$(printf '%s' "$RO" | jq -r '.plaintext // empty')"
@@ -176,7 +187,7 @@ dd if=/dev/urandom of="$WORK/big-manifest.json" bs=1024 count=5120 2>/dev/null
 # ----------------------------------------------------------------- helpers
 cfg() { echo "${WORK}/cfg-$1"; } # NAME -> a docker config directory
 HOST_ARGS=()
-for h in "$HA" "$HB" "$HC" "$H1" "$H2" "$MIRROR_HOST"; do
+for h in "$HA" "$HB" "$HC" "$H1" "$H2" "$H3" "$MIRROR_HOST"; do
   HOST_ARGS+=(--add-host "${h}:host-gateway")
 done
 # start_holder NAME: a container in whose network namespace every registry
@@ -502,10 +513,11 @@ start_daemon() { # MODE (classic|containerd)
     sleep 1
   done
   docker exec "$name" docker info >/dev/null 2>&1 || return 1
-  for h in "$PA" "$PB" "$PC" "$PM"; do
+  for h in "$PA" "$PB" "$PC" "$P3" "$PM"; do
     docker exec "$name" sh -c "mkdir -p /etc/docker/certs.d/${h} && cp /ca.pem /etc/docker/certs.d/${h}/ca.crt"
   done
   dk "$mode" login "$PM" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1 || true
+  dk "$mode" login "$P3" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1 || true
   dk "$mode" login "$PA" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1 &&
     dk "$mode" login "$PC" -u matrix -p "$MX_TOKEN" >/dev/null 2>&1
 }
@@ -572,6 +584,87 @@ docker_checks() { # MODE
 
 docker_checks classic
 docker_checks containerd
+
+# -------------------------------------------------------------- build info
+# The fake upstream publishes ${BP}/* as BuildKit does: an index of two
+# platform images, each with an attestation manifest holding SLSA provenance.
+BI_COMMIT="0123456789abcdef0123456789abcdef01234567"
+build_info_of() { # REGISTRY REPO DIGEST -> that mirror's entry as JSON
+  mx_api "${T}/oci-images/build-info?name=$2&digest=$3&registry_id=$1" | jq -c '.data[0] // empty'
+}
+await_build_state() { # REGISTRY REPO DIGEST STATE: the read is a background job
+  local i got=""
+  for i in $(seq 1 45); do
+    got="$(build_info_of "$1" "$2" "$3" | jq -r '.state // empty')"
+    [ "$got" = "$4" ] && return 0
+    sleep 2
+  done
+  echo "build info state ${got:-absent}, want $4"
+  build_info_of "$1" "$2" "$3"
+  return 1
+}
+# upstream_asked REPO DIGEST: whether anything asked the upstream for that manifest.
+upstream_asked() { fake_requests | jq -r '.[]' | grep -q "^index GET /v2/$1/manifests/$2 "; }
+native_arch() { # MODE: the daemon's platform as the index names it
+  case "$(dk "$1" info -f '{{.Architecture}}')" in
+    x86_64 | amd64) echo amd64 ;;
+    aarch64 | arm64) echo arm64 ;;
+  esac
+}
+
+bi_pull() { crane_run a pull --platform linux/amd64 "${P1}/${BP}/fetch:v1" /work/bi-fetch.tar; }
+mx_check "build info: crane pulls an attested image through a mirror that fetches build info" bi_pull
+BI_FETCH="$(fake_digest "${BP}/fetch" amd64)"
+mx_check "build info: the mirror reads the image's provenance" await_build_state "$REG_M1" "${BP}/fetch" "$BI_FETCH" fetched
+bi_fields() {
+  local j
+  j="$(build_info_of "$REG_M1" "${BP}/fetch" "$BI_FETCH")"
+  printf '%s' "$j" | jq -e --arg c "$BI_COMMIT" '
+    .mode == "fetch" and .annotations.base_name == "alpine:3.23"
+    and .annotations.source == "https://github.com/kurra-dev/matrix"
+    and .attestation.source_repository == "https://github.com/kurra-dev/matrix"
+    and .attestation.source_ref == $c and .attestation.source_path == "Dockerfile"
+    and .attestation.subject_matches
+    and (.attestation.dockerfile | startswith("FROM alpine:3.23"))
+    and ([.attestation.materials[] | select(.frontend) | .ref] == ["docker/dockerfile:1"])' >/dev/null \
+    || { echo "$j"; return 1; }
+}
+mx_check "build info: base image, source, commit, Dockerfile and frontend are what the build published" bi_fields
+bi_fetched_upstream() { upstream_asked "${BP}/fetch" "$(fake_digest "${BP}/fetch" att-amd64)"; }
+mx_check "build info: kurra itself fetched the attestation manifest the client never asked for" bi_fetched_upstream
+bi_other_platform() { ! upstream_asked "${BP}/fetch" "$(fake_digest "${BP}/fetch" att-arm64)"; }
+mx_check "build info: nothing is read for the platform nobody pulled" bi_other_platform
+
+if dk containerd info >/dev/null 2>&1; then
+  BI_ARCH="$(native_arch containerd)"
+  bi_cd_pull() { dk containerd pull "${P3}/${BP}/cd:v1" >/dev/null; }
+  mx_check "build info: the containerd image store pulls an attested image through a cache-only mirror" bi_cd_pull
+  BI_CD="$(fake_digest "${BP}/cd" "$BI_ARCH")"
+  mx_check "build info: a cache-only mirror reads the provenance the containerd store pulled through it" \
+    await_build_state "$REG_M3" "${BP}/cd" "$BI_CD" fetched
+  bi_cd_mode() { build_info_of "$REG_M3" "${BP}/cd" "$BI_CD" | jq -e '.mode == "cache" and .attestation.dockerfile != null' >/dev/null; }
+  mx_check "build info: the entry says the mirror reads only what clients pulled" bi_cd_mode
+else
+  mx_skip "build info through the containerd image store" "the containerd daemon did not start"
+fi
+
+if dk classic info >/dev/null 2>&1; then
+  BI_ARCH="$(native_arch classic)"
+  bi_classic_pull() { dk classic pull "${P3}/${BP}/classic:v1" >/dev/null; }
+  mx_check "build info: the classic image store pulls an attested image through a cache-only mirror" bi_classic_pull
+  BI_CL="$(fake_digest "${BP}/classic" "$BI_ARCH")"
+  # Past the first retry of a read that found nothing cached.
+  sleep 35
+  bi_classic_unread() {
+    local s
+    s="$(build_info_of "$REG_M3" "${BP}/classic" "$BI_CL" | jq -r '.state // empty')"
+    case "$s" in pending | not_cached) ;; *) echo "state ${s:-absent}, want pending or not_cached"; return 1 ;; esac
+    ! upstream_asked "${BP}/classic" "$(fake_digest "${BP}/classic" "att-${BI_ARCH}")" || { echo "the attestation manifest was fetched from the upstream"; return 1; }
+  }
+  mx_check "build info: a cache-only mirror never asks the upstream for what the classic store did not pull" bi_classic_unread
+else
+  mx_skip "build info through the classic image store" "the classic daemon did not start"
+fi
 
 # ----------------------------------------------------------------- mirrors
 mirror_pull_ref() { crane_run a pull "$1" "/work/m-$(echo "$1" | tr '/:@' '___').tar"; } # REF
