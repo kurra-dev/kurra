@@ -870,6 +870,10 @@ func run(version string, ed Edition) int {
 			log.Fatalf("wire kev sync: %v", err)
 		}
 	}
+	ociBuildJobs, err := newOCIBuildExtension(jobRegistry, ociBuildStore, gateway, registryStore, tenancyStore, upstreamHTTPClient, providers.MeterProvider, logger)
+	if err != nil {
+		log.Fatalf("wire oci build info: %v", err)
+	}
 	homebrewStore := homebrewpg.New(database)
 	if err := newHomebrewSeedExtension(jobRegistry, homebrewStore,
 		newHomebrewMetadataClient(gateway, upstreamHTTPClient, homebrewMetadataTimeout),
@@ -1173,6 +1177,7 @@ func run(version string, ed Edition) int {
 		Catalog:               catalogStore,
 		OCIImages:             ociImageStore,
 		OCIBuildInfo:          ociBuildStore,
+		OCIBuildJobs:          ociBuildJobs,
 		OCIHostedImages:       ociimagehostedpg.New(database, gateway.TenantStorage),
 		Advisory:              advisoryResolver,
 		OSV:                   osvStore,

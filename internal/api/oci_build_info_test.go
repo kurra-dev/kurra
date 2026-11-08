@@ -3,9 +3,14 @@ package api
 import (
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ocibuild"
+	"github.com/kurra-dev/kurra/internal/ocimirror"
 )
 
 const (
@@ -52,6 +57,8 @@ type fakeBuildStore struct {
 	noted     map[string]ocibuild.Annotations
 	requested []ocibuild.Key
 	ann       []ocibuild.Annotations
+	// due is what Request answers.
+	due bool
 }
 
 func (f *fakeBuildStore) NoteAnnotations(_ context.Context, _, _, _ string, children map[string]ocibuild.Annotations) error {
@@ -62,7 +69,25 @@ func (f *fakeBuildStore) NoteAnnotations(_ context.Context, _, _, _ string, chil
 func (f *fakeBuildStore) Request(_ context.Context, k ocibuild.Key, ann ocibuild.Annotations, _ int) (bool, error) {
 	f.requested = append(f.requested, k)
 	f.ann = append(f.ann, ann)
-	return true, nil
+	return f.due, nil
+}
+
+type fakeBuildJobs struct{ enqueued []ocibuild.Key }
+
+func (f *fakeBuildJobs) Enqueue(_ context.Context, k ocibuild.Key) error {
+	f.enqueued = append(f.enqueued, k)
+	return nil
+}
+
+// buildContext is a request served for a Docker mirror registry r1 whose
+// build_info setting is mode.
+func buildContext(method, mode string) *gin.Context {
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(method, "/v2/library/alpine/manifests/"+buildAmd64, nil)
+	c.Set(ociMirrorContextKey, ociMirror{upstreamID: "r1", Mirror: ocimirror.Mirror{
+		Ecosystem: ecosystem.Docker, Host: "ghcr.io", RegistryID: "r1", TenantID: "t1", BuildInfo: mode,
+	}})
+	return c
 }
 
 func TestParseOCIManifestEntries_AttestationRefDigest(t *testing.T) {
@@ -90,7 +115,7 @@ func TestParseOCIManifestEntries_AttestationRefDigestMustBeADigest(t *testing.T)
 func TestRecordOCIBuildInfo_IndexNotesEachPlatform(t *testing.T) {
 	store := &fakeBuildStore{}
 	deps := Deps{OCIBuildInfo: store}
-	recordOCIBuildInfo(context.Background(), deps, http.MethodGet, "t1", "r1", "docker", "library/nginx", "sha256:index", []byte(buildDOIIndex))
+	recordOCIBuildInfo(context.Background(), buildContext(http.MethodGet, "auto"), deps, "t1", "r1", "docker", "library/nginx", "sha256:index", []byte(buildDOIIndex))
 
 	if len(store.requested) != 0 {
 		t.Fatalf("an index requested %v", store.requested)
@@ -111,7 +136,7 @@ func TestRecordOCIBuildInfo_IndexNotesEachPlatform(t *testing.T) {
 
 func TestRecordOCIBuildInfo_IndexAnnotationsApplyToEveryChild(t *testing.T) {
 	store := &fakeBuildStore{}
-	recordOCIBuildInfo(context.Background(), Deps{OCIBuildInfo: store}, http.MethodGet, "t1", "r1", "docker", "goreleaser/goreleaser", "sha256:index", []byte(buildIndexLevel))
+	recordOCIBuildInfo(context.Background(), buildContext(http.MethodGet, "auto"), Deps{OCIBuildInfo: store}, "t1", "r1", "docker", "goreleaser/goreleaser", "sha256:index", []byte(buildIndexLevel))
 	if got := store.noted[buildAmd64]; got != (ocibuild.Annotations{Source: "https://github.com/goreleaser/goreleaser", Revision: "def"}) {
 		t.Errorf("amd64 = %+v: the descriptor's revision should win over the index's", got)
 	}
@@ -134,8 +159,8 @@ func TestRecordOCIBuildInfo_PlatformImageRequested(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			store := &fakeBuildStore{}
-			recordOCIBuildInfo(context.Background(), Deps{OCIBuildInfo: store}, tc.method, "t1", "r1", tc.eco, "library/alpine", buildAmd64, []byte(tc.body))
+			store, jobs := &fakeBuildStore{due: true}, &fakeBuildJobs{}
+			recordOCIBuildInfo(context.Background(), buildContext(tc.method, "auto"), Deps{OCIBuildInfo: store, OCIBuildJobs: jobs}, "t1", "r1", tc.eco, "library/alpine", buildAmd64, []byte(tc.body))
 			if got := len(store.requested) == 1; got != tc.want {
 				t.Fatalf("requested = %v, want %v", store.requested, tc.want)
 			}
@@ -144,11 +169,43 @@ func TestRecordOCIBuildInfo_PlatformImageRequested(t *testing.T) {
 				if store.requested[0] != wantKey || store.ann[0].BaseName != "alpine:3.23" {
 					t.Fatalf("Request(%+v, %+v), want key %+v with base alpine:3.23", store.requested[0], store.ann[0], wantKey)
 				}
+				if len(jobs.enqueued) != 1 || jobs.enqueued[0] != wantKey {
+					t.Fatalf("enqueued %v, want %v", jobs.enqueued, wantKey)
+				}
 			}
 		})
 	}
 }
 
+func TestRecordOCIBuildInfo_EnqueuesOnlyWhenDue(t *testing.T) {
+	store, jobs := &fakeBuildStore{due: false}, &fakeBuildJobs{}
+	recordOCIBuildInfo(context.Background(), buildContext(http.MethodGet, "cache"), Deps{OCIBuildInfo: store, OCIBuildJobs: jobs}, "t1", "r1", "docker", "library/alpine", buildAmd64, []byte(buildPlatformManifest))
+	if len(store.requested) != 1 || len(jobs.enqueued) != 0 {
+		t.Fatalf("requested %v, enqueued %v; want a request and no job", store.requested, jobs.enqueued)
+	}
+}
+
+func TestRecordOCIBuildInfo_OffNotesAnnotationsOnly(t *testing.T) {
+	store, jobs := &fakeBuildStore{due: true}, &fakeBuildJobs{}
+	recordOCIBuildInfo(context.Background(), buildContext(http.MethodGet, "off"), Deps{OCIBuildInfo: store, OCIBuildJobs: jobs}, "t1", "r1", "docker", "library/alpine", buildAmd64, []byte(buildPlatformManifest))
+	if len(store.requested) != 0 || len(jobs.enqueued) != 0 {
+		t.Fatalf("requested %v, enqueued %v; want neither with the setting off", store.requested, jobs.enqueued)
+	}
+	if store.noted[buildAmd64].BaseName != "alpine:3.23" {
+		t.Fatalf("noted %+v, want the image's own annotations", store.noted)
+	}
+}
+
+func TestRecordOCIBuildInfo_SkipsOtherUpstreams(t *testing.T) {
+	store := &fakeBuildStore{due: true}
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = httptest.NewRequest(http.MethodGet, "/v2/library/alpine/manifests/"+buildAmd64, nil)
+	recordOCIBuildInfo(context.Background(), c, Deps{OCIBuildInfo: store}, "t1", "up1", "docker", "library/alpine", buildAmd64, []byte(buildPlatformManifest))
+	if len(store.requested) != 0 || store.noted != nil {
+		t.Fatalf("an upstream that is not a mirror registry recorded build info: %+v", store)
+	}
+}
+
 func TestRecordOCIBuildInfo_NilStore(t *testing.T) {
-	recordOCIBuildInfo(context.Background(), Deps{}, http.MethodGet, "t1", "r1", "docker", "library/alpine", buildAmd64, []byte(buildPlatformManifest))
+	recordOCIBuildInfo(context.Background(), buildContext(http.MethodGet, "auto"), Deps{}, "t1", "r1", "docker", "library/alpine", buildAmd64, []byte(buildPlatformManifest))
 }

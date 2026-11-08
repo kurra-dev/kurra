@@ -540,6 +540,9 @@ type Deps struct {
 	// OCIBuildInfo records the build annotations and provenance of images
 	// pulled through a Docker mirror. A test that leaves it nil records none.
 	OCIBuildInfo ocibuild.Store `wire:"required"`
+	// OCIBuildJobs enqueues the reads of build provenance. A test that
+	// leaves it nil records rows that are never read.
+	OCIBuildJobs ocibuild.JobEnqueuer `wire:"required"`
 	// OCIHostedImages backs the same endpoints for an image or chart
 	// published to a hosted registry, which keeps its own tags and manifests.
 	// A test that leaves it nil gets empty answers.

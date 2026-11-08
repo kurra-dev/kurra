@@ -23,6 +23,10 @@ const (
 	pendingStaleAfter = 15 * time.Minute
 	// errorRetryAfter is how long a failed read waits before a pull retries it.
 	errorRetryAfter = 24 * time.Hour
+	// notCachedRetryAfter spaces the cache reads a pull asks for when no
+	// client pulls the attestation, as one on the classic image store never
+	// does.
+	notCachedRetryAfter = 10 * time.Minute
 )
 
 // dbRecord is the oci_image_build_info row model. The alias differs from the
@@ -159,14 +163,15 @@ RETURNING b.requested_at = now()`
 
 // requeueSQL is when an existing row b is requested again.
 const requeueSQL = `b.requested_at IS NULL
-    OR b.state IN ('not_cached', 'skipped')
+    OR b.state = 'skipped'
     OR (b.state = 'pending' AND b.requested_at < now() - ? * interval '1 second')
+    OR (b.state = 'not_cached' AND b.checked_at < now() - ? * interval '1 second')
     OR (b.state = 'error' AND b.checked_at < now() - ? * interval '1 second')
     OR (b.state <> 'pending' AND b.parser_version < ?)`
 
 // Request implements ocibuild.Store.
 func (s *Store) Request(ctx context.Context, k ocibuild.Key, ann ocibuild.Annotations, parserVersion int) (bool, error) {
-	requeue := bun.SafeQuery(requeueSQL, int(pendingStaleAfter.Seconds()), int(errorRetryAfter.Seconds()), parserVersion)
+	requeue := bun.SafeQuery(requeueSQL, int(pendingStaleAfter.Seconds()), int(notCachedRetryAfter.Seconds()), int(errorRetryAfter.Seconds()), parserVersion)
 	var enqueue bool
 	err := s.db.NewRaw(requestSQL,
 		k.TenantID, k.RegistryID, k.Name, k.Digest,
