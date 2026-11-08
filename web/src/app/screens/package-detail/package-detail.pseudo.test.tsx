@@ -185,6 +185,14 @@ const allow = [
 
 afterEach(() => vi.unstubAllGlobals());
 
+const mainColumn = () =>
+  document.querySelector<HTMLElement>('[data-slot="detail-layout-main"]')!;
+const sidebarPanels = () => [
+  ...document.querySelectorAll<HTMLElement>(
+    '[data-slot="detail-layout-sidebar"] [data-slot="panel"]',
+  ),
+];
+
 describe("package detail under the pseudo-locale", () => {
   it("an npm package with a manual block, an advisory and the trust ledger", async () => {
     const { container } = renderPane({
@@ -225,6 +233,10 @@ describe("package detail under the pseudo-locale", () => {
       expect(document.querySelector("#advisory-panel")).toHaveTextContent(
         /[À-ÿ]/,
       ),
+    );
+    // Trust comes before the files and advisories.
+    expect(mainColumn().querySelector('[data-slot="panel"]')?.id).toBe(
+      "trust-panel",
     );
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
@@ -436,6 +448,9 @@ describe("package detail under the pseudo-locale", () => {
     await waitFor(() =>
       expect(document.body.textContent).toMatch(/debian:trixie-slim/),
     );
+    // The SBOM is the sidebar's last panel, not in the main column.
+    expect(sidebarPanels().at(-1)?.textContent).toMatch(/CycloneDX/);
+    expect(mainColumn().textContent).not.toMatch(/CycloneDX/);
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
@@ -497,6 +512,13 @@ describe("package detail under the pseudo-locale", () => {
       .find((u) => u.pathname.endsWith("/sbom"));
     expect(sbomURL?.searchParams.get("ecosystem")).toBe("homebrew");
     expect(sbomURL?.searchParams.get("digest")).toBe(digest);
+    // Trust heads the main column; the SBOM sits under the checksums in the sidebar.
+    expect(mainColumn().querySelector('[data-slot="panel"]')?.id).toBe(
+      "trust-panel",
+    );
+    const side = sidebarPanels();
+    expect(side.at(-1)?.textContent).toMatch(/spdx-json/);
+    expect(side.at(-2)?.textContent).toMatch(/sha512-abc/);
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 

@@ -80,7 +80,12 @@ function chartColumns(
 // An image reads as its Dockerfile: one row per instruction, with the layer (and its size) the instruction produced.
 function stepColumns(
   t: PackageDetailMessages,
+  imageChecked: boolean,
 ): readonly TableColumn<StepRow>[] {
+  // A checked image's advisories name packages, not the layers holding them, so no layer has a count of its own.
+  const layerAdvisories = imageChecked
+    ? t.layerAdvisoriesImageWide
+    : t.layerAdvisoriesNotChecked;
   return [
     {
       id: "step",
@@ -117,12 +122,12 @@ function stepColumns(
       header: t.colAdvisories,
       priority: 3,
       width: 112,
-      // Every layer reads "not checked" until layer scanning exists, so the order stays as given.
+      // Every layer reads the same, so the order stays as given.
       sortable: true,
-      sortValue: (r) => (r.layer ? t.layerAdvisoriesNotChecked : null),
+      sortValue: (r) => (r.layer ? layerAdvisories : null),
       cell: (r) =>
         r.layer ? (
-          <span className="text-fg-muted">{t.layerAdvisoriesNotChecked}</span>
+          <span className="text-fg-muted">{layerAdvisories}</span>
         ) : (
           EMPTY_VALUE
         ),
@@ -170,7 +175,10 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
           clientSort
           className={FLUSH_TABLE}
           caption={title}
-          columns={stepColumns(t)}
+          columns={stepColumns(
+            t,
+            m.artifact.data?.vulnerabilities.status === "checked",
+          )}
           rows={steps}
           getRowLabel={(r) => t.stepLabel(r.n)}
           detailToggle="always"

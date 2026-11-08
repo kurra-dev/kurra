@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import {
   DescriptionList,
@@ -31,10 +31,13 @@ export function ArtifactFacts({
   artifact: a,
   ready = true,
   source,
+  children,
 }: {
   artifact?: ArtifactDetail;
   ready?: boolean;
   source: UpstreamProps;
+  /** Sections under the checksums. */
+  children?: ReactNode;
 }) {
   const t = usePackageDetailMessages();
   const status = ready ? "ready" : "loading";
@@ -103,6 +106,7 @@ export function ArtifactFacts({
           />
         </DescriptionList>
       </Section>
+      {children}
     </DetailLayoutSidebar>
   );
 }
@@ -114,12 +118,15 @@ export function ManifestFacts({
   artifact: a,
   tag,
   source,
+  children,
 }: {
   digest: string;
   sizeBytes: number;
   artifact?: ArtifactDetail;
   tag?: OCIImageTag;
   source: UpstreamProps;
+  /** Sections under the checksums. */
+  children?: ReactNode;
 }) {
   const t = usePackageDetailMessages();
   return (
@@ -174,6 +181,7 @@ export function ManifestFacts({
           </DescriptionList>
         </Section>
       ) : null}
+      {children}
     </DetailLayoutSidebar>
   );
 }

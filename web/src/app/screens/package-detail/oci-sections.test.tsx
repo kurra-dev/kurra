@@ -43,6 +43,7 @@ function model(over: Partial<PackageDetailModel>): PackageDetailModel {
     imageEntries: entries,
     imageHistory: history,
     imageLoading: false,
+    artifact: { data: undefined },
     ...over,
   } as unknown as PackageDetailModel;
 }
@@ -77,6 +78,23 @@ describe("LayersSection", () => {
     expect(rowIds(table)).toEqual(["step-2", "step-1", "step-0", "step-3"]);
     await user.click(within(table).getByRole("button", { name: /Size/ }));
     expect(rowIds(table)).toEqual(["step-1", "step-2", "step-0", "step-3"]);
+  });
+
+  it("says a layer is not checked until the image is, then that its advisories are the whole image's", () => {
+    const first = renderWithProviders(<LayersSection m={model({})} />);
+    expect(screen.getAllByText("Not checked")).toHaveLength(2);
+    first.unmount();
+    renderWithProviders(
+      <LayersSection
+        m={model({
+          artifact: {
+            data: { vulnerabilities: { status: "checked" } },
+          } as unknown as PackageDetailModel["artifact"],
+        })}
+      />,
+    );
+    expect(screen.queryByText("Not checked")).toBeNull();
+    expect(screen.getAllByText("Whole image only")).toHaveLength(2);
   });
 
   it("lists the layers alone when the image has no recorded history", () => {

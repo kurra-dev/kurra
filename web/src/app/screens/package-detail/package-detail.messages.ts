@@ -794,6 +794,12 @@ export function usePackageDetailMessages() {
         comment:
           "Cell value: Kurra doesn't check Docker or Helm layers against advisories.",
       }),
+      layerAdvisoriesImageWide: t({
+        id: "package-detail.oci.advisories-image-wide",
+        message: "Whole image only",
+        comment:
+          "Cell value in an image layer's Advisories column: the image was checked against advisories as a whole, but its advisories cannot be traced to the layer that holds each package, so the image's Advisories panel holds them.",
+      }),
       manifestNotRecorded: t({
         id: "package-detail.oci.manifest-not-recorded",
         message: "Kurra hasn't recorded the structure of this manifest yet.",
