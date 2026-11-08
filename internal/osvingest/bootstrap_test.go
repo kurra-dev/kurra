@@ -47,7 +47,7 @@ func TestIngestZipEntries_UpsertsEveryEntry(t *testing.T) {
 	})
 
 	store := newFakeStore()
-	newest, err := ingestZipEntries(context.Background(), zr, store, "npm")
+	newest, err := ingestZipEntries(context.Background(), zr, store, nil, "npm")
 	if err != nil {
 		t.Fatalf("ingestZipEntries: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestIngestZipEntries_WritesInBatches(t *testing.T) {
 		entries[id+".json"] = fmt.Sprintf(`{"id":%q,"modified":"2024-01-01T00:00:00Z"}`, id)
 	}
 	store := newFakeStore()
-	if _, err := ingestZipEntries(context.Background(), buildZip(t, entries), store, "npm"); err != nil {
+	if _, err := ingestZipEntries(context.Background(), buildZip(t, entries), store, nil, "npm"); err != nil {
 		t.Fatalf("ingestZipEntries: %v", err)
 	}
 	if len(store.upsertedIDs()) != n {
@@ -93,7 +93,7 @@ func TestIngestZipEntries_NoJSONEntries(t *testing.T) {
 	zr := buildZip(t, map[string]string{"README.md": "nothing to ingest here"})
 
 	store := newFakeStore()
-	newest, err := ingestZipEntries(context.Background(), zr, store, "npm")
+	newest, err := ingestZipEntries(context.Background(), zr, store, nil, "npm")
 	if err != nil {
 		t.Fatalf("ingestZipEntries: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestIngestZipEntries_UpsertFailurePropagates(t *testing.T) {
 	store := newFakeStore()
 	store.upsertErr = errors.New("db unavailable")
 
-	if _, err := ingestZipEntries(context.Background(), zr, store, "npm"); err == nil {
+	if _, err := ingestZipEntries(context.Background(), zr, store, nil, "npm"); err == nil {
 		t.Fatal("expected an error when Store.Upsert fails")
 	}
 }
@@ -122,7 +122,7 @@ func TestIngestZipEntries_MalformedEntryFailsTheJob(t *testing.T) {
 	zr := buildZip(t, map[string]string{"GHSA-bad.json": `not json at all`})
 
 	store := newFakeStore()
-	if _, err := ingestZipEntries(context.Background(), zr, store, "npm"); err == nil {
+	if _, err := ingestZipEntries(context.Background(), zr, store, nil, "npm"); err == nil {
 		t.Fatal("expected an error for a malformed JSON entry")
 	}
 }

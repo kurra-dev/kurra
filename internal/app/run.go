@@ -857,7 +857,7 @@ func run(version string, ed Edition) int {
 	// second Resolver) and catalogStore built above.
 	newAdvisorySweepExtension(jobRegistry, catalogStore, advisoryResolver, cfg.AdvisorySweepInterval)
 	newAdvisoryOSVIndexExtension(jobRegistry, catalogStore, osvStore, advisoryStore, cfg.OSVIndexInterval, logger)
-	if err := newOSVIngestExtension(jobRegistry, osvIngestStore, cfg.OSVSyncEnabled, auditLogger, providers.MeterProvider); err != nil {
+	if err := newOSVIngestExtension(jobRegistry, osvIngestStore, cfg.OSVSyncEnabled, ext.OSVExtraFamilies, ext.OSVChanges, auditLogger, providers.MeterProvider); err != nil {
 		log.Fatalf("wire osv ingest: %v", err)
 	}
 	if cfg.EPSSEnabled {

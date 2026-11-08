@@ -27,6 +27,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/ociimage"
 	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/osv"
+	"github.com/kurra-dev/kurra/internal/osvingest"
 	"github.com/kurra-dev/kurra/internal/pypihosted"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -165,6 +166,12 @@ type Extensions struct {
 
 	AdvisoryOnChange AdvisoryOnChange
 	SBOMTrigger      cache.SBOMTrigger
+
+	// OSVExtraFamilies are OSV families with no kurra ecosystem that the OSV
+	// sync imports all the same (see osvingest.Reconcile); OSVChanges hears
+	// which packages each sync batch wrote.
+	OSVExtraFamilies []string
+	OSVChanges       osvingest.ChangeListener
 
 	// HostedCheckers evaluate the policy checks hosted publishes opt into
 	// (see hosted.ChecksFor); a check with no entry is skipped and logged.

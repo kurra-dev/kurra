@@ -28,9 +28,10 @@ const deltaSyncCoordinatorInterval = time.Hour
 //
 // The workers are registered whether or not syncing is enabled, so a queued
 // job of these kinds never fails as unknown. Before the shared client starts,
-// osvingest.Reconcile enables every supported ecosystem when enabled is true
-// and disables them all otherwise, auditing each change as an operator
-// action.
+// osvingest.Reconcile enables every supported ecosystem and the extra
+// families when enabled is true and disables them all otherwise, auditing
+// each change as an operator action. changes, when set, hears what every
+// sync batch wrote.
 //
 // Registers osvingest.Queues so these jobs never contend with
 // river.QueueDefault's workers.
@@ -38,6 +39,8 @@ func newOSVIngestExtension(
 	reg *jobqueue.Registry,
 	store osv.Store,
 	enabled bool,
+	extra []string,
+	changes osvingest.ChangeListener,
 	auditLogger *audit.Logger,
 	meters metric.MeterProvider,
 ) error {
@@ -50,13 +53,13 @@ func newOSVIngestExtension(
 	}
 
 	reg.AddQueues(osvingest.Queues)
-	jobqueue.Register(reg, &osvingest.BootstrapWorker{Store: store, Metrics: metrics})
-	jobqueue.Register(reg, &osvingest.DeltaSyncWorker{Store: store, Metrics: metrics})
+	jobqueue.Register(reg, &osvingest.BootstrapWorker{Store: store, Metrics: metrics, Changes: changes})
+	jobqueue.Register(reg, &osvingest.DeltaSyncWorker{Store: store, Metrics: metrics, Changes: changes})
 	jobqueue.Register(reg, &osvingest.DeltaSyncCoordinatorWorker{Store: store, Enqueuer: reg.Enqueuer()})
 	reg.AddPeriodic(deltaSyncCoordinatorInterval, func() river.JobArgs { return osvingest.DeltaSyncCoordinatorArgs{} })
 
 	reg.BeforeStart(func(ctx context.Context) error {
-		if err := osvingest.Reconcile(ctx, store, reg.Enqueuer(), auditLogger, enabled); err != nil {
+		if err := osvingest.Reconcile(ctx, store, reg.Enqueuer(), auditLogger, enabled, extra); err != nil {
 			return fmt.Errorf("reconcile osv sync: %w", err)
 		}
 		return nil

@@ -298,7 +298,33 @@ func (s *Store) FindAffecting(ctx context.Context, kurraEcosystem, packageName s
 	if err != nil {
 		return nil, err
 	}
+	return affectedRecords(rows)
+}
 
+var _ osv.FamilyFinder = (*Store)(nil)
+
+// FindAffectingInFamily implements osv.FamilyFinder. Its predicate matches
+// osv_affected_packages_family_idx.
+func (s *Store) FindAffectingInFamily(ctx context.Context, family, lookupName string) ([]osv.AffectedRecord, error) {
+	var rows []affectedLookupRow
+	err := s.db.NewSelect().
+		TableExpr("osv_affected_packages AS ap").
+		ColumnExpr(`ap.vulnerability_id, v.summary, v.severity, v.aliases, v.upstream, v.published_at, v.modified_at,
+			ap.osv_ecosystem, ap.package_name, ap.purl, ap.ranges,
+			ap.versions, ap.ecosystem_specific, ap.database_specific, v.database_specific AS record_specific`).
+		Join("JOIN osv_vulnerabilities AS v ON v.id = ap.vulnerability_id").
+		Where("ap.kurra_ecosystem IS NULL").
+		Where("split_part(ap.osv_ecosystem, ':', 1) = ?", family).
+		Where("ap.lookup_name = ?", lookupName).
+		Where("v.withdrawn_at IS NULL").
+		Scan(ctx, &rows)
+	if err != nil {
+		return nil, err
+	}
+	return affectedRecords(rows)
+}
+
+func affectedRecords(rows []affectedLookupRow) ([]osv.AffectedRecord, error) {
 	out := make([]osv.AffectedRecord, len(rows))
 	for i, r := range rows {
 		var severity []osv.Severity
