@@ -178,7 +178,7 @@ func TestIngest_BatchedUpsertsCompleteOnASmallPool(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			_, err := ingestZipEntries(ctx, zr, store, "npm")
+			_, err := ingestZipEntries(ctx, zr, store, nil, "npm")
 			errs <- err
 		}()
 	}

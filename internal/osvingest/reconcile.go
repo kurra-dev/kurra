@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -17,6 +18,7 @@ const (
 	reasonEnabled          = "enabled"
 	reasonDisabledByConfig = "disabled_by_config"
 	reasonUnsupported      = "unsupported"
+	reasonNotRequested     = "not_requested" // an extra family the edition no longer asks for
 )
 
 // Recorder is the audit sink Reconcile writes to; *audit.Logger satisfies it.
@@ -25,25 +27,43 @@ type Recorder interface {
 }
 
 // Reconcile makes the deployment's sync state match the configured switch:
-// when enabled, every ecosystem osv.SyncEcosystems supports is enabled;
+// when enabled, every ecosystem osv.SyncEcosystems supports is enabled, plus
+// extra, OSV families no kurra ecosystem maps to that are synced all the
+// same (their records are stored, but never read as any ecosystem's);
 // otherwise everything enabled is disabled. An enabled ecosystem that needs
 // a full import, and whose retry backoff has elapsed, gets a bootstrap job.
 // Every state change is audited as an operator action, once even when
 // replicas reconcile at the same time; running it again with the same
 // setting changes nothing.
-func Reconcile(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueuer, rec Recorder, enabled bool) error {
+func Reconcile(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueuer, rec Recorder, enabled bool, extra []string) error {
 	if !enabled {
 		return reconcileTo(ctx, store, enqueue, rec, nil, reasonDisabledByConfig)
 	}
-	return reconcileTo(ctx, store, enqueue, rec, osv.SyncEcosystems(), reasonUnsupported)
+	return reconcileWith(ctx, store, enqueue, rec, osv.SyncEcosystems(), extra, reasonUnsupported)
 }
 
 // reconcileTo enables exactly want and disables every other enabled
-// ecosystem, recording disableReason for those.
+// ecosystem, recording disableReason for those, except reasonNotRequested
+// for a family with no kurra ecosystem when the sync itself stays on.
 func reconcileTo(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueuer, rec Recorder, want []string, disableReason string) error {
+	return reconcileWith(ctx, store, enqueue, rec, want, nil, disableReason)
+}
+
+// reconcileWith is reconcileTo for mapped plus extra, the families with no
+// kurra ecosystem.
+func reconcileWith(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueuer, rec Recorder, mapped, extra []string, disableReason string) error {
+	for _, eco := range extra {
+		if kurraEcosystemFor(eco) != "" {
+			return fmt.Errorf("osvingest: reconcile: extra ecosystem %q is already synced as a kurra ecosystem", eco)
+		}
+		if strings.Contains(eco, ":") || !osv.FromOSVDev(eco) {
+			return fmt.Errorf("osvingest: reconcile: extra ecosystem %q is not an OSV family on osv.dev", eco)
+		}
+	}
+	want := append(slices.Clone(mapped), extra...)
 	for _, eco := range want {
 		kurraEco := kurraEcosystemFor(eco)
-		if kurraEco == "" {
+		if kurraEco == "" && !slices.Contains(extra, eco) {
 			return fmt.Errorf("osvingest: reconcile: unsupported ecosystem %q", eco)
 		}
 		changed, err := store.EnableEcosystem(ctx, eco, kurraEco)
@@ -78,7 +98,11 @@ func reconcileTo(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueuer
 			return fmt.Errorf("osvingest: reconcile: disable %s: %w", eco, err)
 		}
 		if changed {
-			record(ctx, rec, audit.ActionOSVSyncDisable, eco, disableReason)
+			reason := disableReason
+			if reason == reasonUnsupported && kurraEcosystemFor(eco) == "" {
+				reason = reasonNotRequested
+			}
+			record(ctx, rec, audit.ActionOSVSyncDisable, eco, reason)
 		}
 	}
 	return nil
