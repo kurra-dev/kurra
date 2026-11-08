@@ -13517,6 +13517,180 @@ msgstr ""
 msgid "package-detail.banner.pypi-title"
 msgstr ""
 
+#. Term: the image this image was built on top of, as the image's annotations name it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.base-image"
+msgstr ""
+
+#. Term: who or what ran the build, as the provenance names it (often a CI run URL).
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.builder"
+msgstr ""
+
+#. Column header: the content hash that pins the input, or a git commit for a repository.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.col-digest"
+msgstr ""
+
+#. Column header: an image or source repository the build used, such as golang:1.26-alpine.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.col-input"
+msgstr ""
+
+#. Column header: what the input was to the build, such as the base image. Empty for an input the provenance does not say more about.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.col-role"
+msgstr ""
+
+#. Heading of the part showing the image's Dockerfile, and the code block's label when its path is unknown.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.dockerfile"
+msgstr ""
+
+#. One line under the Dockerfile heading, explaining why it differs from the Layers panel. Layers is the name of another panel on the page; keep it the same as that panel's heading.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.dockerfile-help"
+msgstr ""
+
+#. Term: where the Dockerfile sits in the source repository.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.dockerfile-path"
+msgstr ""
+
+#. Note under a Dockerfile that was cut to a size limit.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.dockerfile-truncated"
+msgstr ""
+
+#. Shown when reading the provenance failed. The placeholder is the server's reason, in English.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.failed"
+msgstr ""
+
+#. Second sentence of the panel description on a multi-platform image. The placeholder is a platform such as linux/amd64.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.for-platform"
+msgstr ""
+
+#. Role of the build input that is the BuildKit frontend, the image that parses the Dockerfile rather than one the image is built from.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.frontend"
+msgstr ""
+
+#. Heading of the list of images and repositories the build used: base images, build stages, tools.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.materials"
+msgstr ""
+
+#. One line under the heading of the list of build inputs.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.materials-help"
+msgstr ""
+
+#. Shown in place of the Dockerfile when the image's provenance does not include it. Minimal is the name of a BuildKit provenance mode.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.no-dockerfile"
+msgstr ""
+
+#. Shown when the image has no provenance statement to read. Its annotations, if any, are still shown.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.none"
+msgstr ""
+
+#. Shown when the mirror is set to read provenance only from what clients pulled and none has yet. Containerd is the name of a component; don't translate it.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.not-cached"
+msgstr ""
+
+#. Shown when the mirror's build info setting is off. The image's annotations, if any, are still shown.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.off"
+msgstr ""
+
+#. Heading of the panel showing what a container image's build says about itself: its Dockerfile, source and the images it was built from.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.panel"
+msgstr ""
+
+#. Shown while Kurra has yet to read the image's provenance.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.pending"
+msgstr ""
+
+#. Panel description when Kurra read the image's build provenance. The placeholder is the registry host it came from, such as ghcr.io. Kurra checks the provenance names this image's digest, but nothing signs it, so who produced it and whether it is true cannot be checked.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.reported-by"
+msgstr ""
+
+#. Panel description when only the image's annotations are known, no provenance. The placeholder is the registry host, such as ghcr.io. Annotations are labels on the image that anyone who can push it can set.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.reported-by-annotations"
+msgstr ""
+
+#. Term: the commit or ref of the source repository the image was built from.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.revision"
+msgstr ""
+
+#. Role of the build input whose digest is the one the image's own annotations name as its base image.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.role-base"
+msgstr ""
+
+#. Role of a build input that is a git repository.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.role-source"
+msgstr ""
+
+#. Term: the source repository the image was built from.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.source"
+msgstr ""
+
+#. Term: the kind of provenance statement read, such as SLSA provenance v1.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.statement"
+msgstr ""
+
+#. Warning when the provenance statement's subject is not this image's digest.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.subject-mismatch"
+msgstr ""
+
+#. Shown for an image recorded by an older version of Kurra.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.build-info.unlinked"
+msgstr ""
+
 #. Option for one cached file when another registry cached the same file. The first placeholder is a file or platform name, the second the name of the registry that cached it.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -17787,6 +17961,42 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/registry-common/settings-model.ts
 msgid "registry-common.settings.attestations-require"
+msgstr ""
+
+#. Option of the build info setting: decide by upstream (only what clients pulled for Docker Hub without a credential, fetch otherwise).
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.build-info-auto"
+msgstr ""
+
+#. Option of the build info setting: read the provenance only when a client's pull already brought it through the mirror, never fetching it.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.build-info-cache"
+msgstr ""
+
+#. Option of the build info setting: fetch the provenance from the upstream when no client has pulled it.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.build-info-fetch"
+msgstr ""
+
+#. Helper text of the build info setting. Docker Hub limits anonymous pulls per address, and fetching provenance counts as a pull.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.build-info-help"
+msgstr ""
+
+#. Label of the setting that decides how a Docker mirror reads the build provenance an image publishes: its Dockerfile, source and the images it was built from.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.build-info-label"
+msgstr ""
+
+#. Option of the build info setting: never read build provenance.
+#. js-lingui-explicit-id
+#: src/app/screens/registry-common/settings-model.ts
+msgid "registry-common.settings.build-info-off"
 msgstr ""
 
 #. Helper text of the other chart hosts list. A chart is a Helm package. The index is the upstream's list of its charts.

@@ -4,6 +4,7 @@
 import type { ReactNode } from "react";
 
 import type { ArtifactDetail } from "../../lib/types-package-detail";
+import { BuildInfoSection } from "./build-info";
 import { FilesTable, type FileDetailsQuery } from "./files-tables";
 import { isEcosystem, rowVersion } from "./format";
 import type { PackageDetailMessages } from "./package-detail.messages";
@@ -198,7 +199,11 @@ export function ociBody(
           <p className="m-0 text-small text-fg-muted">{t.tagPulledNote}</p>
         ) : null}
         <LayersSection m={m} />
-        {m.isHelmChart ? <ChartMetadataSection m={m} /> : null}
+        {m.isHelmChart ? (
+          <ChartMetadataSection m={m} />
+        ) : (
+          <BuildInfoSection m={m} />
+        )}
         <SbomSection m={m} />
         {a ? (
           <>

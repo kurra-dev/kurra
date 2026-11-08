@@ -96,6 +96,24 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   read from `attestations.claimed`, which is absent when the bundle stated none), or none supplied. It is locked
   without the `slsa_provenance` plan feature, and absent for every other ecosystem. A file with several attestations
   shows the newest recorded one.
+- **Build info** (`build-info.tsx`) is a `Section` after Layers for a Docker image pulled through a mirror (never a chart
+  or a hosted image), for the platform the page shows. It reads `GET /oci-images/build-info` once the manifest has loaded
+  (until then the page does not know whether the digest is an index's), shows the entry of the mirror that read the
+  provenance when several did, and is absent when no mirror recorded the image. Everything in it is the upstream's word:
+  the description names the host and says the provenance is unsigned, so Kurra checks it belongs to this image
+  (digests, and the statement's subject) but not who wrote it; with no provenance read it says the annotations are
+  unsigned. It never says "verified", the page's word for a signature that was checked (Trust, Provenance). Three blocks, each framed the same way: the facts (base image
+  from the image's annotations, source, revision, Dockerfile path, builder, statement type), then "Pulled into the
+  build", a sub-heading with one line of explanation over a bordered, sortable table of the build's inputs (Input,
+  Role, Platform, Digest), then the Dockerfile itself (`CodeBlock` labelled with its path in the repository, docker
+  highlighting, line numbers), under a line that says how it differs from Layers: Layers is the image's own config
+  history (the final stage's steps, after the base image's, commands as run), the Dockerfile is the source the build
+  read (every stage, comments and arguments as written), so the two rarely match line for line. An input's Role
+  is named only when something says it (`materialRole`): "Dockerfile syntax" for the BuildKit frontend, "Base image"
+  for the input pinned to the digest the annotations name as the base (the provenance never says which input is the
+  base: a multi-stage build lists every stage's), "Source repository" for a git input; any other input shows a dash.
+  A state other than `fetched` is one muted line saying why, and the annotations still show. Links only for https URLs
+  (`httpsHref`).
 - Every section, sidebar or main, is a `Section` (Panel with a header strip).
 
 ## Advisories and exploit likelihood

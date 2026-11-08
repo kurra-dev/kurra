@@ -329,7 +329,7 @@ describe("settings", () => {
   it("offers per-ecosystem fields by kind", () => {
     const keys = (eco: string, kind: "mirror" | "hosted", s = {}) =>
       settingFields(eco, kind, s).map((f) => f.key);
-    expect(keys("docker", "mirror")).toEqual(["blob_fetch_mode"]);
+    expect(keys("docker", "mirror")).toEqual(["blob_fetch_mode", "build_info"]);
     expect(keys("docker", "hosted")).toEqual([
       "gc_grace_hours",
       "untagged_retention_days",
