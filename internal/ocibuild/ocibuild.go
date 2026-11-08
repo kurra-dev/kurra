@@ -65,12 +65,9 @@ const (
 	ReferenceTypeAttestation  = "attestation-manifest"
 )
 
-// Media types a platform image's manifest is told apart by.
-const (
-	MediaTypeOCIConfig    = "application/vnd.oci.image.config.v1+json"
-	MediaTypeDockerConfig = "application/vnd.docker.container.image.v1+json"
-	MediaTypeInToto       = "application/vnd.in-toto+json"
-)
+// MediaTypeInToto is the media type of an attestation manifest's statement
+// layers.
+const MediaTypeInToto = "application/vnd.in-toto+json"
 
 // ParserVersion is the provenance parser's version. Raising it reads every
 // image's provenance again the next time it is pulled.
