@@ -1367,6 +1367,7 @@ func NewRouter(deps Deps) http.Handler {
 	tenants.GET("/oci-images/tags", RequireAdminPermission(rbac.PermissionOCIImagesRead), listOCITagsHandler(deps))
 	tenants.GET("/oci-images/manifest", RequireAdminPermission(rbac.PermissionOCIImagesRead), getOCIManifestHandler(deps))
 	tenants.GET("/oci-images/history", RequireAdminPermission(rbac.PermissionOCIImagesRead), getOCIImageHistoryHandler(deps))
+	tenants.GET("/oci-images/build-info", RequireAdminPermission(rbac.PermissionOCIImagesRead), getOCIBuildInfoHandler(deps))
 	tenants.GET("/oci-images/chart-metadata", RequireAdminPermission(rbac.PermissionOCIImagesRead), getOCIChartMetadataHandler(deps))
 
 	// Hosted Helm registries are registries of the registry model; their

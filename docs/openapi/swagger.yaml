@@ -2828,6 +2828,119 @@ definitions:
     - id
     - version
     type: object
+  OciBuildAnnotations:
+    properties:
+      base_digest:
+        type: string
+      base_name:
+        type: string
+      revision:
+        type: string
+      source:
+        type: string
+    type: object
+  OciBuildAttestation:
+    properties:
+      attestation_digest:
+        type: string
+      builder_id:
+        type: string
+      dockerfile:
+        description: |-
+          Dockerfile is the Dockerfile text the build embedded; absent when the
+          provenance carries none.
+        type: string
+      dockerfile_truncated:
+        type: boolean
+      materials:
+        items:
+          $ref: '#/definitions/OciBuildMaterial'
+        type: array
+      predicate_type:
+        type: string
+      source_path:
+        type: string
+      source_ref:
+        type: string
+      source_repository:
+        type: string
+      statement_digest:
+        type: string
+      subject_matches:
+        description: |-
+          SubjectMatches reports whether the provenance names this image's
+          digest as its subject.
+        type: boolean
+    required:
+    - attestation_digest
+    - dockerfile_truncated
+    - materials
+    - predicate_type
+    - statement_digest
+    - subject_matches
+    type: object
+  OciBuildInfo:
+    properties:
+      annotations:
+        $ref: '#/definitions/OciBuildAnnotations'
+      attestation:
+        $ref: '#/definitions/OciBuildAttestation'
+      checked_at:
+        type: string
+      mode:
+        description: |-
+          Mode is the mirror's build_info setting with auto resolved: fetch,
+          cache or off.
+        enum:
+        - fetch
+        - cache
+        - "off"
+        type: string
+      reason:
+        type: string
+      registry_id:
+        type: string
+      reported_by:
+        description: ReportedBy is the upstream registry host the information came
+          from.
+        type: string
+      state:
+        description: State is where reading the provenance stands.
+        enum:
+        - pending
+        - fetched
+        - none
+        - not_cached
+        - unlinked
+        - unsupported
+        - too_large
+        - malformed
+        - error
+        - skipped
+        type: string
+    required:
+    - annotations
+    - mode
+    - registry_id
+    - reported_by
+    - state
+    type: object
+  OciBuildMaterial:
+    properties:
+      digest:
+        type: string
+      frontend:
+        description: Frontend marks the BuildKit frontend (the Dockerfile syntax)
+          image.
+        type: boolean
+      platform:
+        type: string
+      ref:
+        type: string
+    required:
+    - frontend
+    - ref
+    type: object
   OciChartDependency:
     properties:
       name:
@@ -11021,6 +11134,60 @@ paths:
       tags:
       - license-policy
       - enterprise
+  /api/v1/tenants/{tenant_id}/oci-images/build-info:
+    get:
+      description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs
+        a package detail page''s build info: the base image, source and revision annotations
+        of one platform image pulled through a Docker mirror, and what its BuildKit
+        SLSA provenance says (builder, source, the images the build pulled in, the
+        Dockerfile). One entry per mirror the image was pulled through, leaving out
+        any the caller may not reach. The upstream reports all of it and none of it
+        is verified. Empty (not 404) for an image no Docker mirror has recorded.'
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Repository name
+        in: query
+        name: name
+        required: true
+        type: string
+      - description: Platform manifest digest (sha256:<hex>)
+        in: query
+        name: digest
+        required: true
+        type: string
+      - description: Only this mirror registry's entry
+        in: query
+        name: registry_id
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/OciBuildInfo'
+                type: array
+            type: object
+        "400":
+          description: 'bad_request: missing name or digest, or a malformed digest'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Get a mirrored image's build info
+      tags:
+      - artifacts
   /api/v1/tenants/{tenant_id}/oci-images/chart-metadata:
     get:
       description: 'Requires the `oci_images:read` permission on `tenant_id`. Backs

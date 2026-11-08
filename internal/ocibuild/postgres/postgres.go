@@ -202,6 +202,25 @@ func (s *Store) Get(ctx context.Context, k ocibuild.Key) (ocibuild.Record, bool,
 	return row.toDomain(), true, nil
 }
 
+// List implements ocibuild.Store.
+func (s *Store) List(ctx context.Context, tenantID, name, digest string) ([]ocibuild.Record, error) {
+	var rows []dbRecord
+	err := s.db.NewSelect().Model(&rows).
+		Where("b.tenant_id = ?", tenantID).
+		Where("b.name = ?", name).
+		Where("b.manifest_digest = ?", digest).
+		OrderExpr("b.registry_id").
+		Scan(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ocibuild.Record, len(rows))
+	for i := range rows {
+		out[i] = rows[i].toDomain()
+	}
+	return out, nil
+}
+
 // attestationForSQL looks through every recorded index of the repository
 // that lists the image for the attestation manifest that names it. An
 // unknown/unknown entry with no ref_digest is one recorded before the link
