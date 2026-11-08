@@ -160,7 +160,7 @@ func TestGatewaySource_FetchesWithTheMirrorsCredential(t *testing.T) {
 	r := &Reader{Store: &memStore{link: Link{ParentSeen: true, AttestationDigest: nginxAttestation}}, Source: src}
 	m.BuildInfo = registries.BuildInfoFetch
 
-	out, err := r.Read(context.Background(), nginxKey)
+	out, err := r.Read(context.Background(), Record{Key: nginxKey})
 	if err != nil || out.State != StateFetched {
 		t.Fatalf("Read = %+v, %v", out, err)
 	}

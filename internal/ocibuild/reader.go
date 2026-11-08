@@ -60,6 +60,10 @@ type Outcome struct {
 	State  State
 	Reason string
 	Att    *Attestation
+	// AttestationDigest and StatementDigest are what the read found, as far
+	// as it got (see Record).
+	AttestationDigest string
+	StatementDigest   string
 	// Wait reports an outcome that may change shortly: no index lists the
 	// image yet, or a client is still pulling what a cache-only read missed.
 	Wait bool
@@ -72,10 +76,14 @@ type Reader struct {
 	Source Source
 }
 
-// Read finds k's attestation manifest through the indexes recorded for its
-// repository, reads its SLSA provenance layer and parses it. An error is a
-// failure worth retrying; every other result is an Outcome.
-func (r *Reader) Read(ctx context.Context, k Key) (Outcome, error) {
+// Read finds the image's attestation manifest through the indexes recorded
+// for its repository, reads its SLSA provenance layer and parses it. prev is
+// the image's row: when its last read found the statement the index still
+// links, that statement is parsed again from the cache, with no attestation
+// manifest and no upstream request. An error is a failure worth retrying;
+// every other result is an Outcome.
+func (r *Reader) Read(ctx context.Context, prev Record) (Outcome, error) {
+	k := prev.Key
 	m, err := r.Source.Mirror(ctx, k)
 	if errors.Is(err, ErrNoMirror) {
 		return Outcome{State: StateSkipped, Reason: "the registry is no longer an active Docker mirror"}, nil
@@ -100,25 +108,47 @@ func (r *Reader) Read(ctx context.Context, k Key) (Outcome, error) {
 		return Outcome{State: StateNone, Reason: "the index lists no attestation manifest for this image"}, nil
 	}
 
+	if prev.StatementDigest != "" && prev.AttestationDigest == link.AttestationDigest {
+		stmt, _, err := r.read(ctx, k, m, "blobs/"+prev.StatementDigest, MaxStatementBytes, false, "statement")
+		if err != nil {
+			return Outcome{}, err
+		}
+		if stmt != nil {
+			return parsed(stmt, k, link.AttestationDigest, prev.StatementDigest), nil
+		}
+		// Not in the cache any more, or not what it was: read it afresh.
+	}
+
 	fetch := mode == ModeFetch
 	body, out, err := r.read(ctx, k, m, "manifests/"+link.AttestationDigest, maxManifestBytes, fetch, "manifest")
 	if body == nil {
+		out.AttestationDigest = link.AttestationDigest
 		return out, err
 	}
 	layer, out, ok := provenanceLayer(body)
 	if !ok {
+		out.AttestationDigest = link.AttestationDigest
 		return out, nil
 	}
 	stmt, out, err := r.read(ctx, k, m, "blobs/"+layer.Digest, MaxStatementBytes, fetch, "statement")
 	if stmt == nil {
+		out.AttestationDigest, out.StatementDigest = link.AttestationDigest, layer.Digest
 		return out, err
 	}
+	return parsed(stmt, k, link.AttestationDigest, layer.Digest), nil
+}
+
+// parsed is the outcome of parsing the statement of an attestation manifest.
+func parsed(stmt []byte, k Key, attestationDigest, statementDigest string) Outcome {
+	out := Outcome{AttestationDigest: attestationDigest, StatementDigest: statementDigest}
 	att, state, err := Parse(stmt, k.Digest)
 	if err != nil {
-		return Outcome{State: state, Reason: err.Error()}, nil
+		out.State, out.Reason = state, err.Error()
+		return out
 	}
-	att.ManifestDigest, att.StatementDigest = link.AttestationDigest, layer.Digest
-	return Outcome{State: StateFetched, Att: &att}, nil
+	att.ManifestDigest, att.StatementDigest = attestationDigest, statementDigest
+	out.State, out.Att = StateFetched, &att
+	return out
 }
 
 // read reads path and checks it hashes to its digest. A nil body comes with
