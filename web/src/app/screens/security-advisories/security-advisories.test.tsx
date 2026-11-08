@@ -368,7 +368,7 @@ describe("table", () => {
       name: t.openPackageLabel("aquasecurity/trivy@sha256:4a9bf53aa85c"),
     });
     expect(link.getAttribute("href")).toBe(
-      `/dashboard/packages?ecosystem=docker&name=aquasecurity%2Ftrivy&version=${encodeURIComponent(digest)}`,
+      `/dashboard/packages?ecosystem=docker&name=aquasecurity%2Ftrivy&path=${encodeURIComponent(`manifests/${digest}`)}`,
     );
     expect(
       within(table).queryByRole("button", { name: /actions/i }),

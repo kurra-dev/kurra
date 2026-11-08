@@ -41,12 +41,15 @@ export const rowLabel = (t: AdvisoriesMessages) => (r: AdvisoryRow) =>
     r.row.advisory_count,
   );
 
-/** The package's page in this app (a package-detail pane selected by ecosystem, name and version). */
+/**
+ * The package's page in this app: a package-detail pane selected by ecosystem, name and version, or for an image by
+ * its manifest's path, as an image is looked up.
+ */
 export function packageHref(r: SecurityAdvisoryRow): string {
-  const q = new URLSearchParams({
-    ecosystem: r.ecosystem,
-    name: r.name,
-    version: r.version,
-  });
+  const q = new URLSearchParams(
+    isImage(r)
+      ? { ecosystem: r.ecosystem, name: r.name, path: `manifests/${r.version}` }
+      : { ecosystem: r.ecosystem, name: r.name, version: r.version },
+  );
   return `${APP_BASE}/packages?${q.toString()}`;
 }
