@@ -40,6 +40,7 @@ import {
   statusLabel,
   useBlockedMessages,
 } from "./blocked-packages.messages";
+import { ActorFacts } from "./actor-facts";
 import { AdvisoryRef } from "./advisory-ref";
 import { AddExceptionDialog, RemoveExceptionDialog } from "./exception-dialogs";
 import { exceptionSupported, matchOverride } from "./exception-logic";
@@ -311,6 +312,7 @@ function EntryDetail({
         <DescriptionListItem term={t.factStatus}>
           {statusLabel(entry.status)}
         </DescriptionListItem>
+        <ActorFacts entry={entry} />
         <DescriptionListItem term={t.factFirstBlocked}>
           {stamp(entry.first_blocked_at)}
         </DescriptionListItem>

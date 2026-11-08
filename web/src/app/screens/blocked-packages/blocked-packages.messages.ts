@@ -413,6 +413,70 @@ export function useBlockedMessages() {
         message: "Resolved",
         comment: "Drawer label: when the block stopped applying.",
       }),
+      factBlockedBy: t({
+        id: "blocked-packages.fact-blocked-by",
+        message: "Blocked by",
+        comment:
+          "Drawer label: the person who blocked the package by hand, or that a policy blocked it automatically.",
+      }),
+      factUnblockedBy: t({
+        id: "blocked-packages.fact-unblocked-by",
+        message: "Unblocked by",
+        comment:
+          "Drawer label: the person whose action ended the block or let the package through, or that it happened automatically.",
+      }),
+      actorPolicy: t({
+        id: "blocked-packages.actor-policy",
+        message: "Policy, automatically",
+        comment:
+          "Drawer value for Blocked by: no person blocked it; the check named under Gate did.",
+      }),
+      actorAutomatic: t({
+        id: "blocked-packages.actor-automatic",
+        message: "Automatically",
+        comment:
+          "Drawer value for Unblocked by: no person did it; Kurra did, for the reason shown under it.",
+      }),
+      actorNotRecorded: t({
+        id: "blocked-packages.actor-not-recorded",
+        message: "Not recorded",
+        comment:
+          "Drawer value for Blocked by or Unblocked by: Kurra has no record of who it was, for example a block from before this was recorded.",
+      }),
+      causeBlockRemoved: t({
+        id: "blocked-packages.cause-block-removed",
+        message: "Cleared the manual block.",
+        comment: "Note under Unblocked by: what the person did.",
+      }),
+      causeException: t({
+        id: "blocked-packages.cause-exception",
+        message: "Added an exception.",
+        comment: "Note under Unblocked by: what the person did.",
+      }),
+      causeRecheck: t({
+        id: "blocked-packages.cause-recheck",
+        message: "Ran a re-check.",
+        comment:
+          "Note under Unblocked by: the person asked Kurra to check the package again, and the check let it through.",
+      }),
+      causeAutoRecheckResolved: t({
+        id: "blocked-packages.cause-auto-recheck-resolved",
+        message: "A scheduled re-check found it is no longer refused.",
+        comment:
+          "Note under Unblocked by (Automatically): the regular background check found the reason for the block no longer applies.",
+      }),
+      causeAutoRecheckExcepted: t({
+        id: "blocked-packages.cause-auto-recheck-excepted",
+        message: "A scheduled re-check found an exception covers it.",
+        comment:
+          "Note under Unblocked by (Automatically): the regular background check found an exception that lets the package through.",
+      }),
+      causeReleaseAge: t({
+        id: "blocked-packages.cause-release-age",
+        message: "It passed the minimum release age.",
+        comment:
+          "Note under Unblocked by (Automatically): the version became old enough for the release-age policy.",
+      }),
       factAvailableAt: t({
         id: "blocked-packages.fact-available-at",
         message: "Clears the release-age policy",

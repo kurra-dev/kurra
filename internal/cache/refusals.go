@@ -58,6 +58,7 @@ func (g *Gateway) recordRefusalUntil(ctx context.Context, principal auth.Princip
 			Reasons:     verdict.Reasons,
 			References:  verdict.References,
 			AvailableAt: availableAt,
+			BlockedBy:   verdict.DecidedBy,
 		})
 	}
 }

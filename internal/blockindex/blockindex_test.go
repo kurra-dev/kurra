@@ -26,6 +26,7 @@ type fakeStore struct {
 	calls        []upsertCall
 	open         []Entry
 	statuss      map[string]string
+	changes      []Change
 	pruned       time.Time
 	agedResolved bool
 }
@@ -40,11 +41,12 @@ func (f *fakeStore) ListOpen(_ context.Context, _ []string, afterID string, limi
 	return out, nil
 }
 
-func (f *fakeStore) SetStatus(_ context.Context, _, id, status string) (Entry, error) {
+func (f *fakeStore) SetStatus(_ context.Context, _, id, status string, ch Change) (Entry, error) {
 	if f.statuss == nil {
 		f.statuss = map[string]string{}
 	}
 	f.statuss[id] = status
+	f.changes = append(f.changes, ch)
 	return Entry{ID: id, Status: status}, nil
 }
 
@@ -69,11 +71,11 @@ func (f *fakeStore) Upsert(_ context.Context, e Event, count int64, _ time.Time)
 	return nil
 }
 
-func (f *fakeStore) MarkExcepted(context.Context, string, string, string, string, []string, bool) error {
+func (f *fakeStore) MarkExcepted(context.Context, string, string, string, string, []string, bool, Change) error {
 	return nil
 }
 
-func (f *fakeStore) Resolve(context.Context, string, string, string, string, []string) error {
+func (f *fakeStore) Resolve(context.Context, string, string, string, string, []string, Change) error {
 	return nil
 }
 
@@ -146,6 +148,11 @@ func TestRecheckWorker(t *testing.T) {
 	}
 	if len(store.statuss) != 2 || store.statuss["e0000"] != StatusResolved || store.statuss["e0201"] != StatusExcepted {
 		t.Fatalf("stored statuses = %v", store.statuss)
+	}
+	for _, ch := range store.changes {
+		if ch != (Change{Cause: CauseRecheck}) {
+			t.Errorf("change = %+v, want a re-check by nobody", ch)
+		}
 	}
 	if !store.agedResolved {
 		t.Error("aged entries were not resolved")

@@ -1497,6 +1497,13 @@ export interface components {
             available_at?: string;
             /** @description BlockCount counts refused downloads. */
             block_count: number;
+            /**
+             * @description BlockedByID is the user who set a manual block (the governance gate)
+             *     and BlockedByName their email; absent for an automated gate and for
+             *     an entry recorded before blockers were.
+             */
+            blocked_by_id?: string;
+            blocked_by_name?: string;
             ecosystem: string;
             first_blocked_at: string;
             /**
@@ -1520,7 +1527,23 @@ export interface components {
              *     on the single-entry and re-check routes only.
              */
             references?: components["schemas"]["internal_api.blockedReferenceResponse"][];
+            /**
+             * @description Resolution is what moved the entry out of active: the manual block
+             *     was removed, an exception was set, a re-check found it no longer
+             *     refused (or excepted), or the minimum release age passed. Absent while
+             *     active and on entries changed before causes were recorded.
+             * @enum {string}
+             */
+            resolution?: "block_removed" | "exception" | "recheck" | "release_age";
             resolved_at?: string;
+            /**
+             * @description ResolvedByID is the actor whose action resolved or excepted the entry
+             *     (a user id, or a service principal or token reference) and
+             *     ResolvedByName their display name when known; absent when the system
+             *     did it or nobody was recorded.
+             */
+            resolved_by_id?: string;
+            resolved_by_name?: string;
             /** @enum {string} */
             status: "active" | "resolved" | "excepted";
             tenant_id: string;
