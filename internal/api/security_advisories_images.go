@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/advisory"
+	"github.com/kurra-dev/kurra/internal/auth"
 )
 
 // imageEcosystem is the ecosystem an image row belongs to.
@@ -30,7 +31,9 @@ const (
 // advisories, for the security advisories list: one row per image digest.
 // An edition provides it; without one no images are listed.
 type ImageAdvisorySource interface {
-	ListImageAdvisories(ctx context.Context, tenantID string, f ImageAdvisoryFilter) (ImageAdvisoryPage, error)
+	// ListImageAdvisories lists principal.TenantID's images; principal is the
+	// caller, whose organization decides whether rows carry a decision.
+	ListImageAdvisories(ctx context.Context, principal auth.Principal, f ImageAdvisoryFilter) (ImageAdvisoryPage, error)
 }
 
 // ImageAdvisoryFilter narrows the image rows.
@@ -81,7 +84,7 @@ type packagePager func(cursor string, limit int) ([]securityAdvisoryRow, securit
 // listWithImages is one page of the security advisories list: the image rows
 // of src first, then the package rows packages lists. images is false when
 // the request's ecosystem filter leaves images out.
-func listWithImages(ctx context.Context, src ImageAdvisorySource, tenantID string, f ImageAdvisoryFilter, cursor string, limit int, images bool, packages packagePager) ([]securityAdvisoryRow, securityAdvisoryMeta, error) {
+func listWithImages(ctx context.Context, src ImageAdvisorySource, principal auth.Principal, f ImageAdvisoryFilter, cursor string, limit int, images bool, packages packagePager) ([]securityAdvisoryRow, securityAdvisoryMeta, error) {
 	inner, inImages := strings.CutPrefix(cursor, imageCursorPrefix)
 	if src == nil || !images {
 		if inImages {
@@ -96,7 +99,7 @@ func listWithImages(ctx context.Context, src ImageAdvisorySource, tenantID strin
 			return nil, securityAdvisoryMeta{}, err
 		}
 		f.Limit = 1
-		page, err := src.ListImageAdvisories(ctx, tenantID, f)
+		page, err := src.ListImageAdvisories(ctx, principal, f)
 		if err != nil {
 			return nil, securityAdvisoryMeta{}, err
 		}
@@ -104,7 +107,7 @@ func listWithImages(ctx context.Context, src ImageAdvisorySource, tenantID strin
 		return rows, meta, nil
 	}
 	f.Cursor, f.Limit = inner, limit
-	page, err := src.ListImageAdvisories(ctx, tenantID, f)
+	page, err := src.ListImageAdvisories(ctx, principal, f)
 	if err != nil {
 		return nil, securityAdvisoryMeta{}, err
 	}
