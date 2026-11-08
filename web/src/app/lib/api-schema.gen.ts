@@ -1326,6 +1326,8 @@ export interface components {
         };
         "imageadvisory.AffectedPackage": {
             fixed_in?: string;
+            /** @description Layer is the digest of the image layer the package is in, when known. */
+            layer?: string;
             purl: string;
         };
         "imageadvisory.Exception": {
