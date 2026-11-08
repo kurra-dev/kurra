@@ -1,7 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
-import { mockAdvisories, rows as fixtureRows } from "./fixtures/advisories";
+import {
+  LIST_ADVISORIES,
+  mockAdvisories,
+  rows as fixtureRows,
+} from "./fixtures/advisories";
 import { entitlementsCore } from "./fixtures/shell";
 
 const BASE = "/dashboard/compliance/security";
@@ -19,9 +23,11 @@ async function theme(page: Page, value: "light" | "dark") {
 }
 
 async function expectNoAxeViolations(page: Page) {
-  // The shell owns the main landmark; this page renders inside it.
+  // The shell owns the main landmark; this page renders inside it. Its scope button's name ("Organization X, tenant
+  // Y") does not contain its visible text: a shell defect, out of this page's reach.
   const results = await new AxeBuilder({ page })
     .disableRules(["landmark-one-main", "region"])
+    .exclude("[data-slot=shell-scope]")
     .analyze();
   expect(
     results.violations.map(
@@ -33,6 +39,27 @@ async function expectNoAxeViolations(page: Page) {
 const table = (page: Page) =>
   page.getByRole("table", { name: "Cached versions with advisories" });
 const rows = (page: Page) => table(page).locator("[data-slot=table-row]");
+// The advisories drawer; at this width an inspector beside the list (role complementary).
+const drawerOf = (page: Page) => page.locator("[data-slot=drawer-content]");
+
+/** Expands the first row and opens its advisories drawer with the given button. */
+async function openDrawer(page: Page, button: string | RegExp) {
+  await rows(page)
+    .first()
+    .getByRole("button", { name: /^Show details for/ })
+    .click();
+  await page
+    .locator("[data-slot=table-row-detail]")
+    .first()
+    .getByRole("button", { name: button })
+    .click();
+  const drawer = drawerOf(page);
+  await expect(drawer).toBeVisible();
+  await expect(
+    drawer.locator("[data-slot=advisory-item]").first(),
+  ).toBeVisible();
+  return drawer;
+}
 
 test.describe("table", () => {
   test("lists cached versions with severity, count and decision, and links into the package", async ({
@@ -66,7 +93,7 @@ test.describe("table", () => {
     await page.goto(BASE);
     const link = rows(page)
       .first()
-      .getByRole("link", { name: /Open @scope\/left-pad@1.0.0/ });
+      .getByRole("link", { name: "@scope/left-pad@1.0.0, package page" });
     const style = await link.evaluate((el) => {
       const c = getComputedStyle(el);
       return { weight: c.fontWeight, family: c.fontFamily };
@@ -82,7 +109,7 @@ test.describe("table", () => {
     await page.goto(BASE);
     await rows(page)
       .first()
-      .getByRole("link", { name: /Open @scope\/left-pad@1.0.0/ })
+      .getByRole("link", { name: "@scope/left-pad@1.0.0, package page" })
       .click();
     await expect(page).toHaveURL(
       /\/dashboard\/packages\?ecosystem=npm&name=%40scope%2Fleft-pad&version=1\.0\.0$/,
@@ -103,17 +130,26 @@ test.describe("table", () => {
     await expect(detail).toContainText("GHSA-1-0-0");
   });
 
-  test("a row lists its advisories with links that open in a new tab", async ({
+  test("an expanded row has no advisories table: a button opens them in a drawer that lives in the URL", async ({
     page,
   }) => {
-    await mockAdvisories(page);
+    const rec = await mockAdvisories(page);
     await page.goto(BASE);
-    await rows(page)
-      .first()
-      .getByRole("button", { name: /^Show details for/ })
-      .click();
-    const detail = page.locator("[data-slot=table-row-detail]").first();
-    const link = detail.getByRole("link", {
+    const drawer = await openDrawer(page, "Show the advisory");
+    await expect(
+      page.locator("[data-slot=table-row-detail]").first().getByRole("table"),
+    ).toHaveCount(0);
+    await expect(page).toHaveURL(
+      /advisories=npm%7C%40scope%2Fleft-pad%7C1\.0\.0/,
+    );
+    await expect(drawer).toContainText("@scope/left-pad@1.0.0");
+    const q = rec.row.at(-1)!;
+    expect([q.get("ecosystem"), q.get("name"), q.get("version")]).toEqual([
+      "npm",
+      "@scope/left-pad",
+      "1.0.0",
+    ]);
+    const link = drawer.getByRole("link", {
       name: /Cross-site Scripting in Express/,
     });
     await expect(link).toHaveAttribute(
@@ -122,21 +158,46 @@ test.describe("table", () => {
     );
     await expect(link).toHaveAttribute("target", "_blank");
     await expect(link).toHaveAttribute("rel", /noopener/);
+    await page.keyboard.press("Escape");
+    await expect(drawer).toBeHidden();
+    await expect(page).not.toHaveURL(/advisories=/);
   });
 
-  test("the advisories are a table: ids with aliases, name, severity, affected versions; a toggle opens the CVSS breakdown", async ({
+  test("the drawer opens from the URL and lists every advisory of the row, past the list's few", async ({
+    page,
+  }) => {
+    await mockAdvisories(page);
+    await page.goto(`${BASE}?advisories=npm|package-3|1.3.0`);
+    const drawer = drawerOf(page);
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toHaveRole("complementary");
+    await expect(drawer).toContainText("package-3@1.3.0");
+    const items = drawer.locator("[data-slot=advisory-item]");
+    await expect(items).toHaveCount(4);
+    expect(LIST_ADVISORIES).toBeLessThan(4);
+    await expect(items.last()).toContainText("Advisory 3-3 in package-3");
+  });
+
+  test("a row the endpoint does not know says so in the drawer", async ({
+    page,
+  }) => {
+    await mockAdvisories(page);
+    await page.goto(`${BASE}?advisories=npm|nope|9.9.9`);
+    const drawer = drawerOf(page);
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toContainText(
+      "No advisories are on file for this version",
+    );
+    await expect(drawer.locator("[data-slot=advisory-item]")).toHaveCount(0);
+  });
+
+  test("the drawer lists ids with aliases, name, severity, affected versions; a toggle opens the CVSS breakdown", async ({
     page,
   }) => {
     await mockAdvisories(page);
     await page.goto(BASE);
-    await rows(page)
-      .first()
-      .getByRole("button", { name: /^Show details for/ })
-      .click();
-    const adv = page.getByRole("table", {
-      name: "Advisories of @scope/left-pad@1.0.0",
-    });
-    const row = adv.locator("[data-slot=advisory-row]").first();
+    const adv = await openDrawer(page, "Show the advisory");
+    const row = adv.locator("[data-slot=advisory-item]").first();
     await expect(
       row.getByRole("link", { name: /GHSA-wc9g-mqfw-jrwm/ }),
     ).toHaveAttribute(
@@ -151,7 +212,9 @@ test.describe("table", () => {
     );
     await expect(row).toContainText(">= 1.0.0, < 1.11.1");
     await expect(row).toContainText("Fixed in 1.11.1");
-    const toggle = row.getByRole("button", { name: /details of/ });
+    const toggle = row.getByRole("button", {
+      name: /^(Show|Hide) details for GHSA-wc9g-mqfw-jrwm$/,
+    });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await toggle.focus();
     await expect(toggle).toBeFocused();
@@ -159,7 +222,7 @@ test.describe("table", () => {
     await expect(toggle).toHaveAttribute("aria-expanded", "true");
     const panel = adv.locator("[data-slot=advisory-detail]");
     await expect(panel).toContainText("6.1");
-    await expect(panel).toContainText("Medium");
+    await expect(panel).toContainText("Moderate");
     await expect(panel.getByLabel("Metrics")).toContainText("Attack vector");
     await expect(panel.getByLabel("Metrics")).toContainText("Network");
     await expect(panel).toContainText(
@@ -171,10 +234,10 @@ test.describe("table", () => {
     await expect(panel).toContainText("CWE-79");
   });
 
-  test("shows the total of matching advisories", async ({ page }) => {
+  test("shows the total of matching versions", async ({ page }) => {
     await mockAdvisories(page);
     await page.goto(BASE);
-    await expect(page.getByText("60 matching advisories")).toBeVisible();
+    await expect(page.getByText("60 matching versions")).toBeVisible();
   });
 
   test("says decisions are not shown on a plan without advisory blocking", async ({
@@ -184,7 +247,7 @@ test.describe("table", () => {
       entitlements: { ...entitlementsCore, advisory_block: false },
     });
     await page.goto(BASE);
-    await expect(page.getByText("Decisions are not shown")).toBeVisible();
+    await expect(page.getByText("Decisions aren't shown")).toBeVisible();
   });
 });
 
@@ -195,7 +258,7 @@ test.describe("filters and paging", () => {
     const rec = await mockAdvisories(page);
     await page.goto(BASE);
     await expect(rows(page).first()).toBeVisible();
-    await page.getByRole("combobox", { name: "Minimum severity" }).click();
+    await page.getByRole("combobox", { name: "Severity from" }).click();
     await page.getByRole("option", { name: "High" }).click();
     await expect(page).toHaveURL(/min_severity=high/);
     await expect
@@ -203,7 +266,7 @@ test.describe("filters and paging", () => {
       .toBe(true);
     await expect(rows(page).first()).toContainText("Critical");
     await expect(
-      page.getByRole("button", { name: /Minimum severity: High/ }),
+      page.getByRole("button", { name: /Severity from: High/ }),
     ).toBeVisible();
   });
 
@@ -220,7 +283,7 @@ test.describe("filters and paging", () => {
     await expect
       .poll(() => rec.list.some((q) => q.get("decision") === "block"))
       .toBe(true);
-    await expect(page.getByText("10 matching advisories")).toBeVisible();
+    await expect(page.getByText("10 matching versions")).toBeVisible();
     await expect(rows(page)).toHaveCount(10);
     await expect(
       page.getByRole("button", { name: /Decision: Blocked/ }),
@@ -233,7 +296,7 @@ test.describe("filters and paging", () => {
     const rec = await mockAdvisories(page);
     await page.goto(`${BASE}?ecosystem=npm,pypi&decision=block,allow`);
     await expect(rows(page).first()).toBeVisible();
-    await expect(page.getByText("20 matching advisories")).toBeVisible();
+    await expect(page.getByText("20 matching versions")).toBeVisible();
     const last = rec.list.at(-1)!;
     expect(last.getAll("decision")).toEqual(["block", "allow"]);
     expect(last.getAll("ecosystem")).toEqual(["npm", "pypi"]);
@@ -248,7 +311,7 @@ test.describe("filters and paging", () => {
       .getByRole("button", { name: /Remove.*Decision: Allowed/ })
       .click();
     await expect(page).toHaveURL(/decision=block(&|$)/);
-    await expect(page.getByText("10 matching advisories")).toBeVisible();
+    await expect(page.getByText("10 matching versions")).toBeVisible();
   });
 
   test("a link with filters and a page size opens that view; Next pages with the cursor", async ({
@@ -413,16 +476,14 @@ for (const mode of ["light", "dark"] as const) {
     const fgs = Object.values(colours).map((c) => c.fg);
     expect(new Set(fgs).size).toBe(fgs.length);
     const verdicts = await page.evaluate(() =>
-      ["--verdict-allow", "--verdict-block"].map(
-        (v) => {
-          const probe = document.createElement("span");
-          probe.style.color = `var(${v})`;
-          document.body.append(probe);
-          const c = getComputedStyle(probe).color;
-          probe.remove();
-          return c;
-        },
-      ),
+      ["--verdict-allow", "--verdict-block"].map((v) => {
+        const probe = document.createElement("span");
+        probe.style.color = `var(${v})`;
+        document.body.append(probe);
+        const c = getComputedStyle(probe).color;
+        probe.remove();
+        return c;
+      }),
     );
     for (const v of verdicts) expect(fgs).not.toContain(v);
     // The word is there as well as the colour.
@@ -447,24 +508,26 @@ for (const mode of ["light", "dark"] as const) {
         .first()
         .getByRole("button", { name: /^Show details for/ })
         .click();
+      const detail = page.locator("[data-slot=table-row-detail]").first();
+      await expect(detail).toBeVisible();
       await expect(
-        page.locator("[data-slot=table-row-detail]").first(),
+        detail.getByRole("button", { name: "Show the advisory" }),
       ).toBeVisible();
+      await expect(detail.getByRole("table")).toHaveCount(0);
       await expectNoAxeViolations(page);
     });
 
-    test("an advisory's CVSS breakdown open in an expanded row", async ({
+    test("an advisory's CVSS breakdown open in the advisories drawer", async ({
       page,
     }) => {
       await theme(page, mode);
       await mockAdvisories(page);
       await page.goto(BASE);
-      await rows(page)
-        .first()
-        .getByRole("button", { name: /^Show details for/ })
+      const drawer = await openDrawer(page, "Show the advisory");
+      await drawer
+        .getByRole("button", { name: "Show details for GHSA-wc9g-mqfw-jrwm" })
         .click();
-      await page.getByRole("button", { name: /^Show details of/ }).click();
-      await expect(page.locator("[data-slot=advisory-detail]")).toBeVisible();
+      await expect(drawer.locator("[data-slot=advisory-detail]")).toBeVisible();
       await expectNoAxeViolations(page);
     });
 
@@ -475,8 +538,10 @@ for (const mode of ["light", "dark"] as const) {
         entitlements: { ...entitlementsCore, advisory_block: false },
       });
       await page.goto(BASE);
-      await expect(page.getByText("No known advisories")).toBeVisible();
-      await expect(page.getByText("Decisions are not shown")).toBeVisible();
+      await expect(
+        page.getByText("No cached versions with advisories"),
+      ).toBeVisible();
+      await expect(page.getByText("Decisions aren't shown")).toBeVisible();
       await expectNoAxeViolations(page);
     });
 
@@ -485,7 +550,7 @@ for (const mode of ["light", "dark"] as const) {
       await mockAdvisories(page, { status: 403 });
       await page.goto(BASE);
       await expect(
-        page.getByText("Security advisories need the governance permission"),
+        page.getByText("You don't have access to security advisories"),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });

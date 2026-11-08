@@ -104,7 +104,12 @@ export interface AdvisoryOptions {
 
 export interface Recorded {
   list: URLSearchParams[];
+  /** Queries of the one-row endpoint the advisories drawer reads. */
+  row: URLSearchParams[];
 }
+
+/** Advisories a list row carries, like the server's most severe few; the one-row endpoint returns them all. */
+export const LIST_ADVISORIES = 3;
 
 export async function mockAdvisories(
   page: Page,
@@ -112,7 +117,7 @@ export async function mockAdvisories(
 ): Promise<Recorded> {
   const all = options.rows ?? rows;
   let failures = options.failures ?? 0;
-  const recorded: Recorded = { list: [] };
+  const recorded: Recorded = { list: [], row: [] };
   await mockShell(page, {
     me: options.me ?? { ...me, permissions: adminPermissions },
     entitlements: options.entitlements,
@@ -125,6 +130,21 @@ export async function mockAdvisories(
       const q = url.searchParams;
       if (p.endsWith("/security/advisory-verdicts")) {
         return route.fulfill({ json: { data: verdicts } });
+      }
+      if (p.endsWith("/security/advisories/row")) {
+        recorded.row.push(q);
+        const match = all.find(
+          (r) =>
+            r.ecosystem === q.get("ecosystem") &&
+            r.name === q.get("name") &&
+            r.version === q.get("version"),
+        );
+        return match
+          ? route.fulfill({ json: { data: match, meta: {} } })
+          : route.fulfill({
+              status: 404,
+              json: { error: { code: "not_found", message: "no advisories" } },
+            });
       }
       if (!p.endsWith("/security/advisories")) return route.fallback();
       recorded.list.push(q);
@@ -165,7 +185,10 @@ export async function mockAdvisories(
       const more = start + limit < matches.length;
       return route.fulfill({
         json: {
-          data: matches.slice(start, start + limit),
+          data: matches.slice(start, start + limit).map((r) => ({
+            ...r,
+            advisories: r.advisories?.slice(0, LIST_ADVISORIES),
+          })),
           meta: {
             total: matches.length,
             multi_filter: true,
