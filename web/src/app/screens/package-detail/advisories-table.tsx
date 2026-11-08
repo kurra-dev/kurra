@@ -161,8 +161,9 @@ export function AdvisoriesTable({
       id: "epss",
       header: kev.columnHeader,
       priority: 2,
-      // The badge (about 167px) and a likelihood pill (about 115px) side by side, plus the cell's padding.
-      width: 320,
+      // Room for the badge (about 167px) and the cell's padding; a likelihood pill beside it wraps below when the
+      // column is narrower, so the advisory's title keeps the width.
+      minWidth: 184,
       sortable: true,
       cell: (r) => (
         <div className="flex flex-wrap items-center gap-1">
