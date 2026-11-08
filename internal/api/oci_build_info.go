@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/ocibuild"
+	"github.com/kurra-dev/kurra/internal/ociimage"
 )
 
 // ociBuildMode is the build info mode of the Docker mirror registry the
@@ -54,7 +54,9 @@ func recordOCIBuildInfo(ctx context.Context, c *gin.Context, deps Deps, tenantID
 		}
 		return
 	}
-	if c.Request.Method == http.MethodHead || !m.isPlatformImage() {
+	// Only a container image: an attestation manifest or a signature a client
+	// pulls is stored in the same format but holds no image.
+	if c.Request.Method == http.MethodHead || m.Config == nil || ociimage.IsArtifactManifest(body) {
 		return
 	}
 	ann := ocibuild.AnnotationsFrom(m.Annotations)
@@ -75,19 +77,4 @@ func recordOCIBuildInfo(ctx context.Context, c *gin.Context, deps Deps, tenantID
 			slog.WarnContext(ctx, "enqueue oci build info read failed", "name", repo, "digest", digest, "err", err)
 		}
 	}
-}
-
-// isPlatformImage reports whether m is a container image's manifest, not an
-// attestation, a legacy cosign signature or another artifact stored as one:
-// those share the image config media type but not the layer media types.
-func (m ociManifestStructure) isPlatformImage() bool {
-	if m.Config == nil || (m.Config.MediaType != ocibuild.MediaTypeOCIConfig && m.Config.MediaType != ocibuild.MediaTypeDockerConfig) {
-		return false
-	}
-	for _, l := range m.Layers {
-		if !strings.HasPrefix(l.MediaType, "application/vnd.oci.image.layer.") && !strings.HasPrefix(l.MediaType, "application/vnd.docker.image.rootfs.") {
-			return false
-		}
-	}
-	return true
 }
