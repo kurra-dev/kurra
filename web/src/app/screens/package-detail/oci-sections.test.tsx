@@ -1,11 +1,15 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
 import { expectEveryColumnSortable } from "@/test/sortable";
 
-import type { OCIManifestEntry } from "../../lib/types-package-detail";
+import type {
+  AdvisoryDetail,
+  OCIManifestEntry,
+} from "../../lib/types-package-detail";
+import { LAYER_EVENT } from "./advisory-reveal";
 import { LayersSection } from "./oci-sections";
 import type { PackageDetailModel } from "./use-package-detail";
 
@@ -48,6 +52,39 @@ function model(over: Partial<PackageDetailModel>): PackageDetailModel {
   } as unknown as PackageDetailModel;
 }
 
+const layer0 = entries[1]!.digest;
+
+function advisory(
+  id: string,
+  packages: { name: string; layer?: string }[],
+): AdvisoryDetail {
+  return {
+    id,
+    title: id,
+    severity: "high",
+    url: "",
+    packages: packages.map((p) => ({
+      purl: `pkg:apk/alpine/${p.name}@1`,
+      name: p.name,
+      version: "1",
+      layer: p.layer,
+    })),
+  } as AdvisoryDetail;
+}
+
+const checked = (advisories: AdvisoryDetail[]) =>
+  model({
+    artifact: {
+      data: {
+        vulnerabilities: {
+          status: "checked",
+          checked_at: "2026-01-01T00:00:00Z",
+          advisories,
+        },
+      },
+    } as unknown as PackageDetailModel["artifact"],
+  });
+
 const rowIds = (table: HTMLElement) =>
   [...table.querySelectorAll<HTMLElement>('[data-slot="table-row"]')].map(
     (r) => r.dataset.rowId,
@@ -80,21 +117,60 @@ describe("LayersSection", () => {
     expect(rowIds(table)).toEqual(["step-1", "step-2", "step-0", "step-3"]);
   });
 
-  it("says a layer is not checked until the image is, then that its advisories are the whole image's", () => {
+  it("says a layer is not checked until the image is, then that its advisories are the whole image's when none names a layer", () => {
     const first = renderWithProviders(<LayersSection m={model({})} />);
     expect(screen.getAllByText("Not checked")).toHaveLength(2);
     first.unmount();
     renderWithProviders(
       <LayersSection
-        m={model({
-          artifact: {
-            data: { vulnerabilities: { status: "checked" } },
-          } as unknown as PackageDetailModel["artifact"],
-        })}
+        m={checked([
+          advisory("CVE-1", [{ name: "musl" }]),
+          advisory("CVE-2", []),
+        ])}
       />,
     );
     expect(screen.queryByText("Not checked")).toBeNull();
     expect(screen.getAllByText("Whole image only")).toHaveLength(2);
+  });
+
+  it("counts each layer's advisories, once each however many of its packages they affect, as a link to them", async () => {
+    const shown = vi.fn();
+    const on = (e: Event) => shown((e as CustomEvent).detail);
+    window.addEventListener(LAYER_EVENT, on);
+    try {
+      const { user } = renderWithProviders(
+        <LayersSection
+          m={checked([
+            advisory("CVE-1", [
+              { name: "musl", layer: layer0 },
+              { name: "zlib", layer: layer0 },
+            ]),
+            advisory("CVE-2", [{ name: "musl", layer: layer0 }]),
+            advisory("CVE-3", [{ name: "other" }]),
+          ])}
+        />,
+      );
+      const table = screen.getByRole("table");
+      // Layer 0 is step 2's (RUN b); layer 1, step 3's, has none.
+      const link = within(table).getByRole("link", {
+        name: "Show the 2 advisories for the layer of step 2",
+      });
+      expect(link).toHaveTextContent("2 advisories");
+      expect(link).toHaveAttribute("href", "#advisories-panel");
+      expect(within(table).getAllByText("None")).toHaveLength(1);
+      expect(within(table).queryByText("Whole image only")).toBeNull();
+
+      await user.click(link);
+      expect(shown).toHaveBeenCalledWith({ digest: layer0, step: 2 });
+    } finally {
+      window.removeEventListener(LAYER_EVENT, on);
+    }
+  });
+
+  it("says no layer has advisories when the checked image has none", () => {
+    renderWithProviders(<LayersSection m={checked([])} />);
+    expect(screen.getAllByText("None")).toHaveLength(2);
+    expect(screen.queryByRole("link")).toBeNull();
   });
 
   it("lists the layers alone when the image has no recorded history", () => {

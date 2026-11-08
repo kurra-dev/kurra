@@ -800,6 +800,34 @@ export function usePackageDetailMessages() {
         comment:
           "Cell value in an image layer's Advisories column: the image was checked against advisories as a whole, but its advisories cannot be traced to the layer that holds each package, so the image's Advisories panel holds them.",
       }),
+      layerAdvisoriesNone: t({
+        id: "package-detail.oci.advisories-none",
+        message: "None",
+        comment:
+          "Cell value in an image layer's Advisories column: no advisory affects a package in this layer.",
+      }),
+      layerAdvisoriesCount: (count: number) =>
+        t({
+          id: "package-detail.oci.advisories-count",
+          message: plural(count, {
+            one: "# advisory",
+            other: "# advisories",
+          }),
+          comment:
+            "Link in an image layer's Advisories column: how many of the image's advisories affect a package in this layer. It shows them in the Advisories panel.",
+        }),
+      layerAdvisoriesShow: (count: number, step: number) => {
+        const n = format.number(step);
+        return t({
+          id: "package-detail.oci.advisories-show",
+          message: `${plural(count, {
+            one: "Show the advisory",
+            other: "Show the # advisories",
+          })} for the layer of step ${{ n }}`,
+          comment:
+            "Accessible name of the link in an image layer's Advisories column. It shows only the advisories that affect a package in the layer that step made, in the Advisories panel.",
+        });
+      },
       manifestNotRecorded: t({
         id: "package-detail.oci.manifest-not-recorded",
         message: "Kurra hasn't recorded the structure of this manifest yet.",
@@ -1420,6 +1448,19 @@ export function usePackageDetailMessages() {
             "In a container image's advisories panel: how many of the image's affected packages have a fixed release, for example 49 of 51 affected packages have a fix.",
         });
       },
+      advisoriesFilters: t({
+        id: "package-detail.advisories.filters",
+        message: "Advisory filters",
+        comment:
+          "Accessible name of the list of filters applied to a container image's advisories panel, for example the layer one.",
+      }),
+      advisoriesLayerFilter: (step: number) =>
+        t({
+          id: "package-detail.advisories.layer-filter",
+          message: `Layer of step ${{ step: format.number(step) }}`,
+          comment:
+            "Removable filter in a container image's advisories panel: only the advisories that affect a package in the layer one step of the Layers table made are shown. The number is the step's position.",
+        }),
       advisoryConfidence: (confidence: "low" | "medium") =>
         confidence === "low"
           ? t({

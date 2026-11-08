@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Trans } from "@lingui/react/macro";
 
 import { Badge } from "@/components/badge";
@@ -14,6 +14,7 @@ import {
   useSeverityMessages,
   type SeverityLevel,
 } from "@/components/severity-pill";
+import { Tag, TagList } from "@/components/tag";
 import { EMPTY_VALUE } from "@/hooks";
 import { cn } from "@/lib/utils";
 
@@ -26,7 +27,12 @@ import type {
 } from "../../lib/types-package-detail";
 import { EpssFooter } from "../../lib/epss-footer";
 import { AdvisoriesTable } from "./advisories-table";
-import { countBySeverity, fixablePackages } from "./advisory-summary";
+import { LAYER_EVENT, type LayerFilter } from "./advisory-reveal";
+import {
+  affectsLayer,
+  countBySeverity,
+  fixablePackages,
+} from "./advisory-summary";
 import { ImageNotChecked, ImageStaleNote } from "./image-evaluation";
 import { imageNotEvaluatedText } from "./image-evaluation-model";
 import type { FileDetailsQuery } from "./files-tables";
@@ -106,7 +112,24 @@ function AdvisoriesPanel({
   const t = usePackageDetailMessages();
   const severity = useSeverityMessages();
   const [level, setLevel] = useState<SeverityLevel | undefined>();
-  const levels = useMemo(() => countBySeverity(advisories), [advisories]);
+  const [layer, setLayer] = useState<LayerFilter | undefined>();
+  useEffect(() => {
+    const on = (e: Event) => {
+      setLayer((e as CustomEvent<LayerFilter>).detail);
+      setLevel(undefined);
+    };
+    window.addEventListener(LAYER_EVENT, on);
+    return () => window.removeEventListener(LAYER_EVENT, on);
+  }, []);
+  // The severity counts are the layer's when one is picked.
+  const inLayer = useMemo(
+    () =>
+      layer
+        ? advisories.filter((a) => affectsLayer(a, layer.digest))
+        : advisories,
+    [advisories, layer],
+  );
+  const levels = useMemo(() => countBySeverity(inLayer), [inLayer]);
   const fixable = useMemo(() => fixablePackages(advisories), [advisories]);
   // Shown only with two levels or more, so "All" and at least two others.
   const options: [
@@ -117,7 +140,7 @@ function AdvisoriesPanel({
     {
       value: "all",
       label: t.advisoriesAllSeverities,
-      count: advisories.length,
+      count: inLayer.length,
     },
     ...levels.map((l) => ({
       value: l.level,
@@ -150,22 +173,35 @@ function AdvisoriesPanel({
       }
     >
       {v.image?.state === "stale" ? <ImageStaleNote /> : null}
-      {levels.length > 1 ? (
-        <div className="border-b border-border-default px-4 py-2">
-          <SegmentedControl
-            aria-label={t.advisoriesBySeverity}
-            options={options}
-            value={level ?? "all"}
-            onValueChange={(next) =>
-              setLevel(next === "all" ? undefined : (next as SeverityLevel))
-            }
-          />
+      {levels.length > 1 || layer ? (
+        <div className="flex flex-wrap items-center gap-2 border-b border-border-default px-4 py-2">
+          {levels.length > 1 ? (
+            <SegmentedControl
+              aria-label={t.advisoriesBySeverity}
+              options={options}
+              value={level ?? "all"}
+              onValueChange={(next) =>
+                setLevel(next === "all" ? undefined : (next as SeverityLevel))
+              }
+            />
+          ) : null}
+          {layer ? (
+            <TagList aria-label={t.advisoriesFilters}>
+              <Tag
+                variant="filter"
+                label={t.advisoriesLayerFilter(layer.step)}
+                onRemove={() => setLayer(undefined)}
+              />
+            </TagList>
+          ) : null}
         </div>
       ) : null}
       <AdvisoriesTable
         advisories={advisories}
         level={level}
+        layer={layer?.digest}
         onClearLevel={() => setLevel(undefined)}
+        onClearLayer={() => setLayer(undefined)}
       />
       {v.image ? <ImageNotChecked image={v.image} /> : null}
       <KevEntries advisories={advisories} />

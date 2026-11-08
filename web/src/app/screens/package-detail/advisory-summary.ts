@@ -81,6 +81,31 @@ export function countBySeverity(
     .map(([level, count]) => ({ level, count }));
 }
 
+/** Whether one of an image's advisories affects a package in the layer with this digest. */
+export function affectsLayer(a: AdvisoryDetail, digest: string): boolean {
+  return (a.packages ?? []).some((p) => p.layer === digest);
+}
+
+/**
+ * How many of an image's advisories affect a package in each layer, by layer digest; undefined when no affected
+ * package names its layer (an SBOM generated before layers were recorded), so no layer can be said to have none.
+ */
+export function advisoriesByLayer(
+  advisories: readonly AdvisoryDetail[],
+): Map<string, number> | undefined {
+  const counts = new Map<string, number>();
+  let known = false;
+  for (const a of advisories) {
+    const layers = new Set<string>();
+    for (const p of a.packages ?? []) {
+      if (p.layer) layers.add(p.layer);
+    }
+    known ||= layers.size > 0;
+    for (const l of layers) counts.set(l, (counts.get(l) ?? 0) + 1);
+  }
+  return known || advisories.length === 0 ? counts : undefined;
+}
+
 /**
  * A container image's affected packages and how many of them have a fixed release for at least one of their
  * advisories; undefined for a package's own advisories, which name no packages.

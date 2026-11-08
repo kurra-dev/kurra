@@ -17,7 +17,12 @@ import {
   useDownloadSBOM,
   useRetrySBOM,
 } from "../../lib/queries/package-detail";
-import type { OCIManifestEntry } from "../../lib/types-package-detail";
+import type {
+  OCIManifestEntry,
+  VulnerabilityStatus,
+} from "../../lib/types-package-detail";
+import { showLayerAdvisories } from "./advisory-reveal";
+import { advisoriesByLayer } from "./advisory-summary";
 import { FLUSH_TABLE } from "./flush-table";
 import {
   formatBytes,
@@ -80,12 +85,62 @@ function chartColumns(
 // An image reads as its Dockerfile: one row per instruction, with the layer (and its size) the instruction produced.
 function stepColumns(
   t: PackageDetailMessages,
-  imageChecked: boolean,
+  vulnerabilities: VulnerabilityStatus | undefined,
 ): readonly TableColumn<StepRow>[] {
-  // A checked image's advisories name packages, not the layers holding them, so no layer has a count of its own.
-  const layerAdvisories = imageChecked
+  const checked = vulnerabilities?.status === "checked";
+  // An image whose SBOM did not record layers has advisories for the whole image only.
+  const byLayer = checked
+    ? advisoriesByLayer(vulnerabilities.advisories ?? [])
+    : undefined;
+  const wholeImage = checked
     ? t.layerAdvisoriesImageWide
     : t.layerAdvisoriesNotChecked;
+  const advisories: TableColumn<StepRow> = byLayer
+    ? {
+        id: "vulns",
+        header: t.colAdvisories,
+        priority: 3,
+        width: 128,
+        sortable: true,
+        sortValue: (r) => (r.layer ? (byLayer.get(r.layer.digest) ?? 0) : null),
+        cell: (r) => {
+          if (!r.layer) return EMPTY_VALUE;
+          const count = byLayer.get(r.layer.digest) ?? 0;
+          if (count === 0) {
+            return (
+              <span className="text-fg-muted">{t.layerAdvisoriesNone}</span>
+            );
+          }
+          const digest = r.layer.digest;
+          return (
+            <Link
+              href="#advisories-panel"
+              aria-label={t.layerAdvisoriesShow(count, r.n)}
+              onClick={(e) => {
+                e.preventDefault();
+                showLayerAdvisories({ digest, step: r.n });
+              }}
+            >
+              {t.layerAdvisoriesCount(count)}
+            </Link>
+          );
+        },
+      }
+    : {
+        id: "vulns",
+        header: t.colAdvisories,
+        priority: 3,
+        width: 112,
+        // Every layer reads the same, so the order stays as given.
+        sortable: true,
+        sortValue: (r) => (r.layer ? wholeImage : null),
+        cell: (r) =>
+          r.layer ? (
+            <span className="text-fg-muted">{wholeImage}</span>
+          ) : (
+            EMPTY_VALUE
+          ),
+      };
   return [
     {
       id: "step",
@@ -117,21 +172,7 @@ function stepColumns(
       sortValue: (r) => r.layer?.size_bytes ?? null,
       cell: (r) => (r.layer ? formatBytes(r.layer.size_bytes) : EMPTY_VALUE),
     },
-    {
-      id: "vulns",
-      header: t.colAdvisories,
-      priority: 3,
-      width: 112,
-      // Every layer reads the same, so the order stays as given.
-      sortable: true,
-      sortValue: (r) => (r.layer ? layerAdvisories : null),
-      cell: (r) =>
-        r.layer ? (
-          <span className="text-fg-muted">{layerAdvisories}</span>
-        ) : (
-          EMPTY_VALUE
-        ),
-    },
+    advisories,
   ];
 }
 
@@ -175,10 +216,7 @@ export function LayersSection({ m }: { m: PackageDetailModel }) {
           clientSort
           className={FLUSH_TABLE}
           caption={title}
-          columns={stepColumns(
-            t,
-            m.artifact.data?.vulnerabilities.status === "checked",
-          )}
+          columns={stepColumns(t, m.artifact.data?.vulnerabilities)}
           rows={steps}
           getRowLabel={(r) => t.stepLabel(r.n)}
           detailToggle="always"
