@@ -1228,6 +1228,31 @@ export function usePackageDetailMessages() {
           comment:
             "Under an advisory's title: the advisory is against a component this package bundles, not the package's own code. The placeholder is the component's name, as written.",
         }),
+      advisoryImagePackage: (name: string, version: string) =>
+        t({
+          id: "package-detail.advisories.image-package",
+          message: `${{ name }} ${{ version }}`,
+          comment:
+            "Under an image advisory's title: a package inside the image it affects. The placeholders are the package name and its version in the image.",
+        }),
+      advisoryImagePackageFixed: (
+        name: string,
+        version: string,
+        fixedIn: string,
+      ) =>
+        t({
+          id: "package-detail.advisories.image-package-fixed",
+          message: `${{ name }} ${{ version }}, fixed in ${{ fixedIn }}`,
+          comment:
+            "Under an image advisory's title: a package inside the image it affects, and the newer release that fixes it. The placeholders are the package name, its version in the image and the fixed version.",
+        }),
+      advisoryAffects: (packages: string) =>
+        t({
+          id: "package-detail.advisories.affects",
+          message: `Affects ${{ packages }}`,
+          comment:
+            "Under an image advisory's title: the packages inside the image it affects, already joined into a list.",
+        }),
       advisoryConfidence: (confidence: "low" | "medium") =>
         confidence === "low"
           ? t({

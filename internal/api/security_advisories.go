@@ -73,6 +73,9 @@ type rowAdvisory struct {
 	// EPSS is the exploit-likelihood reading of the advisory's CVE; omitted
 	// when it has no CVE or none is scored.
 	EPSS *exploitPrediction `json:"epss,omitempty"`
+	// Packages are, on an image row, the packages inside the image the
+	// advisory affects and the releases that fix them.
+	Packages []advisory.ImagePackage `json:"packages,omitempty"`
 } //@name SecurityAdvisoryItem
 
 // rowCVSS is one advisory's CVSS vector. Version is "2.0", "3.0",
@@ -351,6 +354,7 @@ func rowAdvisories(raw []advisory.RawAdvisory) []rowAdvisory {
 			CWEs:               a.CWEs(),
 			Published:          a.PublishedAt(),
 			Modified:           a.ModifiedAt(),
+			Packages:           a.ImagePackages(),
 		}
 		if c := a.CVSSInfo(); c != nil {
 			out[i].CVSS = &rowCVSS{Version: c.Version, Vector: c.Vector, Score: c.Score}

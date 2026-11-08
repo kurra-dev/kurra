@@ -84,6 +84,11 @@ export interface components {
              *     Vulnerabilities list; omitted when none is.
              */
             kev?: components["schemas"]["KnownExploited"][];
+            /**
+             * @description Packages are, for a container image, the packages inside it the
+             *     advisory affects and the releases that fix them.
+             */
+            packages?: components["schemas"]["ImagePackage"][];
             severity: string;
             title: string;
             url: string;
@@ -1430,6 +1435,12 @@ export interface components {
             severity: string;
             summary: string;
         };
+        ImagePackage: {
+            fixed_in?: string;
+            name: string;
+            purl: string;
+            version: string;
+        };
         IntegrityStatus: {
             /** @description Digest is the sha256 the index gave, when it gave one. */
             digest?: string;
@@ -2600,6 +2611,11 @@ export interface components {
             epss?: components["schemas"]["ExploitPrediction"];
             id: string;
             modified?: string;
+            /**
+             * @description Packages are, on an image row, the packages inside the image the
+             *     advisory affects and the releases that fix them.
+             */
+            packages?: components["schemas"]["ImagePackage"][];
             patched_versions?: string;
             /**
              * @description Published and Modified are RFC 3339 UTC, present only when the

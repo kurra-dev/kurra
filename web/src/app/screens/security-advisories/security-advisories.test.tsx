@@ -343,6 +343,22 @@ describe("table", () => {
           package_count: 425,
           fixable_count: 280,
           stale: true,
+          advisories: [
+            {
+              id: "CVE-2026-4738",
+              title: "Heap overflow",
+              severity: "critical",
+              url: "https://osv.dev/vulnerability/CVE-2026-4738",
+              packages: [
+                {
+                  purl: "pkg:apk/alpine/libcrypto3@3.3.2-r1?distro=alpine-3.20.3",
+                  name: "libcrypto3",
+                  version: "3.3.2-r1",
+                  fixed_in: "3.3.3-r0",
+                },
+              ],
+            },
+          ],
         }),
       ],
     });
@@ -366,6 +382,10 @@ describe("table", () => {
     expect(screen.getByText("425")).toBeInTheDocument();
     expect(screen.getByText("280")).toBeInTheDocument();
     expect(screen.getByText(t.detailStale)).toBeInTheDocument();
+    // Each advisory says which package inside the image it affects and what fixes it.
+    const packages = document.querySelector('[data-slot="advisory-packages"]');
+    expect(packages).toHaveTextContent("libcrypto3 3.3.2-r1");
+    expect(packages).toHaveTextContent("Fixed in 3.3.3-r0");
   });
 
   it("blocks a version from the row menu with a reason", async () => {

@@ -13367,6 +13367,12 @@ msgstr ""
 msgid "package-browser.version-count"
 msgstr ""
 
+#. Under an image advisory's title: the packages inside the image it affects, already joined into a list.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.affects"
+msgstr ""
+
 #. Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13401,6 +13407,18 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.confidence-medium"
+msgstr ""
+
+#. Under an image advisory's title: a package inside the image it affects. The placeholders are the package name and its version in the image.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.image-package"
+msgstr ""
+
+#. Under an image advisory's title: a package inside the image it affects, and the newer release that fixes it. The placeholders are the package name, its version in the image and the fixed version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.image-package-fixed"
 msgstr ""
 
 #. Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago.
@@ -19532,6 +19550,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.adv-fixed-in"
+msgstr ""
+
+#. Under a package inside a container image that an advisory affects: no newer release fixes it yet.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-no-fix"
 msgstr ""
 
 #. Shown when the advisory source gave no version range.

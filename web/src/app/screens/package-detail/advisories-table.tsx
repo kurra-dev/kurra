@@ -154,9 +154,24 @@ export function AdvisoriesTable({
       priority: 1,
       sortable: true,
       cell: (r) => {
-        const { component, confidence } = r.advisory;
+        const { component, confidence, packages } = r.advisory;
         const notes = [
           component ? t.advisoryComponent(component) : "",
+          packages && packages.length > 0
+            ? t.advisoryAffects(
+                packages
+                  .map((p) =>
+                    p.fixed_in
+                      ? t.advisoryImagePackageFixed(
+                          p.name,
+                          p.version,
+                          p.fixed_in,
+                        )
+                      : t.advisoryImagePackage(p.name, p.version),
+                  )
+                  .join("; "),
+              )
+            : "",
           confidence === "low" || confidence === "medium"
             ? t.advisoryConfidence(confidence)
             : "",

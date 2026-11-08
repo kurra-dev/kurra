@@ -13368,6 +13368,12 @@ msgstr "Searching packages"
 msgid "package-browser.version-count"
 msgstr "{count, plural, one {# version} other {# versions}}"
 
+#. Under an image advisory's title: the packages inside the image it affects, already joined into a list.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.affects"
+msgstr "Affects {packages}"
+
 #. Column header of the advisories table: the advisory's identifier, such as a GHSA or CVE number.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
@@ -13403,6 +13409,18 @@ msgstr "Low-confidence match"
 #: src/app/screens/package-detail/package-detail.messages.ts
 msgid "package-detail.advisories.confidence-medium"
 msgstr "Medium-confidence match"
+
+#. Under an image advisory's title: a package inside the image it affects. The placeholders are the package name and its version in the image.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.image-package"
+msgstr "{name} {version}"
+
+#. Under an image advisory's title: a package inside the image it affects, and the newer release that fixes it. The placeholders are the package name, its version in the image and the fixed version.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.advisories.image-package-fixed"
+msgstr "{name} {version}, fixed in {fixedIn}"
 
 #. Says when advisories were last checked for this version. The placeholder is a relative time, for example 5 minutes ago.
 #. js-lingui-explicit-id
@@ -19534,6 +19552,12 @@ msgstr "Details"
 #: src/app/screens/security-advisories/advisories.messages.ts
 msgid "security-advisories.adv-fixed-in"
 msgstr "Fixed in {version}"
+
+#. Under a package inside a container image that an advisory affects: no newer release fixes it yet.
+#. js-lingui-explicit-id
+#: src/app/screens/security-advisories/advisories.messages.ts
+msgid "security-advisories.adv-no-fix"
+msgstr "No fix released"
 
 #. Shown when the advisory source gave no version range.
 #. js-lingui-explicit-id

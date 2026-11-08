@@ -96,7 +96,27 @@ function Row({
           )}
         </td>
         <td className="hidden py-2 pe-3 font-mono text-small @2xl/adv:table-cell">
-          {affected ? (
+          {a.packages && a.packages.length > 0 ? (
+            <ul
+              data-slot="advisory-packages"
+              className="m-0 flex list-none flex-col gap-1 p-0"
+            >
+              {a.packages.map((p) => (
+                <li key={p.purl} className="flex flex-col gap-0.5">
+                  <span title={p.purl}>
+                    {p.name} {p.version}
+                  </span>
+                  {p.fixed_in ? (
+                    <span className="text-fg-muted">
+                      {t.advFixedIn(p.fixed_in)}
+                    </span>
+                  ) : (
+                    <span className="text-fg-muted">{t.advNoFix}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : affected ? (
             <span className="flex flex-col gap-0.5">
               <span>{affected}</span>
               {fixed ? (

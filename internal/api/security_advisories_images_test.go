@@ -54,10 +54,44 @@ func (f *fakeImageSource) ListImageAdvisories(_ context.Context, principal auth.
 	return page, nil
 }
 
+func (f *fakeImageSource) ImageVulnerabilities(_ context.Context, principal auth.Principal, name, digest string) (ImageVulnerabilityReport, error) {
+	for _, r := range f.rows {
+		if r.Name == name && r.Digest == digest && principal.TenantID == "t1" {
+			return ImageVulnerabilityReport{Checked: true, Advisories: r.Advisories, CheckedAt: r.CheckedAt, Stale: r.Stale}, nil
+		}
+	}
+	return ImageVulnerabilityReport{Reason: "no SBOM was generated for this image"}, nil
+}
+
+const imageAdvisories = `[{"id":"CVE-2026-1","title":"overflow","severity":"critical","aliases":["DSA-1"],` +
+	`"packages":[{"purl":"pkg:deb/debian/libssl3@3.0.11-1","name":"libssl3","version":"3.0.11-1","fixed_in":"3.0.15-1"}]},` +
+	`{"id":"GHSA-x","severity":"low"}]`
+
 func imageAdvisory(name, decision string) ImageAdvisoryRow {
 	return ImageAdvisoryRow{
 		Name: name, Digest: "sha256:" + name, Decision: decision, PackageCount: 3, FixableCount: 1, CheckedAt: time.Now(),
-		Advisories: json.RawMessage(`[{"id":"CVE-2026-1","title":"overflow","severity":"critical","aliases":["DSA-1"]},{"id":"GHSA-x","severity":"low"}]`),
+		Advisories: json.RawMessage(imageAdvisories),
+	}
+}
+
+// An image's detail lists its vulnerabilities with the packages they affect;
+// one not evaluated says why, and only a manifest by digest is checked.
+func TestImageVulnerabilitiesForDetail(t *testing.T) {
+	deps := Deps{ImageAdvisories: &fakeImageSource{rows: []ImageAdvisoryRow{imageAdvisory("library/app", "")}}}
+	principal := auth.Principal{TenantID: "t1", OrganizationID: "org1"}
+	st := imageVulnerabilitiesForDetail(context.Background(), deps, principal, "library/app", "manifests/sha256:library/app")
+	if st.Status != "checked" || len(st.Advisories) != 2 || st.Advisories[0].ID != "CVE-2026-1" {
+		t.Fatalf("status = %+v", st)
+	}
+	p := st.Advisories[0].Packages
+	if len(p) != 1 || p[0].Name != "libssl3" || p[0].Version != "3.0.11-1" || p[0].FixedIn != "3.0.15-1" {
+		t.Errorf("packages = %+v", p)
+	}
+	if st := imageVulnerabilitiesForDetail(context.Background(), deps, principal, "library/other", "manifests/sha256:other"); st.Status != "not_checked" || st.Reason == "" {
+		t.Errorf("an image not evaluated: %+v", st)
+	}
+	if st := imageVulnerabilitiesForDetail(context.Background(), deps, principal, "library/app", "manifests/latest"); st.Status != "not_checked" {
+		t.Errorf("a tag: %+v", st)
 	}
 }
 
@@ -157,6 +191,9 @@ func TestSecurityAdvisories_ImageRow(t *testing.T) {
 	}
 	if len(r.Advisories) != 2 || r.Advisories[0].ID != "CVE-2026-1" || !slices.Contains(r.Advisories[0].Aliases, "DSA-1") {
 		t.Errorf("advisories = %+v", r.Advisories)
+	}
+	if p := r.Advisories[0].Packages; len(p) != 1 || p[0].Name != "libssl3" || p[0].FixedIn != "3.0.15-1" {
+		t.Errorf("affected packages = %+v", p)
 	}
 }
 

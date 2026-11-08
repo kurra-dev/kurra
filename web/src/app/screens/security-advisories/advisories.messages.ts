@@ -427,6 +427,12 @@ export function useAdvisoriesMessages() {
         message: "Not provided",
         comment: "Shown when the advisory source gave no version range.",
       }),
+      advNoFix: t({
+        id: "security-advisories.adv-no-fix",
+        message: "No fix released",
+        comment:
+          "Under a package inside a container image that an advisory affects: no newer release fixes it yet.",
+      }),
       advNoTitle: t({
         id: "security-advisories.adv-no-title",
         message: "No title",
