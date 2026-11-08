@@ -111,7 +111,7 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[FetchArgs]) error {
 	}
 	age := w.now().Sub(job.CreatedAt)
 
-	out, err := w.Reader.Read(ctx, k)
+	out, err := w.Reader.Read(ctx, rec)
 	var throttled *ThrottledError
 	switch {
 	case errors.As(err, &throttled) && age < throttleWindow:
@@ -123,13 +123,16 @@ func (w *Worker) Work(ctx context.Context, job *river.Job[FetchArgs]) error {
 			return err
 		}
 		w.logger().WarnContext(ctx, "ocibuild: read failed", "name", k.Name, "digest", k.Digest, "err", err)
-		out = Outcome{State: StateError, Reason: err.Error()}
+		// A failure says nothing new about the attestation: what the last
+		// read found is kept.
+		out = Outcome{State: StateError, Reason: err.Error(), AttestationDigest: rec.AttestationDigest, StatementDigest: rec.StatementDigest}
 	case out.Wait && age < waitWindow:
 		w.Metrics.snooze(ctx, string(out.State))
 		return river.JobSnooze(waitDelay)
 	}
 
 	rec.State, rec.Reason, rec.Att = out.State, out.Reason, out.Att
+	rec.AttestationDigest, rec.StatementDigest = out.AttestationDigest, out.StatementDigest
 	rec.Attempts, rec.ParserVersion, rec.CheckedAt = job.Attempt, ParserVersion, w.now()
 	saveCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), bookkeepingTimeout)
 	defer cancel()

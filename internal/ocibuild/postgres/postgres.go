@@ -75,10 +75,12 @@ func (r *dbRecord) toDomain() ocibuild.Record {
 			Source:     r.AnnSource,
 			Revision:   r.AnnRevision,
 		},
-		Attempts:      r.Attempts,
-		ParserVersion: r.ParserVersion,
-		RequestedAt:   r.RequestedAt.Time,
-		CheckedAt:     r.CheckedAt.Time,
+		AttestationDigest: r.AttestationDigest,
+		StatementDigest:   r.StatementDigest,
+		Attempts:          r.Attempts,
+		ParserVersion:     r.ParserVersion,
+		RequestedAt:       r.RequestedAt.Time,
+		CheckedAt:         r.CheckedAt.Time,
 	}
 	if rec.State == ocibuild.StateFetched {
 		materials := r.Materials
@@ -262,7 +264,8 @@ func (s *Store) Save(ctx context.Context, rec ocibuild.Record) error {
 		TenantID: rec.TenantID, RegistryID: rec.RegistryID, Name: rec.Name, ManifestDigest: rec.Digest,
 		State: string(rec.State), Reason: rec.Reason, Attempts: rec.Attempts,
 		ParserVersion: rec.ParserVersion, Materials: []ocibuild.Material{},
-		CheckedAt: bun.NullTime{Time: rec.CheckedAt},
+		CheckedAt:         bun.NullTime{Time: rec.CheckedAt},
+		AttestationDigest: rec.AttestationDigest, StatementDigest: rec.StatementDigest,
 	}
 	if a := rec.Att; a != nil {
 		row.AttestationDigest = a.ManifestDigest
