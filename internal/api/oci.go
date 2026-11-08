@@ -695,6 +695,7 @@ func ociManifestGetHandler(c *gin.Context, deps Deps, ecosystem ecosystem.Ecosys
 	// (a rare path in practice — real pulls resolve tag->digest through
 	// ociProxyGetAuthenticated first, which does get this right).
 	resolved := recordOCIManifest(bgCtx, deps, principal.TenantID, upstreamID, ecosystem, parsed.Repo, parsed.Ref, body)
+	recordOCIBuildInfo(bgCtx, deps, c.Request.Method, principal.TenantID, upstreamID, resolved, parsed.Repo, parsed.Ref, body)
 
 	if err := deps.Usage.RecordRequest(bgCtx, principal.TenantID, resolved, int64(len(body)), hit); err != nil {
 		slog.WarnContext(bgCtx, "usage record failed", "err", err)
@@ -946,6 +947,7 @@ func ociProxyGetAuthenticated(c *gin.Context, deps Deps, adapter registry.Adapte
 		// this repo's own tag listing would disagree with each other.
 		resolved := recordOCIManifest(ctx, deps, principal.TenantID, upstreamID, ecosystem, repo, digest, body)
 		recordOCITag(ctx, deps, principal.TenantID, upstreamID, resolved, repo, tag, digest, mediaType)
+		recordOCIBuildInfo(ctx, deps, c.Request.Method, principal.TenantID, upstreamID, resolved, repo, digest, body)
 
 		// Files this exact manifest under its own digest — the same
 		// storage key and catalog row a subsequent digest-addressed GET
