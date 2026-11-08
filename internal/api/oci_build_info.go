@@ -1,0 +1,64 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strings"
+
+	"github.com/kurra-dev/kurra/internal/ecosystem"
+	"github.com/kurra-dev/kurra/internal/ocibuild"
+)
+
+// recordOCIBuildInfo records the build annotations of a Docker manifest a
+// mirror served: for an index, the annotations it gives each platform image
+// it lists (its own, overlaid by each descriptor's); for a platform image
+// fetched with GET, its own annotations, which also mark it requested. eco is
+// the ecosystem recordOCIManifest resolved, so a Helm chart is skipped. The
+// same never-fails-the-request posture as recordOCIManifest.
+func recordOCIBuildInfo(ctx context.Context, deps Deps, method, tenantID, registryID, eco, repo, digest string, body []byte) {
+	if deps.OCIBuildInfo == nil || eco != string(ecosystem.Docker) {
+		return
+	}
+	var m ociManifestStructure
+	if json.Unmarshal(body, &m) != nil {
+		return
+	}
+	if len(m.Manifests) > 0 {
+		index := ocibuild.AnnotationsFrom(m.Annotations)
+		children := make(map[string]ocibuild.Annotations, len(m.Manifests))
+		for _, d := range m.Manifests {
+			if d.Annotations[ocibuild.AnnotationReferenceType] != "" || d.platformLabel() == "unknown/unknown" {
+				continue
+			}
+			children[d.Digest] = index.Overlay(ocibuild.AnnotationsFrom(d.Annotations))
+		}
+		if err := deps.OCIBuildInfo.NoteAnnotations(ctx, tenantID, registryID, repo, children); err != nil {
+			slog.WarnContext(ctx, "record oci build annotations failed", "name", repo, "digest", digest, "err", err)
+		}
+		return
+	}
+	if method == http.MethodHead || !m.isPlatformImage() {
+		return
+	}
+	k := ocibuild.Key{TenantID: tenantID, RegistryID: registryID, Name: repo, Digest: digest}
+	if _, err := deps.OCIBuildInfo.Request(ctx, k, ocibuild.AnnotationsFrom(m.Annotations), ocibuild.ParserVersion); err != nil {
+		slog.WarnContext(ctx, "record oci build info request failed", "name", repo, "digest", digest, "err", err)
+	}
+}
+
+// isPlatformImage reports whether m is a container image's manifest, not an
+// attestation, a legacy cosign signature or another artifact stored as one:
+// those share the image config media type but not the layer media types.
+func (m ociManifestStructure) isPlatformImage() bool {
+	if m.Config == nil || (m.Config.MediaType != ocibuild.MediaTypeOCIConfig && m.Config.MediaType != ocibuild.MediaTypeDockerConfig) {
+		return false
+	}
+	for _, l := range m.Layers {
+		if !strings.HasPrefix(l.MediaType, "application/vnd.oci.image.layer.") && !strings.HasPrefix(l.MediaType, "application/vnd.docker.image.rootfs.") {
+			return false
+		}
+	}
+	return true
+}

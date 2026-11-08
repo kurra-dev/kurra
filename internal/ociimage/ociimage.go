@@ -96,6 +96,9 @@ type ManifestEntry struct {
 	MediaType string
 	SizeBytes int64
 	Platform  string // set only for RoleManifest
+	// RefDigest is, for an index's attestation manifest, the digest of the
+	// platform manifest it describes; empty otherwise.
+	RefDigest string
 }
 
 // HistoryEntry is one entry of an image config blob's "history" array —
