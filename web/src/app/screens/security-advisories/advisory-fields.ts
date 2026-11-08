@@ -1,4 +1,24 @@
+import {
+  SEVERITY_RANK,
+  severityLevel,
+  type SeverityLevel,
+} from "@/components/severity-pill";
+
 import type { RowAdvisory } from "../../lib/types-advisories";
+
+/** How many advisories each severity has, most severe first; only the levels that occur. */
+export function countBySeverity(
+  advisories: readonly RowAdvisory[],
+): { level: SeverityLevel; count: number }[] {
+  const counts = new Map<SeverityLevel, number>();
+  for (const a of advisories) {
+    const level = severityLevel(a.severity);
+    counts.set(level, (counts.get(level) ?? 0) + 1);
+  }
+  return [...counts]
+    .sort(([x], [y]) => SEVERITY_RANK[y] - SEVERITY_RANK[x])
+    .map(([level, count]) => ({ level, count }));
+}
 
 export interface AdvisoryId {
   id: string;

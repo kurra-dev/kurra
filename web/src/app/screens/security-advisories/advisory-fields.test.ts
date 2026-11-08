@@ -3,10 +3,81 @@ import { describe, expect, it } from "vitest";
 import {
   advisoryIds,
   affectedVersions,
+  countBySeverity,
   cweUrl,
+  fixedIn,
   fixedVersions,
+  formatRange,
   idLink,
+  type JoinRanges,
 } from "./advisory-fields";
+
+const joinWithOr: JoinRanges = (ranges) => ranges.join(" or ");
+
+describe("ids and ranges", () => {
+  it("leads with the GHSA id, then CVE, and links each to its page", () => {
+    expect(
+      advisoryIds({
+        id: "1096482",
+        aliases: ["GHSA-wc9g-mqfw-jrwm", "CVE-2024-29041"],
+      }),
+    ).toEqual([
+      {
+        id: "GHSA-wc9g-mqfw-jrwm",
+        href: "https://github.com/advisories/GHSA-wc9g-mqfw-jrwm",
+      },
+      {
+        id: "CVE-2024-29041",
+        href: "https://nvd.nist.gov/vuln/detail/CVE-2024-29041",
+      },
+    ]);
+  });
+
+  it("keeps npm's numeric id only when nothing else names the advisory", () => {
+    expect(advisoryIds({ id: "42" })).toEqual([{ id: "42" }]);
+  });
+
+  it("formats ranges and derives the fixed version", () => {
+    expect(formatRange(">=1.0.0 <1.11.1", joinWithOr)).toBe(
+      ">= 1.0.0, < 1.11.1",
+    );
+    expect(formatRange("<2.0.0 || >=3.0.0 <3.1.0", joinWithOr)).toBe(
+      "< 2.0.0 or >= 3.0.0, < 3.1.0",
+    );
+    expect(formatRange("", joinWithOr)).toBeUndefined();
+    expect(
+      fixedIn({ id: "1", vulnerable_versions: ">=1.0.0 <1.11.1" }, joinWithOr),
+    ).toBe("1.11.1");
+    expect(fixedIn({ id: "1", patched_versions: ">=2.3.4" }, joinWithOr)).toBe(
+      ">= 2.3.4",
+    );
+    expect(
+      fixedIn(
+        { id: "1", vulnerable_versions: "<2.0.0 || >=3.0.0 <3.1.0" },
+        joinWithOr,
+      ),
+    ).toBeUndefined();
+  });
+});
+
+describe("countBySeverity", () => {
+  it("counts each level that occurs, most severe first, with aliases and unknowns", () => {
+    expect(
+      countBySeverity([
+        { id: "1", severity: "low" },
+        { id: "2", severity: "critical" },
+        { id: "3", severity: "medium" },
+        { id: "4", severity: "moderate" },
+        { id: "5" },
+      ]),
+    ).toEqual([
+      { level: "critical", count: 1 },
+      { level: "moderate", count: 2 },
+      { level: "low", count: 1 },
+      { level: "unknown", count: 1 },
+    ]);
+  });
+});
 
 describe("affected and fixed versions", () => {
   const join = (parts: string[]) => parts.join(" or ");

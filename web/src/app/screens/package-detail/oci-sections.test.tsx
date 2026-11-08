@@ -1,11 +1,15 @@
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { renderWithProviders } from "@/test/render";
 import { expectEveryColumnSortable } from "@/test/sortable";
 
-import type { OCIManifestEntry } from "../../lib/types-package-detail";
+import type {
+  AdvisoryDetail,
+  OCIManifestEntry,
+} from "../../lib/types-package-detail";
+import { LAYER_EVENT } from "./advisory-reveal";
 import { LayersSection } from "./oci-sections";
 import type { PackageDetailModel } from "./use-package-detail";
 
@@ -43,9 +47,44 @@ function model(over: Partial<PackageDetailModel>): PackageDetailModel {
     imageEntries: entries,
     imageHistory: history,
     imageLoading: false,
+    artifact: { data: undefined },
     ...over,
   } as unknown as PackageDetailModel;
 }
+
+const layer0 = entries[1]!.digest;
+
+function advisory(
+  id: string,
+  packages: { name: string; layer?: string }[],
+  severity = "high",
+): AdvisoryDetail {
+  return {
+    id,
+    title: id,
+    severity,
+    url: "",
+    packages: packages.map((p) => ({
+      purl: `pkg:apk/alpine/${p.name}@1`,
+      name: p.name,
+      version: "1",
+      layer: p.layer,
+    })),
+  } as AdvisoryDetail;
+}
+
+const checked = (advisories: AdvisoryDetail[]) =>
+  model({
+    artifact: {
+      data: {
+        vulnerabilities: {
+          status: "checked",
+          checked_at: "2026-01-01T00:00:00Z",
+          advisories,
+        },
+      },
+    } as unknown as PackageDetailModel["artifact"],
+  });
 
 const rowIds = (table: HTMLElement) =>
   [...table.querySelectorAll<HTMLElement>('[data-slot="table-row"]')].map(
@@ -77,6 +116,85 @@ describe("LayersSection", () => {
     expect(rowIds(table)).toEqual(["step-2", "step-1", "step-0", "step-3"]);
     await user.click(within(table).getByRole("button", { name: /Size/ }));
     expect(rowIds(table)).toEqual(["step-1", "step-2", "step-0", "step-3"]);
+  });
+
+  it("says a layer is not checked until the image is, then that its advisories are the whole image's when none names a layer", () => {
+    const first = renderWithProviders(<LayersSection m={model({})} />);
+    expect(screen.getAllByText("Not checked")).toHaveLength(2);
+    first.unmount();
+    renderWithProviders(
+      <LayersSection
+        m={checked([
+          advisory("CVE-1", [{ name: "musl" }]),
+          advisory("CVE-2", []),
+        ])}
+      />,
+    );
+    expect(screen.queryByText("Not checked")).toBeNull();
+    expect(screen.getAllByText("Whole image only")).toHaveLength(2);
+  });
+
+  it("counts each layer's advisories by severity, once each however many of its packages they affect, as a link to them", async () => {
+    const shown = vi.fn();
+    const on = (e: Event) => shown((e as CustomEvent).detail);
+    window.addEventListener(LAYER_EVENT, on);
+    try {
+      const { user } = renderWithProviders(
+        <LayersSection
+          m={checked([
+            advisory("CVE-1", [
+              { name: "musl", layer: layer0 },
+              { name: "zlib", layer: layer0 },
+            ]),
+            advisory("CVE-2", [{ name: "musl", layer: layer0 }], "critical"),
+            advisory("CVE-3", [{ name: "other" }]),
+            advisory("CVE-4", [{ name: "zlib", layer: layer0 }], "info"),
+          ])}
+        />,
+      );
+      const table = screen.getByRole("table");
+      // Layer 0 is step 2's (RUN b); layer 1, step 3's, has none.
+      const link = within(table).getByRole("link", {
+        name: "Show the advisories for the layer of step 2: 1 critical, 1 high, 0 moderate, 0 low, 1 other",
+      });
+      const cells = [...link.querySelectorAll<HTMLElement>("[data-level]")];
+      expect(cells.map((c) => [c.dataset.level, c.textContent])).toEqual([
+        ["critical", "1"],
+        ["high", "1"],
+        ["moderate", "0"],
+        ["low", "0"],
+        ["other", "1"],
+      ]);
+      expect(cells[0]).toHaveAttribute("title", "Critical");
+      expect(cells[0]).toHaveClass("text-severity-critical");
+      expect(cells[2]).toHaveClass("text-fg-muted");
+      expect(cells[4]).toHaveAttribute(
+        "title",
+        "Informational or unknown severity",
+      );
+      expect(cells[4]).toHaveClass("text-severity-info");
+      expect(link).not.toHaveTextContent("+");
+      expect(link).toHaveAttribute("href", "#advisories-panel");
+      expect(within(table).getAllByText("None")).toHaveLength(1);
+      expect(within(table).queryByText("Whole image only")).toBeNull();
+
+      await user.click(link);
+      expect(shown).toHaveBeenCalledWith({ digest: layer0, step: 2 });
+    } finally {
+      window.removeEventListener(LAYER_EVENT, on);
+    }
+  });
+
+  it("shows a layer with no advisories as all-zero counts, named none, and not as a link", () => {
+    const { container } = renderWithProviders(
+      <LayersSection m={checked([])} />,
+    );
+    expect(screen.getAllByText("None")).toHaveLength(2);
+    expect(screen.queryByRole("link")).toBeNull();
+    const boxes = container.querySelectorAll('[data-slot="severity-counts"]');
+    expect(boxes).toHaveLength(2);
+    expect(boxes[0]).toHaveTextContent("00000");
+    expect(boxes[0]!.querySelectorAll(".text-fg-muted")).toHaveLength(5);
   });
 
   it("lists the layers alone when the image has no recorded history", () => {

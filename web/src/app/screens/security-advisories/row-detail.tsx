@@ -1,3 +1,4 @@
+import { Button } from "@/components/button";
 import {
   DescriptionList,
   DescriptionListItem,
@@ -15,7 +16,6 @@ import type { AdvisoryVerdict } from "../../lib/types-package-detail";
 import { Timestamp } from "../../lib/timestamp";
 import { ecosystemLabel } from "../package-browser/ecosystem-map";
 import { useAdvisoriesMessages } from "./advisories.messages";
-import { AdvisoryTable } from "./advisory-table";
 import { DecisionCell } from "./decision-pill";
 import {
   coordinate,
@@ -35,16 +35,18 @@ export interface VerdictLookup {
 
 /**
  * The expanded row: every field the list returns, plus (when the tenant is entitled to advisory blocking) the
- * verdict's reasons and matched advisory ids. The advisories (id, title, link; up to 10) come with the row.
+ * verdict's reasons and matched advisory ids. The row's advisories open in a drawer.
  */
 export function RowDetail({
   row,
   lookup,
   onOpen,
+  onShowAdvisories,
 }: {
   row: AdvisoryRow;
   lookup: VerdictLookup;
   onOpen: (href: string) => void;
+  onShowAdvisories: () => void;
 }) {
   const t = useAdvisoriesMessages();
   const m = useEpssMessages();
@@ -180,16 +182,16 @@ export function RowDetail({
         />
       </section>
       {r.advisories && r.advisories.length > 0 ? (
-        <section aria-label={t.detailAdvisories} className="min-w-0">
-          <h3 className="m-0 mb-1 text-small-strong text-fg-default">
-            {t.detailAdvisories}
-          </h3>
-          <AdvisoryTable
-            advisories={r.advisories}
-            total={r.advisory_count}
-            caption={coordinate(r)}
-          />
-        </section>
+        <div>
+          {/* Opening it from here must not count as a press outside an open drawer. */}
+          <Button
+            variant="secondary"
+            data-drawer-keep-open=""
+            onClick={onShowAdvisories}
+          >
+            {t.showAdvisories(r.advisory_count)}
+          </Button>
+        </div>
       ) : null}
     </div>
   );

@@ -81,6 +81,52 @@ export function countBySeverity(
     .map(([level, count]) => ({ level, count }));
 }
 
+/** Whether one of an image's advisories affects a package in the layer with this digest. */
+export function affectsLayer(a: AdvisoryDetail, digest: string): boolean {
+  return (a.packages ?? []).some((p) => p.layer === digest);
+}
+
+/** How many advisories affect one layer, in all and at each severity. */
+export interface LayerAdvisories {
+  total: number;
+  byLevel: Partial<Record<Level, number>>;
+}
+
+/** The levels a layer's counts show, most severe first; the rest are summed after them. */
+export const COUNTED_LEVELS = ["critical", "high", "moderate", "low"] as const;
+export type CountedLevel = (typeof COUNTED_LEVELS)[number];
+
+/** A layer's advisories of none of the counted levels: informational or of unknown severity. */
+export function otherCount(c: LayerAdvisories): number {
+  return COUNTED_LEVELS.reduce((n, l) => n - (c.byLevel[l] ?? 0), c.total);
+}
+
+/**
+ * How many of an image's advisories affect a package in each layer, by layer digest; undefined when no affected
+ * package names its layer (an SBOM generated before layers were recorded), so no layer can be said to have none.
+ */
+export function advisoriesByLayer(
+  advisories: readonly AdvisoryDetail[],
+): Map<string, LayerAdvisories> | undefined {
+  const counts = new Map<string, LayerAdvisories>();
+  let known = false;
+  for (const a of advisories) {
+    const layers = new Set<string>();
+    for (const p of a.packages ?? []) {
+      if (p.layer) layers.add(p.layer);
+    }
+    known ||= layers.size > 0;
+    const level = severityLevel(a.severity);
+    for (const l of layers) {
+      const c = counts.get(l) ?? { total: 0, byLevel: {} };
+      c.total += 1;
+      c.byLevel[level] = (c.byLevel[level] ?? 0) + 1;
+      counts.set(l, c);
+    }
+  }
+  return known || advisories.length === 0 ? counts : undefined;
+}
+
 /**
  * A container image's affected packages and how many of them have a fixed release for at least one of their
  * advisories; undefined for a package's own advisories, which name no packages.

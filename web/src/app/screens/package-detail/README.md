@@ -51,10 +51,11 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   is label over value, otherwise the usual inline row. Long values (hashes, paths, digests) go through `FitText`:
   the head takes all the room there is and is cut in the middle only when it runs out, the tail always stays, and the
   whole value stays in the DOM and in a tooltip when cut. Do not use `truncate="middle"` of `description-list` here:
-  it shortens to 19 characters whatever the room.
+  it shortens to 19 characters whatever the room. An image's or bottle's **SBOM** is the sidebar's last section, under
+  the checksums.
 - **Manual decision** chip appears only when `governance.source === "manual"` (a stored manual decision). Automatic
   decisions get "Automatic decision"; the default allow gets no chip.
-- **Trust** holds no controls. Its Governance row appears only for a blocked package and shows the
+- **Trust** is the first section of the main column for every ecosystem. It holds no controls. Its Governance row appears only for a blocked package and shows the
   recorded reason (the API carries no who/when). It shows a decision pill on a row only when that row's decision differs from the header decision. With nothing
   to verify, signature verification is one muted row in Trust; the Signature card appears only for real data
   (Terraform GPG).
@@ -77,7 +78,7 @@ The right-hand side of the Packages page once a package is selected. The seam wi
   under both names, so the Trust ledger shows one attestation row per file. An OCI image's attestation is a keyless
   Sigstore bundle about it or its index: a cosign signature, or SLSA build provenance (GitHub's attest-build-provenance,
   `cosign attest`); the Provenance panel's Attestation card names which ("SLSA provenance v1").
-- **Provenance** is a `Section` directly below Trust, driven by the `provenance` object on that attestation record
+- **Provenance** is the last `Section` of the main column, driven by the `provenance` object on that attestation record
   (`provenance.tsx`, with `provenance-facts.ts` choosing the record and naming platforms, runners and statements). It
   is absent unless an attestation **verified** and its certificate names the build, so a file with none shows no
   panel. It is a flow of up to three cards in an ordered list, each shown only if it has a row: Source (repository,

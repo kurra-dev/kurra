@@ -45,6 +45,7 @@ with a row detail and a pagination footer (range "x to y of N" with the total). 
 | Header     | `page-header` (list variant)                                                                             |
 | Filter bar | `toolbar` (sticky): `FilterMulti` for Ecosystem and Decision, `select` for Min. severity, chips, Refresh |
 | Table      | `table` variant `ledger`, `renderDetail` for the row detail                                              |
+| Advisories | `drawer` variant `inspector` (`advisories-drawer.tsx`), opened from the row detail                       |
 | Decision   | `verdict-pill` (Allowed, Blocked), plain "Not evaluated" without a decision                              |
 | Severity   | `badge` outline with the word (G-10 reserves decision colours: no colour, the word carries it)           |
 | Time       | `lib/timestamp.tsx` (`Timestamp`): the person's zone in mono, exact UTC on hover and focus               |
@@ -68,9 +69,9 @@ Package name: the link is mono, regular weight (not the identity variant's bold)
 
 Row detail: every list field, an **Exploit likelihood** section (a sentence saying the chance of exploitation in the next 30 days and
 where it ranks among tracked vulnerabilities, a probability bar with a percentile marker, what the tier means and what to do, and
-severity beside likelihood as "How bad" and "How likely" with a one-line patch priority), the row's advisories (id and title, a link to the advisory in a new tab with the external-link
-mark and `rel="noopener noreferrer"` when its url is http or https, severity; a note when the list was cut at 10), the decision
-with the decision's reasons, matched advisory ids (mono) and a link to the package.
+severity beside likelihood as "How bad" and "How likely" with a one-line patch priority), the decision with the decision's reasons,
+matched advisory ids (mono), a link to the package, and a "Show N advisories" button that opens the row's advisories in a drawer
+(see below). The row detail itself holds no list of advisories.
 
 ## Data
 
@@ -80,8 +81,9 @@ fetched when the organization is entitled (`entitlements.advisory_block`, `useEn
 
 ## URL
 
-`ecosystem`, `min_severity`, `decision`, `after` (the cursor) and `limit` (25, 50, 100). Every change pushes a history entry; a filter or
-page size change drops `after`. Malformed values are dropped by `validateSearch`. Page size: URL, else the per-person memory of
+`ecosystem`, `min_severity`, `decision`, `after` (the cursor), `limit` (25, 50, 100) and `advisories` (the row whose advisories drawer
+is open, as `ecosystem|name|version`, the row id). Every change pushes a history entry, so Back closes the drawer; a filter or page
+size change drops `after` and `advisories`, and paging drops `advisories`. Malformed values are dropped by `validateSearch`. Page size: URL, else the per-person memory of
 `usePageSize` (`security-advisories`), else 50. Previous works as on Activity (`usePageTrail`, imported from
 `../activity/activity-state`): the server cursor only moves forward.
 
@@ -95,7 +97,8 @@ page size change drops `after`. Malformed values are dropped by `validateSearch`
 
 ## Tests
 
-`security-advisories.test.tsx` (mocked API), `e2e/app/security-advisories.spec.ts` (port 5362; axe light and dark).
+`security-advisories.test.tsx` (mocked API, including the drawer), `advisory-list.test.tsx` (the drawer's list and CVSS
+breakdown), `advisory-fields.test.ts`, `e2e/app/security-advisories.spec.ts` (port 5362; axe light and dark).
 
 ## Filters (combinations)
 
@@ -126,22 +129,27 @@ the value (decision: allow, block, not_evaluated; ecosystem: lowercase letters, 
 requests, `meta.total`, the 5000-row scan bound for decisions and old cursors are unchanged. `meta.multi_filter` is always true. The UI
 sends repeated params, one request for any number of values (`lib/queries/advisories.ts`).
 
-## Advisory table and CVSS breakdown (row detail)
+## Advisories drawer and CVSS breakdown
 
-The row detail lists the row's advisories (up to 10, the API's cap; the note "Showing N of M" stays when cut) as a table, one row per
-advisory: **ID** (the GHSA id first, then CVE and other aliases, each linking to its page: GHSA on github.com/advisories, CVE on the
-NVD, opening in a new tab; npm's numeric id only when nothing else names the advisory), **Advisory** (the title, linked to the advisory
-URL, new tab, `noopener`, external mark), **Severity** (a word), **Affected versions** (`>= 1.0.0, < 1.11.1`, with "Fixed in 1.11.1"
-under it). A chevron toggle (`aria-expanded`, `aria-controls`, name "Show details of <id>") opens that advisory's detail under its
-row: the CVSS base score with its rating word, the eight metrics (Attack vector, Attack complexity, Privileges required, User
-interaction, Scope, Confidentiality, Integrity, Availability) each with its value in words and a small segment bar (decoration,
-`aria-hidden`; the word carries the meaning), the vector with a copy button, affected and fixed versions, weaknesses (CWE) and
-the published and updated dates (`Timestamp` format `date`). Under 42rem of container the Affected versions column hides; the open
-detail always has it.
+"Show N advisories" in a row detail opens an inspector drawer on the right (`advisories-drawer.tsx`, the shared `drawer`, as Blocked
+packages does): its title is the row's `name@version` (an image's short digest), a tenant chip, "N known advisories", and a "Package
+page" link (a plain click navigates in the app). The drawer is URL state (`advisories`), so it is linkable and Back closes it; Close,
+Escape and a press on the page outside it close it too. A URL naming a row that is not on the loaded page says so.
 
-Spec deviation, by owner request: TBL-16 forbids a table in a Table row detail (a dev warning `A table inside a Table row detail`
-shows in the console). The advisory table is a plain semantic `<table>` (not the `table` component) with no card; it is the one
-deliberate exception.
+The body lists the row's advisories (`advisory-list.tsx`; up to 10, the API's cap, with "Showing the N most severe advisories" when
+cut) as a list, one item per advisory: the severity word and the exploit likelihood pill (`exploit-likelihood`, from the advisory's
+`epss`), the title as a heading, linked to the advisory URL (new tab, `noopener`, external mark) when it is http or https, the ids
+(the GHSA id first, then CVE and other aliases, each linking to its page: GHSA on github.com/advisories, CVE on the NVD, other OSV ids
+on osv.dev; npm's numeric id only when nothing else names the advisory), and what it affects: an image advisory lists its affected
+packages, each with "Fixed in x" or "No fix released"; a package advisory its range (`>= 1.0.0, < 1.11.1`) and "Fixed in 1.11.1".
+With two severities or more a segmented control (All plus each level present, with counts) narrows the list; past 20 items the list
+pages (Previous and Next, "x to y of N"), and a new severity starts on its first page.
+
+A chevron toggle (`aria-expanded`, `aria-controls`, name "Show details for <id>") opens that advisory's detail under it: the CVSS
+base score with its rating word, the eight metrics (Attack vector, Attack complexity, Privileges required, User interaction, Scope,
+Confidentiality, Integrity, Availability) each with its value in words and a small segment bar (decoration, `aria-hidden`; the word
+carries the meaning), the vector with a copy button, affected and fixed versions, weaknesses (CWE) and the published and updated
+dates (`Timestamp` format `date`).
 
 CVSS: `lib/cvss.ts` is a pure v3.0/v3.1 parser and base-score calculator (FIRST.org formulas, Roundup, scope-changed weights, rating
 bands None/Low/Moderate/High/Critical; the standard says Medium, the page says Moderate). A score the API gives is shown as is ("Score given by the advisory source"); with only a vector the score

@@ -7048,7 +7048,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `oci_images:read` permission on `tenant_id`. Backs a package detail page's Layers panel: the per-layer \"created by\" command extracted from the image config blob's own \"history\" array, recorded the first time kurra downloaded that config blob from upstream. Empty (not 404) for a config digest kurra has never downloaded, or downloaded before this was recorded.",
+                "description": "Requires the `oci_images:read` permission on `tenant_id`. Backs a package detail page's Layers panel: the per-layer \"created by\" command extracted from the image config blob's own \"history\" array, recorded the first time kurra downloaded that config blob from upstream, or read back from the tenant's cache the first time it is asked for. Empty (not 404) for a config digest this tenant has not cached.",
                 "produces": [
                     "application/json"
                 ],
@@ -16135,6 +16135,87 @@
                     },
                     "422": {
                         "description": "validation_error: names the field (ecosystem or decision) and the bad value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/security/advisories/row": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `governance:read` permission on `tenant_id`, like the list. The list carries at most the ten most severe advisories per row; this returns them all, most severe first, with the same fields and EPSS and KEV readings. The row is a version this tenant has cached (ecosystem, name, version), or a mirrored image (ecosystem docker, version its manifest digest). A version the tenant has not cached, or with nothing on file, is a 404.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "security"
+                ],
+                "summary": "Get every advisory of one row of this tenant's security advisories",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Ecosystem",
+                        "name": "ecosystem",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Package or repository name",
+                        "name": "name",
+                        "in": "query",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Version, or an image's manifest digest",
+                        "name": "version",
+                        "in": "query",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "$ref": "#/definitions/SecurityAdvisory"
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/SecurityAdvisoryMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: ecosystem, name and version are required",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -26842,6 +26923,9 @@
                 "fixed_in": {
                     "type": "string"
                 },
+                "layer": {
+                    "type": "string"
+                },
                 "name": {
                     "type": "string"
                 },
@@ -31643,6 +31727,13 @@
                     "description": "BlockCount counts refused downloads.",
                     "type": "integer"
                 },
+                "blocked_by_id": {
+                    "description": "BlockedByID is the user who set a manual block (the governance gate)\nand BlockedByName their email; absent for an automated gate and for\nan entry recorded before blockers were.",
+                    "type": "string"
+                },
+                "blocked_by_name": {
+                    "type": "string"
+                },
                 "ecosystem": {
                     "type": "string"
                 },
@@ -31698,7 +31789,24 @@
                         "$ref": "#/definitions/internal_api.blockedReferenceResponse"
                     }
                 },
+                "resolution": {
+                    "description": "Resolution is what moved the entry out of active: the manual block\nwas removed, an exception was set, a re-check found it no longer\nrefused (or excepted), or the minimum release age passed. Absent while\nactive and on entries changed before causes were recorded.",
+                    "type": "string",
+                    "enum": [
+                        "block_removed",
+                        "exception",
+                        "recheck",
+                        "release_age"
+                    ]
+                },
                 "resolved_at": {
+                    "type": "string"
+                },
+                "resolved_by_id": {
+                    "description": "ResolvedByID is the actor whose action resolved or excepted the entry\n(a user id, or a service principal or token reference) and\nResolvedByName their display name when known; absent when the system\ndid it or nobody was recorded.",
+                    "type": "string"
+                },
+                "resolved_by_name": {
                     "type": "string"
                 },
                 "status": {

@@ -18,7 +18,7 @@ export const DECISION_FILTERS = ["allow", "block", "not_evaluated"] as const;
 /** The list's table id, under which a person's page size is remembered. */
 export const ADVISORIES_TABLE_ID = "security-advisories";
 
-/** The URL's query params: the three server filters plus the table-wide `after` and `limit` (PGN-03). */
+/** The URL's query params: the three server filters, the table-wide `after` and `limit` (PGN-03), and the open drawer. */
 export interface AdvisoriesSearch {
   /** A comma list (`npm,pypi`); a single value is the old link and still works. */
   ecosystem?: string;
@@ -28,6 +28,8 @@ export interface AdvisoriesSearch {
   after?: string;
   /** A number in the URL (`?limit=25`): a string would be written quoted. */
   limit?: number;
+  /** The row whose advisories drawer is open, by its id (`ecosystem|name|version`). */
+  advisories?: string;
 }
 
 const text = (v: unknown) =>
@@ -56,6 +58,7 @@ export function validateAdvisoriesSearch(
     ),
     after: text(search[PAGINATION_PARAMS.cursor]),
     limit: pageSizeParam(search[PAGINATION_PARAMS.pageSize]),
+    advisories: text(search.advisories),
   };
 }
 

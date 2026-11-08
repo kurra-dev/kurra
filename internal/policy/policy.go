@@ -61,6 +61,9 @@ type Verdict struct {
 	Gates []string
 	// References identifies what a check matched, such as advisory ids.
 	References []string
+	// DecidedBy is the user who set a manual decision; empty for an
+	// automated one or when nobody is recorded.
+	DecidedBy string
 }
 
 // Gate names, recorded with a refused artifact.

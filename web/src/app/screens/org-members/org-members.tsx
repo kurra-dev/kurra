@@ -11,6 +11,11 @@ import {
   PageHeaderTitle,
 } from "@/components/page-header";
 import { Table } from "@/components/table";
+import {
+  Toolbar,
+  ToolbarSearch,
+  type AppliedFilter,
+} from "@/components/toolbar";
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
@@ -21,6 +26,7 @@ import { planLacks, useEntitlements } from "../../lib/queries/shell";
 import { OrganizationName } from "../../lib/tenant-name";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
+import { useQueryText } from "../registry-common/use-query-text";
 import { orgMemberColumns } from "./columns";
 import {
   ChangeOrgRoleDialog,
@@ -28,6 +34,7 @@ import {
   RemoveOrgRoleDialog,
 } from "./org-member-dialogs";
 import {
+  filterMembers,
   grantCandidates,
   isLastOwner,
   joinMemberships,
@@ -83,6 +90,21 @@ export function OrgMembers({ search, onSearchChange }: OrgMembersProps) {
   const list = useMemo(() => memberships.data ?? [], [memberships.data]);
   const members = useMemo(() => people.data ?? [], [people.data]);
   const rows = useMemo(() => joinMemberships(list, members), [list, members]);
+  const filtered = useMemo(
+    () => filterMembers(rows, search.q, t.roleName),
+    [rows, search.q, t.roleName],
+  );
+  const [text, setText] = useQueryText(search.q, (q) =>
+    onSearchChange({ q }, { replace: true }),
+  );
+  const clearSearch = () => {
+    setText("");
+    onSearchChange({ q: undefined });
+  };
+  const query = search.q?.trim();
+  const chips: AppliedFilter[] = query
+    ? [{ id: "q", label: t.searchChip(query), onRemove: clearSearch }]
+    : [];
   const candidates = useMemo(
     () => grantCandidates(members, list),
     [members, list],
@@ -166,12 +188,26 @@ export function OrgMembers({ search, onSearchChange }: OrgMembersProps) {
             {t.notFoundDescription}
           </InlineAlert>
         ) : null}
+        <Toolbar
+          aria-label={t.filtersLabel}
+          density="compact"
+          status={status === "loading" ? "loading" : "ready"}
+          applied={chips}
+          onClearAll={clearSearch}
+        >
+          <ToolbarSearch
+            aria-label={t.searchLabel}
+            placeholder={t.searchPlaceholder}
+            query={text}
+            onQueryChange={setText}
+          />
+        </Toolbar>
         <h2 className="sr-only">{t.resultsHeading}</h2>
         <Table
           variant="ledger"
           aria-label={t.tableLabel}
           columns={columns}
-          rows={rows}
+          rows={filtered}
           clientSort
           getRowLabel={(row) =>
             t.rowLabel(row.email ?? row.id, t.roleName(row.role))
@@ -187,11 +223,20 @@ export function OrgMembers({ search, onSearchChange }: OrgMembersProps) {
             : { status })}
           refreshing={memberships.isFetching && !memberships.isPending}
           // Every organization keeps an owner, so this is rare; Grant role stays in the header.
-          empty={{
-            variant: "no-data",
-            title: t.emptyTitle,
-            description: t.emptyDescription,
-          }}
+          empty={
+            query
+              ? {
+                  variant: "no-match",
+                  title: t.noMatchTitle,
+                  activeFilterCount: 1,
+                  onClearFilters: clearSearch,
+                }
+              : {
+                  variant: "no-data",
+                  title: t.emptyTitle,
+                  description: t.emptyDescription,
+                }
+          }
         />
       </>
     );

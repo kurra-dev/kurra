@@ -216,6 +216,35 @@ export function useOrgMembersMessages() {
           "An organization role gives a person access to the organization's settings, tenants and activity.",
         comment: "Body of the empty state.",
       }),
+      filtersLabel: t({
+        id: "org-members.filters-label",
+        message: "Filter organization members",
+        comment:
+          "Accessible name of the toolbar that narrows the list. Filter is a verb here.",
+      }),
+      searchLabel: t({
+        id: "org-members.search-label",
+        message: "Search organization members",
+        comment: "Accessible name of the search field above the list.",
+      }),
+      searchPlaceholder: t({
+        id: "org-members.search-placeholder",
+        message: "Search email, role or tenant",
+        comment:
+          "Placeholder of the search field above the list of organization members.",
+      }),
+      searchChip: (q: string) =>
+        t({
+          id: "org-members.search-chip",
+          message: `Search: ${{ q }}`,
+          comment:
+            "Applied filter chip for the search text. The placeholder is what was typed.",
+        }),
+      noMatchTitle: t({
+        id: "org-members.no-match-title",
+        message: "No matching members",
+        comment: "Title when the search matches nobody.",
+      }),
       loadFailed: (reason: string) =>
         t({
           id: "org-members.load-failed",

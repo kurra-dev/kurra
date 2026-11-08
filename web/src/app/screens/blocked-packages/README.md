@@ -130,6 +130,16 @@ when an exception covers it, and leaves it active while the record still fails. 
 never cached, so there is no record to read: the entry stays as it is until the policy is relaxed or a later pull verifies
 it, and the re-check answers with the entry unchanged.
 
+## Who blocked and who unblocked
+
+The drawer shows "Blocked by" and, once the entry is no longer active, "Unblocked by" (`ActorFacts` in
+`actor-facts.tsx`, logic `blockedBy`/`unblockedBy` in `blocked-logic.ts`). Blocked by is the person who set a manual
+block (`blocked_by_name`, else `blocked_by_id`) for the governance gate, and "Policy, automatically" for every other gate.
+Unblocked by is the person whose action ended the block or let it through (`resolved_by_name`, else `resolved_by_id`,
+which may be a service principal or token reference) with what they did (`resolution`: cleared the block, added an
+exception, ran a re-check), or "Automatically" with why (a scheduled re-check, or the release age passing). Entries
+recorded or changed before the server kept this say "Not recorded"; nothing is guessed.
+
 ## Drawer link and listings
 
 The drawer's "View package" link opens the package browser (`/packages?ecosystem&name&version`, plus `hosted=true` for a

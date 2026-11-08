@@ -92,6 +92,24 @@ export function isLastOwner(
   return row.role === "owner" && ownerCount(memberships) <= 1;
 }
 
+/**
+ * The rows matching the search text: in the person's email, their role (as shown, `roleName`) or a tenant they're in.
+ * No text keeps every row.
+ */
+export function filterMembers(
+  rows: readonly OrgMemberRow[],
+  q: string | undefined,
+  roleName: (role: OrgRole) => string,
+): OrgMemberRow[] {
+  const needle = q?.trim().toLowerCase() ?? "";
+  if (!needle) return [...rows];
+  return rows.filter((r) =>
+    [r.email ?? "", roleName(r.role), ...r.tenants].some((s) =>
+      s.toLowerCase().includes(needle),
+    ),
+  );
+}
+
 /** Roles that need the advanced RBAC entitlement. */
 export const LICENSED_ROLES: readonly OrgRole[] = ["auditor", "viewer"];
 

@@ -17,6 +17,7 @@ import { useKevMessages } from "@/lib/kev.messages";
 
 import type { AdvisoryDetail } from "../../lib/types-package-detail";
 import { ADVISORIES_PER_PAGE, REVEAL_EVENT } from "./advisory-reveal";
+import { affectsLayer } from "./advisory-summary";
 import { FLUSH_TABLE } from "./flush-table";
 import { isSafeHttpUrl } from "./format";
 import { usePackageDetailMessages } from "./package-detail.messages";
@@ -49,18 +50,22 @@ function compare(
 
 /**
  * The advisories of a version as a sortable table, five rows to a page. Sorting is on the whole list, not the page
- * shown, and starts with the most severe first. `level` shows only that severity. Each row is findable by
- * `revealAdvisory` (the Trust row's links), which moves to the page that holds it, clearing `level` when it hides
- * the row.
+ * shown, and starts with the most severe first. `level` shows only that severity, and `layer` only the advisories
+ * affecting a package in the image layer with that digest. Each row is findable by `revealAdvisory` (the Trust row's
+ * links), which moves to the page that holds it, clearing `level` and `layer` when they hide the row.
  */
 export function AdvisoriesTable({
   advisories,
   level,
+  layer,
   onClearLevel,
+  onClearLayer,
 }: {
   advisories: readonly AdvisoryDetail[];
   level?: SeverityLevel;
+  layer?: string;
   onClearLevel?: () => void;
+  onClearLayer?: () => void;
 }) {
   const t = usePackageDetailMessages();
   const kev = useKevMessages();
@@ -103,10 +108,12 @@ export function AdvisoriesTable({
   }, [advisories, sort]);
   const sorted = useMemo(
     () =>
-      level
-        ? all.filter((r) => severityLevel(r.advisory.severity) === level)
-        : all,
-    [all, level],
+      all.filter(
+        (r) =>
+          (!level || severityLevel(r.advisory.severity) === level) &&
+          (!layer || affectsLayer(r.advisory, layer)),
+      ),
+    [all, level, layer],
   );
 
   const pages = Math.max(1, Math.ceil(sorted.length / ADVISORIES_PER_PAGE));
@@ -122,6 +129,7 @@ export function AdvisoriesTable({
         at = all.findIndex((r) => r.id === id);
         if (at < 0) return;
         onClearLevel?.();
+        onClearLayer?.();
       }
       setView((v) => ({
         page: Math.floor(at / ADVISORIES_PER_PAGE),
@@ -131,12 +139,12 @@ export function AdvisoriesTable({
     };
     window.addEventListener(REVEAL_EVENT, on);
     return () => window.removeEventListener(REVEAL_EVENT, on);
-  }, [all, sorted, onClearLevel]);
+  }, [all, sorted, onClearLevel, onClearLayer]);
 
-  // A new level starts on its first page.
-  const [shownLevel, setShownLevel] = useState(level);
-  if (shownLevel !== level) {
-    setShownLevel(level);
+  // A new level or layer starts on its first page.
+  const [shownFilter, setShownFilter] = useState({ level, layer });
+  if (shownFilter.level !== level || shownFilter.layer !== layer) {
+    setShownFilter({ level, layer });
     if (!view.reveal) setView((v) => ({ ...v, page: 0 }));
   }
 
@@ -161,9 +169,9 @@ export function AdvisoriesTable({
       id: "epss",
       header: kev.columnHeader,
       priority: 2,
-      // Room for the badge (about 167px) and the cell's padding; a likelihood pill beside it wraps below when the
-      // column is narrower, so the advisory's title keeps the width.
-      minWidth: 184,
+      // Fixed at the badge (about 167px) plus the cell's padding, so the leftover width goes to the advisory's title; a
+      // likelihood pill beside the badge wraps below it.
+      width: 184,
       sortable: true,
       cell: (r) => (
         <div className="flex flex-wrap items-center gap-1">
@@ -184,17 +192,20 @@ export function AdvisoriesTable({
           component ? t.advisoryComponent(component) : "",
           packages && packages.length > 0
             ? t.advisoryAffects(
-                packages
-                  .map((p) =>
-                    p.fixed_in
-                      ? t.advisoryImagePackageFixed(
-                          p.name,
-                          p.version,
-                          p.fixed_in,
-                        )
-                      : t.advisoryImagePackage(p.name, p.version),
-                  )
-                  .join("; "),
+                // A package in more than one layer (one per platform of an index) is named once.
+                [
+                  ...new Set(
+                    packages.map((p) =>
+                      p.fixed_in
+                        ? t.advisoryImagePackageFixed(
+                            p.name,
+                            p.version,
+                            p.fixed_in,
+                          )
+                        : t.advisoryImagePackage(p.name, p.version),
+                    ),
+                  ),
+                ].join("; "),
               )
             : "",
           confidence === "low" || confidence === "medium"
