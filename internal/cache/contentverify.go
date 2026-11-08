@@ -164,6 +164,25 @@ func (g *Gateway) VerifyPopulated(ctx context.Context, principal auth.Principal,
 	}
 }
 
+// KeepJudged writes the verdicts CheckPoliciesForBytes judged for art before
+// its bytes were stored to the stored file's record, now that PopulateFromBytes
+// has stored them. Judged first, they had no record to land on and were kept
+// only in this process's memory, so the file showed no verdict and another
+// replica judged it again. Nothing is verified again; a verdict this process no
+// longer holds is left to the next pull.
+func (g *Gateway) KeepJudged(ctx context.Context, principal auth.Principal, art registry.Artifact) {
+	if g.Signatures == nil {
+		return
+	}
+	key := storageKey(principal, art)
+	if rec, ok, err := g.Signatures.Stored(ctx, principal.TenantID, key); err == nil && ok {
+		g.saveSignature(ctx, principal, key, rec)
+	}
+	if rec, ok, err := g.Signatures.StoredAttestation(ctx, principal.TenantID, key); err == nil && ok {
+		g.saveAttestation(ctx, principal, key, rec)
+	}
+}
+
 // CheckPoliciesForBytes runs the registry signature and build attestation
 // policies on art, whose bytes are body and are not stored: the manifest a tag
 // resolved to, read from the upstream and about to be relayed. A pull by that
