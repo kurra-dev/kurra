@@ -31643,6 +31643,13 @@
                     "description": "BlockCount counts refused downloads.",
                     "type": "integer"
                 },
+                "blocked_by_id": {
+                    "description": "BlockedByID is the user who set a manual block (the governance gate)\nand BlockedByName their email; absent for an automated gate and for\nan entry recorded before blockers were.",
+                    "type": "string"
+                },
+                "blocked_by_name": {
+                    "type": "string"
+                },
                 "ecosystem": {
                     "type": "string"
                 },
@@ -31698,7 +31705,24 @@
                         "$ref": "#/definitions/internal_api.blockedReferenceResponse"
                     }
                 },
+                "resolution": {
+                    "description": "Resolution is what moved the entry out of active: the manual block\nwas removed, an exception was set, a re-check found it no longer\nrefused (or excepted), or the minimum release age passed. Absent while\nactive and on entries changed before causes were recorded.",
+                    "type": "string",
+                    "enum": [
+                        "block_removed",
+                        "exception",
+                        "recheck",
+                        "release_age"
+                    ]
+                },
                 "resolved_at": {
+                    "type": "string"
+                },
+                "resolved_by_id": {
+                    "description": "ResolvedByID is the actor whose action resolved or excepted the entry\n(a user id, or a service principal or token reference) and\nResolvedByName their display name when known; absent when the system\ndid it or nobody was recorded.",
+                    "type": "string"
+                },
+                "resolved_by_name": {
                     "type": "string"
                 },
                 "status": {

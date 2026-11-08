@@ -24,7 +24,7 @@ func TestStore_SignatureGate(t *testing.T) {
 	if err != nil || len(page.Entries) != 1 || page.Entries[0].Gate != policy.GateSignature || page.Entries[0].Status != blockindex.StatusActive {
 		t.Fatalf("List = %+v, %v", page.Entries, err)
 	}
-	if err := store.Resolve(ctx, tenantID, "npm", "signed", "1.0.0", []string{policy.GateSignature}); err != nil {
+	if err := store.Resolve(ctx, tenantID, "npm", "signed", "1.0.0", []string{policy.GateSignature}, blockindex.Change{}); err != nil {
 		t.Fatal(err)
 	}
 	page, _ = store.List(ctx, tenantID, blockindex.Filter{})

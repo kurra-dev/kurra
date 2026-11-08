@@ -82,3 +82,70 @@ export function rowActions(
     removeException: canWrite && e.status === "excepted",
   };
 }
+
+export type ActorWho =
+  | { kind: "person"; label: string }
+  | { kind: "policy" }
+  | { kind: "automatic" }
+  | { kind: "unknown" };
+
+export type ActorCause =
+  | "block_removed"
+  | "exception"
+  | "recheck"
+  | "auto_recheck_resolved"
+  | "auto_recheck_excepted"
+  | "release_age";
+
+export interface ActorFact {
+  who: ActorWho;
+  cause?: ActorCause;
+}
+
+export type ActorFields = Pick<
+  BlockedEntry,
+  | "gate"
+  | "status"
+  | "blocked_by_id"
+  | "blocked_by_name"
+  | "resolved_by_id"
+  | "resolved_by_name"
+  | "resolution"
+>;
+
+const person = (name?: string, id?: string): ActorWho | undefined => {
+  const label = name || id;
+  return label ? { kind: "person", label } : undefined;
+};
+
+/** Who blocked the entry: the person behind a manual block, otherwise the policy the gate names. */
+export function blockedBy(e: ActorFields): ActorFact {
+  if (e.gate !== "governance") return { who: { kind: "policy" } };
+  return {
+    who: person(e.blocked_by_name, e.blocked_by_id) ?? { kind: "unknown" },
+  };
+}
+
+/** Who ended the block or let it through, and why; undefined while it is active. Never guessed for old rows. */
+export function unblockedBy(e: ActorFields): ActorFact | undefined {
+  if (e.status === "active") return undefined;
+  const who = person(e.resolved_by_name, e.resolved_by_id);
+  if (who) return { who, ...(e.resolution ? { cause: e.resolution } : {}) };
+  switch (e.resolution) {
+    case "recheck":
+      return {
+        who: { kind: "automatic" },
+        cause:
+          e.status === "excepted"
+            ? "auto_recheck_excepted"
+            : "auto_recheck_resolved",
+      };
+    case "release_age":
+      return { who: { kind: "automatic" }, cause: "release_age" };
+    case "block_removed":
+    case "exception":
+      return { who: { kind: "unknown" }, cause: e.resolution };
+    default:
+      return { who: { kind: "unknown" } };
+  }
+}

@@ -38,11 +38,11 @@ func (f *fakeBlockedStore) Upsert(context.Context, blockindex.Event, int64, time
 	return nil
 }
 
-func (f *fakeBlockedStore) MarkExcepted(context.Context, string, string, string, string, []string, bool) error {
+func (f *fakeBlockedStore) MarkExcepted(context.Context, string, string, string, string, []string, bool, blockindex.Change) error {
 	return nil
 }
 
-func (f *fakeBlockedStore) Resolve(context.Context, string, string, string, string, []string) error {
+func (f *fakeBlockedStore) Resolve(context.Context, string, string, string, string, []string, blockindex.Change) error {
 	return nil
 }
 
@@ -50,10 +50,12 @@ func (f *fakeBlockedStore) ListOpen(context.Context, []string, string, int) ([]b
 	return nil, nil
 }
 
-func (f *fakeBlockedStore) SetStatus(_ context.Context, _, id, status string) (blockindex.Entry, error) {
+func (f *fakeBlockedStore) SetStatus(_ context.Context, _, id, status string, ch blockindex.Change) (blockindex.Entry, error) {
 	for i, e := range f.page.Entries {
 		if e.ID == id {
 			f.page.Entries[i].Status = status
+			f.page.Entries[i].ResolvedBy = ch.By
+			f.page.Entries[i].Resolution = ch.Cause
 			return f.page.Entries[i], nil
 		}
 	}
@@ -166,6 +168,46 @@ func TestListBlockedArtifacts(t *testing.T) {
 	}
 }
 
+// Who blocked and who resolved an entry are returned when recorded and
+// absent when not.
+func TestBlockedArtifactResponse_Actors(t *testing.T) {
+	r := toBlockedArtifactResponse(blockindex.Entry{
+		ID: "e1", Gate: "governance", Status: blockindex.StatusResolved,
+		BlockedBy: "u1", BlockedByName: "alice@example.com",
+		ResolvedBy: "service_principal:sp1", ResolvedByName: "ci-bot", Resolution: blockindex.CauseBlockRemoved,
+	})
+	raw, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	for k, want := range map[string]string{
+		"blocked_by_id": "u1", "blocked_by_name": "alice@example.com",
+		"resolved_by_id": "service_principal:sp1", "resolved_by_name": "ci-bot", "resolution": "block_removed",
+	} {
+		if got[k] != want {
+			t.Errorf("%s = %v, want %q", k, got[k], want)
+		}
+	}
+
+	raw, err = json.Marshal(toBlockedArtifactResponse(blockindex.Entry{ID: "e2", Gate: "advisory", Status: blockindex.StatusActive}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got = nil
+	if err := json.Unmarshal(raw, &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []string{"blocked_by_id", "blocked_by_name", "resolved_by_id", "resolved_by_name", "resolution"} {
+		if _, ok := got[k]; ok {
+			t.Errorf("%s present on an entry with nothing recorded", k)
+		}
+	}
+}
+
 type stubRechecker struct {
 	status string
 	err    error
@@ -202,7 +244,7 @@ func TestRecheckBlockedArtifact(t *testing.T) {
 			engine := gin.New()
 			deps := Deps{BlockedArtifacts: store, BlockRechecker: tc.rechecker}
 			engine.POST("/api/v1/tenants/:tenant_id/security/blocked-artifacts/:entry_id/recheck", func(c *gin.Context) {
-				c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1"})
+				c.Set(principalContextKey, auth.Principal{TenantID: "t1", OrganizationID: "o1", UserID: "u1"})
 			}, recheckBlockedArtifactHandler(deps))
 
 			rec := httptest.NewRecorder()
@@ -214,6 +256,14 @@ func TestRecheckBlockedArtifact(t *testing.T) {
 				var body blockedArtifactResponse
 				if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || body.Status != tc.status {
 					t.Errorf("body status = %q, want %q", body.Status, tc.status)
+				}
+				// A re-check that changed the entry names who ran it.
+				changed := tc.status != blockindex.StatusActive
+				if changed && (body.ResolvedByID != "u1" || body.Resolution != blockindex.CauseRecheck) {
+					t.Errorf("resolved by %q (%q), want u1 (recheck)", body.ResolvedByID, body.Resolution)
+				}
+				if !changed && (body.ResolvedByID != "" || body.Resolution != "") {
+					t.Errorf("unchanged entry resolved by %q (%q), want nobody", body.ResolvedByID, body.Resolution)
 				}
 			}
 		})

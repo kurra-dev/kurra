@@ -6206,6 +6206,14 @@ definitions:
       block_count:
         description: BlockCount counts refused downloads.
         type: integer
+      blocked_by_id:
+        description: |-
+          BlockedByID is the user who set a manual block (the governance gate)
+          and BlockedByName their email; absent for an automated gate and for
+          an entry recorded before blockers were.
+        type: string
+      blocked_by_name:
+        type: string
       ecosystem:
         type: string
       first_blocked_at:
@@ -6250,7 +6258,28 @@ definitions:
         items:
           $ref: '#/definitions/internal_api.blockedReferenceResponse'
         type: array
+      resolution:
+        description: |-
+          Resolution is what moved the entry out of active: the manual block
+          was removed, an exception was set, a re-check found it no longer
+          refused (or excepted), or the minimum release age passed. Absent while
+          active and on entries changed before causes were recorded.
+        enum:
+        - block_removed
+        - exception
+        - recheck
+        - release_age
+        type: string
       resolved_at:
+        type: string
+      resolved_by_id:
+        description: |-
+          ResolvedByID is the actor whose action resolved or excepted the entry
+          (a user id, or a service principal or token reference) and
+          ResolvedByName their display name when known; absent when the system
+          did it or nobody was recorded.
+        type: string
+      resolved_by_name:
         type: string
       status:
         enum:
