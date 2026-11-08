@@ -499,6 +499,26 @@ func TestVerifyAttestation_AKeylessSLSAProvenanceBundle(t *testing.T) {
 		t.Fatalf("provenance = %+v", p)
 	}
 
+	// The bundle is about the index; a platform manifest it lists inherits the
+	// verdict and the provenance, without its signature being looked up.
+	child := digestOf([]byte("a platform manifest"))
+	a := r.adapter(keysOf(t, newKey(t)))
+	a.Lineage = NewMemoryLineage()
+	reg := func(art registry.Artifact) registry.Artifact { art.RegistryID = "reg-1"; return art }
+	indexFile := writeManifest(t, []byte(`{"schemaVersion":2,"manifests":[{"digest":"`+child+`"}]}`))
+	if att := a.VerifyAttestation(context.Background(), reg(art), indexFile); att.State != registry.VerificationVerified {
+		t.Fatalf("index = %+v", att)
+	}
+	before := len(r.saw())
+	inherited := a.VerifyAttestation(context.Background(), reg(imageArtOf("docker", child)), writeManifest(t, imageManifest))
+	ip := inherited.Provenance
+	if inherited.State != registry.VerificationVerified || inherited.KeyID != att.KeyID || ip == nil || ip.Repository != p.Repository || ip.Commit != p.Commit || ip.RunURL != p.RunURL || ip.PredicateType != p.PredicateType || ip.LogURL != p.LogURL {
+		t.Fatalf("platform manifest = %+v, provenance %+v", inherited, inherited.Provenance)
+	}
+	if len(r.saw()) != before {
+		t.Fatal("the platform manifest's signature was looked up again")
+	}
+
 	// The same bundle says nothing about another image.
 	other := digestOf([]byte("another image"))
 	r = newReferrerRegistry(t, false)

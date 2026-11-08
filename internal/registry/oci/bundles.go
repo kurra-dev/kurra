@@ -386,7 +386,7 @@ func (a *Adapter) verifyBundlesKeyless(ctx context.Context, art registry.Artifac
 		switch {
 		case err == nil && id.PredicateType == b.predicate:
 			v.State, v.KeyID, v.Provenance = registry.VerificationVerified, id.Label(), id.Provenance()
-			a.noteChildren(ctx, art, digest, LineageAttestation, v.KeyID, content.Path)
+			a.noteChildren(ctx, art, digest, LineageAttestation, v, content.Path)
 			return v
 		case err == nil:
 			failed = true
@@ -431,7 +431,7 @@ func (a *Adapter) verifyBundlesKey(ctx context.Context, art registry.Artifact, c
 		switch {
 		case err == nil && res.PredicateType == cosignSignPredicate:
 			v.State, v.KeyID = registry.VerificationVerified, from[res.Key].Fingerprint
-			a.noteChildren(ctx, art, digest, LineageSignature, v.KeyID, content.Path)
+			a.noteChildren(ctx, art, digest, LineageSignature, v, content.Path)
 			return v
 		default:
 			unregistered = true

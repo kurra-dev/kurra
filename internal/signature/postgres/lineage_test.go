@@ -7,6 +7,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/ecosystem"
 	"github.com/kurra-dev/kurra/internal/registries"
+	"github.com/kurra-dev/kurra/internal/registry"
 	"github.com/kurra-dev/kurra/internal/registry/oci"
 	signaturepg "github.com/kurra-dev/kurra/internal/signature/postgres"
 )
@@ -25,40 +26,45 @@ func TestLineage_RoundTripAndIsolation(t *testing.T) {
 	lin := signaturepg.NewLineage(f.db)
 	kind := oci.LineageAttestation
 
-	parent := "sha256:" + strings.Repeat("a1", 32)
+	prov := &registry.Provenance{Repository: "https://github.com/o/r", Commit: "f4bc676", PredicateType: "https://slsa.dev/provenance/v1"}
+	parent := oci.SignedIndex{Digest: "sha256:" + strings.Repeat("a1", 32), Signer: "signer@example.test", Provenance: prov}
 	c1, c2 := "sha256:"+strings.Repeat("c1", 32), "sha256:"+strings.Repeat("c2", 32)
-	if _, _, ok, err := lin.SignedParent(ctx, a.ID, "library/app", kind, c1); err != nil || ok {
+	if _, ok, err := lin.SignedParent(ctx, a.ID, "library/app", kind, c1); err != nil || ok {
 		t.Fatalf("before: ok=%v err=%v", ok, err)
 	}
-	if err := lin.NoteChildren(ctx, a.ID, "library/app", kind, parent, "signer@example.test", []string{c1, c2}); err != nil {
+	if err := lin.NoteChildren(ctx, a.ID, "library/app", kind, parent, []string{c1, c2}); err != nil {
 		t.Fatal(err)
 	}
-	got, signer, ok, err := lin.SignedParent(ctx, a.ID, "library/app", kind, c2)
-	if err != nil || !ok || got != parent || signer != "signer@example.test" {
-		t.Fatalf("got %q %q %v %v", got, signer, ok, err)
+	got, ok, err := lin.SignedParent(ctx, a.ID, "library/app", kind, c2)
+	if err != nil || !ok || got.Digest != parent.Digest || got.Signer != parent.Signer {
+		t.Fatalf("got %+v %v %v", got, ok, err)
+	}
+	if got.Provenance == nil || *got.Provenance != *prov {
+		t.Fatalf("provenance = %+v, want %+v", got.Provenance, prov)
 	}
 
 	// Another registry, another repository: not shared.
-	if _, _, ok, _ := lin.SignedParent(ctx, b.ID, "library/app", kind, c1); ok {
+	if _, ok, _ := lin.SignedParent(ctx, b.ID, "library/app", kind, c1); ok {
 		t.Fatal("a sibling registry inherited the record")
 	}
-	if _, _, ok, _ := lin.SignedParent(ctx, a.ID, "library/other", kind, c1); ok {
+	if _, ok, _ := lin.SignedParent(ctx, a.ID, "library/other", kind, c1); ok {
 		t.Fatal("another repository inherited the record")
 	}
 
-	// A newer signed index listing the same manifest replaces the record, and an
-	// empty list or an unknown registry writes nothing.
-	newer := "sha256:" + strings.Repeat("b2", 32)
-	if err := lin.NoteChildren(ctx, a.ID, "library/app", kind, newer, "other@example.test", []string{c1}); err != nil {
+	// A newer signed index listing the same manifest replaces the record, its
+	// provenance included, and an empty list or an unknown registry writes
+	// nothing.
+	newer := oci.SignedIndex{Digest: "sha256:" + strings.Repeat("b2", 32), Signer: "other@example.test"}
+	if err := lin.NoteChildren(ctx, a.ID, "library/app", kind, newer, []string{c1}); err != nil {
 		t.Fatal(err)
 	}
-	if p, s, _, _ := lin.SignedParent(ctx, a.ID, "library/app", kind, c1); p != newer || s != "other@example.test" {
-		t.Fatalf("replaced = %q %q", p, s)
+	if p, _, _ := lin.SignedParent(ctx, a.ID, "library/app", kind, c1); p.Digest != newer.Digest || p.Signer != newer.Signer || p.Provenance != nil {
+		t.Fatalf("replaced = %+v", p)
 	}
-	if err := lin.NoteChildren(ctx, a.ID, "library/app", kind, parent, "x", nil); err != nil {
+	if err := lin.NoteChildren(ctx, a.ID, "library/app", kind, parent, nil); err != nil {
 		t.Fatal(err)
 	}
-	if err := lin.NoteChildren(ctx, "00000000-0000-0000-0000-000000000000", "library/app", kind, parent, "x", []string{c1}); err != nil {
+	if err := lin.NoteChildren(ctx, "00000000-0000-0000-0000-000000000000", "library/app", kind, parent, []string{c1}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -74,21 +80,22 @@ func TestLineage_KindsAreKeptApart(t *testing.T) {
 	}
 	lin := signaturepg.NewLineage(f.db)
 	child := "sha256:" + strings.Repeat("c1", 32)
-	keyless, keyed := "sha256:"+strings.Repeat("a1", 32), "sha256:"+strings.Repeat("a2", 32)
+	keyless := oci.SignedIndex{Digest: "sha256:" + strings.Repeat("a1", 32), Signer: "https://github.com/o/r/.github/workflows/w.yml@refs/heads/main"}
+	keyed := oci.SignedIndex{Digest: "sha256:" + strings.Repeat("a2", 32), Signer: "ABCD"}
 
-	if err := lin.NoteChildren(ctx, reg.ID, "app", oci.LineageAttestation, keyless, "https://github.com/o/r/.github/workflows/w.yml@refs/heads/main", []string{child}); err != nil {
+	if err := lin.NoteChildren(ctx, reg.ID, "app", oci.LineageAttestation, keyless, []string{child}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageSignature, child); ok {
+	if _, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageSignature, child); ok {
 		t.Fatal("a keyless signature was read as a registry signature")
 	}
-	if err := lin.NoteChildren(ctx, reg.ID, "app", oci.LineageSignature, keyed, "ABCD", []string{child}); err != nil {
+	if err := lin.NoteChildren(ctx, reg.ID, "app", oci.LineageSignature, keyed, []string{child}); err != nil {
 		t.Fatal(err)
 	}
-	if p, s, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageSignature, child); !ok || p != keyed || s != "ABCD" {
-		t.Fatalf("signature kind = %q %q %v", p, s, ok)
+	if p, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageSignature, child); !ok || p.Digest != keyed.Digest || p.Signer != keyed.Signer {
+		t.Fatalf("signature kind = %+v %v", p, ok)
 	}
-	if p, _, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageAttestation, child); !ok || p != keyless {
-		t.Fatalf("attestation kind was overwritten: %q %v", p, ok)
+	if p, ok, _ := lin.SignedParent(ctx, reg.ID, "app", oci.LineageAttestation, child); !ok || p.Digest != keyless.Digest {
+		t.Fatalf("attestation kind was overwritten: %+v %v", p, ok)
 	}
 }
