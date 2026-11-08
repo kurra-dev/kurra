@@ -36,6 +36,7 @@ import {
   ADVISORY_KEYS,
   BYPASS_MODES,
   ECOSYSTEMS,
+  IMAGE_MODES,
   MIN_AGE_ECOSYSTEMS,
   MIN_AGE_IDS,
   MIN_AGE_KEYS,
@@ -285,6 +286,8 @@ export function tenantGroups(
   withMinAge: boolean,
   withVerification: boolean,
   m: PoliciesMessages,
+  /** Container images are checked from their SBOMs: the organization has SBOMs as well as advisory blocking. */
+  withImages = false,
 ): SettingGroup[] {
   const onOff = (v: SettingValue): string => (v ? m.on : m.off);
   const allowed = (v: SettingValue): string =>
@@ -334,6 +337,27 @@ export function tenantGroups(
         sev(settingId("block"), m.blockLabel, m.blockHelp, ADVISORY_KEYS.block),
         bool(settingId("firstPull"), m.firstPullLabel, m.firstPullHelp),
         bool(settingId("failClosed"), m.failClosedLabel, m.failClosedHelp),
+        ...(withImages
+          ? [
+              defineSetting({
+                id: settingId("imageMode"),
+                label: m.imageModeLabel,
+                help: m.imageModeHelp,
+                state: states[settingId("imageMode")]!,
+                format: (v) => m.imageModeValue(String(v)),
+                control: choiceControl(
+                  IMAGE_MODES,
+                  m.imageModeValue,
+                  reasonFor(states[settingId("imageMode")]!),
+                ),
+              }),
+              bool(
+                settingId("imageBlockUnknown"),
+                m.imageBlockUnknownLabel,
+                m.imageBlockUnknownHelp,
+              ),
+            ]
+          : []),
       ],
     });
   }

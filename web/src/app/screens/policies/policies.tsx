@@ -122,6 +122,7 @@ export function Policies({
   const withSources = entitlements.data?.advisory_block ?? true;
   const withMinAge = entitlements.data?.minimum_age ?? true;
   const withVerification = entitlements.data?.registry_signatures ?? true;
+  const withImages = withSources && (entitlements.data?.sbom ?? true);
 
   const states = useMemo(
     () =>
@@ -150,9 +151,10 @@ export function Policies({
             withMinAge,
             withVerification,
             t,
+            withImages,
           ),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [level, states, withSources, withMinAge, withVerification, t],
+    [level, states, withSources, withMinAge, withVerification, withImages, t],
   );
 
   const labelOf = (id: string) =>
