@@ -124,6 +124,13 @@ definitions:
         items:
           $ref: '#/definitions/KnownExploited'
         type: array
+      packages:
+        description: |-
+          Packages are, for a container image, the packages inside it the
+          advisory affects and the releases that fix them.
+        items:
+          $ref: '#/definitions/ImagePackage'
+        type: array
       severity:
         type: string
       title:
@@ -2370,6 +2377,21 @@ definitions:
     - severity
     - summary
     type: object
+  ImagePackage:
+    properties:
+      fixed_in:
+        type: string
+      name:
+        type: string
+      purl:
+        type: string
+      version:
+        type: string
+    required:
+    - name
+    - purl
+    - version
+    type: object
   IntegrityStatus:
     properties:
       digest:
@@ -4290,6 +4312,13 @@ definitions:
         type: string
       modified:
         type: string
+      packages:
+        description: |-
+          Packages are, on an image row, the packages inside the image the
+          advisory affects and the releases that fix them.
+        items:
+          $ref: '#/definitions/ImagePackage'
+        type: array
       patched_versions:
         type: string
       published:

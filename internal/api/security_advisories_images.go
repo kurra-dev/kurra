@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -34,6 +35,57 @@ type ImageAdvisorySource interface {
 	// ListImageAdvisories lists principal.TenantID's images; principal is the
 	// caller, whose organization decides whether rows carry a decision.
 	ListImageAdvisories(ctx context.Context, principal auth.Principal, f ImageAdvisoryFilter) (ImageAdvisoryPage, error)
+	// ImageVulnerabilities is one mirrored image's evaluation, for its detail
+	// page.
+	ImageVulnerabilities(ctx context.Context, principal auth.Principal, name, digest string) (ImageVulnerabilityReport, error)
+}
+
+// ImageVulnerabilityReport is one image's evaluation.
+type ImageVulnerabilityReport struct {
+	// Checked is false until the image's packages have been evaluated; Reason
+	// then says why (no SBOM, still generating, queued).
+	Checked bool
+	Reason  string
+	// Advisories are the image's vulnerabilities, in the advisory array shape
+	// advisory.ParseRawAdvisories reads, each with the packages it affects.
+	Advisories json.RawMessage
+	CheckedAt  time.Time
+	// Stale says a re-evaluation is queued; the advisories are the last ones.
+	Stale bool
+}
+
+// imageVulnerabilitiesForDetail is a mirrored image manifest's vulnerability
+// status: path is the manifest's, by digest. A manifest list has no SBOM of
+// its own; its platform images are evaluated one by one.
+func imageVulnerabilitiesForDetail(ctx context.Context, deps Deps, principal auth.Principal, name, path string) vulnerabilityStatus {
+	digest, ok := strings.CutPrefix(path, "manifests/")
+	if !ok || !strings.HasPrefix(digest, "sha256:") {
+		return notCheckedVulnerabilityStatus("only an image manifest fetched by digest is checked")
+	}
+	report, err := deps.ImageAdvisories.ImageVulnerabilities(ctx, principal, name, digest)
+	if err != nil {
+		slog.WarnContext(ctx, "image vulnerability lookup failed", "name", name, "digest", digest, "err", err)
+		return notCheckedVulnerabilityStatus("image advisory check temporarily unavailable")
+	}
+	if !report.Checked {
+		return notCheckedVulnerabilityStatus(report.Reason)
+	}
+	raw := advisory.ParseRawAdvisories(report.Advisories)
+	details := make([]advisoryDetail, len(raw))
+	for i, a := range raw {
+		details[i] = advisoryDetail{
+			ID: a.ID.String(), Title: a.Title, Severity: a.Severity, URL: a.URL,
+			Packages: a.ImagePackages(),
+			ids:      append([]string{a.ID.String()}, a.AliasIDs()...),
+		}
+	}
+	checkedAt := report.CheckedAt
+	status := vulnerabilityStatus{Status: "checked", CheckedAt: &checkedAt, Advisories: details}
+	if report.Stale {
+		status.Reason = "the advisory data changed since this image was checked; it is being checked again, and these are the last results"
+	}
+	annotateVulnerabilities(ctx, deps, imageEcosystem, "", &status)
+	return status
 }
 
 // ImageAdvisoryFilter narrows the image rows.
