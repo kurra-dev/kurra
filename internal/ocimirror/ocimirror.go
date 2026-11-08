@@ -29,6 +29,8 @@ type Mirror struct {
 	RegistryID   string
 	TenantID     string
 	CredentialID string
+	// BuildInfo is the registry's build info setting (registries.BuildInfo).
+	BuildInfo string
 }
 
 // Of is the mirror a mirror registry stands for, and false when its upstream
@@ -41,6 +43,7 @@ func Of(reg registries.Registry) (Mirror, bool) {
 	return Mirror{
 		Ecosystem: reg.Ecosystem, Host: u.Host, Scheme: u.Scheme,
 		RegistryID: reg.ID, TenantID: reg.TenantID, CredentialID: reg.UpstreamCredentialID,
+		BuildInfo: registries.BuildInfo(reg.Settings),
 	}, true
 }
 
