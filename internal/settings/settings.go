@@ -28,6 +28,9 @@ const (
 	KeyAdvisoryFailClosed     = "advisory_fail_closed"
 	KeyGovernanceFailClosed   = "governance_fail_closed"
 
+	KeyAdvisoryImageMode                 = "advisory_image_mode"
+	KeyAdvisoryImageBlockUnknownSeverity = "advisory_image_block_unknown_severity"
+
 	KeyDisabledEcosystems = "disabled_ecosystems"
 	KeyFetchMode          = "fetch_mode"
 	KeyFetchModeOverrides = "fetch_mode_overrides"
@@ -128,6 +131,9 @@ var definitions = []Definition{
 	{KeyAdvisoryBlockFirstPull, KindBool, nil, "Check advisories on the first pull of a package, before it is cached."},
 	{KeyAdvisoryFailClosed, KindBool, nil, "Refuse a first pull when the advisory source cannot be reached."},
 	{KeyGovernanceFailClosed, KindBool, nil, "Refuse a request when the blocklist cannot answer, instead of allowing it."},
+
+	{KeyAdvisoryImageMode, KindEnum, []string{"off", "report", "block"}, "What a container image's packages are checked against advisories for, from its SBOM, after it is cached: off, report the findings, or also refuse later pulls of an image with a fixable finding at or above the advisory block severity. The first pull is never refused. Unset means report."},
+	{KeyAdvisoryImageBlockUnknownSeverity, KindBool, nil, "Whether an image finding whose advisory gives no severity can refuse a pull in block mode. Unset means it cannot."},
 
 	{KeyDisabledEcosystems, KindStringList, nil, "Ecosystems whose artifacts and package documents are refused."},
 	{KeyFetchMode, KindEnum, []string{"cache_first"}, "How a cache miss is served: every miss is fetched once, checked and stored before it is served. The retired direct is still accepted and means the same."},
