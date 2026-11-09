@@ -361,6 +361,50 @@ func TestCallbackHandler_JoinAdmittedAccountWinsOverAllowSignup(t *testing.T) {
 	}
 }
 
+// claimTenancy is signupTenancy plus tenancy.OwnerClaimer, owned once the
+// first claim lands.
+type claimTenancy struct {
+	signupTenancy
+	owner string
+}
+
+func (s *claimTenancy) ClaimOrganizationOwner(ctx context.Context, tenantID, email string) (tenancy.User, bool, error) {
+	if s.owner != "" {
+		return tenancy.User{}, false, nil
+	}
+	s.owner = email
+	return tenancy.User{ID: "owner-user", OrganizationID: "org1", Email: email}, true, nil
+}
+
+// While the organization has no owner, the first new GitHub account signs
+// straight in as its owner; once it has one, the deployment is invite-only.
+func TestCallbackHandler_FirstSignInClaimsTheOwner(t *testing.T) {
+	github := newSignupTestGitHub(t)
+	tenancyFake := &claimTenancy{}
+	h := &Handler{
+		Store:    &profileStore{},
+		Tenancy:  tenancyFake,
+		Org:      &signupOrg{},
+		Sessions: fakeSessions{},
+		Config: Config{
+			ClientID: "gh-id", ClientSecret: "gh-secret", OwnerClaimTenantID: "t1",
+			SessionMaxLifetime: time.Hour, SessionIdleTimeout: time.Hour,
+		},
+	}
+	h.httpClient = githubTestClient(github.URL)
+
+	rec := doCallback(t, h)
+	if rec.Code != http.StatusFound || tenancyFake.owner != "person@example.com" {
+		t.Fatalf("status = %d owner = %q, want 302 and the account claimed (body: %s)", rec.Code, tenancyFake.owner, rec.Body.String())
+	}
+
+	h.Store = &profileStore{}
+	tenancyFake.owner = "someone-else@example.com"
+	if rec := doCallback(t, h); rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 once the organization has an owner (body: %s)", rec.Code, rec.Body.String())
+	}
+}
+
 // multiIdentityStore is a githubauth.Store returning a fixed set of
 // Identity rows for one externalSubject — one per organization it has
 // ever been onboarded/invited into (see Identity's doc) — enough to

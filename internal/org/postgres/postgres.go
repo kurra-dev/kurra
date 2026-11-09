@@ -132,4 +132,53 @@ func (s *Store) UpdateOrganization(ctx context.Context, id, name string) (org.Or
 	return row.toDomain(), nil
 }
 
-var _ org.Store = (*Store)(nil)
+// soleOrganizationLock serializes SoleOrganization across processes, so
+// replicas starting together on an empty database create one organization.
+const soleOrganizationLock = "kurra:sole-organization"
+
+// soleOrganizationListed caps the organizations SoleOrganization returns
+// alongside ErrMultipleOrganizations: enough to name them in an error.
+const soleOrganizationListed = 5
+
+func (s *Store) SoleOrganization(ctx context.Context, name string) (org.Organization, []org.Organization, error) {
+	var sole org.Organization
+	var found []org.Organization
+	err := s.db.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
+		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, soleOrganizationLock); err != nil {
+			return err
+		}
+		var rows []dbOrganization
+		if err := tx.NewSelect().Model(&rows).
+			Where("deleted_at IS NULL").
+			OrderExpr("created_at, id").
+			Limit(soleOrganizationListed).
+			Scan(ctx); err != nil {
+			return err
+		}
+		switch len(rows) {
+		case 0:
+			row := &dbOrganization{Name: name}
+			if _, err := tx.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
+				return err
+			}
+			sole = row.toDomain()
+		case 1:
+			sole = rows[0].toDomain()
+		default:
+			for _, r := range rows {
+				found = append(found, r.toDomain())
+			}
+			return org.ErrMultipleOrganizations
+		}
+		return nil
+	})
+	if err != nil {
+		return org.Organization{}, found, err
+	}
+	return sole, nil, nil
+}
+
+var (
+	_ org.Store = (*Store)(nil)
+	_ org.Sole  = (*Store)(nil)
+)

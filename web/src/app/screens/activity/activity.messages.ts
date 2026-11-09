@@ -97,6 +97,12 @@ const ACTION_LABELS: Record<string, ReturnType<typeof msg>> = {
     comment:
       "Name of an event in the activity feed: a person's organization role was taken away.",
   }),
+  "organization.owner_claim": msg({
+    id: "activity.action.organization-owner-claim",
+    message: "Organization claimed by first sign-in",
+    comment:
+      "Name of an event in the activity feed: the organization had no owner, and the first person to sign in became its owner.",
+  }),
   "organization.self_signup": msg({
     id: "activity.action.organization-self-signup",
     message: "Organization created by sign-up",

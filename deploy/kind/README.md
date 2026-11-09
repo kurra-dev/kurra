@@ -129,9 +129,10 @@ works, which gives the cluster a real organization owner (the owner-only
 features, like approving a private storage endpoint, need one). A GitHub OAuth
 App has a single callback URL, so use a separate app for this cluster, or
 switch the URL on your existing one: `https://kurra.local.kurra.dev/oauth/github/callback`.
-With `KURRA_GITHUB_ALLOW_SIGNUP=true` a first sign-in creates its own
-organization and tenant, which then needs its own bucket (a tenant's storage
-is its own setting).
+The cluster runs one organization. The first GitHub account to sign in after
+a fresh `make dev-up` becomes its owner. After that an account signs in only
+with an invite or when a `KURRA_GITHUB_JOIN_*` rule admits it
+(`KURRA_GITHUB_ALLOW_SIGNUP` is ignored outside SaaS).
 
 ## The admin token
 

@@ -179,6 +179,11 @@ type Config struct {
 	// never lets an account into DefaultTenantID.
 	AllowSignup bool
 
+	// OwnerClaimTenantID, when set, lets the first brand-new GitHub account
+	// to sign in while this tenant's organization has no owner become that
+	// owner and the tenant's admin, without an invite or join rule.
+	OwnerClaimTenantID string
+
 	// BaseURL is this kurra instance's own externally-reachable base
 	// URL, baked into the OAuth redirect_uri registered with the
 	// GitHub OAuth App — see enterprise/sso/routes.go's RegisterRoutes
@@ -862,6 +867,16 @@ func (h *Handler) provision(ctx context.Context, acct ghAccount) (userID, tenant
 			span.SetAttributes(attribute.String("githubauth.outcome", "email_required"))
 			return "", "", ErrEmailRequired
 		}
+		if h.Config.OwnerClaimTenantID != "" {
+			userID, err := h.claimOwner(ctx, subject, email, profile)
+			if err != nil {
+				return "", "", err
+			}
+			if userID != "" {
+				span.SetAttributes(attribute.String("githubauth.outcome", "owner_claimed"))
+				return userID, h.Config.OwnerClaimTenantID, nil
+			}
+		}
 		if h.Config.DefaultTenantID != "" && h.Config.Join.Configured() {
 			rule, joinEmail, err := h.joinAllowed(ctx, acct)
 			if err != nil {
@@ -940,6 +955,45 @@ func (h *Handler) provisionIntoDefaultTenant(ctx context.Context, subject, email
 		return "", "", err
 	}
 	return user.ID, h.Config.DefaultTenantID, nil
+}
+
+// claimOwner makes a brand-new GitHub account the owner of
+// Config.OwnerClaimTenantID's organization when it has none yet. Returns
+// an empty userID when the organization already has an owner.
+func (h *Handler) claimOwner(ctx context.Context, subject, email string, profile Profile) (userID string, err error) {
+	claimer, ok := h.Tenancy.(tenancy.OwnerClaimer)
+	if !ok {
+		return "", nil
+	}
+	tenant, err := h.Tenancy.GetTenant(ctx, h.Config.OwnerClaimTenantID)
+	if err != nil {
+		return "", err
+	}
+	if err := h.refuseSSOLinkedEmail(ctx, tenant.OrganizationID, email); err != nil {
+		return "", err
+	}
+	user, claimed, err := claimer.ClaimOrganizationOwner(ctx, tenant.ID, email)
+	if err != nil || !claimed {
+		return "", err
+	}
+	if err := h.endPriorAccess(ctx, user.ID); err != nil {
+		return "", err
+	}
+	if _, err := h.Store.CreateIdentity(ctx, subject, user.ID, tenant.OrganizationID, profile); err != nil {
+		return "", err
+	}
+	slog.InfoContext(ctx, "github sign-in claimed the organization's owner", "login", safeLogin(profile.Login), "subject", subject, "organization_id", tenant.OrganizationID)
+	if h.Audit != nil {
+		if err := h.Audit.Record(ctx, audit.Event{
+			Actor:    user.ID,
+			Action:   audit.ActionOrganizationOwnerClaim,
+			Detail:   fmt.Sprintf("first sign-in github:%s became the organization owner", profile.Login),
+			TenantID: tenant.ID,
+		}); err != nil {
+			slog.WarnContext(ctx, "audit record failed", "err", err)
+		}
+	}
+	return user.ID, nil
 }
 
 // HasVerifiedEmail reports whether userID's email is one GitHub

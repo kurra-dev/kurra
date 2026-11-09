@@ -604,7 +604,8 @@ type Config struct {
 	//
 	// GitHubAllowSignup opts a new GitHub account that no join rule admits
 	// into self-signup: it creates its own Organization + Tenant + admin
-	// User — see githubauth.Handler.provision.
+	// User — see githubauth.Handler.provision. SaaS only: every other
+	// edition runs exactly one organization and ignores it.
 	GitHubClientID         string
 	GitHubClientSecret     string
 	GitHubDefaultTenantID  string
