@@ -1867,16 +1867,16 @@ msgstr ""
 msgid "activity.detail-ci-actor"
 msgstr ""
 
-#. Label in the event detail: extra recorded information.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.detail-details"
-msgstr ""
-
 #. Label in the event detail. ID means identifier.
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.detail-organization-id"
+msgstr ""
+
+#. Label in the event detail above the whole event exactly as the API returns it, shown as formatted JSON with line numbers.
+#. js-lingui-explicit-id
+#: src/app/screens/activity/activity.messages.ts
+msgid "activity.detail-raw"
 msgstr ""
 
 #. Label in the event detail: the thing the event is about. Noun.
@@ -2086,126 +2086,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.filters-label"
-msgstr ""
-
-#. Label in the event detail: the vulnerability advisories an exception accepts.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-accepted-advisories"
-msgstr ""
-
-#. Value in the event detail: the exception accepts every advisory, not a chosen list.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-any-advisory"
-msgstr ""
-
-#. Label in the event detail: whether an exception covers one version or every version.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-applies-to"
-msgstr ""
-
-#. Label in the event detail: the decision recorded for a package, such as allow or block.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-decision"
-msgstr ""
-
-#. Label in the event detail: the package ecosystem, such as npm.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-ecosystem"
-msgstr ""
-
-#. Value in the event detail: the exception covers every version of the package.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-every-version"
-msgstr ""
-
-#. Label in the event detail: when an exception stops applying.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-expires"
-msgstr ""
-
-#. Value in the event detail: the exception does not expire.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-never"
-msgstr ""
-
-#. Label in the event detail: the package name.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-package"
-msgstr ""
-
-#. Label in the event detail: why the person made the change.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-reason"
-msgstr ""
-
-#. Label in the event detail: which automated checks an exception lets the package through.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-scope"
-msgstr ""
-
-#. Value in the event detail: the exception covers the vulnerability advisory check.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-scope-advisory"
-msgstr ""
-
-#. Value in the event detail: the exception covers every check.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-scope-all"
-msgstr ""
-
-#. Value in the event detail: the exception covers the build attestation check.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-scope-attestation"
-msgstr ""
-
-#. Value in the event detail: the exception covers the license policy check.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-scope-license"
-msgstr ""
-
-#. Value in the event detail: the exception covers the minimum release age check.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-scope-min-age"
-msgstr ""
-
-#. Value in the event detail: the exception covers the name reputation check.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-scope-reputation"
-msgstr ""
-
-#. Value in the event detail: the exception covers the upstream verification check.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-scope-signature"
-msgstr ""
-
-#. Value in the event detail: the exception covers one version.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-this-version"
-msgstr ""
-
-#. Label in the event detail: the package version.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.meta-version"
 msgstr ""
 
 #. Title shown when the chosen filters match no events.
