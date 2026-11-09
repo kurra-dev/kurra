@@ -253,17 +253,20 @@ describe("a tenant admin with no organization role", () => {
     expect(orgCalls()).toEqual([]);
   });
 
-  it("Policies at organization level: this tenant's policies with the reason, and no organization calls", async () => {
+  it("Organization policies: the no-access state, and no calls", async () => {
+    stubBackend(me(TENANT_ADMIN));
+    renderAt("/dashboard/organization/policies");
+    await heading("You need access to view organization policies");
+    expect(
+      screen.getByText(/An organization owner can grant one/),
+    ).toBeInTheDocument();
+    expect(orgCalls()).toEqual([]);
+  });
+
+  it("an old organization-level Policies link opens Organization > Policies", async () => {
     stubBackend(me(TENANT_ADMIN));
     renderAt("/dashboard/compliance/policies?level=organization");
-    expect(
-      await screen.findByText(
-        /Organization policies need an organization role/,
-        undefined,
-        { timeout: 4000 },
-      ),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("radio", { name: "Organization" })).toBeNull();
+    await heading("You need access to view organization policies");
     expect(orgCalls()).toEqual([]);
   });
 });
@@ -271,9 +274,8 @@ describe("a tenant admin with no organization role", () => {
 describe("organization roles", () => {
   it("a viewer sees organization settings read-only", async () => {
     stubBackend(me([...TENANT_ADMIN, ...VIEWER_KEYS]));
-    renderAt("/dashboard/compliance/policies?level=organization");
+    renderAt("/dashboard/organization/policies");
     await heading("Ecosystem access");
-    expect(screen.getByRole("radio", { name: "Organization" })).toBeChecked();
     const go = screen
       .getAllByText("Go access", { exact: true })
       .map((n) => n.closest("[data-setting]"))

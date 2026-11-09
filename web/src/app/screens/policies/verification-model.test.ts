@@ -131,13 +131,19 @@ describe("rows", () => {
     });
   });
 
-  it("a tenant value below the organization's floor is raised to it, as the server merges", () => {
+  it("a tenant value below the organization's floor is raised to it, as the server merges, and is marked ignored", () => {
     const s = tenantStates({ [K.attMode]: "warn" }, { [K.attMode]: "require" });
     expect(s[I.attMode]).toEqual({
       kind: "overridden",
       value: "require",
       inherited: "require",
+      ignored: "warn",
     });
+    expect(
+      tenantStates({ [K.attMode]: "require" }, { [K.attMode]: "warn" })[
+        I.attMode
+      ],
+    ).not.toHaveProperty("ignored");
   });
 
   it("per-ecosystem modes merge to the stricter of the organization's and the tenant's", () => {

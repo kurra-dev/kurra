@@ -1,4 +1,4 @@
-import { createFileRoute, useBlocker } from "@tanstack/react-router";
+import { createFileRoute, redirect, useBlocker } from "@tanstack/react-router";
 
 import type { NavigationBlocker } from "@/components/settings-inheritance";
 
@@ -9,24 +9,25 @@ import {
   validatePoliciesSearch,
 } from "../screens/policies";
 
-// `level` picks tenant (default) or organization policy. Permissions are enforced by the page and the API:
-// the Compliance section is already hidden without governance:read (nav.ts), and
-// a direct visit without it shows the 403 page.
+// This tenant's policy. Permissions are enforced by the page and the API: the Compliance section is already hidden
+// without governance:read (nav.ts), and a direct visit without it shows the 403 page. An old `?level=organization`
+// link goes to Organization > Policies.
 export const Route = createFileRoute("/_authenticated/compliance/policies")({
-  beforeLoad: ({ context }) =>
-    requirePermission(context.me, "governance:read", "compliance.policies"),
   validateSearch: validatePoliciesSearch,
-  // The level only picks which of the settings read here the page shows; switching it must not read them again.
+  beforeLoad: ({ context, search }) => {
+    if (search.level === "organization")
+      throw redirect({ to: "/organization/policies", replace: true });
+    requirePermission(context.me, "governance:read", "compliance.policies");
+  },
   loaderDeps: () => ({}),
-  loader: ({ context }) => prefetchPolicies(context.queryClient, context.me),
+  loader: ({ context }) =>
+    prefetchPolicies(context.queryClient, context.me, "tenant"),
   component: RouteComponent,
 });
 
 // A thin wrapper handing plain props to Policies. The blocker always blocks: the form's guard lets a clean
-// navigation straight through and asks only when there are unsaved changes (including a level switch).
+// navigation straight through and asks only when there are unsaved changes.
 function RouteComponent() {
-  const search = Route.useSearch();
-  const navigate = Route.useNavigate();
   const blocker = useBlocker({
     shouldBlockFn: () => true,
     withResolver: true,
@@ -38,13 +39,5 @@ function RouteComponent() {
       ? { proceed: blocker.proceed, reset: blocker.reset }
       : {}),
   };
-  return (
-    <Policies
-      search={search}
-      navigationBlocker={navigationBlocker}
-      onSearchChange={(patch) =>
-        navigate({ search: (prev) => ({ ...prev, ...patch }) })
-      }
-    />
-  );
+  return <Policies level="tenant" navigationBlocker={navigationBlocker} />;
 }

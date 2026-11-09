@@ -3,7 +3,11 @@ import { useState } from "react";
 import { Button } from "@/components/button";
 import { defineStates } from "@/gallery/types";
 
-import { Demo, SPECIMEN_LAYOUT } from "./settings-inheritance.demo";
+import {
+  BELOW_MINIMUM_STATES,
+  Demo,
+  SPECIMEN_LAYOUT,
+} from "./settings-inheritance.demo";
 import type { NavigationBlocker } from "./index";
 
 // Scaffold: a router stand-in. "Leave page" blocks; the guard's Keep editing resets, Discard proceeds.
@@ -29,7 +33,7 @@ function GuardHost() {
 }
 
 // The specimen draws one live demo (`.x-sih`) and no `.state` cell, so every state is `visual: false`; the
-// two `specimen*` states are diffed against the demo by e2e/components/settings-inheritance.spec.ts.
+// `specimen` state is diffed against the demo by e2e/components/settings-inheritance.spec.ts.
 const WIDTHS = [360, 840, 1280];
 
 export const states = defineStates([
@@ -59,29 +63,11 @@ export const states = defineStates([
     render: () => <Demo layout={SPECIMEN_LAYOUT} />,
   },
   {
-    id: "specimen-compare",
-    label: "specimen: compare with Organization",
+    id: "below-minimum",
+    label: "tenant value below the organization's minimum",
     visual: false,
     widths: WIDTHS,
-    knownSpecDefect: {
-      pixels: 330000,
-      allowSizeMismatch: true,
-      pixelsByCase: {
-        light: { 360: 195000, 840: 322000, 1280: 322000 },
-        dark: { 360: 195000, 840: 327000, 1280: 327000 },
-      },
-      reason:
-        "the specimen draws the comparison inside a padded wrapper (.x-sih-cmpwrap) with = prefixes and stacked two-line rows at 640; the real table has a header strip and its own rows; the rest is the same hand-drawn rows as the specimen state",
-      specSelector: "#c-settings-inheritance .x-sih",
-    },
-    render: () => <Demo layout={SPECIMEN_LAYOUT} defaultCompare />,
-  },
-  {
-    id: "compare",
-    label: "tenant page with the comparison table",
-    visual: false,
-    widths: WIDTHS,
-    render: () => <Demo defaultCompare />,
+    render: () => <Demo initial={BELOW_MINIMUM_STATES} />,
   },
   {
     id: "organization-page",

@@ -12,7 +12,6 @@ import {
   PageHeaderDescription,
   PageHeaderTitle,
 } from "@/components/page-header";
-import { SegmentedControl } from "@/components/segmented-control";
 import {
   SettingsInheritance,
   type NavigationBlocker,
@@ -40,7 +39,7 @@ import type { SettingsMap } from "../../lib/types-policies";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { ControlCoverageTable } from "./control-coverage-table";
 import { usePoliciesMessages } from "./policies.messages";
-import type { PoliciesSearch } from "./policies-state";
+import type { PolicyLevel } from "./policies-state";
 import { organizationGroups, tenantGroups } from "./policy-groups";
 import {
   applyOrgChanges,
@@ -52,10 +51,8 @@ import {
 } from "./policy-model";
 
 export interface PoliciesProps {
-  /** The URL's params: `level`. */
-  search: PoliciesSearch;
-  /** Merge these into the URL (a key set to undefined is removed). */
-  onSearchChange: (patch: Partial<PoliciesSearch>) => void;
+  /** Whose policy the page edits: this tenant's (Compliance > Policies) or the organization's (Organization > Policies). */
+  level: PolicyLevel;
   /** The router's blocker; the form's inline guard asks before unsaved changes are lost. */
   navigationBlocker?: NavigationBlocker;
 }
@@ -70,16 +67,12 @@ type Pending = {
 const forbidden = (e: unknown) => e instanceof APIError && e.status === 403;
 
 /**
- * Compliance > Policies: the enforcement policy of this tenant (advisory blocking, release age, upstream verification,
- * build attestation, ecosystem access) with
- * the organization's minimums shown beside each value, and the same rows at organization level for those who may
- * set them. Plain props, not the router, so it tests without one. See ./README.md.
+ * The enforcement policy (advisory blocking, release age, upstream verification, build attestation, ecosystem access)
+ * at one level: Compliance > Policies is this tenant's, with the organization's minimums shown beside each value;
+ * Organization > Policies is the organization's, for those who may read it. Plain props, not the router, so it tests
+ * without one. See ./README.md.
  */
-export function Policies({
-  search,
-  onSearchChange,
-  navigationBlocker,
-}: PoliciesProps) {
+export function Policies({ level, navigationBlocker }: PoliciesProps) {
   const { me } = useAuth();
   const t = usePoliciesMessages();
   const format = useFormat();
@@ -100,18 +93,18 @@ export function Policies({
   const canReadOrg = has("org_settings:read");
   const canWriteOrg = has("org_settings:write");
   const canReadTenants = has("org_tenants:read");
-  const canOrgLevel = canReadOrg && canReadTenants;
-  const level =
-    search.level === "organization" && canOrgLevel ? "organization" : "tenant";
+  const isOrg = level === "organization";
+  // The organization level counts each row's tenant overrides, so it needs the tenants' settings too.
+  const canView = isOrg ? canReadOrg && canReadTenants : canRead;
 
   const [pending, setPending] = useState<Pending | null>(null);
 
   // Before the header's own effect checks the title (PGH-05).
-  useDocumentTitle(t.documentTitle);
+  useDocumentTitle(isOrg ? t.orgDocumentTitle : t.documentTitle);
 
-  const orgSettings = useOrgPolicySettings(orgID, canReadOrg);
-  const tenants = useOrgPolicyTenants(orgID, canReadTenants);
-  const tenantSettings = useTenantSettings(tenantID, canRead);
+  const orgSettings = useOrgPolicySettings(orgID, canView && canReadOrg);
+  const tenants = useOrgPolicyTenants(orgID, isOrg && canView);
+  const tenantSettings = useTenantSettings(tenantID, !isOrg && canView);
   const entitlements = useEntitlements(orgID);
   const putTenant = usePutTenantPolicy(orgID, tenantID);
   const putOrg = usePutOrgPolicy(orgID);
@@ -160,11 +153,11 @@ export function Policies({
   const labelOf = (id: string) =>
     groups.flatMap((g) => g.settings).find((s) => s.id === id)?.label ?? id;
 
-  const queries = [
-    canReadOrg ? orgSettings : null,
-    canReadTenants ? tenants : null,
-    canRead ? tenantSettings : null,
-  ].filter((q) => q !== null);
+  const queries = (
+    isOrg
+      ? [orgSettings, tenants]
+      : [canReadOrg ? orgSettings : null, tenantSettings]
+  ).filter((q) => q !== null);
   const failed = queries.find(
     (q) => q.isError && !(q === orgSettings && forbidden(q.error)),
   );
@@ -240,17 +233,21 @@ export function Policies({
 
   return (
     <div data-slot="policies" className="flex min-w-0 flex-col gap-4 pb-24">
-      <PageHeader variant="list" routeKey={t.routeKey}>
+      <PageHeader variant="list" routeKey={isOrg ? t.orgRouteKey : t.routeKey}>
         <PageHeaderTitle>{t.pageTitle}</PageHeaderTitle>
-        <PageHeaderDescription>{t.description}</PageHeaderDescription>
+        <PageHeaderDescription>
+          {isOrg ? t.orgDescription : t.description}
+        </PageHeaderDescription>
       </PageHeader>
 
-      {!canRead && level === "tenant" ? (
+      {!canView ? (
         <EmptyState
           variant="no-permission"
           level={2}
-          title={t.noPermissionTitle}
-          description={t.noPermissionDescription}
+          title={isOrg ? t.orgNoPermissionTitle : t.noPermissionTitle}
+          description={
+            isOrg ? t.orgNoPermissionDescription : t.noPermissionDescription
+          }
         />
       ) : failed ? (
         <InlineAlert tone="error" insertion="dynamic">
@@ -265,27 +262,7 @@ export function Policies({
         </div>
       ) : (
         <StickyScope className="grid w-full min-w-0 gap-4">
-          {canOrgLevel ? (
-            <SegmentedControl
-              aria-label={t.levelLabel}
-              value={level}
-              onValueChange={(v) =>
-                onSearchChange({
-                  level: v === "organization" ? "organization" : undefined,
-                })
-              }
-              options={[
-                { value: "tenant", label: t.levelTenant },
-                {
-                  value: "organization",
-                  label: t.levelOrganization,
-                },
-              ]}
-            />
-          ) : null}
-          {search.level === "organization" && !canOrgLevel ? (
-            <InlineAlert tone="info">{t.orgLevelUnavailable}</InlineAlert>
-          ) : level === "tenant" && orgHidden ? (
+          {!isOrg && orgHidden ? (
             <InlineAlert tone="info">{t.orgUnreadable}</InlineAlert>
           ) : null}
           {!withSources ? (
@@ -334,7 +311,6 @@ export function Policies({
             }
             title={t.formTitle}
             titleLevel={2}
-            comparisonCaption={t.comparisonCaption(me.tenant.name)}
             groups={groups}
             onSave={onSave}
             onReset={onReset}

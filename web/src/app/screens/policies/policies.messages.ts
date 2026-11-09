@@ -63,22 +63,32 @@ export function usePoliciesMessages() {
           "Page description under the heading. Ecosystem names are product names and stay as written.",
       }),
 
-      levelLabel: t({
-        id: "policies.level-label",
-        message: "Settings level",
+      orgDocumentTitle: t({
+        id: "policies.org-document-title",
+        message: "Organization policies | Kurra",
         comment:
-          "Accessible name of the switch that chooses between this tenant's settings and the organization's settings.",
+          "Browser tab title of the organization's Policies page. Kurra is the product name.",
       }),
-      levelTenant: t({
-        id: "policies.level-tenant",
-        message: "This tenant",
+      orgRouteKey: "organization/policies",
+      orgDescription: t({
+        id: "policies.org-description",
+        message:
+          "Set the minimums every tenant in the organization inherits: which advisories block a package, how long a version must have been published, how strictly signatures and attestations are checked, and which ecosystems can be used. A tenant can tighten these but never loosen them.",
         comment:
-          "Option that shows the settings of the tenant the person is working in.",
+          "Description under the heading of the organization's Policies page.",
       }),
-      levelOrganization: t({
-        id: "policies.level-organization",
-        message: "Organization",
-        comment: "Option that shows the organization's settings.",
+      orgNoPermissionTitle: t({
+        id: "policies.org-no-permission-title",
+        message: "You need access to view organization policies",
+        comment:
+          "Title shown to someone who lacks the permissions to see the organization's policies.",
+      }),
+      orgNoPermissionDescription: t({
+        id: "policies.org-no-permission-description",
+        message:
+          "Organization policies need the `org_settings:read` and `org_tenants:read` permissions, which every organization role includes. An organization owner can grant one. This tenant's policies are under Compliance.",
+        comment:
+          "Body shown to someone who lacks the permissions to see the organization's policies. The permission keys stay as written. Compliance is the name of a menu section.",
       }),
 
       formTitle: t({
@@ -100,12 +110,26 @@ export function usePoliciesMessages() {
           comment:
             "Chip that says whose settings the form edits. The placeholder is an organization name.",
         }),
-      comparisonCaption: (name: string) =>
+      scopeBaseline: (patterns: string) =>
         t({
-          id: "policies.comparison-caption",
-          message: `Effective settings for the ${{ name }} tenant`,
+          id: "policies.scope-baseline",
+          message: `Organization requires attestations for: ${{ patterns }}`,
           comment:
-            "Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name, followed by the word tenant.",
+            "Line under the tenant's list of packages that must have an attestation. The organization's patterns always apply; the tenant can add more. The placeholder is a list of patterns, or None.",
+        }),
+      publishersBaseline: (patterns: string) =>
+        t({
+          id: "policies.publishers-baseline",
+          message: `Organization allows: ${{ patterns }}`,
+          comment:
+            "Line under the tenant's list of allowed publishers. A tenant list can only narrow the organization's. The placeholder is a list of patterns, or the text used when any publisher is accepted.",
+        }),
+      ecosystemBaseline: (value: string) =>
+        t({
+          id: "policies.ecosystem-baseline",
+          message: `Organization: ${{ value }}`,
+          comment:
+            "Line under a tenant's ecosystem switch. The placeholder is Allowed or Off.",
         }),
 
       groupEcosystems: t({
@@ -145,16 +169,6 @@ export function usePoliciesMessages() {
         comment:
           "Added to the help text of the minimum age. The placeholder is a list of ecosystem names, such as Docker, Helm and Terraform, or a single name; the names are product names and stay as written.",
       }),
-      minAgeFloorNote: (days: number) =>
-        t({
-          id: "policies.min-age-floor-note",
-          message: plural(days, {
-            one: "Your organization requires at least # day.",
-            other: "Your organization requires at least # days.",
-          }),
-          comment:
-            "Added to the help text of a minimum age, and shown as the reason a shorter wait can't be chosen. # is a number of days.",
-        }),
       minAgeDaysValue: (days: number) =>
         days > 0
           ? daysText(days)
@@ -380,13 +394,6 @@ export function usePoliciesMessages() {
         comment:
           "Why a policy option can't be chosen: it is less strict than the organization's.",
       }),
-      modeFloorNote: (mode: string) =>
-        t({
-          id: "policies.mode-floor-note",
-          message: `Your organization requires at least ${{ mode }}.`,
-          comment:
-            "Added to the help text of a policy. The placeholder is a policy option such as Warn or Require.",
-        }),
       modeBelowFloor: (eco: string | null, mode: string) =>
         eco === null
           ? t({
@@ -534,13 +541,6 @@ export function usePoliciesMessages() {
         message: "None",
         comment: "Value of a list of patterns when it is empty.",
       }),
-      patternsOrgNote: (patterns: string) =>
-        t({
-          id: "policies.patterns-org-note",
-          message: `The organization sets: ${{ patterns }}.`,
-          comment:
-            "Added to the help text of a list of patterns. The placeholder is the organization's patterns, separated by commas.",
-        }),
       patternFieldLabel: t({
         id: "policies.pattern-field-label",
         message: "New pattern",
@@ -638,24 +638,11 @@ export function usePoliciesMessages() {
         message: "Minimum block threshold",
         comment: "Label of the organization's lowest allowed block threshold.",
       }),
-      inheritedReason: t({
-        id: "policies.inherited-reason",
-        message: "Inherited from the organization. Choose Override to edit.",
-        comment:
-          "Why a value can't be edited yet. Override is the name of a button on the same row.",
-      }),
       lockedReason: t({
         id: "policies.locked-reason",
         message: "The organization sets this value. A tenant can't change it.",
         comment: "Why a value can't be edited at all.",
       }),
-      floorNote: (value: string) =>
-        t({
-          id: "policies.floor-note",
-          message: `The organization sets a minimum of ${{ value }}.`,
-          comment:
-            "Added to the help text of a threshold. The placeholder is a severity level, for example Moderate.",
-        }),
       floorHelp: t({
         id: "policies.floor-help",
         message:
@@ -839,13 +826,6 @@ export function usePoliciesMessages() {
           "Organization minimums aren't shown, because viewing them needs an organization role. They still apply when you save. An organization owner can grant you a role.",
         comment:
           "Information shown above the form when the person can't read the organization's settings. An organization role (owner, auditor or viewer) is separate from the role in a tenant.",
-      }),
-      orgLevelUnavailable: t({
-        id: "policies.org-level-unavailable",
-        message:
-          "Organization policies need an organization role, so this tenant's policies are shown instead. An organization owner can grant you a role.",
-        comment:
-          "Information shown when a link asked for the organization's policies and the person has no organization role. An organization role (owner, auditor or viewer) is separate from the role in a tenant.",
       }),
       advisoryLockedTitle: t({
         id: "policies.advisory-locked-title",

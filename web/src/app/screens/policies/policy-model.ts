@@ -235,6 +235,7 @@ function tenantMinAgeStates(own: SettingsMap, org: SettingsMap): States {
             kind: "overridden",
             value: Math.max(ownDays, orgDays),
             inherited: orgDays,
+            ...(ownDays < orgDays ? { ignored: ownDays } : {}),
           }
         : { kind: "inherited", inherited: orgDays },
     [MIN_AGE_IDS.overrides]: Object.keys(ownOv).length
@@ -345,9 +346,14 @@ export function tenantStates(own: SettingsMap, org: SettingsMap): States {
     const k = keyOf(f);
     const floor = isSeverity(org[k]) ? org[k] : undefined;
     const inherited = floor ?? DEFAULT_BLOCK;
-    const effective = floorMerge(floor, own[k]);
+    const effective = floorMerge(floor, own[k]) ?? inherited;
     out[settingId(f)] = isSeverity(own[k])
-      ? { kind: "overridden", value: effective ?? inherited, inherited }
+      ? {
+          kind: "overridden",
+          value: effective,
+          inherited,
+          ...(effective !== own[k] ? { ignored: own[k] } : {}),
+        }
       : { kind: "inherited", inherited };
   }
   const orgList = disabledList(org);
@@ -421,7 +427,8 @@ export interface PolicyMessages extends VerificationMessages {
 
 /**
  * The tenant's next own map. Turning a source on also writes the threshold when the tenant has none, so what the
- * rows show is what the server enforces. Fails (nothing written) on a value below the organization's floor.
+ * rows show is what the server enforces. Fails (nothing written) on a value below the organization's floor. A stored
+ * value the organization's minimum overrules is dropped: it does nothing, and the server refuses a map that holds it.
  */
 export function applyTenantChanges(
   own: SettingsMap,
@@ -430,8 +437,12 @@ export function applyTenantChanges(
   changes: readonly SettingChange[],
   m: PolicyMessages,
 ): Result<SettingsMap> {
-  const next: SettingsMap = { ...own };
   const byId = new Map(changes.map((c) => [c.id, c.value]));
+  let next: SettingsMap = { ...own };
+  for (const [id, st] of Object.entries(states)) {
+    if (st.kind === "overridden" && st.ignored !== undefined && !byId.has(id))
+      next = resetTenantSetting(next, id);
+  }
   let list = disabledList(own);
   let listTouched = false;
 

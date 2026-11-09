@@ -8,9 +8,20 @@ export type SettingsLevel =
   | { kind: "tenant"; tenant: ReactNode }
   | { kind: "organization"; organization: ReactNode };
 
+/**
+ * A tenant row's value against the organization's. The organization's value is a minimum: `inherited` follows it,
+ * `overridden` is the tenant's own (`value` is what applies, never less strict than `inherited`), `locked` is set by
+ * the organization alone. `source` is an organization row.
+ */
 export type SettingState =
   | { kind: "inherited"; inherited: SettingValue }
-  | { kind: "overridden"; value: SettingValue; inherited: SettingValue }
+  | {
+      kind: "overridden";
+      value: SettingValue;
+      inherited: SettingValue;
+      /** The tenant's stored value when it is less strict than the organization's minimum, so `value` applies instead. */
+      ignored?: SettingValue;
+    }
   | { kind: "locked"; value: SettingValue; lockedBy: "organization" }
   | {
       kind: "source";
@@ -35,6 +46,8 @@ export type SettingDefinition = {
   unit?: string;
   state: SettingState;
   format: (value: SettingValue) => string;
+  /** The line under a tenant row naming the organization's value (formatted); the default says it is a minimum. */
+  baseline?: (formatted: string) => string;
   control: (ctx: SettingControlContext) => ReactNode;
 };
 
@@ -66,11 +79,7 @@ export type SettingsInheritanceProps = Omit<
   title: ReactNode;
   /** Heading level of the title. 1 (default) when the form is the page; 2 under a page header that owns the h1. */
   titleLevel?: 1 | 2;
-  compare?: boolean;
-  defaultCompare?: boolean;
-  onCompareChange?: (compare: boolean) => void;
   groups: readonly SettingGroup[];
-  comparisonCaption: string;
   onSave: (changes: readonly SettingChange[]) => Promise<SettingsSaveResult>;
   onReset: (id: string) => Promise<SettingsResetResult>;
   navigationBlocker?: NavigationBlocker;

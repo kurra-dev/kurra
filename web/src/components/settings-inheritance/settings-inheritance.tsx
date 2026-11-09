@@ -32,10 +32,8 @@ import {
   SettingsRowLabel,
   type SettingsRowInheritance,
 } from "@/components/settings-row";
-import { Table, type TableColumn } from "@/components/table";
-import { ToggleButton } from "@/components/toggle-button";
 import { useToast } from "@/components/toast";
-import { useControllableState, useMergedRef, warnOnce } from "@/hooks";
+import { useMergedRef, warnOnce } from "@/hooks";
 import { cn } from "@/lib/utils";
 
 import {
@@ -46,7 +44,6 @@ import type {
   NavigationBlocker,
   SettingChange,
   SettingDefinition,
-  SettingGroup,
   SettingsInheritanceGroupProps,
   SettingsInheritanceProps,
   SettingsLevel,
@@ -62,10 +59,9 @@ import {
   fillColumn,
   reservedChip,
   actionBar,
-  comparisonWrap,
-  cellRemove,
-  cellAdd,
   headerCluster,
+  ignoredNote,
+  orgMinimum,
   orgValue,
   rootClass,
 } from "./settings-inheritance.variants";
@@ -81,9 +77,28 @@ type Ctx = {
   messages: SettingsInheritanceMessages;
   unavailable: { reason: ReactNode } | undefined;
   setDraft: (setting: SettingDefinition, value: SettingValue) => void;
-  override: (setting: SettingDefinition) => void;
   reset: (setting: SettingDefinition) => void;
 };
+
+/** Where a tenant row's saved value comes from; null for an organization row. */
+type Standing = "follows" | "stricter" | "ignored" | "locked";
+
+function standingOf(setting: SettingDefinition): Standing | null {
+  const { state } = setting;
+  switch (state.kind) {
+    case "source":
+      return null;
+    case "locked":
+      return "locked";
+    case "inherited":
+      return "follows";
+    case "overridden":
+      if (state.ignored !== undefined) return "ignored";
+      return setting.format(state.value) === setting.format(state.inherited)
+        ? "follows"
+        : "stricter";
+  }
+}
 const SihContext = createContext<Ctx | null>(null);
 
 function useSih(): Ctx {
@@ -96,12 +111,12 @@ function useSih(): Ctx {
 const savedValue = (state: SettingDefinition["state"]): SettingValue =>
   state.kind === "inherited" ? state.inherited : state.value;
 
-/** Dirty: an override in progress, or an edit that differs from the saved value (SIH-03). */
+/** Dirty: an edit that differs from the saved value (SIH-03). */
 function isDirty(setting: SettingDefinition, draft: SettingValue | undefined) {
   if (draft === undefined) return false;
   const { state } = setting;
   if (state.kind === "locked") return false;
-  return state.kind === "inherited" ? true : draft !== state.value;
+  return draft !== savedValue(state);
 }
 
 const inheritedOf = (state: SettingDefinition["state"]) =>
@@ -123,34 +138,31 @@ function Row({ setting }: { setting: SettingDefinition }) {
   const tenant = level.kind === "tenant";
   const dirty = isDirty(setting, draft);
   const value = draft ?? savedValue(state);
-  const overriding = state.kind === "inherited" && draft !== undefined;
   const organizationValue = inheritedOf(state);
+  const standing = tenant ? standingOf(setting) : null;
 
-  let inheritance: SettingsRowInheritance = { state: "local" };
-  if (tenant && state.kind === "inherited" && draft === undefined) {
-    inheritance = {
-      state: "inherited",
-      onOverride: () => ctx.override(setting),
-    };
-  } else if (tenant && (state.kind === "overridden" || overriding)) {
-    inheritance = {
-      state: "overridden",
-      inheritedValueLabel: setting.format(state.inherited),
-      onReset: () => ctx.reset(setting),
-    };
-  }
+  // A tenant edits a row in place; only a value of its own offers the way back to the organization's minimum.
+  const inheritance: SettingsRowInheritance =
+    tenant && state.kind === "overridden"
+      ? {
+          state: "overridden",
+          inheritedValueLabel: setting.format(state.inherited),
+          onReset: () => ctx.reset(setting),
+        }
+      : { state: "local" };
 
-  const locked = tenant && state.kind === "locked";
-  const readOnly = locked || inheritance.state === "inherited";
-  const chipText = readOnly
-    ? locked
+  const locked = standing === "locked";
+  const chipText =
+    standing === "locked"
       ? m.lockedChip
-      : m.inheritedChip
-    : inheritance.state === "overridden"
-      ? overriding
-        ? m.overriddenUnsavedChip
-        : m.overriddenChip
-      : null;
+      : standing === "stricter"
+        ? m.stricterChip
+        : standing === "ignored"
+          ? m.ignoredChip
+          : state.kind === "overridden"
+            ? m.sameChip
+            : null;
+  const ignored = state.kind === "overridden" ? state.ignored : undefined;
 
   return (
     <SettingsRow
@@ -158,12 +170,13 @@ function Row({ setting }: { setting: SettingDefinition }) {
       apply="save"
       inheritance={inheritance}
       announceReset={false}
-      dirty={dirty && !overriding}
+      dirty={dirty}
       saving={ctx.resetting.has(setting.id)}
       unavailable={locked ? undefined : ctx.unavailable}
       className={tenant ? reservedChip : undefined}
       data-setting={setting.id}
       data-setting-kind={state.kind}
+      data-standing={standing ?? undefined}
       scope={
         locked ? (
           <Chip leading={<Icon name="lock" size={12} />} className={chipFit}>
@@ -172,14 +185,9 @@ function Row({ setting }: { setting: SettingDefinition }) {
         ) : undefined
       }
       messages={{
-        inheritedChipLabel: m.inheritedChip,
-        overriddenChipLabel: overriding
-          ? m.overriddenUnsavedChip
-          : m.overriddenChip,
-        overrideLabel: m.overrideAction,
-        overrideName: m.overrideActionLabel,
+        overriddenChipLabel: chipText ?? m.stricterChip,
         resetLabel: m.resetAction,
-        inheritedReason: m.inheritedReason,
+        resetTooltip: m.resetTooltip,
         unsavedLabel: m.unsavedChanges,
       }}
     >
@@ -189,11 +197,6 @@ function Row({ setting }: { setting: SettingDefinition }) {
           <span className="sr-only">{chipText}. </span>
         ) : null}
         {setting.help}
-        {tenant && organizationValue !== undefined ? (
-          <span data-slot="settings-inheritance-org-value" className={orgValue}>
-            {m.inheritedValueHelp(setting.format(organizationValue))}
-          </span>
-        ) : null}
         {state.kind === "source" ? (
           <span data-slot="settings-inheritance-applies" className={orgValue}>
             {m.appliesTo(state.tenants.total, state.tenants.overriding)}
@@ -201,17 +204,52 @@ function Row({ setting }: { setting: SettingDefinition }) {
         ) : null}
       </SettingsRowDescription>
       <SettingsRowControl>
-        {(p) =>
-          setting.control({
-            id: p.id,
-            name: setting.id,
-            value,
-            readOnly: p.readOnly || locked,
-            onValueChange: (next) => ctx.setDraft(setting, next),
-            "aria-labelledby": labelIdOf(p.id),
-            "aria-describedby": p["aria-describedby"],
-          })
-        }
+        {(p) => {
+          // The organization's minimum sits with the value it bounds, not in the description of the policy.
+          const minimum = tenant && organizationValue !== undefined && !locked;
+          const notes = [
+            minimum ? `${p.id}-minimum` : null,
+            ignored !== undefined ? `${p.id}-ignored` : null,
+          ].filter((id) => id !== null);
+          return (
+            <>
+              {setting.control({
+                id: p.id,
+                name: setting.id,
+                value,
+                readOnly: p.readOnly || locked || ctx.unavailable !== undefined,
+                onValueChange: (next) => ctx.setDraft(setting, next),
+                "aria-labelledby": labelIdOf(p.id),
+                "aria-describedby": [p["aria-describedby"], ...notes].join(" "),
+              })}
+              {minimum ? (
+                <span
+                  id={`${p.id}-minimum`}
+                  data-slot="settings-inheritance-org-value"
+                  className={orgMinimum}
+                >
+                  <Icon name="section-organization" size={16} />
+                  {(setting.baseline ?? m.baselineHelp)(
+                    setting.format(organizationValue),
+                  )}
+                </span>
+              ) : null}
+              {ignored !== undefined ? (
+                <span
+                  id={`${p.id}-ignored`}
+                  data-slot="settings-inheritance-ignored"
+                  className={ignoredNote}
+                >
+                  <Icon name="warning" size={16} />
+                  {m.ignoredHelp(
+                    setting.format(ignored),
+                    setting.format(value),
+                  )}
+                </span>
+              ) : null}
+            </>
+          );
+        }}
       </SettingsRowControl>
     </SettingsRow>
   );
@@ -239,123 +277,6 @@ export function SettingsInheritanceGroup({
         </SettingsRowGroup>
       </PanelBody>
     </Panel>
-  );
-}
-
-type CompareRow = {
-  id: string;
-  label: string;
-  organization: string;
-  tenant: string;
-  changed: boolean;
-  source: ReactNode;
-  /** Inherited, then locked by the organization, then overridden by the tenant. */
-  sourceRank: number;
-};
-
-function compareRows(
-  groups: readonly SettingGroup[],
-  m: SettingsInheritanceMessages,
-): CompareRow[] {
-  return groups.flatMap((g) =>
-    g.settings.flatMap((s): CompareRow[] => {
-      const { state } = s;
-      if (state.kind === "source") return [];
-      const org = state.kind === "locked" ? state.value : state.inherited;
-      const effective = state.kind === "overridden" ? state.value : org;
-      const changed = state.kind === "overridden";
-      return [
-        {
-          id: s.id,
-          label: s.label,
-          organization: s.format(org),
-          tenant: s.format(effective),
-          changed,
-          sourceRank: changed ? 2 : state.kind === "locked" ? 1 : 0,
-          source: changed ? (
-            <span className="inline-flex items-center gap-1">
-              <Icon name="edit" size={12} />
-              {m.sourceTenant}
-            </span>
-          ) : state.kind === "locked" ? (
-            <span className="inline-flex items-center gap-1">
-              <Icon name="lock" size={12} />
-              {m.lockedChip}
-            </span>
-          ) : (
-            m.sourceOrganization
-          ),
-        },
-      ];
-    }),
-  );
-}
-
-function Comparison({
-  groups,
-  caption,
-  m,
-}: {
-  groups: readonly SettingGroup[];
-  caption: string;
-  m: SettingsInheritanceMessages;
-}) {
-  const rows = useMemo(() => compareRows(groups, m), [groups, m]);
-  const columns: TableColumn<CompareRow>[] = [
-    {
-      id: "setting",
-      header: m.columnSetting,
-      priority: 1,
-      sortable: true,
-      sortValue: (r) => r.label,
-      cell: (r) => r.label,
-    },
-    {
-      id: "organization",
-      header: m.columnOrganization,
-      priority: 1,
-      sortable: true,
-      sortValue: (r) => r.organization,
-      cell: (r) => (
-        <span className={r.changed ? cellRemove : undefined}>
-          {r.changed ? <span aria-hidden="true">- </span> : null}
-          {r.organization}
-        </span>
-      ),
-    },
-    {
-      id: "tenant",
-      header: m.columnTenant,
-      priority: 1,
-      sortable: true,
-      sortValue: (r) => r.tenant,
-      cell: (r) => (
-        <span className={r.changed ? cellAdd : undefined}>
-          {r.changed ? <span aria-hidden="true">+ </span> : null}
-          {r.tenant}
-        </span>
-      ),
-    },
-    {
-      id: "source",
-      header: m.columnSource,
-      priority: 1,
-      sortable: true,
-      sortValue: (r) => r.sourceRank,
-      cell: (r) => r.source,
-    },
-  ];
-  return (
-    <div data-slot="settings-inheritance-comparison" className={comparisonWrap}>
-      <Table
-        caption={caption}
-        clientSort
-        columns={columns}
-        rows={rows}
-        getRowLabel={(r) => r.label}
-        scroll="self"
-      />
-    </div>
   );
 }
 
@@ -400,11 +321,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
     level,
     title,
     titleLevel = 1,
-    compare,
-    defaultCompare = false,
-    onCompareChange,
     groups,
-    comparisonCaption,
     onSave,
     onReset,
     navigationBlocker,
@@ -428,19 +345,10 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
   const [resetting, setResetting] = useState<ReadonlySet<string>>(new Set());
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<ReactNode>(null);
-  const [showCompare, setShowCompare] = useControllableState<boolean>({
-    value: compare,
-    defaultValue: defaultCompare,
-    fallback: false,
-    onChange: onCompareChange,
-    // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in a console warning
-    name: "SettingsInheritance compare",
-  });
   const [, rethrow] = useState();
   const proceeded = useRef(false);
   const focusAfter = useRef<string | null>(null);
-  const tenant = level.kind === "tenant";
-
+  const focusControl = useRef<string | null>(null);
   const settings = useMemo(() => groups.flatMap((g) => g.settings), [groups]);
   const changes = useMemo<SettingChange[]>(
     () =>
@@ -486,21 +394,13 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
     (setting: SettingDefinition, value: SettingValue) => {
       setDrafts((prev) => {
         const next = { ...prev };
-        const { state } = setting;
-        if (state.kind === "overridden" && value === state.value)
-          delete next[setting.id];
+        if (value === savedValue(setting.state)) delete next[setting.id];
         else next[setting.id] = value;
         return next;
       });
     },
     [],
   );
-
-  const override = useCallback((setting: SettingDefinition) => {
-    if (setting.state.kind !== "inherited") return;
-    const inherited = setting.state.inherited;
-    setDrafts((prev) => ({ ...prev, [setting.id]: inherited }));
-  }, []);
 
   const dropDraft = useCallback((id: string) => {
     setDrafts((prev) => {
@@ -514,11 +414,6 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
   const reset = useCallback(
     (setting: SettingDefinition) => {
       const { id } = setting;
-      // An unsaved override is discarded locally: nothing was persisted, so no toast and no Undo.
-      if (setting.state.kind === "inherited") {
-        dropDraft(id);
-        return;
-      }
       if (setting.state.kind !== "overridden") return;
       setResetting((prev) => new Set(prev).add(id));
       void (async () => {
@@ -526,6 +421,7 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
           const result = await onReset(id);
           if (result.ok) {
             dropDraft(id);
+            focusControl.current = id;
             toast.success(m.resetToast(setting.label), {
               action: { label: m.undoLabel, onSelect: result.undo },
             });
@@ -545,6 +441,21 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
     },
     [dropDraft, fail, m, onReset, toast],
   );
+
+  // After a reset the row's button is gone: focus goes to its control.
+  useEffect(() => {
+    const id = focusControl.current;
+    if (id === null) return;
+    const row = formRef.current?.querySelector(`[data-setting="${id}"]`);
+    // Until the saved state arrives the row is still overridden, with its button.
+    if (!row || row.getAttribute("data-setting-kind") === "overridden") return;
+    focusControl.current = null;
+    row
+      .querySelector<HTMLElement>(
+        '[data-slot="settings-row-control"] :is(input, button, [role="switch"], [role="radio"], [tabindex="0"])',
+      )
+      ?.focus();
+  });
 
   // After Save or Discard the bar hides: focus goes to the first changed row's action.
   useEffect(() => {
@@ -597,20 +508,9 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
       messages: m,
       unavailable,
       setDraft,
-      override,
       reset,
     }),
-    [
-      level,
-      columnClass,
-      drafts,
-      resetting,
-      m,
-      unavailable,
-      setDraft,
-      override,
-      reset,
-    ],
+    [level, columnClass, drafts, resetting, m, unavailable, setDraft, reset],
   );
 
   const scope = level.kind === "tenant" ? level.tenant : level.organization;
@@ -646,21 +546,10 @@ export function SettingsInheritance(props: SettingsInheritanceProps) {
               {scope}
             </Chip>
           </div>
-          {tenant ? (
-            <ToggleButton
-              pressed={showCompare}
-              onPressedChange={setShowCompare}
-            >
-              {m.compareLabel}
-            </ToggleButton>
-          ) : null}
         </FormLayoutHeader>
         {groups.map((g) => (
           <SettingsInheritanceGroup key={g.id} group={g} />
         ))}
-        {tenant && showCompare ? (
-          <Comparison groups={groups} caption={comparisonCaption} m={m} />
-        ) : null}
         {saveError !== null && dirty ? (
           <InlineAlert
             tone="error"
