@@ -38,6 +38,16 @@ import {
   type Mode,
 } from "./verification-model";
 
+/** The ecosystems in `list` that `map` lacks, ordered by display name. */
+const addableByName = (
+  list: readonly string[],
+  map: Readonly<Record<string, unknown>>,
+  name: (eco: string) => string,
+) =>
+  list
+    .filter((e) => map[e] === undefined)
+    .sort((a, b) => name(a).localeCompare(name(b)));
+
 type SeverityLabels = {
   /** The visible name of a severity level, or of the no-minimum option. */
   severityLabel: (value: string) => string;
@@ -246,7 +256,7 @@ export const overridesControl = (
     const set = (next: Record<string, number>) =>
       ctx.onValueChange(encodeOverrides(next));
     const rows = MIN_AGE_ECOSYSTEMS.filter((e) => map[e] !== undefined);
-    const addable = MIN_AGE_ECOSYSTEMS.filter((e) => map[e] === undefined);
+    const addable = addableByName(MIN_AGE_ECOSYSTEMS, map, opts.ecosystemName);
     return (
       <div
         id={ctx.id}
@@ -385,7 +395,7 @@ export const modeOverridesControl = (
     const set = (next: Record<string, Mode>) =>
       ctx.onValueChange(encodeModes(next, opts.ecosystems));
     const rows = opts.ecosystems.filter((e) => map[e] !== undefined);
-    const addable = opts.ecosystems.filter((e) => map[e] === undefined);
+    const addable = addableByName(opts.ecosystems, map, opts.ecosystemName);
     const first = (eco: string): Mode =>
       modeRank(opts.floors[eco] ?? "off") > modeRank("warn")
         ? (opts.floors[eco] as Mode)

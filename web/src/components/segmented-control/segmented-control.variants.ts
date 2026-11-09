@@ -28,6 +28,9 @@ export const groupVariants = cva(
 
 export const segmentClass = [
   "relative inline-flex min-w-btn items-center justify-center gap-pill-header border-0 border-s border-border-default bg-transparent px-3 compact:px-2",
+  // End segments match the group's inner radius so the selected outline follows its corners; of-type because in a form
+  // Radix puts a hidden input after each segment.
+  "first-of-type:rounded-s-[calc(var(--radius-control)-1px)] last-of-type:rounded-e-[calc(var(--radius-control)-1px)]",
   "first:border-s-0 text-body-medium text-fg-muted whitespace-nowrap cursor-pointer",
   "transition-colors duration-fast motion-reduce:transition-none focus-ring-inset",
   "enabled:not-aria-checked:not-aria-disabled:hover:bg-bg-subtle enabled:not-aria-checked:not-aria-disabled:hover:text-fg-default",
