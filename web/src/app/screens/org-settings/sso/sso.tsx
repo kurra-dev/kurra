@@ -225,7 +225,7 @@ export function Sso(props: OrgSettingsSectionProps) {
 
   return (
     <div className="grid min-w-0 gap-4" data-slot="org-settings-sso">
-      <p className="m-0 max-w-[68ch] text-small text-fg-muted">
+      <p className="m-0 text-small text-fg-muted">
         {t.introSecurity} {t.loginNote}
       </p>
       <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">

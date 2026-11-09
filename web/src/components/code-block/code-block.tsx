@@ -281,7 +281,12 @@ function useSnippetWarnings(
   useEffect(() => {
     const el = root.current;
     if (!el) return;
-    if (el.parentElement?.closest('[data-slot="code-block"], td, th')) {
+    const host = el.parentElement?.closest('[data-slot="code-block"], td, th');
+    // A table's row detail spans the whole row: a panel, not a data cell.
+    const rowDetail =
+      host?.tagName === "TD" &&
+      host.parentElement?.matches('[data-slot="table-row-detail"]');
+    if (host && !rowDetail) {
       warnOnce(
         "code-block:nested",
         "A code block does not nest inside another code block or a table cell.",

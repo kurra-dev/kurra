@@ -173,7 +173,8 @@ export function General({
 
       <Panel aria-label={t.termId} data-slot="org-settings-identifiers">
         <PanelBody className="grid gap-3">
-          <DescriptionList variant="grid">
+          {/* Two facts: two columns, so the id fits on one line. */}
+          <DescriptionList variant="grid" className="grid-cols-2">
             <DescriptionListItem
               term={t.termId}
               mono

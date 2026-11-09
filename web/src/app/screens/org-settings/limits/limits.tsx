@@ -211,9 +211,7 @@ export function Limits({
           ) : null}
         </SettingsRow>
       </SaveForm>
-      <p className="m-0 max-w-[68ch] text-small text-fg-muted">
-        {t.policiesNote}
-      </p>
+      <p className="m-0 text-small text-fg-muted">{t.policiesNote}</p>
     </div>
   );
 }

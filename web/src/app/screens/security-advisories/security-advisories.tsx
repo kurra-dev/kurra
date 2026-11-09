@@ -260,6 +260,16 @@ export function SecurityAdvisories({
             status={status === "loading" ? "loading" : "ready"}
             applied={chips}
             onClearAll={clearAll}
+            scope={
+              meta?.total !== undefined ? (
+                <span
+                  data-slot="advisories-total"
+                  className="text-small whitespace-nowrap text-fg-muted"
+                >
+                  {t.matchingCount(meta.total)}
+                </span>
+              ) : undefined
+            }
           >
             <ToolbarFilter
               id="ecosystem"
@@ -345,14 +355,6 @@ export function SecurityAdvisories({
           ) : null}
 
           <h2 className="sr-only">{t.resultsHeading}</h2>
-          {meta?.total !== undefined ? (
-            <p
-              data-slot="advisories-total"
-              className="text-small text-fg-muted"
-            >
-              {t.matchingCount(meta.total)}
-            </p>
-          ) : null}
           <div ref={resultsRef} tabIndex={-1} className="min-w-0 outline-none">
             <Table
               variant="ledger"

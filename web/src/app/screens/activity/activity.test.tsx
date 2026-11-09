@@ -487,6 +487,25 @@ describe("table", () => {
     ).toBeInTheDocument();
   });
 
+  it("shows the whole event as JSON with line numbers in its detail", async () => {
+    stubApi({
+      events: [
+        event(0, {
+          metadata: { permissions: ["artifacts:read", "oci:publish"] },
+        }),
+      ],
+    });
+    const { user } = renderActivity();
+    await user.click(
+      (await screen.findAllByRole("button", { name: /^Show details for/ }))[0]!,
+    );
+    const raw = await screen.findByRole("region", { name: /Raw JSON/ });
+    expect(raw.textContent).toContain('"oci:publish"');
+    expect(
+      raw.querySelector('[data-slot="code-block-line"]')!.className,
+    ).toContain("before:content-[counter");
+  });
+
   it("shows how long ago a recent event happened in its detail, and nothing for an old one", async () => {
     stubApi({
       events: [

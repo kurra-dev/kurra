@@ -53,6 +53,7 @@ export function SaveForm({
         <FormLayout
           scoped={false}
           guard="inline"
+          className="max-w-none [&_[data-slot=settings-row-description]]:max-w-none"
           dirty={dirty}
           submitting={saving}
           onSubmit={(event: FormEvent<HTMLFormElement>) => {

@@ -248,6 +248,10 @@ func TestListOrgMembers(t *testing.T) {
 		if members[i].Email == email {
 			member = &members[i]
 		}
+		// A member with no tenant yet is an empty list, never null in JSON.
+		if members[i].Email == "unassigned@example.com" && (members[i].Tenants == nil || len(members[i].Tenants) != 0) {
+			t.Fatalf("ListOrgMembers: unassigned member's tenants = %#v, want an empty list", members[i].Tenants)
+		}
 	}
 	if member == nil {
 		t.Fatalf("ListOrgMembers: got %+v, want a member with email %q", members, email)
