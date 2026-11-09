@@ -14766,6 +14766,24 @@ msgstr "Reading the bottle's SBOM"
 msgid "package-detail.sbom.ready"
 msgstr "Ready"
 
+#. Button beside a ready SBOM that generates it again, for example to pick up details a newer Kurra records.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.regenerate"
+msgstr "Regenerate"
+
+#. Notification when starting SBOM regeneration failed.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.regenerate-failed"
+msgstr "Couldn't regenerate the SBOM"
+
+#. Notification after SBOM regeneration was started.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.regenerated"
+msgstr "Regenerating the SBOM"
+
 #. Notification after SBOM generation was started again.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts

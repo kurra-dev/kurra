@@ -31579,6 +31579,10 @@
                 "fixed_in": {
                     "type": "string"
                 },
+                "layer": {
+                    "description": "Layer is the digest of the image layer the package is in, when known.",
+                    "type": "string"
+                },
                 "purl": {
                     "type": "string"
                 }

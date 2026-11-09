@@ -416,8 +416,13 @@ export function useSBOMStatus(
     queryKey: sbomStatusKey(tenantID, filter),
     queryFn: ({ signal }) => detailApi.sbomStatus(tenantID, filter, signal),
     enabled,
+    // A generation takes seconds to minutes; the page follows it to the end.
+    refetchInterval: (q) =>
+      q.state.data?.status === "pending" ? SBOM_PENDING_POLL_MS : false,
   });
 }
+
+const SBOM_PENDING_POLL_MS = 5_000;
 
 export function useDownloadSBOM(tenantID: string) {
   return useMutation({
