@@ -29,7 +29,7 @@ non-browser caller):
 
 | Outcome | Response |
 |---|---|
-| Returning identity, one organization; or a brand-new identity the join policy (`KURRA_GITHUB_JOIN_*`) admits | `302` to the validated `next` cookie if one was set, else `/dashboard/`. `Set-Cookie: kurra_session=...` (`Secure`, `HttpOnly`, `SameSite=Lax`). |
+| Returning identity, one organization; a brand-new identity claiming an organization that has no owner yet (every edition but SaaS); or a brand-new identity the join policy (`KURRA_GITHUB_JOIN_*`) admits | `302` to the validated `next` cookie if one was set, else `/dashboard/`. `Set-Cookie: kurra_session=...` (`Secure`, `HttpOnly`, `SameSite=Lax`). |
 | Brand-new identity not admitted, with a pending invite bound to its GitHub id, or with self-signup enabled | `302` to `/dashboard/onboarding#token=<signed onboarding token>`, no session yet. |
 | Returning identity with live membership in more than one organization | `302` to `/dashboard/select-organization#token=<signed select-organization token>`, no session yet. |
 
@@ -56,7 +56,7 @@ one is a separate, in-app action from the web console's Tokens screen
 ```
 
 `can_create_organization` is `false` on an invite-only deployment
-(`KURRA_GITHUB_ALLOW_SIGNUP` off): `POST` is refused there, so the
+(`KURRA_GITHUB_ALLOW_SIGNUP` off, and always outside SaaS): `POST` is refused there, so the
 screen offers only the pending invite (also returned, as
 `pending_invite`, when one exists).
 

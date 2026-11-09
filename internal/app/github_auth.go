@@ -30,8 +30,12 @@ import (
 // KURRA_GITHUB_DEFAULT_TENANT_ID not an existing tenant — see the
 // GetTenant check below, or an invalid KURRA_GITHUB_JOIN_* entry), or
 // sessions is nil — a login can no longer complete without somewhere to
-// create one. With no join rule the login is invite-only.
-func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger, tp trace.TracerProvider) *githubauth.Handler {
+// create one. With no join rule the login is invite-only. With
+// singleOrganization (every edition but SaaS) self-signup is off whatever
+// KURRA_GITHUB_ALLOW_SIGNUP says, since it would create an organization,
+// and the first new account to sign in claims the organization while it
+// has no owner.
+func newGitHubAuthExtension(ctx context.Context, cfg config.Config, singleOrganization bool, baseURL string, database *bun.DB, sessions session.Store, tenancyStore tenancy.Store, orgStore org.Store, auditLogger *audit.Logger, tp trace.TracerProvider) *githubauth.Handler {
 	policy, err := githubauth.ParseJoinPolicy(cfg.GitHubJoinAny, cfg.GitHubJoinOrgs, cfg.GitHubJoinEmailDomains, cfg.GitHubJoinUsers)
 	if err != nil {
 		slog.Error("invalid KURRA_GITHUB_JOIN_* setting — GitHub login stays disabled", "error", err)
@@ -49,13 +53,19 @@ func newGitHubAuthExtension(ctx context.Context, cfg config.Config, baseURL stri
 		DefaultTenantID:    defaultTenantID,
 		DefaultRole:        tenancy.Role(cfg.GitHubDefaultRole),
 		Join:               policy,
-		AllowSignup:        cfg.GitHubAllowSignup,
+		AllowSignup:        cfg.GitHubAllowSignup && !singleOrganization,
 		BaseURL:            baseURL,
 		SessionMaxLifetime: cfg.SessionMaxLifetime,
 		SessionIdleTimeout: cfg.SessionIdleTimeout,
 	}
 	if !ghConfig.Enabled() {
 		return nil
+	}
+	if singleOrganization {
+		ghConfig.OwnerClaimTenantID = ownerClaimTenant(ctx, tenancyStore, defaultTenantID)
+	}
+	if cfg.GitHubAllowSignup && singleOrganization {
+		slog.Warn("KURRA_GITHUB_ALLOW_SIGNUP is ignored: self-signup creates an organization, and this deployment runs exactly one. GitHub accounts need an invite or a KURRA_GITHUB_JOIN_* rule")
 	}
 	if sessions == nil {
 		slog.Error("GitHub login is configured but no session store is available — staying disabled until session auth is wired up")
@@ -166,6 +176,21 @@ func resolveDefaultTenant(ctx context.Context, tenancyStore tenancy.Store) strin
 	}
 	slog.Info("KURRA_GITHUB_DEFAULT_TENANT_ID not set — admitted GitHub accounts join the seeded tenant of this single-tenant deployment",
 		"tenant_id", tenant.ID)
+	return tenant.ID
+}
+
+// ownerClaimTenant is the tenant the first GitHub sign-in administers while
+// the organization has no owner: the join tenant if one is set, else the
+// tenant bootstrap seeded.
+func ownerClaimTenant(ctx context.Context, tenancyStore tenancy.Store, defaultTenantID string) string {
+	if defaultTenantID != "" {
+		return defaultTenantID
+	}
+	tenant, err := tenancyStore.GetTenantBySlug(ctx, seededTenantSlug)
+	if err != nil {
+		slog.Warn("no seeded tenant — the first GitHub sign-in cannot claim the organization's owner", "error", err)
+		return ""
+	}
 	return tenant.ID
 }
 

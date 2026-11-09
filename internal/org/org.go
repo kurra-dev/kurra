@@ -35,6 +35,20 @@ type Store interface {
 	UpdateOrganization(ctx context.Context, id, name string) (Organization, error)
 }
 
+// ErrMultipleOrganizations is returned by SoleOrganization when the database
+// holds more than one live organization.
+var ErrMultipleOrganizations = errors.New("org: more than one organization")
+
+// Sole is the Store capability a single-organization deployment (every
+// edition but SaaS) starts from.
+type Sole interface {
+	// SoleOrganization returns the one live organization, creating it with
+	// name when there is none. Concurrent callers on an empty database create
+	// exactly one. More than one live organization is ErrMultipleOrganizations,
+	// with the organizations found (oldest first, at most a few).
+	SoleOrganization(ctx context.Context, name string) (Organization, []Organization, error)
+}
+
 // SettingsPatcher is the optional Store capability behind PATCH
 // /organizations/{o}/settings: merge a partial settings map into the stored
 // one atomically, so two writers touching different keys cannot overwrite

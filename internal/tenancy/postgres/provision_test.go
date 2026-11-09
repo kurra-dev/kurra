@@ -3,6 +3,9 @@ package postgres_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/orgaccess"
@@ -124,5 +127,71 @@ func TestDeleteUser_KeepsAnOwnersUser(t *testing.T) {
 	}
 	if _, err := orgaccesspg.New(e.db).GetMembership(ctx, got.Owner.ID, got.Organization.ID); errors.Is(err, orgaccess.ErrNotFound) {
 		t.Fatal("owner membership removed with the user")
+	}
+}
+
+// Racing first sign-ins leave exactly one owner, who also administers the
+// tenant.
+func TestClaimOrganizationOwner_OneWinner(t *testing.T) {
+	e := newMembersEnv(t)
+	ctx := context.Background()
+	orgID, tenantID := e.orgAndTenant(t)
+
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	var winners []tenancy.User
+	for i := range 8 {
+		wg.Go(func() {
+			u, claimed, err := e.tenancy.ClaimOrganizationOwner(ctx, tenantID, fmt.Sprintf("person%d@example.com", i))
+			if err != nil {
+				t.Errorf("ClaimOrganizationOwner: %v", err)
+				return
+			}
+			if claimed {
+				mu.Lock()
+				winners = append(winners, u)
+				mu.Unlock()
+			}
+		})
+	}
+	wg.Wait()
+	if len(winners) != 1 {
+		t.Fatalf("%d claims succeeded, want 1", len(winners))
+	}
+	owner := winners[0]
+	om, err := orgaccesspg.New(e.db).GetMembership(ctx, owner.ID, orgID)
+	if err != nil || om.Role != tenancy.OrgRoleOwner {
+		t.Fatalf("org membership: %+v err=%v, want owner", om, err)
+	}
+	ms, err := e.tenancy.GetMembership(ctx, owner.ID, tenantID)
+	if err != nil || ms.Role != tenancy.RoleAdmin {
+		t.Fatalf("tenant membership: %+v err=%v, want admin", ms, err)
+	}
+
+	// The same person retrying (their sign-in failed after the claim) gets
+	// the same user back; anyone else is refused.
+	again, claimed, err := e.tenancy.ClaimOrganizationOwner(ctx, tenantID, strings.ToUpper(owner.Email))
+	if err != nil || !claimed || again.ID != owner.ID {
+		t.Fatalf("retry by the owner: %+v claimed=%v err=%v, want %s", again, claimed, err, owner.ID)
+	}
+	if _, claimed, err := e.tenancy.ClaimOrganizationOwner(ctx, tenantID, "late@example.com"); err != nil || claimed {
+		t.Fatalf("late claim: claimed=%v err=%v, want refused", claimed, err)
+	}
+}
+
+// An existing user is promoted rather than duplicated.
+func TestClaimOrganizationOwner_PromotesAnExistingUser(t *testing.T) {
+	e := newMembersEnv(t)
+	ctx := context.Background()
+	orgID, tenantID := e.orgAndTenant(t)
+	existing := e.add(t, orgID, tenantID, "reader@example.com", tenancy.RoleReader)
+
+	u, claimed, err := e.tenancy.ClaimOrganizationOwner(ctx, tenantID, "reader@example.com")
+	if err != nil || !claimed || u.ID != existing.ID {
+		t.Fatalf("claim: %+v claimed=%v err=%v, want user %s", u, claimed, err, existing.ID)
+	}
+	ms, err := e.tenancy.GetMembership(ctx, u.ID, tenantID)
+	if err != nil || ms.Role != tenancy.RoleAdmin {
+		t.Fatalf("tenant membership: %+v err=%v, want admin", ms, err)
 	}
 }

@@ -14,17 +14,13 @@ import (
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
-// stubOrgStore is a minimal org.Store, only implementing what bootstrap
-// calls — any other method panics, so a future bootstrap change that
-// starts calling something else gets caught here too (same convention
-// as github_auth_test.go's stubTenancy).
+// stubOrgStore supplies the organization bootstrap puts its tenant in.
 type stubOrgStore struct {
-	org.Store
 	created org.Organization
 	err     error
 }
 
-func (s stubOrgStore) CreateOrganization(ctx context.Context, name string) (org.Organization, error) {
+func (s stubOrgStore) newOrg(ctx context.Context) (org.Organization, error) {
 	if s.err != nil {
 		return org.Organization{}, s.err
 	}
@@ -82,7 +78,7 @@ func TestBootstrap_SkipsWhenTenantsExist(t *testing.T) {
 	tokenStore := &stubExpiringTokenStore{}
 	tokenFile := filepath.Join(t.TempDir(), "token")
 
-	if err := bootstrap(context.Background(), stubOrgStore{}, tenancyStore, tokenStore, tokenFile, time.Hour); err != nil {
+	if err := bootstrap(context.Background(), stubOrgStore{}.newOrg, tenancyStore, tokenStore, tokenFile, time.Hour); err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
 	if tokenStore.calls != 0 {
@@ -101,7 +97,7 @@ func TestBootstrap_FreshDatabase_WritesExpiringToken(t *testing.T) {
 	ttl := 24 * time.Hour
 
 	before := time.Now()
-	if err := bootstrap(context.Background(), orgStore, tenancyStore, tokenStore, tokenFile, ttl); err != nil {
+	if err := bootstrap(context.Background(), orgStore.newOrg, tenancyStore, tokenStore, tokenFile, ttl); err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
 
@@ -132,7 +128,7 @@ func TestBootstrap_FreshDatabase_FallsBackWithoutTokenExpirer(t *testing.T) {
 	tokenStore := &stubTokenStore{}
 	tokenFile := filepath.Join(t.TempDir(), "token")
 
-	if err := bootstrap(context.Background(), orgStore, tenancyStore, tokenStore, tokenFile, time.Hour); err != nil {
+	if err := bootstrap(context.Background(), orgStore.newOrg, tenancyStore, tokenStore, tokenFile, time.Hour); err != nil {
 		t.Fatalf("bootstrap: %v", err)
 	}
 	if tokenStore.calls != 1 {
@@ -155,9 +151,9 @@ type countingOrgStore struct {
 	c *bootstrapCalls
 }
 
-func (s countingOrgStore) CreateOrganization(ctx context.Context, name string) (org.Organization, error) {
+func (s countingOrgStore) newOrg(ctx context.Context) (org.Organization, error) {
 	s.c.orgs++
-	return s.stubOrgStore.CreateOrganization(ctx, name)
+	return s.stubOrgStore.newOrg(ctx)
 }
 
 type countingTenancy struct {
@@ -184,10 +180,10 @@ func (s *countingTokenStore) CreateTokenWithExpiry(ctx context.Context, tenantID
 	return s.stubExpiringTokenStore.CreateTokenWithExpiry(ctx, tenantID, name, role, createdBy, expiresAt)
 }
 
-func newCountingStores() (*bootstrapCalls, org.Store, tenancy.Store, *countingTokenStore) {
+func newCountingStores() (*bootstrapCalls, func(context.Context) (org.Organization, error), tenancy.Store, *countingTokenStore) {
 	c := &bootstrapCalls{}
 	return c,
-		countingOrgStore{stubOrgStore{created: org.Organization{ID: "org1"}}, c},
+		countingOrgStore{stubOrgStore{created: org.Organization{ID: "org1"}}, c}.newOrg,
 		countingTenancy{stubBootstrapTenancy{created: tenancy.Tenant{ID: "tenant1", Slug: seededTenantSlug}}, c},
 		&countingTokenStore{c: c}
 }
@@ -255,6 +251,32 @@ func TestBootstrap_ExistingTokenFileEndsUp0600(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(tokenFile); string(got) != "plain-with-expiry" { //nolint:gosec // test path
 		t.Fatalf("token file contents = %q, want the minted token", got)
+	}
+}
+
+type stubSole struct {
+	sole  org.Organization
+	found []org.Organization
+	err   error
+}
+
+func (s stubSole) SoleOrganization(ctx context.Context, name string) (org.Organization, []org.Organization, error) {
+	return s.sole, s.found, s.err
+}
+
+// More than one organization refuses to start with an error naming each.
+func TestSoleOrganization_RefusesNamingTheOrganizations(t *testing.T) {
+	_, err := soleOrganization(context.Background(), stubSole{
+		found: []org.Organization{{ID: "o1", Name: "Default"}, {ID: "o2", Name: "Acme"}},
+		err:   org.ErrMultipleOrganizations,
+	})
+	if err == nil || !strings.Contains(err.Error(), `"Default" (o1), "Acme" (o2)`) || !strings.Contains(err.Error(), "exactly one") {
+		t.Fatalf("err = %v, want one naming both organizations", err)
+	}
+
+	got, err := soleOrganization(context.Background(), stubSole{sole: org.Organization{ID: "o1"}})
+	if err != nil || got.ID != "o1" {
+		t.Fatalf("got %+v, %v; want o1", got, err)
 	}
 }
 
