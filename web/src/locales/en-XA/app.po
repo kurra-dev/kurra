@@ -14765,6 +14765,24 @@ msgstr ""
 msgid "package-detail.sbom.ready"
 msgstr ""
 
+#. Button beside a ready SBOM that generates it again, for example to pick up details a newer Kurra records.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.regenerate"
+msgstr ""
+
+#. Notification when starting SBOM regeneration failed.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.regenerate-failed"
+msgstr ""
+
+#. Notification after SBOM regeneration was started.
+#. js-lingui-explicit-id
+#: src/app/screens/package-detail/package-detail.messages.ts
+msgid "package-detail.sbom.regenerated"
+msgstr ""
+
 #. Notification after SBOM generation was started again.
 #. js-lingui-explicit-id
 #: src/app/screens/package-detail/package-detail.messages.ts
