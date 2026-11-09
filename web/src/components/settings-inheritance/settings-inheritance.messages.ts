@@ -3,23 +3,16 @@ import { useLingui } from "@lingui/react/macro";
 import { plural } from "@lingui/core/macro";
 
 export type SettingsInheritanceMessages = {
-  inheritedChip: string;
-  overriddenChip: string;
-  overriddenUnsavedChip: string;
+  stricterChip: string;
+  sameChip: string;
+  ignoredChip: string;
   lockedChip: string;
-  overrideAction: string;
-  overrideActionLabel: (setting: string) => string;
   resetAction: string;
   resetActionLabel: (setting: string) => string;
-  inheritedValueHelp: (formatted: string) => string;
+  resetTooltip: (formatted: string) => string;
+  baselineHelp: (formatted: string) => string;
+  ignoredHelp: (own: string, applied: string) => string;
   appliesTo: (total: number, overriding: number) => string;
-  compareLabel: string;
-  columnSetting: string;
-  columnOrganization: string;
-  columnTenant: string;
-  columnSource: string;
-  sourceOrganization: string;
-  sourceTenant: string;
   unsavedChanges: string;
   discardLabel: string;
   saveLabel: string;
@@ -27,8 +20,6 @@ export type SettingsInheritanceMessages = {
   undoLabel: string;
   /** Why a setting the organization has locked can't be edited. */
   lockedReason: string;
-  /** Why an inherited setting is read-only until Override is chosen. */
-  inheritedReason: string;
 };
 
 /** Default copy in the active locale. Callers override single entries through the `messages` prop. */
@@ -36,23 +27,23 @@ export function useSettingsInheritanceMessages(): SettingsInheritanceMessages {
   const { t } = useLingui();
   return useMemo(
     () => ({
-      inheritedChip: t({
-        id: "settings-inheritance.inherited-chip",
-        message: "Inherited from organization",
+      stricterChip: t({
+        id: "settings-inheritance.stricter-chip",
+        message: "Stricter here",
         comment:
-          "Chip on a tenant setting that has no value of its own and follows the organization's value.",
+          "Chip on a tenant setting whose own value is stricter than the organization's minimum.",
       }),
-      overriddenChip: t({
-        id: "settings-inheritance.overridden-chip",
-        message: "Overridden",
+      sameChip: t({
+        id: "settings-inheritance.same-chip",
+        message: "Same as organization",
         comment:
-          "Chip on a tenant setting that has its own value stored instead of the organization's.",
+          "Chip on a tenant setting that stores its own value, equal to the organization's minimum.",
       }),
-      overriddenUnsavedChip: t({
-        id: "settings-inheritance.overridden-unsaved-chip",
-        message: "Overridden, unsaved",
+      ignoredChip: t({
+        id: "settings-inheritance.ignored-chip",
+        message: "Below organization minimum",
         comment:
-          "Chip on a tenant setting that has been overridden in the form but not saved yet.",
+          "Chip on a tenant setting whose own value is less strict than the organization's minimum, so the minimum applies instead.",
       }),
       lockedChip: t({
         id: "settings-inheritance.locked-chip",
@@ -60,91 +51,53 @@ export function useSettingsInheritanceMessages(): SettingsInheritanceMessages {
         comment:
           "Chip on a tenant setting the organization controls. The tenant can't change it.",
       }),
-      overrideAction: t({
-        id: "settings-inheritance.override-action",
-        message: "Override",
-        comment:
-          "Button that lets a tenant set its own value for an inherited setting. A verb.",
-      }),
-      overrideActionLabel: (setting) =>
-        t({
-          id: "settings-inheritance.override-action-label",
-          message: `Override ${setting}`,
-          comment:
-            "Accessible name of the Override button. The placeholder is the setting name. Must start with the visible text Override.",
-        }),
       resetAction: t({
-        id: "settings-inheritance.reset-action",
-        message: "Reset to inherited value",
+        id: "settings-inheritance.use-minimum-action",
+        message: "Use organization minimum",
         comment:
-          "Button that removes a tenant's own value so the setting follows the organization again.",
+          "Button that removes a tenant's own value so the organization's minimum applies again. A verb phrase.",
       }),
       resetActionLabel: (setting) =>
         t({
-          id: "settings-inheritance.reset-action-label",
-          message: `Reset ${setting} to inherited value`,
+          id: "settings-inheritance.use-minimum-action-label",
+          message: `Use organization minimum for ${setting}`,
           comment:
-            "Accessible name of the reset button. The placeholder is the setting name.",
+            "Accessible name of the button that removes the tenant's own value. The placeholder is the setting name. Must start with the visible text.",
         }),
-      inheritedValueHelp: (formatted) =>
+      resetTooltip: (formatted) =>
         t({
-          id: "settings-inheritance.inherited-value-help",
-          message: `Organization value: ${formatted}`,
+          id: "settings-inheritance.use-minimum-tooltip",
+          message: `Removes this tenant's value, so the organization minimum applies: ${formatted}`,
           comment:
-            "Line under a tenant setting that shows what the organization has set. The placeholder is the value, for example Moderate or 30 days.",
+            "Tooltip on the button that removes a tenant's own value. The placeholder is the organization's value, for example 30 days.",
+        }),
+      baselineHelp: (formatted) =>
+        t({
+          id: "settings-inheritance.baseline-help",
+          message: `Organization minimum: ${formatted}`,
+          comment:
+            "Line under a tenant setting. The organization's value is the least strict value a tenant may use. The placeholder is the value, for example Moderate or 30 days.",
+        }),
+      ignoredHelp: (own, applied) =>
+        t({
+          id: "settings-inheritance.ignored-help",
+          message: `This tenant's ${own} is ignored; ${applied} applies.`,
+          comment:
+            "Warning under a tenant setting whose own value the organization's minimum overrules. The first placeholder is the tenant's value, the second the value that applies.",
         }),
       appliesTo: (total, overriding) =>
         t({
-          id: "settings-inheritance.applies-to",
+          id: "settings-inheritance.applies-to-own",
           message: `Applies to ${plural(total, {
             one: "# tenant",
             other: "# tenants",
           })}, ${plural(overriding, {
-            one: "# override",
-            other: "# overrides",
+            one: "# sets its own value",
+            other: "# set their own value",
           })}`,
           comment:
-            "Line under an organization setting. The first number is how many tenants the setting applies to. The second is how many of them have set their own value instead. Override is a noun here.",
+            "Line under an organization setting. The first number is how many tenants the setting applies to. The second is how many of them store a value of their own, which can only be stricter.",
         }),
-      compareLabel: t({
-        id: "settings-inheritance.compare-label",
-        message: "Compare with organization",
-        comment:
-          "Toggle button that shows a table of the organization's values next to the values in effect for the tenant. A verb.",
-      }),
-      columnSetting: t({
-        id: "settings-inheritance.column-setting",
-        message: "Setting",
-        comment: "Table column header: the name of the setting. A noun.",
-      }),
-      columnOrganization: t({
-        id: "settings-inheritance.column-organization",
-        message: "Organization",
-        comment:
-          "Table column header: the value the organization has set for the setting.",
-      }),
-      columnTenant: t({
-        id: "settings-inheritance.column-tenant",
-        message: "Effective in tenant",
-        comment:
-          "Table column header: the value that applies in the tenant after the organization's settings are taken into account.",
-      }),
-      columnSource: t({
-        id: "settings-inheritance.column-source",
-        message: "Source",
-        comment:
-          "Table column header: whether the value is inherited from the organization or overridden by the tenant.",
-      }),
-      sourceOrganization: t({
-        id: "settings-inheritance.source-organization",
-        message: "Inherited",
-        comment: "Table cell: the value comes from the organization.",
-      }),
-      sourceTenant: t({
-        id: "settings-inheritance.source-tenant",
-        message: "Overridden",
-        comment: "Table cell: the tenant has its own value.",
-      }),
       unsavedChanges: t({
         id: "settings-inheritance.unsaved-changes",
         message: "Unsaved changes",
@@ -164,29 +117,22 @@ export function useSettingsInheritanceMessages(): SettingsInheritanceMessages {
       }),
       resetToast: (setting) =>
         t({
-          id: "settings-inheritance.reset-toast",
-          message: `${setting} reset to inherited value`,
+          id: "settings-inheritance.use-minimum-toast",
+          message: `${setting} now uses the organization minimum`,
           comment:
-            "Notification after a setting is reset. The placeholder is the setting name, which starts the sentence.",
+            "Notification after a tenant's own value is removed. The placeholder is the setting name, which starts the sentence.",
         }),
       undoLabel: t({
         id: "settings-inheritance.undo-label",
         message: "Undo",
         comment:
-          "Button in the reset notification that puts the tenant's own value back. A verb.",
+          "Button in the notification that puts the tenant's own value back. A verb.",
       }),
       lockedReason: t({
         id: "settings-inheritance.locked-reason",
         message: "Set by the organization. Tenants can't change it.",
         comment:
           "Why a setting the organization controls can't be edited in a tenant.",
-      }),
-      inheritedReason: t({
-        id: "settings-inheritance.inherited-reason",
-        message:
-          "This value comes from the organization, and organization settings take precedence over tenant settings. Choose Override to set a value for this tenant.",
-        comment:
-          "Why an inherited setting is read-only. Override is the name of a button. The organization's settings win over a tenant's, so an override has to stay within what the organization allows.",
       }),
     }),
     [t],

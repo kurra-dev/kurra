@@ -115,15 +115,13 @@ function verificationGroups(
   org: SettingsMap | null,
   stored: SettingsMap,
   m: PoliciesMessages,
+  readOnlyReason: string,
 ): SettingGroup[] {
   const K = VERIFICATION_KEYS;
   const I = VERIFICATION_IDS;
   const tenant = org !== null;
-  const reasonOf = (id: string) => {
-    const s = states[id]!;
-    if (!tenant) return m.lockedReason;
-    return s.kind === "locked" ? m.lockedReason : m.inheritedReason;
-  };
+  const reasonOf = (id: string) =>
+    states[id]!.kind === "locked" ? m.lockedReason : readOnlyReason;
   const orgMap = org ?? {};
   const mode = (
     id: string,
@@ -135,10 +133,7 @@ function verificationGroups(
     return defineSetting({
       id,
       label,
-      help:
-        floor && floor !== "off"
-          ? `${help} ${m.modeFloorNote(m.modeLabel(floor))}`
-          : help,
+      help,
       state: states[id]!,
       format: (v) => m.modeLabel(String(v)),
       control: modeControl({
@@ -191,16 +186,17 @@ function verificationGroups(
     label: string,
     help: string,
     none: string,
-    { fixedFromOrg }: { fixedFromOrg: boolean },
+    {
+      fixedFromOrg,
+      baseline,
+    }: { fixedFromOrg: boolean; baseline: (formatted: string) => string },
   ): SettingDefinition => {
     const orgPatterns = patternsOf(orgMap[key]);
     return defineSetting({
       id,
       label,
-      help:
-        tenant && orgPatterns.length
-          ? `${help} ${m.patternsOrgNote(orgPatterns.join(", "))}`
-          : help,
+      help,
+      baseline,
       state: states[id]!,
       format: (v) => patternsText(v, none),
       control: patternListControl({
@@ -263,7 +259,7 @@ function verificationGroups(
           m.attestationScopeLabel,
           tenant ? m.attestationScopeHelp : m.attestationScopeOrgHelp,
           m.patternsNone,
-          { fixedFromOrg: true },
+          { fixedFromOrg: true, baseline: m.scopeBaseline },
         ),
         list(
           I.attPublishers,
@@ -271,7 +267,7 @@ function verificationGroups(
           m.attestationPublishersLabel,
           tenant ? m.attestationPublishersHelp : m.attestationPublishersOrgHelp,
           m.attestationPublishersNone,
-          { fixedFromOrg: false },
+          { fixedFromOrg: false, baseline: m.publishersBaseline },
         ),
       ],
     },
@@ -288,24 +284,28 @@ export function tenantGroups(
   m: PoliciesMessages,
   /** Container images are checked from their SBOMs: the organization has SBOMs as well as advisory blocking. */
   withImages = false,
+  /** Why the form can't be edited, for a role without the write permission. */
+  readOnlyReason = m.readOnlyNoWrite,
 ): SettingGroup[] {
   const onOff = (v: SettingValue): string => (v ? m.on : m.off);
   const allowed = (v: SettingValue): string =>
     v ? m.ecosystemAllowed : m.ecosystemOff;
   const reasonFor = (s: SettingState) =>
-    s.kind === "locked" ? m.lockedReason : m.inheritedReason;
+    s.kind === "locked" ? m.lockedReason : readOnlyReason;
   const groups: SettingGroup[] = [];
   const bool = (
     id: string,
     label: string,
     help: string,
     fmt: (v: SettingValue) => string = onOff,
+    baseline?: (formatted: string) => string,
   ): SettingDefinition => {
     const state = states[id]!;
     return defineSetting({
       id,
       label,
       help,
+      ...(baseline ? { baseline } : {}),
       state,
       format: fmt,
       control: switchControl(reasonFor(state)),
@@ -317,7 +317,7 @@ export function tenantGroups(
     return defineSetting({
       id,
       label,
-      help: floor ? `${help} ${m.floorNote(m.severityLabel(floor))}` : help,
+      help,
       state,
       format: (v) => m.severityLabel(String(v)),
       control: severityControl({
@@ -372,11 +372,7 @@ export function tenantGroups(
         defineSetting({
           id: MIN_AGE_IDS.days,
           label: m.minAgeDaysLabel,
-          help: [
-            m.minAgeDaysHelp,
-            m.minAgeCoverage,
-            ...(orgDays > 0 ? [m.minAgeFloorNote(orgDays)] : []),
-          ].join(" "),
+          help: `${m.minAgeDaysHelp} ${m.minAgeCoverage}`,
           state: states[MIN_AGE_IDS.days]!,
           format: (v) => m.minAgeDaysValue(Number(v)),
           control: daysControl({
@@ -431,7 +427,8 @@ export function tenantGroups(
       ],
     });
   }
-  if (withVerification) groups.push(...verificationGroups(states, org, own, m));
+  if (withVerification)
+    groups.push(...verificationGroups(states, org, own, m, readOnlyReason));
   groups.push({
     id: "eco",
     title: m.groupEcosystems,
@@ -441,6 +438,7 @@ export function tenantGroups(
         m.ecosystemLabel(m.ecosystemName(e)),
         m.ecosystemHelp(m.ecosystemName(e)),
         allowed,
+        m.ecosystemBaseline,
       ),
     ),
   });
@@ -454,6 +452,8 @@ export function organizationGroups(
   withMinAge: boolean,
   withVerification: boolean,
   m: PoliciesMessages,
+  /** Why the form can't be edited, for a role without the write permission. */
+  readOnlyReason = m.readOnlyOrgNoWrite,
 ): SettingGroup[] {
   const groups: SettingGroup[] = [];
   const floor = (id: string, label: string) =>
@@ -463,7 +463,7 @@ export function organizationGroups(
       help: m.floorHelp,
       state: states[id]!,
       format: (v) => m.severityLabel(String(v)),
-      control: floorControl(m.lockedReason, m.severityLabel),
+      control: floorControl(readOnlyReason, m.severityLabel),
     });
   if (withSources) {
     groups.push({
@@ -485,7 +485,7 @@ export function organizationGroups(
           format: (v) => m.minAgeDaysValue(Number(v)),
           control: daysControl({
             min: 0,
-            reason: m.lockedReason,
+            reason: readOnlyReason,
             unit: m.minAgeDaysUnit,
           }),
         }),
@@ -503,7 +503,7 @@ export function organizationGroups(
           control: overridesControl({
             floors: {},
             fixed: [],
-            ...overridesLabels(m, m.lockedReason),
+            ...overridesLabels(m, readOnlyReason),
           }),
         }),
         defineSetting({
@@ -516,7 +516,7 @@ export function organizationGroups(
             NOT_SET,
             UNKNOWN_ACTIONS,
             m.minAgeActionLabel,
-            m.lockedReason,
+            readOnlyReason,
           ),
         }),
         defineSetting({
@@ -529,14 +529,14 @@ export function organizationGroups(
             NOT_SET,
             BYPASS_MODES,
             m.minAgeBypassValue,
-            m.lockedReason,
+            readOnlyReason,
           ),
         }),
       ],
     });
   }
   if (withVerification)
-    groups.push(...verificationGroups(states, null, org, m));
+    groups.push(...verificationGroups(states, null, org, m, readOnlyReason));
   groups.push({
     id: "eco",
     title: m.groupEcosystems,
@@ -547,7 +547,7 @@ export function organizationGroups(
         help: m.ecosystemOrgHelp(m.ecosystemName(e)),
         state: states[ecoId(e)]!,
         format: (v) => (v ? m.ecosystemAllowed : m.ecosystemOff),
-        control: switchControl(m.lockedReason),
+        control: switchControl(readOnlyReason),
       }),
     ),
   });

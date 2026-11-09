@@ -23,8 +23,8 @@ import {
 
 // Scaffold shared by the states file and the browser tests: the console's real settings in product terms.
 
-export const INHERITED_REASON =
-  "Inherited from Organization. Choose Override to edit.";
+export const READ_ONLY_REASON =
+  "Set by the organization. Tenants can't change it.";
 
 const unit = (u: string) => (v: SettingValue) => `${v} ${u}`;
 const onOff = (v: SettingValue) => (v ? "On" : "Off");
@@ -59,7 +59,7 @@ function switchControl(ctx: SettingControlContext) {
       aria-labelledby={ctx["aria-labelledby"]}
       aria-describedby={ctx["aria-describedby"]}
       checked={Boolean(ctx.value)}
-      unavailable={ctx.readOnly ? { reason: INHERITED_REASON } : undefined}
+      unavailable={ctx.readOnly ? { reason: READ_ONLY_REASON } : undefined}
       onCheckedChange={(on) => ctx.onValueChange(on)}
     />
   );
@@ -78,7 +78,7 @@ function selectControl(ctx: SettingControlContext) {
         id={ctx.id}
         aria-labelledby={ctx["aria-labelledby"]}
         aria-describedby={ctx["aria-describedby"]}
-        unavailable={ctx.readOnly ? { reason: INHERITED_REASON } : undefined}
+        unavailable={ctx.readOnly ? { reason: READ_ONLY_REASON } : undefined}
       />
       <SelectContent>
         {ACTIONS.map((a) => (
@@ -200,6 +200,12 @@ export const TENANT_STATES: StateMap = {
   downloads: { kind: "inherited", inherited: 250 },
 };
 
+/** The tenant page with a value the organization's minimum has since overruled. */
+export const BELOW_MINIMUM_STATES: StateMap = {
+  ...TENANT_STATES,
+  "min-age": { kind: "overridden", value: 7, inherited: 7, ignored: 3 },
+};
+
 export const ORGANIZATION_STATES: StateMap = {
   "block-critical": {
     kind: "source",
@@ -285,7 +291,7 @@ export type DemoOptions = {
 } & Partial<
   Omit<
     SettingsInheritanceProps,
-    "level" | "groups" | "onSave" | "onReset" | "title" | "comparisonCaption"
+    "level" | "groups" | "onSave" | "onReset" | "title"
   >
 >;
 
@@ -312,7 +318,6 @@ export function Demo({
             : { kind: "tenant", tenant: "Tenant platform-team" }
         }
         title="Settings"
-        comparisonCaption="Effective settings for platform-team"
         groups={groups}
         onSave={async (changes) => {
           if (failSave)
@@ -333,7 +338,11 @@ export function Demo({
                       inherited: s.inherited,
                     }
                   : s.kind === "overridden"
-                    ? { ...s, value: c.value }
+                    ? {
+                        kind: "overridden",
+                        value: c.value,
+                        inherited: s.inherited,
+                      }
                     : s.kind === "source"
                       ? { ...s, value: c.value }
                       : s;

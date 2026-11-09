@@ -1,4 +1,10 @@
-/** The URL's query params. `level` picks whose policy is shown; absent means this tenant. */
+/** Whose policy a page shows: this tenant's, or the organization's. */
+export type PolicyLevel = "tenant" | "organization";
+
+/**
+ * The Compliance > Policies URL's query params. `level=organization` is only read to send an old link to
+ * Organization > Policies, where the organization's policy now lives.
+ */
 export interface PoliciesSearch {
   level?: "organization";
 }

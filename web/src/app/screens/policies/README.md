@@ -1,7 +1,12 @@
-# Policies page (`/compliance/policies`)
+# Policies pages (`/compliance/policies`, `/organization/policies`)
 
-Route: `routes/_authenticated.compliance.policies.tsx` (search param `level=organization`, absent means this tenant). Nav item
-`compliance.policies` (`implemented: true`), section Compliance, gated by `governance:read` like the rest of the section.
+One screen, two routes, one level each (`level` prop):
+
+- **This tenant**: `routes/_authenticated.compliance.policies.tsx`, nav item `compliance.policies`, section Compliance, gated by
+  `governance:read` like the rest of the section. An old `?level=organization` link redirects to the organization page.
+- **Organization**: `routes/_authenticated.organization.policies.tsx`, nav item `organization.policies` (`org_settings:read`),
+  section Organization. No route guard: without `org_settings:read` and `org_tenants:read` (every organization role holds
+  both) the page shows its own no-access state and calls nothing.
 
 ## Functional requirements (from web/ and the API)
 
@@ -17,7 +22,7 @@ surfaces only inside Organization > Tenants > tenant settings (`web/src/screens/
 | Advisory blocking (one set, applied to every advisory source: npm advisories and OSV data) | `advisory_block_enabled`, `advisory_block_severity`, `advisory_block_first_pull`, `advisory_fail_closed`                                                                                                                                                                                     | the severity is a floor (a lower tenant value is raised to the organization's); the booleans: the organization's value wins when set                                                                                                                                                            |
 | Ecosystem access                                                                           | `disabled_ecosystems` (list; only ecosystems with one fixed upstream: npm, pypi, nuget, go, cargo, maven, rubygems)                                                                                                                                                                          | the organization's list replaces the tenant's whole list when present                                                                                                                                                                                                                           |
 | Minimum release age (entitlement `minimum_age`)                                            | `min_age_days`, `min_age_overrides` (ecosystem to days; npm, pypi, maven, nuget, go, cargo, rubygems, composer), `min_age_unknown_action` (`block` default, `allow`), `min_age_security_fix_bypass` (`off` default, `auto`; never `approval`)                                                | all four are a floor the tenant may only tighten (`tenancy/minage.go`): the larger days, per-ecosystem maximum, `block` and `off` win; a looser tenant write is a 422 with per-field messages                                                                                                   |
-| Upstream verification (entitlement `registry_signatures`)                                  | `signature_policy` (`off` default, `warn`, `require`), `signature_policy_overrides` (ecosystem to mode; npm, go, nuget, maven, apt, rpm, apk, terraform, helm; the list comes from the server's coverage table)                                                                                                                                                | both are a floor the tenant may only tighten (`tenancy/signature.go`): the stricter mode wins, per base and per ecosystem (the effective mode for an ecosystem is the stricter of its own and the base); a looser tenant write is a 422                                                         |
+| Upstream verification (entitlement `registry_signatures`)                                  | `signature_policy` (`off` default, `warn`, `require`), `signature_policy_overrides` (ecosystem to mode; npm, go, nuget, maven, apt, rpm, apk, terraform, helm; the list comes from the server's coverage table)                                                                              | both are a floor the tenant may only tighten (`tenancy/signature.go`): the stricter mode wins, per base and per ecosystem (the effective mode for an ecosystem is the stricter of its own and the base); a looser tenant write is a 422                                                         |
 | Build attestation (entitlement `registry_signatures`)                                      | `attestation_policy` and `attestation_policy_overrides` (same modes; ecosystems npm, pypi, rubygems, docker, helm), `attestation_scope` (list of package-name patterns that must have an attestation), `attestation_publishers` (list of patterns matched against the signer's workflow URI) | the modes are floors like the signature ones; the scope lists of the organization and the tenant are added together; the publisher lists both apply, so a tenant list can only narrow (`tenancy/attestation.go`). `*` is the only wildcard; at most 200 patterns of at most 256 characters each |
 
 Data and gates the old UI used, all kept:
@@ -41,20 +46,26 @@ versions or history, dry run against cached data, per-tenant org-floor exception
 
 ## Design
 
-The page is the tenant's **enforcement policy**, one form built from `settings-inheritance` (SIH, SET), so inheritance, save and
-discard, the unsaved-changes guard, reset with Undo and the comparison table come with it:
+The page is the tenant's **enforcement policy**, one form built from `settings-inheritance` (SIH, SET), so the standing of
+each row, save and discard, the unsaved-changes guard, "Use organization minimum" with Undo come with it. The
+organization's value is a minimum a tenant can only tighten, never a default it overrides; the copy says so throughout:
 
-- Page header (list variant) with the description; below it a scope switch (`segmented-control`, "This tenant" or "Organization")
-  shown only to people who may read org settings and tenants. The level is in the URL, so a link opens the right scope. Both
-  keys come only from an organization role (owner, auditor or viewer; only owner writes): a link to the organization level opened
-  without one shows this tenant's policies with an info alert saying so, and no organization route is called.
-- **Tenant level**: groups Security advisories (block on advisories, block at or above severity, check on first pull, fail closed; one set for every advisory source), Minimum release age, Ecosystem access. Each row says where its value comes from (Inherited, Overridden,
-  Set by Organization chips); the organization's value is always written under the row. Override edits a draft; Save changes and
-  Discard appear in a sticky bar only while dirty; Reset to inherited applies at once with a toast and Undo.
-  Severity is a four-segment control (SEL-01) whose options below the organization's minimum are unavailable with a reason.
+- Page header (list variant) with a description per level. Each page shows one level only, no scope switch: the tenant page
+  reads the tenant's settings and the organization's (for its minimums, when readable), the organization page the
+  organization's settings and its tenants' (for the override counts). Only an organization role (owner, auditor or viewer)
+  gives the organization keys, and only owner writes.
+- **Tenant level**: groups Security advisories (block on advisories, block at or above severity, check on first pull, fail closed; one set for every advisory source), Minimum release age, Ecosystem access. A row that follows the organization has no chip;
+  the others say "Stricter here", "Below organization minimum" or "Set by organization". Under each control, with the
+  organization glyph, is "Organization minimum: X" ("Organization: Allowed" for an ecosystem, "Organization requires attestations for" and
+  "Organization allows" for the two pattern lists). Controls are edited in place (a draft); Save changes and Discard appear
+  in a sticky bar only while dirty; "Use organization minimum" removes the tenant's value at once with a toast and Undo.
+  Severity is a four-segment control (SEL-01)
+  whose options below the organization's minimum are unavailable with a reason.
+- **Below the minimum**: a tenant value stored before the organization raised its minimum (severity, minimum days, the two
+  verification modes) has no effect and the server refuses any tenant write that still holds it. The row warns, naming
+  both values, and the next save of the tenant's map drops it (`applyTenantChanges`).
 - **Minimum release age** (four rows, one id each: `minage.days|overrides|unknown|bypass`): Minimum age is a number input in days
-  (empty or 0 removes the key; at tenant level its minimum is the organization's days, with the "your organization requires at
-  least X days" note and a validation message below it). Longer wait per ecosystem is one row whose value is the encoded
+  (empty or 0 removes the key; at tenant level its minimum is the organization's days, with a validation message below it). Longer wait per ecosystem is one row whose value is the encoded
   override map: a compact list of ecosystems that have a value plus an "Add an ecosystem" menu, never the other ecosystems
   (docker, helm, apt, rpm, apk, terraform give no trustworthy publish time); each row's minimum is the larger of the
   organization's days and its override, and a row the organization sets can't be removed. Unknown age (block or allow) and
@@ -67,18 +78,18 @@ discard, the unsaved-changes guard, reset with Undo and the comparison table com
   `att.publishers`), shown between Minimum release age and Ecosystem access at both levels and gated by `registry_signatures`
   (a locked empty state replaces both groups without it). A mode is a three-option segmented control (Off, Warn, Require):
   Off records and shows the result, Warn lets the version through with a warning in the log, Require blocks it. At tenant
-  level every option below the organization's mode is unavailable and the row says "Your organization requires at least X";
+  level every option below the organization's mode is unavailable;
   per-ecosystem modes are the compact "ecosystem + mode, Add an ecosystem" list, each row's floor being the larger of the
   organization's base and its own entry (a row the organization sets can't be removed; Off is not offered, it changes
   nothing). Attestation Require only demands an attestation for packages on the scope list, but always refuses one that
   fails to verify or comes from a publisher that isn't allowed. The two pattern lists are add/remove lists (Enter or Add;
   empty, repeated and oversized patterns are refused before they are sent). The scope list shows the organization's patterns
   as entries a tenant can't remove and writes only the tenant's additions; the publisher list is the tenant's own list (the
-  organization's is quoted in the help text), written as typed, except that a list identical to the organization's is not
+  organization's is quoted under the row), written as typed, except that a list identical to the organization's is not
   copied in. Lowering a mode, taking out a scope pattern, adding a publisher to a non-empty list or clearing it counts as
   weakening and asks for the confirmation; adding the first publisher narrows and does not.
 - **Organization level**: the severity minimum (Select with "No minimum", which removes the key) and the same ecosystem switches. Each row
-  says how many tenants set their own value ("Applies to 3 tenants, 1 override").
+  says how many tenants set their own value ("Applies to 3 tenants, 1 sets its own value").
 - Risky changes: a change that weakens enforcement on a tenant (advisory blocking off, fail-closed off, a laxer threshold, an ecosystem allowed
   again) opens a confirm dialog before it is saved (one click, CFM); any organization change opens a typed confirmation (the
   organization's name, G-58 more than one tenant) that names the rows and the tenant count. The server audits both writes; the dialog
