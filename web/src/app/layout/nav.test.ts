@@ -100,6 +100,7 @@ describe("nav table", () => {
         "Organization",
         [
           "Settings",
+          "Policies",
           "Organization members",
           "Tenants",
           "Activity",
@@ -162,6 +163,7 @@ describe("nav table", () => {
       "compliance.blocked",
       "compliance.policies",
       "organization.settings",
+      "organization.policies",
       "organization.members",
       "organization.tenants",
       "organization.activity",
@@ -228,14 +230,16 @@ describe("permission gating (SHL-08)", () => {
   });
 
   it("shows each organization role the pages its keys open", () => {
-    // org_settings:read is held by every organization role, so each sees the (read-only) Settings page.
+    // org_settings:read is held by every organization role, so each sees the (read-only) Settings and Policies pages.
     expect(orgItems(VIEWER_KEYS)).toEqual([
       "Settings",
+      "Policies",
       "Tenants",
       "Usage and plan",
     ]);
     expect(orgItems(AUDITOR_KEYS)).toEqual([
       "Settings",
+      "Policies",
       "Organization members",
       "Tenants",
       "Activity",
@@ -244,6 +248,7 @@ describe("permission gating (SHL-08)", () => {
     ]);
     expect(orgItems(OWNER_KEYS)).toEqual([
       "Settings",
+      "Policies",
       "Organization members",
       "Tenants",
       "Activity",

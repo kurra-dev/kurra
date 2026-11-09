@@ -5,6 +5,7 @@ import { viewerMe } from "./fixtures/shell";
 import { mockPolicies, newWorld } from "./fixtures/policies";
 
 const BASE = "/dashboard/compliance/policies";
+const ORG = "/dashboard/organization/policies";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
 
@@ -32,11 +33,16 @@ test.describe("page", () => {
   test("is reached from the Compliance menu and shows the tenant's policy", async ({
     page,
   }) => {
-    await mockPolicies(page, newWorld({ org: { advisory_block_severity: "high" } }));
+    await mockPolicies(
+      page,
+      newWorld({ org: { advisory_block_severity: "high" } }),
+    );
     await page.goto("/dashboard/packages");
+    // Compliance and Organization both have a Policies link; this one is the tenant's.
     await page
       .getByRole("navigation")
       .getByRole("link", { name: /^Policies/ })
+      .and(page.locator(`[href="${BASE}"]`))
       .click();
     await expect(page).toHaveURL(/\/dashboard\/compliance\/policies$/);
     await expect(
@@ -46,11 +52,13 @@ test.describe("page", () => {
       page.getByRole("heading", { level: 2, name: "Security advisories" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "Ecosystem access" }),
+      page
+        .locator('[data-slot="settings-inheritance-group"]')
+        .getByRole("heading", { level: 2, name: "Ecosystem access" }),
     ).toBeVisible();
     await expect(page).toHaveTitle("Policies | Kurra");
     await expect(
-      page.getByText("The organization sets a minimum of High"),
+      row(page, "advisory.block").getByText("Organization minimum: High"),
     ).toBeVisible();
   });
 
@@ -73,18 +81,21 @@ test.describe("page", () => {
 });
 
 test.describe("editing", () => {
-  test("an override is saved with its thresholds, and the unsaved guard bar goes away", async ({
+  test("a stricter value is edited in place and saved with its thresholds, and the unsaved guard bar goes away", async ({
     page,
   }) => {
     const world = newWorld({ tenant: { keep: 1 } });
     await mockPolicies(page, world);
     await page.goto(BASE);
     const r = row(page, "advisory.enabled");
-    await r.getByRole("button", { name: /^Override/ }).click();
     await r.getByRole("switch").click();
-    await expect(page.getByText("Unsaved changes")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Save changes" }),
+    ).toBeVisible();
     await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(page.getByText("Policy saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Settings saved", { exact: true }),
+    ).toBeVisible();
     expect(world.puts).toHaveLength(1);
     expect(world.puts[0]?.body.settings).toEqual({
       keep: 1,
@@ -105,7 +116,7 @@ test.describe("editing", () => {
     await row(page, "advisory.enabled").getByRole("switch").click();
     await page.getByRole("button", { name: "Save changes" }).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("Weaken enforcement?");
+    await expect(dialog).toContainText("Save looser settings?");
     await expectNoAxeViolations(page);
     await dialog.getByRole("button", { name: "Cancel" }).click();
     await expect(
@@ -115,9 +126,11 @@ test.describe("editing", () => {
     await page.getByRole("button", { name: "Save changes" }).click();
     await page
       .getByRole("alertdialog")
-      .getByRole("button", { name: "Save weaker policy" })
+      .getByRole("button", { name: "Save looser settings" })
       .click();
-    await expect(page.getByText("Policy saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Settings saved", { exact: true }),
+    ).toBeVisible();
     expect(world.puts[0]?.body.settings).toEqual({
       advisory_block_enabled: false,
     });
@@ -126,9 +139,7 @@ test.describe("editing", () => {
   test("leaving with unsaved changes asks first", async ({ page }) => {
     await mockPolicies(page, newWorld());
     await page.goto(BASE);
-    const r = row(page, "eco.pypi");
-    await r.getByRole("button", { name: /^Override/ }).click();
-    await r.getByRole("switch").click();
+    await row(page, "eco.pypi").getByRole("switch").click();
     await page.getByRole("link", { name: /^Activity/ }).click();
     await expect(
       page.getByRole("group", { name: "Discard changes?" }),
@@ -144,29 +155,41 @@ test.describe("organization level", () => {
   }) => {
     const world = newWorld({ other: { disabled_ecosystems: ["go"] } });
     await mockPolicies(page, world);
-    await page.goto(`${BASE}?level=organization`);
+    await page.goto(ORG);
     const r = row(page, "eco.go");
-    await expect(r).toContainText("Applies to 3 tenants, 1 override");
+    await expect(r).toContainText("Applies to 3 tenants, 1 sets its own value");
     await r.getByRole("switch").click();
     await page.getByRole("button", { name: "Save changes" }).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("Change organization policy?");
+    await expect(dialog).toContainText("Save organization settings?");
     await dialog.getByRole("textbox").fill("Acme Corp");
     await dialog.getByRole("button", { name: "Save for all tenants" }).click();
-    await expect(page.getByText("Policy saved", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Settings saved", { exact: true }),
+    ).toBeVisible();
     expect(world.puts[0]).toMatchObject({
       path: "/api/v1/organizations/o1/settings",
       body: { settings: { disabled_ecosystems: ["go"] } },
     });
   });
 
-  test("the scope switch writes the level to the URL", async ({ page }) => {
+  test("is reached from the Organization menu, and an old organization-level link lands on it", async ({
+    page,
+  }) => {
     await mockPolicies(page, newWorld());
-    await page.goto(BASE);
-    await page.getByRole("radio", { name: "Organization" }).click();
-    await expect(page).toHaveURL(/level=organization/);
-    await page.getByRole("radio", { name: "This tenant" }).click();
-    await expect(page).not.toHaveURL(/level=/);
+    await page.goto("/dashboard/packages");
+    await page
+      .getByRole("navigation")
+      .getByRole("link", { name: /^Policies/ })
+      .and(page.locator(`[href="${ORG}"]`))
+      .click();
+    await expect(page).toHaveURL(new RegExp(`${ORG}$`));
+    await expect(page).toHaveTitle("Organization policies | Kurra");
+    await expect(page.getByRole("radio", { name: "Organization" })).toHaveCount(
+      0,
+    );
+    await page.goto(`${BASE}?level=organization`);
+    await expect(page).toHaveURL(new RegExp(`${ORG}$`));
   });
 });
 
@@ -178,9 +201,10 @@ test.describe("permissions", () => {
       me: { ...viewerMe, permissions: ["governance:read", "settings:read"] },
     });
     await page.goto(BASE);
-    await expect(
-      row(page, "eco.npm").getByRole("button", { name: /^Override/ }),
-    ).toHaveAttribute("aria-disabled", "true");
+    await expect(row(page, "eco.npm").getByRole("switch")).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
     await expect(page.getByRole("radio", { name: "Organization" })).toHaveCount(
       0,
     );
@@ -197,9 +221,7 @@ test.describe("permissions", () => {
       },
     });
     await page.goto(BASE);
-    const switchRow = row(page, "advisory.enabled");
-    await switchRow.getByRole("button", { name: /^Override/ }).click();
-    await switchRow.getByRole("switch").click();
+    await row(page, "advisory.enabled").getByRole("switch").click();
     await page.getByRole("button", { name: "Save changes" }).click();
     await expect.poll(() => world.puts.length).toBe(1);
     expect(world.puts[0]?.body.settings.keep).toBe(1);
@@ -212,6 +234,6 @@ test.describe("permissions", () => {
       me: { ...viewerMe, permissions: ["governance:read"] },
     });
     await page.goto(BASE);
-    await expect(page.getByText("You cannot view policy")).toBeVisible();
+    await expect(page.getByText("You can't view these settings")).toBeVisible();
   });
 });

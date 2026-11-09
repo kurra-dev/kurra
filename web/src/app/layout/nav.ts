@@ -293,7 +293,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       id: "navigation.item-policies",
       message: "Policies",
       comment:
-        "Menu link to the rules that decide which packages are blocked automatically.",
+        "Menu link to the tenant's rules that decide which packages are blocked automatically. The organization's are under Organization > Policies.",
     }),
     path: "/compliance/policies",
     implemented: true,
@@ -323,6 +323,26 @@ export const NAV_ITEMS: readonly NavItem[] = [
         "organization name, rename, token lifetime, workload identity token ttl, single sign-on, sso, saml, oidc, identity provider, group mapping, network allowlist, private network, cidr, ssrf, workload identity, ci, github actions, gitlab, trust policy",
       comment:
         "Words people may type in the command palette to find the organization Settings page. Comma separated. Not shown.",
+    }),
+  },
+  {
+    id: "organization.policies",
+    section: "organization",
+    label: msg({
+      id: "navigation.item-organization-policies",
+      message: "Policies",
+      comment:
+        "Menu link to the organization's enforcement policy: the minimums every tenant inherits. Not the same as Policies under Compliance, which is one tenant's policy.",
+    }),
+    path: "/organization/policies",
+    implemented: true,
+    permission: "org_settings:read",
+    keywords: msg({
+      id: "navigation.keywords-organization-policies",
+      message:
+        "organization policy, minimums, severity threshold, release age, signatures, attestation, ecosystem access",
+      comment:
+        "Words people may type in the command palette to find the organization Policies page. Comma separated. Not shown.",
     }),
   },
   {

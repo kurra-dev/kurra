@@ -8603,7 +8603,13 @@ msgstr "Mirrors"
 msgid "navigation.item-organization-members"
 msgstr "Organization members"
 
-#. Menu link to the rules that decide which packages are blocked automatically.
+#. Menu link to the organization's enforcement policy: the minimums every tenant inherits. Not the same as Policies under Compliance, which is one tenant's policy.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.item-organization-policies"
+msgstr "Policies"
+
+#. Menu link to the tenant's rules that decide which packages are blocked automatically. The organization's are under Organization > Policies.
 #. js-lingui-explicit-id
 #: src/app/layout/nav.ts
 msgid "navigation.item-policies"
@@ -8704,6 +8710,12 @@ msgstr "upstream, cache, pull-through"
 #: src/app/layout/nav.ts
 msgid "navigation.keywords-organization-members"
 msgstr "owner, auditor, viewer, organization roles"
+
+#. Words people may type in the command palette to find the organization Policies page. Comma separated. Not shown.
+#. js-lingui-explicit-id
+#: src/app/layout/nav.ts
+msgid "navigation.keywords-organization-policies"
+msgstr "organization policy, minimums, severity threshold, release age, signatures, attestation, ecosystem access"
 
 #. Words people may type in the command palette to find the Policies page. Comma separated. Not shown.
 #. js-lingui-explicit-id
@@ -15978,12 +15990,6 @@ msgstr "{source}: block threshold"
 msgid "policies.changed-settings"
 msgstr "Settings you changed: <0>{changedList}</0>."
 
-#. Caption of the table that compares organization values with the tenant's effective values. The placeholder is a tenant name, followed by the word tenant.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.comparison-caption"
-msgstr "Effective settings for {name}"
-
 #. Column heading: the check that refuses versions a known vulnerability advisory names.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -16140,6 +16146,12 @@ msgstr "Policies | Kurra"
 msgid "policies.ecosystem-allowed"
 msgstr "Allowed"
 
+#. Line under a tenant's ecosystem switch. The placeholder is Allowed or Off.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.ecosystem-baseline"
+msgstr "Organization: {value}"
+
 #. Help text under an ecosystem switch at tenant level. The placeholder is an ecosystem name.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -16211,12 +16223,6 @@ msgstr "{source}: minimum block threshold"
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.floor-help"
 msgstr "Tenants can't set a threshold lower than this minimum. A lower tenant threshold is raised to it."
-
-#. Added to the help text of a threshold. The placeholder is a severity level, for example Moderate.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.floor-note"
-msgstr "The organization sets a minimum of {value}."
 
 #. Heading of the settings form.
 #. js-lingui-explicit-id
@@ -16295,30 +16301,6 @@ msgstr "Off"
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.image-mode-report"
 msgstr "Report"
-
-#. Why a value can't be edited yet. Override is the name of a button on the same row.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.inherited-reason"
-msgstr "Inherited from the organization. Choose Override to edit."
-
-#. Accessible name of the switch that chooses between this tenant's settings and the organization's settings.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.level-label"
-msgstr "Settings level"
-
-#. Option that shows the organization's settings.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.level-organization"
-msgstr "Organization"
-
-#. Option that shows the settings of the tenant the person is working in.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.level-tenant"
-msgstr "This tenant"
 
 #. First sentence of the error shown when the settings can't be loaded. The reason follows it.
 #. js-lingui-explicit-id
@@ -16458,12 +16440,6 @@ msgstr "{floor, plural, one {The {eco} minimum age can't be less than the organi
 msgid "policies.min-age-feature"
 msgstr "Minimum release age"
 
-#. Added to the help text of a minimum age, and shown as the reason a shorter wait can't be chosen. # is a number of days.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.min-age-floor-note"
-msgstr "{days, plural, one {Your organization requires at least # day.} other {Your organization requires at least # days.}}"
-
 #. Body of the locked state for minimum release age.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -16566,12 +16542,6 @@ msgstr "Less strict than the organization's policy."
 msgid "policies.mode-eco-below-floor"
 msgstr "The {eco} policy can't be less strict than the organization's {mode}."
 
-#. Added to the help text of a policy. The placeholder is a policy option such as Warn or Require.
-#. js-lingui-explicit-id
-#: src/app/screens/policies/policies.messages.ts
-msgid "policies.mode-floor-note"
-msgstr "Your organization requires at least {mode}."
-
 #. Option of a policy: the result is recorded and shown, and nothing is refused.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -16626,6 +16596,18 @@ msgstr "On"
 msgid "policies.org-confirm"
 msgstr "Save for all tenants"
 
+#. Description under the heading of the organization's Policies page.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.org-description"
+msgstr "Set the minimums every tenant in the organization inherits: which advisories block a package, how long a version must have been published, how strictly signatures and attestations are checked, and which ecosystems can be used. A tenant can tighten these but never loosen them."
+
+#. Browser tab title of the organization's Policies page. Kurra is the product name.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.org-document-title"
+msgstr "Organization policies | Kurra"
+
 #. First sentence of the organization confirmation. # is the number of tenants in the organization.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
@@ -16644,11 +16626,17 @@ msgstr "The audit log records the change."
 msgid "policies.org-effect-rules"
 msgstr "A minimum raises lower tenant thresholds, and an ecosystem list replaces each tenant's own list."
 
-#. Information shown when a link asked for the organization's policies and the person has no organization role. An organization role (owner, auditor or viewer) is separate from the role in a tenant.
+#. Body shown to someone who lacks the permissions to see the organization's policies. The permission keys stay as written. Compliance is the name of a menu section.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
-msgid "policies.org-level-unavailable"
-msgstr "Organization policies need an organization role, so this tenant's policies are shown instead. An organization owner can grant you a role."
+msgid "policies.org-no-permission-description"
+msgstr "Organization policies need the `org_settings:read` and `org_tenants:read` permissions, which every organization role includes. An organization owner can grant one. This tenant's policies are under Compliance."
+
+#. Title shown to someone who lacks the permissions to see the organization's policies.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.org-no-permission-title"
+msgstr "You need access to view organization policies"
 
 #. Chip in the confirmation that says which organization is affected. The placeholder is an organization name.
 #. js-lingui-explicit-id
@@ -16734,11 +16722,11 @@ msgstr "A pattern can have at most 256 characters."
 msgid "policies.patterns-none"
 msgstr "None"
 
-#. Added to the help text of a list of patterns. The placeholder is the organization's patterns, separated by commas.
+#. Line under the tenant's list of allowed publishers. A tenant list can only narrow the organization's. The placeholder is a list of patterns, or the text used when any publisher is accepted.
 #. js-lingui-explicit-id
 #: src/app/screens/policies/policies.messages.ts
-msgid "policies.patterns-org-note"
-msgstr "The organization sets: {patterns}."
+msgid "policies.publishers-baseline"
+msgstr "Organization allows: {patterns}"
 
 #. Why the form can't be edited. settings:write is a permission key and stays as written.
 #. js-lingui-explicit-id
@@ -16775,6 +16763,12 @@ msgstr "Couldn't save the settings. {reason}"
 #: src/app/screens/policies/policies.messages.ts
 msgid "policies.saved"
 msgstr "Settings saved"
+
+#. Line under the tenant's list of packages that must have an attestation. The organization's patterns always apply; the tenant can add more. The placeholder is a list of patterns, or None.
+#. js-lingui-explicit-id
+#: src/app/screens/policies/policies.messages.ts
+msgid "policies.scope-baseline"
+msgstr "Organization requires attestations for: {patterns}"
 
 #. Advisory severity level.
 #. js-lingui-explicit-id

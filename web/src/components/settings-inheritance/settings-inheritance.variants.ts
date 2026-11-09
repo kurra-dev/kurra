@@ -7,11 +7,11 @@ export const fillColumn =
 export const headerCluster = "flex min-w-0 flex-wrap items-center gap-2";
 export const orgValue = "block text-small text-fg-muted";
 export const chipFit = "h-auto min-h-5 max-w-full min-w-0 whitespace-normal";
-export const comparisonWrap = "min-w-0";
-export const cellRemove =
-  "block rounded-control bg-diff-remove-bg px-2 py-1 text-fg-default";
-export const cellAdd =
-  "block rounded-control bg-diff-add-bg px-2 py-1 text-fg-default";
+// Full-width lines in the row's control column: under the control, above the row's action.
+export const orgMinimum =
+  "flex basis-full items-start gap-1 text-small text-fg-muted [&_svg]:shrink-0";
+export const ignoredNote =
+  "flex basis-full items-start gap-1 text-small text-verdict-quarantine [&_svg]:shrink-0";
 // Room for the label and a wrapped chip, so a row keeps its height inherited or overridden (G-83).
 export const reservedChip = "[&_[data-slot=settings-row-heading]]:min-h-12";
 // The action bar stacks under container 480 (SIH-09); the form footer's own tier is 360.
