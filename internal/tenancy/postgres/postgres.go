@@ -293,7 +293,7 @@ func (s *Store) ListOrgMembers(ctx context.Context, organizationID string) ([]te
 		if !ok {
 			i = len(members)
 			indexByEmail[row.Email] = i
-			members = append(members, tenancy.OrgMember{Email: row.Email})
+			members = append(members, tenancy.OrgMember{Email: row.Email, Tenants: []tenancy.OrgMemberTenant{}})
 		}
 		if row.TenantID == "" {
 			// No live membership anywhere yet — surfaced as a member with
