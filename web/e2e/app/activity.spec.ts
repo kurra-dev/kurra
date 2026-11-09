@@ -138,12 +138,12 @@ test.describe("table", () => {
         els.map((el) => Math.round(el.getBoundingClientRect().x)),
       );
     expect(new Set(items).size).toBeGreaterThanOrEqual(2);
-    // A typical event adds a few rows of facts, not a screen.
-    expect(box.height).toBeLessThan(320);
+    // A typical event adds a few rows of facts and the raw JSON, whose box stops at 320px.
+    expect(box.height).toBeLessThan(680);
     expect(before.height).toBeLessThan(48);
   });
 
-  test("a long detail value wraps inside its own scroll area instead of stretching the row", async ({
+  test("a long detail value wraps inside the raw JSON's scroll area instead of stretching the row", async ({
     page,
   }) => {
     await mockActivity(page, {
@@ -165,13 +165,13 @@ test.describe("table", () => {
       .getByRole("button", { name: /^Show details for/ })
       .click();
     const detail = page.locator("[data-slot=table-row-detail]").first();
-    const raw = detail.getByRole("group", { name: "Details" });
+    const raw = detail.getByRole("region", { name: /Raw JSON/ });
     await expect(raw).toBeVisible();
     const box = (await detail.boundingBox())!;
     const rawBox = (await raw.boundingBox())!;
-    expect(rawBox.height).toBeLessThanOrEqual(130);
+    expect(rawBox.height).toBeLessThanOrEqual(320);
     expect(rawBox.x + rawBox.width).toBeLessThanOrEqual(box.x + box.width);
-    expect(box.height).toBeLessThan(420);
+    expect(box.height).toBeLessThan(680);
     expect(await raw.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(
       true,
     );

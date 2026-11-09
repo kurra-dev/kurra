@@ -45,9 +45,7 @@ the id when the person is unknown; "System" when empty; "Deployment configuratio
 `service_principal:<id>`, named from the current tenant's principals when the caller holds `service_principals:read`, else the first 8
 characters of the id; a workload identity exchange adds ", run by <CI actor>" from `metadata.ci_actor` and the detail shows it as CI actor.
 `metadata` is the event's structured context, keys varying by action and absent when there are none; the feed never includes the
-request origin (`ip`, `user_agent`). The row detail lists the metadata as labelled rows after Details (`metadata.ts`: known
-keys such as decision, applies_to, scope, accepted_advisory_ids and expires_at in words, other keys as recorded; `ci_actor` is
-not repeated). An exchange that matched no trust policy has no principal: its actor is the CI actor itself, shown
+request origin (`ip`, `user_agent`). The row detail shows the metadata, with the detail, only in its raw JSON. An exchange that matched no trust policy has no principal: its actor is the CI actor itself, shown
 as recorded), **Resource** (`artifact`, mono), **Tenant** (name; "Organization"
 for organization-level events), **Details** (`detail`, mono, shown from the widest tier; priority 3). Every column sorts the
 events loaded so far (the API itself is newest-first only). There is no Result or IP column because the API records neither.
@@ -130,8 +128,9 @@ unavailable state.
 
 ## States
 
-Row detail: the expanded row spans the whole row (a `description-list` grid, three columns at wide widths, fewer below) with the local time (the UTC time is its hover), the raw action code, the actor (copyable) and the ids (copyable), and the resource and detail as full-width blocks with a height limit and their own keyboard-reachable
-scroll. The e2e measures it (right edge at the row's content edge, under 320px tall for a typical event). This needed a fix in `table.css`: the
+Row detail: the expanded row spans the whole row (a `description-list` grid, three columns at wide widths, fewer below) with the local time (the UTC time is its hover), the raw action code, the actor (copyable) and the ids (copyable), the resource as a full-width block with a height limit and its own keyboard-reachable
+scroll, and last the whole event as JSON in a `code-block` (line numbers, wrap, copy; 320px tall at most, then it scrolls). The e2e
+measures it (right edge at the row's content edge). This needed a fix in `table.css`: the
 detail `td` stayed a table cell inside a block row, shrank to its content and collapsed a full-width child to 0 wide (see the handoff notes).
 
 Loading: the table's own skeleton after 300ms (G-62), toolbar disabled during the first load. Error: the table's alert with
