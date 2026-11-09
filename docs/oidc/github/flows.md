@@ -91,7 +91,7 @@ sequenceDiagram
     end
 ```
 
-## First login, self-signup deployment (`KURRA_GITHUB_ALLOW_SIGNUP=true`)
+## First login, self-signup deployment (`KURRA_GITHUB_ALLOW_SIGNUP=true`, SaaS only)
 
 No join rule matched and no invite (or the person declines it): `provision`
 can't resolve a tenant synchronously, so it hands the browser off to an

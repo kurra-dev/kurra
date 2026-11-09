@@ -41,11 +41,11 @@ func newSeedEnv(t *testing.T) seedEnv {
 	}
 
 	rbacStore := rbacpg.New(database)
-	s := stores{orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
+	s := stores{tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
 
 	suffix := fmt.Sprintf("%d", time.Now().UnixNano())
 	sl := slugs{defaultSlug: "pd-" + suffix, secondarySlug: "ps-" + suffix, acmeSlug: "pa-" + suffix}
-	org, err := s.orgs.CreateOrganization(ctx, "Persona test "+suffix)
+	org, err := orgpg.New(database).CreateOrganization(ctx, "Persona test "+suffix)
 	if err != nil {
 		t.Fatalf("CreateOrganization: %v", err)
 	}

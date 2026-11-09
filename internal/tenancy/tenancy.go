@@ -120,6 +120,15 @@ type OrganizationProvisioner interface {
 	ProvisionOrganization(ctx context.Context, p NewOrganization) (ProvisionedOrganization, error)
 }
 
+// OwnerClaimer hands an organization with no owner to its first person.
+type OwnerClaimer interface {
+	// ClaimOrganizationOwner makes email's user the owner of tenantID's
+	// organization and an admin of tenantID, creating the user if needed.
+	// claimed is false, and nothing changes, when the organization already
+	// has an owner with a different email.
+	ClaimOrganizationOwner(ctx context.Context, tenantID, email string) (user User, claimed bool, err error)
+}
+
 // Tenant is a business unit/function within an Organization (see
 // internal/org) — the isolation boundary for artifacts, tokens, and
 // usage, but no longer the top-level billing entity that was before

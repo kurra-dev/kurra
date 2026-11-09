@@ -31,6 +31,7 @@ const (
 	ActionTenantInviteDecline           = "tenant.invite.decline"
 	ActionOrganizationUpdate            = "organization.update"
 	ActionOrganizationSelfSignup        = "organization.self_signup"
+	ActionOrganizationOwnerClaim        = "organization.owner_claim"
 	ActionOrgMembershipGrant            = "organization.membership.grant"
 	ActionOrgMembershipRemove           = "organization.membership.remove"
 	ActionSessionCreate                 = "session.create"
