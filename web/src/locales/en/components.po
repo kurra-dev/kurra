@@ -3697,41 +3697,17 @@ msgstr "More actions"
 msgid "segmented-control.label-with-count"
 msgstr "{label}, {count}"
 
-#. Line under an organization setting. The first number is how many tenants the setting applies to. The second is how many of them have set their own value instead. Override is a noun here.
+#. Line under an organization setting. The first number is how many tenants the setting applies to. The second is how many of them store a value of their own, which can only be stricter.
 #. js-lingui-explicit-id
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.applies-to"
-msgstr "Applies to {total, plural, one {# tenant} other {# tenants}}, {overriding, plural, one {# override} other {# overrides}}"
+msgid "settings-inheritance.applies-to-own"
+msgstr "Applies to {total, plural, one {# tenant} other {# tenants}}, {overriding, plural, one {# sets its own value} other {# set their own value}}"
 
-#. Table column header: the value the organization has set for the setting.
+#. Line under a tenant setting. The organization's value is the least strict value a tenant may use. The placeholder is the value, for example Moderate or 30 days.
 #. js-lingui-explicit-id
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.column-organization"
-msgstr "Organization"
-
-#. Table column header: the name of the setting. A noun.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.column-setting"
-msgstr "Setting"
-
-#. Table column header: whether the value is inherited from the organization or overridden by the tenant.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.column-source"
-msgstr "Source"
-
-#. Table column header: the value that applies in the tenant after the organization's settings are taken into account.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.column-tenant"
-msgstr "Effective in tenant"
-
-#. Toggle button that shows a table of the organization's values next to the values in effect for the tenant. A verb.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.compare-label"
-msgstr "Compare with organization"
+msgid "settings-inheritance.baseline-help"
+msgstr "Organization minimum: {formatted}"
 
 #. Button in the footer bar that throws away the unsaved changes. Discard is a verb.
 #. js-lingui-explicit-id
@@ -3739,23 +3715,17 @@ msgstr "Compare with organization"
 msgid "settings-inheritance.discard-label"
 msgstr "Discard changes"
 
-#. Chip on a tenant setting that has no value of its own and follows the organization's value.
+#. Chip on a tenant setting whose own value is less strict than the organization's minimum, so the minimum applies instead.
 #. js-lingui-explicit-id
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.inherited-chip"
-msgstr "Inherited from organization"
+msgid "settings-inheritance.ignored-chip"
+msgstr "Below organization minimum"
 
-#. Why an inherited setting is read-only. Override is the name of a button. The organization's settings win over a tenant's, so an override has to stay within what the organization allows.
+#. Warning under a tenant setting whose own value the organization's minimum overrules. The first placeholder is the tenant's value, the second the value that applies.
 #. js-lingui-explicit-id
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.inherited-reason"
-msgstr "This value comes from the organization, and organization settings take precedence over tenant settings. Choose Override to set a value for this tenant."
-
-#. Line under a tenant setting that shows what the organization has set. The placeholder is the value, for example Moderate or 30 days.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.inherited-value-help"
-msgstr "Organization value: {formatted}"
+msgid "settings-inheritance.ignored-help"
+msgstr "This tenant's value ({own}) is less strict than the organization minimum, so {applied} applies."
 
 #. Chip on a tenant setting the organization controls. The tenant can't change it.
 #. js-lingui-explicit-id
@@ -3769,47 +3739,11 @@ msgstr "Set by organization"
 msgid "settings-inheritance.locked-reason"
 msgstr "Set by the organization. Tenants can't change it."
 
-#. Chip on a tenant setting that has its own value stored instead of the organization's.
+#. Chip on a tenant setting that stores its own value, equal to the organization's minimum.
 #. js-lingui-explicit-id
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.overridden-chip"
-msgstr "Overridden"
-
-#. Chip on a tenant setting that has been overridden in the form but not saved yet.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.overridden-unsaved-chip"
-msgstr "Overridden, unsaved"
-
-#. Button that lets a tenant set its own value for an inherited setting. A verb.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.override-action"
-msgstr "Override"
-
-#. Accessible name of the Override button. The placeholder is the setting name. Must start with the visible text Override.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.override-action-label"
-msgstr "Override {setting}"
-
-#. Button that removes a tenant's own value so the setting follows the organization again.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.reset-action"
-msgstr "Reset to inherited value"
-
-#. Accessible name of the reset button. The placeholder is the setting name.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.reset-action-label"
-msgstr "Reset {setting} to inherited value"
-
-#. Notification after a setting is reset. The placeholder is the setting name, which starts the sentence.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.reset-toast"
-msgstr "{setting} reset to inherited value"
+msgid "settings-inheritance.same-chip"
+msgstr "Same as organization"
 
 #. Button in the footer bar that saves the changed settings.
 #. js-lingui-explicit-id
@@ -3817,19 +3751,13 @@ msgstr "{setting} reset to inherited value"
 msgid "settings-inheritance.save-label"
 msgstr "Save changes"
 
-#. Table cell: the value comes from the organization.
+#. Chip on a tenant setting whose own value is stricter than the organization's minimum.
 #. js-lingui-explicit-id
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.source-organization"
-msgstr "Inherited"
+msgid "settings-inheritance.stricter-chip"
+msgstr "Stricter here"
 
-#. Table cell: the tenant has its own value.
-#. js-lingui-explicit-id
-#: src/components/settings-inheritance/settings-inheritance.messages.ts
-msgid "settings-inheritance.source-tenant"
-msgstr "Overridden"
-
-#. Button in the reset notification that puts the tenant's own value back. A verb.
+#. Button in the notification that puts the tenant's own value back. A verb.
 #. js-lingui-explicit-id
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
 msgid "settings-inheritance.undo-label"
@@ -3840,6 +3768,30 @@ msgstr "Undo"
 #: src/components/settings-inheritance/settings-inheritance.messages.ts
 msgid "settings-inheritance.unsaved-changes"
 msgstr "Unsaved changes"
+
+#. Button that removes a tenant's own value so the organization's minimum applies again. A verb phrase.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.use-minimum-action"
+msgstr "Use organization minimum"
+
+#. Accessible name of the button that removes the tenant's own value. The placeholder is the setting name. Must start with the visible text.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.use-minimum-action-label"
+msgstr "Use organization minimum for {setting}"
+
+#. Notification after a tenant's own value is removed. The placeholder is the setting name, which starts the sentence.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.use-minimum-toast"
+msgstr "{setting} now uses the organization minimum"
+
+#. Tooltip on the button that removes a tenant's own value. The placeholder is the organization's value, for example 30 days.
+#. js-lingui-explicit-id
+#: src/components/settings-inheritance/settings-inheritance.messages.ts
+msgid "settings-inheritance.use-minimum-tooltip"
+msgstr "Removes this tenant's value, so the organization minimum applies: {formatted}"
 
 #. Chip on a tenant setting whose value comes from the organization the tenant belongs to.
 #. js-lingui-explicit-id

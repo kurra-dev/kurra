@@ -558,7 +558,7 @@ const cases: Case[] = [
   },
   {
     id: "policies",
-    name: "policies: the tenant's and the organization's settings",
+    name: "policies: the tenant's settings and the organization's minimums",
     path: "/dashboard/compliance/policies",
     permissions: [
       "governance:read",
@@ -568,6 +568,15 @@ const cases: Case[] = [
     ],
     requests: [
       /\/tenants\/t1\/settings\?include=own$/,
+      /\/organizations\/o1\/settings$/,
+    ],
+  },
+  {
+    id: "policies",
+    name: "organization policies: the organization's and its tenants' settings",
+    path: "/dashboard/organization/policies",
+    permissions: ["org_settings:read", "org_tenants:read"],
+    requests: [
       /\/organizations\/o1\/settings$/,
       /\/organizations\/o1\/tenants$/,
     ],

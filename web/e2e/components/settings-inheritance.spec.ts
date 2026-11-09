@@ -23,7 +23,8 @@ import {
 } from "../support/visual";
 
 // The specimen draws one live demo and no `.state` cell: every state is `visual: false`. Rows below prove the
-// contract in the real browser; the last block diffs the demo (`#c-settings-inheritance .x-sih`) with two states.
+// contract in the real browser; the last block diffs the demo (`#c-settings-inheritance .x-sih`) with the
+// `specimen` state. The specimen still draws the earlier Override flow and comparison table (see HANDOFFS).
 const SLUG = "settings-inheritance";
 type Theme = "light" | "dark";
 const THEMES: Theme[] = ["light", "dark"];
@@ -97,45 +98,30 @@ test.describe("settings-inheritance layout", () => {
     });
   }
 
-  test("P1 SIH-09 [viewport]: the comparison is a full table from 720 and two-line rows below, inside its own container", async ({
-    page,
-  }) => {
-    await open(page, "compare", { content: 960 });
-    await expect(page.getByRole("columnheader")).toHaveCount(4);
-    expect(await page.getByRole("columnheader").first().isVisible()).toBe(true);
-    await open(page, "compare", { content: 600 });
-    expect(await noHScroll(page)).toBe(true);
-  });
-
-  test("P2 SIH-09 [viewport]: at 390x844 the comparison of 12 rows scrolls inside its own container only (G-78)", async ({
+  test("P2 SIH-09 [viewport]: at 390x844 the below-minimum warning wraps inside its row (G-78)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(
-      `/?${new URLSearchParams({ c: SLUG, s: "compare", theme: "light", w: "390", cw: "358" })}`,
+      `/?${new URLSearchParams({ c: SLUG, s: "below-minimum", theme: "light", w: "390", cw: "358" })}`,
     );
     await page.waitForFunction(() => window.__KURRA_READY__ === true);
     // The harness stage adds a 1px border each side; nothing of the page itself is wider than the 390 stage.
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth),
     ).toBeLessThanOrEqual(392);
-    const wrap = page.locator('[data-slot="settings-inheritance-comparison"]');
-    const b = await box(wrap);
+    const warning = row(page, "min-age").locator(
+      '[data-slot="settings-inheritance-ignored"]',
+    );
+    const b = await box(warning);
     expect(b.x + b.width).toBeLessThanOrEqual(390);
-    const scroll = wrap.locator('[data-slot="table-scroll"]');
-    expect(
-      await scroll.evaluate((n) => getComputedStyle(n).overflowX),
-    ).not.toBe("visible");
-    expect(await page.getByRole("row").count()).toBeGreaterThanOrEqual(9);
   });
 
   test("P1 SIH-09 [viewport]: the action bar stacks under 480 and the primary stays reachable", async ({
     page,
   }) => {
     await open(page, "tenant-page", { content: 400 });
-    await row(page, "min-age")
-      .getByRole("button", { name: /Override/ })
-      .click();
+    await row(page, "min-age").getByRole("textbox").fill("14");
     const discard = await box(page.getByRole("button", { name: "Discard" }));
     const save = await box(page.getByRole("button", { name: "Save changes" }));
     expect(save.y).not.toBe(discard.y);
@@ -145,36 +131,38 @@ test.describe("settings-inheritance layout", () => {
 
 test.describe("settings-inheritance states", () => {
   for (const theme of THEMES) {
-    // P3 G-83: the row box does not change between inherited and overridden.
-    test(`P3 G-83 [visual][${theme}]: the row height is identical inherited and overridden`, async ({
+    // P3 G-83: the way back is a line under the organization's minimum, so only the row's height changes; the label
+    // and the control stay where they were.
+    test(`P3 G-83 [visual][${theme}]: the label and control keep their place between following and stricter`, async ({
       page,
     }) => {
       await open(page, "tenant-page", { theme });
       const el = row(page, "retention");
-      const overridden = await box(el);
-      await el.getByRole("button", { name: "Reset to inherited" }).click();
-      await expect(
-        el.getByRole("button", { name: "Override Cache retention" }),
-      ).toBeVisible();
-      const inherited = await box(el);
-      expect(inherited.height).toBeCloseTo(overridden.height, 0);
-      expect(inherited.width).toBeCloseTo(overridden.width, 0);
+      const label = () => box(el.locator('[data-slot="settings-row-label"]'));
+      const control = () => box(el.getByRole("textbox"));
+      const [labelBefore, controlBefore] = [await label(), await control()];
+      await el
+        .getByRole("button", { name: "Use organization minimum" })
+        .click();
+      await expect(el).toHaveAttribute("data-standing", "follows");
+      const [labelAfter, controlAfter] = [await label(), await control()];
+      expect(labelAfter.y).toBeCloseTo(labelBefore.y, 0);
+      expect(controlAfter.x).toBeCloseTo(controlBefore.x, 0);
+      expect(controlAfter.y).toBeCloseTo(controlBefore.y, 0);
       await page.screenshot({
         path: path.join(VISUAL_DIR, "out", SLUG, `p3-${theme}.png`),
       });
     });
 
-    test(`P3 [visual][${theme}]: overriding shows the pre-filled control, the unsaved chip and the sticky action bar; save error keeps edits`, async ({
+    test(`P3 [visual][${theme}]: editing in place shows the row's unsaved mark and the sticky action bar; save error keeps edits`, async ({
       page,
     }) => {
       await open(page, "save-error", { theme });
       const el = row(page, "min-age");
-      await el.getByRole("button", { name: /Override/ }).click();
       await expect(el.getByRole("textbox")).toHaveValue("7");
+      await el.getByRole("textbox").fill("14");
       await expect(
-        el
-          .locator('[data-slot="chip"]')
-          .filter({ hasText: "Overridden, unsaved" }),
+        el.locator('[data-slot="settings-row-dirty"]'),
       ).toBeVisible();
       const bar = page.locator('[data-slot="form-layout-footer"]');
       await expect(bar).toBeVisible();
@@ -182,7 +170,7 @@ test.describe("settings-inheritance states", () => {
       await expect(
         page.getByText("The settings could not be saved. Try again."),
       ).toBeVisible();
-      await expect(el.getByRole("textbox")).toHaveValue("7");
+      await expect(el.getByRole("textbox")).toHaveValue("14");
     });
 
     test(`P8 [axe][${theme}]: zero violations in every state`, async ({
@@ -190,7 +178,7 @@ test.describe("settings-inheritance states", () => {
     }) => {
       for (const s of [
         "tenant-page",
-        "compare",
+        "below-minimum",
         "organization-page",
         "no-permission",
       ]) {
@@ -198,9 +186,7 @@ test.describe("settings-inheritance states", () => {
         await expectNoAxeViolations(page);
       }
       await open(page, "save-error", { theme });
-      await row(page, "min-age")
-        .getByRole("button", { name: /Override/ })
-        .click();
+      await row(page, "min-age").getByRole("textbox").fill("14");
       await page.getByRole("button", { name: "Save changes" }).click();
       await page.getByText("The settings could not be saved").waitFor();
       await expectNoAxeViolations(page);
@@ -211,10 +197,10 @@ test.describe("settings-inheritance states", () => {
     });
 
     // P9 the pairs of contract 5.3 as built (settings-row draws the overridden chip subtle, see HANDOFFS).
-    test(`P9 [contrast][${theme}]: chips, org text, and comparison cells reach 4.5`, async ({
+    test(`P9 [contrast][${theme}]: chips, the organization minimum and the below-minimum warning reach 4.5`, async ({
       page,
     }) => {
-      await open(page, "compare", { theme });
+      await open(page, "below-minimum", { theme });
       const pairs: [Locator, Locator | null][] = [
         [
           row(page, "min-age").locator('[data-slot="chip"]'),
@@ -239,38 +225,21 @@ test.describe("settings-inheritance states", () => {
           : b;
         expect(ratio(f, bgc)).toBeGreaterThanOrEqual(4.5);
       }
-      const orgCell = page
-        .locator('[data-slot="settings-inheritance-comparison"] td span')
-        .filter({ hasText: "- 90 days" });
-      const tenCell = page
-        .locator('[data-slot="settings-inheritance-comparison"] td span')
-        .filter({ hasText: "+ 30 days" });
-      expect(
-        ratio(
-          rgb(await style(orgCell, "color")),
-          rgb(await style(orgCell, "background-color")),
+      const panel = rgb(
+        await style(
+          page.locator('[data-slot="settings-inheritance-group"]').first(),
+          "background-color",
         ),
-      ).toBeGreaterThanOrEqual(4.5);
-      expect(
-        ratio(
-          rgb(await style(tenCell, "color")),
-          rgb(await style(tenCell, "background-color")),
-        ),
-      ).toBeGreaterThanOrEqual(4.5);
-      const help = row(page, "min-age").locator(
-        '[data-slot="settings-inheritance-org-value"]',
       );
-      expect(
-        ratio(
-          rgb(await style(help, "color")),
-          rgb(
-            await style(
-              page.locator('[data-slot="settings-inheritance-group"]').first(),
-              "background-color",
-            ),
-          ),
-        ),
-      ).toBeGreaterThanOrEqual(4.5);
+      for (const slot of [
+        "settings-inheritance-org-value",
+        "settings-inheritance-ignored",
+      ]) {
+        const text = row(page, "min-age").locator(`[data-slot="${slot}"]`);
+        expect(
+          ratio(rgb(await style(text, "color")), panel),
+        ).toBeGreaterThanOrEqual(4.5);
+      }
     });
   }
 
@@ -282,19 +251,21 @@ test.describe("settings-inheritance states", () => {
       { contrast: "more" as const },
     ]) {
       await page.emulateMedia(emulate);
-      await open(page, "compare");
+      await open(page, "below-minimum");
       for (const [id, word] of [
-        ["min-age", "Inherited from organization"],
-        ["retention", "Overridden"],
+        ["min-age", "Below organization minimum"],
+        ["retention", "Stricter here"],
         ["ecosystems", "Set by organization"],
       ] as const) {
         const chip = row(page, id).locator('[data-slot="chip"]').last();
         await expect(chip).toContainText(word);
         expect(await chip.locator("svg").count()).toBe(1);
       }
-      await expect(
-        page.getByRole("cell", { name: /Overridden/ }).first(),
-      ).toBeVisible();
+      const warning = row(page, "min-age").locator(
+        '[data-slot="settings-inheritance-ignored"]',
+      );
+      await expect(warning).toContainText("is ignored");
+      expect(await warning.locator("svg").count()).toBe(1);
     }
   });
 
@@ -303,9 +274,7 @@ test.describe("settings-inheritance states", () => {
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "tenant-page");
-    await row(page, "min-age")
-      .getByRole("button", { name: /Override/ })
-      .click();
+    await row(page, "min-age").getByRole("textbox").fill("14");
     const bar = page.locator('[data-slot="form-layout-footer"]');
     await expect(bar).toBeVisible();
     const t = await style(bar, "transition-duration");
@@ -313,12 +282,12 @@ test.describe("settings-inheritance states", () => {
     expect(await style(bar, "animation-name")).toBe("none");
   });
 
-  test("P6 G-27 [keyboard]: real Tab order reaches the control then Override with a visible ring", async ({
+  test("P6 G-27 [keyboard]: real Tab order reaches the control then Use organization minimum with a visible ring", async ({
     page,
   }) => {
     await open(page, "tenant-page");
-    const target = row(page, "min-age").getByRole("button", {
-      name: /Override/,
+    const target = row(page, "retention").getByRole("button", {
+      name: "Use organization minimum",
     });
     await page.locator("body").click({ position: { x: 1, y: 1 } });
     for (let i = 0; i < 40; i++) {
@@ -331,7 +300,7 @@ test.describe("settings-inheritance states", () => {
     expect(outline !== "none" || shadow !== "none").toBe(true);
   });
 
-  test("P7 G-21 [viewport]: with a coarse pointer Override and Reset are at least 44px tall", async ({
+  test("P7 G-21 [viewport]: with a coarse pointer Use organization minimum is at least 44px tall", async ({
     browser,
   }) => {
     const context = await browser.newContext({
@@ -341,15 +310,11 @@ test.describe("settings-inheritance states", () => {
     const page = await context.newPage();
     try {
       await openState(page, { slug: SLUG, stateId: "tenant-page", width: 390 });
-      const override = await box(
-        row(page, "min-age").getByRole("button", { name: /Override/ }),
-      );
       const reset = await box(
         row(page, "retention").getByRole("button", {
-          name: "Reset to inherited",
+          name: "Use organization minimum",
         }),
       );
-      expect(override.height).toBeGreaterThanOrEqual(44);
       expect(reset.height).toBeGreaterThanOrEqual(44);
     } finally {
       await context.close();
@@ -358,31 +323,27 @@ test.describe("settings-inheritance states", () => {
 });
 
 test.describe("settings-inheritance flows", () => {
-  test("P11 [unit]: Override Cache retention, set 30, Save, Reset with no dialog, Undo", async ({
+  test("P11 [unit]: edit Storage limit in place, Save, Use organization minimum with no dialog, Undo", async ({
     page,
   }) => {
     await open(page, "tenant-page");
     const el = row(page, "storage");
-    await el.getByRole("button", { name: "Override Storage limit" }).click();
     const input = el.getByRole("textbox");
     await expect(input).toHaveValue("500");
+    await expect(el.getByText("Organization minimum: 500 GB")).toBeVisible();
     await input.fill("300");
-    await expect(page.getByText("Unsaved changes")).toBeVisible();
     await page.getByRole("button", { name: "Save changes" }).click();
-    await expect(el.getByText("Overridden", { exact: true })).toBeVisible();
-    await expect(el.getByText("Organization value: 500 GB")).toBeVisible();
-    await el.getByRole("button", { name: "Reset to inherited" }).click();
+    await expect(el.getByText("Stricter here", { exact: true })).toBeVisible();
+    await el.getByRole("button", { name: "Use organization minimum" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
       page
         .locator('[data-slot="toast-message"]')
-        .filter({ hasText: "Storage limit reset to inherited value" }),
+        .filter({ hasText: "Storage limit now uses the organization minimum" }),
     ).toBeVisible();
-    await expect(
-      el.getByRole("button", { name: "Override Storage limit" }),
-    ).toBeFocused();
+    await expect(el.getByRole("textbox")).toBeFocused();
     await page.getByRole("button", { name: "Undo" }).click();
-    await expect(el.getByText("Overridden", { exact: true })).toBeVisible();
+    await expect(el.getByText("Stricter here", { exact: true })).toBeVisible();
     await expect(el.getByRole("textbox")).toHaveValue("300");
   });
 
@@ -390,9 +351,7 @@ test.describe("settings-inheritance flows", () => {
     page,
   }) => {
     await open(page, "guard");
-    await row(page, "min-age")
-      .getByRole("button", { name: /Override/ })
-      .click();
+    await row(page, "min-age").getByRole("textbox").fill("14");
     await page.getByRole("button", { name: "Leave page" }).click();
     const guard = page.getByRole("group", { name: "Discard changes?" });
     await expect(guard).toBeVisible();
@@ -403,31 +362,8 @@ test.describe("settings-inheritance flows", () => {
     await page.keyboard.press("Escape");
     await expect(guard).toHaveCount(0);
     await page.getByRole("button", { name: "Leave page" }).click();
-    await page.getByRole("button", { name: "Discard changes" }).click();
+    await guard.getByRole("button", { name: "Discard changes" }).click();
     await expect(page.getByText("Left the page")).toBeVisible();
-  });
-
-  test("P13 [unit]: the toggle adds the Table below the Panels with its caption and marks the changed row", async ({
-    page,
-  }) => {
-    await open(page, "tenant-page", { content: 960 });
-    await page
-      .getByRole("button", { name: "Compare with organization" })
-      .click();
-    const table = page.getByRole("table", {
-      name: "Effective settings for platform-team",
-    });
-    await expect(table).toBeVisible();
-    const last = await box(
-      page.locator('[data-slot="settings-inheritance-group"]').last(),
-    );
-    const t = await box(table);
-    expect(t.y).toBeGreaterThanOrEqual(last.y + last.height);
-    await expect(
-      table
-        .getByRole("row", { name: /Cache retention/ })
-        .getByText("Overridden"),
-    ).toBeVisible();
   });
 });
 
@@ -530,13 +466,6 @@ const PAIRS = [
     reason:
       "specimen hand-draws the row (240px label column, chips after the control, 96px inputs, spans for values), its own panel header (font t-sub, 12px padding) and toggle; the real settings-row, panel, number-input, switch and chip are taller and place the chip beside the label",
   },
-  {
-    id: "specimen-compare",
-    compare: true,
-    selector: ".x-sih-cmp, .x-sih-cmpwrap, .x-sih-row, .x-composite-panel",
-    reason:
-      "specimen draws the comparison as a plain table in a padded wrapper with = prefixes; the real table has its own header strip, rows and chips, plus the same hand-drawn rows as the specimen state",
-  },
 ];
 const known = (id: string) => {
   const d = readManifest()[SLUG]?.find((st) => st.id === id)?.knownSpecDefect;
@@ -557,10 +486,6 @@ for (const pair of PAIRS) {
         });
         const spec = await ctx.newPage();
         await openSpecimen(spec, width, theme);
-        if (pair.compare) {
-          await spec.locator("[data-sih-cmp]").click();
-          await spec.locator("[data-sih-table]").waitFor({ state: "visible" });
-        }
         const demo = spec.locator("#c-settings-inheritance .x-sih").first();
         await demo.scrollIntoViewIfNeeded();
         const b = (await demo.boundingBox())!;

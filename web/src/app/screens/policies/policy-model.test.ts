@@ -62,6 +62,7 @@ describe("tenantStates", () => {
       kind: "overridden",
       value: "moderate",
       inherited: "moderate",
+      ignored: "low",
     });
   });
 
@@ -134,6 +135,25 @@ describe("applyTenantChanges", () => {
       { id: ecoId("pypi"), value: true },
     ]);
     expect(removed).toEqual({ ok: true, value: {} });
+  });
+
+  it("drops a stored value the organization's minimum overrules, which the server would refuse, but keeps one being changed", () => {
+    const own = {
+      advisory_block_severity: "low",
+      min_age_days: 3,
+      other: 1,
+    };
+    const org = { advisory_block_severity: "high", min_age_days: 7 };
+    expect(apply(own, org, [{ id: ecoId("pypi"), value: false }])).toEqual({
+      ok: true,
+      value: { other: 1, disabled_ecosystems: ["pypi"] },
+    });
+    expect(
+      apply(own, org, [{ id: settingId("block"), value: "critical" }]),
+    ).toEqual({
+      ok: true,
+      value: { other: 1, advisory_block_severity: "critical" },
+    });
   });
 });
 
@@ -238,6 +258,18 @@ describe("minimum release age", () => {
     orgMap: Record<string, unknown>,
     changes: { id: string; value: string | number | boolean }[],
   ) => applyTenantChanges(own, orgMap, tenantStates(own, orgMap), changes, m);
+
+  it("marks the tenant's days ignored when they are fewer than the organization's", () => {
+    expect(tenantStates({ min_age_days: 3 }, org)[MIN_AGE_IDS.days]).toEqual({
+      kind: "overridden",
+      value: 7,
+      inherited: 7,
+      ignored: 3,
+    });
+    expect(
+      tenantStates({ min_age_days: 14 }, org)[MIN_AGE_IDS.days],
+    ).not.toHaveProperty("ignored");
+  });
 
   it("owns its four keys", () => {
     for (const k of [

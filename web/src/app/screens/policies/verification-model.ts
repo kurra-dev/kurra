@@ -179,11 +179,13 @@ export function patternListProblem(
 const modeState = (own: SettingsMap, org: SettingsMap, key: string) => {
   const floor = modeOf(org[key]) ?? "off";
   const mine = modeOf(own[key]);
+  const applied = mine ? stricter(mine, floor) : floor;
   return mine
     ? ({
         kind: "overridden",
-        value: stricter(mine, floor),
+        value: applied,
         inherited: floor,
+        ...(applied !== mine ? { ignored: mine } : {}),
       } as const)
     : ({ kind: "inherited", inherited: floor } as const);
 };

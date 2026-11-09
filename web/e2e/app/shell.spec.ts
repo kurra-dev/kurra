@@ -60,7 +60,6 @@ test.describe("signed-in render", () => {
       Roles: "/dashboard/access/rbac/roles",
       "Blocked packages": "/dashboard/compliance/blocked",
       "Security advisories": "/dashboard/compliance/security",
-      Policies: "/dashboard/compliance/policies",
       Settings: "/dashboard/organization/settings",
       "Organization members": "/dashboard/organization/members",
       Tenants: "/dashboard/organization/tenants",
@@ -71,6 +70,17 @@ test.describe("signed-in render", () => {
         nav.getByRole("link", { name: new RegExp(`^${label}`) }),
       ).toHaveAttribute("href", href);
     }
+    // Compliance has this tenant's Policies, Organization the organization's.
+    const policies = nav.getByRole("link", { name: /^Policies/ });
+    await expect(policies).toHaveCount(2);
+    await expect(policies.nth(0)).toHaveAttribute(
+      "href",
+      "/dashboard/compliance/policies",
+    );
+    await expect(policies.nth(1)).toHaveAttribute(
+      "href",
+      "/dashboard/organization/policies",
+    );
     // Pages not built yet are entries that are not links: no href, focusable, disabled, named by the label.
     for (const label of ["Usage and plan"]) {
       const entry = nav.getByRole("link", { name: new RegExp(`^${label}`) });
