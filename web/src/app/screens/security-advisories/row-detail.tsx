@@ -35,7 +35,7 @@ export interface VerdictLookup {
 
 /**
  * The expanded row: every field the list returns, plus (when the tenant is entitled to advisory blocking) the
- * verdict's reasons and matched advisory ids. The row's advisories open in a drawer.
+ * verdict's reasons and matched advisory ids. The advisory count opens the row's advisories in a drawer.
  */
 export function RowDetail({
   row,
@@ -94,7 +94,18 @@ export function RowDetail({
           <SeverityPill severity={r.worst_severity} />
         </DescriptionListItem>
         <DescriptionListItem term={t.detailCount}>
-          {formatNumber(r.advisory_count)}
+          {r.advisories && r.advisories.length > 0 ? (
+            // Opening it from here must not count as a press outside an open drawer.
+            <Button
+              variant="secondary"
+              data-drawer-keep-open=""
+              onClick={onShowAdvisories}
+            >
+              {t.showAdvisories(r.advisory_count)}
+            </Button>
+          ) : (
+            formatNumber(r.advisory_count)
+          )}
         </DescriptionListItem>
         <DescriptionListItem term={t.detailChecked}>
           <Timestamp iso={r.checked_at} />
@@ -130,6 +141,28 @@ export function RowDetail({
             </DescriptionListItem>
           </>
         ) : null}
+        <DescriptionListItem term={t.detailExploit} className="col-span-full">
+          <section
+            aria-label={t.detailExploit}
+            data-slot="exploit-detail"
+            className="flex min-w-0 flex-col gap-2"
+          >
+            {epss ? (
+              <>
+                <p className="m-0 text-body">{m.narrative(epss)}</p>
+                <EpssMeter reading={epss} className="max-w-md" />
+                <p className="m-0 text-body text-fg-muted">
+                  {tier?.meaning} {tier?.action}
+                </p>
+              </>
+            ) : null}
+            <LikelihoodImpact
+              severity={r.worst_severity}
+              reading={epss}
+              kev={!!kev}
+            />
+          </section>
+        </DescriptionListItem>
         <DescriptionListItem term={t.openPackage} className="col-span-full">
           <Link
             href={href}
@@ -157,41 +190,6 @@ export function RowDetail({
           <KevDetail entry={kev} />
           <p className="m-0 text-small text-fg-muted">{km.perAdvisoryHint}</p>
         </section>
-      ) : null}
-      <section
-        aria-label={t.detailExploit}
-        data-slot="exploit-detail"
-        className="flex min-w-0 flex-col gap-2"
-      >
-        <h3 className="m-0 text-small-strong text-fg-default">
-          {t.detailExploit}
-        </h3>
-        {epss ? (
-          <>
-            <p className="m-0 text-body">{m.narrative(epss)}</p>
-            <EpssMeter reading={epss} className="max-w-md" />
-            <p className="m-0 text-body text-fg-muted">
-              {tier?.meaning} {tier?.action}
-            </p>
-          </>
-        ) : null}
-        <LikelihoodImpact
-          severity={r.worst_severity}
-          reading={epss}
-          kev={!!kev}
-        />
-      </section>
-      {r.advisories && r.advisories.length > 0 ? (
-        <div>
-          {/* Opening it from here must not count as a press outside an open drawer. */}
-          <Button
-            variant="secondary"
-            data-drawer-keep-open=""
-            onClick={onShowAdvisories}
-          >
-            {t.showAdvisories(r.advisory_count)}
-          </Button>
-        </div>
       ) : null}
     </div>
   );
