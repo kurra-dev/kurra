@@ -34,13 +34,15 @@ export function Section({
         {description ? (
           <p
             data-slot="org-settings-section-description"
-            className="m-0 max-w-[68ch] text-small text-fg-muted"
+            className="m-0 text-small text-fg-muted"
           >
             {description}
           </p>
         ) : null}
       </div>
-      <div className="grid min-w-0 gap-4">{children}</div>
+      <div className="grid min-w-0 gap-4 [&_[data-slot=empty-state-description]]:max-w-[min(600px,100%)] [&_[data-slot=empty-state-description]]:leading-[1.7]">
+        {children}
+      </div>
     </section>
   );
 }

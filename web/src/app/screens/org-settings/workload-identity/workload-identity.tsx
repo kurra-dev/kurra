@@ -453,7 +453,7 @@ export function WorkloadIdentity({
   return (
     <div data-slot="workload-identity" className="grid min-w-0 gap-4">
       <div className="flex min-w-0 flex-wrap items-start justify-between gap-x-6 gap-y-3">
-        <div className="grid min-w-0 max-w-[68ch] gap-2 text-small text-fg-muted">
+        <div className="grid min-w-0 flex-1 gap-2 text-small text-fg-muted">
           <p className="m-0">{t.intro}</p>
           <p className="m-0">
             {t.lifetimeNote(lifetimeWords(ttl, t))}{" "}
