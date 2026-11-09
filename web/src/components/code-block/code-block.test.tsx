@@ -626,4 +626,19 @@ describe("Nesting and section warnings", () => {
     );
     expect(warns.mock.calls.flat().join(" ")).toContain("does not nest");
   });
+
+  it("[unit] a block in a table's row detail does not warn", () => {
+    renderWithProviders(
+      <table>
+        <tbody>
+          <tr data-slot="table-row-detail">
+            <td>
+              <CodeBlock label="a" code="x" />
+            </td>
+          </tr>
+        </tbody>
+      </table>,
+    );
+    expect(warns.mock.calls.flat().join(" ")).not.toContain("does not nest");
+  });
 });
