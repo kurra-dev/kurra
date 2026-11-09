@@ -29,12 +29,38 @@ func singleTenantStore() getTenancy {
 
 func newGitHubHandler(t *testing.T, cfg config.Config, store tenancy.Store) *githubauth.Handler {
 	t.Helper()
+	return newGitHubHandlerFor(t, cfg, true, store)
+}
+
+func newGitHubHandlerFor(t *testing.T, cfg config.Config, singleOrganization bool, store tenancy.Store) *githubauth.Handler {
+	t.Helper()
 	cfg.GitHubClientID, cfg.GitHubClientSecret = "id", "secret"
 	if cfg.GitHubDefaultRole == "" {
 		cfg.GitHubDefaultRole = "reader"
 	}
 	var sessions session.Store = nopSessionStore{}
-	return newGitHubAuthExtension(context.Background(), cfg, "https://kurra.example", nil, sessions, store, nil, nil, noop.NewTracerProvider())
+	return newGitHubAuthExtension(context.Background(), cfg, singleOrganization, "https://kurra.example", nil, sessions, store, nil, nil, noop.NewTracerProvider())
+}
+
+// Self-signup creates an organization, so only SaaS honours it.
+func TestGitHubSelfSignupOnlyInSaaS(t *testing.T) {
+	cfg := config.Config{GitHubAllowSignup: true}
+	if h := newGitHubHandlerFor(t, cfg, true, singleTenantStore()); h == nil || h.Config.AllowSignup {
+		t.Fatalf("single organization: handler = %+v, want self-signup off", h)
+	}
+	if h := newGitHubHandlerFor(t, cfg, false, singleTenantStore()); h == nil || !h.Config.AllowSignup {
+		t.Fatalf("SaaS: handler = %+v, want self-signup on", h)
+	}
+}
+
+// Outside SaaS the first sign-in may claim the seeded tenant's organization.
+func TestGitHubOwnerClaimOnlyOutsideSaaS(t *testing.T) {
+	if h := newGitHubHandlerFor(t, config.Config{}, true, singleTenantStore()); h == nil || h.Config.OwnerClaimTenantID != "t1" {
+		t.Fatalf("single organization: handler = %+v, want owner claim into t1", h)
+	}
+	if h := newGitHubHandlerFor(t, config.Config{}, false, singleTenantStore()); h == nil || h.Config.OwnerClaimTenantID != "" {
+		t.Fatalf("SaaS: handler = %+v, want no owner claim", h)
+	}
 }
 
 // With only a GitHub client id/secret configured (no join rule, default tenant

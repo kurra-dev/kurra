@@ -28,8 +28,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/credential"
 	"github.com/kurra-dev/kurra/internal/db"
 	"github.com/kurra-dev/kurra/internal/devlogin"
-	"github.com/kurra-dev/kurra/internal/org"
-	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -37,8 +35,8 @@ import (
 )
 
 // slugs names the tenants the personas live in. defaultSlug must already
-// exist; the other two are created, the second in the default tenant's
-// organization and the third in a new organization.
+// exist; the other two are created in its organization, the deployment's
+// only one.
 type slugs struct {
 	defaultSlug   string
 	secondarySlug string
@@ -46,8 +44,6 @@ type slugs struct {
 }
 
 var defaultSlugs = slugs{defaultSlug: "default", secondarySlug: "secondary", acmeSlug: "acme-main"}
-
-const acmeOrgName = "Acme"
 
 type customRole struct {
 	name        string
@@ -131,12 +127,9 @@ var orgGrants = []orgGrant{
 	{"org-owner" + devlogin.PersonaEmailSuffix, tenantDefault, tenancy.OrgRoleOwner},
 	{"org-auditor" + devlogin.PersonaEmailSuffix, tenantDefault, tenancy.OrgRoleAuditor},
 	{"org-viewer" + devlogin.PersonaEmailSuffix, tenantDefault, tenancy.OrgRoleViewer},
-	{"acme-admin" + devlogin.PersonaEmailSuffix, tenantAcme, tenancy.OrgRoleOwner},
-	{"acme-viewer" + devlogin.PersonaEmailSuffix, tenantAcme, tenancy.OrgRoleViewer},
 }
 
 type stores struct {
-	orgs    org.Store
 	tenancy tenancy.Store
 	rbac    rbac.Store
 	// addOrgMember grants an org role; nil when the org_memberships table is missing, where the grants are skipped.
@@ -167,7 +160,7 @@ func main() {
 	}
 
 	rbacStore := rbacpg.New(database)
-	s := stores{orgs: orgpg.New(database), tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
+	s := stores{tenancy: tenancypg.New(database, rbacStore), rbac: rbacStore}
 	if waitForOrgMemberships(ctx, database, *waitOrgRoles) {
 		s.addOrgMember = orgMemberWriter(database)
 	}
@@ -191,17 +184,8 @@ func seed(ctx context.Context, s stores, sl slugs) error {
 		return err
 	}
 
-	acme, err := s.tenancy.GetTenantBySlug(ctx, sl.acmeSlug)
-	switch {
-	case errors.Is(err, tenancy.ErrNotFound):
-		o, err := s.orgs.CreateOrganization(ctx, acmeOrgName)
-		if err != nil {
-			return fmt.Errorf("create organization %q: %w", acmeOrgName, err)
-		}
-		if acme, err = s.tenancy.CreateTenant(ctx, o.ID, "Acme main", sl.acmeSlug); err != nil {
-			return fmt.Errorf("create tenant %q: %w", sl.acmeSlug, err)
-		}
-	case err != nil:
+	acme, err := ensureTenant(ctx, s.tenancy, base.OrganizationID, "Acme main", sl.acmeSlug)
+	if err != nil {
 		return err
 	}
 

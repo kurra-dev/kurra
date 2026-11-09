@@ -132,7 +132,7 @@ this order:
    span carries `githubauth.join_rule` and kurra logs `github join
    admitted` with the rule, login and id (never the email or token).
 4. **Brand-new identity, not admitted, with a pending invite or with
-   `KURRA_GITHUB_ALLOW_SIGNUP=true`**: redirect to the onboarding
+   `KURRA_GITHUB_ALLOW_SIGNUP=true` (SaaS only)**: redirect to the onboarding
    screen. A pending invite is one keyed to this GitHub login **and**
    bound to this account's numeric id (`invitesFor`); the screen offers
    it for explicit acceptance (it never joins by itself) and, only with
@@ -143,6 +143,16 @@ this order:
    deployment is invite-only for this account. The refusal is recorded
    as an `auth.failure` audit event ("github login refused", login and
    GitHub id).
+
+Before outcome 3, every edition but SaaS checks for an **organization
+with no owner yet**: the first brand-new identity to sign in claims it,
+becoming the organization's owner and an admin of the seeded tenant (or
+`KURRA_GITHUB_DEFAULT_TENANT_ID`), with no invite or join rule. The claim
+takes a Postgres advisory lock, so of racing first sign-ins exactly one
+wins; the rest, and every later account, carry on through outcomes 3–5.
+It is recorded as an `organization.owner_claim` audit event. A fresh
+deployment reachable by strangers should therefore be signed into by its
+operator before it is exposed.
 
 `DefaultTenantID` admits nobody on its own: only the join policy does,
 so an explicit `KURRA_GITHUB_DEFAULT_TENANT_ID` with no `_JOIN_*` rule

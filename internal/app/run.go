@@ -138,6 +138,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -580,7 +581,18 @@ func run(version string, ed Edition) int {
 	// empty database, this is what creates the tenant that resolveDefaultTenant
 	// (github_auth.go) picks for GitHub accounts a join rule admits, so it has
 	// to exist before that lookup happens rather than after.
-	if err := bootstrap(ctx, orgStore, tenancyStore, tokenStore, cfg.BootstrapTokenFile, cfg.BootstrapTokenTTL); err != nil {
+	singleOrganization := ed.Name() != api.EditionSaaS
+	newOrg := func(ctx context.Context) (org.Organization, error) {
+		return orgStore.CreateOrganization(ctx, defaultOrganizationName)
+	}
+	if singleOrganization {
+		sole, err := soleOrganization(ctx, orgStore)
+		if err != nil {
+			log.Fatalf("%v", err)
+		}
+		newOrg = func(context.Context) (org.Organization, error) { return sole, nil }
+	}
+	if err := bootstrap(ctx, newOrg, tenancyStore, tokenStore, cfg.BootstrapTokenFile, cfg.BootstrapTokenTTL); err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
 
@@ -1044,7 +1056,7 @@ func run(version string, ed Edition) int {
 	// is optional — left unset, a join rule uses the seeded tenant in a
 	// single-tenant (OSS) deployment; see resolveDefaultTenant and
 	// newGitHubAuthExtension.
-	githubAuth := newGitHubAuthExtension(ctx, cfg, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger, providers.TracerProvider)
+	githubAuth := newGitHubAuthExtension(ctx, cfg, singleOrganization, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger, providers.TracerProvider)
 	if githubAuth != nil {
 		githubAuth.SeedRegistries = func(ctx context.Context, tenantID string) {
 			if _, err := registries.EnsureSeedMirrors(ctx, registryStore, tenantID, registries.SkipAnonymousDockerHub(ed.RequireDockerHubCredential())); err != nil {
@@ -1514,8 +1526,31 @@ func startServer(server *http.Server, name, env string, tls bool, certFile, keyF
 // KURRA_GITHUB_DEFAULT_TENANT_ID to a generated id.
 const seededTenantSlug = "default"
 
-// bootstrap creates a default organization/tenant/admin token on first run
-// against an empty database. See the architecture doc.
+// defaultOrganizationName is the name of the organization kurra creates on
+// first run. It can be renamed, never deleted.
+const defaultOrganizationName = "Default"
+
+// soleOrganization returns the deployment's one organization, creating it on
+// first run. Every edition but SaaS runs exactly one, so a database holding
+// more refuses to start, naming them.
+func soleOrganization(ctx context.Context, orgs org.Sole) (org.Organization, error) {
+	sole, found, err := orgs.SoleOrganization(ctx, defaultOrganizationName)
+	if errors.Is(err, org.ErrMultipleOrganizations) {
+		names := make([]string, len(found))
+		for i, o := range found {
+			names[i] = fmt.Sprintf("%q (%s)", o.Name, o.ID)
+		}
+		return org.Organization{}, fmt.Errorf("this database holds more than one organization, and kurra runs exactly one outside SaaS: %s. "+
+			"Keep one: move or delete the other organizations' tenants, then delete those organizations", strings.Join(names, ", "))
+	}
+	if err != nil {
+		return org.Organization{}, fmt.Errorf("organization: %w", err)
+	}
+	return sole, nil
+}
+
+// bootstrap creates a tenant and admin token in the organization newOrg
+// returns on first run against an empty database. See the architecture doc.
 //
 // The organization starts with no owner, since no human exists yet. The
 // bootstrap token's one org-level power is adding the first owner, only
@@ -1535,7 +1570,7 @@ const seededTenantSlug = "default"
 // earlier path, so the TTL is what eventually closes this credential in
 // that case; see cmd/bootstrapreset for recovering if it lapses before a
 // real admin exists.
-func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Store, tokenStore auth.TokenStore, tokenFile string, ttl time.Duration) error {
+func bootstrap(ctx context.Context, newOrg func(context.Context) (org.Organization, error), tenancyStore tenancy.Store, tokenStore auth.TokenStore, tokenFile string, ttl time.Duration) error {
 	count, err := tenancyStore.CountTenants(ctx)
 	if err != nil {
 		return err
@@ -1551,7 +1586,7 @@ func bootstrap(ctx context.Context, orgStore org.Store, tenancyStore tenancy.Sto
 	}
 	const recoveryHint = "the organization and tenant may exist; mint a new token with /bootstrapreset"
 
-	organization, err := orgStore.CreateOrganization(ctx, "Default")
+	organization, err := newOrg(ctx)
 	if err != nil {
 		return err
 	}

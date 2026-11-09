@@ -49,6 +49,10 @@ with no existing kurra identity yet) is decided by these, in order; a
 returning account always signs back into whatever it already belongs to,
 regardless of which are configured:
 
+- **First owner** (every edition but SaaS, nothing to configure): while
+  the organization has no owner, the first account to sign in becomes its
+  owner and an admin of the default tenant. Sign in yourself before the
+  deployment is reachable by anyone else. See [auth.md](auth.md).
 - **Allowlist** (`KURRA_GITHUB_JOIN_ORGS`, `_JOIN_EMAIL_DOMAINS`,
   `_JOIN_USERS`): an account matching any entry joins the default tenant
   (`KURRA_GITHUB_DEFAULT_TENANT_ID`, or the one seeded tenant of a
@@ -69,10 +73,12 @@ regardless of which are configured:
 - **Self-signup** (`KURRA_GITHUB_ALLOW_SIGNUP=true`): an account that
   nothing above admits and that holds no invite is sent to the web
   console's "Create your organization" screen instead, and creates its
-  own Organization + Tenant, becoming its Admin. Right for a SaaS
-  deployment where anyone can sign up and gets their own isolated org. It
-  never lets an account into the default tenant. See [flows.md](flows.md)
-  and [auth.md](auth.md)'s "Provisioning" section for the order.
+  own Organization + Tenant, becoming its Admin. SaaS only, where anyone
+  can sign up and gets their own isolated org: every other edition runs
+  exactly one organization, so it ignores the setting (with a warning at
+  start) and stays invite-only for these accounts. It never lets an
+  account into the default tenant. See [flows.md](flows.md) and
+  [auth.md](auth.md)'s "Provisioning" section for the order.
 
 With none of these, an unknown account is refused (403 "no account
 exists for this GitHub login") and the refusal is recorded as an
@@ -146,7 +152,7 @@ secret**.
 | `KURRA_GITHUB_JOIN_USERS` | no | Comma-separated GitHub accounts that join without an invite: a login (`octocat`, case-insensitive) or `id:<number>`. |
 | `KURRA_GITHUB_JOIN_ANY` | no | `true` admits every GitHub account with a verified email (see "Who can join"). Needs `_DEFAULT_ROLE=reader`, excludes the three lists above, must be exactly `true` or `false`. |
 | `KURRA_GITHUB_DEFAULT_TENANT_ID` | no | The tenant the allowlist and `_JOIN_ANY` admit into. Left unset, it resolves to the one seeded tenant of a single-tenant OSS deployment, but only when a `_JOIN_*` rule is set (see `internal/app/github_auth.go`'s `resolveDefaultTenant`); with several tenants it must be set. Setting it admits nobody by itself. It must reference a tenant that actually exists: a stale value (e.g. after a dev-DB reset) disables the whole feature at startup rather than failing per-login; see Troubleshooting. |
-| `KURRA_GITHUB_ALLOW_SIGNUP` | no | `true` sends a brand-new GitHub account that no rule admits, and that holds no invite, to the onboarding screen to create its own org/tenant. Independent of `_DEFAULT_TENANT_ID`: accounts an allowlist admits still join that tenant. |
+| `KURRA_GITHUB_ALLOW_SIGNUP` | no | SaaS only; ignored, with a warning, by every other edition, which runs exactly one organization. `true` sends a brand-new GitHub account that no rule admits, and that holds no invite, to the onboarding screen to create its own org/tenant. Independent of `_DEFAULT_TENANT_ID`: accounts an allowlist admits still join that tenant. |
 | `KURRA_GITHUB_DEFAULT_ROLE` | no (default `reader`) | One of `admin`, `security_manager`, `publisher`, `reader`: see `tenancy.Role`. Applied to accounts an allowlist or `_JOIN_ANY` admits; self-signup always makes the creator `admin` of their own new org, and an invite carries its own role. An unrecognized value disables the feature entirely (logged at startup), rather than silently falling back to a default. |
 
 Malformed `_JOIN_*` entries (a bad login or `id:`, a domain that is not a
