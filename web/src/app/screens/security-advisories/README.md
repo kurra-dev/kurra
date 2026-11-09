@@ -36,8 +36,8 @@ What the old page did, and what it needs from the API:
 
 ## Layout
 
-Page header (list variant) > toolbar (Ecosystem, Minimum severity, Decision when entitled, Refresh; applied chips underneath) >
-optional info alert (decisions not shown) > "N matching advisories" (only when the server returns `meta.total`) > ledger table
+Page header (list variant) > toolbar (Ecosystem, Minimum severity, Decision when entitled, Refresh, and "N matching versions" at
+its end when the server returns `meta.total`; applied chips underneath) > optional info alert (decisions not shown) > ledger table
 with a row detail and a pagination footer (range "x to y of N" with the total). No tabs and no summary tiles.
 
 | Element    | Component                                                                                                |
@@ -67,11 +67,11 @@ score alone; the percent shown is clamped into the tier's range so the two alway
 
 Package name: the link is mono, regular weight (not the identity variant's bold), underlined on hover and focus.
 
-Row detail: every list field, an **Exploit likelihood** section (a sentence saying the chance of exploitation in the next 30 days and
+Row detail: every list field in one grid, the advisory count as a "Show N advisories" button that opens the row's advisories in a
+drawer (see below), and a full-width **Exploit likelihood** item (a sentence saying the chance of exploitation in the next 30 days and
 where it ranks among tracked vulnerabilities, a probability bar with a percentile marker, what the tier means and what to do, and
 severity beside likelihood as "How bad" and "How likely" with a one-line patch priority), the decision with the decision's reasons,
-matched advisory ids (mono), a link to the package, and a "Show N advisories" button that opens the row's advisories in a drawer
-(see below). The row detail itself holds no list of advisories.
+matched advisory ids (mono) and a link to the package. The row detail itself holds no list of advisories.
 
 ## Data
 
