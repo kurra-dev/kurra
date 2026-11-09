@@ -15974,7 +15974,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`.\nRe-triggers generation for a document currently in status \"failed\": a no-op\n(still 200) for any other status, so it's always safe to call.",
+                "description": "Requires the `security_manager` role (or the `admin` role) on `tenant_id`.\nResets the document to \"pending\" and generates it again: retries a failed\ngeneration, or regenerates a ready one. A generation already queued or running\nis not started twice.",
                 "produces": [
                     "application/json"
                 ],
@@ -15982,7 +15982,7 @@
                     "sbom",
                     "enterprise"
                 ],
-                "summary": "Retry a failed SBOM generation",
+                "summary": "Generate an SBOM again",
                 "parameters": [
                     {
                         "type": "string",
