@@ -11,10 +11,13 @@ spec:
       {{- include "kurra.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
-      annotations:
-        {{- toYaml . | nindent 8 }}
+      {{- $annotations := deepCopy (.Values.podAnnotations | default dict) }}
+      {{- $_ := set $annotations "checksum/config-file" (include "kurra.configFileContent" . | sha256sum) }}
+      {{- if not .Values.secretConfigFile.existingSecret }}
+      {{- $_ := set $annotations "checksum/secret-config-file" (toYaml (list .Values.secrets .Values.secretConfigFile.values) | sha256sum) }}
       {{- end }}
+      annotations:
+        {{- toYaml $annotations | nindent 8 }}
       labels:
         {{- include "kurra.selectorLabels" . | nindent 8 }}
         {{- with .Values.podLabels }}
@@ -67,96 +70,18 @@ spec:
               containerPort: {{ .Values.registryListener.targetPort }}
               protocol: TCP
             {{- end }}
+          # Every setting comes from the two config files mounted below
+          # (templates/configfile.yaml and secret.yaml).
           env:
-            # -- Named, well-known KURRA_* vars from values.yaml's `env`
-            # block. See that file for what each one does.
-            - name: KURRA_ENV
-              value: {{ .Values.env.environment | quote }}
-            - name: KURRA_BASE_URL
-              value: {{ .Values.env.baseURL | quote }}
-            - name: KURRA_PRESIGN_TTL
-              value: {{ .Values.env.presignTTL | quote }}
-            - name: KURRA_REDIRECT_MIN_BYTES
-              value: {{ .Values.env.redirectMinBytes | int64 | quote }}
-            - name: KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT
-              value: {{ .Values.env.allowHTTPPublicEndpoint | quote }}
-            - name: KURRA_ALLOW_PRIVATE_UPSTREAMS
-              value: {{ .Values.env.allowPrivateUpstreams | quote }}
-            - name: KURRA_OSV_SYNC_ENABLED
-              value: {{ .Values.env.osvSyncEnabled | quote }}
-            - name: KURRA_EPSS_ENABLED
-              value: {{ .Values.env.epssEnabled | quote }}
-            - name: KURRA_KEV_ENABLED
-              value: {{ .Values.env.kevEnabled | quote }}
-            - name: KURRA_TRACING_ENABLED
-              value: {{ .Values.env.tracingEnabled | quote }}
-            - name: KURRA_OTEL_EXPORTER_ENDPOINT
-              value: {{ .Values.env.otelExporterEndpoint | quote }}
-            - name: KURRA_METRICS_ADDR
-              value: {{ .Values.env.metricsAddr | quote }}
-            - name: KURRA_SHUTDOWN_TIMEOUT
-              value: {{ printf "%ds" (int .Values.shutdown.timeout) | quote }}
-            - name: KURRA_SHUTDOWN_ACCEPT_GRACE
-              value: {{ printf "%ds" (int .Values.shutdown.acceptGrace) | quote }}
-            - name: KURRA_SHUTDOWN_DRAIN_TIMEOUT
-              value: {{ printf "%ds" (int .Values.shutdown.drainTimeout) | quote }}
-            # -- The spool volume mounted below (see values.yaml's `spool`).
-            - name: KURRA_SPOOL_DIR
-              value: {{ .Values.spool.mountPath | quote }}
-            - name: KURRA_SPOOL_BUDGET_BYTES
-              value: {{ include "kurra.spoolBudgetBytes" . | quote }}
-            - name: KURRA_SPOOL_MAX_FILE_BYTES
-              value: {{ .Values.spool.maxFileBytes | int64 | quote }}
-            - name: KURRA_SPOOL_SERVE_BUDGET_BYTES
-              value: {{ .Values.spool.serveBudgetBytes | int64 | quote }}
-            # -- The Homebrew metadata route (see values.yaml's `homebrewMetadata`).
-            - name: KURRA_HOMEBREW_METADATA_ENABLED
-              value: {{ .Values.homebrewMetadata.enabled | quote }}
-            {{- if .Values.homebrewMetadata.enabled }}
-            - name: KURRA_HOMEBREW_METADATA_DIR
-              value: {{ .Values.homebrewMetadata.mountPath | quote }}
-            - name: KURRA_HOMEBREW_METADATA_BUDGET_BYTES
-              value: {{ .Values.homebrewMetadata.budgetBytes | int64 | quote }}
-            - name: KURRA_HOMEBREW_METADATA_RATE
-              value: {{ .Values.homebrewMetadata.rate | quote }}
-            - name: KURRA_HOMEBREW_METADATA_BURST
-              value: {{ .Values.homebrewMetadata.burst | quote }}
-            {{- end }}
-            {{- with .Values.env.trustedProxies }}
-            - name: KURRA_TRUSTED_PROXIES
-              value: {{ join "," . | quote }}
-            {{- end }}
-            {{- if .Values.tls.enabled }}
-            # -- In-process TLS (see values.yaml's `tls` block) — paths
-            # into the Secret volume mounted below.
-            - name: KURRA_TLS_CERT_FILE
-              value: {{ printf "%s/tls.crt" .Values.tls.mountPath | quote }}
-            - name: KURRA_TLS_KEY_FILE
-              value: {{ printf "%s/tls.key" .Values.tls.mountPath | quote }}
-            {{- end }}
-            {{- if .Values.registryListener.enabled }}
-            # -- Hostname-addressed registry listener (see values.yaml's
-            # `registryListener` block).
-            - name: KURRA_REGISTRY_BASE_DOMAIN
-              value: {{ required "registryListener.baseDomain is required when registryListener.enabled" .Values.registryListener.baseDomain | quote }}
-            - name: KURRA_REGISTRY_LISTEN_ADDR
-              value: {{ printf ":%d" (.Values.registryListener.targetPort | int) | quote }}
-            {{- if .Values.registryListener.tls.secretName }}
-            - name: KURRA_REGISTRY_TLS_CERT_FILE
-              value: {{ printf "%s/tls.crt" .Values.registryListener.tls.mountPath | quote }}
-            - name: KURRA_REGISTRY_TLS_KEY_FILE
-              value: {{ printf "%s/tls.key" .Values.registryListener.tls.mountPath | quote }}
-            {{- end }}
-            {{- end }}
+            - name: KURRA_CONFIG_FILE
+              value: {{ include "kurra.configFiles" . | quote }}
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          {{- with .Values.extraEnvFrom }}
           envFrom:
-            - secretRef:
-                name: {{ include "kurra.secretName" . }}
-            {{- with .Values.extraEnvFrom }}
             {{- toYaml . | nindent 12 }}
-            {{- end }}
+          {{- end }}
           {{- if gt (int .Values.lifecycle.preStop.sleepSeconds) 0 }}
           lifecycle:
             preStop:
@@ -205,6 +130,12 @@ spec:
               mountPath: {{ .Values.registryListener.tls.mountPath }}
               readOnly: true
             {{- end }}
+            - name: config-file
+              mountPath: /etc/kurra/config
+              readOnly: true
+            - name: secret-config-file
+              mountPath: /etc/kurra/secret-config
+              readOnly: true
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -229,6 +160,12 @@ spec:
           secret:
             secretName: {{ .Values.registryListener.tls.secretName }}
         {{- end }}
+        - name: config-file
+          configMap:
+            name: {{ include "kurra.fullname" . }}-config
+        - name: secret-config-file
+          secret:
+            secretName: {{ include "kurra.secretName" . }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}
         {{- end }}

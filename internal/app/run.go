@@ -253,6 +253,9 @@ const advisoryOnChangeAsyncTimeout = 30 * time.Second
 // the release version stamped into the binary. A failure after startup exits
 // with a non-zero status once the deferred cleanup in run has finished.
 func Run(version string, ed Edition) {
+	if len(os.Args) > 1 && os.Args[1] == "config" {
+		os.Exit(runConfigCommand(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if code := run(version, ed); code != 0 {
 		os.Exit(code)
 	}
@@ -262,10 +265,7 @@ func Run(version string, ed Edition) {
 // its deferred shutdown steps run on a failure too.
 func run(version string, ed Edition) int {
 	cfg := config.Load()
-	if err := cfg.Validate(); err != nil {
-		log.Fatalf("invalid configuration: %v", err)
-	}
-	if _, err := githubauth.ParseJoinPolicy(cfg.GitHubJoinAny, cfg.GitHubJoinOrgs, cfg.GitHubJoinEmailDomains, cfg.GitHubJoinUsers); err != nil {
+	if err := validateConfig(cfg); err != nil {
 		log.Fatalf("invalid configuration: %v", err)
 	}
 
@@ -282,6 +282,9 @@ func run(version string, ed Edition) int {
 	slogOpts := slog.HandlerOptions{AddSource: true}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slogOpts))
 	slog.SetDefault(logger)
+	for _, w := range cfg.Warnings() {
+		slog.Warn("configuration: " + w)
+	}
 	configureMemoryLimit(cfg)
 	inflightTotal := upstreamInflightTotal(cfg)
 	directMax := fillDirectMax(cfg)

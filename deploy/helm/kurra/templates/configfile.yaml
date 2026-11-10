@@ -1,0 +1,10 @@
+{{- /* kurra's config file: the chart's derived settings with configFile on top. The secret half is in secret.yaml. */ -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kurra.fullname" . }}-config
+  labels:
+    {{- include "kurra.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "kurra.configFileContent" . | nindent 4 }}

@@ -176,10 +176,17 @@ apply_secrets() {
     kubectl -n "$ns" create secret tls kurra-tls --cert="${WORK}/tls.crt" --key="${WORK}/tls.key" \
       --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   done
-  kubectl -n kurra create secret generic kurra-secrets \
-    --from-literal=KURRA_CREDENTIAL_ENCRYPTION_KEY="$(key credential-key)" \
-    --from-literal=KURRA_URL_SIGNING_KEY="$(key url-signing-key)" \
-    --from-literal=KURRA_DATABASE_URL='postgres://kurra:kurra@postgres.kurra-deps.svc.cluster.local:5432/kurra?sslmode=disable' \
+  # The secret half of kurra's config file (the chart's
+  # secretConfigFile.existingSecret, key config.yaml).
+  (umask 077 && cat >"${WORK}/secret-config.yaml" <<EOF
+security:
+  credential_encryption_key: $(key credential-key)
+  url_signing_key: $(key url-signing-key)
+database:
+  url: postgres://kurra:kurra@postgres.kurra-deps.svc.cluster.local:5432/kurra?sslmode=disable
+EOF
+  )
+  kubectl -n kurra create secret generic kurra-secrets --from-file="config.yaml=${WORK}/secret-config.yaml" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl apply -f "${KIND_DIR}/ingress/hsts-off.yaml" >/dev/null
   if [ "$EDITION" = "enterprise" ]; then
@@ -277,16 +284,16 @@ install_kurra() {
   # A changed .env must roll the pods, which read it only at start.
   [ -z "$DEV_ENV_SUM" ] || extra+=(--set-string "podAnnotations.dev-env-checksum=${DEV_ENV_SUM}")
   # The first import spools and decodes several archives at once per replica.
-  [ -z "$KIND_OSV_SYNC" ] || extra+=(--set "env.osvSyncEnabled=true" --set-string "resources.limits.memory=1536Mi")
+  [ -z "$KIND_OSV_SYNC" ] || extra+=(--set "configFile.advisories.osv.sync_enabled=true" --set-string "resources.limits.memory=1536Mi")
   # The enterprise build reads its license from the kurra-license Secret and
   # shares its runtime through the stack's Valkey.
   if [ "$EDITION" = "enterprise" ]; then
     cat >"${WORK}/values-enterprise.yaml" <<EOF
-extraEnv:
-  - name: KURRA_LICENSE_FILE
-    value: /etc/kurra-license/license
-  - name: KURRA_VALKEY_ADDR
-    value: valkey.kurra-deps.svc.cluster.local:6379
+configFile:
+  license:
+    file: /etc/kurra-license/license
+  valkey:
+    addr: valkey.kurra-deps.svc.cluster.local:6379
 extraVolumes:
   - name: kurra-license
     secret: {secretName: kurra-license}
@@ -298,7 +305,7 @@ EOF
   helm upgrade --install kurra deploy/helm/kurra -n kurra -f "${KIND_DIR}/values.yaml" \
     --set "replicaCount=${KIND_REPLICAS}" \
     --set-string "image.repository=${KIND_IMAGE%:*}" --set-string "image.tag=${KIND_IMAGE##*:}" \
-    --set-string "env.baseURL=$(base_url)" \
+    --set-string "configFile.server.base_url=$(base_url)" \
     --set-string "podAnnotations.kind-image-id=${image_id}" \
     ${extra[@]+"${extra[@]}"} \
     --wait --timeout 300s >/dev/null

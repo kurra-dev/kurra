@@ -95,9 +95,9 @@ resources: {}
 service:
   type: ClusterIP
   port: 80
-  # Container port kurra actually listens on (KURRA_ADDR's default, and
+  # Container port kurra actually listens on (server.addr's default, and
   # what deploy/Dockerfile EXPOSEs) — change targetPort, not port, if you
-  # ever change KURRA_ADDR via extraEnv.
+  # ever change configFile.server.addr.
   targetPort: 8080
 
 # -----------------------------------------------------------------------
@@ -161,9 +161,9 @@ tls:
   # tls.key) — e.g. one cert-manager also issues, or one you create
   # yourself. This chart does not create this Secret.
   secretName: ""
-  # In-container mount path; KURRA_TLS_CERT_FILE/KEY_FILE are set to
+  # In-container mount path; server.tls_cert_file/tls_key_file are set to
   # <mountPath>/tls.crt and <mountPath>/tls.key automatically when
-  # tls.enabled is true — no need to set those in env/extraEnv yourself.
+  # tls.enabled is true.
   mountPath: /etc/kurra/tls
 
 # -----------------------------------------------------------------------
@@ -200,40 +200,31 @@ registryListener:
     #     - "*.registry.example.com"
 
 # -----------------------------------------------------------------------
-# Secrets — same class of problem deploy/.env.example solves with a
-# gitignored .env plus a loud warning about two of these keys.
-# Kubernetes-native equivalent: either point at a Secret you (or Vault /
-# External Secrets Operator / sealed-secrets) already manage
-# (secrets.existingSecret), or let this chart create one from the plain
-# values below (convenience default for a quick trial — discouraged for
-# anything real, same as .env.example's own framing).
+# Secrets. kurra reads its secrets from the secret half of its config file
+# (see configFile / secretConfigFile below). The chart renders that file into
+# a Secret from the values here and secretConfigFile.values, or uses a
+# Secret you (or Vault / External Secrets Operator / sealed-secrets) manage:
+# secretConfigFile.existingSecret, whose file must then hold these three
+# itself (security.credential_encryption_key, security.url_signing_key,
+# database.url).
 #
 # *** REQUIRED — read this before installing for real. ***
 #
 # credentialEncryptionKey and urlSigningKey have no default: the chart
-# refuses to render when either is empty (unless secrets.existingSecret is
-# set). Set both to a fixed value, generated with `openssl rand -hex 32`
-# (use two DIFFERENT values), and keep them stable across upgrades. A
-# changed key leaves every secret encrypted under the old one (a tenant's
-# stored upstream credential, an in-flight Terraform archive URL)
-# permanently undecryptable, with no error until something tries to use it.
+# refuses to render when either is empty (unless
+# secretConfigFile.existingSecret is set). Set both to a fixed value,
+# generated with `openssl rand -hex 32` (use two DIFFERENT values), and keep
+# them stable across upgrades. A changed key leaves every secret encrypted
+# under the old one (a tenant's stored upstream credential, an in-flight
+# Terraform archive URL) permanently undecryptable, with no error until
+# something tries to use it.
 # -----------------------------------------------------------------------
 secrets:
-  # If set, this chart creates NO Secret of its own — templates/secret.yaml
-  # renders nothing — and the Deployment's envFrom references this
-  # existing Secret by name instead. That externally-managed Secret MUST
-  # define the same keys templates/secret.yaml would have created:
-  # KURRA_CREDENTIAL_ENCRYPTION_KEY, KURRA_URL_SIGNING_KEY,
-  # KURRA_DATABASE_URL.
-  # Every field below this line is ignored when existingSecret is set.
-  existingSecret: ""
-
-  # Required (unless existingSecret is set). openssl rand -hex 32. See the
-  # *** REQUIRED *** block above.
+  # Required (unless secretConfigFile.existingSecret is set). openssl rand
+  # -hex 32. See the *** REQUIRED *** block above.
   credentialEncryptionKey: ""
-  # Required (unless existingSecret is set). openssl rand -hex 32, a
-  # DIFFERENT value than credentialEncryptionKey above. See the
-  # *** REQUIRED *** block above.
+  # Required (unless secretConfigFile.existingSecret is set). openssl rand
+  # -hex 32, a DIFFERENT value than credentialEncryptionKey above.
   urlSigningKey: ""
 
   # Standard PostgreSQL connection string, e.g.:
@@ -318,116 +309,54 @@ rustfsBucket:
   resources: {}
 
 # -----------------------------------------------------------------------
-# env — named values for the well-known, commonly-set KURRA_* variables.
-# Every field here maps to exactly one KURRA_* environment variable (see
-# the comment above each). This is NOT the full surface kurra reads (see
-# internal/config/config.go) — only the ones a real deployment routinely
-# needs to touch are promoted to named fields here; anything else goes
-# through extraEnv/extraEnvFrom below without needing a chart change.
-# A null/omitted value here means "don't set this env var at all," so
-# kurra falls back to its own internal default (see internal/config/
-# config.go's Load) rather than the chart forcing an explicit value.
+# configFile — kurra's configuration, as a kurra config file: any setting
+# from deploy/kurra.example.yaml (or `kurra config example`), nested the same
+# way. It renders into a ConfigMap together with the settings the chart
+# derives from its own values below (spool, homebrewMetadata, shutdown,
+# tls, registryListener); a key one of those owns is refused, set it
+# through that value instead. Check a configuration before installing with
+# `kurra config check` (see the chart README). A change rolls the pods.
 # -----------------------------------------------------------------------
-env:
-  # KURRA_ENV — free-form deployment label surfaced in logs.
-  environment: "prod"
+configFile:
+  server:
+    environment: prod
+    # base_url: https://kurra.example.com  # needed for GitHub sign-in or SSO callbacks
+    # trusted_proxies: [10.42.0.0/16]      # the ingress's pod CIDR, so client addresses are believed
+    # metrics_addr: ":9090"                # unauthenticated metrics + pprof; never expose it
+  # advisories:
+  #   # The first OSV sync downloads about 1.26 GB and writes several GB to
+  #   # the database; turn the syncs off for an air-gapped install. Set memory
+  #   # requests/limits under `resources` when it is on.
+  #   osv: {sync_enabled: false}
+  #   epss: {enabled: false}
+  #   kev: {enabled: false}
+  # auth:
+  #   github:
+  #     client_id: Iv1.0123456789abcdef
+  #     join:
+  #       orgs: [acme]                     # GitHub login is invite-only unless a join rule admits accounts
+  # tracing:
+  #   enabled: true
+  #   exporter_endpoint: http://otel-collector:4318
 
-  # KURRA_BASE_URL — this instance's own externally-reachable base URL.
-  # Only required if you configure "Sign in with GitHub" (see
-  # extraEnv/extraEnvFrom for KURRA_GITHUB_*) or enterprise SSO — both
-  # register a fixed redirect_uri/callback with a third party ahead of
-  # time and need it to match. Leave empty otherwise.
-  baseURL: ""
+# secretConfigFile — the secret half of the config file, rendered into the
+# chart's Secret with `secrets` above (client secrets, passwords, keys). Or
+# existingSecret: a Secret you manage whose `key` holds the whole secret file,
+# including the three settings `secrets` would provide. Merged after
+# configFile.
+secretConfigFile:
+  values: {}
+  # auth:
+  #   github:
+  #     client_secret: "..."
+  existingSecret: ""
+  key: config.yaml
 
-  # KURRA_PRESIGN_TTL — how long a presigned storage URL stays valid (a Go
-  # duration, greater than zero and at most 7 days). Only matters for
-  # registries whose delivery mode is "redirect". Buckets that use an
-  # assumed role sign for at most 45m regardless of this value.
-  presignTTL: "15m"
-
-  # KURRA_REDIRECT_MIN_BYTES — the smallest artifact, in bytes, that a
-  # registry in "redirect" delivery mode sends to storage with a 307;
-  # anything smaller is streamed through kurra. Registries in the default
-  # "proxy" delivery mode never redirect.
-  redirectMinBytes: 1048576
-
-  # KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT — lets a tenant bucket's
-  # public_endpoint use plain http instead of https. Dev/test clusters
-  # only; leave false for anything real.
-  allowHTTPPublicEndpoint: false
-
-  # KURRA_ALLOW_PRIVATE_UPSTREAMS — lets a tenant-configured outbound
-  # fetch target resolve to a loopback/link-local/private address.
-  # Off by default (the safe default — see internal/config/config.go's
-  # AllowPrivateUpstreams doc); only turn this on for local/test
-  # clusters where tenant upstreams deliberately point at
-  # cluster-internal addresses.
-  allowPrivateUpstreams: false
-
-  # KURRA_OSV_SYNC_ENABLED — keeps a local copy of the OSV advisory
-  # database (https://osv.dev) current, for every supported ecosystem. On
-  # by default. The first start downloads about 1.26 GB compressed across
-  # the fifteen supported ecosystems (Ubuntu alone is 792 MB, npm 219 MB)
-  # and writes several GB to the database; later runs fetch only changes,
-  # hourly. Set false for an air-gapped install, or one that must not reach
-  # the public OSV bucket. Each archive is spooled to the temp directory
-  # (see the /tmp note under securityContext) and up to four are processed
-  # at once per replica, so set memory requests/limits under `resources`
-  # too: the default `resources: {}` sets no memory limit.
-  osvSyncEnabled: true
-
-  # KURRA_EPSS_ENABLED — keeps a local copy of the FIRST.org EPSS exploit
-  # scores current and shows them next to advisories. On by default: one
-  # ~3 MB download a day from epss.empiricalsecurity.com. Set false for an
-  # air-gapped install, or one that must not reach that host.
-  epssEnabled: true
-
-  # KURRA_KEV_ENABLED — keeps a local copy of CISA's Known Exploited
-  # Vulnerabilities catalogue current and shows it next to advisories. On by
-  # default: one ~200 KB download every four hours from www.cisa.gov. Set
-  # false for an air-gapped install, or one that must not reach that host.
-  kevEnabled: true
-
-  # KURRA_TRACING_ENABLED / KURRA_OTEL_EXPORTER_ENDPOINT — OpenTelemetry
-  # trace export. Off by default; set otelExporterEndpoint to a
-  # reachable OTLP/http collector (e.g. "http://otel-collector:4318")
-  # when enabling.
-  tracingEnabled: false
-  otelExporterEndpoint: ""
-
-  # KURRA_METRICS_ADDR — if set, starts a second listener serving
-  # Prometheus metrics + Go pprof profiles, unauthenticated. Neither is
-  # meant to be publicly reachable — leave this empty unless you're
-  # scraping from inside the cluster only, and never expose it via the
-  # Service/Ingress above if you do set it.
-  metricsAddr: ""
-
-  # KURRA_TRUSTED_PROXIES — IPs or CIDRs of the reverse proxies and load
-  # balancers in front of kurra whose X-Forwarded-For is believed when
-  # working out a client's address (recorded in audit events, sessions and
-  # per-IP limits). Empty trusts none, so behind an ingress every client
-  # shows up as the ingress's address. Set it to the ingress controller's
-  # pod or node CIDR, e.g. ["10.42.0.0/16"].
-  trustedProxies: []
-
-# extraEnv / extraEnvFrom — escape hatch for any KURRA_* variable not
-# promoted to a named field above (see internal/config/config.go for the
-# full surface: session timeouts, advisory-sweep intervals, GitHub OAuth,
-# rate limits, etc.), so new variables can be set without a chart schema
-# change. Same shape Kubernetes' own PodSpec.containers[].env/envFrom
-# use.
+# extraEnv / extraEnvFrom — environment variables for the container. kurra
+# reads every setting from its config file above; a KURRA_* variable here
+# still works and wins over the file (kurra logs a warning naming it), but
+# prefer configFile.
 extraEnv: []
-# - name: KURRA_GITHUB_CLIENT_ID
-#   value: "..."
-# GitHub login is invite-only unless a join rule admits new accounts:
-# - name: KURRA_GITHUB_JOIN_ORGS          # GitHub org logins or id:<number>
-#   value: "id:1234567"
-# - name: KURRA_GITHUB_JOIN_EMAIL_DOMAINS # domains whose every mailbox you control
-#   value: "acme.com"
-# Enterprise image only: the OSV families synced for container image
-# contents (all three when unset; about 6 GB of database together):
-# - name: KURRA_OSV_IMAGE_FAMILIES
-#   value: "Wolfi,Bitnami"            # or "none"
 extraEnvFrom: []
 # - secretRef:
 #     name: my-github-oauth-secret
@@ -529,7 +458,7 @@ homebrewMetadata:
   # take about 300 MB with their gzip copies.
   budgetBytes: 1073741824
   # KURRA_HOMEBREW_METADATA_RATE and _BURST — requests per second per client
-  # address (an IPv6 /64). Behind an ingress, set env.trustedProxies, or every
+  # address (an IPv6 /64). Behind an ingress, set configFile.server.trusted_proxies, or every
   # client shares the ingress's address.
   rate: 5
   burst: 50
@@ -561,7 +490,7 @@ securityContext:
   # (extraVolumes/extraVolumeMounts below) and set this to true if you
   # need a fully read-only root filesystem. That /tmp volume also holds
   # the OSV advisory archives while they are imported (see
-  # env.osvSyncEnabled): it must fit at least the largest archive (Ubuntu,
+  # configFile.advisories.osv.sync_enabled): it must fit at least the largest archive (Ubuntu,
   # 792 MB) and up to four archives are spooled in parallel per replica, so
   # size it generously, several GB. The first-run admin token is
   # also written under the root filesystem (KURRA_BOOTSTRAP_TOKEN_FILE,
@@ -580,7 +509,7 @@ securityContext:
 # back to /healthz to run an older image. Both probes use scheme HTTPS
 # automatically when tls.enabled is true. No startup probe: kurra's
 # startup (migrations + job-queue registration) hasn't been observed
-# needing one — add one via extraEnv-style values changes later if a
+# needing one — add one via a values change later if a
 # real cluster shows otherwise, rather than guessing an
 # initialDelaySeconds now.
 # -----------------------------------------------------------------------
