@@ -24,22 +24,24 @@ defaulting to that release's (verify it first: see
 ```sh
 helm install kurra oci://ghcr.io/kurra-dev/charts/kurra --version X.Y.Z \
   -n kurra --create-namespace \
-  --set-string env.baseURL=https://kurra.example.com \
+  --set-string configFile.server.base_url=https://kurra.example.com \
   --set-string secrets.credentialEncryptionKey="$(openssl rand -hex 32)" \
   --set-string secrets.urlSigningKey="$(openssl rand -hex 32)"
 ```
 
-Set, at minimum:
+The chart configures kurra through its config file (a ConfigMap and a
+Secret; see the chart README's "Config file"). Set, at minimum:
 
 - `KURRA_CREDENTIAL_ENCRYPTION_KEY` and `KURRA_URL_SIGNING_KEY` (the two
-  `secrets.*` values above, or `secrets.existingSecret`) — two different
+  `secrets.*` values above, or `security.*` in your own
+  `secretConfigFile.existingSecret`) — two different
   values. **Do not skip this.** Both default to a random-per-process key if
   left unset, and every new pod — a crash, an upgrade, a rollout — starts a
   process that silently mints a new one, permanently breaking every secret
   the previous process had encrypted (a tenant's stored upstream credential,
   an in-flight Terraform archive URL). There is no error until something
   later tries to use the now-broken secret.
-- `env.baseURL`, the address clients and the console use.
+- `configFile.server.base_url`, the address clients and the console use.
 - The database and storage credentials, bundled or your own; see the chart's
   README.
 
@@ -92,6 +94,59 @@ name:
 SELECT id, tenant_id, created_by FROM api_tokens
 WHERE lower(btrim(name)) = 'bootstrap-admin' AND created_by IS NOT NULL AND revoked_at IS NULL;
 ```
+
+## Configuration file
+
+Every `KURRA_*` setting this guide names can also go in a YAML config file.
+[`kurra.example.yaml`](kurra.example.yaml) lists every key, nested by area,
+with what it does, its default and the variable it stands for, for example:
+
+```yaml
+version: 1
+server:
+  base_url: https://kurra.example.com
+  trusted_proxies: [10.42.0.0/16]
+database:
+  max_open_conns: 32
+auth:
+  session:
+    idle_timeout: 8h
+```
+
+- `KURRA_CONFIG_FILE` names the file. A comma-separated list of files is
+  merged in order, a later file winning key by key, which keeps secrets in a
+  file of their own. It can only be set as a variable.
+- `version` is the file's format, `1` today. It may be left out; a file of
+  any other version is refused, so a later format change cannot be misread.
+- A variable that is set and not empty wins over the file, so existing
+  deployments keep working unchanged; kurra logs a warning at start naming
+  each file setting a variable overrides. A key set to `null` (or left
+  empty) is unset.
+- A list setting takes a YAML list (or the comma-separated string), and
+  `upstream.host_limits` takes a mapping in place of its JSON.
+- kurra refuses to start when a file is missing, is not valid YAML, sets a
+  key it does not know, or holds a value that does not parse (a duration
+  such as `6 hours`, a number such as `2OO`): nothing in a file silently
+  falls back to a default. A message names the variable and the key in the
+  file. The same bad value in a variable keeps its old behaviour, the
+  default with a warning at start.
+- A key a later release stops reading is a warning, not an error, so an
+  upgrade never fails on a file that still sets it.
+- The file is read at start; restart kurra to apply a change. The Helm chart
+  does this for you (see its `configFile` and `secretConfigFile` values).
+
+`kurra config` checks and explains a configuration without starting the
+server or connecting to anything, for example in CI before rolling out a
+ConfigMap:
+
+```sh
+kurra config check config.yaml secret.yaml  # exit 1 and the problems, or "ok"
+kurra config print config.yaml              # every setting, its value, and env, file or default; secrets hidden
+kurra config example                        # the reference file, for this build (the enterprise image adds its settings)
+```
+
+Files on the command line are used in place of `KURRA_CONFIG_FILE`;
+variables in the environment apply as they would at start.
 
 ## What's bundled vs. bring-your-own
 
@@ -256,7 +311,8 @@ and writes several GB to Postgres. Later runs fetch only what changed,
 hourly. Each archive is spooled to the container's temp directory, so that
 directory must fit at least the largest archive, and up to four are spooled
 at once; with a read-only root filesystem, mount a volume of several GB at
-`/tmp`. Set `KURRA_OSV_SYNC_ENABLED=false` (`env.osvSyncEnabled`) to turn it off.
+`/tmp`. Set `KURRA_OSV_SYNC_ENABLED=false` (`advisories.osv.sync_enabled` in
+the config file) to turn it off.
 
 **Enterprise only: container image contents.** The enterprise build checks
 the packages each cached image's SBOM lists against these advisories. Many
@@ -271,7 +327,7 @@ well:
 The three add about 1.5 GB compressed to the first download and about 6 GB
 to the database (Chainguard about 4.3 GB, Wolfi about 1.6 GB). Chainguard's
 archive, about 1.2 GB, then becomes the largest one spooled to the temp
-directory. With the Helm chart, set it under `extraEnv`. Whether findings
+directory. With the Helm chart, set `configFile.advisories.osv.image_families`. Whether findings
 are only reported or also refuse later pulls of an image is the
 `advisory_image_mode` setting (Policies in the console).
 

@@ -4,10 +4,11 @@
 image:
   repository: kurra-kfq
   pullPolicy: Never
-env:
-  # Prometheus metrics and pprof on a second listener, scraped through the
-  # API server's pod proxy.
-  metricsAddr: ":9090"
+configFile:
+  server:
+    # Prometheus metrics and pprof on a second listener, scraped through the
+    # API server's pod proxy.
+    metrics_addr: ":9090"
 resources:
   requests:
     cpu: 250m

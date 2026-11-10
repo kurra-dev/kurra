@@ -77,7 +77,7 @@ puts the OSS build back on the same database. saas runs as a local process
 
 ## Notes on the values
 
-- `env.allowPrivateUpstreams` is on. A headless cluster has no organization
+- `configFile.security.allow_private_upstreams` is on. A headless cluster has no organization
   owner (that needs a GitHub or SSO sign-in), and only an owner can approve a
   private bucket endpoint, so this lets the admin token register the
   in-cluster rustfs. Do not copy it to a real deployment.

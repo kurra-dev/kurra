@@ -1,5 +1,5 @@
 // Package config loads kurra's runtime configuration from environment
-// variables.
+// variables and config files.
 package config
 
 import (
@@ -9,8 +9,6 @@ import (
 	"net"
 	"os"
 	"path/filepath"
-	"strconv"
-	"strings"
 	"time"
 )
 
@@ -96,6 +94,10 @@ type Config struct {
 	// cache.WithUpstreamHostLimits.
 	UpstreamHostLimits    map[string]UpstreamHostLimit
 	upstreamHostLimitsErr error
+
+	configFiles   *fileValues
+	configFileErr error
+	badValues     []badValue
 	// RemovedSettings lists the retired settings still set, for a warning at
 	// start.
 	RemovedSettings []string
@@ -693,6 +695,12 @@ type Config struct {
 // Validate reports settings that would make kurra misbehave. The server
 // refuses to start on a non-nil result.
 func (c Config) Validate() error {
+	if c.configFileErr != nil {
+		return c.configFileErr
+	}
+	if c.configFiles != nil && len(c.configFiles.unknown) > 0 {
+		return errors.Join(c.configFiles.unknown...)
+	}
 	var errs []error
 	if c.PresignTTL <= 0 || c.PresignTTL > MaxPresignTTL {
 		errs = append(errs, fmt.Errorf("KURRA_PRESIGN_TTL must be a duration greater than zero and at most %s (S3's limit), such as 15m", MaxPresignTTL))
@@ -833,7 +841,8 @@ func (c Config) Validate() error {
 	if c.GitHubJoinAny && c.GitHubDefaultRole != "reader" {
 		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY requires KURRA_GITHUB_DEFAULT_ROLE=reader: a role above reader must not be given to every GitHub account"))
 	}
-	return errors.Join(errs...)
+	errs = append(errs, fileValueErrors(append(c.badValues, checkedValues()...), errs)...)
+	return errors.Join(annotateFileErrors(errs, c.configFiles)...)
 }
 
 // validateRate checks a <prefix>_LIMIT and <prefix>_BURST pair: a rate of 0
@@ -945,9 +954,18 @@ const (
 // defines its own via the registries admin API, dispatched by hostname (see
 // internal/api's NewOCIHostHandler); see the architecture doc.
 
-// Load reads configuration from environment variables, applying defaults
-// suitable for local development.
+// Load reads configuration from environment variables and the config files
+// KURRA_CONFIG_FILE names (a variable wins over the file), applying defaults
+// suitable for local development. A file problem is reported by Validate and
+// FileError.
 func Load() Config {
+	loadMu.Lock()
+	loading = &loadState{}
+	defer func() {
+		loading = nil
+		loadMu.Unlock()
+	}()
+	files := reloadFiles()
 	cfg := Config{
 		Addr:          getEnv("KURRA_ADDR", ":8080"),
 		Environment:   getEnv("KURRA_ENV", "dev"),
@@ -1144,7 +1162,7 @@ func Load() Config {
 		// "enabled"/"disabled" string convention rather than a bare bool,
 		// since it's the one already-established precedent in this
 		// codebase for this exact kind of check-in toggle.
-		TelemetryEnabled: getEnv("KURRA_TELEMETRY", "enabled") != "disabled",
+		TelemetryEnabled: getEnvChoice("KURRA_TELEMETRY", "enabled", "enabled", "disabled") != "disabled",
 
 		TracingEnabled:       getEnvBool("KURRA_TRACING_ENABLED"),
 		OTelExporterEndpoint: getEnv("KURRA_OTEL_EXPORTER_ENDPOINT", ""),
@@ -1152,135 +1170,10 @@ func Load() Config {
 		MetricsAddr:          getEnv("KURRA_METRICS_ADDR", ""),
 		RiverUIAddr:          getEnv("KURRA_RIVERUI_ADDR", ""),
 	}
-	cfg.UpstreamHostLimits, cfg.upstreamHostLimitsErr = parseUpstreamHostLimits(os.Getenv("KURRA_UPSTREAM_HOST_LIMITS"))
+	cfg.UpstreamHostLimits, cfg.upstreamHostLimitsErr = parseUpstreamHostLimits(Getenv("KURRA_UPSTREAM_HOST_LIMITS"))
+	cfg.configFiles, cfg.configFileErr = files, files.err
+	cfg.badValues = loading.bad
 	return cfg
-}
-
-func getEnv(key, fallback string) string {
-	if v, ok := os.LookupEnv(key); ok && v != "" {
-		return v
-	}
-	return fallback
-}
-
-// getEnvList reads a comma-separated list, dropping blanks.
-func getEnvList(key string) []string {
-	var out []string
-	for item := range strings.SplitSeq(os.Getenv(key), ",") {
-		if item = strings.TrimSpace(item); item != "" {
-			out = append(out, item)
-		}
-	}
-	return out
-}
-
-func getEnvFloat(key string, fallback float64) float64 {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	f, err := strconv.ParseFloat(v, 64)
-	if err != nil {
-		return fallback
-	}
-	return f
-}
-
-func getEnvInt(key string, fallback int) int {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	i, err := strconv.Atoi(v)
-	if err != nil {
-		return fallback
-	}
-	return i
-}
-
-// getEnvIntChecked is getEnvInt that returns -1 for a value that does not
-// parse, so Validate can refuse it rather than silently using the default.
-func getEnvIntChecked(key string, fallback int) int {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	i, err := strconv.Atoi(v)
-	if err != nil {
-		return -1
-	}
-	return i
-}
-
-// getEnvInt64Checked is getEnvIntChecked for a 64-bit count.
-func getEnvInt64Checked(key string, fallback int64) int64 {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	i, err := strconv.ParseInt(v, 10, 64)
-	if err != nil {
-		return -1
-	}
-	return i
-}
-
-// getEnvBytes reads a positive byte count; unset, unparseable or <= 0 falls back.
-func getEnvBytes(key string, fallback int64) int64 {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	n, err := strconv.ParseInt(v, 10, 64)
-	if err != nil || n <= 0 {
-		return fallback
-	}
-	return n
-}
-
-// getEnvBool defaults to false unset or unparseable — every flag this
-// reads is opt-in; use getEnvBoolDefault for one that is on by default.
-func getEnvBool(key string) bool {
-	return getEnvBoolDefault(key, false)
-}
-
-// getEnvBoolDefault returns fallback when key is unset, empty or
-// unparseable. Pair it with envBoolValid so a typo is reported rather than
-// silently read as the fallback.
-func getEnvBoolDefault(key string, fallback bool) bool {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	b, err := strconv.ParseBool(v)
-	if err != nil {
-		return fallback
-	}
-	return b
-}
-
-// envBoolValid reports whether key is unset, empty or a parseable boolean.
-func envBoolValid(key string) bool {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return true
-	}
-	_, err := strconv.ParseBool(v)
-	return err == nil
-}
-
-// getEnvDurationChecked is getEnvDuration, but an unparseable value is -1
-// rather than the fallback, so validation reports it instead of hiding it.
-func getEnvDurationChecked(key string, fallback time.Duration) time.Duration {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	d, err := time.ParseDuration(v)
-	if err != nil {
-		return -1
-	}
-	return d
 }
 
 // Defaults of the delivery settings.
@@ -1380,29 +1273,3 @@ const DefaultMemoryLimitRatio = 0.85
 // KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL is unset: the cap is derived from the Go
 // memory limit once it is set.
 const UpstreamMaxInflightTotalFromMemory = math.MinInt
-
-// getEnvFloatChecked is getEnvFloat, but an unparseable value is NaN rather
-// than the fallback, so validation reports it instead of hiding it.
-func getEnvFloatChecked(key string, fallback float64) float64 {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	f, err := strconv.ParseFloat(v, 64)
-	if err != nil {
-		return math.NaN()
-	}
-	return f
-}
-
-func getEnvDuration(key string, fallback time.Duration) time.Duration {
-	v, ok := os.LookupEnv(key)
-	if !ok || v == "" {
-		return fallback
-	}
-	d, err := time.ParseDuration(v)
-	if err != nil {
-		return fallback
-	}
-	return d
-}
