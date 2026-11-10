@@ -54,6 +54,8 @@ export type SettingDefinition = {
 export type SettingGroup = {
   id: string;
   title: string;
+  /** The heading's id when an anchor list on the page links to the group; the heading then takes focus (ANC-03). */
+  anchorId?: string;
   settings: readonly SettingDefinition[];
 };
 

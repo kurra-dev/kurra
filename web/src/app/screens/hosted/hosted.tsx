@@ -17,7 +17,6 @@ import {
 } from "@/components/page-header";
 import { StickyScope } from "@/components/sticky-regions";
 import { Table, type TableSort } from "@/components/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/tabs";
 import { useToast } from "@/components/toast";
 import {
   Toolbar,
@@ -70,7 +69,7 @@ import {
 } from "../registry-common/registry-model";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { hostedColumns } from "./columns";
-import { EverHostedTab } from "./ever-hosted";
+import { EverHostedSection } from "./ever-hosted";
 import { HostedDrawer } from "./hosted-drawer";
 import {
   applyFilters,
@@ -88,7 +87,7 @@ import {
 import { useHostedMessages } from "./hosted.messages";
 
 export interface HostedProps {
-  /** The URL's params: tab, search, filters, sort, the open registry, the edit and Create dialogs. */
+  /** The URL's params: each list's search and filters, sort, the open registry, the edit and Create dialogs. */
   search: HostedSearch;
   /** Merge these into the URL (a key set to undefined is removed). `replace` rewrites the entry instead of pushing. */
   onSearchChange: (
@@ -132,12 +131,7 @@ export function Hosted({
   const origin = usePublicBaseUrl();
 
   const states = statesOf(search.state);
-  const data = useRegistries(
-    tenantId,
-    "hosted",
-    search.tab === "names" ? ["active"] : states,
-    canRead,
-  );
+  const data = useRegistries(tenantId, "hosted", states, canRead);
   const bucket = useTenantBucket(tenantId, has("bucket:read"));
   const restore = useRestoreRegistry(tenantId);
   const plan = useEntitlements(me.organization.id).data;
@@ -165,22 +159,8 @@ export function Hosted({
     [t.stateOptions],
   );
 
-  const tab = search.tab === "names" ? "names" : "registries";
   const selectedId = search.registry;
   const creating = search.new !== undefined;
-  const onTab = (next: string) =>
-    onSearchChange({
-      tab: next === "names" ? "names" : undefined,
-      q: undefined,
-      eco: undefined,
-      state: undefined,
-      sort: undefined,
-      dir: undefined,
-      registry: undefined,
-      key: undefined,
-      edit: undefined,
-      new: undefined,
-    });
   const onOpen = (id: string) =>
     onSearchChange({
       registry: id,
@@ -224,9 +204,8 @@ export function Hosted({
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [data.rows, search.eco]);
 
-  const [text, setText] = useQueryText(
-    tab === "registries" ? search.q : undefined,
-    (q) => onSearchChange({ q }, { replace: true }),
+  const [text, setText] = useQueryText(search.q, (q) =>
+    onSearchChange({ q }, { replace: true }),
   );
   const change = (patch: Partial<HostedSearch>) => onSearchChange(patch);
   const clearAll = () => {
@@ -273,7 +252,7 @@ export function Hosted({
 
   const lastCount = useRef<string | null>(null);
   useEffect(() => {
-    if (status !== "ready" || tab !== "registries") return;
+    if (status !== "ready") return;
     const key = `${filtered.length}:${applied}`;
     if (lastCount.current !== null && lastCount.current !== key)
       announce(t.resultAnnouncement(filtered.length), {
@@ -281,7 +260,7 @@ export function Hosted({
         key: "hosted:count",
       });
     lastCount.current = key;
-  }, [status, tab, filtered.length, applied, announce, t]);
+  }, [status, filtered.length, applied, announce, t]);
 
   const copyAddress = async (row: Registry) => {
     try {
@@ -393,7 +372,7 @@ export function Hosted({
           : {}),
       };
 
-  const registriesTab: ReactNode = (
+  const registriesList: ReactNode = (
     <div className="flex min-w-0 flex-col gap-4">
       <Toolbar
         aria-label={t.filtersLabel}
@@ -527,34 +506,18 @@ export function Hosted({
       <>
         {noBucket ? (
           <StorageBanner canWrite={has("bucket:write")} href={storageHref} />
-        ) : (
-          <p className="m-0 max-w-prose text-small text-fg-muted">
-            {bucketName ? t.storageDescription(bucketName) : t.storageUnknown}
-          </p>
-        )}
-        <Tabs variant="panel" value={tab} onValueChange={onTab}>
-          <TabsList aria-label={t.tabsLabel}>
-            <TabsTrigger value="registries">{t.tabRegistries}</TabsTrigger>
-            <TabsTrigger
-              value="names"
-              {...(canAdmin ? {} : { unavailable: { reason: t.needsAdmin } })}
-            >
-              {t.tabNames}
-            </TabsTrigger>
-          </TabsList>
-          <TabsContent value="registries">{registriesTab}</TabsContent>
-          <TabsContent value="names">
-            <EverHostedTab
-              search={search}
-              onSearchChange={onSearchChange}
-              tenantId={tenantId}
-              tenantName={me.tenant.name}
-              zone={iana}
-              canAdmin={canAdmin}
-              registries={data.rows}
-            />
-          </TabsContent>
-        </Tabs>
+        ) : null}
+        {registriesList}
+        {canAdmin ? (
+          <EverHostedSection
+            search={search}
+            onSearchChange={onSearchChange}
+            tenantId={tenantId}
+            tenantName={me.tenant.name}
+            zone={iana}
+            registries={data.rows}
+          />
+        ) : null}
       </>
     );
   }
@@ -662,7 +625,7 @@ export function Hosted({
       {createForm}
       {editForm}
 
-      {!forbidden && selected && !creating && tab === "registries" ? (
+      {!forbidden && selected && !creating ? (
         <HostedDrawer
           registry={selected}
           tenantId={tenantId}

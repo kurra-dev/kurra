@@ -420,8 +420,35 @@ describe("Roles: states", () => {
     expect(screen.getByText(/Requires Enterprise/)).toBeInTheDocument();
     expect(calls(fn, "GET", "/api/v1/tenants/t1/roles")).toHaveLength(1);
     expect(screen.getAllByLabelText("System roles").length).toBeGreaterThan(0);
-    expect(screen.queryByText("No custom roles yet.")).toBeNull();
+    expect(screen.queryByText("No custom roles yet")).toBeNull();
     expect(screen.queryByRole("button", { name: "Create role" })).toBeNull();
+  });
+
+  it("with no custom roles: an empty Custom roles group under the system roles, whose button opens the create form", async () => {
+    stubApi({ roles: ROLES.filter((r) => r.is_system) });
+    const { user } = renderRoles();
+    const group = await screen.findByRole("region", { name: "Custom roles" });
+    expect(
+      within(group).getByRole("heading", { name: "No custom roles yet" }),
+    ).toBeInTheDocument();
+    expect(
+      within(group).getByText("Duplicate a system role or start from scratch."),
+    ).toBeInTheDocument();
+    const create = within(group).getByRole("button", {
+      name: "Create custom role",
+    });
+    expect(create).toHaveAttribute("data-variant", "secondary");
+    await user.click(create);
+    await formPage(/Create custom role/);
+  });
+
+  it("with no custom roles and no roles:write, the empty group's button is unavailable", async () => {
+    stubApi({ roles: ROLES.filter((r) => r.is_system) });
+    renderRoles(viewer);
+    const group = await screen.findByRole("region", { name: "Custom roles" });
+    expect(
+      within(group).getByRole("button", { name: "Create custom role" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("forbidden without roles:read", async () => {

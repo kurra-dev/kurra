@@ -10,9 +10,13 @@ import {
   DropdownMenuRowActionsTrigger,
 } from "@/components/dropdown-menu";
 import { EcosystemTile } from "@/components/ecosystem-tile";
-import { EmptyState } from "@/components/empty-state";
 import { Icon } from "@/components/icon";
 import { InlineAlert } from "@/components/inline-alert";
+import {
+  SectionHeader,
+  SectionHeaderDescription,
+  SectionHeaderTitle,
+} from "@/components/section-header";
 import { Table, type TableColumn } from "@/components/table";
 import { useToast } from "@/components/toast";
 import {
@@ -146,7 +150,7 @@ function ReleaseDialog({
   );
 }
 
-export interface EverHostedTabProps {
+export interface EverHostedSectionProps {
   search: HostedSearch;
   onSearchChange: (
     patch: Partial<HostedSearch>,
@@ -155,40 +159,39 @@ export interface EverHostedTabProps {
   tenantId: string;
   tenantName: string;
   zone: string;
-  canAdmin: boolean;
   /** Registries already loaded, to name where a name was first published. */
   registries: readonly Registry[];
 }
 
 /**
- * The ever-hosted ledger: every name ever published to a hosted registry of the tenant, which the tenant's mirrors refuse
- * to serve. Read and release need registries:admin. The ledger scrolls itself (scroll="self") so it does not stack a second
- * sticky header on the page.
+ * The ever-hosted ledger, a section under the registries: every name ever published to a hosted registry of the tenant,
+ * which the tenant's mirrors refuse to serve. Read and release need registries:admin, so the page renders it only for
+ * that. The ledger scrolls itself (scroll="self") so it does not stack a second sticky header on the page.
  */
-export function EverHostedTab({
+export function EverHostedSection({
   search,
   onSearchChange,
   tenantId,
   tenantName,
   zone,
-  canAdmin,
   registries,
-}: EverHostedTabProps) {
+}: EverHostedSectionProps) {
   const t = useHostedMessages();
   const apiError = useApiErrorCopy();
   const announce = useAnnounce();
-  const names = useEverHosted(tenantId, canAdmin);
+  const names = useEverHosted(tenantId, true);
   const [releasing, setReleasing] = useState<NameRow | null>(null);
+  const { nq, neco } = search;
   const rows: NameRow[] = useMemo(
     () =>
-      applyNameFilters(names.data ?? [], search).map((n) => ({
+      applyNameFilters(names.data ?? [], { nq, neco }).map((n) => ({
         ...n,
         id: nameKey(n),
       })),
-    [names.data, search],
+    [names.data, nq, neco],
   );
   const applied = appliedNameFilterCount(search);
-  const eco = splitList(search.eco);
+  const eco = splitList(neco);
   const byId = useMemo(
     () => new Map(registries.map((r) => [r.id, r.display_name])),
     [registries],
@@ -196,47 +199,45 @@ export function EverHostedTab({
 
   const ecosystemOptions: FilterOption[] = useMemo(() => {
     const present = new Set((names.data ?? []).map((n) => n.ecosystem));
-    for (const v of splitList(search.eco)) present.add(v);
+    for (const v of splitList(neco)) present.add(v);
     return [...present]
       .map((value) => ({ value, label: ecosystemName(value) }))
       .sort((a, b) => a.label.localeCompare(b.label));
-  }, [names.data, search.eco]);
+  }, [names.data, neco]);
 
-  const [text, setText] = useQueryText(search.q, (q) =>
-    onSearchChange({ q }, { replace: true }),
+  const [text, setText] = useQueryText(nq, (q) =>
+    onSearchChange({ nq: q }, { replace: true }),
   );
   const clearAll = () => {
     setText("");
-    onSearchChange({ q: undefined, eco: undefined });
+    onSearchChange({ nq: undefined, neco: undefined });
   };
   const chips: AppliedFilter[] = [
     ...eco.map((v) => ({
       id: `eco:${v}`,
       label: t.chip(t.filterEcosystem, chosenLabel(ecosystemOptions, v, "")),
       onRemove: () =>
-        onSearchChange({ eco: joinList(eco.filter((x) => x !== v)) }),
+        onSearchChange({ neco: joinList(eco.filter((x) => x !== v)) }),
     })),
-    ...(search.q?.trim()
+    ...(nq?.trim()
       ? [
           {
             id: "q",
-            label: t.searchChip(search.q.trim()),
+            label: t.searchChip(nq.trim()),
             onRemove: () => {
               setText("");
-              onSearchChange({ q: undefined });
+              onSearchChange({ nq: undefined });
             },
           },
         ]
       : []),
   ];
 
-  const status = !canAdmin
-    ? "ready"
-    : names.isError
-      ? "error"
-      : names.isPending
-        ? "loading"
-        : "ready";
+  const status = names.isError
+    ? "error"
+    : names.isPending
+      ? "loading"
+      : "ready";
 
   const lastCount = useRef<string | null>(null);
   useEffect(() => {
@@ -326,21 +327,20 @@ export function EverHostedTab({
     [t, zone, byId],
   );
 
-  if (!canAdmin)
-    return (
-      <EmptyState
-        variant="no-permission"
-        level={2}
-        title={t.namesNoPermissionTitle}
-        description={t.namesNoPermissionDescription}
-      />
-    );
-
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      <p className="m-0 max-w-prose text-small text-fg-muted">
-        {t.namesDescription}
-      </p>
+    <section
+      aria-labelledby="hosted-names-heading"
+      data-slot="hosted-names"
+      className="flex min-w-0 flex-col gap-4"
+    >
+      <SectionHeader>
+        <SectionHeaderTitle id="hosted-names-heading">
+          {t.namesTitle}
+        </SectionHeaderTitle>
+        <SectionHeaderDescription>
+          {t.namesDescription}
+        </SectionHeaderDescription>
+      </SectionHeader>
       <Toolbar
         aria-label={t.namesFiltersLabel}
         density="compact"
@@ -350,6 +350,7 @@ export function EverHostedTab({
         onClearAll={clearAll}
       >
         <ToolbarSearch
+          secondary
           aria-label={t.namesSearchLabel}
           placeholder={t.namesSearchPlaceholder}
           query={text}
@@ -360,7 +361,7 @@ export function EverHostedTab({
           priority={1}
           label={t.filterEcosystem}
           value={eco}
-          onValueChange={(v) => onSearchChange({ eco: joinList(asList(v)) })}
+          onValueChange={(v) => onSearchChange({ neco: joinList(asList(v)) })}
         >
           {({ value, onValueChange }) => (
             <FilterMulti
@@ -383,7 +384,6 @@ export function EverHostedTab({
           }}
         />
       </Toolbar>
-      <h2 className="sr-only">{t.namesTitle}</h2>
       <Table
         variant="ledger"
         aria-label={t.namesTableLabel}
@@ -426,6 +426,6 @@ export function EverHostedTab({
           onClose={() => setReleasing(null)}
         />
       ) : null}
-    </div>
+    </section>
   );
 }

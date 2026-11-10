@@ -5540,18 +5540,6 @@ msgstr "Couldn't load previously published names. {reason}"
 msgid "hosted.names-no-match-title"
 msgstr "No names match these filters"
 
-#. registries:admin is a permission key and stays in English.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.names-no-permission-description"
-msgstr "Viewing previously published names needs the registries:admin permission."
-
-#. Title shown when the person lacks the permission to read the names.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.names-no-permission-title"
-msgstr "You can't view previously published names"
-
 #. Accessible name of a table row. The first placeholder is a package name, the second is its ecosystem.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -5576,7 +5564,7 @@ msgstr "Search by name"
 msgid "hosted.names-table-label"
 msgstr "Previously published names"
 
-#. Heading read by screen readers before the table of previously published names.
+#. Heading of the section listing package names that were ever published to a hosted registry. Mirrors refuse these names.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.names-title"
@@ -6086,18 +6074,6 @@ msgstr "Purged"
 msgid "hosted.state-removed"
 msgstr "Removed"
 
-#. The placeholder is the name of an object storage bucket. A prefix is the start of the storage path.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-description"
-msgstr "Kurra stores published packages in the storage bucket {bucket}, each registry under its own prefix."
-
-#. Shown when the bucket name is not known. A prefix is the start of the storage path.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-unknown"
-msgstr "Kurra stores published packages in the storage bucket, each registry under its own prefix."
-
 #. Value of the strict mode setting when it is turned off.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -6122,28 +6098,10 @@ msgstr "On"
 msgid "hosted.strict-on-detail"
 msgstr "Only names that are reserved in this registry can be published. Kurra refuses all others."
 
-#. Tab that lists package names that were ever published to a hosted registry. Mirrors refuse these names.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.tab-names"
-msgstr "Previously published names"
-
-#. Tab that lists hosted registries.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.tab-registries"
-msgstr "Registries"
-
 #. Accessible name of the table of hosted registries.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.table-label"
-msgstr "Hosted registries"
-
-#. Accessible name of the tabs on the hosted registries page.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.tabs-label"
 msgstr "Hosted registries"
 
 #. Shown in place of a registry name when the registry is not active.
@@ -19086,17 +19044,23 @@ msgstr "Another role already has this name. Role names aren't case-sensitive, an
 msgid "roles.name-too-long"
 msgstr "Enter a name of {max} characters or fewer."
 
-#. Shown under the list when the tenant has no custom roles. A button to create one may follow.
+#. Title of the empty state in the Custom roles group, under the system roles, when the tenant has no custom roles.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.no-custom-roles"
 msgstr "No custom roles yet."
 
-#. Button beside the no-custom-roles line that opens the create form.
+#. Button in the no-custom-roles empty state that opens the create form.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.no-custom-roles-action"
 msgstr "Create custom role"
+
+#. Sentence under the no-custom-roles title: the two ways to make a custom role (Duplicate on a system role, or Create custom role).
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles.messages.ts
+msgid "roles.no-custom-roles-description"
+msgstr "Duplicate a system role or start from scratch."
 
 #. Body when the role search finds nothing.
 #. js-lingui-explicit-id

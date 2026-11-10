@@ -7,6 +7,8 @@ export const formLayoutVariants = cva(
     // Overlay hosts show the guard step alone; the fields stay mounted and keep their values.
     "in-data-[slot=dialog-content]:data-guarding:[&>:not([data-slot=form-layout-guard])]:hidden",
     "in-data-[slot=drawer-content]:data-guarding:[&>:not([data-slot=form-layout-guard])]:hidden",
+    // Elsewhere the guard's own actions stand in for the footer's until it is answered.
+    "data-guarding:[&>[data-slot=form-layout-footer]]:hidden",
   ].join(" "),
 );
 

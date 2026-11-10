@@ -527,6 +527,47 @@ describe("Policies (organization level)", () => {
   });
 });
 
+describe("Policies (section list)", () => {
+  const rail = () => screen.queryByRole("navigation", { name: "On this page" });
+
+  it.each<PolicyLevel>(["tenant", "organization"])(
+    "links every group and the coverage table at %s level, each to its heading",
+    async (level) => {
+      stubApi();
+      renderPolicies(admin, level);
+      await screen.findByRole("heading", { name: "Ecosystem access" });
+      const links = within(rail()!).getAllByRole("link");
+      expect(links.map((l) => l.textContent)).toEqual([
+        "Security advisories",
+        "Minimum release age",
+        "Upstream verification",
+        "Build attestation",
+        "Ecosystem access",
+        "Which ecosystems each control covers",
+      ]);
+      for (const link of links) {
+        const target = document.getElementById(
+          link.getAttribute("href")!.slice(1),
+        );
+        expect(target?.tagName).toBe("H2");
+        expect(target?.textContent).toBe(link.textContent);
+        expect(target?.getAttribute("tabindex")).toBe("-1");
+      }
+    },
+  );
+
+  it("leaves the list out when the plan leaves fewer than four sections", async () => {
+    stubApi({
+      advisoryEntitled: false,
+      minAgeEntitled: false,
+      verificationEntitled: false,
+    });
+    renderPolicies();
+    await screen.findByRole("heading", { name: "Ecosystem access" });
+    expect(rail()).toBeNull();
+  });
+});
+
 describe("Policies (container images)", () => {
   const tenantPuts = (fn: ReturnType<typeof stubApi>) =>
     puts(fn, "/api/v1/tenants/t1/settings");

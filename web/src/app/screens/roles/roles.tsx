@@ -201,7 +201,9 @@ export function Roles({
             }
             selectedId={selected?.id}
             onSelect={select}
-            {...(canCreate ? { onCreate: () => openNew() } : {})}
+            {...(canCreate
+              ? { onCreate: () => openNew() }
+              : { createUnavailableReason: t.createNoWrite })}
             customLocked={customLocked}
           />
           {selected ? (

@@ -5540,18 +5540,6 @@ msgstr ""
 msgid "hosted.names-no-match-title"
 msgstr ""
 
-#. registries:admin is a permission key and stays in English.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.names-no-permission-description"
-msgstr ""
-
-#. Title shown when the person lacks the permission to read the names.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.names-no-permission-title"
-msgstr ""
-
 #. Accessible name of a table row. The first placeholder is a package name, the second is its ecosystem.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -5576,7 +5564,7 @@ msgstr ""
 msgid "hosted.names-table-label"
 msgstr ""
 
-#. Heading read by screen readers before the table of previously published names.
+#. Heading of the section listing package names that were ever published to a hosted registry. Mirrors refuse these names.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.names-title"
@@ -6086,18 +6074,6 @@ msgstr ""
 msgid "hosted.state-removed"
 msgstr ""
 
-#. The placeholder is the name of an object storage bucket. A prefix is the start of the storage path.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-description"
-msgstr ""
-
-#. Shown when the bucket name is not known. A prefix is the start of the storage path.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.storage-unknown"
-msgstr ""
-
 #. Value of the strict mode setting when it is turned off.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
@@ -6122,28 +6098,10 @@ msgstr ""
 msgid "hosted.strict-on-detail"
 msgstr ""
 
-#. Tab that lists package names that were ever published to a hosted registry. Mirrors refuse these names.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.tab-names"
-msgstr ""
-
-#. Tab that lists hosted registries.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.tab-registries"
-msgstr ""
-
 #. Accessible name of the table of hosted registries.
 #. js-lingui-explicit-id
 #: src/app/screens/hosted/hosted.messages.ts
 msgid "hosted.table-label"
-msgstr ""
-
-#. Accessible name of the tabs on the hosted registries page.
-#. js-lingui-explicit-id
-#: src/app/screens/hosted/hosted.messages.ts
-msgid "hosted.tabs-label"
 msgstr ""
 
 #. Shown in place of a registry name when the registry is not active.
@@ -19085,16 +19043,22 @@ msgstr ""
 msgid "roles.name-too-long"
 msgstr ""
 
-#. Shown under the list when the tenant has no custom roles. A button to create one may follow.
+#. Title of the empty state in the Custom roles group, under the system roles, when the tenant has no custom roles.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.no-custom-roles"
 msgstr ""
 
-#. Button beside the no-custom-roles line that opens the create form.
+#. Button in the no-custom-roles empty state that opens the create form.
 #. js-lingui-explicit-id
 #: src/app/screens/roles/roles.messages.ts
 msgid "roles.no-custom-roles-action"
+msgstr ""
+
+#. Sentence under the no-custom-roles title: the two ways to make a custom role (Duplicate on a system role, or Create custom role).
+#. js-lingui-explicit-id
+#: src/app/screens/roles/roles.messages.ts
+msgid "roles.no-custom-roles-description"
 msgstr ""
 
 #. Body when the role search finds nothing.
