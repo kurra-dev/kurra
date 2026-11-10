@@ -33,6 +33,9 @@ func main() {
 
 	ctx := context.Background()
 	cfg := config.Load()
+	if err := cfg.FileError(); err != nil {
+		log.Fatal(err)
+	}
 	database, err := db.Connect(ctx, cfg.DatabaseURL)
 	if err != nil {
 		log.Fatal(err)

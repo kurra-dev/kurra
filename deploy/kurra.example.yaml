@@ -1,0 +1,224 @@
+# Every setting a kurra config file can hold, each beside the environment
+# variable that sets the same thing. Point KURRA_CONFIG_FILE at a copy (a
+# comma-separated list of files is merged in order, a later file winning key
+# by key). An environment variable that is set and non-empty wins over the
+# file. A key left empty, as every key is here, is unset and keeps its
+# default; see deploy/README.md for what each setting does.
+#
+# Generated from internal/config's registry: make config-example.
+
+server:
+  addr: # KURRA_ADDR
+  environment: # KURRA_ENV
+  base_url: # KURRA_BASE_URL
+  tls_cert_file: # KURRA_TLS_CERT_FILE
+  tls_key_file: # KURRA_TLS_KEY_FILE
+  trusted_proxies: # KURRA_TRUSTED_PROXIES
+  metrics_addr: # KURRA_METRICS_ADDR
+  riverui_addr: # KURRA_RIVERUI_ADDR
+  memory_limit_ratio: # KURRA_MEMORY_LIMIT_RATIO
+  http:
+    idle_timeout: # KURRA_HTTP_IDLE_TIMEOUT
+    max_header_bytes: # KURRA_HTTP_MAX_HEADER_BYTES
+    write_idle_timeout: # KURRA_HTTP_WRITE_IDLE_TIMEOUT
+    body_idle_timeout: # KURRA_HTTP_BODY_IDLE_TIMEOUT
+    body_min_rate: # KURRA_HTTP_BODY_MIN_RATE
+  shutdown:
+    timeout: # KURRA_SHUTDOWN_TIMEOUT
+    accept_grace: # KURRA_SHUTDOWN_ACCEPT_GRACE
+    drain_timeout: # KURRA_SHUTDOWN_DRAIN_TIMEOUT
+
+database:
+  url: # KURRA_DATABASE_URL
+  max_open_conns: # KURRA_DB_MAX_OPEN_CONNS
+  max_idle_conns: # KURRA_DB_MAX_IDLE_CONNS
+  conn_max_idle_time: # KURRA_DB_CONN_MAX_IDLE_TIME
+
+security:
+  url_signing_key: # KURRA_URL_SIGNING_KEY
+  credential_encryption_key: # KURRA_CREDENTIAL_ENCRYPTION_KEY
+  allow_private_upstreams: # KURRA_ALLOW_PRIVATE_UPSTREAMS
+
+bootstrap:
+  token_file: # KURRA_BOOTSTRAP_TOKEN_FILE
+  token_ttl: # KURRA_BOOTSTRAP_TOKEN_TTL
+
+auth:
+  session:
+    idle_timeout: # KURRA_SESSION_IDLE_TIMEOUT
+    max_lifetime: # KURRA_SESSION_MAX_LIFETIME
+  github:
+    client_id: # KURRA_GITHUB_CLIENT_ID
+    client_secret: # KURRA_GITHUB_CLIENT_SECRET
+    default_tenant_id: # KURRA_GITHUB_DEFAULT_TENANT_ID
+    default_role: # KURRA_GITHUB_DEFAULT_ROLE
+    allow_signup: # KURRA_GITHUB_ALLOW_SIGNUP
+    join:
+      orgs: # KURRA_GITHUB_JOIN_ORGS
+      email_domains: # KURRA_GITHUB_JOIN_EMAIL_DOMAINS
+      users: # KURRA_GITHUB_JOIN_USERS
+      any: # KURRA_GITHUB_JOIN_ANY
+
+workload_identity:
+  gitlab_ci_issuer: # KURRA_GITLAB_CI_ISSUER
+
+upstream:
+  rate_limit: # KURRA_UPSTREAM_RATE_LIMIT
+  rate_burst: # KURRA_UPSTREAM_RATE_BURST
+  metadata_rate_limit: # KURRA_UPSTREAM_METADATA_RATE_LIMIT
+  metadata_rate_burst: # KURRA_UPSTREAM_METADATA_RATE_BURST
+  max_inflight_per_host: # KURRA_UPSTREAM_MAX_INFLIGHT_PER_HOST
+  max_inflight_total: # KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL
+  queue_wait: # KURRA_UPSTREAM_QUEUE_WAIT
+  fair_queuing: # KURRA_UPSTREAM_FAIR_QUEUING
+  host_limits: # KURRA_UPSTREAM_HOST_LIMITS
+
+tenant_limits:
+  rate_limit: # KURRA_TENANT_RATE_LIMIT
+  rate_burst: # KURRA_TENANT_RATE_BURST
+  concurrency_limit: # KURRA_TENANT_CONCURRENCY_LIMIT
+
+publish_limits:
+  npm: # KURRA_NPM_MAX_PUBLISH_BYTES
+  pypi: # KURRA_PYPI_MAX_UPLOAD_BYTES
+  cargo: # KURRA_CARGO_MAX_PUBLISH_BYTES
+  maven: # KURRA_MAVEN_MAX_DEPLOY_BYTES
+  nuget: # KURRA_NUGET_MAX_PUSH_BYTES
+  go: # KURRA_GO_MAX_UPLOAD_BYTES
+  rubygems: # KURRA_RUBYGEMS_MAX_PUSH_BYTES
+  terraform_module: # KURRA_TERRAFORM_MODULE_MAX_UPLOAD_BYTES
+  terraform_provider: # KURRA_TERRAFORM_PROVIDER_MAX_UPLOAD_BYTES
+  composer: # KURRA_COMPOSER_MAX_UPLOAD_BYTES
+  rpm: # KURRA_RPM_MAX_UPLOAD_BYTES
+  apt: # KURRA_APT_MAX_UPLOAD_BYTES
+  apk: # KURRA_APK_MAX_UPLOAD_BYTES
+  oci_blob: # KURRA_OCI_MAX_BLOB_BYTES
+  helm_chart: # KURRA_HELM_MAX_CHART_BYTES
+
+aws:
+  region: # KURRA_AWS_REGION
+  assumer_role_arn: # KURRA_AWS_ASSUMER_ROLE_ARN
+
+delivery:
+  presign_ttl: # KURRA_PRESIGN_TTL
+  redirect_min_bytes: # KURRA_REDIRECT_MIN_BYTES
+  allow_http_public_endpoint: # KURRA_ALLOW_HTTP_PUBLIC_ENDPOINT
+
+settings:
+  cache_ttl: # KURRA_SETTINGS_CACHE_TTL
+
+usage:
+  flush_interval: # KURRA_USAGE_FLUSH_INTERVAL
+
+storage:
+  read_idle_timeout: # KURRA_STORAGE_READ_IDLE_TIMEOUT
+  write_stall_timeout: # KURRA_STORAGE_WRITE_STALL_TIMEOUT
+  part_size_bytes: # KURRA_STORAGE_PART_SIZE_BYTES
+
+spool:
+  dir: # KURRA_SPOOL_DIR
+  budget_bytes: # KURRA_SPOOL_BUDGET_BYTES
+  max_file_bytes: # KURRA_SPOOL_MAX_FILE_BYTES
+  serve_budget_bytes: # KURRA_SPOOL_SERVE_BUDGET_BYTES
+  wait: # KURRA_SPOOL_WAIT
+
+fill:
+  direct_max: # KURRA_FILL_DIRECT_MAX
+  part_workers: # KURRA_FILL_PART_WORKERS
+  max_checking: # KURRA_FILL_MAX_CHECKING
+
+metadata:
+  freshness: # KURRA_METADATA_FRESHNESS
+  stale_while_revalidate: # KURRA_METADATA_STALE_WHILE_REVALIDATE
+
+advisories:
+  cache_ttl: # KURRA_ADVISORY_CACHE_TTL
+  sweep_interval: # KURRA_ADVISORY_SWEEP_INTERVAL
+  sync_check_timeout: # KURRA_ADVISORY_SYNC_CHECK_TIMEOUT
+  osv:
+    sync_enabled: # KURRA_OSV_SYNC_ENABLED
+    block_sweep_interval: # KURRA_OSV_BLOCK_SWEEP_INTERVAL
+    index_interval: # KURRA_OSV_INDEX_INTERVAL
+  epss:
+    enabled: # KURRA_EPSS_ENABLED
+  kev:
+    enabled: # KURRA_KEV_ENABLED
+
+jobs:
+  completed_retention: # KURRA_JOBS_COMPLETED_RETENTION
+
+maintenance:
+  registry_retention_interval: # KURRA_REGISTRY_RETENTION_INTERVAL
+  mirror_cache_prune_interval: # KURRA_MIRROR_CACHE_PRUNE_INTERVAL
+  oci_gc_interval: # KURRA_OCI_GC_INTERVAL
+
+hosted:
+  npm:
+    pending_grace: # KURRA_NPM_PENDING_GRACE
+    reaper_interval: # KURRA_NPM_REAPER_INTERVAL
+  pypi:
+    pending_grace: # KURRA_PYPI_PENDING_GRACE
+    reaper_interval: # KURRA_PYPI_REAPER_INTERVAL
+  cargo:
+    pending_grace: # KURRA_CARGO_PENDING_GRACE
+    reaper_interval: # KURRA_CARGO_REAPER_INTERVAL
+  rubygems:
+    pending_grace: # KURRA_RUBYGEMS_PENDING_GRACE
+    reaper_interval: # KURRA_RUBYGEMS_REAPER_INTERVAL
+  go:
+    pending_grace: # KURRA_GO_PENDING_GRACE
+    reaper_interval: # KURRA_GO_REAPER_INTERVAL
+  composer:
+    pending_grace: # KURRA_COMPOSER_PENDING_GRACE
+    reaper_interval: # KURRA_COMPOSER_REAPER_INTERVAL
+  nuget:
+    pending_grace: # KURRA_NUGET_PENDING_GRACE
+    reaper_interval: # KURRA_NUGET_REAPER_INTERVAL
+  rpm:
+    pending_grace: # KURRA_RPM_PENDING_GRACE
+    reaper_interval: # KURRA_RPM_REAPER_INTERVAL
+  terraform:
+    pending_grace: # KURRA_TERRAFORM_PENDING_GRACE
+    reaper_interval: # KURRA_TERRAFORM_REAPER_INTERVAL
+  maven:
+    pending_grace: # KURRA_MAVEN_PENDING_GRACE
+    reaper_interval: # KURRA_MAVEN_REAPER_INTERVAL
+  apt:
+    pool_grace: # KURRA_APT_POOL_GRACE
+    reaper_interval: # KURRA_APT_REAPER_INTERVAL
+  apk:
+    pool_grace: # KURRA_APK_POOL_GRACE
+    reaper_interval: # KURRA_APK_REAPER_INTERVAL
+
+mirror:
+  apt:
+    cache_idle: # KURRA_APT_CACHE_IDLE
+    byhash_idle: # KURRA_APT_BYHASH_IDLE
+  apk:
+    package_cache_idle: # KURRA_APK_PACKAGE_CACHE_IDLE
+    index_cache_idle: # KURRA_APK_INDEX_CACHE_IDLE
+
+homebrew:
+  metadata:
+    enabled: # KURRA_HOMEBREW_METADATA_ENABLED
+    dir: # KURRA_HOMEBREW_METADATA_DIR
+    budget_bytes: # KURRA_HOMEBREW_METADATA_BUDGET_BYTES
+    rate: # KURRA_HOMEBREW_METADATA_RATE
+    burst: # KURRA_HOMEBREW_METADATA_BURST
+
+registry:
+  base_domain: # KURRA_REGISTRY_BASE_DOMAIN
+  listen_addr: # KURRA_REGISTRY_LISTEN_ADDR
+  tls_cert_file: # KURRA_REGISTRY_TLS_CERT_FILE
+  tls_key_file: # KURRA_REGISTRY_TLS_KEY_FILE
+  hostname:
+    verify: # KURRA_REGISTRY_HOSTNAME_VERIFY
+    recheck_interval: # KURRA_REGISTRY_HOSTNAME_RECHECK_INTERVAL
+    recheck_grace: # KURRA_REGISTRY_HOSTNAME_RECHECK_GRACE
+
+telemetry: # KURRA_TELEMETRY
+
+tracing:
+  enabled: # KURRA_TRACING_ENABLED
+  exporter_endpoint: # KURRA_OTEL_EXPORTER_ENDPOINT
+  sample_ratio: # KURRA_TRACE_SAMPLE_RATIO

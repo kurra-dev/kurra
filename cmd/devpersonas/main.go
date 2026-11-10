@@ -143,6 +143,9 @@ func main() {
 
 	ctx := context.Background()
 	cfg := config.Load()
+	if err := cfg.FileError(); err != nil {
+		log.Fatal(err)
+	}
 
 	// Same key derivation as cmd/kurra and cmd/devseed.
 	if cfg.CredentialEncryptionKey != "" {

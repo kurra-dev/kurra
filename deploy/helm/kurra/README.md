@@ -90,6 +90,37 @@ If it is lost before a real admin exists, `kubectl exec <pod> -- /bootstrapreset
 mints a new one. Use that token as a bearer token against every other route, or sign in
 to the web console at `<kurra-url>/dashboard/` (always served).
 
+## Config file
+
+`configFile` and `secretConfigFile.values` hold a kurra config file (see
+`deploy/README.md`'s "Configuration file" and `deploy/kurra.example.yaml` for
+the keys). The chart renders the first into a ConfigMap and the second into a
+Secret, mounts both and points `KURRA_CONFIG_FILE` at them, the secret one
+last. `secretConfigFile.existingSecret` uses a Secret you manage instead; its
+`secretConfigFile.key` (default `config.yaml`) holds the file. A change to
+either value rolls the pods; a change inside an existing Secret needs a
+rollout of its own.
+
+```yaml
+configFile:
+  auth:
+    session:
+      idle_timeout: 8h
+    github:
+      client_id: Iv1.0123456789abcdef
+      join:
+        orgs: [acme]
+secretConfigFile:
+  values:
+    auth:
+      github:
+        client_secret: "..."
+```
+
+The variables the chart sets itself (`env`, `secrets` and `extraEnv`) win
+over the file, so a key also set by one of those values is ignored in the
+file (kurra logs a warning naming it). Set it through the value instead.
+
 ## What's bundled vs. bring-your-own
 
 **The bundled Postgres and rustfs are for evaluation and small installs.**

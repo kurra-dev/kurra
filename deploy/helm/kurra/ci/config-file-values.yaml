@@ -1,0 +1,21 @@
+secrets:
+  credentialEncryptionKey: "0000000000000000000000000000000000000000000000000000000000000001"
+  urlSigningKey: "0000000000000000000000000000000000000000000000000000000000000002"
+  databaseURL: "postgres://kurra:kurra@db:5432/kurra?sslmode=require"
+postgresql:
+  enabled: false
+rustfs:
+  enabled: false
+configFile:
+  auth:
+    session:
+      idle_timeout: 8h
+    github:
+      client_id: Iv1.example
+      join:
+        orgs: [acme]
+secretConfigFile:
+  values:
+    auth:
+      github:
+        client_secret: example

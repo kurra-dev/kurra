@@ -410,6 +410,26 @@ env:
   # pod or node CIDR, e.g. ["10.42.0.0/16"].
   trustedProxies: []
 
+# configFile / secretConfigFile — a kurra config file: any setting from
+# deploy/kurra.example.yaml, nested the same way. configFile renders into a
+# ConfigMap; put secrets (client secrets, passwords) in secretConfigFile,
+# which renders into a Secret, or name a Secret you manage in
+# secretConfigFile.existingSecret (its `key` holds the file). Both are
+# merged, the secret file last. A variable set above (`env`, `secrets`,
+# extraEnv) wins over either file. A change rolls the pods (unless it is in
+# an existing Secret).
+configFile: {}
+# auth:
+#   session:
+#     idle_timeout: 8h
+secretConfigFile:
+  values: {}
+  # auth:
+  #   github:
+  #     client_secret: "..."
+  existingSecret: ""
+  key: config.yaml
+
 # extraEnv / extraEnvFrom — escape hatch for any KURRA_* variable not
 # promoted to a named field above (see internal/config/config.go for the
 # full surface: session timeouts, advisory-sweep intervals, GitHub OAuth,

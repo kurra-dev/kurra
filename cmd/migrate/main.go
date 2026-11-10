@@ -120,5 +120,8 @@ func runStatus(ctx context.Context) error {
 
 func connect(ctx context.Context) (*bun.DB, error) {
 	cfg := config.Load()
+	if err := cfg.FileError(); err != nil {
+		return nil, err
+	}
 	return db.Connect(ctx, cfg.DatabaseURL)
 }

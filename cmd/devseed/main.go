@@ -101,6 +101,9 @@ var wellKnownOCIMirrors = []wellKnownOCIMirror{
 func main() {
 	ctx := context.Background()
 	cfg := config.Load()
+	if err := cfg.FileError(); err != nil {
+		log.Fatal(err)
+	}
 
 	// Must match cmd/kurra's own wiring exactly (same env var, same
 	// sha256-of-passphrase derivation) — devseed's seedTenantBucket seals

@@ -11,7 +11,14 @@ spec:
       {{- include "kurra.selectorLabels" . | nindent 6 }}
   template:
     metadata:
-      {{- with .Values.podAnnotations }}
+      {{- $annotations := deepCopy (.Values.podAnnotations | default dict) }}
+      {{- if .Values.configFile }}
+      {{- $_ := set $annotations "checksum/config-file" (toYaml .Values.configFile | sha256sum) }}
+      {{- end }}
+      {{- if and .Values.secretConfigFile.values (not .Values.secretConfigFile.existingSecret) }}
+      {{- $_ := set $annotations "checksum/secret-config-file" (toYaml .Values.secretConfigFile.values | sha256sum) }}
+      {{- end }}
+      {{- with $annotations }}
       annotations:
         {{- toYaml . | nindent 8 }}
       {{- end }}
@@ -68,6 +75,10 @@ spec:
               protocol: TCP
             {{- end }}
           env:
+            {{- with include "kurra.configFiles" . }}
+            - name: KURRA_CONFIG_FILE
+              value: {{ . | quote }}
+            {{- end }}
             # -- Named, well-known KURRA_* vars from values.yaml's `env`
             # block. See that file for what each one does.
             - name: KURRA_ENV
@@ -205,6 +216,16 @@ spec:
               mountPath: {{ .Values.registryListener.tls.mountPath }}
               readOnly: true
             {{- end }}
+            {{- if .Values.configFile }}
+            - name: config-file
+              mountPath: /etc/kurra/config
+              readOnly: true
+            {{- end }}
+            {{- if include "kurra.secretConfigName" . }}
+            - name: secret-config-file
+              mountPath: /etc/kurra/secret-config
+              readOnly: true
+            {{- end }}
             {{- with .Values.extraVolumeMounts }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -228,6 +249,16 @@ spec:
         - name: registry-tls
           secret:
             secretName: {{ .Values.registryListener.tls.secretName }}
+        {{- end }}
+        {{- if .Values.configFile }}
+        - name: config-file
+          configMap:
+            name: {{ include "kurra.fullname" . }}-config
+        {{- end }}
+        {{- with include "kurra.secretConfigName" . }}
+        - name: secret-config-file
+          secret:
+            secretName: {{ . }}
         {{- end }}
         {{- with .Values.extraVolumes }}
         {{- toYaml . | nindent 8 }}

@@ -76,6 +76,31 @@ creates from values.
 {{- end -}}
 
 {{/*
+The Secret holding the secret config file, empty when there is none.
+*/}}
+{{- define "kurra.secretConfigName" -}}
+{{- if .Values.secretConfigFile.existingSecret -}}
+{{- .Values.secretConfigFile.existingSecret -}}
+{{- else if .Values.secretConfigFile.values -}}
+{{- include "kurra.fullname" . }}-config
+{{- end -}}
+{{- end -}}
+
+{{/*
+KURRA_CONFIG_FILE: the config files the pod mounts, the secret one last.
+*/}}
+{{- define "kurra.configFiles" -}}
+{{- $files := list -}}
+{{- if .Values.configFile -}}
+{{- $files = append $files "/etc/kurra/config/config.yaml" -}}
+{{- end -}}
+{{- if include "kurra.secretConfigName" . -}}
+{{- $files = append $files (printf "/etc/kurra/secret-config/%s" .Values.secretConfigFile.key) -}}
+{{- end -}}
+{{- join "," $files -}}
+{{- end -}}
+
+{{/*
 The bundled subcharts' Service names, computed the way each subchart names
 its own resources (the parent cannot call another chart's helpers with
 that chart's values). The Postgres subchart is aliased `postgresql`.
