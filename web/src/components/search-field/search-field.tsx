@@ -71,6 +71,8 @@ export type SearchFieldProps = Omit<
     resultCount?: number | null;
     loading?: boolean;
     shortcut?: boolean;
+    /** Default true: the root is the view's search landmark. False for a second search in the same view (SRC-01). */
+    landmark?: boolean;
     /** Default true: Escape clears a non-empty query, then blurs. False keeps the query; Escape only calls `onEscape`. */
     escapeClears?: boolean;
     /** Called for Escape in the field (after the clear when `escapeClears`). With `escapeClears={false}` it replaces the blur. */
@@ -99,6 +101,7 @@ export function SearchField({
   resultCount = null,
   loading = false,
   shortcut = true,
+  landmark = true,
   escapeClears = true,
   onEscape,
   messages,
@@ -241,7 +244,7 @@ export function SearchField({
   return (
     <div
       ref={rootRef}
-      role="search"
+      role={landmark ? "search" : undefined}
       data-slot="search-field"
       data-variant={variant}
       data-loading={spinner ? "" : undefined}

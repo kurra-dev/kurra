@@ -1,3 +1,4 @@
+import { AnchorTarget } from "@/components/anchor-nav";
 import { Icon, VerdictIcon } from "@/components/icon";
 import {
   SectionHeader,
@@ -26,6 +27,9 @@ import type { PoliciesMessages } from "./policies.messages";
 interface Row {
   id: string;
 }
+
+/** The section's heading, which the page's section list links to. */
+export const COVERAGE_HEADING_ID = "policies-coverage-heading";
 
 /**
  * A covered cell is the tick the advisories page uses for an allowed decision (the verdict glyph, not the pill: a row
@@ -161,10 +165,12 @@ export function ControlCoverageTable({ t }: { t: PoliciesMessages }) {
   // Only the needs some cell shows are explained: a need the table never lists has nothing to explain.
   const needs = coverageNeedsShown();
   return (
-    <section aria-labelledby="policies-coverage-heading" className="grid gap-3">
+    <section aria-labelledby={COVERAGE_HEADING_ID} className="grid gap-3">
       <SectionHeader>
-        <SectionHeaderTitle id="policies-coverage-heading">
-          {t.coverageHeading}
+        <SectionHeaderTitle asChild>
+          <AnchorTarget id={COVERAGE_HEADING_ID}>
+            {t.coverageHeading}
+          </AnchorTarget>
         </SectionHeaderTitle>
         <SectionHeaderDescription>
           {t.coverageDescription}

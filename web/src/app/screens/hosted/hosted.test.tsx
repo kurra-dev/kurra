@@ -241,14 +241,6 @@ describe("Hosted: list", () => {
     ]);
   });
 
-  it("says where the content is kept: the tenant's bucket", async () => {
-    stubRegistriesApi(world({ bucket: "acme-kurra" }));
-    renderPage();
-    expect(
-      await screen.findByText(/in the storage bucket acme-kurra/),
-    ).toBeInTheDocument();
-  });
-
   it("warns, with a link to Object storage for someone who can change it, when the tenant has no storage", async () => {
     stubRegistriesApi(world({ bucket: null }));
     renderPage({
@@ -283,13 +275,14 @@ describe("Hosted: list", () => {
     ).toBeNull();
   });
 
-  it("has one bounded, self-scrolling ledger on the registries tab", async () => {
+  it("bounds each list in its own self-scrolling ledger", async () => {
     stubRegistriesApi(world());
     renderPage();
     await table();
+    await table("Previously published names");
     expect(
       document.querySelectorAll('[data-slot="table"][data-scroll=self]'),
-    ).toHaveLength(1);
+    ).toHaveLength(2);
   });
 
   it("has no axe violations", async () => {
@@ -312,7 +305,7 @@ describe("Hosted: sorting", () => {
     expectEveryColumnSortable(t);
     first.unmount();
 
-    renderPage(admin, { tab: "names" });
+    renderPage(admin);
     const ledger = await table("Previously published names");
     await waitFor(() =>
       expect(within(ledger).getAllByRole("row")).toHaveLength(4),
@@ -340,7 +333,7 @@ describe("Hosted: sorting", () => {
 
   it("sorts the previously published names by when they were first published", async () => {
     stubRegistriesApi(world());
-    const { user } = renderPage(admin, { tab: "names" });
+    const { user } = renderPage(admin);
     const name = "Previously published names";
     await waitFor(async () => expect((await rowNames(name)).length).toBe(3));
     const header = within(await table(name)).getByRole("button", {
@@ -468,16 +461,17 @@ describe("Hosted: states", () => {
     expect(await screen.findByText("Corp apt")).toBeInTheDocument();
   });
 
-  it("makes Create, Edit and Remove unavailable without registries:admin, and the names tab with it", async () => {
-    stubRegistriesApi(world());
+  it("makes Create, Edit and Remove unavailable without registries:admin, and leaves out the previously published names", async () => {
+    const fn = stubRegistriesApi(world());
     const { user } = renderPage(viewer);
     await screen.findByText("Corp apt");
     expect(
       screen.getByRole("button", { name: "Create hosted registry" }),
     ).toHaveAttribute("aria-disabled", "true");
     expect(
-      screen.getByRole("tab", { name: "Previously published names" }),
-    ).toHaveAttribute("aria-disabled", "true");
+      screen.queryByRole("heading", { name: /Previously published names/ }),
+    ).toBeNull();
+    expect(urls(fn).some((u) => u.includes("/ever-hosted"))).toBe(false);
     await user.click(
       screen.getByRole("button", { name: "Actions for Corp apt" }),
     );
@@ -1424,9 +1418,9 @@ describe("Hosted: remove, restore and purge", () => {
 describe("Hosted: ever-hosted names", () => {
   const ledger = () => table("Previously published names");
 
-  it("lists every name ever published with where it was first published, on its own tab", async () => {
+  it("lists every name ever published with where it was first published, in a section under the registries", async () => {
     const fn = stubRegistriesApi(world());
-    renderPage(admin, { tab: "names" });
+    renderPage(admin);
     const t = await ledger();
     await waitFor(() => expect(within(t).getAllByRole("row")).toHaveLength(4));
     // Ordered by the ecosystem's name (Maven, npm, PyPI), then the name.
@@ -1439,57 +1433,35 @@ describe("Hosted: ever-hosted names", () => {
     expect(t).toHaveTextContent("Removed or purged registry");
     expect(t.querySelector('[data-slot="timestamp"]')).not.toBeNull();
     expect(urls(fn).some((u) => u.includes("/ever-hosted"))).toBe(true);
-    // One self-scrolling ledger on this tab, not two stacked.
-    expect(
-      document.querySelectorAll('[data-slot="table"][data-scroll=self]'),
-    ).toHaveLength(1);
+    const section = screen.getByRole("region", {
+      name: /Previously published names/,
+    });
+    expect(section).toContainElement(t);
   });
 
-  it("opens the tab from the tab bar and keeps it in the URL", async () => {
+  it("searches names and filters by ecosystem apart from the registries' own search", async () => {
     stubRegistriesApi(world());
-    const spy = vi.fn();
-    const { user } = renderPage(admin, {}, { search: spy });
-    await screen.findByText("Corp apt");
-    await user.click(
-      screen.getByRole("tab", { name: "Previously published names" }),
-    );
-    await waitFor(() =>
-      expect(spy).toHaveBeenLastCalledWith(
-        expect.objectContaining({ tab: "names" }),
-      ),
-    );
-    expect(await ledger()).toBeInTheDocument();
-  });
-
-  it("searches names and filters by ecosystem", async () => {
-    stubRegistriesApi(world());
-    renderPage(admin, { tab: "names", q: "acme", eco: "npm,pypi" });
+    renderPage(admin, { q: "corp", nq: "acme", neco: "npm,pypi" });
     await waitFor(async () =>
       expect(await rowNames("Previously published names")).toEqual([
         "@acme/ui",
         "acme-tools",
       ]),
     );
+    expect(await rowNames()).toEqual(["Corp apt"]);
     expect(screen.getAllByText("Search: acme").length).toBeGreaterThan(0);
   });
 
-  it("shows the empty, forbidden and error states", async () => {
+  it("shows the empty and error states", async () => {
     stubRegistriesApi(world({ everHosted: [] }));
-    const first = renderPage(admin, { tab: "names" });
+    const first = renderPage(admin);
     expect(
       await screen.findByText("No names published yet"),
     ).toBeInTheDocument();
     first.unmount();
 
-    stubRegistriesApi(world());
-    const second = renderPage(viewer, { tab: "names" });
-    expect(
-      await screen.findByText("You can't view previously published names"),
-    ).toBeInTheDocument();
-    second.unmount();
-
     stubRegistriesApi(world({ everHostedStatus: 500 }));
-    renderPage(admin, { tab: "names" });
+    renderPage(admin);
     expect(
       await screen.findByText(
         /Couldn't load previously published names\./,
@@ -1516,7 +1488,7 @@ describe("Hosted: ever-hosted names", () => {
 
   it("releases a name after a typed confirmation, saying the risk and the audit record", async () => {
     const fn = stubRegistriesApi(world());
-    const { user } = renderPage(admin, { tab: "names" });
+    const { user } = renderPage(admin);
     const dialog = await openRelease(user, "@acme/ui");
     expect(dialog).toHaveTextContent(
       "mirrors in this tenant can serve a package with that name again",
@@ -1549,7 +1521,7 @@ describe("Hosted: ever-hosted names", () => {
 
   it("asks again with confirm=true when versions may still be hosted", async () => {
     const fn = stubRegistriesApi(world({ releaseNeedsConfirm: true }));
-    const { user } = renderPage(admin, { tab: "names" });
+    const { user } = renderPage(admin);
     const dialog = await openRelease(user, "com.acme:billing");
     await user.type(within(dialog).getByRole("textbox"), "com.acme:billing");
     await user.click(

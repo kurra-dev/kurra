@@ -130,11 +130,6 @@ export function useWorkloadIdentityMessages() {
           comment:
             "Chip showing the list is narrowed to one tenant. The placeholder is the tenant's name.",
         }),
-      refreshAction: t({
-        id: "org-settings.workload-identity.refresh-action",
-        message: "Refresh",
-        comment: "Button that reloads the trust policies.",
-      }),
       addAction: t({
         id: "org-settings.workload-identity.add-action",
         message: "Add policy",

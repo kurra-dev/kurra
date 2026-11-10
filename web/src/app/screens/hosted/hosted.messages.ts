@@ -175,24 +175,6 @@ export function useHostedMessages() {
         comment: "Button that repeats a request that failed.",
       }),
 
-      // Tabs.
-      tabsLabel: t({
-        id: "hosted.tabs-label",
-        message: "Hosted registries",
-        comment: "Accessible name of the tabs on the hosted registries page.",
-      }),
-      tabRegistries: t({
-        id: "hosted.tab-registries",
-        message: "Registries",
-        comment: "Tab that lists hosted registries.",
-      }),
-      tabNames: t({
-        id: "hosted.tab-names",
-        message: "Previously published names",
-        comment:
-          "Tab that lists package names that were ever published to a hosted registry. Mirrors refuse these names.",
-      }),
-
       // Toolbar and table.
       filtersLabel: t({
         id: "hosted.filters-label",
@@ -362,22 +344,6 @@ export function useHostedMessages() {
             comment:
               "Announced to screen readers after the list of previously published names changes.",
           }),
-
-      // Storage.
-      storageDescription: (bucket: string) =>
-        t({
-          id: "hosted.storage-description",
-          message: `Kurra stores published packages in the storage bucket ${{ bucket }}, each registry under its own prefix.`,
-          comment:
-            "The placeholder is the name of an object storage bucket. A prefix is the start of the storage path.",
-        }),
-      storageUnknown: t({
-        id: "hosted.storage-unknown",
-        message:
-          "Kurra stores published packages in the storage bucket, each registry under its own prefix.",
-        comment:
-          "Shown when the bucket name is not known. A prefix is the start of the storage path.",
-      }),
 
       // Empty and error states.
       emptyTitle: t({
@@ -837,7 +803,7 @@ export function useHostedMessages() {
         id: "hosted.names-title",
         message: "Previously published names",
         comment:
-          "Heading read by screen readers before the table of previously published names.",
+          "Heading of the section listing package names that were ever published to a hosted registry. Mirrors refuse these names.",
       }),
       namesDescription: t({
         id: "hosted.names-description",
@@ -893,18 +859,6 @@ export function useHostedMessages() {
         message: "Removed or purged registry",
         comment:
           "Shown in place of a registry name when the registry is not active.",
-      }),
-      namesNoPermissionTitle: t({
-        id: "hosted.names-no-permission-title",
-        message: "You can't view previously published names",
-        comment:
-          "Title shown when the person lacks the permission to read the names.",
-      }),
-      namesNoPermissionDescription: t({
-        id: "hosted.names-no-permission-description",
-        message:
-          "Viewing previously published names needs the registries:admin permission, which an administrator of this tenant can grant.",
-        comment: "registries:admin is a permission key and stays in English.",
       }),
       namesEmptyTitle: t({
         id: "hosted.names-empty-title",

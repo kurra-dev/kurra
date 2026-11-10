@@ -56,7 +56,8 @@ export const endpointClass =
 export const tabBarClass =
   "flex min-w-0 items-end border-b border-border-default";
 export const tabListClass =
-  "h-9 min-w-0 flex-initial gap-1 overflow-x-auto border-b-0 bg-transparent px-0";
+  // Scrolls sideways only: the padding holds the tab's underline (it hangs 1px below) and focus ring, so nothing scrolls up and down.
+  "h-10 min-w-0 flex-initial gap-1 overflow-x-auto overflow-y-hidden border-b-0 bg-transparent px-0 pt-1 pb-px";
 export const codeClass = "min-w-0 [&_[data-slot=code-block-body]]:max-h-40";
 
 export const skeletonRowClass =

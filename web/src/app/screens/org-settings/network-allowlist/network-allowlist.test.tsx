@@ -303,6 +303,24 @@ describe("Network allowlist: list", () => {
     expect(calls(fn, "DELETE", /network-allowlist/)).toHaveLength(0);
   });
 
+  it("with no entries, the empty list carries the primary Add and the one above is secondary", async () => {
+    stub(newWorld({ entries: [] }));
+    const { user } = renderSection();
+    await waitFor(() =>
+      expect(screen.getAllByRole("button", { name: "Add entry" })).toHaveLength(
+        2,
+      ),
+    );
+    const [above, inEmpty] = screen.getAllByRole("button", {
+      name: "Add entry",
+    });
+    expect(above).toHaveAttribute("data-variant", "secondary");
+    expect(inEmpty).toHaveAttribute("data-variant", "primary");
+    expect(inEmpty!.closest("[data-slot=empty-state]")).not.toBeNull();
+    await user.click(inEmpty!);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
   it("makes Add unavailable at the limit", async () => {
     stub(newWorld({ limit: 2 }));
     renderSection();

@@ -67,8 +67,8 @@ A master list beside a detail pane (master-detail), and a separate full page for
 - **Header** (list variant): title, description, one primary action "Create role" (unavailable with the reason when the person lacks
   `roles:write`; hidden while locked or forbidden). While the form is open the header names the form (object variant) and has no action.
 - **Master** (left, 16 to 22rem, stacks above the detail under 960): one search field, then a `list` with `selectionMode="single"` in two
-  groups, System roles and Custom roles. Each row: name, a System or Custom badge, and "N permissions · N members". An empty custom group
-  says so and offers "Create the first one". The **search matches role names, descriptions and the permission keys a role grants**, so
+  groups, System roles and Custom roles. Each row: name with a System or Custom badge at its right edge, and "N permissions · N members". With no
+  custom roles the Custom roles group still shows, as a box like the list's holding a small centred empty state ("No custom roles yet", the two ways to make one, and a secondary "Create custom role" button, unavailable with the reason without `roles:write`; the header's Create role stays the one primary). The **search matches role names, descriptions and the permission keys a role grants**, so
   "who can write tokens?" is one query; the same text narrows the open role's permissions (and says so, with a clear action).
 - **Detail** (right, one `panel`): the role name with its tag, the description (a system role shows what it is for), actions Duplicate and
   Edit plus an overflow menu with Delete role (danger), a fact list (members, updated, created as the shared `Timestamp`), and the

@@ -27,7 +27,8 @@ const forced =
   "forced-colors:aria-[current=location]:border-l-[Highlight] forced-colors:aria-[current=location]:font-semibold";
 
 export const anchorLink = [
-  "flex h-menu-link w-full items-center truncate ms-[-1px] [margin-block-end:2px] px-3 pointer-coarse:[margin-block-end:8px]",
+  // A long label wraps rather than truncating, so the whole heading stays readable.
+  "flex min-h-menu-link w-full items-center py-1 leading-snug [overflow-wrap:anywhere] ms-[-1px] [margin-block-end:2px] px-3 pointer-coarse:[margin-block-end:8px]",
   "rounded-r-control border-l-2 border-l-transparent text-crumb text-fg-muted",
   "hover:bg-bg-subtle hover:text-fg-default hover:no-underline focus-visible:no-underline forced-colors:no-underline",
   "focus-visible:outline-offset-0",

@@ -236,15 +236,21 @@ export function useRolesMessages() {
       }),
       noCustomRoles: t({
         id: "roles.no-custom-roles",
-        message: "No custom roles yet.",
+        message: "No custom roles yet",
         comment:
-          "Shown under the list when the tenant has no custom roles. A button to create one may follow.",
+          "Title of the empty state in the Custom roles group, under the system roles, when the tenant has no custom roles.",
+      }),
+      noCustomRolesDescription: t({
+        id: "roles.no-custom-roles-description",
+        message: "Duplicate a system role or start from scratch.",
+        comment:
+          "Sentence under the no-custom-roles title: the two ways to make a custom role (Duplicate on a system role, or Create custom role).",
       }),
       noCustomRolesAction: t({
         id: "roles.no-custom-roles-action",
         message: "Create custom role",
         comment:
-          "Button beside the no-custom-roles line that opens the create form.",
+          "Button in the no-custom-roles empty state that opens the create form.",
       }),
 
       // Detail.
