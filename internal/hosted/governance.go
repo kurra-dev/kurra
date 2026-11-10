@@ -153,8 +153,10 @@ type Event struct {
 	// Outcome is how the write ended (the Outcome constants); empty is not
 	// recorded.
 	Outcome string
-	// Detail is extra human-readable context appended to the audit line.
-	Detail string
+	// Metadata is the event's own context (snake_case keys: an operation,
+	// an error, the versions or files it touched), merged into the audit
+	// event's metadata alongside the registry, name, version and outcome.
+	Metadata map[string]any
 }
 
 // Governance is what hosted content paths call.

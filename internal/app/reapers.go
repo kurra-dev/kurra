@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"github.com/riverqueue/river"
@@ -162,7 +161,7 @@ func npmReaperSource(s pendingStore[npmpackage.PendingClaim, func(ctx context.Co
 	return pendingSource("", s.ListStalePending, func(c npmpackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "name=" + strconv.Quote(c.Name) + " version=" + strconv.Quote(c.Version),
+			Metadata: map[string]any{"name": c.Name, "version": c.Version},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, func(ctx context.Context) error {
 					return del(ctx, []string{npmpackage.TarballKey(c.RegistryID, c.Name, c.Version)})
@@ -176,7 +175,7 @@ func pypiReaperSource(s pendingStore[pypipackage.PendingClaim, keysDeleter]) pen
 	return pendingSource("", s.ListStalePending, func(c pypipackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "name=" + strconv.Quote(c.Name) + " version=" + strconv.Quote(c.Version) + " filename=" + strconv.Quote(c.Filename),
+			Metadata: map[string]any{"name": c.Name, "version": c.Version, "filename": c.Filename},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},
@@ -188,7 +187,7 @@ func cargoReaperSource(s pendingStore[cargopackage.PendingClaim, keysDeleter]) p
 	return pendingSource("", s.ListStalePending, func(c cargopackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "name=" + strconv.Quote(c.Name) + " version=" + strconv.Quote(c.Version),
+			Metadata: map[string]any{"name": c.Name, "version": c.Version},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},
@@ -200,7 +199,7 @@ func rubygemsReaperSource(s pendingStore[rubygemspackage.PendingClaim, keysDelet
 	return pendingSource("", s.ListStalePending, func(c rubygemspackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "name=" + strconv.Quote(c.Name) + " version=" + strconv.Quote(c.Version) + " platform=" + strconv.Quote(c.Platform),
+			Metadata: map[string]any{"name": c.Name, "version": c.Version, "platform": c.Platform},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},
@@ -216,7 +215,7 @@ func goReaperSource(s pendingStore[gomodpackage.PendingClaim, keysDeleter]) pend
 		}
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "module=" + strconv.Quote(path) + " version=" + strconv.Quote(c.Version),
+			Metadata: map[string]any{"module": path, "version": c.Version},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},
@@ -228,7 +227,7 @@ func composerReaperSource(s pendingStore[composerpackage.PendingClaim, keysDelet
 	return pendingSource("", s.ListStalePending, func(c composerpackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "package=" + strconv.Quote(c.Vendor+"/"+c.Name) + " version=" + strconv.Quote(c.Version),
+			Metadata: map[string]any{"package": c.Vendor + "/" + c.Name, "version": c.Version},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},
@@ -240,7 +239,7 @@ func nugetReaperSource(s pendingStore[nugetpackage.PendingClaim, keysDeleter]) p
 	return pendingSource("", s.ListStalePending, func(c nugetpackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "package=" + strconv.Quote(c.PackageID) + " version=" + strconv.Quote(c.Version),
+			Metadata: map[string]any{"package": c.PackageID, "version": c.Version},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},
@@ -252,7 +251,7 @@ func mavenReaperSource(s pendingStore[mavenpackage.PendingClaim, mavenpackage.Bl
 	return pendingSource("", s.ListStalePending, func(c mavenpackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "package=" + strconv.Quote(c.GroupID+":"+c.ArtifactID) + " version=" + strconv.Quote(c.Version) + " file=" + strconv.Quote(c.Path),
+			Metadata: map[string]any{"package": c.GroupID + ":" + c.ArtifactID, "version": c.Version, "file": c.Path},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},
@@ -264,7 +263,7 @@ func rpmReaperSource(s pendingStore[rpmpackage.PendingClaim, keysDeleter]) pendi
 	return pendingSource("", s.ListStalePending, func(c rpmpackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "package=" + strconv.Quote(c.Name) + " version=" + strconv.Quote(c.Version+"-"+c.Release+"."+c.Arch),
+			Metadata: map[string]any{"package": c.Name, "version": c.Version + "-" + c.Release + "." + c.Arch},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},
@@ -278,7 +277,7 @@ func terraformReaperSource(kind string, s pendingStore[terraformpackage.PendingC
 	return pendingSource(kind, s.ListStalePending, func(c terraformpackage.PendingClaim) pendingreaper.Claim {
 		return pendingreaper.Claim{
 			ID: c.ID, TenantID: c.TenantID, RegistryID: c.RegistryID, Since: c.Since,
-			Detail: "kind=" + kind + " name=" + strconv.Quote(c.Name) + " version=" + strconv.Quote(c.Version),
+			Metadata: map[string]any{"kind": kind, "name": c.Name, "version": c.Version},
 			Reap: func(ctx context.Context, cutoff time.Time, del keysDeleter) (bool, error) {
 				return s.ReapPending(ctx, c, cutoff, del)
 			},

@@ -100,7 +100,7 @@ func (h *Handler) SwitchHandler() gin.HandlerFunc {
 			}
 		}
 
-		if !h.issueSession(c, span, req.UserID, req.TenantID, "dev persona switch") {
+		if !h.issueSession(c, span, req.UserID, req.TenantID, "dev_persona_switch") {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})

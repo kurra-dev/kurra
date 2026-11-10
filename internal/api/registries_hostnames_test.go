@@ -73,7 +73,7 @@ func TestRegistryHostnames_CreateWithHostname(t *testing.T) {
 		t.Errorf("hostnames = %v", got)
 	}
 	if !slices.Contains(e.auditActions(), audit.ActionRegistryCreate) ||
-		!strings.Contains(e.audit.events[len(e.audit.events)-1].Detail, "hostname=docker.acme.com") {
+		e.audit.events[len(e.audit.events)-1].Metadata["hostname"] != "docker.acme.com" {
 		t.Errorf("audit = %+v", e.audit.events)
 	}
 
@@ -172,7 +172,7 @@ func TestRegistryHostnames_UpdateNeedsConfirmation(t *testing.T) {
 	}
 	last := e.audit.events[len(e.audit.events)-1]
 	if last.Action != audit.ActionRegistryHostnameChange ||
-		!strings.Contains(last.Detail, "hostname=docker.acme.com") || !strings.Contains(last.Detail, "previous=hub.registry.example.com") {
+		auditFieldJSON(last, "changes") != `{"hostname":{"new":"docker.acme.com","old":"hub.registry.example.com"}}` {
 		t.Errorf("audit = %+v", last)
 	}
 
@@ -345,7 +345,7 @@ func TestRegistryHostnames_Release(t *testing.T) {
 	}
 	last := e.audit.events[len(e.audit.events)-1]
 	if len(e.audit.events) != before+1 || last.Action != audit.ActionRegistryHostnameRelease ||
-		!strings.Contains(last.Detail, "hostname=old.registry.example.com") {
+		last.Metadata["hostname"] != "old.registry.example.com" || last.Metadata["reason"] != "requested" {
 		t.Errorf("audit = %+v", last)
 	}
 	got := decodeRegistry(t, e.do(http.MethodGet, registriesPath+"/"+r.ID, "tok-reader", nil).Body.Bytes())

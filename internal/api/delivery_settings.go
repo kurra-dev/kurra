@@ -3,13 +3,11 @@ package api
 import (
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/registries"
-	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // validateDeliveryModeSetting rejects a tenant or organization settings write
@@ -66,30 +64,36 @@ func auditDeliveryMode(c *gin.Context, deps Deps, before, after registries.Regis
 	if was == now && wasSet == nowSet {
 		return
 	}
-	value := now
-	if !nowSet {
-		value = "inherit"
-	}
-	recordRegistryAudit(c, deps, audit.ActionRegistryDeliveryMode, after, " "+registries.SettingDeliveryMode+"="+value)
+	ch := audit.Changes{}
+	ch.Set(registries.SettingDeliveryMode, deliveryModeValue(was, wasSet), deliveryModeValue(now, nowSet))
+	recordRegistryAudit(c, deps, audit.ActionRegistryDeliveryMode, after, ch.Apply(nil))
 }
 
-// settingsAuditDetail names the keys a settings write sets, and the
-// delivery_mode it sets, for the settings-update audit event.
-func settingsAuditDetail(settings map[string]any) string {
-	keys := make([]string, 0, len(settings))
-	for k := range settings {
+// deliveryModeValue is a registry's own delivery_mode for an audit value:
+// null when it sets none and inherits.
+func deliveryModeValue(mode string, set bool) any {
+	if !set {
+		return nil
+	}
+	return mode
+}
+
+// settingsAuditMetadata adds a settings write's audit context to m: the keys
+// it sets and removes, and each value that changed from before to after.
+func settingsAuditMetadata(m, before, after, set map[string]any, removed []string) map[string]any {
+	keys := make([]string, 0, len(set))
+	for k := range set {
 		keys = append(keys, k)
 	}
 	slices.Sort(keys)
-	detail := "keys=" + strings.Join(keys, ",")
-	if m, ok := registries.DeliveryMode(settings); ok {
-		detail += " " + registries.SettingDeliveryMode + "=" + m
+	if m == nil {
+		m = map[string]any{}
 	}
-	if v, ok := settings[tenancy.FloorExceptionsKey].(string); ok {
-		detail += " " + tenancy.FloorExceptionsKey + "=" + v
+	m["keys"] = keys
+	if len(removed) > 0 {
+		m["removed"] = removed
 	}
-	if v, ok := settings[tenancy.MinAgeFirstSeenKey].(string); ok {
-		detail += " " + tenancy.MinAgeFirstSeenKey + "=" + v
-	}
-	return detail
+	ch := audit.Changes{}
+	settingsChanges(ch, "", before, after)
+	return ch.Apply(m)
 }

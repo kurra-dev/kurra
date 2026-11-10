@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -19,8 +17,6 @@ import (
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
-
-func quote(s string) string { return strconv.Quote(s) }
 
 // everHostedRetries and everHostedRetryDelay bound how hard a publish tries
 // to record its name before giving up and leaving it to the next publish.
@@ -100,7 +96,7 @@ func (w *writeCall) checkGuardrail() (warnings []reservations.Warning, ok bool) 
 	for _, warn := range verdict.Warnings {
 		w.h.reportEvent(ctx, w.reg, w.principal, hosted.Event{
 			Kind: hosted.EventChange, Action: api.GuardrailAuditAction(warn.Kind), Name: w.name, Outcome: hosted.OutcomeSuccess,
-			Detail: "operation=publish message=" + quote(warn.Message) + " mirrors=" + quote(strings.Join(warn.MirrorRegistryIDs, ",")),
+			Metadata: map[string]any{"operation": "publish", "message": warn.Message, "mirror_registry_ids": warn.MirrorRegistryIDs},
 		}, "guardrail warning")
 	}
 	return verdict.Warnings, true
@@ -133,6 +129,7 @@ func (w *writeCall) recordEverHosted() {
 	slog.ErrorContext(ctx, "npm publish: recording the name in the ever-hosted record failed", "name", w.name, "registry_id", w.reg.ID, "err", err)
 	w.report(hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Version: w.version,
-		Outcome: hosted.OutcomeFailed, Detail: "operation=publish ever_hosted=unrecorded err=" + quote(err.Error()),
+		Outcome:  hosted.OutcomeFailed,
+		Metadata: map[string]any{"operation": "publish", "ever_hosted": "unrecorded", "error": err.Error()},
 	})
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -141,23 +142,19 @@ func TestUpstreamCredentials_RateLimitUpdate(t *testing.T) {
 		t.Fatalf("null left a stored limit: %+v", stored.UpstreamRateLimit)
 	}
 
-	var details []string
+	var changes []string
 	for _, ev := range e.audit.events {
 		if ev.Action == audit.ActionUpstreamCredentialUpdate {
-			details = append(details, ev.Detail)
+			changes = append(changes, auditFieldJSON(ev, "changes"))
 		}
 	}
-	want := []string{" upstream_rate_limit=3/s burst=3", "", " upstream_rate_limit=1/s burst=4", " upstream_rate_limit=none"}
-	if len(details) != len(want) {
-		t.Fatalf("update events = %q, want %d", details, len(want))
+	want := []string{
+		`{"upstream_rate_limit":{"new":{"burst":3,"requests_per_second":3},"old":null}}`,
+		`{"description":{"new":"the team's account","old":""}}`,
+		`{"upstream_rate_limit":{"new":{"burst":4,"requests_per_second":1},"old":{"burst":3,"requests_per_second":3}}}`,
+		`{"upstream_rate_limit":{"new":null,"old":{"burst":4,"requests_per_second":1}}}`,
 	}
-	for i, w := range want {
-		if w == "" {
-			if strings.Contains(details[i], "upstream_rate_limit") {
-				t.Errorf("event %d names the limit it did not change: %q", i, details[i])
-			}
-		} else if !strings.HasSuffix(details[i], w) {
-			t.Errorf("event %d = %q, want it to end %q", i, details[i], w)
-		}
+	if !slices.Equal(changes, want) {
+		t.Fatalf("update changes = %q, want %q", changes, want)
 	}
 }

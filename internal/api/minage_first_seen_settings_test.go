@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -29,7 +30,9 @@ func TestMinAgeFirstSeen_OrgOnlyAndChecked(t *testing.T) {
 		t.Fatalf("stored min_age_first_seen = %v", got)
 	}
 
-	if got := settingsAuditDetail(map[string]any{"min_age_first_seen": "off"}); !strings.Contains(got, "min_age_first_seen=off") {
-		t.Fatalf("audit detail = %q, want the value recorded", got)
+	set := map[string]any{"min_age_first_seen": "off"}
+	got := settingsAuditMetadata(nil, nil, set, set, nil)
+	if !reflect.DeepEqual(got["changes"], map[string]any{"min_age_first_seen": map[string]any{"old": nil, "new": "off"}}) {
+		t.Fatalf("audit metadata = %v, want the value recorded", got)
 	}
 }

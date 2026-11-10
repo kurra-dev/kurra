@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -305,7 +304,7 @@ func (e *Handler) putFile(c *gin.Context, reg registries.Registry, p mavenpackag
 		e.reportFile(c, reg, p, file, true)
 		if promoted {
 			name, version := coordinates(p)
-			e.reportAvailable(c, reg, name, version, "committed=true last_file="+strconv.Quote(auditText(p.FilePath)))
+			e.reportAvailable(c, reg, name, version, map[string]any{"committed": true, "last_file": auditText(p.FilePath)})
 		}
 	case errors.Is(err, mavenpackage.ErrUnchanged):
 		// A re-run of an interrupted deploy: nothing to write. It heals an

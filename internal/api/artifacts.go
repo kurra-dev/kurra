@@ -1006,7 +1006,11 @@ func auditArtifactDownload(c *gin.Context, deps Deps, principal auth.Principal, 
 	event.OrganizationID = principal.OrganizationID
 	event.Artifact = art.CacheKey()
 	base, hosted := catalog.SplitEcosystem(eco)
-	event.Detail = fmt.Sprintf("ecosystem=%s hosted=%t name=%s version=%s path=%s", base, hosted, name, version, path)
+	event.Metadata["ecosystem"] = base
+	event.Metadata["hosted"] = hosted
+	event.Metadata["name"] = name
+	event.Metadata["version"] = version
+	event.Metadata["path"] = path
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}

@@ -30,7 +30,7 @@ func TestClient_InstallsModuleWithBuildMetadata(t *testing.T) {
 			}
 		})
 
-		if !cap.has(audit.ActionHostedPublish, `version="1.2.3+build.9"`) {
+		if !cap.has(audit.ActionHostedPublish, `"version":"1.2.3+build.9"`) {
 			t.Errorf("the publish was not audited:\n%s", cap.describe())
 		}
 		// The clients' installs are reads: each fetched the archive once and

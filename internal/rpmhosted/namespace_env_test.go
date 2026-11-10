@@ -284,6 +284,23 @@ func (e *env) mustReserve(t *testing.T, reg registries.Registry, pattern string)
 }
 
 // auditEvents returns the recorded audit events with the action.
+// metaIs reports whether meta holds want under key, compared as JSON.
+func metaIs(meta map[string]any, key string, want any) bool {
+	got, ok := meta[key]
+	if !ok {
+		return false
+	}
+	g, _ := json.Marshal(got)
+	w, _ := json.Marshal(want)
+	return string(g) == string(w)
+}
+
+// metaHas reports whether meta's value under key, as text, contains sub.
+func metaHas(meta map[string]any, key, sub string) bool {
+	got, ok := meta[key]
+	return ok && strings.Contains(fmt.Sprint(got), sub)
+}
+
 func (e *env) auditEvents(action string) []audit.Event {
 	e.audits.mu.Lock()
 	defer e.audits.mu.Unlock()

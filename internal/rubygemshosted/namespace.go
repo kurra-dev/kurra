@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/api"
@@ -109,7 +108,7 @@ func (w *writeCall) checkGuardrail(name string) bool {
 	for _, warn := range verdict.Warnings {
 		e.report(ctx, w.reg, w.principal, hosted.Event{
 			Kind: hosted.EventChange, Action: api.GuardrailAuditAction(warn.Kind), Name: name, Outcome: hosted.OutcomeSuccess,
-			Detail: "operation=push message=" + strconv.Quote(warn.Message) + " mirrors=" + strconv.Quote(strings.Join(warn.MirrorRegistryIDs, ",")),
+			Metadata: map[string]any{"operation": "push", "message": warn.Message, "mirror_registry_ids": warn.MirrorRegistryIDs},
 		})
 	}
 	return true
@@ -143,6 +142,7 @@ func (w *writeCall) recordEverHosted(name string) {
 	slog.ErrorContext(ctx, "rubygems push: recording the name in the ever-hosted record failed", "name", name, "registry_id", w.reg.ID, "err", err)
 	e.report(ctx, w.reg, w.principal, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: name,
-		Outcome: hosted.OutcomeFailed, Detail: "operation=push ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+		Outcome:  hosted.OutcomeFailed,
+		Metadata: map[string]any{"operation": "push", "ever_hosted": "unrecorded", "error": err.Error()},
 	})
 }

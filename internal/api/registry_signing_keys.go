@@ -106,7 +106,10 @@ func decodePublicKey(s string) ([]byte, bool) {
 }
 
 func recordSigningKeyAudit(c *gin.Context, deps Deps, action string, reg registries.Registry, k signingkeys.Key) {
-	recordRegistryAudit(c, deps, action, reg, " signing_key_id="+k.ID+" fingerprint="+k.Fingerprint)
+	recordRegistryAudit(c, deps, action, reg, map[string]any{
+		"signing_key_id": k.ID,
+		"fingerprint":    k.Fingerprint,
+	})
 }
 
 // addSigningKeyHandler registers public keys on a hosted registry, or on a mirror of apt, rpm, apk, maven, helm or docker.

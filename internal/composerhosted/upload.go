@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -85,11 +84,11 @@ type uploadCall struct {
 func (u *uploadCall) refuse(status int, code, outcome, message string) {
 	api.WriteError(u.c, status, code, message)
 	u.h.report(u.c.Request.Context(), u.reg, u.principal, hosted.Event{
-		Kind:    hosted.EventRefused,
-		Name:    u.name,
-		Version: u.version,
-		Outcome: outcome,
-		Detail:  "operation=" + strconv.Quote(u.operation) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+		Kind:     hosted.EventRefused,
+		Name:     u.name,
+		Version:  u.version,
+		Outcome:  outcome,
+		Metadata: map[string]any{"operation": u.operation, "status": status, "reason": message},
 	})
 }
 
@@ -418,13 +417,13 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 
 		u.recordEverHosted(name)
-		detail := "sha256=" + up.zip.sha256 + " size=" + strconv.FormatInt(up.zip.size, 10) + " reference=" + published.Reference()
+		meta := map[string]any{"sha256": up.zip.sha256, "size": up.zip.size, "reference": published.Reference()}
 		if published.Supersedes != "" {
-			detail += " supersedes=" + composerpackage.Reference(published.Supersedes)
+			meta["supersedes"] = composerpackage.Reference(published.Supersedes)
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: name, Version: up.version, Bytes: up.zip.size,
-			Outcome: hosted.OutcomeSuccess, Detail: detail,
+			Outcome: hosted.OutcomeSuccess, Metadata: meta,
 		})
 		c.JSON(http.StatusCreated, UploadResponse{OK: true, Name: name, Version: up.version, Reference: published.Reference()})
 	}

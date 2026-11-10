@@ -16,7 +16,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -322,7 +321,7 @@ func (e *Handler) HandleUpload(c *gin.Context) {
 	e.recordEverHosted(c, reg, normalizedName)
 	e.report(c.Request.Context(), reg, principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: normalizedName, Version: f.Version, Outcome: hosted.OutcomeSuccess, Bytes: up.size,
-		Detail: "filename=" + strconv.Quote(f.Filename) + " sha256=" + up.sha256 + " attestations=" + strconv.FormatBool(atts != nil) + " policy=" + policy,
+		Metadata: map[string]any{"filename": f.Filename, "sha256": up.sha256, "attestations": atts != nil, "policy": policy},
 	})
 	// Under the accept policy the attestations are verified once the file is
 	// durably stored, and never block the upload either way. Require-valid
@@ -367,7 +366,7 @@ func (e *Handler) refuseUpload(c *gin.Context, reg registries.Registry, name str
 	c.String(status, "%s", message)
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventRefused, Name: name, Outcome: hosted.OutcomeRefused,
-		Detail: "operation=\"publish\" status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+		Metadata: map[string]any{"operation": "publish", "status": status, "reason": message},
 	})
 }
 

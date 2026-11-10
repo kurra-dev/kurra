@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -83,7 +82,7 @@ func (e *Handler) setYanked(c *gin.Context, crate, version string, yanked bool) 
 	}
 	e.report(c.Request.Context(), w.reg, w.principal, hosted.Event{
 		Kind: hosted.EventChange, Action: action, Name: crate, Version: version,
-		Outcome: hosted.OutcomeSuccess, Detail: "changed=" + strconv.FormatBool(changed),
+		Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"changed": changed},
 	})
 	c.JSON(http.StatusOK, gin.H{"ok": true})
 }

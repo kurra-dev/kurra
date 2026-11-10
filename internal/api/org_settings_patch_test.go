@@ -102,9 +102,17 @@ func TestPatchOrgSettingsHandler_Merge(t *testing.T) {
 			if !reflect.DeepEqual(stored(), want) {
 				t.Fatalf("stored = %v, want %v", stored(), want)
 			}
-			if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionOrganizationSettingsUpdate ||
-				!strings.Contains(auditStore.events[0].Detail, "removed=delivery_mode") {
-				t.Fatalf("audit events = %+v, want one settings update naming the removed key", auditStore.events)
+			if len(auditStore.events) != 1 || auditStore.events[0].Action != audit.ActionOrganizationSettingsUpdate {
+				t.Fatalf("audit events = %+v, want one settings update", auditStore.events)
+			}
+			ev := auditStore.events[0]
+			if ev.Detail != "" || auditFieldJSON(ev, "keys") != `["workload_identity_token_ttl_seconds"]` ||
+				auditFieldJSON(ev, "removed") != `["delivery_mode"]` {
+				t.Fatalf("audit metadata = %v, want the keys set and removed", ev.Metadata)
+			}
+			if got, want := auditFieldJSON(ev, "changes"),
+				`{"delivery_mode":{"new":null,"old":"proxy"},"workload_identity_token_ttl_seconds":{"new":600,"old":null}}`; got != want {
+				t.Fatalf("audit changes = %s, want %s", got, want)
 			}
 		})
 	}

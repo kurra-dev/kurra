@@ -487,8 +487,15 @@ func TestServicePrincipals_CRUDAndValidation(t *testing.T) {
 		wantStatus(t, "patch", rec, http.StatusOK)
 		rec = e.do(http.MethodPatch, spBase+"/"+sp.ID, e.admin, map[string]any{})
 		wantCode(t, "empty patch", rec, http.StatusUnprocessableEntity, CodeValidationError)
-		if ev := e.events(audit.ActionServicePrincipalUpdate); len(ev) != 1 || !strings.Contains(ev[0].Detail, "role=reader") {
+		ev := e.events(audit.ActionServicePrincipalUpdate)
+		if len(ev) != 1 {
 			t.Fatalf("update events = %+v", ev)
+		}
+		changes, _ := ev[0].Metadata[audit.MetaChanges].(map[string]any)
+		role, _ := changes["role"].(map[string]any)
+		desc, _ := changes["description"].(map[string]any)
+		if role["new"] != "reader" || desc["new"] != "deploys" || changes["name"] != nil || ev[0].Detail != "" {
+			t.Fatalf("update changes = %+v", changes)
 		}
 
 		wantStatus(t, "delete", e.do(http.MethodDelete, spBase+"/"+sp.ID, e.admin, nil), http.StatusNoContent)
@@ -634,7 +641,7 @@ func TestServicePrincipalToken_Lifecycle(t *testing.T) {
 		wantStatus(t, "pull after delete", pullStatus(pull), http.StatusUnauthorized)
 		wantCode(t, "tokens of a deleted principal", e.do(http.MethodGet, spBase+"/"+sp.ID+"/tokens", e.admin, nil), http.StatusNotFound, CodeNotFound)
 		ev := e.events(audit.ActionServicePrincipalDelete)
-		if len(ev) != 1 || !strings.Contains(ev[0].Detail, "revoked_tokens=2") {
+		if len(ev) != 1 || ev[0].Metadata["tokens_revoked"] != float64(2) {
 			t.Fatalf("delete events = %+v, want 2 revoked tokens", ev)
 		}
 	})

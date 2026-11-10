@@ -334,13 +334,13 @@ func TestRemoval_AdminRemoveRestorePurge(t *testing.T) {
 			t.Fatal("the package purge left a tarball behind")
 		}
 
-		want := map[string]string{
-			audit.ActionHostedDelete:  "via=admin",
-			audit.ActionHostedRestore: "via=admin",
-			audit.ActionHostedPurge:   "via=admin",
+		want := map[string]bool{
+			audit.ActionHostedDelete:  true,
+			audit.ActionHostedRestore: true,
+			audit.ActionHostedPurge:   true,
 		}
 		for _, e := range env.audits.all() {
-			if sub, ok := want[e.Action]; ok && strings.Contains(e.Detail, sub) && strings.Contains(e.Detail, "outcome=success") {
+			if want[e.Action] && metaHas(e, map[string]any{"via": "admin", "outcome": "success"}) {
 				delete(want, e.Action)
 			}
 		}

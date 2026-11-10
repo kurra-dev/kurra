@@ -118,7 +118,7 @@ func TestStrictMode_PushNeedsACoveringReservation(t *testing.T) {
 		if hasPackage(t, e, regID, "padlib") || everHostedHas(t, e, "padlib") {
 			t.Fatal("a refused push left a package or an ever-hosted record")
 		}
-		if ev := e.gov.last(t); ev.Kind != hosted.EventRefused || !strings.Contains(ev.Detail, "status=403") || ev.Name != "Padlib" {
+		if ev := e.gov.last(t); ev.Kind != hosted.EventRefused || !metaIs(ev.Metadata, "status", http.StatusForbidden) || ev.Name != "Padlib" {
 			t.Fatalf("refusal event = %+v", ev)
 		}
 		if e.upstream.probesFor("padlib") != 0 {
@@ -392,7 +392,7 @@ func TestGuardrail_PushOfAPublicIDIsRefused(t *testing.T) {
 		if len(hits) != 2 || hits[0].Path != "/v3/index.json" || hits[1].Path != "/flat/serilog.sinks.file/index.json" {
 			t.Fatalf("probe requests = %+v, want the service index and one version list GET", hits)
 		}
-		if ev := e.gov.last(t); ev.Kind != hosted.EventRefused || !strings.Contains(ev.Detail, "status=403") {
+		if ev := e.gov.last(t); ev.Kind != hosted.EventRefused || !metaIs(ev.Metadata, "status", http.StatusForbidden) {
 			t.Fatalf("refusal event = %+v", ev)
 		}
 
@@ -614,7 +614,7 @@ func TestGuardrail_OverrideLetsAPublicIDThrough(t *testing.T) {
 			t.Fatalf("set override: %d %s", rec.Code, rec.Body.String())
 		}
 		events := e.auditEvents(audit.ActionShadowOverrideSet)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, `name="requests.net"`) || events[0].Actor == "" {
+		if len(events) != 1 || events[0].Metadata["name"] != "requests.net" || events[0].Actor == "" {
 			t.Fatalf("override audit = %+v", events)
 		}
 

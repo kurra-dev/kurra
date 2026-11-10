@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -85,11 +84,11 @@ func (e *Handler) newUpload(c *gin.Context, reg registries.Registry, operation s
 func (u *uploadCall) refuse(status int, code, outcome, message string) {
 	api.WriteError(u.c, status, code, message)
 	u.h.report(u.c.Request.Context(), u.reg, u.principal, hosted.Event{
-		Kind:    hosted.EventRefused,
-		Name:    u.name,
-		Version: u.version,
-		Outcome: outcome,
-		Detail:  "operation=" + strconv.Quote(u.operation) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(auditText(message)),
+		Kind:     hosted.EventRefused,
+		Name:     u.name,
+		Version:  u.version,
+		Outcome:  outcome,
+		Metadata: map[string]any{"operation": u.operation, "status": status, "reason": auditText(message)},
 	})
 }
 
@@ -145,10 +144,10 @@ func (u *uploadCall) publishError(err error, kind, name, version string) bool {
 }
 
 // published audits a successful publish.
-func (u *uploadCall) published(name, version string, bytes int64, detail string) {
+func (u *uploadCall) published(name, version string, bytes int64, meta map[string]any) {
 	u.h.report(u.c.Request.Context(), u.reg, u.principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: name, Version: version, Bytes: bytes,
-		Outcome: hosted.OutcomeSuccess, Detail: detail,
+		Outcome: hosted.OutcomeSuccess, Metadata: meta,
 	})
 }
 
@@ -164,6 +163,10 @@ func (e *Handler) ServeUnsupported(c *gin.Context, reg registries.Registry) {
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind:    hosted.EventRefused,
 		Outcome: hosted.OutcomeUnsupported,
-		Detail:  "operation=" + strconv.Quote(c.Request.Method+" "+auditText(c.Request.URL.Path)) + " status=405 reason=" + strconv.Quote("registry protocols are read-only"),
+		Metadata: map[string]any{
+			"operation": c.Request.Method + " " + auditText(c.Request.URL.Path),
+			"status":    http.StatusMethodNotAllowed,
+			"reason":    "registry protocols are read-only",
+		},
 	})
 }

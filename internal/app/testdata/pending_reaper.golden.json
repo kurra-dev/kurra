@@ -48,7 +48,7 @@
             "actor": "system:cargo-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "cargo", "name": "crate-a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -113,7 +113,7 @@
             "actor": "system:cargo-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "cargo", "name": "crate-a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -198,13 +198,13 @@
             "actor": "system:cargo-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "cargo", "name": "crate-a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:cargo-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-b\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "cargo", "name": "crate-b", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -290,7 +290,7 @@
             "actor": "system:cargo-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=cargo name=\"crate-a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "cargo", "name": "crate-a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -354,7 +354,7 @@
             "actor": "system:composer-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=composer package=\"acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "composer", "package": "acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -419,7 +419,7 @@
             "actor": "system:composer-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=composer package=\"acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "composer", "package": "acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -504,13 +504,13 @@
             "actor": "system:composer-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=composer package=\"acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "composer", "package": "acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:composer-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=composer package=\"acme/b\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "composer", "package": "acme/b", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -596,7 +596,7 @@
             "actor": "system:composer-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=composer package=\"acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "composer", "package": "acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -660,7 +660,7 @@
             "actor": "system:go-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/a\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "go", "module": "example.com/Acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "v1.0.0"}
           }
         ],
         "deleted": [
@@ -725,7 +725,7 @@
             "actor": "system:go-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/a\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "go", "module": "example.com/Acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "v1.0.0"}
           }
         ],
         "deleted": [
@@ -810,13 +810,13 @@
             "actor": "system:go-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/a\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "go", "module": "example.com/Acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "v1.0.0"}
           },
           {
             "actor": "system:go-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/b\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "go", "module": "example.com/Acme/b", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "v1.0.0"}
           }
         ],
         "deleted": [
@@ -902,7 +902,7 @@
             "actor": "system:go-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=go module=\"example.com/Acme/a\" version=\"v1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "go", "module": "example.com/Acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "v1.0.0"}
           }
         ],
         "deleted": [
@@ -966,7 +966,7 @@
             "actor": "system:maven-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:a\" version=\"1.0.0\" file=\"com/acme/a/1.0.0/a-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "maven", "file": "com/acme/a/1.0.0/a-1.0.0.jar", "package": "com.acme:a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1031,7 +1031,7 @@
             "actor": "system:maven-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:a\" version=\"1.0.0\" file=\"com/acme/a/1.0.0/a-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "maven", "file": "com/acme/a/1.0.0/a-1.0.0.jar", "package": "com.acme:a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1116,13 +1116,13 @@
             "actor": "system:maven-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:a\" version=\"1.0.0\" file=\"com/acme/a/1.0.0/a-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "maven", "file": "com/acme/a/1.0.0/a-1.0.0.jar", "package": "com.acme:a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:maven-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:b\" version=\"1.0.0\" file=\"com/acme/b/1.0.0/b-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "maven", "file": "com/acme/b/1.0.0/b-1.0.0.jar", "package": "com.acme:b", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1208,7 +1208,7 @@
             "actor": "system:maven-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=maven package=\"com.acme:a\" version=\"1.0.0\" file=\"com/acme/a/1.0.0/a-1.0.0.jar\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "maven", "file": "com/acme/a/1.0.0/a-1.0.0.jar", "package": "com.acme:a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1272,7 +1272,7 @@
             "actor": "system:npm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "npm", "name": "@acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1337,7 +1337,7 @@
             "actor": "system:npm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "npm", "name": "@acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1422,13 +1422,13 @@
             "actor": "system:npm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "npm", "name": "@acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:npm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/b\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "npm", "name": "@acme/b", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1514,7 +1514,7 @@
             "actor": "system:npm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=npm name=\"@acme/a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "npm", "name": "@acme/a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1578,7 +1578,7 @@
             "actor": "system:nuget-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "nuget", "package": "Acme.a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1643,7 +1643,7 @@
             "actor": "system:nuget-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "nuget", "package": "Acme.a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1728,13 +1728,13 @@
             "actor": "system:nuget-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "nuget", "package": "Acme.a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:nuget-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.b\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "nuget", "package": "Acme.b", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1820,7 +1820,7 @@
             "actor": "system:nuget-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=nuget package=\"Acme.a\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "nuget", "package": "Acme.a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1884,7 +1884,7 @@
             "actor": "system:pypi-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-a.whl\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "pypi", "filename": "demo-a.whl", "name": "demo", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -1949,7 +1949,7 @@
             "actor": "system:pypi-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-a.whl\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "pypi", "filename": "demo-a.whl", "name": "demo", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -2034,13 +2034,13 @@
             "actor": "system:pypi-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-a.whl\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "pypi", "filename": "demo-a.whl", "name": "demo", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:pypi-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-b.whl\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "pypi", "filename": "demo-b.whl", "name": "demo", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -2126,7 +2126,7 @@
             "actor": "system:pypi-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=pypi name=\"demo\" version=\"1.0.0\" filename=\"demo-a.whl\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "pypi", "filename": "demo-a.whl", "name": "demo", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -2190,7 +2190,7 @@
             "actor": "system:rpm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rpm package=\"a\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rpm", "package": "a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0-1.noarch"}
           }
         ],
         "deleted": [
@@ -2255,7 +2255,7 @@
             "actor": "system:rpm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rpm package=\"a\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rpm", "package": "a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0-1.noarch"}
           }
         ],
         "deleted": [
@@ -2340,13 +2340,13 @@
             "actor": "system:rpm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rpm package=\"a\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rpm", "package": "a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0-1.noarch"}
           },
           {
             "actor": "system:rpm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rpm package=\"b\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rpm", "package": "b", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0-1.noarch"}
           }
         ],
         "deleted": [
@@ -2432,7 +2432,7 @@
             "actor": "system:rpm-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rpm package=\"a\" version=\"1.0-1.noarch\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rpm", "package": "a", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0-1.noarch"}
           }
         ],
         "deleted": [
@@ -2496,7 +2496,7 @@
             "actor": "system:rubygems-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-a\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rubygems", "name": "gem-a", "pending_since": "2026-10-02T10:00:00Z", "platform": "java", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -2561,7 +2561,7 @@
             "actor": "system:rubygems-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-a\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rubygems", "name": "gem-a", "pending_since": "2026-10-02T10:00:00Z", "platform": "java", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -2646,13 +2646,13 @@
             "actor": "system:rubygems-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-a\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rubygems", "name": "gem-a", "pending_since": "2026-10-02T10:00:00Z", "platform": "java", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:rubygems-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-b\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rubygems", "name": "gem-b", "pending_since": "2026-10-02T10:00:00Z", "platform": "java", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -2738,7 +2738,7 @@
             "actor": "system:rubygems-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=rubygems name=\"gem-a\" version=\"1.0.0\" platform=\"java\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "rubygems", "name": "gem-a", "pending_since": "2026-10-02T10:00:00Z", "platform": "java", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [
@@ -2810,13 +2810,13 @@
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/a/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "module", "name": "acme/a/aws", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=provider name=\"acme/random\" version=\"2.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "provider", "name": "acme/random", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "2.0.0"}
           }
         ],
         "deleted": [
@@ -2884,13 +2884,13 @@
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/a/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "module", "name": "acme/a/aws", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=provider name=\"acme/random\" version=\"2.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "provider", "name": "acme/random", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "2.0.0"}
           }
         ],
         "deleted": [
@@ -2947,7 +2947,7 @@
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=provider name=\"acme/random\" version=\"2.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "provider", "name": "acme/random", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "2.0.0"}
           }
         ],
         "deleted": [
@@ -3008,19 +3008,19 @@
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/a/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "module", "name": "acme/a/aws", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/b/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "module", "name": "acme/b/aws", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           },
           {
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=provider name=\"acme/random\" version=\"2.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "provider", "name": "acme/random", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "2.0.0"}
           }
         ],
         "deleted": [
@@ -3120,7 +3120,7 @@
             "actor": "system:terraform-pending-reaper",
             "action": "hosted.pending_reaped",
             "tenant_id": "t1",
-            "detail": "registry_id=r1 ecosystem=terraform kind=module name=\"acme/a/aws\" version=\"1.0.0\" pending_since=2026-10-02T10:00:00Z"
+            "metadata": {"ecosystem": "terraform", "kind": "module", "name": "acme/a/aws", "pending_since": "2026-10-02T10:00:00Z", "registry_id": "r1", "version": "1.0.0"}
           }
         ],
         "deleted": [

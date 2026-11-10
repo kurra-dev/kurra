@@ -3,7 +3,7 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
+	"maps"
 	"net/http"
 	"strconv"
 	"strings"
@@ -181,10 +181,10 @@ func resolveCeilingRole(c *gin.Context, deps Deps, tenantID, name string) (rbac.
 	return role, true
 }
 
-func recordServicePrincipalEvent(c *gin.Context, deps Deps, action, tenantID, servicePrincipalID, detail string) {
+func recordServicePrincipalEvent(c *gin.Context, deps Deps, action, tenantID, servicePrincipalID string, meta map[string]any) {
 	event := newAuditEvent(c, action)
 	event.TenantID = tenantID
-	event.Detail = detail
+	maps.Copy(event.Metadata, meta)
 	event.Metadata["target_service_principal_id"] = servicePrincipalID
 	recordAudit(c, deps, event)
 }
@@ -241,7 +241,7 @@ func createServicePrincipalHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		recordServicePrincipalEvent(c, deps, audit.ActionServicePrincipalCreate, tenantID, sp.ID,
-			fmt.Sprintf("service_principal=%s name=%q role=%s", sp.ID, sp.Name, sp.Role))
+			map[string]any{"name": sp.Name, "role": string(sp.Role)})
 		c.JSON(http.StatusCreated, sp)
 	}
 }
@@ -377,26 +377,24 @@ func updateServicePrincipalHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
-		if _, err := store.GetServicePrincipal(ctx, tenantID, id); err != nil {
+		before, err := store.GetServicePrincipal(ctx, tenantID, id)
+		if err != nil {
 			writeServicePrincipalError(c, err, "get service principal")
 			return
 		}
 
 		update := auth.ServicePrincipalUpdate{Description: req.Description, Disabled: req.Disabled}
-		var changes []string
 		if req.Name != nil {
 			name, ok := validServicePrincipalName(c, *req.Name)
 			if !ok {
 				return
 			}
 			update.Name = &name
-			changes = append(changes, fmt.Sprintf("name=%q", name))
 		}
 		if req.Description != nil {
 			if !validServicePrincipalDescription(c, *req.Description) {
 				return
 			}
-			changes = append(changes, "description")
 		}
 		if req.Role != nil {
 			role, ok := resolveCeilingRole(c, deps, tenantID, *req.Role)
@@ -404,10 +402,6 @@ func updateServicePrincipalHandler(deps Deps) gin.HandlerFunc {
 				return
 			}
 			update.RoleID = &role.ID
-			changes = append(changes, "role="+role.Name)
-		}
-		if req.Disabled != nil {
-			changes = append(changes, "disabled="+strconv.FormatBool(*req.Disabled))
 		}
 
 		sp, err := store.UpdateServicePrincipal(ctx, tenantID, id, update)
@@ -415,8 +409,13 @@ func updateServicePrincipalHandler(deps Deps) gin.HandlerFunc {
 			writeServicePrincipalError(c, err, "update service principal")
 			return
 		}
+		ch := audit.Changes{}
+		ch.Set("name", before.Name, sp.Name)
+		ch.Set("description", before.Description, sp.Description)
+		ch.Set("role", string(before.Role), string(sp.Role))
+		ch.Set("disabled", before.Disabled, sp.Disabled)
 		recordServicePrincipalEvent(c, deps, audit.ActionServicePrincipalUpdate, tenantID, sp.ID,
-			"service_principal="+sp.ID+" "+strings.Join(changes, " "))
+			ch.Apply(map[string]any{"name": sp.Name}))
 		c.JSON(http.StatusOK, sp)
 	}
 }
@@ -458,7 +457,7 @@ func deleteServicePrincipalHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		recordServicePrincipalEvent(c, deps, audit.ActionServicePrincipalDelete, tenantID, id,
-			fmt.Sprintf("service_principal=%s revoked_tokens=%d", id, revoked))
+			map[string]any{"tokens_revoked": revoked})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
@@ -467,7 +466,8 @@ func deleteServicePrincipalHandler(deps Deps) gin.HandlerFunc {
 // for the mint route, auditing the refusal like every other refused mint.
 func requireServicePrincipalMint(c *gin.Context) {
 	if !HasPermission(PrincipalFrom(c), rbac.PermissionServicePrincipalsWrite) {
-		recordTokenCreateRefused(c, "service_principals_write_required", "service_principal="+c.Param("service_principal_id"))
+		recordTokenCreateRefused(c, "service_principals_write_required",
+			map[string]any{"target_service_principal_id": c.Param("service_principal_id")})
 		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 		return
 	}
@@ -516,14 +516,15 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 		if !ok {
 			return
 		}
-		about := "service_principal=" + id
-		refused := func(reason, detail string) {
-			recordTokenCreateRefused(c, reason, strings.TrimSpace(about+" "+detail))
+		refused := func(reason string, meta map[string]any) {
+			m := map[string]any{"target_service_principal_id": id}
+			maps.Copy(m, meta)
+			recordTokenCreateRefused(c, reason, m)
 		}
 
 		var req createServicePrincipalTokenRequest
 		if err := BindJSONErr(c, &req); err != nil {
-			refused("invalid_request", "")
+			refused("invalid_request", nil)
 			if errors.Is(err, ErrBodyTooLarge) {
 				WriteError(c, http.StatusRequestEntityTooLarge, CodeBadRequest, ErrBodyTooLarge.Error())
 				return
@@ -535,18 +536,18 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 		sp, err := store.GetServicePrincipal(ctx, tenantID, id)
 		if err != nil {
 			if errors.Is(err, tenancy.ErrNotFound) {
-				refused("not_found", "")
+				refused("not_found", nil)
 			}
 			writeServicePrincipalError(c, err, "get service principal")
 			return
 		}
 		if sp.Disabled {
-			refused("service_principal_disabled", "")
+			refused("service_principal_disabled", nil)
 			writeServicePrincipalError(c, auth.ErrServicePrincipalDisabled, "")
 			return
 		}
 		if fe := tokenNameProblem(req.Name); fe != nil {
-			refused("invalid_request", "field="+fe.Field)
+			refused("invalid_request", map[string]any{"field": fe.Field})
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, fe.Field+" "+fe.Message, *fe)
 			return
 		}
@@ -557,12 +558,12 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 
 		life, ok := lifetimeFromRequest(c, req.ExpiresInDays, req.NeverExpires)
 		if !ok {
-			refused("invalid_lifetime", "")
+			refused("invalid_lifetime", nil)
 			return
 		}
 		lifetime, err := resolveTokenLifetime(ctx, deps, tenantID, life)
 		if writeLifetimeError(c, err) {
-			refused("lifetime_above_ceiling", "")
+			refused("lifetime_above_ceiling", nil)
 			return
 		}
 		if err != nil {
@@ -579,7 +580,7 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 		var refusal *ServicePrincipalMintRefusal
 		if errors.As(err, &refusal) {
 			// The principal changed since the checks above.
-			refused(refusal.Reason, "")
+			refused(refusal.Reason, nil)
 			switch refusal.Reason {
 			case SPRefusalNotFound:
 				writeServicePrincipalError(c, tenancy.ErrNotFound, "")
@@ -597,12 +598,8 @@ func createServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 
 		event := newAuditEvent(c, audit.ActionTokenCreate)
 		event.TenantID = tenantID
-		event.Detail = fmt.Sprintf("name=%q %s permissions=%s registries=%s", token.Name, about, strings.Join(scope.Permissions, ","), registriesForAudit(scope))
-		if token.ExpiresAt != nil {
-			event.Detail += " expires_at=" + token.ExpiresAt.UTC().Format(time.RFC3339)
-		}
+		maps.Copy(event.Metadata, tokenAuditMetadata(token, string(sp.Role), scope))
 		event.Metadata["target_service_principal_id"] = id
-		event.Metadata["token_id"] = token.ID
 		recordAudit(c, deps, event)
 
 		// token.Plaintext is only ever returned here, once.
@@ -716,7 +713,7 @@ func revokeServicePrincipalTokenHandler(deps Deps) gin.HandlerFunc {
 		}
 		event := newAuditEvent(c, audit.ActionTokenRevoke)
 		event.TenantID = tenantID
-		event.Detail = "token_id=" + tokenID + " service_principal=" + id
+		event.Metadata["token_id"] = tokenID
 		event.Metadata["target_service_principal_id"] = id
 		recordAudit(c, deps, event)
 		c.AbortWithStatus(http.StatusNoContent)

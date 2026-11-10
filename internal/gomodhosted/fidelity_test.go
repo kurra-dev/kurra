@@ -456,7 +456,7 @@ func TestFidelity_WriteMethodsAreUnsupported(t *testing.T) {
 			t.Errorf("%s: Allow %q body %q", method, resp.Header().Get("Allow"), resp.Body.String())
 		}
 		ev := rec.last(t)
-		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported || !strings.Contains(ev.Detail, method) {
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported || ev.Metadata["operation"] != "goproxy "+method || ev.Metadata["status"] != http.StatusMethodNotAllowed {
 			t.Errorf("%s: event = %+v, want an unsupported refusal", method, ev)
 		}
 	}
@@ -487,7 +487,7 @@ func TestFidelity_UploadsAreAudited(t *testing.T) {
 		ev := rec.last(t)
 		sum := sha256.Sum256(zipBytes)
 		if ev.Kind != hosted.EventPublish || ev.Name != testModule || ev.Version != "v1.0.0" || ev.Outcome != hosted.OutcomeSuccess ||
-			ev.Registry.ID != e.hosted || ev.Actor == "" || ev.Bytes != int64(len(zipBytes)) || !strings.Contains(ev.Detail, hex.EncodeToString(sum[:])) {
+			ev.Registry.ID != e.hosted || ev.Actor == "" || ev.Bytes != int64(len(zipBytes)) || ev.Metadata["sha256"] != hex.EncodeToString(sum[:]) || ev.Metadata["size"] != int64(len(zipBytes)) {
 			t.Fatalf("publish event = %+v", ev)
 		}
 
@@ -531,8 +531,8 @@ func TestFidelity_UploadsAreAudited(t *testing.T) {
 			if ev.Kind != hosted.EventRefused || ev.Outcome != tc.outcome || ev.Name != tc.module || ev.Version != tc.version || ev.Registry.ID != e.hosted {
 				t.Errorf("%s: event = %+v, want a %s refusal of %q %q", tc.name, ev, tc.outcome, tc.module, tc.version)
 			}
-			if !strings.Contains(ev.Detail, `operation="upload"`) || !strings.Contains(ev.Detail, "status="+strconv.Itoa(tc.status)) {
-				t.Errorf("%s: detail = %q", tc.name, ev.Detail)
+			if ev.Metadata["operation"] != "upload" || ev.Metadata["status"] != tc.status {
+				t.Errorf("%s: metadata = %v", tc.name, ev.Metadata)
 			}
 		}
 
@@ -562,7 +562,7 @@ func TestFidelity_AuditLineThroughDefaultGovernance(t *testing.T) {
 	if got := log.events[0]; got.Action != audit.ActionHostedPublish || got.Artifact != "go/"+hostedSlug+"/"+testModule+"@v1.0.0" || got.Actor != "user-t1" {
 		t.Errorf("publish audit = %+v", got)
 	}
-	if got := log.events[1]; got.Action != audit.ActionHostedRefused || !strings.Contains(got.Detail, "outcome=refused") || got.Actor != "user-reader" {
+	if got := log.events[1]; got.Action != audit.ActionHostedRefused || got.Metadata["outcome"] != hosted.OutcomeRefused || got.Detail != "" || got.Actor != "user-reader" {
 		t.Errorf("refusal audit = %+v", got)
 	}
 }

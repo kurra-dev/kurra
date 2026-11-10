@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -54,7 +53,7 @@ func TestRegistries_HelmClassicMirrorSettings(t *testing.T) {
 		t.Fatalf("turning merging on: %d", code)
 	}
 	last := e.audit.events[len(e.audit.events)-1]
-	if last.Action != audit.ActionRegistryMergePruned || !strings.Contains(last.Detail, "merge_pruned_versions=true") {
+	if last.Action != audit.ActionRegistryMergePruned || auditFieldJSON(last, "changes") != `{"merge_pruned_versions":{"new":true,"old":false}}` {
 		t.Fatalf("last audit event = %+v", last)
 	}
 	before := len(e.auditActions())
@@ -68,7 +67,7 @@ func TestRegistries_HelmClassicMirrorSettings(t *testing.T) {
 		t.Fatalf("setting hosts: %d", code)
 	}
 	last = e.audit.events[len(e.audit.events)-1]
-	if last.Action != audit.ActionRegistryChartHosts || !strings.Contains(last.Detail, "a.example.com,b.example.com") {
+	if last.Action != audit.ActionRegistryChartHosts || auditFieldJSON(last, "changes") != `{"chart_hosts":{"new":["a.example.com","b.example.com"],"old":[]}}` {
 		t.Fatalf("last audit event = %+v", last)
 	}
 	if code := update("tok-admin", map[string]any{}); code != http.StatusOK {

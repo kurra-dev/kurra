@@ -183,8 +183,11 @@ func TestBucketHandlers_RecordAudit(t *testing.T) {
 		if got.Actor != "admin-1" || got.Action != audit.ActionBucketSet || got.TenantID != "t1" {
 			t.Fatalf("event = %+v, want actor=admin-1 action=%s tenant_id=t1", got, audit.ActionBucketSet)
 		}
-		if bytes.Contains([]byte(got.Detail), []byte("super-secret")) {
-			t.Fatalf("event detail leaked the secret access key: %+v", got)
+		if raw, _ := json.Marshal(got.Metadata); got.Detail != "" || bytes.Contains(raw, []byte("super-secret")) {
+			t.Fatalf("event leaked the secret access key or carries a detail: %+v", got)
+		}
+		if got.Metadata["bucket"] == nil || got.Metadata["auth_mode"] == nil {
+			t.Fatalf("event metadata = %v, want the bucket and auth mode", got.Metadata)
 		}
 	})
 

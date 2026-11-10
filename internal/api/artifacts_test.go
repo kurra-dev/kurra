@@ -1328,7 +1328,7 @@ func TestDownloadArtifactHandler(t *testing.T) {
 		}
 		ev := auditStore.events[0]
 		if ev.Action != audit.ActionArtifactDownload || ev.TenantID != "t1" || ev.OrganizationID != "o1" || ev.Actor != "u-publisher" ||
-			!strings.Contains(ev.Detail, "name=left-pad") || ev.Artifact == "" {
+			ev.Metadata["name"] != "left-pad" || ev.Detail != "" || ev.Artifact == "" {
 			t.Fatalf("audit event = %+v", ev)
 		}
 	})

@@ -10,7 +10,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -190,9 +189,14 @@ func (j *Job) audit(ctx context.Context, r registries.Registry, deleted int, res
 		Actor:    Actor,
 		Action:   audit.ActionRegistryRetentionPurge,
 		TenantID: r.TenantID,
-		Detail: "registry_id=" + r.ID + " slug=" + strconv.Quote(r.Slug) + " ecosystem=" + string(r.Ecosystem) +
-			" kind=" + string(r.Kind) + " deleted_objects=" + strconv.Itoa(deleted) +
-			" resumed=" + strconv.FormatBool(resumed),
+		Metadata: map[string]any{
+			"registry_id":     r.ID,
+			"registry_slug":   r.Slug,
+			"ecosystem":       string(r.Ecosystem),
+			"kind":            string(r.Kind),
+			"deleted_objects": deleted,
+			"resumed":         resumed,
+		},
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "registry retention: audit record failed", "registry_id", r.ID, "err", err)

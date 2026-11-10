@@ -50,6 +50,23 @@ func (r *recordingGovernance) reset() {
 	r.events = nil
 }
 
+// metaIs reports whether meta holds want under key, compared as JSON.
+func metaIs(meta map[string]any, key string, want any) bool {
+	got, ok := meta[key]
+	if !ok {
+		return false
+	}
+	g, _ := json.Marshal(got)
+	w, _ := json.Marshal(want)
+	return string(g) == string(w)
+}
+
+// metaHas reports whether meta's value under key, as text, contains sub.
+func metaHas(meta map[string]any, key, sub string) bool {
+	got, ok := meta[key]
+	return ok && strings.Contains(fmt.Sprint(got), sub)
+}
+
 // only returns the single event recorded since the last reset, failing when
 // there are none or several.
 func (r *recordingGovernance) only(t *testing.T) hosted.Event {
@@ -424,7 +441,7 @@ func TestDeprecation_EndpointRules(t *testing.T) {
 		// ones that named another tenant's or a mirror's registry never did.
 		refused := 0
 		for _, ev := range e.gov.all() {
-			if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, `operation="deprecate"`) {
+			if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !metaIs(ev.Metadata, "operation", "deprecate") {
 				t.Errorf("unexpected event: %+v", ev)
 			}
 			refused++
@@ -438,12 +455,12 @@ func TestDeprecation_EndpointRules(t *testing.T) {
 		requireStatus(t, put("kurra_test", path, `{"reasons":["Other"],"message":"m"}`), http.StatusOK)
 		ev := e.gov.only(t)
 		if ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedDeprecate || ev.Outcome != hosted.OutcomeSuccess || ev.Name != "acme.widgets" ||
-			!strings.Contains(ev.Detail, "changed=true") || ev.Registry.ID != e.hosted {
+			!metaIs(ev.Metadata, "changed", true) || ev.Registry.ID != e.hosted {
 			t.Errorf("event = %+v", ev)
 		}
 		e.gov.reset()
 		requireStatus(t, put("kurra_test", path, `{"reasons":["Other"],"message":"m"}`), http.StatusOK)
-		if ev := e.gov.only(t); !strings.Contains(ev.Detail, "changed=false") {
+		if ev := e.gov.only(t); !metaIs(ev.Metadata, "changed", false) {
 			t.Errorf("a repeat is not recorded as a no-op: %+v", ev)
 		}
 	})
@@ -465,7 +482,7 @@ func TestDeprecation_OversizedBodyIsRefusedAndAudited(t *testing.T) {
 			t.Fatalf("error = %+v (%v), want code %q", got.Error, err, api.CodeBadRequest)
 		}
 		ev := e.gov.only(t)
-		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, "status=413") {
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !metaIs(ev.Metadata, "status", http.StatusRequestEntityTooLarge) {
 			t.Errorf("event = %+v, want a refusal with status=413", ev)
 		}
 		if v := mustVersion(t, e, "acme.widgets", "1.0.0"); v.Deprecation != nil {
@@ -618,7 +635,7 @@ func TestAudit_PushOutcomes(t *testing.T) {
 		ev := e.gov.only(t)
 		sum := sha256.Sum256(nupkg)
 		if ev.Kind != hosted.EventPublish || ev.Outcome != hosted.OutcomeSuccess || ev.Name != "Acme.Widgets" || ev.Version != "1.0.0" || ev.Bytes != int64(len(nupkg)) ||
-			ev.Registry.ID != e.hosted || ev.Actor == "" || ev.OrganizationID == "" || !strings.Contains(ev.Detail, hex.EncodeToString(sum[:])) {
+			ev.Registry.ID != e.hosted || ev.Actor == "" || ev.OrganizationID == "" || !metaIs(ev.Metadata, "sha256", hex.EncodeToString(sum[:])) {
 			t.Fatalf("publish event = %+v", ev)
 		}
 
@@ -630,7 +647,7 @@ func TestAudit_PushOutcomes(t *testing.T) {
 			ev := e.gov.only(t)
 			e.gov.reset()
 			if ev.Kind != hosted.EventRefused || ev.Outcome != outcome || ev.Name != wantName || ev.Version != wantVersion ||
-				!strings.Contains(ev.Detail, fmt.Sprintf("status=%d", status)) || !strings.Contains(ev.Detail, `operation="push"`) {
+				!metaIs(ev.Metadata, "status", status) || !metaIs(ev.Metadata, "operation", "push") {
 				t.Errorf("%s: event = %+v", name, ev)
 			}
 		}
@@ -670,7 +687,7 @@ func TestPush_SymbolPackageIsRefused(t *testing.T) {
 			t.Errorf("body = %q, want a message naming symbol packages", rec.Body.String())
 		}
 		ev := e.gov.only(t)
-		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported || ev.Name != "Acme.Widgets" || !strings.Contains(ev.Detail, `operation="push symbols"`) {
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported || ev.Name != "Acme.Widgets" || !metaIs(ev.Metadata, "operation", "push symbols") {
 			t.Errorf("event = %+v", ev)
 		}
 		requireStatus(t, get(router, hostedURL+"/v3-flatcontainer/acme.widgets/index.json"), http.StatusNotFound)
@@ -687,7 +704,7 @@ func TestAudit_UnlistAndRelist(t *testing.T) {
 		mustPush(t, router, simple(t, "Acme.Widgets", "1.0.0"))
 		path := hostedURL + "/v3/push/Acme.Widgets/1.0"
 
-		check := func(name string, method string, status int, action, outcome, detail string) {
+		check := func(name string, method string, status int, action, outcome string, changed bool) {
 			t.Helper()
 			e.gov.reset()
 			rec := request(router, method, path, tokenAdmin, nil, nil)
@@ -695,26 +712,26 @@ func TestAudit_UnlistAndRelist(t *testing.T) {
 				t.Fatalf("%s: status = %d, want %d", name, rec.Code, status)
 			}
 			ev := e.gov.only(t)
-			if ev.Action != action || ev.Outcome != outcome || ev.Name != "Acme.Widgets" || ev.Version != "1.0" || !strings.Contains(ev.Detail, detail) || ev.Registry.ID != e.hosted {
+			if ev.Action != action || ev.Outcome != outcome || ev.Name != "Acme.Widgets" || ev.Version != "1.0" || !metaIs(ev.Metadata, "changed", changed) || ev.Registry.ID != e.hosted {
 				t.Errorf("%s: event = %+v", name, ev)
 			}
 		}
-		check("unlist", http.MethodDelete, http.StatusNoContent, audit.ActionHostedUnlist, hosted.OutcomeSuccess, "changed=true")
-		check("unlist again", http.MethodDelete, http.StatusNoContent, audit.ActionHostedUnlist, hosted.OutcomeSuccess, "changed=false")
-		check("relist", http.MethodPost, http.StatusOK, audit.ActionHostedRelist, hosted.OutcomeSuccess, "changed=true")
-		check("relist again", http.MethodPost, http.StatusOK, audit.ActionHostedRelist, hosted.OutcomeSuccess, "changed=false")
+		check("unlist", http.MethodDelete, http.StatusNoContent, audit.ActionHostedUnlist, hosted.OutcomeSuccess, true)
+		check("unlist again", http.MethodDelete, http.StatusNoContent, audit.ActionHostedUnlist, hosted.OutcomeSuccess, false)
+		check("relist", http.MethodPost, http.StatusOK, audit.ActionHostedRelist, hosted.OutcomeSuccess, true)
+		check("relist again", http.MethodPost, http.StatusOK, audit.ActionHostedRelist, hosted.OutcomeSuccess, false)
 
 		e.gov.reset()
 		requireStatus(t, request(router, http.MethodDelete, hostedURL+"/v3/push/Acme.Widgets/9.9.9", tokenAdmin, nil, nil), http.StatusNotFound)
 		ev := e.gov.only(t)
-		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || ev.Name != "Acme.Widgets" || ev.Version != "9.9.9" || !strings.Contains(ev.Detail, `operation="unlist"`) {
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || ev.Name != "Acme.Widgets" || ev.Version != "9.9.9" || !metaIs(ev.Metadata, "operation", "unlist") {
 			t.Errorf("unknown version: event = %+v", ev)
 		}
 
 		e.gov.reset()
 		requireStatus(t, request(router, http.MethodDelete, path, tokenReader, nil, nil), http.StatusForbidden)
 		ev = e.gov.only(t)
-		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionNuGetDelete)) {
+		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !metaHas(ev.Metadata, "reason", string(rbac.PermissionNuGetDelete)) {
 			t.Errorf("reader token: event = %+v", ev)
 		}
 		// The refusal changed nothing.
@@ -750,7 +767,7 @@ func TestUnsupportedMethods(t *testing.T) {
 					continue
 				}
 				ev := e.gov.only(t)
-				if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported || !strings.Contains(ev.Detail, "status=405") {
+				if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported || !metaIs(ev.Metadata, "status", http.StatusMethodNotAllowed) {
 					t.Errorf("%s %s: event = %+v", method, doc, ev)
 				}
 			}

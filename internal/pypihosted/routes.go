@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -121,7 +120,7 @@ func (e *Handler) deleteReleaseHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: normalizedName, Version: c.Param("version"), Outcome: hosted.OutcomeSuccess,
-			Detail: "state=removed via=admin files=" + strconv.Itoa(files),
+			Metadata: map[string]any{"state": "removed", "via": "admin", "files": files},
 		})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -228,7 +227,7 @@ func (e *Handler) setYanked(regs RegistryLookup, yank bool) gin.HandlerFunc {
 			}
 			e.report(c.Request.Context(), reg, principal, hosted.Event{
 				Kind: hosted.EventChange, Action: action, Name: normalizedName, Version: rel.Version, Outcome: hosted.OutcomeSuccess,
-				Detail: "reason=" + strconv.Quote(rel.YankedReason),
+				Metadata: map[string]any{"reason": rel.YankedReason},
 			})
 		}
 		c.JSON(http.StatusOK, YankResponse{Name: normalizedName, Version: rel.Version, Yanked: rel.Yanked, Reason: rel.YankedReason})

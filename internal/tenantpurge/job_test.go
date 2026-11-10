@@ -179,7 +179,7 @@ func TestJobFinishesMarkedTenantsOnly(t *testing.T) {
 	}
 	if len(f.auditor.events) != 1 || f.auditor.events[0].Action != audit.ActionTenantPurgeComplete ||
 		f.auditor.events[0].Actor != Actor || f.auditor.events[0].TenantID != "a" ||
-		!strings.Contains(f.auditor.events[0].Detail, "deleted_objects=3") {
+		f.auditor.events[0].Metadata["deleted_objects"] != 3 || f.auditor.events[0].Metadata["tenant_id"] != "a" {
 		t.Fatalf("audit = %+v", f.auditor.events)
 	}
 

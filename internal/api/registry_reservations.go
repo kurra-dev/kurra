@@ -69,8 +69,10 @@ func invalidateDeny(deps Deps, eco ecosystem.Ecosystem) {
 }
 
 func recordReservationAudit(c *gin.Context, deps Deps, action string, reg registries.Registry, r reservations.Reservation) {
-	recordRegistryAudit(c, deps, action, reg,
-		" reservation_id="+r.ID+" pattern="+strconv.Quote(r.NormalizedPattern))
+	recordRegistryAudit(c, deps, action, reg, map[string]any{
+		"reservation_id": r.ID,
+		"pattern":        r.NormalizedPattern,
+	})
 }
 
 // addReservationHandler reserves a name pattern on a hosted registry.

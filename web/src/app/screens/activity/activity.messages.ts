@@ -780,11 +780,6 @@ export function useActivityMessages() {
         message: "Tenant",
         comment: "Table column: the tenant the event belongs to.",
       }),
-      colDetails: t({
-        id: "activity.col-details",
-        message: "Details",
-        comment: "Table column: extra information recorded with the event.",
-      }),
       organizationLevel: t({
         id: "activity.organization-level",
         message: "Organization",

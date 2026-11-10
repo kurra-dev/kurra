@@ -124,7 +124,7 @@ func myInviteAction(deps Deps, auditAction string, act func(c *gin.Context, user
 		}
 		if deps.Audit != nil {
 			event := newAuditEvent(c, auditAction)
-			event.Detail = "invite_id=" + inviteID
+			event.Metadata["invite_id"] = inviteID
 			event.TenantID = o.Tenant.ID
 			if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 				slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)

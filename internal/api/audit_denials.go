@@ -16,11 +16,14 @@ const auditLoggerContextKey = "kurra.audit_logger"
 // WithAuditLogger puts the audit logger on the request context for the
 // middleware that has no Deps of its own (registry resolution and the registry
 // hosts), so a refusal they make can be recorded. A nil logger records nothing.
+// It also puts the request origin on the request's context, so every event
+// recorded while serving it carries the client IP and user agent.
 func WithAuditLogger(l *audit.Logger) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if l != nil {
 			c.Set(auditLoggerContextKey, l)
 		}
+		c.Request = c.Request.WithContext(audit.WithRequestOrigin(c.Request.Context(), c.ClientIP(), c.Request.UserAgent()))
 		c.Next()
 	}
 }
@@ -37,13 +40,12 @@ func auditLoggerFrom(c *gin.Context) *audit.Logger {
 
 // recordDenial records a refused token action as an audit event. It never fails
 // the request: an audit write error is logged and dropped, as everywhere else.
-func recordDenial(c *gin.Context, action, detail string, meta map[string]any) {
+func recordDenial(c *gin.Context, action string, meta map[string]any) {
 	logger := auditLoggerFrom(c)
 	if logger == nil {
 		return
 	}
 	event := newAuditEvent(c, action)
-	event.Detail = detail
 	maps.Copy(event.Metadata, meta)
 	if tokenID := PrincipalFrom(c).TokenID; tokenID != "" {
 		event.Metadata["token_id"] = tokenID
@@ -97,15 +99,17 @@ func recordRegistryDenied(c *gin.Context, registryID string) {
 	if !registryDenials.allow(tokenID+"|"+registryID, time.Now()) {
 		return
 	}
-	recordDenial(c, audit.ActionTokenRegistryDenied,
-		"registry="+registryID+" method="+c.Request.Method,
-		map[string]any{"registry_id": registryID, "path": c.Request.URL.Path})
+	recordDenial(c, audit.ActionTokenRegistryDenied, map[string]any{
+		"registry_id": registryID, "method": c.Request.Method, "path": c.Request.URL.Path,
+	})
 }
 
 // recordTokenCreateRefused records that a token could not be created because
 // it would exceed what its creator holds (or because the creator may not create
-// tokens at all). reason is a stable, short code.
-func recordTokenCreateRefused(c *gin.Context, reason, detail string) {
-	recordDenial(c, audit.ActionTokenCreateRefused, "reason="+reason+" "+detail,
-		map[string]any{"reason": reason})
+// tokens at all). reason is a stable, short code; meta, which may be nil, adds
+// to it.
+func recordTokenCreateRefused(c *gin.Context, reason string, meta map[string]any) {
+	m := map[string]any{"reason": reason}
+	maps.Copy(m, meta)
+	recordDenial(c, audit.ActionTokenCreateRefused, m)
 }

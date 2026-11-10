@@ -372,27 +372,28 @@ func TestRemoval_AuditsEveryChange(t *testing.T) {
 		t.Fatalf("refused calls were audited: %+v", got)
 	}
 
-	only := func(wantAction string, wantDetail ...string) audit.Event {
+	only := func(wantAction string, wantMeta map[string]any) audit.Event {
 		t.Helper()
 		got := e.audits.take()
 		if len(got) != 1 || got[0].Action != wantAction || got[0].TenantID != e.tenant || got[0].Actor != "user-admin" {
 			t.Fatalf("events = %+v, want one %s", got, wantAction)
 		}
-		for _, d := range append(wantDetail, "registry_id="+e.hosted.ID, "ecosystem=rpm", "outcome=success") {
-			if !strings.Contains(got[0].Detail, d) {
-				t.Fatalf("detail %q lacks %q", got[0].Detail, d)
+		wantMeta["via"], wantMeta["registry_id"], wantMeta["ecosystem"], wantMeta["outcome"] = "admin", e.hosted.ID, "rpm", "success"
+		for k, v := range wantMeta {
+			if !metaIs(got[0].Metadata, k, v) {
+				t.Fatalf("metadata %v lacks %s=%v", got[0].Metadata, k, v)
 			}
 		}
 		return got[0]
 	}
 	e.mustAdmin(t, e.hosted, http.StatusOK, "remove", tokenAdmin, kurraTest)
-	only(audit.ActionHostedDelete, "via=admin", "state=removed", `version="1.0.0-1.noarch"`)
+	only(audit.ActionHostedDelete, map[string]any{"state": "removed", "version": "1.0.0-1.noarch"})
 	e.mustAdmin(t, e.hosted, http.StatusOK, "restore", tokenAdmin, kurraTest)
-	only(audit.ActionHostedRestore, "via=admin")
+	only(audit.ActionHostedRestore, map[string]any{})
 	e.mustAdmin(t, e.hosted, http.StatusOK, "remove", tokenAdmin, kurraTest)
 	e.audits.take()
 	e.mustAdmin(t, e.hosted, http.StatusOK, "purge", tokenAdmin, kurraTest)
-	only(audit.ActionHostedPurge, "via=admin")
+	only(audit.ActionHostedPurge, map[string]any{})
 }
 
 // The handler answers the ever-hosted release question across every hosted

@@ -30,7 +30,7 @@ func auditAttestationBlocked(c *gin.Context, deps Deps, principal auth.Principal
 	event.TenantID = principal.TenantID
 	event.OrganizationID = principal.OrganizationID
 	event.Artifact = art.CacheKey()
-	event.Detail = v.Reason
+	event.Metadata["reason"] = v.Reason
 	event.Metadata["ecosystem"] = art.Ecosystem
 	event.Metadata["name"] = art.Name
 	event.Metadata["version"] = art.Version
@@ -53,7 +53,7 @@ func auditSignatureBlocked(c *gin.Context, deps Deps, principal auth.Principal, 
 	event.TenantID = principal.TenantID
 	event.OrganizationID = principal.OrganizationID
 	event.Artifact = art.CacheKey()
-	event.Detail = v.Reason
+	event.Metadata["reason"] = v.Reason
 	event.Metadata["ecosystem"] = art.Ecosystem
 	event.Metadata["name"] = art.Name
 	event.Metadata["version"] = art.Version

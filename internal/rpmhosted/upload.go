@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"os"
 	"regexp"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -337,7 +336,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: published.Name, Version: versionLabel(published), Outcome: hosted.OutcomeSuccess, Bytes: up.size,
-			Detail: "filename=" + strconv.Quote(published.FileName()) + " sha256=" + published.ContentDigest,
+			Metadata: map[string]any{"filename": published.FileName(), "sha256": published.ContentDigest},
 		})
 		body := gin.H{
 			"ok": true, "name": published.Name, "epoch": published.Epoch, "version": published.Version,
