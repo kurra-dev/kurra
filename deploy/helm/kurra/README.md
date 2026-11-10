@@ -51,7 +51,7 @@ value is explained inline there.
 
 **Do not skip `secrets.credentialEncryptionKey`/`secrets.urlSigningKey`.**
 Both are required: the chart refuses to render when either is empty
-(unless `secrets.existingSecret` is set). Generate each with
+(unless `secretConfigFile.existingSecret` is set). Generate each with
 `openssl rand -hex 32` (two *different* values) and keep them the same
 across upgrades — a changed key permanently breaks every secret encrypted
 under the old one (a tenant's stored upstream credential, an in-flight
@@ -117,9 +117,25 @@ secretConfigFile:
         client_secret: "..."
 ```
 
-The variables the chart sets itself (`env`, `secrets` and `extraEnv`) win
-over the file, so a key also set by one of those values is ignored in the
-file (kurra logs a warning naming it). Set it through the value instead.
+The chart sets no `KURRA_*` variable of its own except `KURRA_CONFIG_FILE`:
+every setting is in these two files. It fills in the settings tied to its
+other values (`spool`, `homebrewMetadata`, `shutdown`, `tls`,
+`registryListener`) itself, and refuses to render when `configFile` sets one
+of those keys; set it through that value instead. `secrets` fills in the
+secret file's `security.*` keys and `database.url`. A variable given through
+`extraEnv` still works and wins over the files (kurra logs a warning naming
+it), but every setting has a key in `configFile`.
+
+With `secretConfigFile.existingSecret`, that Secret's file must hold the
+three settings `secrets` would provide itself:
+
+```yaml
+security:
+  credential_encryption_key: "..."   # openssl rand -hex 32
+  url_signing_key: "..."             # openssl rand -hex 32, a different value
+database:
+  url: postgres://user:pass@my-postgres-host:5432/kurra?sslmode=require
+```
 
 A pod that fails to start on a bad file is avoidable: check the values
 first with the image itself, for example
@@ -136,7 +152,7 @@ Postgres (RDS, Cloud SQL, CloudNativePG, ...) and real object storage.
 
 | Piece | Default | Bring your own |
 |---|---|---|
-| Database | the upstream [groundhog2k/postgres](https://github.com/groundhog2k/helm-charts/tree/master/charts/postgres) chart (official `postgres` image, a StatefulSet, 8Gi volume), values under `postgresql:` | `postgresql.enabled=false` and `secrets.databaseURL` (or `secrets.existingSecret`) |
+| Database | the upstream [groundhog2k/postgres](https://github.com/groundhog2k/helm-charts/tree/master/charts/postgres) chart (official `postgres` image, a StatefulSet, 8Gi volume), values under `postgresql:` | `postgresql.enabled=false` and `secrets.databaseURL` (or `database.url` in `secretConfigFile.existingSecret`) |
 | Blob storage | the upstream [rustfs](https://docs.rustfs.com/installation/cloud-native/helm-chart) chart in standalone mode (20Gi data volume), values under `rustfs:`; the chart creates the bucket | `rustfs.enabled=false`; each tenant registers its own bucket (see "Storage") |
 | TLS | Optional `tls.*` (kurra terminates in-process) or bring your own Ingress controller + `ingress.*` | same |
 | Ingress controller | none installed; `templates/ingress.yaml` is declarative config for whatever controller you run (Traefik, a cloud LB controller, ...) | same |
@@ -192,7 +208,7 @@ path-style addressing on, and **allow private endpoint** on, because the
 in-cluster address is private. Only an organization owner can approve a
 private endpoint, and that needs a GitHub or SSO sign-in; a headless
 cluster with neither can only use the operator-wide
-`env.allowPrivateUpstreams` switch with the bootstrap token (do not use it
+`configFile.security.allow_private_upstreams` switch with the bootstrap token (do not use it
 in production).
 
 A bucket has an `endpoint` (what the kurra pod connects to, for example
@@ -200,17 +216,13 @@ an in-cluster RustFS service) and an optional `public_endpoint` (the
 address presigned URLs are signed for, for example an ingress in front
 of that service). Without a `public_endpoint` kurra never presigns, and
 every download streams through kurra. `public_endpoint` must be https
-unless `env.allowHTTPPublicEndpoint` is true.
+unless `configFile.delivery.allow_http_public_endpoint` is true.
 
 By default every registry streams artifacts through kurra (delivery mode
 `proxy`). A registry set to `redirect` answers large artifact files with
-a 307 to a short-lived presigned URL; `env.presignTTL` sets how long
-that URL is valid and `env.redirectMinBytes` the smallest artifact that
-is redirected.
-
-When using `secrets.existingSecret`, the Secret needs only
-`KURRA_CREDENTIAL_ENCRYPTION_KEY`, `KURRA_URL_SIGNING_KEY` and
-`KURRA_DATABASE_URL`.
+a 307 to a short-lived presigned URL; `configFile.delivery.presign_ttl` sets
+how long that URL is valid and `configFile.delivery.redirect_min_bytes` the
+smallest artifact that is redirected.
 
 ## Hostname-addressed registries
 
@@ -263,14 +275,15 @@ automatically (kubelet does not verify the certificate).
 Audit events, session records and per-IP limits record the client's
 address. By default kurra trusts no proxy, so behind an ingress or load
 balancer every client appears as the ingress's own address and a forwarded
-header cannot make one up. Set `env.trustedProxies` (rendered as
-`KURRA_TRUSTED_PROXIES`) to the IPs or CIDRs of the proxies in front of
-kurra and their `X-Forwarded-For` is believed instead:
+header cannot make one up. Set `configFile.server.trusted_proxies` to the
+IPs or CIDRs of the proxies in front of kurra and their `X-Forwarded-For` is
+believed instead:
 
 ```yaml
-env:
-  trustedProxies:
-    - 10.42.0.0/16
+configFile:
+  server:
+    trusted_proxies:
+      - 10.42.0.0/16
 ```
 
 Only list proxies you operate; a trusted address can set any client IP.
@@ -283,7 +296,7 @@ rewritten with the clients' CIDRs.
 
 ## OSV advisory data
 
-`env.osvSyncEnabled` (rendered as `KURRA_OSV_SYNC_ENABLED`, default `true`)
+`configFile.advisories.osv.sync_enabled` (default `true`)
 keeps a local copy of the OSV advisory database current in every edition.
 The first start downloads about 1.26 GB compressed across the fifteen
 supported ecosystems (Ubuntu is the largest at 792 MB) and writes several GB
@@ -300,13 +313,13 @@ The enterprise image also syncs the Wolfi, Chainguard and Bitnami OSV
 families, to check the packages of cached container images: about 1.5 GB
 more to download and about 6 GB more in the database, and Chainguard's
 archive (about 1.2 GB) becomes the largest one in `/tmp`. Choose them with
-`KURRA_OSV_IMAGE_FAMILIES` under `extraEnv` (a comma-separated subset of
-`Wolfi,Chainguard,Bitnami`, or `none`; all three when unset). See the
+`configFile.advisories.osv.image_families` (a list from `Wolfi`,
+`Chainguard` and `Bitnami`, or `none`; all three when unset). See the
 deploy README's "OSV advisory data" section.
 
 ## EPSS exploit scores
 
-`env.epssEnabled` (rendered as `KURRA_EPSS_ENABLED`, default `true`) keeps a
+`configFile.advisories.epss.enabled` (default `true`) keeps a
 local copy of the FIRST.org EPSS exploit scores current in every edition. The
 job checks every six hours and downloads one file of about 3 MB, from
 `epss.empiricalsecurity.com` over HTTPS, only when a newer day is published.
@@ -314,11 +327,11 @@ Set it to `false` for an air-gapped cluster; advisories then carry no score.
 To reload the same day's file (after restoring an empty table, say), run
 `UPDATE epss_sync_state SET score_date = NULL, row_count = 0;` and use "run
 now" on the `epss.sync` job. npm advisories get their score through the synced
-OSV data, so they need `env.osvSyncEnabled` too.
+OSV data, so they need `configFile.advisories.osv.sync_enabled` too.
 
 ## Known exploited vulnerabilities (CISA KEV)
 
-`env.kevEnabled` (rendered as `KURRA_KEV_ENABLED`, default `true`) keeps a
+`configFile.advisories.kev.enabled` (default `true`) keeps a
 local copy of CISA's Known Exploited Vulnerabilities catalogue current in every
 edition. The job runs every four hours and downloads one JSON file of about
 200 KB, from `www.cisa.gov` over HTTPS, and applies the whole catalogue. Set it
@@ -326,7 +339,7 @@ to `false` for an air-gapped cluster; entries already loaded keep showing, with 
 stale notice after three days, and no new ones arrive. A truncated table is
 refilled by the next run (or "run now" on the `kev.sync` job, where the Jobs
 admin offers it); nothing needs resetting. npm advisories reach the catalogue
-through the synced OSV data, so they need `env.osvSyncEnabled` too. See
+through the synced OSV data, so they need `configFile.advisories.osv.sync_enabled` too. See
 `deploy/README.md` for the safeguards a run applies and how to clear a
 legitimate large removal.
 
@@ -360,13 +373,11 @@ pinning a digest — see `deploy/README.md`'s "Verifying the image".
 kurra reports pseudo-anonymous product-usage telemetry to
 `telemetry.kurra.dev` once a day by default — see
 `deploy/README.md`'s "Telemetry" section and the telemetry design
-for exactly what's sent and why. Set `KURRA_TELEMETRY=disabled` via
-`extraEnv` to turn it off:
+for exactly what's sent and why. Turn it off in the config file:
 
 ```yaml
-extraEnv:
-  - name: KURRA_TELEMETRY
-    value: disabled
+configFile:
+  telemetry: disabled
 ```
 
 ## Enterprise
@@ -483,8 +494,8 @@ option, 240s by default, and the controller pod's
 
 Set a memory limit under `resources` (the default `resources: {}` sets none).
 At start kurra reads its container's cgroup memory limit and sets the Go
-runtime's soft memory limit to a share of it, `KURRA_MEMORY_LIMIT_RATIO`
-(default 0.85; set it with `extraEnv`). The garbage collector then works harder
+runtime's soft memory limit to a share of it, `server.memory_limit_ratio`
+(default 0.85; set it in `configFile`). The garbage collector then works harder
 as the heap nears the limit, instead of letting a burst of large requests take
 the heap to about twice its live size and the pod past its limit, where it is
 OOM-killed. The start-up log line `go memory limit set from the container's
@@ -506,7 +517,7 @@ turn for up to `KURRA_UPSTREAM_QUEUE_WAIT`. Refused, or after the wait, it is
 answered `503` with a `Retry-After` of the wait or its tenant's measured turn
 if longer, spread so the clients refused together come back apart. The
 start-up log lines `upstream in-flight caps per replica` and `cold fill limits
-per replica` show the values; set them in `extraEnv` to override them (`0`
+per replica` show the values; set them in `configFile` to override them (`0`
 turns the in-flight cap off), and `KURRA_UPSTREAM_HOST_LIMITS` to give single
 hosts their own caps and rate. The per-host upstream cap is per pod as well,
 so each replica added opens up to that many more calls toward an upstream

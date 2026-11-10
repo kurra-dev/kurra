@@ -22,8 +22,18 @@ type fileValues struct {
 	values   map[string]string
 	paths    []string
 	warnings []string
-	err      error
+	// unknown are keys no setting of this binary has. Validate refuses
+	// them; FileError does not, so a helper command built without the
+	// enterprise settings (migrate, bootstrapreset) can read the server's
+	// file.
+	unknown []error
+	err     error
 }
+
+// unknownKeyError is a key that names no registered setting.
+type unknownKeyError string
+
+func (e unknownKeyError) Error() string { return string(e) }
 
 var (
 	fileMu     sync.Mutex
@@ -139,7 +149,11 @@ func readFile(path string, fv *fileValues) error {
 	}
 	var errs []error
 	walk(root, "", func(keyPath string, n *yaml.Node, warning string, err error) {
+		var unknown unknownKeyError
 		switch {
+		case errors.As(err, &unknown):
+			fv.unknown = append(fv.unknown, fmt.Errorf("config file %s: %w", path, err))
+			return
 		case err != nil:
 			errs = append(errs, err)
 			return
@@ -202,7 +216,7 @@ func walk(n *yaml.Node, prefix string, fn func(path string, value *yaml.Node, wa
 			}
 			walk(v, path, fn)
 		default:
-			fn("", nil, "", fmt.Errorf("line %d: %s is not a setting", k.Line, path))
+			fn("", nil, "", unknownKeyError(fmt.Sprintf("line %d: %s is not a setting", k.Line, path)))
 		}
 	}
 }
@@ -265,8 +279,10 @@ func isNull(n *yaml.Node) bool {
 	return n.Kind == yaml.ScalarNode && n.Tag == "!!null"
 }
 
-// FileError reports a config file that could not be read, parsed or that
-// sets something kurra does not know. Commands that skip Validate check it.
+// FileError reports a config file that could not be read or parsed, or that
+// holds a value of the wrong kind. A key this binary does not know is not
+// one (Validate refuses it): the helper commands share the server's file,
+// which may hold settings only the enterprise server reads.
 func (c Config) FileError() error { return c.configFileErr }
 
 // Warnings are problems that do not stop kurra: retired keys in a config

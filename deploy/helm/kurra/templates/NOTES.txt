@@ -4,7 +4,7 @@ kurra has been installed.
 
 This install uses fixed values for secrets.credentialEncryptionKey and
 secrets.urlSigningKey (the chart refuses to install without them), or the
-equivalent keys in your own secrets.existingSecret. Keep them the same
+equivalent keys in your own secretConfigFile.existingSecret. Keep them the same
 across upgrades and reinstalls: every secret encrypted under an old key (a
 tenant's stored upstream credential, an in-flight Terraform archive URL)
 becomes permanently undecryptable if a key changes, with no error until

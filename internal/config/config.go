@@ -698,6 +698,9 @@ func (c Config) Validate() error {
 	if c.configFileErr != nil {
 		return c.configFileErr
 	}
+	if c.configFiles != nil && len(c.configFiles.unknown) > 0 {
+		return errors.Join(c.configFiles.unknown...)
+	}
 	var errs []error
 	if c.PresignTTL <= 0 || c.PresignTTL > MaxPresignTTL {
 		errs = append(errs, fmt.Errorf("KURRA_PRESIGN_TTL must be a duration greater than zero and at most %s (S3's limit), such as 15m", MaxPresignTTL))
