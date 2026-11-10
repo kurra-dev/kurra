@@ -1,13 +1,14 @@
 import { cva, type VariantProps } from "class-variance-authority";
 
 // Behavior only: no visual difference between the variants (contract 5.1).
-export const multiSelectVariants = cva(
-  "@container/x-multi-select w-full min-w-0",
-  {
-    variants: { variant: { form: "", filter: "" } },
-    defaultVariants: { variant: "form" },
-  },
-);
+export const multiSelectVariants = cva("w-full min-w-0", {
+  variants: { variant: { form: "", filter: "" } },
+  defaultVariants: { variant: "form" },
+});
+
+// The container only decides how many chips fit, so a summary (no chips) has none: size containment in a toolbar
+// filter left Chrome painting an empty box after client-side navigation, until a resize.
+export const chipsContainerClass = "@container/x-multi-select";
 export type MultiSelectVariants = VariantProps<typeof multiSelectVariants>;
 
 // The box: ring on the box while the trigger has keyboard focus (R-39). Chips are 24px (tag), so the row grows

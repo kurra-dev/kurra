@@ -10193,10 +10193,16 @@ msgstr ""
 msgid "org-settings.allowlist.col-prefix"
 msgstr ""
 
-#. Shows how many entries the network allowlist holds and the most it may hold. The first placeholder is the number in use, the second the limit.
+#. Chip above the table: entries the network allowlist holds out of the most it may hold. The first placeholder is the number in use, the second the limit with the noun.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
 msgid "org-settings.allowlist.count"
+msgstr ""
+
+#. Tooltip on the entry count chip above the network allowlist.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/network-allowlist/network-allowlist.messages.ts
+msgid "org-settings.allowlist.count-note"
 msgstr ""
 
 #. Help under the description field. The placeholder is the most characters allowed.
@@ -12819,12 +12825,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
 msgid "org-settings.workload-identity.ref-pattern"
-msgstr ""
-
-#. Button that reloads the trust policies.
-#. js-lingui-explicit-id
-#: src/app/screens/org-settings/workload-identity/workload-identity.messages.ts
-msgid "org-settings.workload-identity.refresh-action"
 msgstr ""
 
 #. Legend of the choice between every registry and chosen registries.

@@ -38,6 +38,7 @@ import type {
 import {
   chevronClass,
   chipClass,
+  chipsContainerClass,
   chipsClass,
   innerClass,
   multiSelectVariants,
@@ -416,7 +417,11 @@ export function MultiSelect(props: MultiSelectProps) {
       {...rest}
       ref={mergedRoot}
       style={style}
-      className={cn(multiSelectVariants({ variant }), className)}
+      className={cn(
+        multiSelectVariants({ variant }),
+        !summary && chipsContainerClass,
+        className,
+      )}
     >
       <MultiSelectContext value={context}>
         <AnchoredOverlay
