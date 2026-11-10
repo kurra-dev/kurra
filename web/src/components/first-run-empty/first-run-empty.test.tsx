@@ -134,11 +134,6 @@ describe("FirstRunEmpty", () => {
     expect(
       screen.getByRole("link", { name: "View service principals" }),
     ).toBeVisible();
-    expect(
-      screen.getByText(
-        "Run one install through Kurra. The request shows in Usage.",
-      ),
-    ).toBeInTheDocument();
   });
 
   it("V5 FRE-02 [visual][lint]: one primary at (0,0,0) and (1,0,0), none at (1,1,0)", () => {
@@ -312,15 +307,23 @@ describe("FirstRunEmpty", () => {
     expect(some.visible.map((c) => c.ecosystem)).toEqual(["npm", "pypi"]);
     expect(some.more).toEqual([]);
     const all = selectFirstRunClients(CLIENTS, []);
+    // Alphabetical, ignoring case; the first given stays the default.
     expect(all.visible.map((c) => c.label)).toEqual([
-      "npm",
-      "PyPI",
-      "Go",
       "Cargo",
       "Docker",
+      "Go",
+      "npm",
+      "PyPI",
       "Terraform",
     ]);
+    expect(all.preferred?.label).toBe("npm");
     expect(all.more).toHaveLength(CLIENTS.length - 6);
+    const moreLabels = all.more.map((c) => c.label);
+    expect(moreLabels).toEqual(
+      [...moreLabels].sort((a, b) =>
+        a.localeCompare(b, undefined, { sensitivity: "base" }),
+      ),
+    );
     const { user } = renderWithProviders(<Demo progress={P(0, 0, 0)} />);
     expect(screen.getAllByRole("tab")).toHaveLength(6);
     await user.click(screen.getByRole("button", { name: "More" }));
@@ -328,13 +331,17 @@ describe("FirstRunEmpty", () => {
       await screen.findByRole("menuitem", { name: "Maven" }),
     ).toBeVisible();
     await user.keyboard("{Escape}");
+    expect(screen.getByRole("tab", { name: "npm" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
     await user.click(screen.getByRole("tab", { name: "npm" }));
     await user.keyboard("{ArrowRight}");
     expect(screen.getByRole("tab", { name: "PyPI" })).toHaveFocus();
     await user.keyboard("{End}");
     expect(screen.getByRole("tab", { name: "Terraform" })).toHaveFocus();
     await user.keyboard("{Home}");
-    expect(screen.getByRole("tab", { name: "npm" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Cargo" })).toHaveFocus();
   });
 
   it("V10 FRE-06 [unit]: choosing a client under More swaps it into the bar and shows its command", async () => {

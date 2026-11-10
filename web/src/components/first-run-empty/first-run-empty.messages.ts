@@ -17,7 +17,6 @@ export type FirstRunEmptyMessages = {
   requires: (permission: string) => string;
   askAdmin: string;
   endpointLabel: string;
-  verifyHint: string;
   moreLabel: string;
   firstPackageCached: string;
 };
@@ -137,12 +136,6 @@ export function useFirstRunEmptyMessages(): FirstRunEmptyMessages {
         message: "Kurra address",
         comment:
           "Label before the address that package managers use to reach Kurra. Kurra is a product name.",
-      }),
-      verifyHint: t({
-        id: "first-run-empty.verify-hint",
-        message: "Run one install through Kurra. The request shows in Usage.",
-        comment:
-          "Tip on the last setup step. Usage is the name of a page that counts requests per ecosystem.",
       }),
       moreLabel: t({
         id: "first-run-empty.more-label",

@@ -1915,12 +1915,6 @@ msgstr ""
 msgid "first-run-empty.step-title.point-client"
 msgstr ""
 
-#. Tip on the last setup step. Usage is the name of a page that counts requests per ecosystem.
-#. js-lingui-explicit-id
-#: src/components/first-run-empty/first-run-empty.messages.ts
-msgid "first-run-empty.verify-hint"
-msgstr ""
-
 #. Link shown on the completed second step. It opens the service principals list.
 #. js-lingui-explicit-id
 #: src/components/first-run-empty/first-run-empty.messages.ts

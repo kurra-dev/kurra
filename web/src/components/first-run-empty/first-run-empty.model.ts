@@ -60,11 +60,15 @@ export function deriveFirstRunView(
   return progress.cachedRequests > 0 ? "compact" : "full";
 }
 
-/** Clients with an upstream; before any exists, all in order. The first 6 are visible, the rest go under More. */
+/**
+ * Clients with an upstream; before any exists, all. The first 6 are visible, the rest go under More, each alphabetical.
+ * The first in the given order stays the one selected by default.
+ */
 export function selectFirstRunClients(
   clients: readonly FirstRunClient[],
   upstreamEcosystems: readonly string[],
 ): {
+  preferred: FirstRunClient | undefined;
   visible: readonly FirstRunClient[];
   more: readonly FirstRunClient[];
 } {
@@ -73,7 +77,14 @@ export function selectFirstRunClients(
       ? clients.filter((c) => upstreamEcosystems.includes(c.ecosystem))
       : clients;
   return {
-    visible: usable.slice(0, FIRST_RUN_VISIBLE_CLIENTS),
-    more: usable.slice(FIRST_RUN_VISIBLE_CLIENTS),
+    preferred: usable[0],
+    visible: byLabel(usable.slice(0, FIRST_RUN_VISIBLE_CLIENTS)),
+    more: byLabel(usable.slice(FIRST_RUN_VISIBLE_CLIENTS)),
   };
 }
+
+/** Alphabetical by the name shown, ignoring case (npm sits between Go and PyPI). */
+const byLabel = (clients: readonly FirstRunClient[]) =>
+  [...clients].sort((a, b) =>
+    a.label.localeCompare(b.label, undefined, { sensitivity: "base" }),
+  );

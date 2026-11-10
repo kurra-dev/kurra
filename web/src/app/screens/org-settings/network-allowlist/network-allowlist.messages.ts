@@ -1,11 +1,15 @@
 import { useMemo } from "react";
 import { useLingui } from "@lingui/react/macro";
+import { plural } from "@lingui/core/macro";
+
+import { useFormat } from "@/lib/i18n";
 
 import { DESCRIPTION_MAX, type PrefixProblem } from "./network-allowlist-model";
 
 /** Copy of the Network allowlist section of Organization > Settings. */
 export function useAllowlistMessages() {
   const { t } = useLingui();
+  const format = useFormat();
   return useMemo(
     () => ({
       loading: t({
@@ -35,10 +39,15 @@ export function useAllowlistMessages() {
       count: (used: number, max: number) =>
         t({
           id: "org-settings.allowlist.count",
-          message: `${{ used }} of ${{ max }} entries`,
+          message: `${{ used: format.number(used) }} of ${plural(max, { one: "# entry", other: "# entries" })}`,
           comment:
-            "Shows how many entries the network allowlist holds and the most it may hold. The first placeholder is the number in use, the second the limit.",
+            "Chip above the table: entries the network allowlist holds out of the most it may hold. The first placeholder is the number in use, the second the limit with the noun.",
         }),
+      countNote: t({
+        id: "org-settings.allowlist.count-note",
+        message: "The most entries the organization's allowlist can hold.",
+        comment: "Tooltip on the entry count chip above the network allowlist.",
+      }),
       colPrefix: t({
         id: "org-settings.allowlist.col-prefix",
         message: "Range or hostname",
@@ -311,7 +320,7 @@ export function useAllowlistMessages() {
         comment: "Reason shown when removing finds the entry already gone.",
       }),
     }),
-    [t],
+    [t, format],
   );
 }
 

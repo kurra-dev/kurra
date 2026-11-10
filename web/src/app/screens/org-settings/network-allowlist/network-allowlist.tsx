@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { Button } from "@/components/button";
+import { Chip } from "@/components/chip-scoped-label";
 import { resolveZone } from "@/components/datetime-picker";
 import {
   DropdownMenu,
@@ -191,11 +192,16 @@ export function NetworkAllowlist(_props: OrgSettingsSectionProps) {
             <InlineAlert tone="warning">{t.listNote}</InlineAlert>
           ) : null}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="m-0 text-small text-fg-muted">
-              {list.isSuccess ? t.count(entries.length, limit) : null}
-            </p>
+            {/* The same chip as the registry pages' "N of M mirrors", so every limit reads alike. */}
+            <span data-slot="org-settings-allowlist-count">
+              {list.isSuccess ? (
+                <Chip title={t.countNote}>
+                  {t.count(entries.length, limit)}
+                </Chip>
+              ) : null}
+            </span>
             <Button
-              variant="primary"
+              variant="secondary"
               leading={<Icon name="plus" size={16} />}
               onClick={() => setAdding(true)}
               {...(addUnavailable
@@ -220,6 +226,15 @@ export function NetworkAllowlist(_props: OrgSettingsSectionProps) {
               variant: "no-data",
               title: t.emptyTitle,
               description: canWrite ? t.emptyDescription : t.emptyReadOnly,
+              // The empty list carries the primary Add, like the other sections; the one above stays secondary.
+              ...(canWrite
+                ? {
+                    action: {
+                      label: t.addAction,
+                      onSelect: () => setAdding(true),
+                    },
+                  }
+                : {}),
             }}
           />
         </>

@@ -3,13 +3,11 @@ import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Button } from "@/components/button";
 import { resolveZone } from "@/components/datetime-picker";
 import { EmptyState } from "@/components/empty-state";
-import { Icon } from "@/components/icon";
 import { InlineAlert } from "@/components/inline-alert";
 import { Link } from "@/components/link";
 import { Table } from "@/components/table";
 import {
   Toolbar,
-  ToolbarAction,
   ToolbarFilter,
   ToolbarSearch,
   type AppliedFilter,
@@ -378,19 +376,6 @@ export function WorkloadIdentity({
               />
             )}
           </ToolbarFilter>
-          <ToolbarAction
-            priority={1}
-            action={{
-              id: "refresh",
-              label: t.refreshAction,
-              variant: "ghost",
-              leading: <Icon name="retry" size={16} />,
-              onSelect: () => {
-                void list.refetch();
-                void providers.refetch();
-              },
-            }}
-          />
         </Toolbar>
 
         {missing ? (

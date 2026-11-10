@@ -144,7 +144,10 @@ describe(SUITE, { timeout: 20_000 }, () => {
     const { user, container } = renderSection();
     await screen.findByText(/10\.20\.0\.0\/16/, undefined, slow);
     await user.click(
-      container.querySelector<HTMLElement>('[data-variant="primary"]')!,
+      // The Add beside the entry count.
+      container.querySelector<HTMLElement>(
+        '[data-slot="org-settings-allowlist-count"] + button',
+      )!,
     );
     const dialog = await screen.findByRole("dialog", undefined, slow);
     await user.type(within(dialog).getAllByRole("textbox")[0]!, "8.8.8.0/24");
