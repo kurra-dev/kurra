@@ -121,6 +121,12 @@ The variables the chart sets itself (`env`, `secrets` and `extraEnv`) win
 over the file, so a key also set by one of those values is ignored in the
 file (kurra logs a warning naming it). Set it through the value instead.
 
+A pod that fails to start on a bad file is avoidable: check the values
+first with the image itself, for example
+`docker run --rm -v "$PWD:/c" ghcr.io/kurra-dev/kurra config check /c/config.yaml`
+on the file `helm template ... --show-only templates/configfile.yaml`
+renders.
+
 ## What's bundled vs. bring-your-own
 
 **The bundled Postgres and rustfs are for evaluation and small installs.**

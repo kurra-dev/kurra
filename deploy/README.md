@@ -97,9 +97,10 @@ WHERE lower(btrim(name)) = 'bootstrap-admin' AND created_by IS NOT NULL AND revo
 
 Every `KURRA_*` setting this guide names can also go in a YAML config file.
 [`kurra.example.yaml`](kurra.example.yaml) lists every key, nested by area,
-each beside the variable it stands for, for example:
+with what it does, its default and the variable it stands for, for example:
 
 ```yaml
+version: 1
 server:
   base_url: https://kurra.example.com
   trusted_proxies: [10.42.0.0/16]
@@ -113,18 +114,37 @@ auth:
 - `KURRA_CONFIG_FILE` names the file. A comma-separated list of files is
   merged in order, a later file winning key by key, which keeps secrets in a
   file of their own. It can only be set as a variable.
+- `version` is the file's format, `1` today. It may be left out; a file of
+  any other version is refused, so a later format change cannot be misread.
 - A variable that is set and not empty wins over the file, so existing
   deployments keep working unchanged; kurra logs a warning at start naming
   each file setting a variable overrides. A key set to `null` (or left
   empty) is unset.
 - A list setting takes a YAML list (or the comma-separated string), and
   `upstream.host_limits` takes a mapping in place of its JSON.
-- kurra refuses to start when a file is missing, is not valid YAML, or sets
-  a key it does not know: a typo never silently falls back to a default. A
-  value that fails validation is reported with its variable name and its
-  key in the file.
+- kurra refuses to start when a file is missing, is not valid YAML, sets a
+  key it does not know, or holds a value that does not parse (a duration
+  such as `6 hours`, a number such as `2OO`): nothing in a file silently
+  falls back to a default. A message names the variable and the key in the
+  file. The same bad value in a variable keeps its old behaviour, the
+  default with a warning at start.
+- A key a later release stops reading is a warning, not an error, so an
+  upgrade never fails on a file that still sets it.
 - The file is read at start; restart kurra to apply a change. The Helm chart
   does this for you (see its `configFile` and `secretConfigFile` values).
+
+`kurra config` checks and explains a configuration without starting the
+server or connecting to anything, for example in CI before rolling out a
+ConfigMap:
+
+```sh
+kurra config check config.yaml secret.yaml  # exit 1 and the problems, or "ok"
+kurra config print config.yaml              # every setting, its value, and env, file or default; secrets hidden
+kurra config example                        # the reference file, for this build (the enterprise image adds its settings)
+```
+
+Files on the command line are used in place of `KURRA_CONFIG_FILE`;
+variables in the environment apply as they would at start.
 
 ## What's bundled vs. bring-your-own
 

@@ -169,13 +169,131 @@ func TestConfigFile_EmptyAndUnset(t *testing.T) {
 	}
 }
 
+func TestConfigFile_InvalidValues(t *testing.T) {
+	cases := map[string]struct {
+		content, want string
+	}{
+		"duration":           {"advisories:\n  cache_ttl: 6 hours\n", `KURRA_ADVISORY_CACHE_TTL: "6 hours" is not a duration`},
+		"float":              {"upstream:\n  rate_limit: 2OO\n", `KURRA_UPSTREAM_RATE_LIMIT: "2OO" is not a number`},
+		"int":                {"upstream:\n  rate_burst: lots\n", `KURRA_UPSTREAM_RATE_BURST: "lots" is not a whole number`},
+		"bytes not positive": {"publish_limits:\n  npm: 0\n", `KURRA_NPM_MAX_PUBLISH_BYTES: "0" is not a positive number of bytes`},
+		"bool":               {"security:\n  allow_private_upstreams: yes\n", `KURRA_ALLOW_PRIVATE_UPSTREAMS: "yes" is not true or false`},
+		"choice":             {"telemetry: off\n", `KURRA_TELEMETRY: "off" is not one of enabled, disabled`},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			cfg := loadWith(t, writeConfig(t, tc.content))
+			err := cfg.Validate()
+			if err == nil || !strings.Contains(err.Error(), tc.want) || !strings.Contains(err.Error(), "in the config file") {
+				t.Fatalf("Validate() = %v, want an error containing %q naming the file key", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestEnv_InvalidValueWarns(t *testing.T) {
+	t.Setenv(FileEnv, "")
+	t.Setenv("KURRA_ADVISORY_CACHE_TTL", "6 hours")
+	t.Setenv("KURRA_TELEMETRY", "false")
+	cfg := Load()
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate() = %v, want an environment variable's bad value to stay a warning", err)
+	}
+	if cfg.AdvisoryCacheTTL != 6*time.Hour || !cfg.TelemetryEnabled {
+		t.Errorf("AdvisoryCacheTTL, TelemetryEnabled = %v, %v; want the defaults", cfg.AdvisoryCacheTTL, cfg.TelemetryEnabled)
+	}
+	got := strings.Join(cfg.Warnings(), "\n")
+	for _, want := range []string{`KURRA_ADVISORY_CACHE_TTL: "6 hours"`, `KURRA_TELEMETRY: "false"`} {
+		if !strings.Contains(got, want) {
+			t.Errorf("Warnings() = %q, want %q", got, want)
+		}
+	}
+}
+
+func TestConfigFile_CheckedValueReportedOnce(t *testing.T) {
+	cfg := loadWith(t, writeConfig(t, "database:\n  max_open_conns: lots\n"))
+	err := cfg.Validate()
+	if err == nil {
+		t.Fatal("Validate() = nil")
+	}
+	if strings.Count(err.Error(), "\n") != 0 || strings.Contains(err.Error(), `"lots" is not`) {
+		t.Errorf("Validate() = %q, want only the setting's own message", err)
+	}
+}
+
+func TestConfigFile_Version(t *testing.T) {
+	for _, ok := range []string{"version: 1\n", "version: \"1\"\n", "version: null\n", "server:\n  addr: \":1\"\n"} {
+		if err := loadWith(t, writeConfig(t, ok)).Validate(); err != nil {
+			t.Errorf("%q: Validate() = %v", ok, err)
+		}
+	}
+	for _, bad := range []string{"version: 2\n", "version: v1\n", "version: [1]\n"} {
+		err := loadWith(t, writeConfig(t, bad)).Validate()
+		if err == nil || !strings.Contains(err.Error(), "this kurra reads version 1") {
+			t.Errorf("%q: Validate() = %v, want an unsupported version error", bad, err)
+		}
+	}
+}
+
+func TestConfigFile_RetiredKeyWarns(t *testing.T) {
+	retiredPaths["upstream.old_knob"] = "use upstream.rate_limit"
+	defer delete(retiredPaths, "upstream.old_knob")
+	cfg := loadWith(t, writeConfig(t, "upstream:\n  old_knob: 3\n  rate_limit: 5\n"))
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate() = %v, want a retired key to be a warning", err)
+	}
+	if cfg.UpstreamRateLimit != 5 {
+		t.Errorf("UpstreamRateLimit = %v, want the file's 5", cfg.UpstreamRateLimit)
+	}
+	got := strings.Join(cfg.Warnings(), "\n")
+	if !strings.Contains(got, "upstream.old_knob is no longer read and is ignored: use upstream.rate_limit") {
+		t.Errorf("Warnings() = %q", got)
+	}
+}
+
+func TestDefaults_Recorded(t *testing.T) {
+	t.Setenv(FileEnv, "")
+	Load()
+	for key, want := range map[string]string{
+		"KURRA_DB_MAX_OPEN_CONNS":           "64",
+		"KURRA_SESSION_MAX_LIFETIME":        "720h",
+		"KURRA_DB_CONN_MAX_IDLE_TIME":       "5m",
+		"KURRA_OSV_SYNC_ENABLED":            "true",
+		"KURRA_TELEMETRY":                   "enabled",
+		"KURRA_SPOOL_DIR":                   "the system temp directory",
+		"KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL": "derived from the memory limit",
+	} {
+		if got, ok := Default(key); !ok || got != want {
+			t.Errorf("Default(%s) = %q, %v; want %q", key, got, ok, want)
+		}
+	}
+	for _, s := range coreSettings {
+		if _, ok := Default(s.Env); !ok && !s.Mapping {
+			t.Errorf("%s records no default; give it a DefaultDoc", s.Env)
+		}
+	}
+}
+
+func TestFormatDuration(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		0: "0s", 50 * time.Millisecond: "50ms", 90 * time.Second: "1m30s", 5 * time.Minute: "5m",
+		time.Hour: "1h", 90 * time.Minute: "1h30m", 720 * time.Hour: "720h", 25 * time.Second: "25s",
+	} {
+		if got := formatDuration(d); got != want {
+			t.Errorf("formatDuration(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
 func TestRegisterSettings_RejectsCollisions(t *testing.T) {
 	for name, s := range map[string]Setting{
-		"env taken":      {"KURRA_ADDR", "other.addr"},
-		"path taken":     {"KURRA_OTHER_ADDR", "server.addr"},
-		"under a value":  {"KURRA_OTHER_X", "telemetry.x"},
-		"over a section": {"KURRA_OTHER_Y", "server"},
-		"no prefix":      {"OTHER", "other.path"},
+		"env taken":      {Env: "KURRA_ADDR", Path: "other.addr", Description: "x"},
+		"path taken":     {Env: "KURRA_OTHER_ADDR", Path: "server.addr", Description: "x"},
+		"under a value":  {Env: "KURRA_OTHER_X", Path: "telemetry.x", Description: "x"},
+		"over a section": {Env: "KURRA_OTHER_Y", Path: "server", Description: "x"},
+		"no prefix":      {Env: "OTHER", Path: "other.path", Description: "x"},
+		"no description": {Env: "KURRA_OTHER_Z", Path: "other.z"},
+		"version":        {Env: "KURRA_OTHER_V", Path: "version", Description: "x"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			defer func() {
