@@ -315,12 +315,12 @@ func TestRemoval_AuditsEveryChange(t *testing.T) {
 		requireStatus(t, removeVersion(e, router, tokenAdmin, "1.0.0"), http.StatusNoContent)
 		ev := gov.only(t)
 		if ev.Kind != hosted.EventDelete || ev.Name != "com.acme:billing" || ev.Version != "1.0.0" || ev.Outcome != hosted.OutcomeSuccess ||
-			!strings.Contains(ev.Detail, "via=admin") || !strings.Contains(ev.Detail, "state=removed") || !actorIs(ev, "admin") || ev.Registry.ID != e.hosted {
+			!metaIs(ev, "via", "admin") || !metaIs(ev, "state", "removed") || !actorIs(ev, "admin") || ev.Registry.ID != e.hosted {
 			t.Fatalf("remove event = %+v", ev)
 		}
 		gov.reset()
 		requireStatus(t, removeVersion(e, router, tokenAdmin, "2.0.0-SNAPSHOT"), http.StatusNoContent)
-		if ev := gov.only(t); ev.Kind != hosted.EventDelete || !strings.Contains(ev.Detail, "state=deleted") {
+		if ev := gov.only(t); ev.Kind != hosted.EventDelete || !metaIs(ev, "state", "deleted") {
 			t.Fatalf("snapshot removal event = %+v", ev)
 		}
 
@@ -332,7 +332,7 @@ func TestRemoval_AuditsEveryChange(t *testing.T) {
 		requireStatus(t, removeVersion(e, router, tokenAdmin, "1.0.0"), http.StatusNoContent)
 		gov.reset()
 		requireStatus(t, action(e, router, tokenAdmin, "1.0.0", "purge"), http.StatusOK)
-		if ev := gov.only(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedPurge || ev.Version != "1.0.0" || !strings.Contains(ev.Detail, "via=admin") {
+		if ev := gov.only(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedPurge || ev.Version != "1.0.0" || !metaIs(ev, "via", "admin") {
 			t.Fatalf("purge event = %+v", ev)
 		}
 
@@ -348,8 +348,8 @@ func TestRemoval_AuditsEveryChange(t *testing.T) {
 				t.Fatalf("refused event = %+v", ev)
 			}
 		}
-		if !strings.Contains(evs[0].Detail, "status=403") || !strings.Contains(evs[1].Detail, "status=409") {
-			t.Fatalf("refused event details = %q, %q", evs[0].Detail, evs[1].Detail)
+		if !metaIs(evs[0], "status", http.StatusForbidden) || !metaIs(evs[1], "status", http.StatusConflict) {
+			t.Fatalf("refused event metadata = %v, %v", evs[0].Metadata, evs[1].Metadata)
 		}
 	})
 }

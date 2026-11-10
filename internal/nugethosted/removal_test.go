@@ -477,7 +477,7 @@ func TestRemoval_AuditsEveryChange(t *testing.T) {
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": widgets, "version": "1.0.0"})
 		ev := rec.only(t)
 		if ev.Kind != hosted.EventDelete || ev.Name != widgets || ev.Outcome != hosted.OutcomeSuccess ||
-			!strings.Contains(ev.Detail, "via=admin") || !strings.Contains(ev.Detail, "scope=version") || !strings.Contains(ev.Detail, "1.0.0") ||
+			!metaIs(ev.Metadata, "via", "admin") || !metaIs(ev.Metadata, "scope", "version") || !metaIs(ev.Metadata, "versions", []string{"1.0.0"}) ||
 			ev.Actor == "" || ev.Registry.ID != e.hosted {
 			t.Fatalf("remove event = %+v", ev)
 		}
@@ -494,17 +494,17 @@ func TestRemoval_AuditsEveryChange(t *testing.T) {
 		}
 		rec.reset()
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"package": widgets})
-		if ev := rec.only(t); ev.Kind != hosted.EventDelete || !strings.Contains(ev.Detail, "scope=package") || !strings.Contains(ev.Detail, "1.0.0") || !strings.Contains(ev.Detail, "1.2.0") {
+		if ev := rec.only(t); ev.Kind != hosted.EventDelete || !metaIs(ev.Metadata, "scope", "package") || !metaHas(ev.Metadata, "versions", "1.0.0") || !metaHas(ev.Metadata, "versions", "1.2.0") {
 			t.Fatalf("remove package event = %+v", ev)
 		}
 		rec.reset()
 		e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, adminBody{"package": widgets, "version": "1.0.0"})
-		if ev := rec.only(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedPurge || !strings.Contains(ev.Detail, "scope=version") || !strings.Contains(ev.Detail, "1.0.0") {
+		if ev := rec.only(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedPurge || !metaIs(ev.Metadata, "scope", "version") || !metaIs(ev.Metadata, "versions", []string{"1.0.0"}) {
 			t.Fatalf("purge event = %+v", ev)
 		}
 		rec.reset()
 		e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, adminBody{"package": widgets})
-		if ev := rec.only(t); ev.Action != audit.ActionHostedPurge || !strings.Contains(ev.Detail, "scope=package") {
+		if ev := rec.only(t); ev.Action != audit.ActionHostedPurge || !metaIs(ev.Metadata, "scope", "package") {
 			t.Fatalf("purge package event = %+v", ev)
 		}
 	})

@@ -181,8 +181,8 @@ func TestReservations_AddListRemoveAndAudit(t *testing.T) {
 	if got := e.auditActions(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("audit actions = %v, want %v", got, want)
 	}
-	detail := e.audit.events[1].Detail
-	if !strings.Contains(detail, "reservation_id="+r.ID) || !strings.Contains(detail, `pattern="@acme"`) ||
+	meta := e.audit.events[1].Metadata
+	if meta["reservation_id"] != r.ID || meta["pattern"] != "@acme" || meta["registry_id"] != reg.ID ||
 		e.audit.events[1].Actor != "u-admin" || e.audit.events[1].TenantID != "t1" {
 		t.Fatalf("add audit event = %+v", e.audit.events[1])
 	}
@@ -456,7 +456,7 @@ func TestRegistries_StrictModeSetting(t *testing.T) {
 		t.Fatalf("strict mode audit events = %d, want 2 (%v)", strictAudits, e.auditActions())
 	}
 	last := e.audit.events[len(e.audit.events)-1]
-	if last.Action != audit.ActionRegistryStrictMode || !strings.Contains(last.Detail, "strict_mode=true") {
+	if last.Action != audit.ActionRegistryStrictMode || auditFieldJSON(last, "changes") != `{"strict_mode":{"new":true,"old":false}}` {
 		t.Fatalf("last audit event = %+v", last)
 	}
 }

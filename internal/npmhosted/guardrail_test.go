@@ -189,7 +189,7 @@ func TestGuardrail_UnreachableUpstreamFallsBackToCacheRecords(t *testing.T) {
 			}
 			var found bool
 			for _, ev := range env.auditEvents(audit.ActionGuardrailProbeUnavailable) {
-				found = found || (strings.Contains(ev.Detail, `name="`+name+`"`) && strings.Contains(ev.Detail, env.mirrorRegID))
+				found = found || (metaHas(ev, map[string]any{"name": name}) && metaContains(ev, "mirror_registry_ids", env.mirrorRegID))
 			}
 			if !found {
 				t.Fatalf("%s: no audit warning naming the name and the failed upstream: %+v", name, env.auditEvents(audit.ActionGuardrailProbeUnavailable))
@@ -244,7 +244,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			t.Fatalf("set override: %d %s", rec.Code, rec.Body.String())
 		}
 		events := env.auditEvents(audit.ActionShadowOverrideSet)
-		if len(events) != 1 || events[0].Actor != "user-admin" || !strings.Contains(events[0].Detail, `name="requests"`) {
+		if len(events) != 1 || events[0].Actor != "user-admin" || events[0].Metadata["name"] != "requests" {
 			t.Fatalf("override audit = %+v", events)
 		}
 

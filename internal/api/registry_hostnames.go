@@ -204,8 +204,9 @@ func updateRegistryHostname(c *gin.Context, deps Deps, tenantID, registryID stri
 	}
 	invalidateRegistry(deps, current)
 	invalidateRegistry(deps, updated)
-	recordRegistryAudit(c, deps, audit.ActionRegistryHostnameChange, updated,
-		" hostname="+host+" previous="+current.Hostname)
+	ch := audit.Changes{}
+	ch.Set("hostname", current.Hostname, host)
+	recordRegistryAudit(c, deps, audit.ActionRegistryHostnameChange, updated, ch.Apply(nil))
 	respondRegistryWithHostnames(c, deps, updated)
 }
 
@@ -293,7 +294,7 @@ func releaseRegistryHostnameHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		invalidateRegistry(deps, reg)
-		recordRegistryAudit(c, deps, audit.ActionRegistryHostnameRelease, reg, " hostname="+host+" reason=requested")
+		recordRegistryAudit(c, deps, audit.ActionRegistryHostnameRelease, reg, map[string]any{"hostname": host, "reason": "requested"})
 		slog.InfoContext(c.Request.Context(), "registry hostname released", "registry_id", reg.ID, "hostname", host)
 		c.Status(http.StatusNoContent)
 	}

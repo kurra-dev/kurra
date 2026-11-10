@@ -382,19 +382,19 @@ func TestRemoval_Audited(t *testing.T) {
 		e.mustUploadModule(t, nsAcme, modVPC, sysAWS, "1.0.0", moduleArchive(t, "a"))
 
 		mustModule(t, e, http.StatusOK, "remove", tokenAdmin, vpcBody("1.0.0"))
-		if !cap.has(audit.ActionHostedDelete, "via=admin", "scope=version", "state=removed", `versions="1.0.0"`) {
+		if !cap.has(audit.ActionHostedDelete, `"via":"admin"`, `"scope":"version"`, `"state":"removed"`, `"versions":["1.0.0"]`) {
 			t.Fatalf("no removal audit line:\n%s", cap.describe())
 		}
 		mustModule(t, e, http.StatusOK, "restore", tokenAdmin, vpcBody("1.0.0"))
-		if !cap.has(audit.ActionHostedRestore, "via=admin") {
+		if !cap.has(audit.ActionHostedRestore, `"via":"admin"`) {
 			t.Fatalf("no restore audit line:\n%s", cap.describe())
 		}
 		mustModule(t, e, http.StatusOK, "remove", tokenAdmin, vpcBody(""))
-		if !cap.has(audit.ActionHostedDelete, "scope=package") {
+		if !cap.has(audit.ActionHostedDelete, `"scope":"package"`) {
 			t.Fatalf("no package removal audit line:\n%s", cap.describe())
 		}
 		mustModule(t, e, http.StatusOK, "purge", tokenAdmin, vpcBody(""))
-		if !cap.has(audit.ActionHostedPurge, "via=admin", "scope=package") {
+		if !cap.has(audit.ActionHostedPurge, `"via":"admin"`, `"scope":"package"`) {
 			t.Fatalf("no purge audit line:\n%s", cap.describe())
 		}
 		// A refused call (wrong permission, unknown version) is not a change.

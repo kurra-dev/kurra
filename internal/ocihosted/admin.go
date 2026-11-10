@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"net/http"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -182,8 +180,6 @@ func writeAdminError(c *gin.Context, err error, what string) {
 
 const removedByAdmin = "removed by an administrator"
 
-func quoteList(items []string) string { return strconv.Quote(strings.Join(items, ",")) }
-
 // reportAdmin audits an administrator's change through the governance seam.
 func (h *Handler) reportAdmin(c *gin.Context, reg registries.Registry, ev hosted.Event, digests []string) {
 	ev.Registry = reg
@@ -191,7 +187,11 @@ func (h *Handler) reportAdmin(c *gin.Context, reg registries.Registry, ev hosted
 	if len(digests) == 1 {
 		ev.Version = digests[0]
 	}
-	ev.Detail = "via=admin digests=" + quoteList(digests) + ev.Detail
+	if ev.Metadata == nil {
+		ev.Metadata = map[string]any{}
+	}
+	ev.Metadata["via"] = "admin"
+	ev.Metadata["digests"] = digests
 	h.report(c.Request.Context(), reg, api.PrincipalFrom(c), ev)
 }
 
@@ -244,7 +244,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 			writeAdminError(c, err, "remove docker image")
 			return
 		}
-		h.reportAdmin(c, reg, hosted.Event{Kind: hosted.EventDelete, Name: auditText(req.Repository), Detail: " state=removed"}, digests)
+		h.reportAdmin(c, reg, hosted.Event{Kind: hosted.EventDelete, Name: auditText(req.Repository), Metadata: map[string]any{"state": "removed"}}, digests)
 		c.JSON(http.StatusOK, AdminResult{Repository: req.Repository, State: "removed", Digests: digests})
 	}
 }

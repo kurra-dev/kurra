@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/api"
@@ -26,8 +24,6 @@ func versionNames(versions []npmpackage.Version) []string {
 	slices.Sort(names)
 	return names
 }
-
-func quoteList(items []string) string { return strconv.Quote(strings.Join(items, ",")) }
 
 // AdminRemove implements api.NpmAdmin: an administrator's soft removal.
 func (e *Handler) AdminRemove(ctx context.Context, reg registries.Registry, actor auth.Principal, name, version, reason string) (api.NpmAdminResult, error) {
@@ -57,7 +53,7 @@ func (e *Handler) AdminRemove(ctx context.Context, reg registries.Registry, acto
 	res.DistTags = pkg.DistTags
 	e.reportEvent(ctx, reg, actor, hosted.Event{
 		Kind: hosted.EventDelete, Name: name, Outcome: hosted.OutcomeSuccess,
-		Detail: "scope=" + scope + " state=removed via=admin versions=" + quoteList(res.Versions),
+		Metadata: map[string]any{"scope": scope, "state": "removed", "via": "admin", "versions": res.Versions},
 	}, "admin remove")
 	return res, nil
 }
@@ -71,7 +67,7 @@ func (e *Handler) AdminRestore(ctx context.Context, reg registries.Registry, act
 	}
 	e.reportEvent(ctx, reg, actor, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: name, Version: v.Version, Outcome: hosted.OutcomeSuccess,
-		Detail: "via=admin",
+		Metadata: map[string]any{"via": "admin"},
 	}, "admin restore")
 	return api.NpmAdminResult{Name: name, State: npmpackage.StateReady, Versions: []string{v.Version}, DistTags: pkg.DistTags}, nil
 }
@@ -108,7 +104,7 @@ func (e *Handler) AdminPurge(ctx context.Context, reg registries.Registry, actor
 	}
 	e.reportEvent(ctx, reg, actor, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: name, Outcome: hosted.OutcomeSuccess,
-		Detail: "scope=" + scope + " via=admin versions=" + quoteList(res.Versions),
+		Metadata: map[string]any{"scope": scope, "via": "admin", "versions": res.Versions},
 	}, "admin purge")
 	return res, nil
 }

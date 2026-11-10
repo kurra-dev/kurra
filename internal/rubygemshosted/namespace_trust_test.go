@@ -3,7 +3,6 @@ package rubygemshosted_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -47,7 +46,7 @@ func TestEverHosted_ReleaseUsesThePurgeChecker(t *testing.T) {
 			t.Fatal("the name is still recorded")
 		}
 		events := e.auditEvents(audit.ActionEverHostedRelease)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "all_versions_purged=true") {
+		if len(events) != 1 || events[0].Metadata["all_versions_purged"] != true {
 			t.Fatalf("release audit = %+v", events)
 		}
 		if rec := e.mirrorInfo(router, "ghost"); rec.Code != http.StatusOK {
@@ -59,7 +58,7 @@ func TestEverHosted_ReleaseUsesThePurgeChecker(t *testing.T) {
 		if code := e.release(router, "stubborn", true); code != http.StatusNoContent {
 			t.Fatalf("confirmed release: %d", code)
 		}
-		if ev := e.auditEvents(audit.ActionEverHostedRelease); len(ev) != 2 || !strings.Contains(ev[1].Detail, "confirmed=true") {
+		if ev := e.auditEvents(audit.ActionEverHostedRelease); len(ev) != 2 || ev[1].Metadata["confirmed"] != true {
 			t.Fatalf("confirmed release audit = %+v", ev)
 		}
 

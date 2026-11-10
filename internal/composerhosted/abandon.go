@@ -3,7 +3,6 @@ package composerhosted
 import (
 	"errors"
 	"net/http"
-	"strconv"
 	"unicode/utf8"
 
 	"github.com/gin-gonic/gin"
@@ -138,8 +137,8 @@ func (e *Handler) setAbandoned(regs RegistryLookup, abandon bool) gin.HandlerFun
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedDeprecate, Name: vendor + "/" + name,
-			Outcome: hosted.OutcomeSuccess,
-			Detail:  "operation=" + strconv.Quote(operation) + " replacement=" + strconv.Quote(pkg.Replacement) + " changed=" + strconv.FormatBool(changed),
+			Outcome:  hosted.OutcomeSuccess,
+			Metadata: map[string]any{"operation": operation, "replacement": pkg.Replacement, "changed": changed},
 		})
 		c.JSON(http.StatusOK, AbandonResponse{Name: vendor + "/" + name, Abandoned: pkg.Abandoned, Replacement: pkg.Replacement})
 	}

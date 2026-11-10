@@ -95,6 +95,15 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
+		previous, err := deps.Tenancy.GetTenant(ctx, tenantID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "tenant lookup")
+			return
+		}
 		tenant, err := deps.Tenancy.UpdateTenant(ctx, tenantID, name)
 		if errors.Is(err, tenancy.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
@@ -107,7 +116,7 @@ func updateTenantHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantUpdate)
-			event.Detail = fmt.Sprintf("renamed to %q", name)
+			recordTenantRename(&event, previous, tenant)
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -181,7 +190,7 @@ func updateOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantUpdate)
-			event.Detail = fmt.Sprintf("renamed to %q", name)
+			recordTenantRename(&event, tenant, updated)
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -326,12 +335,24 @@ func grantTenantAccess(c *gin.Context, deps Deps, orgID, tenantID, email string,
 	return grantOrgTenantMemberWithMembers(c, deps, ms, orgID, tenantID, email, role)
 }
 
+// recordTenantRename puts a tenant rename's identity and name change in
+// event's Metadata.
+func recordTenantRename(event *audit.Event, before, after tenancy.Tenant) {
+	event.Metadata["tenant_id"] = before.ID
+	event.Metadata["slug"] = before.Slug
+	ch := audit.Changes{}
+	ch.Set("name", before.Name, after.Name)
+	event.Metadata = ch.Apply(event.Metadata)
+}
+
 func auditTenantGrant(c *gin.Context, deps Deps, email string, role tenancy.Role, tenantID string) {
 	if deps.Audit == nil {
 		return
 	}
 	event := newAuditEvent(c, audit.ActionTenantMemberGrant)
-	event.Detail = fmt.Sprintf("granted %s role %q on tenant %q", email, role, tenantID)
+	event.Metadata["email"] = email
+	event.Metadata["role"] = string(role)
+	event.Metadata["tenant_id"] = tenantID
 	event.TenantID = tenantID
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
@@ -509,7 +530,9 @@ func deleteOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantDelete)
-			event.Detail = "tenant_id=" + tenantID
+			event.Metadata["tenant_id"] = tenantID
+			event.Metadata["name"] = tenant.Name
+			event.Metadata["slug"] = tenant.Slug
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -647,7 +670,12 @@ func restoreOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantRestore)
-			event.Detail = "tenant_id=" + tenantID
+			event.Metadata["tenant_id"] = tenantID
+			event.Metadata["name"] = tenant.Name
+			event.Metadata["slug"] = tenant.Slug
+			if creatorRole != "" {
+				event.Metadata["creator_role"] = string(creatorRole)
+			}
 			event.TenantID = tenantID
 			event.OrganizationID = orgID
 			if err := deps.Audit.Record(ctx, event); err != nil {
@@ -737,7 +765,9 @@ func purgeOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantPurge)
-			event.Detail = fmt.Sprintf("tenant_id=%s slug=%s", tenantID, tenant.Slug)
+			event.Metadata["tenant_id"] = tenantID
+			event.Metadata["name"] = tenant.Name
+			event.Metadata["slug"] = tenant.Slug
 			event.TenantID = tenantID
 			event.OrganizationID = orgID
 			if err := deps.Audit.Record(ctx, event); err != nil {

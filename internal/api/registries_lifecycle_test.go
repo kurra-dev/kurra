@@ -77,8 +77,8 @@ func TestRegistries_RetentionDays(t *testing.T) {
 		}
 	}
 	last := e.audit.events[len(e.audit.events)-1]
-	if !strings.Contains(last.Detail, "changed=retention_days") {
-		t.Errorf("update audit detail = %q", last.Detail)
+	if auditFieldJSON(last, "fields") != `["retention_days"]` || auditFieldJSON(last, "changes") != `{"retention_days":{"new":3650,"old":1}}` {
+		t.Errorf("update audit metadata = %v", last.Metadata)
 	}
 }
 
@@ -122,7 +122,7 @@ func TestRegistries_Restore(t *testing.T) {
 	if got.State != registries.StateActive || got.DeletedAt != nil || got.Slug != "npmjs" {
 		t.Fatalf("restored = %+v", got)
 	}
-	if last := e.audit.events[len(e.audit.events)-1]; last.Action != audit.ActionRegistryRestore || !strings.Contains(last.Detail, "registry_id="+r.ID) {
+	if last := e.audit.events[len(e.audit.events)-1]; last.Action != audit.ActionRegistryRestore || last.Metadata["registry_id"] != r.ID {
 		t.Fatalf("audit = %+v", last)
 	}
 
@@ -213,7 +213,7 @@ func TestRegistries_UpstreamChangeNeedsAnEmptyCache(t *testing.T) {
 		t.Fatalf("cache purge changed the registry to %q", got.State)
 	}
 	last := e.audit.events[len(e.audit.events)-1]
-	if last.Action != audit.ActionRegistryCachePurge || !strings.Contains(last.Detail, "deleted_objects=1") || last.Actor != "u-tok-purge-only" {
+	if last.Action != audit.ActionRegistryCachePurge || auditFieldJSON(last, "deleted_objects") != "1" || last.Actor != "u-tok-purge-only" {
 		t.Fatalf("audit = %+v", last)
 	}
 
@@ -286,7 +286,7 @@ func TestRegistries_Purge(t *testing.T) {
 		t.Fatal("purge deleted another registry's content")
 	}
 	last := e.audit.events[len(e.audit.events)-1]
-	if last.Action != audit.ActionRegistryPurge || !strings.Contains(last.Detail, "deleted_objects=2") || last.Actor != "u-tok-purge-only" {
+	if last.Action != audit.ActionRegistryPurge || auditFieldJSON(last, "deleted_objects") != "2" || last.Actor != "u-tok-purge-only" {
 		t.Fatalf("audit = %+v", last)
 	}
 

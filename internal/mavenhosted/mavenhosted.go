@@ -266,7 +266,7 @@ func principalActor(p auth.Principal) string {
 	return p.Actor()
 }
 
-// auditText bounds text the client supplied before it reaches the audit line.
+// auditText bounds text the client supplied before it reaches an audit record.
 func auditText(s string) string {
 	const limit = 256
 	if len(s) > limit {

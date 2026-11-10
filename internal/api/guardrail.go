@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -53,8 +52,11 @@ type reservationResult struct {
 // ahead.
 func recordGuardrailWarnings(c *gin.Context, deps Deps, reg registries.Registry, warnings []reservations.Warning) {
 	for _, w := range warnings {
-		recordRegistryAudit(c, deps, GuardrailAuditAction(w.Kind), reg,
-			" name="+strconv.Quote(w.Name)+" mirrors="+strconv.Quote(strings.Join(w.MirrorRegistryIDs, ","))+" message="+strconv.Quote(w.Message))
+		recordRegistryAudit(c, deps, GuardrailAuditAction(w.Kind), reg, map[string]any{
+			"name":                w.Name,
+			"mirror_registry_ids": nonNilStrings(w.MirrorRegistryIDs),
+			"message":             w.Message,
+		})
 	}
 }
 
@@ -72,7 +74,8 @@ func recordOverrideAudit(c *gin.Context, deps Deps, action string, o reservation
 	}
 	event := newAuditEvent(c, action)
 	event.TenantID = o.TenantID
-	event.Detail = "ecosystem=" + string(o.Ecosystem) + " name=" + strconv.Quote(o.Name)
+	event.Metadata["ecosystem"] = string(o.Ecosystem)
+	event.Metadata["name"] = o.Name
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}

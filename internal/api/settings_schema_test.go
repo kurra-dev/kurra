@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -98,8 +99,10 @@ func TestFloorExceptions_OrgOnlyAndChecked(t *testing.T) {
 		t.Fatalf("stored floor_exceptions = %v", got)
 	}
 
-	if got := settingsAuditDetail(map[string]any{"floor_exceptions": "forbid"}); !strings.Contains(got, "floor_exceptions=forbid") {
-		t.Fatalf("audit detail = %q, want the value recorded", got)
+	set := map[string]any{"floor_exceptions": "forbid"}
+	got := settingsAuditMetadata(nil, map[string]any{"floor_exceptions": "allow"}, set, set, nil)
+	if !reflect.DeepEqual(got["changes"], map[string]any{"floor_exceptions": map[string]any{"old": "allow", "new": "forbid"}}) {
+		t.Fatalf("audit metadata = %v, want the old and new value recorded", got)
 	}
 }
 

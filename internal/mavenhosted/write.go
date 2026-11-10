@@ -2,7 +2,6 @@ package mavenhosted
 
 import (
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -103,11 +102,11 @@ func (e *Handler) auditWrites(c *gin.Context, reg registries.Registry, op, name,
 			return
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
-			Kind:    hosted.EventRefused,
-			Name:    name,
-			Version: version,
-			Outcome: outcomeFor(status),
-			Detail:  "operation=" + strconv.Quote(op) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(auditText(string(rw.body))),
+			Kind:     hosted.EventRefused,
+			Name:     name,
+			Version:  version,
+			Outcome:  outcomeFor(status),
+			Metadata: map[string]any{"operation": op, "status": status, "reason": auditText(string(rw.body))},
 		})
 	}
 }
@@ -127,17 +126,19 @@ func (e *Handler) reportFile(c *gin.Context, reg registries.Registry, p mavenpac
 	name, version := coordinates(p)
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionHostedDeployFile, Name: name, Version: version, Outcome: hosted.OutcomeSuccess,
-		Detail: "file=" + strconv.Quote(auditText(f.Path)) + " kind=" + f.Kind + " sha256=" + f.ContentDigest +
-			" size=" + strconv.FormatInt(f.SizeBytes, 10) + " changed=" + strconv.FormatBool(changed),
+		Metadata: map[string]any{
+			"file": auditText(f.Path), "file_kind": f.Kind, "sha256": f.ContentDigest,
+			"size_bytes": f.SizeBytes, "changed": changed,
+		},
 	})
 }
 
 // reportAvailable audits a version, or a snapshot build of it, becoming
 // available to readers.
-func (e *Handler) reportAvailable(c *gin.Context, reg registries.Registry, name, version, detail string) {
+func (e *Handler) reportAvailable(c *gin.Context, reg registries.Registry, name, version string, meta map[string]any) {
 	principal := api.PrincipalFrom(c)
 	e.report(c.Request.Context(), reg, principal, hosted.Event{
-		Kind: hosted.EventPublish, Name: name, Version: version, Outcome: hosted.OutcomeSuccess, Detail: detail,
+		Kind: hosted.EventPublish, Name: name, Version: version, Outcome: hosted.OutcomeSuccess, Metadata: meta,
 	})
 	e.recordEverHosted(c.Request.Context(), reg, principal, name)
 }
@@ -159,7 +160,10 @@ func (e *Handler) ServeUnsupported(c *gin.Context, reg registries.Registry) {
 	}
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventRefused, Name: name, Version: version, Outcome: hosted.OutcomeUnsupported,
-		Detail: "operation=" + strconv.Quote(c.Request.Method+" "+auditText(c.Request.URL.Path)) + " status=405 reason=" + strconv.Quote(message),
+		Metadata: map[string]any{
+			"operation": c.Request.Method + " " + auditText(c.Request.URL.Path),
+			"status":    http.StatusMethodNotAllowed, "reason": message,
+		},
 	})
 	c.String(http.StatusMethodNotAllowed, message)
 }

@@ -3,6 +3,7 @@ package hostnamecheck
 import (
 	"context"
 	"errors"
+	"maps"
 	"sync"
 	"testing"
 	"time"
@@ -131,8 +132,9 @@ func TestRunRecordsEachOutcome(t *testing.T) {
 		t.Errorf("invalidated %d registries, want 1", len(inv.regs))
 	}
 	for _, e := range aud.events {
-		if e.Action == audit.ActionRegistryHostnameRelease && e.Detail != "registry_id=reg-1 hostname=lapsed.acme.com reason=verification_lapsed" {
-			t.Errorf("release detail = %q", e.Detail)
+		want := map[string]any{"registry_id": "reg-1", "hostname": "lapsed.acme.com", "reason": "verification_lapsed", "was_primary": true}
+		if e.Action == audit.ActionRegistryHostnameRelease && !maps.Equal(e.Metadata, want) {
+			t.Errorf("release metadata = %v", e.Metadata)
 		}
 	}
 }

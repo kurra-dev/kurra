@@ -759,14 +759,14 @@ func TestRegistries_CreateStrictMode(t *testing.T) {
 	if loose.StrictMode == nil || *loose.StrictMode {
 		t.Fatalf("strict_mode = %v, want false", loose.StrictMode)
 	}
-	var detail string
+	var changes string
 	for _, ev := range e.audit.events {
 		if ev.Action == audit.ActionRegistryStrictMode {
-			detail = ev.Detail
+			changes = auditFieldJSON(ev, "changes")
 		}
 	}
-	if !strings.Contains(detail, "strict_mode=false") {
-		t.Fatalf("strict_mode audit detail = %q, want strict_mode=false", detail)
+	if changes != `{"strict_mode":{"new":false,"old":null}}` {
+		t.Fatalf("strict_mode audit changes = %s, want strict_mode=false", changes)
 	}
 
 	// An explicit true is accepted and audited too.
@@ -1023,17 +1023,57 @@ func TestRegistries_AuditEventsCarryNoSecrets(t *testing.T) {
 		if ev.TenantID != "t1" || ev.Actor != "u-admin" {
 			t.Errorf("event scope = %+v", ev)
 		}
-		for _, want := range []string{"registry_id=" + r.ID, `slug="npmjs"`, "ecosystem=npm", "kind=mirror"} {
-			if !strings.Contains(ev.Detail, want) {
-				t.Errorf("%s detail %q lacks %q", ev.Action, ev.Detail, want)
+		if ev.Detail != "" {
+			t.Errorf("%s carries a detail: %q", ev.Action, ev.Detail)
+		}
+		for k, want := range map[string]string{"registry_id": r.ID, "slug": "npmjs", "ecosystem": "npm", "kind": "mirror"} {
+			if ev.Metadata[k] != want {
+				t.Errorf("%s metadata %s = %v, want %q", ev.Action, k, ev.Metadata[k], want)
 			}
 		}
-		if strings.Contains(ev.Detail, "private-path") || strings.Contains(ev.Detail, testSecret) {
-			t.Errorf("%s detail leaks a value: %q", ev.Action, ev.Detail)
+		if raw, _ := json.Marshal(ev.Metadata); strings.Contains(string(raw), testSecret) {
+			t.Errorf("%s metadata leaks the secret: %s", ev.Action, raw)
 		}
 	}
-	if !strings.Contains(e.audit.events[1].Detail, "changed=upstream_url") {
-		t.Errorf("update detail = %q", e.audit.events[1].Detail)
+	update := e.audit.events[1]
+	if auditFieldJSON(update, "fields") != `["upstream_url"]` {
+		t.Errorf("update fields = %s", auditFieldJSON(update, "fields"))
+	}
+	if got, want := auditFieldJSON(update, "changes"),
+		`{"upstream_url":{"new":"https://93.184.216.40/private-path","old":"`+r.UpstreamURL+`"}}`; got != want {
+		t.Errorf("update changes = %s, want %s", got, want)
+	}
+}
+
+func TestRegistries_UpdateAuditRecordsOldAndNew(t *testing.T) {
+	e := newRegistryEnv(t)
+	r := e.mustCreate(t, map[string]any{"ecosystem": "npm", "kind": "hosted", "slug": "internal", "display_name": "Internal"})
+	rec := e.do(http.MethodPatch, registriesPath+"/"+r.ID, "tok-admin", map[string]any{
+		"display_name": "Internal npm", "retention_days": 45, "strict_mode": false,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("update: %d %s", rec.Code, rec.Body.String())
+	}
+	var update, strict *audit.Event
+	for i := range e.audit.events {
+		switch ev := &e.audit.events[i]; ev.Action {
+		case audit.ActionRegistryUpdate:
+			update = ev
+		case audit.ActionRegistryStrictMode:
+			strict = ev
+		}
+	}
+	if update == nil || strict == nil {
+		t.Fatalf("audit actions = %v, want an update and a strict mode event", e.auditActions())
+	}
+	want := `{"display_name":{"new":"Internal npm","old":"Internal"},` +
+		`"retention_days":{"new":45,"old":` + fmt.Sprint(r.RetentionDays) + `},` +
+		`"strict_mode":{"new":false,"old":true}}`
+	if got := auditFieldJSON(*update, "changes"); got != want {
+		t.Errorf("update changes = %s, want %s", got, want)
+	}
+	if got := auditFieldJSON(*strict, "changes"); got != `{"strict_mode":{"new":false,"old":true}}` {
+		t.Errorf("strict mode changes = %s", got)
 	}
 }
 

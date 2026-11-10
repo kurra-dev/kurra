@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -235,7 +234,7 @@ func (e *Handler) HandlePush(c *gin.Context) {
 	w.recordEverHosted(parsed.ID)
 	e.report(c.Request.Context(), reg, principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: parsed.ID, Version: parsed.Version, Outcome: hosted.OutcomeSuccess, Bytes: pkg.size,
-		Detail: "canonical_version=" + strconv.Quote(versionKey) + " sha256=" + pkg.sha256 + " size=" + strconv.FormatInt(pkg.size, 10),
+		Metadata: map[string]any{"canonical_version": versionKey, "sha256": pkg.sha256, "size_bytes": pkg.size},
 	})
 	c.String(http.StatusCreated, "pushed")
 }

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
-	"strconv"
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -115,24 +114,26 @@ func (d *Default) Report(ctx context.Context, ev Event) error {
 		return nil
 	}
 
-	detail := "registry_id=" + r.ID + " slug=" + strconv.Quote(r.Slug) + " ecosystem=" + string(r.Ecosystem) + " kind=" + string(r.Kind)
+	meta := make(map[string]any, len(ev.Metadata)+7)
+	maps.Copy(meta, ev.Metadata)
+	meta["registry_id"] = r.ID
+	meta["registry_slug"] = r.Slug
+	meta["ecosystem"] = string(r.Ecosystem)
+	meta["kind"] = string(r.Kind)
 	artifact := ""
 	if ev.Name != "" {
-		detail += " name=" + strconv.Quote(ev.Name)
+		meta["name"] = ev.Name
 		artifact = string(r.Ecosystem) + "/" + r.Slug + "/" + ev.Name
 		if ev.Version != "" {
-			detail += " version=" + strconv.Quote(ev.Version)
+			meta["version"] = ev.Version
 			artifact += "@" + ev.Version
 		}
 	}
 	if ev.Outcome != "" {
-		detail += " outcome=" + ev.Outcome
-	}
-	if ev.Detail != "" {
-		detail += " " + ev.Detail
+		meta["outcome"] = ev.Outcome
 	}
 	return d.audit.Record(ctx, audit.Event{
-		Actor: ev.Actor, Action: action, Artifact: artifact, Detail: detail,
+		Actor: ev.Actor, Action: action, Artifact: artifact, Metadata: meta,
 		TenantID: r.TenantID, OrganizationID: ev.OrganizationID,
 	})
 }

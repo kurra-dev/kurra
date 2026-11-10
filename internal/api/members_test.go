@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -563,7 +564,7 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 		}
 		bodyNone, evNone := run(0)
 		bodySome, evSome := run(3)
-		if bodyNone != bodySome || evNone.Detail != evSome.Detail || len(evNone.Metadata) != len(evSome.Metadata) {
+		if bodyNone != bodySome || !reflect.DeepEqual(evNone.Metadata, evSome.Metadata) {
 			t.Fatalf("invites revoked changed the output:\n%s | %+v\n%s | %+v", bodyNone, evNone, bodySome, evSome)
 		}
 	})
@@ -580,7 +581,9 @@ func TestPutTenantUserRole_LastAdminAndAudit(t *testing.T) {
 			t.Fatalf("status = %d events = %d", rec.Code, len(events.events))
 		}
 		ev := events.events[0]
-		if ev.Action != audit.ActionTenantUserRoleUpdate || !strings.Contains(ev.Detail, "tokens_revoked=2") || ev.Metadata["tokens_revoked"] != 2 || ev.Metadata["previous_role"] != "publisher" {
+		wantChanges := map[string]any{"role": map[string]any{"old": "publisher", "new": "reader"}}
+		if ev.Action != audit.ActionTenantUserRoleUpdate || ev.Detail != "" || ev.Metadata["tokens_revoked"] != float64(2) ||
+			ev.Metadata["target_user_id"] != uidBob || !reflect.DeepEqual(ev.Metadata[audit.MetaChanges], wantChanges) {
 			t.Fatalf("event = %+v", ev)
 		}
 	})
@@ -668,8 +671,8 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 			t.Fatal("another tenant's session was revoked")
 		}
 		ev := events.events[0]
-		if ev.Action != audit.ActionTenantUserRemove || ev.Metadata["sessions_revoked"] != 2 || ev.Metadata["tokens_revoked"] != 4 ||
-			!strings.Contains(ev.Detail, "sessions_revoked=2") || !strings.Contains(ev.Detail, "tokens_revoked=4") {
+		if ev.Action != audit.ActionTenantUserRemove || ev.Metadata["sessions_revoked"] != float64(2) || ev.Metadata["tokens_revoked"] != float64(4) ||
+			ev.Metadata["target_user_id"] != uidBob || ev.Detail != "" {
 			t.Fatalf("event = %+v", ev)
 		}
 	})
@@ -689,7 +692,7 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 			return events.events[0]
 		}
 		evNone, evSome := run(0), run(2)
-		if evNone.Detail != evSome.Detail || len(evNone.Metadata) != len(evSome.Metadata) {
+		if !reflect.DeepEqual(evNone.Metadata, evSome.Metadata) {
 			t.Fatalf("invites revoked changed the audit event: %+v vs %+v", evNone, evSome)
 		}
 	})
@@ -702,7 +705,7 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 		deps := Deps{Tenancy: ft, RBAC: store, Sessions: &pgBackedSessions{}, Audit: logger}
 		c, _ := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
 		removeTenantUserHandler(deps)(c)
-		if events.events[0].Metadata["sessions_revoked"] != 3 {
+		if events.events[0].Metadata["sessions_revoked"] != float64(3) {
 			t.Fatalf("event = %+v, want sessions_revoked 3", events.events[0])
 		}
 	})
@@ -787,7 +790,7 @@ func TestMemberSessions(t *testing.T) {
 		if _, ok := sessions.sessions["s-other"]; ok || len(sessions.sessions) != 2 {
 			t.Fatalf("sessions left = %v, want only the other two", sessions.sessions)
 		}
-		if len(events.events) != 1 || events.events[0].Action != audit.ActionSessionRevoke || !strings.Contains(events.events[0].Detail, "s-other") {
+		if len(events.events) != 1 || events.events[0].Action != audit.ActionSessionRevoke || events.events[0].Metadata["session_id"] != "s-other" {
 			t.Fatalf("events = %+v", events.events)
 		}
 	})

@@ -3,7 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
+	"reflect"
 	"testing"
 	"time"
 
@@ -61,11 +61,11 @@ func TestRegistryDenial_IsAuditedAndSampled(t *testing.T) {
 	if got.TenantID != "t1" || got.Actor != "u1" {
 		t.Errorf("event = %+v, want tenant t1 and actor u1", got)
 	}
-	if got.Metadata["registry_id"] != b.ID || got.Metadata["token_id"] != p.TokenID {
-		t.Errorf("metadata = %v, want the registry and the token", got.Metadata)
+	if got.Metadata["registry_id"] != b.ID || got.Metadata["token_id"] != p.TokenID || got.Metadata["method"] == nil {
+		t.Errorf("metadata = %v, want the registry, the method and the token", got.Metadata)
 	}
-	if !strings.Contains(got.Detail, b.ID) {
-		t.Errorf("detail = %q, want it to name the registry", got.Detail)
+	if got.Detail != "" {
+		t.Errorf("detail = %q, want none", got.Detail)
 	}
 }
 
@@ -133,11 +133,11 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
 		events := eventsOf(store, audit.ActionTokenCreateRefused)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=permissions_not_held") || !strings.Contains(events[0].Detail, string(rbac.PermissionOCIPublish)) {
-			t.Fatalf("events = %+v, want one naming the reason and %s", events, rbac.PermissionOCIPublish)
+		if len(events) != 1 || events[0].Metadata["reason"] != "permissions_not_held" {
+			t.Fatalf("events = %+v, want one naming the reason", events)
 		}
-		if strings.Contains(events[0].Detail, string(rbac.PermissionNPMPull)) {
-			t.Errorf("detail %q names a permission that was held", events[0].Detail)
+		if got := events[0].Metadata["permissions"]; !reflect.DeepEqual(got, []any{string(rbac.PermissionOCIPublish)}) {
+			t.Errorf("permissions = %v, want only the one not held, %s", got, rbac.PermissionOCIPublish)
 		}
 	})
 
@@ -150,7 +150,7 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
 		events := eventsOf(store, audit.ActionTokenCreateRefused)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=tokens_write_required") {
+		if len(events) != 1 || events[0].Metadata["reason"] != "tokens_write_required" {
 			t.Fatalf("events = %+v, want one with reason tokens_write_required", events)
 		}
 		if events[0].Metadata["token_id"] != "tok-parent" {
@@ -169,7 +169,7 @@ func TestTokenCreateRefusal_IsAudited(t *testing.T) {
 			t.Fatalf("status = %d, want 403", rec.Code)
 		}
 		events := eventsOf(store, audit.ActionTokenCreateRefused)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=registry_not_held") {
+		if len(events) != 1 || events[0].Metadata["reason"] != "registry_not_held" || events[0].Metadata["registry_id"] != regA {
 			t.Fatalf("events = %+v, want one with reason registry_not_held", events)
 		}
 	})

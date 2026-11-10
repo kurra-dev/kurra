@@ -257,7 +257,7 @@ func TestRemovalNeedsNuGetDelete(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), string(rbac.PermissionNuGetDelete)) {
 			t.Fatalf("%s body = %q", method, rec.Body.String())
 		}
-		if ev := e.gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionNuGetDelete)) {
+		if ev := e.gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !metaHas(ev.Metadata, "reason", string(rbac.PermissionNuGetDelete)) {
 			t.Fatalf("refused %s event = %+v", method, ev)
 		}
 	}

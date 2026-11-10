@@ -3,7 +3,6 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/gin-gonic/gin"
@@ -91,7 +90,7 @@ func TestCreateMyTokenHandler_NameValidation(t *testing.T) {
 	if rec.Code != http.StatusCreated || len(tokens.tokens) != 1 || tokens.tokens[0].Name != "ci" {
 		t.Fatalf("status = %d tokens = %+v (%s), want one token named ci", rec.Code, tokens.tokens, rec.Body)
 	}
-	if events := eventsOf(store, audit.ActionTokenCreate); len(events) != 1 || !strings.Contains(events[0].Detail, `name="ci"`) {
+	if events := eventsOf(store, audit.ActionTokenCreate); len(events) != 1 || events[0].Metadata["name"] != "ci" {
 		t.Errorf("create events = %+v, want the trimmed name", events)
 	}
 }

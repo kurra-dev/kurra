@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 
@@ -76,11 +75,11 @@ type uploadCall struct {
 func (u *uploadCall) refuse(status int, code, outcome, message string) {
 	api.WriteError(u.c, status, code, message)
 	u.h.report(u.c.Request.Context(), u.reg, u.principal, hosted.Event{
-		Kind:    hosted.EventRefused,
-		Name:    u.name,
-		Version: u.version,
-		Outcome: outcome,
-		Detail:  "operation=\"upload\" status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+		Kind:     hosted.EventRefused,
+		Name:     u.name,
+		Version:  u.version,
+		Outcome:  outcome,
+		Metadata: map[string]any{"operation": "upload", "status": status, "reason": message},
 	})
 }
 
@@ -421,7 +420,7 @@ func (e *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		u.recordEverHosted(modulePath)
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: modulePath, Version: version, Bytes: up.zip.size,
-			Outcome: hosted.OutcomeSuccess, Detail: "sha256=" + up.zip.sha256 + " size=" + strconv.FormatInt(up.zip.size, 10),
+			Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"sha256": up.zip.sha256, "size": up.zip.size},
 		})
 		c.JSON(http.StatusCreated, gin.H{"ok": true, "module": modulePath, "version": version})
 	}

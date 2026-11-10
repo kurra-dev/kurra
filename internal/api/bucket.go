@@ -110,7 +110,7 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		changes, ok := checkBucketChange(c, deps, tenantID, req)
+		existing, ok := checkBucketChange(c, deps, tenantID, req)
 		if !ok {
 			return
 		}
@@ -133,20 +133,47 @@ func putBucketHandler(deps Deps) gin.HandlerFunc {
 		}
 		invalidateBucket(deps, tenantID)
 
-		// Detail omits AccessKeyID/SecretAccessKey/RoleARN: bucket, region,
-		// auth_mode and the changed field names identify what changed
-		// without echoing anything credential-shaped into the audit trail.
-		recordBucketAudit(c, deps, tenantID, audit.ActionBucketSet,
-			fmt.Sprintf("bucket=%s region=%s auth_mode=%s changed=%s", req.Bucket, req.Region, req.AuthMode, strings.Join(changes, ",")))
+		recordBucketAudit(c, deps, tenantID, audit.ActionBucketSet, bucketSetAuditMetadata(existing, req))
 		c.JSON(http.StatusOK, toBucketResponse(ctx, deps, b))
 	}
 }
 
+// bucketSetAuditMetadata is a bucket write's audit metadata: the new
+// settings for a first bucket, else what changed on existing. Credentials
+// (role ARN, access key id, secret) are only ever marked changed.
+func bucketSetAuditMetadata(existing *bucket.ResolvedBucket, req putBucketRequest) map[string]any {
+	m := map[string]any{
+		"bucket":    req.Bucket,
+		"region":    req.Region,
+		"auth_mode": string(req.AuthMode),
+	}
+	if existing == nil {
+		m["created"] = true
+		m["endpoint"] = req.Endpoint
+		m["public_endpoint"] = req.PublicEndpoint
+		m["allow_private_endpoint"] = req.AllowPrivateEndpoint
+		m["force_path_style"] = req.ForcePathStyle
+		return m
+	}
+	ch := audit.Changes{}
+	ch.Set("bucket", existing.Name, req.Bucket)
+	ch.Set("endpoint", existing.Endpoint, req.Endpoint)
+	ch.Set("region", existing.Region, req.Region)
+	ch.Set("auth_mode", string(existing.AuthMode), string(req.AuthMode))
+	ch.Set("allow_private_endpoint", existing.AllowPrivateEndpoint, req.AllowPrivateEndpoint)
+	ch.Set("public_endpoint", existing.PublicEndpoint, req.PublicEndpoint)
+	ch.Set("force_path_style", existing.ForcePathStyle, req.ForcePathStyle)
+	ch.SetSensitive("role_arn", existing.RoleARN != req.RoleARN)
+	ch.SetSensitive("access_key_id", existing.AccessKeyID != req.AccessKeyID)
+	ch.SetSensitive("secret_access_key", existing.SecretAccessKey != req.SecretAccessKey)
+	return ch.Apply(m)
+}
+
 // checkBucketChange enforces that a tenant keeps one bucket: the bucket isn't
 // another tenant's, and once the tenant has content, the change still points
-// at the same bucket. It returns the names of the fields that change, and
-// false after writing (and auditing) a refusal.
-func checkBucketChange(c *gin.Context, deps Deps, tenantID string, req putBucketRequest) ([]string, bool) {
+// at the same bucket. It returns the tenant's current bucket (nil when it has
+// none), and false after writing (and auditing) a refusal.
+func checkBucketChange(c *gin.Context, deps Deps, tenantID string, req putBucketRequest) (*bucket.ResolvedBucket, bool) {
 	ctx := c.Request.Context()
 	others, err := deps.Buckets.BucketsNamed(ctx, req.Bucket)
 	if err != nil {
@@ -154,13 +181,14 @@ func checkBucketChange(c *gin.Context, deps Deps, tenantID string, req putBucket
 		return nil, false
 	}
 	if err := bucket.CheckNotShared(tenantID, req.AuthMode, req.Endpoint, req.Bucket, others); err != nil {
-		refuseBucket(c, deps, tenantID, "another tenant already uses this bucket; each tenant needs a bucket of its own", "bucket="+req.Bucket+" reason=in_use")
+		refuseBucket(c, deps, tenantID, "another tenant already uses this bucket; each tenant needs a bucket of its own",
+			map[string]any{"bucket": req.Bucket, "reason": "in_use"})
 		return nil, false
 	}
 
 	existing, err := deps.Buckets.ResolveBucket(ctx, tenantID)
 	if errors.Is(err, bucket.ErrNotFound) {
-		return []string{"created"}, true
+		return nil, true
 	}
 	if err != nil {
 		WriteInternalError(c, err, "bucket lookup")
@@ -169,7 +197,7 @@ func checkBucketChange(c *gin.Context, deps Deps, tenantID string, req putBucket
 	changes := bucketChanges(existing, req)
 	connection := connectionChanges(changes)
 	if len(changes) == 0 || (existing.Name == req.Bucket && len(connection) == 0) {
-		return changes, true
+		return &existing, true
 	}
 	hasContent, err := tenantHasContent(ctx, deps, tenantID)
 	if err != nil {
@@ -177,12 +205,12 @@ func checkBucketChange(c *gin.Context, deps Deps, tenantID string, req putBucket
 		return nil, false
 	}
 	if !hasContent {
-		return changes, true
+		return &existing, true
 	}
 	if existing.Name != req.Bucket {
 		refuseBucket(c, deps, tenantID,
 			"the bucket name can't change once this tenant has stored content; switching a tenant to a different bucket isn't supported",
-			"bucket="+existing.Name+" requested="+req.Bucket+" reason=name_change")
+			map[string]any{"bucket": existing.Name, "requested_bucket": req.Bucket, "reason": "name_change"})
 		return nil, false
 	}
 	candidate := bucket.ResolvedBucket{
@@ -195,17 +223,18 @@ func checkBucketChange(c *gin.Context, deps Deps, tenantID string, req putBucket
 		SecretAccessKey: req.SecretAccessKey,
 	}
 	if deps.BucketTester == nil {
-		refuseBucket(c, deps, tenantID, "this deployment can't verify that the new settings reach the same bucket", "reason=no_tester")
+		refuseBucket(c, deps, tenantID, "this deployment can't verify that the new settings reach the same bucket",
+			map[string]any{"bucket": req.Bucket, "reason": "no_tester"})
 		return nil, false
 	}
 	if err := deps.BucketTester.VerifyMarker(ctx, tenantID, candidate); err != nil {
 		slog.WarnContext(ctx, "bucket change refused: marker check failed", "tenant_id", tenantID, "error", err)
 		refuseBucket(c, deps, tenantID,
 			fmt.Sprintf("the new %s don't reach this tenant's bucket: %s", strings.Join(connection, ", "), describeMarkerError(err)),
-			"bucket="+req.Bucket+" changed="+strings.Join(connection, ",")+" reason=marker")
+			map[string]any{"bucket": req.Bucket, "fields": connection, "reason": "marker"})
 		return nil, false
 	}
-	return changes, true
+	return &existing, true
 }
 
 // bucketChanges lists the fields req changes on existing.
@@ -262,18 +291,20 @@ func tenantHasContent(ctx context.Context, deps Deps, tenantID string) (bool, er
 }
 
 // refuseBucket answers a refused bucket change with 409 and audits it.
-func refuseBucket(c *gin.Context, deps Deps, tenantID, message, detail string) {
-	recordBucketAudit(c, deps, tenantID, audit.ActionBucketRefused, detail)
+func refuseBucket(c *gin.Context, deps Deps, tenantID, message string, meta map[string]any) {
+	recordBucketAudit(c, deps, tenantID, audit.ActionBucketRefused, meta)
 	WriteError(c, http.StatusConflict, CodeConflict, message)
 }
 
-func recordBucketAudit(c *gin.Context, deps Deps, tenantID, action, detail string) {
+func recordBucketAudit(c *gin.Context, deps Deps, tenantID, action string, meta map[string]any) {
 	if deps.Audit == nil {
 		return
 	}
 	ctx := c.Request.Context()
 	event := newAuditEvent(c, action)
-	event.Detail = detail
+	for k, v := range meta {
+		event.Metadata[k] = v
+	}
 	event.TenantID = tenantID
 	if err := deps.Audit.Record(ctx, event); err != nil {
 		slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -438,7 +469,8 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
-		if _, err := deps.Buckets.GetBucket(ctx, tenantID); errors.Is(err, bucket.ErrNotFound) {
+		current, err := deps.Buckets.GetBucket(ctx, tenantID)
+		if errors.Is(err, bucket.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeBucketNotConfigured, BucketNotConfiguredMessage)
 			return
 		} else if err != nil {
@@ -453,7 +485,7 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 		if hasContent {
 			refuseBucket(c, deps, tenantID,
 				"storage can't be removed while this tenant has stored content; switching a tenant to a different bucket isn't supported",
-				"reason=delete_with_content")
+				map[string]any{"bucket": current.Name, "reason": "delete_with_content"})
 			return
 		}
 
@@ -467,7 +499,11 @@ func deleteBucketHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		invalidateBucket(deps, tenantID)
-		recordBucketAudit(c, deps, tenantID, audit.ActionBucketDelete, "")
+		recordBucketAudit(c, deps, tenantID, audit.ActionBucketDelete, map[string]any{
+			"bucket":    current.Name,
+			"region":    current.Region,
+			"auth_mode": string(current.AuthMode),
+		})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }

@@ -162,7 +162,7 @@ func TestStrictMode_DeployNeedsACoveringReservation(t *testing.T) {
 		if hasPackage(t, e, regID, "com.padlib", "core") || everHostedHas(t, e, "com.padlib:core") {
 			t.Fatal("a refused deploy left a package or an ever-hosted record")
 		}
-		if ev := e.namespace.gov.of(hosted.EventRefused); len(ev) == 0 || !strings.Contains(ev[len(ev)-1].Detail, "status=403") || ev[len(ev)-1].Name != "com.padlib:core" {
+		if ev := e.namespace.gov.of(hosted.EventRefused); len(ev) == 0 || !metaIs(ev[len(ev)-1], "status", http.StatusForbidden) || ev[len(ev)-1].Name != "com.padlib:core" {
 			t.Fatalf("refusal events = %+v", ev)
 		}
 		if e.upstream.probesFor("com.padlib:core") != 0 {
@@ -441,7 +441,7 @@ func TestGuardrail_DeployOfAPublicArtifactIsRefused(t *testing.T) {
 		if len(hits) != 1 || hits[0].Path != "/org/serilog/sinks/maven-metadata.xml" {
 			t.Fatalf("probe requests = %+v, want one maven-metadata.xml GET", hits)
 		}
-		if evs := e.namespace.gov.of(hosted.EventRefused); len(evs) == 0 || !strings.Contains(evs[len(evs)-1].Detail, "status=409") {
+		if evs := e.namespace.gov.of(hosted.EventRefused); len(evs) == 0 || !metaIs(evs[len(evs)-1], "status", http.StatusConflict) {
 			t.Fatalf("refusal events = %+v", evs)
 		}
 
@@ -633,7 +633,7 @@ func TestGuardrail_OverrideLetsAPublicArtifactThrough(t *testing.T) {
 			t.Fatalf("set override: %d %s", rec.Code, rec.Body.String())
 		}
 		events := e.auditEvents(audit.ActionShadowOverrideSet)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, `name="com.requests:http"`) || events[0].Actor == "" {
+		if len(events) != 1 || events[0].Metadata["name"] != "com.requests:http" || events[0].Actor == "" {
 			t.Fatalf("override audit = %+v", events)
 		}
 		// A bare groupId is not a Maven name.

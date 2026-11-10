@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -207,16 +206,16 @@ func (e *Handler) setDeprecation(regs RegistryLookup, deprecate bool) gin.Handle
 			w.fail(http.StatusInternalServerError, hosted.OutcomeFailed, "internal error")
 			return
 		}
-		detail := "operation=" + strconv.Quote(op) + " changed=" + strconv.FormatBool(changed)
+		meta := map[string]any{"operation": op, "changed": changed}
 		if d != nil {
-			detail += " reasons=" + strconv.Quote(strings.Join(d.Reasons, ","))
+			meta["reasons"] = d.Reasons
 			if d.AlternateID != "" {
-				detail += " alternate=" + strconv.Quote(auditText(d.AlternateID))
+				meta["alternate"] = auditText(d.AlternateID)
 			}
 		}
 		e.report(c.Request.Context(), reg, w.principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedDeprecate, Name: id, Version: version,
-			Outcome: hosted.OutcomeSuccess, Detail: detail,
+			Outcome: hosted.OutcomeSuccess, Metadata: meta,
 		})
 		c.JSON(http.StatusOK, deprecationResponse(id, v))
 	}

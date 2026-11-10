@@ -15,7 +15,6 @@ package reaper
 import (
 	"context"
 	"log/slog"
-	"strconv"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -191,7 +190,12 @@ func (j *Job) audit(ctx context.Context, reg aptpackage.PoolRegistry, n int) {
 		Actor:    Actor,
 		Action:   audit.ActionHostedCleanup,
 		TenantID: reg.TenantID,
-		Detail:   "registry_id=" + reg.RegistryID + " ecosystem=apt reason=unreferenced_package_file files=" + strconv.Itoa(n),
+		Metadata: map[string]any{
+			"registry_id": reg.RegistryID,
+			"ecosystem":   "apt",
+			"reason":      "unreferenced_package_file",
+			"files":       n,
+		},
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "apt pool reaper: audit record failed", "registry_id", reg.RegistryID, "err", err)

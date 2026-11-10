@@ -174,8 +174,8 @@ func TestVerify_AppliesCredentialAndNeverLeaksIt(t *testing.T) {
 		}
 		if ev.Action == audit.ActionUpstreamCredentialVerify {
 			verifyEvents++
-			if ev.TenantID != "t1" || ev.Actor != "u-admin" || !strings.Contains(ev.Detail, "registry_id=reg-ok") ||
-				!strings.Contains(ev.Detail, "ok=true") || !strings.Contains(ev.Detail, "status=200") {
+			if ev.TenantID != "t1" || ev.Actor != "u-admin" || ev.Metadata["registry_id"] != "reg-ok" ||
+				ev.Metadata["ok"] != true || auditFieldJSON(ev, "status") != "200" {
 				t.Errorf("verify audit event = %+v", ev)
 			}
 		}

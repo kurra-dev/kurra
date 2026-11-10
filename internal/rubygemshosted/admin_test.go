@@ -420,7 +420,7 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.gemURL("My-Gem", "1.0.0"), tokenAdmin)
 		if ev := rec.last(t); ev.Kind != hosted.EventDelete || ev.Name != "my-gem" || ev.Version != "1.0.0" ||
-			ev.Outcome != hosted.OutcomeSuccess || !strings.Contains(ev.Detail, "via=admin") || ev.Actor == "" {
+			ev.Outcome != hosted.OutcomeSuccess || !metaIs(ev.Metadata, "via", "admin") || ev.Actor == "" {
 			t.Fatalf("remove event = %+v", ev)
 		}
 		before := rec.count()
@@ -435,7 +435,7 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 			t.Fatalf("restore event = %+v", ev)
 		}
 		e.mustAdmin(t, http.StatusOK, http.MethodDelete, e.gemURL("my-gem"), tokenAdmin)
-		if ev := rec.last(t); ev.Kind != hosted.EventDelete || !strings.Contains(ev.Detail, "scope=package") || !strings.Contains(ev.Detail, "1.0.0") {
+		if ev := rec.last(t); ev.Kind != hosted.EventDelete || !metaIs(ev.Metadata, "scope", "package") || !metaHas(ev.Metadata, "versions", "1.0.0") {
 			t.Fatalf("remove gem event = %+v", ev)
 		}
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.gemURL("my-gem", "1.0.0", "purge"), tokenAdmin)
@@ -443,7 +443,7 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 			t.Fatalf("purge event = %+v", ev)
 		}
 		e.mustAdmin(t, http.StatusOK, http.MethodPost, e.gemURL("my-gem", "purge"), tokenAdmin)
-		if ev := rec.last(t); ev.Action != audit.ActionHostedPurge || !strings.Contains(ev.Detail, "scope=package") {
+		if ev := rec.last(t); ev.Action != audit.ActionHostedPurge || !metaIs(ev.Metadata, "scope", "package") {
 			t.Fatalf("purge gem event = %+v", ev)
 		}
 	})

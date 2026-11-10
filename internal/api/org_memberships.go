@@ -2,7 +2,7 @@ package api
 
 import (
 	"errors"
-	"fmt"
+	"maps"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -25,14 +25,11 @@ func writeLastOwner(c *gin.Context, action string) {
 		FieldError{Field: "user_id", Message: "is the only owner of this organization"})
 }
 
-func recordOrgMembershipAudit(c *gin.Context, deps Deps, action, orgID, detail string, metadata map[string]any) {
+func recordOrgMembershipAudit(c *gin.Context, deps Deps, action, orgID string, metadata map[string]any) {
 	event := newAuditEvent(c, action)
 	event.TenantID = ""
 	event.OrganizationID = orgID
-	event.Detail = detail
-	for k, v := range metadata {
-		event.Metadata[k] = v
-	}
+	maps.Copy(event.Metadata, metadata)
 	recordAudit(c, deps, event)
 }
 
@@ -175,18 +172,17 @@ func createOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 
-		detail := fmt.Sprintf("target_user=%s role=%s", user.ID, role)
-		metadata := map[string]any{"target_user": user.ID, "role": string(role)}
+		metadata := map[string]any{"target_user_id": user.ID, "role": string(role)}
 		if previous != "" {
-			detail += " previous_role=" + string(previous)
-			metadata["previous_role"] = string(previous)
+			ch := audit.Changes{}
+			ch.Set("role", string(previous), string(role))
+			metadata = ch.Apply(metadata)
 		}
 		if firstOwner {
-			detail += " via=bootstrap_token"
 			metadata["via"] = "bootstrap_token"
 		}
 		deps.PermissionResolver.ForgetOrgRole(user.ID, orgID)
-		recordOrgMembershipAudit(c, deps, audit.ActionOrgMembershipGrant, orgID, detail, metadata)
+		recordOrgMembershipAudit(c, deps, audit.ActionOrgMembershipGrant, orgID, metadata)
 
 		status := http.StatusCreated
 		if previous != "" {
@@ -238,8 +234,7 @@ func removeOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 		}
 		deps.PermissionResolver.ForgetOrgRole(userID, orgID)
 		recordOrgMembershipAudit(c, deps, audit.ActionOrgMembershipRemove, orgID,
-			fmt.Sprintf("target_user=%s role=%s", userID, removed),
-			map[string]any{"target_user": userID, "role": string(removed)})
+			map[string]any{"target_user_id": userID, "role": string(removed)})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }

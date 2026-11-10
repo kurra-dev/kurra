@@ -65,7 +65,7 @@ func (s *source) src() pendingreaper.Source {
 		var claims []pendingreaper.Claim
 		for _, id := range s.ids {
 			claims = append(claims, pendingreaper.Claim{
-				ID: id, TenantID: "t1", RegistryID: "r1", Since: since, Detail: `name="` + id + `"`,
+				ID: id, TenantID: "t1", RegistryID: "r1", Since: since, Metadata: map[string]any{"name": id},
 				Reap: func(ctx context.Context, _ time.Time, del func(context.Context, []string) error) (bool, error) {
 					switch s.outcome[id] {
 					case failed:
@@ -117,9 +117,9 @@ func TestJob_Run(t *testing.T) {
 	}
 	wantEvents := []pendingreapertest.Event{
 		{Actor: "system:demo-pending-reaper", Action: audit.ActionHostedPendingReaped, TenantID: "t1",
-			Detail: `registry_id=r1 ecosystem=demo name="a" pending_since=2026-10-02T10:00:00Z`},
+			Metadata: map[string]any{"registry_id": "r1", "ecosystem": "demo", "name": "a", "pending_since": "2026-10-02T10:00:00Z"}},
 		{Actor: "system:demo-pending-reaper", Action: audit.ActionHostedPendingReaped, TenantID: "t1",
-			Detail: `registry_id=r1 ecosystem=demo name="b" pending_since=2026-10-02T10:00:00Z`},
+			Metadata: map[string]any{"registry_id": "r1", "ecosystem": "demo", "name": "b", "pending_since": "2026-10-02T10:00:00Z"}},
 	}
 	if got := o.Events(); !reflect.DeepEqual(got, wantEvents) {
 		t.Fatalf("events = %+v", got)

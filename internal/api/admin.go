@@ -14,6 +14,7 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/entitlement"
+	"github.com/kurra-dev/kurra/internal/org"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/registries"
@@ -181,7 +182,8 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantUserCreate)
-			event.Detail = "email=" + req.Email
+			event.Metadata["email"] = req.Email
+			event.Metadata["user_id"] = user.ID
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -483,7 +485,7 @@ func revokeUserSessionsHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionSessionRevokeAll)
-			event.Detail = "target_user=" + userID
+			event.Metadata["target_user_id"] = userID
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -673,7 +675,12 @@ func createOrgTenantHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantCreate)
-			event.Detail = fmt.Sprintf("name=%q slug=%s", tenant.Name, tenant.Slug)
+			event.Metadata["tenant_id"] = tenant.ID
+			event.Metadata["name"] = tenant.Name
+			event.Metadata["slug"] = tenant.Slug
+			if creatorRole != "" {
+				event.Metadata["creator_role"] = string(creatorRole)
+			}
 			event.TenantID = tenant.ID
 			event.OrganizationID = orgID
 			if err := deps.Audit.Record(ctx, event); err != nil {
@@ -770,6 +777,15 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
+		previous, err := deps.Org.GetOrganization(ctx, orgID)
+		if errors.Is(err, org.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "organization not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "organization lookup")
+			return
+		}
 		if err := deps.Org.SetSettings(ctx, orgID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set organization settings")
 			return
@@ -780,7 +796,7 @@ func putOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionOrganizationSettingsUpdate)
-			event.Detail = settingsAuditDetail(req.Settings)
+			event.Metadata = settingsAuditMetadata(event.Metadata, previous.Settings, req.Settings, req.Settings, nil)
 			// Org-scoped, not tenant-scoped — clear the caller's current
 			// tenant context newAuditEvent defaults in, same "empty means
 			// N/A" convention as every other org-scoped event.
@@ -1130,6 +1146,15 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		ctx := c.Request.Context()
+		previous, err := deps.Tenancy.GetTenant(ctx, tenantID)
+		if errors.Is(err, tenancy.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "tenant lookup")
+			return
+		}
 		if err := deps.Tenancy.SetTenantSettings(ctx, tenantID, req.Settings); err != nil {
 			WriteInternalError(c, err, "set tenant settings")
 			return
@@ -1141,7 +1166,7 @@ func putTenantSettingsHandler(deps Deps) gin.HandlerFunc {
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantSettingsUpdate)
 			event.TenantID = tenantID
-			event.Detail = settingsAuditDetail(req.Settings)
+			event.Metadata = settingsAuditMetadata(event.Metadata, previous.Settings, req.Settings, req.Settings, nil)
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}

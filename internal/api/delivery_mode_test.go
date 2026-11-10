@@ -374,10 +374,10 @@ func TestRegistries_DeliveryModeAudit(t *testing.T) {
 		e := presignEnv(t, nil)
 		e.mustCreate(t, deliveryBody("pypi", "hosted", "internal", map[string]any{"delivery_mode": "redirect"}))
 		events := e.deliveryActions(action)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "delivery_mode=redirect") {
+		if len(events) != 1 || auditFieldJSON(events[0], "changes") != `{"delivery_mode":{"new":"redirect","old":null}}` {
 			t.Fatalf("events = %+v, want one with delivery_mode=redirect", events)
 		}
-		if !strings.Contains(events[0].Detail, `slug="internal"`) || events[0].TenantID != "t1" {
+		if events[0].Metadata["slug"] != "internal" || events[0].TenantID != "t1" {
 			t.Fatalf("event = %+v, want it to identify the registry and tenant", events[0])
 		}
 	})
@@ -397,7 +397,7 @@ func TestRegistries_DeliveryModeAudit(t *testing.T) {
 
 		e.patchSettings(t, r.ID, map[string]any{"delivery_mode": "redirect"})
 		events := e.deliveryActions(action)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "delivery_mode=redirect") {
+		if len(events) != 1 || auditFieldJSON(events[0], "changes") != `{"delivery_mode":{"new":"redirect","old":"proxy"}}` {
 			t.Fatalf("after proxy -> redirect: events = %+v", events)
 		}
 
@@ -408,7 +408,7 @@ func TestRegistries_DeliveryModeAudit(t *testing.T) {
 
 		e.patchSettings(t, r.ID, map[string]any{})
 		events = e.deliveryActions(action)
-		if len(events) != 2 || !strings.Contains(events[1].Detail, "delivery_mode=inherit") {
+		if len(events) != 2 || auditFieldJSON(events[1], "changes") != `{"delivery_mode":{"new":null,"old":"redirect"}}` {
 			t.Fatalf("after redirect -> unset: events = %+v", events)
 		}
 
@@ -419,7 +419,7 @@ func TestRegistries_DeliveryModeAudit(t *testing.T) {
 
 		e.patchSettings(t, r.ID, map[string]any{"delivery_mode": "proxy"})
 		events = e.deliveryActions(action)
-		if len(events) != 3 || !strings.Contains(events[2].Detail, "delivery_mode=proxy") {
+		if len(events) != 3 || auditFieldJSON(events[2], "changes") != `{"delivery_mode":{"new":"proxy","old":null}}` {
 			t.Fatalf("after unset -> proxy: events = %+v", events)
 		}
 	})
@@ -585,9 +585,10 @@ func TestTenantSettings_DeliveryMode(t *testing.T) {
 			if len(store.events) != 1 || store.events[0].Action != audit.ActionTenantSettingsUpdate {
 				t.Fatalf("events = %+v, want one tenant settings update", store.events)
 			}
-			detail := store.events[0].Detail
-			if !strings.Contains(detail, "keys=delivery_mode,fetch_mode") || !strings.Contains(detail, "delivery_mode="+mode) {
-				t.Fatalf("detail = %q, want the keys and delivery_mode=%s", detail, mode)
+			ev := store.events[0]
+			if auditFieldJSON(ev, "keys") != `["delivery_mode","fetch_mode"]` ||
+				auditFieldJSON(ev, "changes") != `{"delivery_mode":{"new":"`+mode+`","old":null},"fetch_mode":{"new":"direct","old":null}}` {
+				t.Fatalf("metadata = %v, want the keys and delivery_mode=%s", ev.Metadata, mode)
 			}
 		})
 	}
@@ -597,8 +598,8 @@ func TestTenantSettings_DeliveryMode(t *testing.T) {
 		if rec.Code != http.StatusNoContent || len(store.events) != 1 {
 			t.Fatalf("status %d, events %+v", rec.Code, store.events)
 		}
-		if d := store.events[0].Detail; d != "keys=fetch_mode" {
-			t.Fatalf("detail = %q, want keys=fetch_mode", d)
+		if ev := store.events[0]; ev.Detail != "" || auditFieldJSON(ev, "keys") != `["fetch_mode"]` {
+			t.Fatalf("event = %+v, want keys=[fetch_mode]", ev)
 		}
 	})
 
@@ -637,9 +638,10 @@ func TestOrgSettings_DeliveryMode(t *testing.T) {
 			if len(store.events) != 1 || store.events[0].Action != audit.ActionOrganizationSettingsUpdate {
 				t.Fatalf("events = %+v, want one organization settings update", store.events)
 			}
-			detail := store.events[0].Detail
-			if !strings.Contains(detail, "keys=delivery_mode") || !strings.Contains(detail, "delivery_mode="+mode) {
-				t.Fatalf("detail = %q, want the keys and delivery_mode=%s", detail, mode)
+			ev := store.events[0]
+			if auditFieldJSON(ev, "keys") != `["delivery_mode"]` ||
+				auditFieldJSON(ev, "changes") != `{"delivery_mode":{"new":"`+mode+`","old":null}}` {
+				t.Fatalf("metadata = %v, want the keys and delivery_mode=%s", ev.Metadata, mode)
 			}
 		})
 	}

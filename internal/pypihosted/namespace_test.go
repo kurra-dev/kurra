@@ -105,7 +105,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 		if got := e.govEvents(""); len(got) == 0 {
 			t.Fatal("the refusal was not reported")
 		}
-		if ev := e.namespace.gov.last(); ev.Kind != "refused" || !strings.Contains(ev.Detail, "status=403") || ev.Name != "padlib" {
+		if ev := e.namespace.gov.last(); ev.Kind != "refused" || !metaIs(ev.Metadata, "status", http.StatusForbidden) || ev.Name != "padlib" {
 			t.Fatalf("refusal event = %+v", ev)
 		}
 
@@ -547,7 +547,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			t.Fatalf("set override: %d %s", rec.Code, rec.Body.String())
 		}
 		events := e.auditEvents(audit.ActionShadowOverrideSet)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, `name="requests"`) || events[0].Actor == "" {
+		if len(events) != 1 || events[0].Metadata["name"] != "requests" || events[0].Actor == "" {
 			t.Fatalf("override audit = %+v", events)
 		}
 

@@ -111,7 +111,7 @@ func TestStrictMode_PublishNeedsACoveringReservation(t *testing.T) {
 		if hasCrate(t, e, regID, "padlib") || everHostedHas(t, e, "padlib") {
 			t.Fatal("a refused publish left a crate or an ever-hosted record")
 		}
-		if ev := e.namespace.gov.last(t); ev.Kind != hosted.EventRefused || !strings.Contains(ev.Detail, "status=403") || ev.Name != "padlib" {
+		if ev := e.namespace.gov.last(t); ev.Kind != hosted.EventRefused || ev.Metadata["status"] != http.StatusForbidden || ev.Name != "padlib" {
 			t.Fatalf("refusal event = %+v", ev)
 		}
 
@@ -372,7 +372,7 @@ func TestGuardrail_PublishOfAPublicNameIsRefused(t *testing.T) {
 		if len(hits) != 1 || hits[0].Path != "/"+cargo.IndexPath("requests") {
 			t.Fatalf("probe requests = %+v, want one index-file GET", hits)
 		}
-		if ev := e.namespace.gov.last(t); ev.Kind != hosted.EventRefused || !strings.Contains(ev.Detail, "status=409") {
+		if ev := e.namespace.gov.last(t); ev.Kind != hosted.EventRefused || ev.Metadata["status"] != http.StatusConflict {
 			t.Fatalf("refusal event = %+v", ev)
 		}
 
@@ -570,7 +570,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			t.Fatalf("set override: %d %s", rec.Code, rec.Body.String())
 		}
 		events := e.auditEvents(audit.ActionShadowOverrideSet)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, `name="requests"`) || events[0].Actor == "" {
+		if len(events) != 1 || events[0].Metadata["name"] != "requests" || events[0].Actor == "" {
 			t.Fatalf("override audit = %+v", events)
 		}
 

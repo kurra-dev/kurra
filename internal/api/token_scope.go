@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -32,12 +33,13 @@ func tokenScopeFromRequest(c *gin.Context, deps Deps, tenantID string, requested
 	return tokenScopeFromRequestWith(c, deps, tenantID, requestedPermissions, requestedRegistries, tokenCreateRefusals(c))
 }
 
-// refusalRecorder audits a refused grant. reason is a stable, short code.
-type refusalRecorder func(reason, detail string)
+// refusalRecorder audits a refused grant. reason is a stable, short code;
+// meta, which may be nil, is the refusal's audit metadata.
+type refusalRecorder func(reason string, meta map[string]any)
 
 // tokenCreateRefusals records refusals as token.create_refused.
 func tokenCreateRefusals(c *gin.Context) refusalRecorder {
-	return func(reason, detail string) { recordTokenCreateRefused(c, reason, detail) }
+	return func(reason string, meta map[string]any) { recordTokenCreateRefused(c, reason, meta) }
 }
 
 // tokenScopeFromRequestWith is tokenScopeFromRequest recording its refusals
@@ -68,7 +70,7 @@ func tokenScopeFromRequestWith(c *gin.Context, deps Deps, tenantID string, reque
 			return auth.TokenScope{}, false
 		}
 		if callerLimited && !mayUseRegistry(principal, id) {
-			refuse("registry_not_held", "registry="+id)
+			refuse("registry_not_held", map[string]any{"registry_id": id})
 			WriteError(c, http.StatusForbidden, CodePermissionEscalation, "you cannot grant a token a registry you cannot use yourself",
 				FieldError{Field: "registry_ids", Message: id})
 			return auth.TokenScope{}, false
@@ -108,14 +110,14 @@ func tokenScopeFromRequestWith(c *gin.Context, deps Deps, tenantID string, reque
 func refuseTokenMinting(c *gin.Context) bool {
 	principal := PrincipalFrom(c)
 	if !HasPermission(principal, rbac.PermissionTokensSelf) {
-		recordTokenCreateRefused(c, "tokens_self_required", "")
+		recordTokenCreateRefused(c, "tokens_self_required", nil)
 		WriteError(c, http.StatusForbidden, CodeForbidden, "insufficient permission")
 		return true
 	}
 	if principal.TokenID == "" || HasPermission(principal, rbac.PermissionTokensWrite) {
 		return false
 	}
-	recordTokenCreateRefused(c, "tokens_write_required", "")
+	recordTokenCreateRefused(c, "tokens_write_required", nil)
 	WriteError(c, http.StatusForbidden, CodeForbidden, "this token cannot create tokens")
 	return true
 }
@@ -159,19 +161,31 @@ func grantablePermissionsWith(c *gin.Context, requested []string, refuse refusal
 		for i, a := range above {
 			held[i] = a.Message
 		}
-		refuse("permissions_not_held", "permissions="+strings.Join(held, ","))
+		refuse("permissions_not_held", map[string]any{"permissions": held})
 		WriteError(c, http.StatusForbidden, CodePermissionEscalation, escalationTokenMessage, above...)
 		return nil, false
 	}
 	return keys, true
 }
 
-// registriesForAudit renders a scope's registries for an audit detail.
-func registriesForAudit(scope auth.TokenScope) string {
-	if scope.RegistryScope != auth.RegistryScopeSelected {
-		return "all"
+// tokenAuditMetadata is a minted token's audit metadata: its id, name, role,
+// scope and expiry, never its plaintext.
+func tokenAuditMetadata(token auth.Token, role string, scope auth.TokenScope) map[string]any {
+	m := map[string]any{
+		"token_id":       token.ID,
+		"name":           token.Name,
+		"role":           role,
+		"permissions":    append([]string{}, scope.Permissions...),
+		"registry_scope": string(auth.RegistryScopeAll),
 	}
-	return strings.Join(scope.RegistryIDs, ",")
+	if scope.RegistryScope == auth.RegistryScopeSelected {
+		m["registry_scope"] = string(auth.RegistryScopeSelected)
+		m["registry_ids"] = append([]string{}, scope.RegistryIDs...)
+	}
+	if token.ExpiresAt != nil {
+		m["expires_at"] = token.ExpiresAt.UTC().Format(time.RFC3339)
+	}
+	return m
 }
 
 func dedupeSorted(in []string) []string {

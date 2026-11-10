@@ -256,7 +256,6 @@ func recordAudit(c *gin.Context, auditLogger *audit.Logger, action, orgID, actor
 	if err := auditLogger.Record(c.Request.Context(), audit.Event{
 		Actor:          actor,
 		Action:         action,
-		Detail:         entry.Prefix,
 		OrganizationID: orgID,
 		Metadata: map[string]any{
 			"entry_id":    entry.ID,

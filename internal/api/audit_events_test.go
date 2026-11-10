@@ -604,7 +604,8 @@ func TestListOrgActivityHandler(t *testing.T) {
 }
 
 // TestAuditFeeds_Metadata: every audit feed returns an event's metadata
-// without the request origin, and omits it when nothing else is left.
+// with the client ip but without the user agent, and omits it when nothing
+// else is left.
 func TestAuditFeeds_Metadata(t *testing.T) {
 	exchange := audit.Event{
 		Actor: "sp:11111111-1111-1111-1111-111111111111", Action: "workload_identity.exchange.success",
@@ -618,7 +619,7 @@ func TestAuditFeeds_Metadata(t *testing.T) {
 	}
 	originOnly := audit.Event{
 		Actor: "u1", Action: "tenant.update", TenantID: "t1", CreatedAt: time.Now(),
-		Metadata: map[string]any{"ip": "203.0.113.7", "user_agent": "curl/8.0"},
+		Metadata: map[string]any{"user_agent": "curl/8.0"},
 	}
 	tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}}
 	feeds := map[string]func(Deps) *httptest.ResponseRecorder{
@@ -652,24 +653,24 @@ func TestAuditFeeds_Metadata(t *testing.T) {
 			if meta["ci_actor"] != "octocat" || meta["service_principal_id"] != "11111111-1111-1111-1111-111111111111" {
 				t.Fatalf("metadata = %v, want ci_actor and service_principal_id", meta)
 			}
-			if _, ok := meta["ip"]; ok {
-				t.Fatalf("metadata = %v, must not carry ip", meta)
+			if meta["ip"] != "203.0.113.7" {
+				t.Fatalf("metadata = %v, want ip 203.0.113.7", meta)
 			}
 			if _, ok := meta["user_agent"]; ok {
 				t.Fatalf("metadata = %v, must not carry user_agent", meta)
 			}
 			if _, ok := body.Data[1]["metadata"]; ok {
-				t.Fatalf("row = %v, want no metadata when only the request origin was recorded", body.Data[1])
+				t.Fatalf("row = %v, want no metadata when only the user agent was recorded", body.Data[1])
 			}
-			if _, ok := exchange.Metadata["ip"]; !ok {
+			if _, ok := exchange.Metadata["user_agent"]; !ok {
 				t.Fatal("redaction must not modify the stored event's metadata")
 			}
 		})
 	}
 
-	t.Run("my activity carries no metadata", func(t *testing.T) {
+	t.Run("my activity carries metadata without the user agent", func(t *testing.T) {
 		own := newFakeActivityEvent("t1", "u1", "org.membership.grant", time.Now())
-		own.Metadata = map[string]any{"target_user": "u2", "role": "owner", "ip": "203.0.113.7"}
+		own.Metadata = map[string]any{"target_user_id": "u2", "role": "owner", "ip": "203.0.113.7", "user_agent": "curl/8.0"}
 		deps := Deps{
 			AuditStore: &fakeMyActivityStore{events: []audit.Event{own}},
 			Tenancy: &fakeAdminTenancyStore{
@@ -689,8 +690,11 @@ func TestAuditFeeds_Metadata(t *testing.T) {
 		if !strings.Contains(body, `"action":"org.membership.grant"`) {
 			t.Fatalf("body = %s, want my own event", body)
 		}
-		if strings.Contains(body, "metadata") || strings.Contains(body, "u2") || strings.Contains(body, "203.0.113.7") {
-			t.Fatalf("body = %s, must not expose metadata", body)
+		if !strings.Contains(body, `"target_user_id":"u2"`) || !strings.Contains(body, `"ip":"203.0.113.7"`) {
+			t.Fatalf("body = %s, want the event's metadata", body)
+		}
+		if strings.Contains(body, "curl/8.0") {
+			t.Fatalf("body = %s, must not carry the user agent", body)
 		}
 	})
 }

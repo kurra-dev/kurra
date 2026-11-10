@@ -59,16 +59,6 @@ export function useActivityColumns(): readonly TableColumn<ActivityRow>[] {
         sortValue: (r) => tenantLabel(r, t.organizationLevel),
         cell: (r) => tenantLabel(r, t.organizationLevel),
       },
-      {
-        id: "details",
-        header: t.colDetails,
-        priority: 3,
-        mono: true,
-        minWidth: 200,
-        sortable: true,
-        sortValue: (r) => r.event.detail,
-        cell: (r) => r.event.detail,
-      },
     ],
     [t],
   );

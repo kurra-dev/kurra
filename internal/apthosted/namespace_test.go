@@ -3,6 +3,7 @@ package apthosted_test
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -34,7 +35,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 		t.Fatal("a refused upload left a package or an ever-hosted record")
 	}
 	refused := e.auditEvents(audit.ActionHostedRefused)
-	if len(refused) != 1 || !strings.Contains(refused[0].Detail, "status=403") || !strings.Contains(refused[0].Detail, `name="kurra-test"`) {
+	if len(refused) != 1 || refused[0].Metadata["status"] != http.StatusForbidden || refused[0].Metadata["name"] != "kurra-test" || refused[0].Detail != "" {
 		t.Fatalf("refusal audit events = %+v", refused)
 	}
 
@@ -128,7 +129,7 @@ func TestEverHosted_FailedUploadsRecordNothingAndFailedRecordsHeal(t *testing.T)
 	}
 	requireStatus(t, e.getMember(poolFile(mirror.Slug, "vfy-sup")), http.StatusOK)
 	failed := e.auditEvents(audit.ActionEverHostedRecordFailed)
-	if len(failed) != 1 || !strings.Contains(failed[0].Detail, `name="vfy-sup"`) {
+	if len(failed) != 1 || failed[0].Metadata["name"] != "vfy-sup" || failed[0].Metadata["error"] == nil {
 		t.Fatalf("record failure audit events = %+v", failed)
 	}
 	requireStatus(t, e.getMember(hostedPoolFile(reg.Slug, "vfy-sup")), http.StatusOK)
@@ -336,7 +337,10 @@ func TestGuardrail_UnreachableUpstreamFallsBackToCachedIndexes(t *testing.T) {
 	// A name the held indexes do not list fails open and is audited.
 	e.mustUploadNamed(t, reg, "other")
 	warnings := e.auditEvents(audit.ActionGuardrailProbeUnavailable)
-	if len(warnings) != 1 || !strings.Contains(warnings[0].Detail, mirror.ID) || !strings.Contains(warnings[0].Detail, `name="other"`) {
+	if len(warnings) != 1 {
+		t.Fatalf("probe warnings = %+v", warnings)
+	}
+	if ids, _ := warnings[0].Metadata["mirror_registry_ids"].([]string); !slices.Contains(ids, mirror.ID) || warnings[0].Metadata["name"] != "other" {
 		t.Fatalf("probe warnings = %+v", warnings)
 	}
 }

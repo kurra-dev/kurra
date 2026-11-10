@@ -237,7 +237,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		h.reportAll(ctx, reg, principal, pkgs, hosted.Event{
-			Kind: hosted.EventDelete, Outcome: hosted.OutcomeSuccess, Detail: "state=removed via=admin",
+			Kind: hosted.EventDelete, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"state": "removed", "via": "admin"},
 		})
 		res := adminResult(pkgs)
 		res.Warnings = h.regenerateAfterChange(ctx, reg,
@@ -283,7 +283,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		h.reportAll(ctx, reg, principal, pkgs, hosted.Event{
-			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Outcome: hosted.OutcomeSuccess, Detail: "via=admin",
+			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"via": "admin"},
 		})
 		res := adminResult(pkgs)
 		res.Warnings = h.regenerateAfterChange(ctx, reg,
@@ -330,7 +330,7 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		h.reportAll(ctx, reg, principal, pkgs, hosted.Event{
-			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Outcome: hosted.OutcomeSuccess, Detail: "via=admin",
+			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"via": "admin"},
 		})
 		c.JSON(http.StatusOK, adminResult(pkgs))
 	}
@@ -501,6 +501,6 @@ func hostedChange(pkg apkpackage.PackageRef, repos []apkpackage.RepoRef, what st
 	}
 	return hosted.Event{
 		Kind: hosted.EventChange, Action: action, Name: pkg.Name, Version: pkg.Version + "/" + pkg.Arch, Outcome: hosted.OutcomeSuccess,
-		Detail: "membership=" + what + " repositories=" + strings.Join(names, ","),
+		Metadata: map[string]any{"membership": what, "repositories": names},
 	}
 }
