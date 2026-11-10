@@ -28,6 +28,7 @@ export function ToolbarSearch({
   resultCount,
   resultLabel,
   "aria-label": ariaLabel,
+  secondary = false,
   className,
   ref,
   ...rest
@@ -97,6 +98,8 @@ export function ToolbarSearch({
         query={draft}
         onQueryChange={handleChange}
         loading={searching}
+        landmark={!secondary}
+        shortcut={!secondary}
         onKeyDown={(event) => {
           if (event.key === "Enter") commit(event.currentTarget.value);
         }}

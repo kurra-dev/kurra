@@ -50,4 +50,5 @@ export const actionsClass =
   "flex flex-none items-center gap-2 @max-cq-md/vp:flex-[1_0_100%]";
 
 export const descriptionClass =
-  "m-0 w-full max-w-[68ch] text-body text-fg-muted compact:text-small";
+  // A full row of its own, under the title; the padding, not a max width, keeps lines to 68ch, since a capped box fits beside a short title.
+  "m-0 w-full basis-full pe-[max(0px,calc(100%-68ch))] text-body text-fg-muted compact:text-small";

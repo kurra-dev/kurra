@@ -18,7 +18,7 @@ import {
 
 export type { EmptyStateMessages };
 
-export type EmptyStateAction =
+export type EmptyStateAction = (
   | {
       label: string;
       onSelect: () => void | Promise<void>;
@@ -30,7 +30,11 @@ export type EmptyStateAction =
       href: string;
       onSelect?: never;
       unavailable?: { reason: ReactNode };
-    };
+    }
+) & {
+  /** A first-use action drawn as secondary, where the view's primary already offers it (EMP-02). */
+  secondary?: boolean;
+};
 
 type EmptyStateBase = Omit<ComponentProps<"div">, "title" | "children"> & {
   size?: "sm" | "md";
@@ -102,7 +106,8 @@ function ActionControl({
       </Link>
     );
   }
-  const kind = variant === "first-use" ? "primary" : "secondary";
+  const kind =
+    variant === "first-use" && !action.secondary ? "primary" : "secondary";
   if (action.href !== undefined) {
     return (
       <Button asChild variant={kind} {...(unavailable ? { unavailable } : {})}>
@@ -187,7 +192,7 @@ export function EmptyState(props: EmptyStateProps) {
 
   useEffect(() => {
     const el = own.current;
-    if (!el || loading || variant !== "first-use") return;
+    if (!el || loading || variant !== "first-use" || action?.secondary) return;
     const scope: ParentNode =
       el.closest('[role="dialog"], main') ?? el.ownerDocument;
     const others = Array.from(

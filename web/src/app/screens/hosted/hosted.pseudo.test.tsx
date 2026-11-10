@@ -133,11 +133,11 @@ afterEach(() => {
 });
 
 describe("Hosted under the pseudo-locale", () => {
-  it("localizes the list, filters and storage notice", async () => {
+  it("localizes both lists and their filters", async () => {
     stubRegistriesApi(world({ bucket: "acme-kurra" }));
     const { container } = search({});
-    await screen.findByRole("table");
-    await screen.findByText("Internal npm");
+    await screen.findByRole("link", { name: "Internal npm" });
+    await screen.findByText("@acme/ui");
     expect(untranslatedText(container, { allow })).toEqual([]);
   });
 
@@ -149,7 +149,7 @@ describe("Hosted under the pseudo-locale", () => {
       }),
     );
     const { container } = search({});
-    await screen.findByRole("table");
+    await screen.findAllByRole("table");
     await waitFor(() =>
       expect(container.querySelector("[data-slot=empty-state]")).not.toBeNull(),
     );
@@ -373,9 +373,8 @@ describe("Hosted under the pseudo-locale", () => {
 
   it("localizes previously published names and the release dialog", async () => {
     stubRegistriesApi(world());
-    const { container, user } = search({ tab: "names" });
-    const table = await screen.findByRole("table");
-    const row = await within(table).findByText("@acme/ui");
+    const { container, user } = search({});
+    const row = await screen.findByText("@acme/ui");
     expect(untranslatedText(container, { allow })).toEqual([]);
     await user.click(
       within(row.closest("[role=row]") as HTMLElement).getByRole("button", {

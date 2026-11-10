@@ -1,6 +1,6 @@
 # Hosted page (`/registry/hosted`)
 
-Route: `routes/_authenticated.registry.hosted.tsx` (search params `tab`, `q`, `eco`, `state`, `sort`, `dir`, `registry`, `edit`, `new`). Nav item
+Route: `routes/_authenticated.registry.hosted.tsx` (search params `q`, `eco`, `nq`, `neco`, `state`, `sort`, `dir`, `registry`, `edit`, `new`). Nav item
 `registry.hosted` (`implemented: true`), section Registry, no entitlement, no nav permission (the list needs `registries:read`, which the page checks).
 
 ## Functional requirements (the model, from the Go code)
@@ -57,14 +57,13 @@ publisher or token scope for a hosted registry.
 
 ## Design
 
-One page, two sections as **tabs** (`Registries`, `Previously published names`; the tab is `?tab=names`), so only one self-scrolling ledger is on screen: two page-scroll tables on
-one page stack their sticky headers (the earlier bug), and each ledger here is `scroll="self"` and `isolate`. The first use of the shared `Tabs` (panel variant).
+One page, the registries list and below it the **Previously published names** section (for `registries:admin` only). Each list has its own toolbar and URL params (`q`/`eco`
+and `nq`/`neco`), and each ledger is `scroll="self"` and `isolate`: two page-scroll tables on one page stack their sticky headers (the earlier bug). Only the registries
+search is the view's search landmark with the `/` shortcut; the names search is `secondary` (SRC-01).
 
 - **Header**: title "Hosted", description, primary "Create hosted registry" (unavailable with "Requires registries:admin"; secondary while the first-use state carries its own, EMP-02).
-- **Above the tabs**: the storage line: "Everything published is kept in
-  the tenant's bucket <name>" (read with `bucket:read`), or a warning with a link to configure the bucket when there is none (a `404`). The bucket itself is configured in the
-  tenant page of the previous web console until a Settings page exists in this app.
-- **Registries tab**: the toolbar (search, Ecosystem and Show multi-filters as `FilterMulti`, Refresh, applied chips) and a ledger: Status (icon, same states as Mirrors), Name
+- **Above the list**: a warning with a link to configure the bucket when the tenant has none (a `404`, read with `bucket:read`).
+- **Registries**: the toolbar (search, Ecosystem and Show multi-filters as `FilterMulti`, Refresh, applied chips) and a ledger: Status (icon, same states as Mirrors), Name
   (opens the drawer), Ecosystem tile, **Publish and install at** (the URL, mono, with a `CopyControl`), Strict mode (a tag when on), Retention, Created, row menu (Open,
   Copy address, Edit, Remove or, when removed, Restore and Purge content; each unavailable with its permission).
 - **Create dialog** (CEF-01, four controls): Ecosystem (a select; Helm twice for OCI vs chart repository), Name (optional), Slug (the hint says before submit that it **cannot be
@@ -85,7 +84,7 @@ one page stack their sticky headers (the earlier bug), and each ledger here is `
   Saving a list of allowed publishers that accepts more signers than before (a pattern added to a list that has some, or the list cleared) asks first, in the same confirmation the Policies screen uses for a looser tenant setting ("Accept more publishers?", Cancel keeps the form as it is); a first entry, a removed entry and an untouched list save without asking, because an empty list accepts every signer.
 - **Remove, Restore, Purge**: as for mirrors (`registry-common/lifecycle-dialogs.tsx`), with hosted copy: removal states the restore window and that the slug stays taken; purge says
   the published packages are deleted and that **their names stay in the previously published names list** until released.
-- **Previously published names tab**: a short explanation (the dependency-confusion guard), the toolbar (search, Ecosystem filter, Refresh) and a ledger: Ecosystem, Name (mono), First published
+- **Previously published names section**: a section header (no count) with a short explanation (the dependency-confusion guard), the toolbar (search, Ecosystem filter, Refresh) and a ledger: Ecosystem, Name (mono), First published
   (shared `Timestamp`), First published to (the registry's name when it is in the list, else "A registry that no longer exists"), row menu "Release name". Search and the ecosystem filter
   are client side (the endpoint filters one ecosystem only); every page is read. **Release** is a typed confirmation (G-57): it says what releasing lets mirrors do (serve a package of
   that name again) and the dependency-confusion risk, that a reservation keeps denying it, and that the release is recorded in the audit log with who confirmed it (the API has no free-text
@@ -93,10 +92,10 @@ one page stack their sticky headers (the earlier bug), and each ledger here is `
   and the same typed name then sends `confirm=true`.
 - **States**: loading skeleton; list failing: the table's error with Try again; one state failing: the rows that loaded stay, with a warning above; empty tenant: **first-use state that explains
   what a hosted registry is** (kurra is the origin, not a cache; pipelines push, teams install) with Create, or the plan wording when the plan lacks it; no `registries:read` or `403`:
-  no-permission with the reason and no request; names tab without `registries:admin`: its own no-permission state (the tab trigger is unavailable with the reason); read-only: everything visible.
-- **Announcements**: the table's count line, the result count after a filter change announced once (politely, per tab), one toast per action.
+  no-permission with the reason and no request; without `registries:admin` the names section is left out and its ledger not read; read-only: everything visible.
+- **Announcements**: the table's count line, the result count after a filter change announced once (politely, per list), one toast per action.
 
-Spec rules that drove this: PGH, TLB, TBL (ledger, identity, status column, sort, priorities, empty, error), TAB (panel tabs, unavailable tab with the reason), ECO-01, CEF-01, G-12, G-39,
+Spec rules that drove this: PGH, TLB, TBL (ledger, identity, status column, sort, priorities, empty, error), SCH (section header), SRC-01 (one search landmark), ECO-01, CEF-01, G-12, G-39,
 G-44, G-49 (unavailable with the reason), G-52 (the locked feature named), G-53 (nothing secret shown or typed), G-57/CFM (typed confirm for remove, purge and release), DRW-08, MNU-02, EMP
 (first-use explains, no-match, no-permission, error, locked), OVS-16 (overlays and the tab in the URL), FLD-04, CPY (copy control for every address), COD (code block with tabs, placeholders
 marked), shared `Timestamp` for every time.

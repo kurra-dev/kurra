@@ -197,7 +197,7 @@ export function FirstRunEmpty({
     }
   }, [done, announce]);
 
-  const { visible, more } = useMemo(
+  const { preferred, visible, more } = useMemo(
     () => selectFirstRunClients(clients, upstreamEcosystems),
     [clients, upstreamEcosystems],
   );
@@ -205,12 +205,12 @@ export function FirstRunEmpty({
   const [selected, setSelected] = useControllableState<string | null>({
     value: client,
     defaultValue: defaultClient,
-    fallback: usable[0]?.ecosystem ?? null,
+    fallback: preferred?.ecosystem ?? null,
     onChange: onClientChange,
     // eslint-disable-next-line lingui/no-unlocalized-strings -- developer-facing name in console warnings
     name: "FirstRunEmpty client",
   });
-  const active = usable.find((c) => c.ecosystem === selected) ?? usable[0];
+  const active = usable.find((c) => c.ecosystem === selected) ?? preferred;
   const { visible: shownIds, overflow: overflowIds } = partitionTabs(
     usable.map((c) => c.ecosystem),
     active?.ecosystem ?? null,
@@ -371,9 +371,6 @@ export function FirstRunEmpty({
             </TabsContent>
           ))}
         </Tabs>
-      ) : null}
-      {steps[2].status === "current" ? (
-        <InlineAlert tone="info">{text.verifyHint}</InlineAlert>
       ) : null}
     </div>
   );

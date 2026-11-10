@@ -1,5 +1,6 @@
+import { useId, type ReactNode } from "react";
+
 import { Badge } from "@/components/badge";
-import { Button } from "@/components/button";
 import { EmptyState } from "@/components/empty-state";
 import { List, ListGroup, ListItem } from "@/components/list";
 import { SearchField } from "@/components/search-field";
@@ -15,8 +16,10 @@ export interface RoleListProps {
   onQueryChange: (query: string) => void;
   selectedId: string | undefined;
   onSelect: (id: string) => void;
-  /** Offered in the empty custom group; absent when the person cannot write. */
+  /** Offered in the empty custom group; absent when the person cannot write, and the button says why. */
   onCreate?: () => void;
+  /** Why Create is unavailable without `onCreate`. */
+  createUnavailableReason?: ReactNode;
   /** The plan has no custom roles: the page says so, so the empty-custom line is left out. */
   customLocked?: boolean;
 }
@@ -33,6 +36,7 @@ export function RoleList({
   selectedId,
   onSelect,
   onCreate,
+  createUnavailableReason,
   customLocked = false,
 }: RoleListProps) {
   const t = useRolesMessages();
@@ -46,6 +50,8 @@ export function RoleList({
   const customShown = filter(custom);
   const total = systemShown.length + customShown.length;
   const searching = query.trim() !== "";
+  const emptyCustom = !searching && custom.length === 0 && !customLocked;
+  const emptyId = useId();
 
   const row = (r: RoleRecord) => {
     const { members } = roleUsage(r);
@@ -61,7 +67,7 @@ export function RoleList({
           .join(" · ")}
         onSelect={() => onSelect(r.id)}
       >
-        <span className="flex items-center gap-2">
+        <span className="flex w-full items-center justify-between gap-2">
           <span className="min-w-0 truncate">{t.roleName(r)}</span>
           <Badge>{r.is_system ? t.systemTag : t.customTag}</Badge>
         </span>
@@ -105,6 +111,38 @@ export function RoleList({
               </ListGroup>
             </List>
           ) : null}
+          {customShown.length === 0 && emptyCustom ? (
+            // The group stays in place, empty, so the way to add one sits where custom roles will be.
+            <section
+              aria-labelledby={emptyId}
+              data-slot="role-list-custom-empty"
+              className="rounded-panel border border-border-default bg-bg-surface"
+            >
+              <h3
+                id={emptyId}
+                className="m-0 border-b border-border-default px-4 py-2 text-small font-normal text-fg-muted"
+              >
+                {t.customGroup}
+              </h3>
+              <EmptyState
+                size="sm"
+                level={4}
+                icon="section-access"
+                // The box is the border; the header's Create role is the primary (EMP-02).
+                className="rounded-none border-0"
+                title={t.noCustomRoles}
+                description={t.noCustomRolesDescription}
+                action={{
+                  label: t.noCustomRolesAction,
+                  onSelect: () => onCreate?.(),
+                  secondary: true,
+                  ...(onCreate
+                    ? {}
+                    : { unavailable: { reason: createUnavailableReason } }),
+                }}
+              />
+            </section>
+          ) : null}
           {customShown.length > 0 ? (
             <List
               aria-label={t.customGroup}
@@ -121,16 +159,6 @@ export function RoleList({
           ) : null}
         </>
       )}
-      {!searching && custom.length === 0 && !customLocked ? (
-        <p className="m-0 flex flex-wrap items-center gap-2 text-small text-fg-muted">
-          {t.noCustomRoles}
-          {onCreate ? (
-            <Button variant="ghost" onClick={onCreate}>
-              {t.noCustomRolesAction}
-            </Button>
-          ) : null}
-        </p>
-      ) : null}
     </div>
   );
 }

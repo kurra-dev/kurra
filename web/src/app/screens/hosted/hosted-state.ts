@@ -8,16 +8,16 @@ import {
 export { joinList, splitList, statesOf } from "../registry-common/list-state";
 export type { SortDir, SortKey };
 
-export type HostedTab = "registries" | "names";
-
 /** The URL's params, every one optional: the bare route lists the active hosted registries by name. */
 export interface HostedSearch {
-  /** `names` is the ever-hosted ledger; absent is the registries. */
-  tab?: "names";
-  /** Searches the tab's own rows. */
+  /** Searches the registries. */
   q?: string;
-  /** Comma list of server ecosystem ids. */
+  /** Registries: comma list of server ecosystem ids. */
   eco?: string;
+  /** Searches the previously published names. */
+  nq?: string;
+  /** Previously published names: comma list of server ecosystem ids. */
+  neco?: string;
   /** Registries: comma list of lifecycle states; absent means active only. */
   state?: string;
   sort?: SortKey;
@@ -37,9 +37,10 @@ export function validateHostedSearch(
   search: Record<string, unknown>,
 ): HostedSearch {
   return {
-    tab: search.tab === "names" ? "names" : undefined,
     q: text(search.q),
     eco: text(search.eco),
+    nq: text(search.nq),
+    neco: text(search.neco),
     state: text(search.state),
     ...parseSort(search),
     registry: text(search.registry),

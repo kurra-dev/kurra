@@ -78,6 +78,51 @@ export type AnchorNavProps = Omit<
 
 const MAX_ITEMS = 8;
 
+/** The nearest ancestor that scrolls vertically (an app shell's main panel), or null for the document. */
+function scrollingAncestor(el: HTMLElement | null): HTMLElement | null {
+  for (let node = el?.parentElement; node; node = node.parentElement) {
+    if (node === node.ownerDocument.body) return null;
+    if (/(auto|scroll)/.test(getComputedStyle(node).overflowY)) return node;
+  }
+  return null;
+}
+
+/** What is stuck over the top of the scroll box: its top border and the scroll padding a sticky header sets. */
+function stickyInset(root: HTMLElement | null): number {
+  if (!root) return 0;
+  const cs = getComputedStyle(root);
+  return (
+    (parseFloat(cs.borderTopWidth) || 0) +
+    (parseFloat(cs.scrollPaddingTop) || 0)
+  );
+}
+
+/**
+ * A page header that condenses into a sticky bar once the page scrolls is not there when the scroll starts, so the
+ * heading lands under it. When the scroll ends, move the heading back out from under whatever is stuck by then.
+ */
+function clearUnderSticky(target: HTMLElement, root: HTMLElement | null) {
+  const scroller: HTMLElement | Window = root ?? window;
+  let done = false;
+  const settle = () => {
+    if (done) return;
+    done = true;
+    scroller.removeEventListener("scrollend", settle);
+    requestAnimationFrame(() => {
+      const top = root?.getBoundingClientRect().top ?? 0;
+      const want =
+        top +
+        stickyInset(root) +
+        (parseFloat(getComputedStyle(target).scrollMarginTop) || 0);
+      const off = target.getBoundingClientRect().top - want;
+      if (off < -1) scroller.scrollBy({ top: off });
+    });
+  };
+  scroller.addEventListener("scrollend", settle, { once: true });
+  // Where scrollend is missing, or nothing scrolled.
+  setTimeout(settle, 800);
+}
+
 let mounted = 0;
 
 export function AnchorNav({
@@ -198,7 +243,7 @@ export function AnchorNav({
       .map((i) => ({ id: i.id, el: doc.getElementById(i.id) }))
       .filter((t): t is { id: string; el: HTMLElement } => t.el !== null);
     if (targets.length === 0) return;
-    const rootEl = scrollContainer?.current ?? null;
+    const rootEl = scrollContainer?.current ?? scrollingAncestor(own.current);
     const offset =
       parseFloat(getComputedStyle(targets[0]!.el).scrollMarginTop) || 0;
     let raf = 0;
@@ -210,7 +255,9 @@ export function AnchorNav({
         id: t.id,
         top: t.el.getBoundingClientRect().top - rootTop,
       }));
-      let next = pickCurrentSection(tops, offset + 1) ?? targets[0]!.id;
+      let next =
+        pickCurrentSection(tops, stickyInset(rootEl) + offset + 1) ??
+        targets[0]!.id;
       const scroller = rootEl ?? doc.scrollingElement;
       const viewH = rootEl ? rootEl.clientHeight : window.innerHeight;
       if (
@@ -232,9 +279,13 @@ export function AnchorNav({
       threshold: [0, 1],
     });
     targets.forEach((t) => io.observe(t.el));
+    // A sticky header that grows while scrolling moves the line the observer was given, so scrolling wakes it too.
+    const scrollTarget: HTMLElement | Window = rootEl ?? window;
+    scrollTarget.addEventListener("scroll", schedule, { passive: true });
     schedule();
     return () => {
       io.disconnect();
+      scrollTarget.removeEventListener("scroll", schedule);
       if (raf) cancelAnimationFrame(raf);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- idsKey stands for `visible`
@@ -266,6 +317,10 @@ export function AnchorNav({
         block: "start",
       });
       target.focus({ preventScroll: true });
+      clearUnderSticky(
+        target,
+        scrollContainer?.current ?? scrollingAncestor(own.current),
+      );
     }
     if (onNavigateHash) onNavigateHash(id);
     else history.replaceState(null, "", `#${id}`);

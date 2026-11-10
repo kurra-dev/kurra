@@ -65,6 +65,8 @@ export type ToolbarSearchProps = Omit<
     searching?: boolean;
     /** Name of the input; the placeholder when omitted. */
     "aria-label"?: string;
+    /** A second list's search in a view that already has one: no search landmark and no `/` shortcut (SRC-01). */
+    secondary?: boolean;
     ref?: Ref<HTMLDivElement>;
   };
 
