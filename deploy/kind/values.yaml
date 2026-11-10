@@ -11,7 +11,8 @@ image:
   repository: kurra
   tag: kind
   pullPolicy: Never
-secrets:
+# kind.sh writes the secret half of the config file into this Secret.
+secretConfigFile:
   existingSecret: kurra-secrets
 # The stack runs its own Postgres and rustfs (deps/), reached the way an
 # external service is, so the chart's bundled ones stay off.
@@ -19,19 +20,25 @@ postgresql:
   enabled: false
 rustfs:
   enabled: false
-env:
-  baseURL: https://kurra.local.kurra.dev
-  # Test only: lets the bootstrap token register the in-cluster rustfs bucket
-  # (a private address). Org-owner features need a GitHub or SSO sign-in,
-  # which a headless cluster does not have.
-  allowPrivateUpstreams: true
+configFile:
+  server:
+    base_url: https://kurra.local.kurra.dev
+    # The kind pod network, so a client address behind the ingress is believed.
+    trusted_proxies:
+      - 10.244.0.0/16
+  security:
+    # Test only: lets the bootstrap token register the in-cluster rustfs
+    # bucket (a private address). Org-owner features need a GitHub or SSO
+    # sign-in, which a headless cluster does not have.
+    allow_private_upstreams: true
   # The first OSV sync is about 1.3 GB; the stack should come up in minutes.
-  osvSyncEnabled: false
-  epssEnabled: false
-  kevEnabled: false
-  # The kind pod network, so a client address behind the ingress is believed.
-  trustedProxies:
-    - 10.244.0.0/16
+  advisories:
+    osv:
+      sync_enabled: false
+    epss:
+      enabled: false
+    kev:
+      enabled: false
 resources:
   requests:
     cpu: 100m

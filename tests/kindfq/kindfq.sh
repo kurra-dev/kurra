@@ -222,16 +222,17 @@ ensure_db() {
     echo "==> Creating database ${DB_NAME}"
     kubectl -n kurra-deps exec deploy/postgres -- psql -U kurra -d kurra -qc "CREATE DATABASE ${DB_NAME}" >/dev/null
   fi
-  # The kind stack's keys, with this edition's own database.
+  # The kind stack's secret config file (its keys), with this edition's own
+  # database.
   local dir
   dir="$(mktemp -d "${STATE}/secret.XXXXXX")"
   (
     umask 077
-    kubectl -n kurra get secret kurra-secrets -o jsonpath='{.data.KURRA_CREDENTIAL_ENCRYPTION_KEY}' | base64 -d >"${dir}/KURRA_CREDENTIAL_ENCRYPTION_KEY"
-    kubectl -n kurra get secret kurra-secrets -o jsonpath='{.data.KURRA_URL_SIGNING_KEY}' | base64 -d >"${dir}/KURRA_URL_SIGNING_KEY"
-    printf 'postgres://kurra:kurra@postgres.kurra-deps.svc.cluster.local:5432/%s?sslmode=disable' "$DB_NAME" >"${dir}/KURRA_DATABASE_URL"
+    kubectl -n kurra get secret kurra-secrets -o jsonpath='{.data.config\.yaml}' | base64 -d |
+      sed "s#^  url: .*#  url: postgres://kurra:kurra@postgres.kurra-deps.svc.cluster.local:5432/${DB_NAME}?sslmode=disable#" >"${dir}/config.yaml"
   )
-  kubectl -n kurra create secret generic "$SECRET" --from-file="${dir}" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
+  grep -q "/${DB_NAME}?" "${dir}/config.yaml" || die "kurra-secrets has no database url to point at ${DB_NAME}; run make dev-up"
+  kubectl -n kurra create secret generic "$SECRET" --from-file="config.yaml=${dir}/config.yaml" --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   rm -rf -- "$dir"
 }
 
@@ -296,7 +297,7 @@ install_kurra() {
     -f deploy/kind/values.yaml -f tests/kindfq/deploy/values.yaml -f "${STATE}/values-env.yaml" \
     --set "replicaCount=${KFQ_REPLICAS}" \
     --set-string "image.tag=${KURRA_TAG#kurra-kfq:}" \
-    --set-string "secrets.existingSecret=${SECRET}" \
+    --set-string "secretConfigFile.existingSecret=${SECRET}" \
     --set-string "resources.limits.memory=${KFQ_MEMORY}" \
     --set-string "podAnnotations.kfq-env=${sum}" \
     ${extra[@]+"${extra[@]}"} \

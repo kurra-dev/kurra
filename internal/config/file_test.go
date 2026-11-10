@@ -149,6 +149,26 @@ func TestConfigFile_Errors(t *testing.T) {
 	}
 }
 
+// A helper command built without some settings (the OSS migrate in an
+// enterprise image) reads the server's file: it skips keys it does not
+// know, while the server's Validate refuses them.
+func TestConfigFile_UnknownKeyOnlyFailsValidate(t *testing.T) {
+	cfg := loadWith(t, writeConfig(t, "database:\n  url: postgres://from-file\nvalkey:\n  addr: valkey:6379\n"))
+	if err := cfg.FileError(); err != nil {
+		t.Errorf("FileError() = %v, want nil for a key this binary does not know", err)
+	}
+	if cfg.DatabaseURL != "postgres://from-file" {
+		t.Errorf("DatabaseURL = %q, want the file's", cfg.DatabaseURL)
+	}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "valkey is not a setting") {
+		t.Errorf("Validate() = %v, want the unknown key refused", err)
+	}
+	broken := loadWith(t, writeConfig(t, "server:\n  addr: [a, b]\n"))
+	if broken.FileError() == nil {
+		t.Error("FileError() = nil for a list where a single value belongs")
+	}
+}
+
 func TestConfigFile_MissingFile(t *testing.T) {
 	cfg := loadWith(t, filepath.Join(t.TempDir(), "absent.yaml"))
 	if cfg.FileError() == nil || cfg.Validate() == nil {

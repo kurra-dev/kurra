@@ -1,5 +1,4 @@
-{{- /* The kurra config files configFile and secretConfigFile set; see values.yaml. */ -}}
-{{- if .Values.configFile }}
+{{- /* kurra's config file: the chart's derived settings with configFile on top. The secret half is in secret.yaml. */ -}}
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -8,18 +7,4 @@ metadata:
     {{- include "kurra.labels" . | nindent 4 }}
 data:
   config.yaml: |
-    {{- toYaml .Values.configFile | nindent 4 }}
-{{- end }}
-{{- if and .Values.secretConfigFile.values (not .Values.secretConfigFile.existingSecret) }}
----
-apiVersion: v1
-kind: Secret
-metadata:
-  name: {{ include "kurra.fullname" . }}-config
-  labels:
-    {{- include "kurra.labels" . | nindent 4 }}
-type: Opaque
-stringData:
-  {{ .Values.secretConfigFile.key }}: |
-    {{- toYaml .Values.secretConfigFile.values | nindent 4 }}
-{{- end }}
+    {{- include "kurra.configFileContent" . | nindent 4 }}

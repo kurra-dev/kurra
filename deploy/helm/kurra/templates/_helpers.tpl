@@ -67,37 +67,86 @@ false and no name is given.
 {{- end -}}
 
 {{/*
-Name of the Secret the Deployment's envFrom references — either the
-existing, externally-managed one, or the one templates/secret.yaml
-creates from values.
+The Secret holding the secret half of the config file: the one you manage
+(secretConfigFile.existingSecret), or the one templates/secret.yaml creates.
 */}}
 {{- define "kurra.secretName" -}}
-{{- default (include "kurra.fullname" .) .Values.secrets.existingSecret -}}
+{{- default (include "kurra.fullname" .) .Values.secretConfigFile.existingSecret -}}
 {{- end -}}
 
 {{/*
-The Secret holding the secret config file, empty when there is none.
-*/}}
-{{- define "kurra.secretConfigName" -}}
-{{- if .Values.secretConfigFile.existingSecret -}}
-{{- .Values.secretConfigFile.existingSecret -}}
-{{- else if .Values.secretConfigFile.values -}}
-{{- include "kurra.fullname" . }}-config
-{{- end -}}
-{{- end -}}
-
-{{/*
-KURRA_CONFIG_FILE: the config files the pod mounts, the secret one last.
+KURRA_CONFIG_FILE: the ConfigMap's file, then the Secret's.
 */}}
 {{- define "kurra.configFiles" -}}
-{{- $files := list -}}
-{{- if .Values.configFile -}}
-{{- $files = append $files "/etc/kurra/config/config.yaml" -}}
+{{- printf "/etc/kurra/config/config.yaml,/etc/kurra/secret-config/%s" .Values.secretConfigFile.key -}}
 {{- end -}}
-{{- if include "kurra.secretConfigName" . -}}
-{{- $files = append $files (printf "/etc/kurra/secret-config/%s" .Values.secretConfigFile.key) -}}
+
+{{/*
+The settings the chart derives from its own values, as a config file tree.
+*/}}
+{{- define "kurra.derivedConfig" -}}
+{{- $server := dict "shutdown" (dict
+    "timeout" (printf "%ds" (int .Values.shutdown.timeout))
+    "accept_grace" (printf "%ds" (int .Values.shutdown.acceptGrace))
+    "drain_timeout" (printf "%ds" (int .Values.shutdown.drainTimeout))) -}}
+{{- if .Values.tls.enabled -}}
+{{- $_ := set $server "tls_cert_file" (printf "%s/tls.crt" .Values.tls.mountPath) -}}
+{{- $_ := set $server "tls_key_file" (printf "%s/tls.key" .Values.tls.mountPath) -}}
 {{- end -}}
-{{- join "," $files -}}
+{{- /* Numbers as strings: a JSON round trip would write large ones as floats. */ -}}
+{{- $out := dict "server" $server
+    "spool" (dict
+      "dir" .Values.spool.mountPath
+      "budget_bytes" (include "kurra.spoolBudgetBytes" . | int64 | toString)
+      "max_file_bytes" (.Values.spool.maxFileBytes | int64 | toString)
+      "serve_budget_bytes" (.Values.spool.serveBudgetBytes | int64 | toString)) -}}
+{{- $metadata := dict "enabled" .Values.homebrewMetadata.enabled -}}
+{{- if .Values.homebrewMetadata.enabled -}}
+{{- $_ := set $metadata "dir" .Values.homebrewMetadata.mountPath -}}
+{{- $_ := set $metadata "budget_bytes" (.Values.homebrewMetadata.budgetBytes | int64 | toString) -}}
+{{- $_ := set $metadata "rate" (.Values.homebrewMetadata.rate | toString) -}}
+{{- $_ := set $metadata "burst" (.Values.homebrewMetadata.burst | toString) -}}
+{{- end -}}
+{{- $_ := set $out "homebrew" (dict "metadata" $metadata) -}}
+{{- if .Values.registryListener.enabled -}}
+{{- $registry := dict
+    "base_domain" (required "registryListener.baseDomain is required when registryListener.enabled" .Values.registryListener.baseDomain)
+    "listen_addr" (printf ":%d" (.Values.registryListener.targetPort | int)) -}}
+{{- if .Values.registryListener.tls.secretName -}}
+{{- $_ := set $registry "tls_cert_file" (printf "%s/tls.crt" .Values.registryListener.tls.mountPath) -}}
+{{- $_ := set $registry "tls_key_file" (printf "%s/tls.key" .Values.registryListener.tls.mountPath) -}}
+{{- end -}}
+{{- $_ := set $out "registry" $registry -}}
+{{- end -}}
+{{- toJson $out -}}
+{{- end -}}
+
+{{/*
+Fails when configFile sets a key the chart derives: kurra.checkOwned walks
+the derived tree beside the user's.
+*/}}
+{{- define "kurra.checkOwned" -}}
+{{- $user := .user -}}
+{{- range $k, $v := .owned -}}
+{{- $path := ternary $k (printf "%s.%s" $.path $k) (eq $.path "") -}}
+{{- if and (kindIs "map" $user) (hasKey $user $k) -}}
+{{- if kindIs "map" $v -}}
+{{- include "kurra.checkOwned" (dict "owned" $v "user" (get $user $k) "path" $path) -}}
+{{- else -}}
+{{- fail (printf "configFile.%s is set by the chart from its own values (spool, homebrewMetadata, shutdown, tls, registryListener); set it there instead" $path) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+
+{{/*
+The ConfigMap's config file: the derived settings with configFile on top.
+*/}}
+{{- define "kurra.configFileContent" -}}
+{{- $derived := include "kurra.derivedConfig" . | fromJson -}}
+{{- include "kurra.checkOwned" (dict "owned" $derived "user" .Values.configFile "path" "") -}}
+{{- $merged := mergeOverwrite (dict "version" 1) $derived (deepCopy (.Values.configFile | default dict)) -}}
+{{- toYaml $merged -}}
 {{- end -}}
 
 {{/*
