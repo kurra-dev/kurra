@@ -3,7 +3,7 @@
 HELM_CHART := deploy/helm/kurra
 
 .PHONY: config-example
-config-example: ## Regenerate deploy/kurra.example.yaml, the reference config file, from internal/config's settings registry (go test checks it is current)
+config-example: ## Regenerate deploy/kurra.example.yaml, the reference config file (what `kurra config example` prints for the OSS build), from internal/config's settings registry (go test checks it is current)
 	go test ./internal/config -run '^TestExampleFile$$' -update -count=1
 
 .PHONY: helm-deps
