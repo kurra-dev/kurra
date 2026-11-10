@@ -14,7 +14,6 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -148,10 +147,10 @@ func (w *writeCall) fail(status int, outcome, message string) {
 func (w *writeCall) failWith(status int, outcome string, body gin.H) {
 	w.c.JSON(status, body)
 	w.report(hosted.Event{
-		Kind:    hosted.EventRefused,
-		Version: w.version,
-		Outcome: outcome,
-		Detail:  "operation=" + strconv.Quote(string(w.op)) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(fmt.Sprint(body["error"])),
+		Kind:     hosted.EventRefused,
+		Version:  w.version,
+		Outcome:  outcome,
+		Metadata: map[string]any{"operation": string(w.op), "status": status, "reason": fmt.Sprint(body["error"])},
 	})
 }
 
@@ -587,7 +586,7 @@ func (w *writeCall) deprecate(doc putDocument) {
 		w.internalError("deprecate", err)
 		return
 	}
-	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedDeprecate, Outcome: hosted.OutcomeSuccess, Detail: "versions=" + strconv.Quote(strings.Join(versions, ","))})
+	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedDeprecate, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"versions": versions}})
 	w.ok(pkg)
 }
 
@@ -664,7 +663,7 @@ func (w *writeCall) unpublishVersion(route writeRoute, doc putDocument) {
 		w.internalError("unpublish", err)
 		return
 	}
-	w.report(hosted.Event{Kind: hosted.EventDelete, Version: version, Outcome: hosted.OutcomeSuccess, Detail: "scope=version state=removed"})
+	w.report(hosted.Event{Kind: hosted.EventDelete, Version: version, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"scope": "version", "state": "removed"}})
 	w.ok(after)
 }
 
@@ -710,7 +709,7 @@ func (w *writeCall) unpublishPackage(route writeRoute) {
 		names = append(names, v.Version)
 	}
 	slices.Sort(names)
-	w.report(hosted.Event{Kind: hosted.EventDelete, Outcome: hosted.OutcomeSuccess, Detail: "scope=package state=removed versions=" + strconv.Quote(strings.Join(names, ","))})
+	w.report(hosted.Event{Kind: hosted.EventDelete, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"scope": "package", "state": "removed", "versions": names}})
 	w.c.JSON(http.StatusOK, gin.H{"ok": true, "id": name})
 }
 
@@ -719,7 +718,7 @@ func (w *writeCall) unpublishPackage(route writeRoute) {
 // version is already gone, so nothing is removed here; answering an error
 // would make the client report the unpublish as failed.
 func (w *writeCall) unpublishTarball() {
-	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedUnpublishAck, Outcome: hosted.OutcomeSuccess, Detail: "removed=none"})
+	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedUnpublishAck, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"removed": "none"}})
 	w.c.JSON(http.StatusOK, gin.H{"ok": true})
 }
 
@@ -750,7 +749,7 @@ func (w *writeCall) addDistTag(route writeRoute) {
 		w.internalError("set dist-tag", err)
 		return
 	}
-	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedDistTag, Version: version, Outcome: hosted.OutcomeSuccess, Detail: "change=add tag=" + strconv.Quote(route.tag)})
+	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedDistTag, Version: version, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"change": "add", "tag": route.tag}})
 	w.ok(pkg)
 }
 
@@ -769,6 +768,6 @@ func (w *writeCall) removeDistTag(route writeRoute) {
 		w.internalError("delete dist-tag", err)
 		return
 	}
-	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedDistTag, Outcome: hosted.OutcomeSuccess, Detail: "change=remove tag=" + strconv.Quote(route.tag)})
+	w.report(hosted.Event{Kind: hosted.EventChange, Action: audit.ActionHostedDistTag, Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"change": "remove", "tag": route.tag}})
 	w.ok(pkg)
 }

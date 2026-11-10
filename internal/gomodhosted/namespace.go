@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/api"
@@ -109,7 +108,7 @@ func (u *uploadCall) checkGuardrail(modulePath string) bool {
 	for _, warn := range verdict.Warnings {
 		e.report(ctx, u.reg, u.principal, hosted.Event{
 			Kind: hosted.EventChange, Action: api.GuardrailAuditAction(warn.Kind), Name: modulePath, Outcome: hosted.OutcomeSuccess,
-			Detail: "operation=upload message=" + strconv.Quote(warn.Message) + " mirrors=" + strconv.Quote(strings.Join(warn.MirrorRegistryIDs, ",")),
+			Metadata: map[string]any{"operation": "upload", "message": warn.Message, "mirror_registry_ids": warn.MirrorRegistryIDs},
 		})
 	}
 	return true
@@ -143,6 +142,6 @@ func (u *uploadCall) recordEverHosted(modulePath string) {
 	slog.ErrorContext(ctx, "go module upload: recording the path in the ever-hosted record failed", "module", modulePath, "registry_id", u.reg.ID, "err", err)
 	e.report(ctx, u.reg, u.principal, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: modulePath,
-		Outcome: hosted.OutcomeFailed, Detail: "operation=upload ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+		Outcome: hosted.OutcomeFailed, Metadata: map[string]any{"operation": "upload", "ever_hosted": "unrecorded", "error": err.Error()},
 	})
 }

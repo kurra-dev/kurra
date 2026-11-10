@@ -15,16 +15,17 @@ type Event struct {
 	Actor    string // authenticated identity (user, service token, ...)
 	Action   string // e.g. "fetch", "block", "block-release"
 	Artifact string // registry.Artifact.CacheKey(), when applicable
-	Detail   string
+	// Detail is the free-text line older events carry. New events leave it
+	// empty and put everything in Metadata; it stays so stored rows still
+	// read back and verify.
+	Detail string
 
-	// Metadata is structured, machine-queryable context — actor IP/user-
-	// agent, a role change's before/after, an export's row-count/digest,
-	// and so on. Detail stays the free-text human-readable one-liner shown
-	// in the Activity tab; Metadata is the extension point for anything a
-	// future caller needs to filter or verify programmatically, without
-	// ever requiring a new column — see the migration that added this
-	// field's own doc comment. Nil/omitted is exactly as valid as an empty
-	// map; a caller with nothing structured to add sets nothing.
+	// Metadata is the event's context as JSON: the ids, names and values
+	// the action touched (snake_case keys), "changes" (see Changes) for a
+	// settings or policy write, "error" for a failure. Record adds the
+	// request origin ("ip", "user_agent") from a context carrying
+	// WithRequestOrigin. Values must survive a JSON round trip; Record
+	// normalises them so the stored row hashes the same on read-back.
 	Metadata map[string]any
 
 	// TenantID scopes this Event to a tenant. Empty for an
@@ -189,15 +190,20 @@ func NewLogger(base *slog.Logger, store Store) *Logger {
 // client that disconnects after the audited action committed does not
 // lose the record.
 func (l *Logger) Record(ctx context.Context, e Event) error {
-	l.slog.LogAttrs(ctx, slog.LevelInfo, "audit",
+	e.Metadata = withOrigin(ctx, e.Metadata)
+	e.Metadata = normalizeMetadata(e.Metadata)
+	attrs := []slog.Attr{
 		slog.String("actor", e.Actor),
 		slog.String("action", e.Action),
 		slog.String("artifact", e.Artifact),
-		slog.String("detail", e.Detail),
 		slog.String("tenant_id", e.TenantID),
 		slog.String("organization_id", e.OrganizationID),
 		slog.Any("metadata", e.Metadata),
-	)
+	}
+	if e.Detail != "" {
+		attrs = append(attrs, slog.String("detail", e.Detail))
+	}
+	l.slog.LogAttrs(ctx, slog.LevelInfo, "audit", attrs...)
 	if l.store == nil {
 		return nil
 	}

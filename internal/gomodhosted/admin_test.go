@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -14,6 +15,12 @@ import (
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/hosted"
 )
+
+// metaList is the string list ev's metadata holds under key.
+func metaList(ev hosted.Event, key string) []string {
+	s, _ := ev.Metadata[key].([]string)
+	return s
+}
 
 // adminPath is the admin route of a registry's removal, restore or purge.
 func (e *env) adminPath(registryID, action string) string {
@@ -467,7 +474,7 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"module": testModule, "version": "v1.0.0"})
 		if ev := rec.last(t); ev.Kind != hosted.EventDelete || ev.Name != testModule || ev.Outcome != hosted.OutcomeSuccess ||
-			!strings.Contains(ev.Detail, "via=admin") || !strings.Contains(ev.Detail, "scope=version") || !strings.Contains(ev.Detail, "v1.0.0") ||
+			ev.Metadata["via"] != "admin" || ev.Metadata["scope"] != "version" || !slices.Equal(metaList(ev, "versions"), []string{"v1.0.0"}) ||
 			ev.Actor == "" || ev.Registry.ID != e.hosted {
 			t.Fatalf("remove event = %+v", ev)
 		}
@@ -483,15 +490,15 @@ func TestAdmin_AuditsEveryChange(t *testing.T) {
 			t.Fatalf("restore event = %+v", ev)
 		}
 		e.mustAdmin(t, http.StatusOK, "remove", tokenAdmin, adminBody{"module": testModule})
-		if ev := rec.last(t); ev.Kind != hosted.EventDelete || !strings.Contains(ev.Detail, "scope=module") || !strings.Contains(ev.Detail, "v1.0.0") || !strings.Contains(ev.Detail, "v1.2.0") {
+		if ev := rec.last(t); ev.Kind != hosted.EventDelete || ev.Metadata["scope"] != "module" || !slices.Contains(metaList(ev, "versions"), "v1.0.0") || !slices.Contains(metaList(ev, "versions"), "v1.2.0") {
 			t.Fatalf("remove module event = %+v", ev)
 		}
 		e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, adminBody{"module": testModule, "version": "v1.0.0"})
-		if ev := rec.last(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedPurge || !strings.Contains(ev.Detail, "scope=version") || !strings.Contains(ev.Detail, "v1.0.0") {
+		if ev := rec.last(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedPurge || ev.Metadata["scope"] != "version" || !slices.Contains(metaList(ev, "versions"), "v1.0.0") {
 			t.Fatalf("purge event = %+v", ev)
 		}
 		e.mustAdmin(t, http.StatusOK, "purge", tokenAdmin, adminBody{"module": testModule})
-		if ev := rec.last(t); ev.Action != audit.ActionHostedPurge || !strings.Contains(ev.Detail, "scope=module") {
+		if ev := rec.last(t); ev.Action != audit.ActionHostedPurge || ev.Metadata["scope"] != "module" {
 			t.Fatalf("purge module event = %+v", ev)
 		}
 	})

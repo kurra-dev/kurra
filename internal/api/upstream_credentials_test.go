@@ -627,7 +627,7 @@ func TestUpstreamCredentials_AuditEvents(t *testing.T) {
 		t.Fatalf("events = %+v, want %v", e.audit.events, want)
 	}
 	for i, ev := range e.audit.events {
-		if ev.Action != want[i] || ev.TenantID != "t1" || ev.Actor != "u-admin" || !strings.Contains(ev.Detail, "credential_id="+c.ID) {
+		if ev.Action != want[i] || ev.TenantID != "t1" || ev.Actor != "u-admin" || ev.Metadata["credential_id"] != c.ID || ev.Detail != "" {
 			t.Errorf("event %d = %+v, want action %s for %s", i, ev, want[i], c.ID)
 		}
 		serialized, _ := json.Marshal(ev)
@@ -637,8 +637,11 @@ func TestUpstreamCredentials_AuditEvents(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(e.audit.events[1].Detail, "secret_rotated=true") {
-		t.Errorf("update event should record that the secret rotated: %q", e.audit.events[1].Detail)
+	if got := auditFieldJSON(e.audit.events[1], "changes"); got != `{"secret":{"changed":true}}` {
+		t.Errorf("update event should record only that the secret rotated: %s", got)
+	}
+	if e.audit.events[2].Metadata["name"] != c.Name {
+		t.Errorf("delete event should name the credential: %v", e.audit.events[2].Metadata)
 	}
 }
 

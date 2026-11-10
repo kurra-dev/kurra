@@ -360,7 +360,7 @@ func terraformAuthorize(c *gin.Context, deps Deps) {
 	// /me/tokens: only a user holding tokens:self, and a bearer caller only
 	// with tokens:write.
 	if principal.UserID == "" {
-		recordTokenCreateRefused(c, "unattributed_principal", "")
+		recordTokenCreateRefused(c, "unattributed_principal", nil)
 		refuseUnattributedTokens(c, principal)
 		return
 	}
@@ -559,16 +559,15 @@ func recordTerraformLoginMint(c *gin.Context, deps Deps, code terraformOAuthCode
 		return
 	}
 	ctx := c.Request.Context()
+	meta := tokenAuditMetadata(token, code.Role, scope)
+	meta["via"] = "terraform_login"
+	meta["ip"] = c.ClientIP()
+	meta["user_agent"] = c.Request.UserAgent()
 	event := audit.Event{
 		Actor:    code.UserID,
 		Action:   audit.ActionTokenCreate,
 		TenantID: code.TenantID,
-		Detail: fmt.Sprintf("name=%q role=%s permissions=%s registries=%s via=terraform_login",
-			"terraform login", code.Role, strings.Join(scope.Permissions, ","), registriesForAudit(scope)),
-		Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
-	}
-	if token.ExpiresAt != nil {
-		event.Detail += " expires_at=" + token.ExpiresAt.UTC().Format(time.RFC3339)
+		Metadata: meta,
 	}
 	if err := deps.Audit.Record(ctx, event); err != nil {
 		slog.WarnContext(ctx, "audit record failed", "err", err)

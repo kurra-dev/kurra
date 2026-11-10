@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -65,7 +66,7 @@ func TestTerraformLogin_BearerWithoutTokensWriteCannotApprove(t *testing.T) {
 		t.Fatalf("minted %d tokens", len(tokens.scoped))
 	}
 	events := eventsOf(store, audit.ActionTokenCreateRefused)
-	if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=tokens_write_required") || events[0].Metadata["token_id"] != "tok-ci" {
+	if len(events) != 1 || events[0].Metadata["reason"] != "tokens_write_required" || events[0].Metadata["token_id"] != "tok-ci" {
 		t.Fatalf("events = %+v, want one refusal naming tokens_write_required and the token", events)
 	}
 
@@ -90,7 +91,7 @@ func TestTerraformLogin_UnattributedPrincipalCannotApprove(t *testing.T) {
 		t.Fatalf("status = %d body %s, want 403", rec.Code, rec.Body)
 	}
 	events := eventsOf(store, audit.ActionTokenCreateRefused)
-	if len(events) != 1 || !strings.Contains(events[0].Detail, "reason=unattributed_principal") {
+	if len(events) != 1 || events[0].Metadata["reason"] != "unattributed_principal" {
 		t.Fatalf("events = %+v, want one refusal naming unattributed_principal", events)
 	}
 }
@@ -122,10 +123,14 @@ func TestTerraformLogin_MintIsAudited(t *testing.T) {
 	if e.Actor != "u1" || e.TenantID != "t1" {
 		t.Fatalf("event actor/tenant = %q/%q, want u1/t1", e.Actor, e.TenantID)
 	}
-	for _, want := range []string{`name="terraform login"`, "permissions=" + string(rbac.PermissionTerraformPull), "registries=all", "expires_at="} {
-		if !strings.Contains(e.Detail, want) {
-			t.Errorf("detail %q lacks %q", e.Detail, want)
-		}
+	m := e.Metadata
+	if m["name"] != "terraform login" || m["via"] != "terraform_login" || m["registry_scope"] != "all" ||
+		m["expires_at"] == nil || m["ip"] == nil || e.Detail != "" ||
+		!reflect.DeepEqual(m["permissions"], []any{string(rbac.PermissionTerraformPull)}) {
+		t.Errorf("metadata = %+v", m)
+	}
+	if _, ok := m["plaintext"]; ok {
+		t.Error("metadata carries the token plaintext")
 	}
 }
 

@@ -83,7 +83,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 		t.Fatal("a refused upload left a package or an ever-hosted record")
 	}
 	refused := e.auditEvents(audit.ActionHostedRefused)
-	if len(refused) != 1 || !strings.Contains(refused[0].Detail, "status=403") || !strings.Contains(refused[0].Detail, `name="kurra-test"`) {
+	if len(refused) != 1 || !metaIs(refused[0].Metadata, "status", http.StatusForbidden) || !metaIs(refused[0].Metadata, "name", "kurra-test") {
 		t.Fatalf("refusal audit events = %+v", refused)
 	}
 
@@ -179,7 +179,7 @@ func TestEverHosted_FailedUploadsRecordNothingAndFailedRecordsHeal(t *testing.T)
 	}
 	requireStatus(t, e.mirrorGet(mirrorFile("vfy-sup")), http.StatusOK)
 	failed := e.auditEvents(audit.ActionEverHostedRecordFailed)
-	if len(failed) != 1 || !strings.Contains(failed[0].Detail, `name="vfy-sup"`) {
+	if len(failed) != 1 || !metaIs(failed[0].Metadata, "name", "vfy-sup") {
 		t.Fatalf("record failure audit events = %+v", failed)
 	}
 	e.requirePackageServed(t, reg, "vfy-sup")
@@ -381,7 +381,7 @@ func TestGuardrail_UnreachableUpstreamFallsBackToCachedListings(t *testing.T) {
 	}
 	var found bool
 	for _, ev := range e.auditEvents(audit.ActionGuardrailProbeUnavailable) {
-		found = found || (strings.Contains(ev.Detail, "kurra-test") && strings.Contains(ev.Detail, n.mirror.ID))
+		found = found || (metaIs(ev.Metadata, "name", "kurra-test") && metaHas(ev.Metadata, "mirror_registry_ids", n.mirror.ID))
 	}
 	if !found {
 		t.Fatalf("no audit warning naming the name and the failed mirror: %+v", e.auditEvents(audit.ActionGuardrailProbeUnavailable))
@@ -524,7 +524,7 @@ func TestReservations_ProvidesAndObsoletesOfReservedNamesWarn(t *testing.T) {
 	if msg := out.Warnings[0].Message; !strings.Contains(msg, "vfy-rich-2.5") || !strings.Contains(msg, "reservation") || !strings.Contains(msg, holder.Slug) {
 		t.Errorf("message = %q", msg)
 	}
-	if got := e.auditEvents(audit.ActionHostedReservedCapability); len(got) != 2 || !strings.Contains(got[0].Detail, "operation=publish") {
+	if got := e.auditEvents(audit.ActionHostedReservedCapability); len(got) != 2 || !metaIs(got[0].Metadata, "operation", "publish") {
 		t.Fatalf("audit events = %+v", got)
 	}
 	// The package is stored and recorded under its own name only.

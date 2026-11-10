@@ -256,8 +256,8 @@ func TestEverHosted_ReleaseGuard(t *testing.T) {
 	}
 	last := e.audit.events[len(e.audit.events)-1]
 	if last.Action != audit.ActionEverHostedRelease || last.Actor != "u-admin" || last.TenantID != "t1" ||
-		!strings.Contains(last.Detail, `name="@acme/web"`) || !strings.Contains(last.Detail, "confirmed=true") ||
-		!strings.Contains(last.Detail, "all_versions_purged=false") {
+		last.Metadata["name"] != "@acme/web" || last.Metadata["ecosystem"] != "npm" || last.Metadata["confirmed"] != true ||
+		last.Metadata["all_versions_purged"] != false {
 		t.Fatalf("audit event = %+v", last)
 	}
 
@@ -269,7 +269,7 @@ func TestEverHosted_ReleaseGuard(t *testing.T) {
 		t.Fatalf("release of a fully purged name: %d %s", rec.Code, rec.Body.String())
 	}
 	last = e.audit.events[len(e.audit.events)-1]
-	if !strings.Contains(last.Detail, "all_versions_purged=true") || !strings.Contains(last.Detail, "confirmed=false") {
+	if last.Metadata["all_versions_purged"] != true || last.Metadata["confirmed"] != false {
 		t.Fatalf("audit event = %+v", last)
 	}
 

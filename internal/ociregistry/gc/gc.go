@@ -10,7 +10,7 @@ package gc
 import (
 	"context"
 	"log/slog"
-	"strconv"
+	"maps"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -146,25 +146,33 @@ func (j *Job) collect(ctx context.Context, reg registries.Registry, res *Result)
 	j.count(ctx, "objects", out.Objects)
 	j.count(ctx, "uploads", out.Uploads)
 	for _, m := range out.Cleaned {
-		j.audit(ctx, reg, audit.ActionHostedCleanup, m, "reason=untagged")
+		j.audit(ctx, reg, audit.ActionHostedCleanup, m, map[string]any{"reason": "untagged"})
 	}
 	for _, m := range out.Purged {
-		j.audit(ctx, reg, audit.ActionHostedPurge, m, "via=retention")
+		j.audit(ctx, reg, audit.ActionHostedPurge, m, map[string]any{"via": "retention"})
 	}
 	if j.OnPurged != nil && len(out.Purged) > 0 {
 		j.OnPurged(ctx, reg, out.Purged)
 	}
 }
 
-func (j *Job) audit(ctx context.Context, reg registries.Registry, action string, m ociregistry.RepoManifest, detail string) {
+// audit records action on m, with extra merged into the metadata.
+func (j *Job) audit(ctx context.Context, reg registries.Registry, action string, m ociregistry.RepoManifest, extra map[string]any) {
 	if j.Auditor == nil {
 		return
 	}
+	meta := map[string]any{
+		"registry_id": reg.ID,
+		"ecosystem":   string(reg.Ecosystem),
+		"name":        m.Repo,
+		"version":     m.Digest,
+	}
+	maps.Copy(meta, extra)
 	err := j.Auditor.Record(ctx, audit.Event{
 		Actor:    ociregistry.GCActor,
 		Action:   action,
 		TenantID: reg.TenantID,
-		Detail:   "registry_id=" + reg.ID + " ecosystem=" + string(reg.Ecosystem) + " name=" + strconv.Quote(m.Repo) + " version=" + strconv.Quote(m.Digest) + " " + detail,
+		Metadata: meta,
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "oci gc: audit record failed", "registry_id", reg.ID, "err", err)

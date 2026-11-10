@@ -169,7 +169,7 @@ func TestGovernance_AuditsUploadYankUnyankAndRemoval(t *testing.T) {
 	if got := gov.kinds(); strings.Join(got, ",") != strings.Join(want, ",") {
 		t.Fatalf("events = %v, want %v", got, want)
 	}
-	if ev := gov.events[1]; ev.Version != "1.0.0" || !strings.Contains(ev.Detail, `reason="why"`) {
+	if ev := gov.events[1]; ev.Version != "1.0.0" || !metaIs(ev.Metadata, "reason", "why") {
 		t.Fatalf("yank event = %+v", ev)
 	}
 }

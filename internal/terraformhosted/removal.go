@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -149,8 +148,6 @@ func writeAdminError(c *gin.Context, err error, what string) {
 	}
 }
 
-func quoteList(items []string) string { return strconv.Quote(strings.Join(items, ",")) }
-
 func moduleVersionNames(versions []terraformpackage.Version) []string {
 	names := make([]string, 0, len(versions))
 	for _, v := range versions {
@@ -201,21 +198,21 @@ func scopeOf(version string) string {
 func (e *Handler) reportRemoved(c *gin.Context, reg registries.Registry, name, version string, versions []string) {
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventDelete, Name: name, Outcome: hosted.OutcomeSuccess,
-		Detail: "scope=" + scopeOf(version) + " state=removed via=admin versions=" + quoteList(versions),
+		Metadata: map[string]any{"scope": scopeOf(version), "state": "removed", "via": "admin", "versions": versions},
 	})
 }
 
 func (e *Handler) reportRestored(c *gin.Context, reg registries.Registry, name, version string) {
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: name, Version: version, Outcome: hosted.OutcomeSuccess,
-		Detail: "via=admin",
+		Metadata: map[string]any{"via": "admin"},
 	})
 }
 
 func (e *Handler) reportPurged(c *gin.Context, reg registries.Registry, name, version string, versions []string) {
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: name, Outcome: hosted.OutcomeSuccess,
-		Detail: "scope=" + scopeOf(version) + " via=admin versions=" + quoteList(versions),
+		Metadata: map[string]any{"scope": scopeOf(version), "via": "admin", "versions": versions},
 	})
 }
 

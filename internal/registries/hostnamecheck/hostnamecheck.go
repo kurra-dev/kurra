@@ -10,6 +10,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"maps"
 	"sync"
 	"time"
 
@@ -173,7 +174,7 @@ func (j *Job) check(ctx context.Context, n registries.VerifiedHostname, at time.
 	switch res.Outcome {
 	case registries.HostnameCheckFailing:
 		if res.NewlyFailing {
-			j.audit(ctx, audit.ActionRegistryHostnameVerifyFailed, res.Registry, n.Hostname, "")
+			j.audit(ctx, audit.ActionRegistryHostnameVerifyFailed, res.Registry, n.Hostname, nil)
 			slog.WarnContext(ctx, "registry hostnames: hostname no longer points at its registry",
 				"registry_id", n.RegistryID, "tenant_id", n.TenantID)
 		}
@@ -181,22 +182,25 @@ func (j *Job) check(ctx context.Context, n registries.VerifiedHostname, at time.
 		if j.Invalidator != nil {
 			j.Invalidator.Invalidate(res.Registry)
 		}
-		j.audit(ctx, audit.ActionRegistryHostnameRelease, res.Registry, n.Hostname, " reason=verification_lapsed")
+		j.audit(ctx, audit.ActionRegistryHostnameRelease, res.Registry, n.Hostname, map[string]any{"reason": "verification_lapsed", "was_primary": res.Primary})
 		slog.WarnContext(ctx, "registry hostnames: hostname released after failing verification",
 			"registry_id", n.RegistryID, "tenant_id", n.TenantID, "was_primary", res.Primary)
 	}
 	return res.Outcome
 }
 
-func (j *Job) audit(ctx context.Context, action string, r registries.Registry, hostname, extra string) {
+// audit records action for hostname on r, with extra merged into the metadata.
+func (j *Job) audit(ctx context.Context, action string, r registries.Registry, hostname string, extra map[string]any) {
 	if j.Auditor == nil {
 		return
 	}
+	meta := map[string]any{"registry_id": r.ID, "hostname": hostname}
+	maps.Copy(meta, extra)
 	err := j.Auditor.Record(ctx, audit.Event{
 		Actor:    Actor,
 		Action:   action,
 		TenantID: r.TenantID,
-		Detail:   "registry_id=" + r.ID + " hostname=" + hostname + extra,
+		Metadata: meta,
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "registry hostnames: audit record failed", "registry_id", r.ID, "err", err)

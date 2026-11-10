@@ -177,6 +177,7 @@ func (h *Handler) recordEverHosted(ctx context.Context, reg registries.Registry,
 	slog.ErrorContext(ctx, "oci push: recording the repository in the ever-hosted record failed", "name", repo, "registry_id", reg.ID, "err", err)
 	h.report(ctx, reg, principal, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: auditText(repo),
-		Outcome: hosted.OutcomeFailed, Detail: "operation=" + strconv.Quote("PUT manifest") + " ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+		Outcome:  hosted.OutcomeFailed,
+		Metadata: map[string]any{"operation": "PUT manifest", "ever_hosted": "unrecorded", "error": err.Error()},
 	})
 }

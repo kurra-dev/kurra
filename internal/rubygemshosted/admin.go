@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -115,8 +113,6 @@ func versionNames(versions []rubygemspackage.Version) []string {
 	return names
 }
 
-func quoteList(items []string) string { return strconv.Quote(strings.Join(items, ",")) }
-
 // deleteBlobs deletes objects of the registry's tenant storage, for a purge.
 func (e *Handler) deleteBlobs(reg registries.Registry) func(ctx context.Context, keys []string) error {
 	owner := auth.Principal{TenantID: reg.TenantID}
@@ -170,7 +166,7 @@ func (e *Handler) removeVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: pkg.Name, Version: versionToken(v), Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=version state=removed via=admin",
+			Metadata: map[string]any{"scope": "version", "state": "removed", "via": "admin"},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: pkg.Name, State: rubygemspackage.StateRemoved, Versions: []string{versionToken(v)}})
 	}
@@ -208,7 +204,7 @@ func (e *Handler) removeGemHandler(regs RegistryLookup) gin.HandlerFunc {
 		versions := versionNames(removed)
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: pkg.Name, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=package state=removed via=admin versions=" + quoteList(versions),
+			Metadata: map[string]any{"scope": "package", "state": "removed", "via": "admin", "versions": versions},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: pkg.Name, State: rubygemspackage.StateRemoved, Versions: versions})
 	}
@@ -249,7 +245,7 @@ func (e *Handler) restoreVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: pkg.Name, Version: versionToken(v), Outcome: hosted.OutcomeSuccess,
-			Detail: "via=admin",
+			Metadata: map[string]any{"via": "admin"},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: pkg.Name, State: rubygemspackage.StateReady, Versions: []string{versionToken(v)}})
 	}
@@ -290,7 +286,7 @@ func (e *Handler) purgeVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: pkg.Name, Version: versionToken(v), Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=version via=admin",
+			Metadata: map[string]any{"scope": "version", "via": "admin"},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: pkg.Name, State: rubygemspackage.StatePurged, Versions: []string{versionToken(v)}})
 	}
@@ -327,7 +323,7 @@ func (e *Handler) purgeGemHandler(regs RegistryLookup) gin.HandlerFunc {
 		versions := versionNames(purged)
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: pkg.Name, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=package via=admin versions=" + quoteList(versions),
+			Metadata: map[string]any{"scope": "package", "via": "admin", "versions": versions},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: pkg.Name, State: rubygemspackage.StatePurged, Versions: versions})
 	}

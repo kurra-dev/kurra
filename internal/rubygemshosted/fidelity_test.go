@@ -339,38 +339,36 @@ func TestAuth_ChallengeAndCredentialStyles(t *testing.T) {
 func TestWrites_AreAudited(t *testing.T) {
 	eachStore(t, func(t *testing.T, e *env) {
 		router := e.router()
-		lastDetail := func() string { return e.audit.last(t).Detail }
-
 		mustPush(t, router, buildGem(t, gemOpts{version: "1.0.0"}))
-		if ev := e.audit.last(t); ev.Action != audit.ActionHostedPublish || !strings.Contains(ev.Detail, `name="kurra-test"`) || !strings.Contains(ev.Detail, `version="1.0.0"`) || !strings.Contains(ev.Detail, "outcome=success") {
+		if ev := e.audit.last(t); ev.Action != audit.ActionHostedPublish || !metaIs(ev.Metadata, "name", "kurra-test") || !metaIs(ev.Metadata, "version", "1.0.0") || !metaIs(ev.Metadata, "outcome", "success") {
 			t.Fatalf("push event = %+v", ev)
 		}
 
 		requireStatus(t, push(router, hostedURL, buildGem(t, gemOpts{version: "1.0.0", payload: "x"})), http.StatusConflict)
-		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, "outcome=conflict") || !strings.Contains(ev.Detail, `operation="push"`) || !strings.Contains(ev.Detail, `name="kurra-test"`) {
+		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !metaIs(ev.Metadata, "outcome", "conflict") || !metaIs(ev.Metadata, "operation", "push") || !metaIs(ev.Metadata, "name", "kurra-test") {
 			t.Errorf("duplicate push event = %+v", ev)
 		}
 		requireStatus(t, push(router, hostedURL, []byte("not a gem")), http.StatusBadRequest)
-		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="push"`) {
+		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !metaIs(ev.Metadata, "operation", "push") {
 			t.Errorf("invalid gem event = %+v", ev)
 		}
 		requireStatus(t, request(router, http.MethodPost, hostedURL+"/api/v1/gems", tokenReader, buildGem(t, gemOpts{version: "2.0.0"}), nil), http.StatusForbidden)
-		if d := lastDetail(); !strings.Contains(d, "outcome=refused") || !strings.Contains(d, string(rbac.PermissionRubyGemsPublish)) {
-			t.Errorf("permission refusal detail = %q", d)
+		if ev := e.audit.last(t); !metaIs(ev.Metadata, "outcome", "refused") || !metaHas(ev.Metadata, "reason", string(rbac.PermissionRubyGemsPublish)) {
+			t.Errorf("permission refusal metadata = %v", ev.Metadata)
 		}
 
 		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "9.9.9"), http.StatusNotFound)
-		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="yank"`) || !strings.Contains(ev.Detail, `version="9.9.9"`) {
+		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !metaIs(ev.Metadata, "operation", "yank") || !metaIs(ev.Metadata, "version", "9.9.9") {
 			t.Errorf("unknown version event = %+v", ev)
 		}
 		requireStatus(t, yank(router, tokenReader, "kurra-test", "1.0.0"), http.StatusForbidden)
 		// A token that may push but not delete is refused, and audited.
 		requireStatus(t, yank(router, "kurra_test", "kurra-test", "1.0.0"), http.StatusForbidden)
-		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, `operation="yank"`) || !strings.Contains(ev.Detail, string(rbac.PermissionRubyGemsDelete)) {
+		if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !metaIs(ev.Metadata, "operation", "yank") || !metaHas(ev.Metadata, "reason", string(rbac.PermissionRubyGemsDelete)) {
 			t.Errorf("publish-only yank event = %+v", ev)
 		}
 		requireStatus(t, yank(router, tokenAdmin, "kurra-test", "1.0.0"), http.StatusOK)
-		if ev := e.audit.last(t); ev.Action != audit.ActionHostedDelete || !strings.Contains(ev.Detail, `name="kurra-test"`) || !strings.Contains(ev.Detail, `version="1.0.0"`) || ev.Actor == "" {
+		if ev := e.audit.last(t); ev.Action != audit.ActionHostedDelete || !metaIs(ev.Metadata, "name", "kurra-test") || !metaIs(ev.Metadata, "version", "1.0.0") || ev.Actor == "" {
 			t.Errorf("yank event = %+v", ev)
 		}
 		before := len(e.audit.actions())
@@ -402,7 +400,7 @@ func TestUnsupportedOperations_AreRefusedClearly(t *testing.T) {
 		for _, method := range []string{http.MethodPost, http.MethodDelete} {
 			rec := request(router, method, hostedURL+"/api/v1/gems/kurra-test/owners", "kurra_test", nil, form)
 			requireStatus(t, rec, http.StatusNotImplemented)
-			if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !strings.Contains(ev.Detail, "outcome=unsupported") || !strings.Contains(ev.Detail, `operation="owners"`) || !strings.Contains(ev.Detail, `name="kurra-test"`) {
+			if ev := e.audit.last(t); ev.Action != audit.ActionHostedRefused || !metaIs(ev.Metadata, "outcome", "unsupported") || !metaIs(ev.Metadata, "operation", "owners") || !metaIs(ev.Metadata, "name", "kurra-test") {
 				t.Errorf("%s owners event = %+v", method, ev)
 			}
 		}
@@ -415,7 +413,7 @@ func TestUnsupportedOperations_AreRefusedClearly(t *testing.T) {
 				t.Errorf("api_key body = %q, want it to point at tokens", rec.Body.String())
 			}
 		}
-		if ev := e.audit.last(t); !strings.Contains(ev.Detail, `operation="api_key"`) {
+		if ev := e.audit.last(t); !metaIs(ev.Metadata, "operation", "api_key") {
 			t.Errorf("api_key event = %+v", ev)
 		}
 

@@ -55,13 +55,13 @@ func TestUpload_ListsThePackageAndReportsIt(t *testing.T) {
 		t.Errorf("main/binary-amd64/Packages:\n%s", packages)
 	}
 
-	var published []string
+	var published []map[string]any
 	for _, ev := range e.audits.take() {
 		if ev.Action == audit.ActionHostedPublish {
-			published = append(published, ev.Detail)
+			published = append(published, ev.Metadata)
 		}
 	}
-	if len(published) != 2 || !strings.Contains(published[0], `suite="stable"`) || !strings.Contains(published[0], `component="contrib"`) {
+	if len(published) != 2 || published[0]["suite"] != "stable" || published[0]["component"] != "contrib" {
 		t.Errorf("publish audit events = %v", published)
 	}
 }

@@ -644,11 +644,6 @@ export function useAccountMessages() {
         message: "Resource",
         comment: "Column header: the thing an event was about.",
       }),
-      colDetails: t({
-        id: "account.col-details",
-        message: "Details",
-        comment: "Column header: extra detail recorded with an event.",
-      }),
       colActivityTenant: t({
         id: "account.col-activity-tenant",
         message: "Tenant",
@@ -727,6 +722,12 @@ export function useAccountMessages() {
         message: "Details",
         comment:
           "Label in the expanded activity row: extra detail recorded with the event.",
+      }),
+      rowDetailRaw: t({
+        id: "account.row-detail-raw",
+        message: "Raw JSON",
+        comment:
+          "Label in the expanded activity row above the whole event exactly as the API returns it, shown as formatted JSON with line numbers.",
       }),
       copyResource: t({
         id: "account.copy-resource",

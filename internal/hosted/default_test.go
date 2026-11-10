@@ -3,7 +3,6 @@ package hosted
 import (
 	"context"
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -59,19 +58,19 @@ func TestReport_AuditAndUsage(t *testing.T) {
 		ev         Event
 		wantAction string
 		wantUsage  []usageCall
-		wantDetail []string
+		wantMeta   map[string]any
 	}{
 		{
 			"publish",
 			Event{Kind: EventPublish, Registry: hostedReg, Actor: "u1", OrganizationID: "org-a", Name: "@acme/x", Version: "1.0.0", Bytes: 500},
 			audit.ActionHostedPublish,
 			[]usageCall{{"tenant-a", "npm", 0, false}},
-			[]string{"registry_id=reg-1", `name="@acme/x"`, `version="1.0.0"`},
+			map[string]any{"registry_id": "reg-1", "name": "@acme/x", "version": "1.0.0"},
 		},
 		{
 			"delete",
 			Event{Kind: EventDelete, Registry: hostedReg, Actor: "u1", Name: "@acme/x", Version: "1.0.0"},
-			audit.ActionHostedDelete, nil, []string{`name="@acme/x"`},
+			audit.ActionHostedDelete, nil, map[string]any{"name": "@acme/x"},
 		},
 		{
 			"read is metered, not audited",
@@ -80,18 +79,18 @@ func TestReport_AuditAndUsage(t *testing.T) {
 		},
 		{
 			"change uses the given action and records the outcome",
-			Event{Kind: EventChange, Registry: hostedReg, Actor: "u1", Name: "@acme/x", Version: "1.0.0", Action: audit.ActionHostedDistTag, Outcome: OutcomeSuccess, Detail: "tag=beta"},
-			audit.ActionHostedDistTag, nil, []string{`name="@acme/x"`, `version="1.0.0"`, "outcome=success", "tag=beta"},
+			Event{Kind: EventChange, Registry: hostedReg, Actor: "u1", Name: "@acme/x", Version: "1.0.0", Action: audit.ActionHostedDistTag, Outcome: OutcomeSuccess, Metadata: map[string]any{"tag": "beta"}},
+			audit.ActionHostedDistTag, nil, map[string]any{"name": "@acme/x", "version": "1.0.0", "outcome": "success", "tag": "beta"},
 		},
 		{
 			"a refused attempt is audited under the refused action, even without a name",
-			Event{Kind: EventRefused, Registry: hostedReg, Actor: "u1", Outcome: OutcomeUnsupported, Detail: `operation="owner"`},
-			audit.ActionHostedRefused, nil, []string{"registry_id=reg-1", "outcome=unsupported", `operation="owner"`},
+			Event{Kind: EventRefused, Registry: hostedReg, Actor: "u1", Outcome: OutcomeUnsupported, Metadata: map[string]any{"operation": "owner"}},
+			audit.ActionHostedRefused, nil, map[string]any{"registry_id": "reg-1", "outcome": "unsupported", "operation": "owner"},
 		},
 		{
 			"registry change uses the given action",
-			Event{Kind: EventRegistryChange, Registry: hostedReg, Actor: "u1", Action: audit.ActionRegistryRestore, Detail: "reason=test"},
-			audit.ActionRegistryRestore, nil, []string{"slug=\"internal\"", "reason=test"},
+			Event{Kind: EventRegistryChange, Registry: hostedReg, Actor: "u1", Action: audit.ActionRegistryRestore, Metadata: map[string]any{"reason": "test"}},
+			audit.ActionRegistryRestore, nil, map[string]any{"registry_slug": "internal", "ecosystem": "npm", "kind": "hosted", "reason": "test"},
 		},
 	}
 	for _, tt := range tests {
@@ -116,9 +115,12 @@ func TestReport_AuditAndUsage(t *testing.T) {
 			if e.Action != tt.wantAction || e.TenantID != "tenant-a" || e.Actor != tt.ev.Actor || e.OrganizationID != tt.ev.OrganizationID {
 				t.Errorf("audit event = %+v", e)
 			}
-			for _, want := range tt.wantDetail {
-				if !strings.Contains(e.Detail, want) {
-					t.Errorf("detail %q lacks %q", e.Detail, want)
+			if e.Detail != "" {
+				t.Errorf("detail = %q, want empty", e.Detail)
+			}
+			for k, want := range tt.wantMeta {
+				if e.Metadata[k] != want {
+					t.Errorf("metadata[%q] = %v, want %v (all: %v)", k, e.Metadata[k], want, e.Metadata)
 				}
 			}
 		})

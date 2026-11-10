@@ -494,7 +494,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: published.Name, Version: versionLabel(published), Outcome: hosted.OutcomeSuccess, Bytes: up.size,
-			Detail: "branch=" + up.branch + " repositories=" + strings.Join(repoNames(repos), ",") + " filename=" + published.FileName() + " sha256=" + published.SHA256,
+			Metadata: map[string]any{"branch": up.branch, "repositories": repoNames(repos), "filename": published.FileName(), "sha256": published.SHA256},
 		})
 		c.JSON(http.StatusCreated, gin.H{
 			"ok": true, "name": published.Name, "version": published.Version, "arch": published.Arch,

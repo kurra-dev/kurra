@@ -6,7 +6,6 @@ import (
 	"math"
 	"net/http"
 	"slices"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 
@@ -116,6 +115,15 @@ func patchOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		ctx := c.Request.Context()
+		previous, err := deps.Org.GetOrganization(ctx, orgID)
+		if errors.Is(err, org.ErrNotFound) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "organization not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "organization lookup")
+			return
+		}
 		merged, err := patchOrgSettings(c, deps, orgID, set, remove)
 		if errors.Is(err, org.ErrNotFound) {
 			WriteError(c, http.StatusNotFound, CodeNotFound, "organization not found")
@@ -131,10 +139,7 @@ func patchOrgSettingsHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionOrganizationSettingsUpdate)
-			event.Detail = settingsAuditDetail(set)
-			if len(remove) > 0 {
-				event.Detail += " removed=" + strings.Join(remove, ",")
-			}
+			event.Metadata = settingsAuditMetadata(event.Metadata, previous.Settings, merged, set, remove)
 			event.TenantID = ""
 			event.OrganizationID = orgID
 			if err := deps.Audit.Record(ctx, event); err != nil {

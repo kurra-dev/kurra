@@ -134,7 +134,8 @@ func TestJob_Run(t *testing.T) {
 		t.Errorf("candidates = %v, want %v", store.candidates, want)
 	}
 	if len(rec.events) != 2 || rec.events[0].Action != audit.ActionHostedCleanup || rec.events[0].Actor != reaper.Actor ||
-		rec.events[0].TenantID != "t1" || !strings.Contains(rec.events[0].Detail, "registry_id=r1") {
+		rec.events[0].TenantID != "t1" || rec.events[0].Metadata["registry_id"] != "r1" ||
+		rec.events[0].Metadata["ecosystem"] != "apt" || rec.events[0].Metadata["files"] != 1 {
 		t.Errorf("audit events = %+v", rec.events)
 	}
 

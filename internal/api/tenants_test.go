@@ -8,6 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
 	"github.com/kurra-dev/kurra/internal/tenancy"
@@ -78,7 +79,8 @@ func TestUpdateTenantHandler(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
 			"t1": {ID: "t1", Name: "Platform Team", Slug: "platform"},
 		}}
-		deps := Deps{Tenancy: tenancyStore}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, Audit: auditLogger}
 
 		c, rec := newTenantAdminRequest(http.MethodPut, "t1", map[string]string{"name": "Platform Team (renamed)"})
 		c.Set(principalContextKey, auth.Principal{TenantID: "t1"})
@@ -94,6 +96,14 @@ func TestUpdateTenantHandler(t *testing.T) {
 		}
 		if got.Name != "Platform Team (renamed)" || got.Slug != "platform" {
 			t.Fatalf("got %+v, want name updated, slug unchanged", got)
+		}
+		if len(auditStore.events) != 1 {
+			t.Fatalf("audit events = %+v, want one", auditStore.events)
+		}
+		ev := auditStore.events[0]
+		if ev.Action != audit.ActionTenantUpdate || ev.Detail != "" || ev.Metadata["tenant_id"] != "t1" || ev.Metadata["slug"] != "platform" ||
+			auditFieldJSON(ev, "changes") != `{"name":{"new":"Platform Team (renamed)","old":"Platform Team"}}` {
+			t.Fatalf("audit event = %+v, want the old and new name", ev)
 		}
 	})
 
@@ -148,7 +158,8 @@ func TestUpdateOrgTenantHandler(t *testing.T) {
 		tenancyStore := &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
 			"t1": {ID: "t1", OrganizationID: "org1", Name: "Platform Team", Slug: "platform"},
 		}}
-		deps := Deps{Tenancy: tenancyStore}
+		auditLogger, auditStore := newRecordingAudit()
+		deps := Deps{Tenancy: tenancyStore, Audit: auditLogger}
 
 		c, rec := newOrgTenantRequest(http.MethodPut, "org1", "t1", map[string]string{"name": "Platform Team (renamed)"})
 		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1"})
@@ -157,6 +168,10 @@ func TestUpdateOrgTenantHandler(t *testing.T) {
 
 		if rec.Code != http.StatusOK {
 			t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+		}
+		if len(auditStore.events) != 1 ||
+			auditFieldJSON(auditStore.events[0], "changes") != `{"name":{"new":"Platform Team (renamed)","old":"Platform Team"}}` {
+			t.Fatalf("audit events = %+v, want one with the old and new name", auditStore.events)
 		}
 		var got tenancy.Tenant
 		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {

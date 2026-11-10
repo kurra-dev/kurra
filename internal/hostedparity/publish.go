@@ -2,6 +2,7 @@ package hostedparity
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -267,8 +268,12 @@ func RunPublish(t *testing.T, rig *PublishRig) {
 		if len(events) != 1 {
 			t.Fatalf("refused events = %+v, want exactly one", events)
 		}
-		if events[0].Outcome != outcome || !strings.Contains(events[0].Detail, mention) {
-			t.Errorf("refused event = outcome %q, detail %q; want outcome %q mentioning %q", events[0].Outcome, events[0].Detail, outcome, mention)
+		meta, err := json.Marshal(events[0].Metadata)
+		if err != nil {
+			t.Fatalf("marshal refused event metadata: %v", err)
+		}
+		if events[0].Outcome != outcome || !strings.Contains(string(meta), mention) {
+			t.Errorf("refused event = outcome %q, metadata %s; want outcome %q mentioning %q", events[0].Outcome, meta, outcome, mention)
 		}
 	}
 	oneDecide := func(t *testing.T, res PublishResult) hosted.Request {

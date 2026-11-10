@@ -95,13 +95,13 @@ func TestRemoval_TheFileIs404AtOnceAndTheNextIndexLeavesThePackageOut(t *testing
 	// Removing it twice finds nothing.
 	requireStatus(t, e.adminPost(e.hosted, "remove", tokenAdmin, ref("hello", "1.0", "amd64")), http.StatusNotFound)
 
-	var removed []string
+	var removed []map[string]any
 	for _, ev := range e.audits.take() {
 		if ev.Action == audit.ActionHostedDelete {
-			removed = append(removed, ev.Detail)
+			removed = append(removed, ev.Metadata)
 		}
 	}
-	if len(removed) != 1 || !strings.Contains(removed[0], "via=admin") || !strings.Contains(removed[0], `version="1.0/amd64"`) {
+	if len(removed) != 1 || removed[0]["via"] != "admin" || removed[0]["version"] != "1.0/amd64" {
 		t.Errorf("delete audit events = %v", removed)
 	}
 }

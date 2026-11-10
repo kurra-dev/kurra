@@ -175,7 +175,7 @@ func TestAudit_CreateAndDeleteCarryThePrefix(t *testing.T) {
 	}
 	for i, action := range []string{audit.ActionNetworkAllowlistCreate, audit.ActionNetworkAllowlistDelete} {
 		e := rec.events[i]
-		if e.Action != action || e.Actor != testUser || e.OrganizationID != "org1" || e.Detail != "10.20.0.0/16" ||
+		if e.Action != action || e.Actor != testUser || e.OrganizationID != "org1" ||
 			e.Metadata["prefix"] != "10.20.0.0/16" || e.Metadata["description"] != "artifactory" || e.Metadata["entry_id"] != created.ID {
 			t.Fatalf("event %d = %+v", i, e)
 		}

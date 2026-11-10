@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log/slog"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -213,16 +214,15 @@ func parseListFilterValues(c *gin.Context, name string, allowed []string) ([]str
 	return out, true
 }
 
-func recordJobAudit(c *gin.Context, deps Deps, orgID, action, detail string, metadata map[string]any) {
+func recordJobAudit(c *gin.Context, deps Deps, orgID, action string, metadata map[string]any) {
 	if deps.Audit == nil {
 		return
 	}
 	ctx := c.Request.Context()
 	event := newAuditEvent(c, action)
-	event.Detail = detail
 	event.TenantID = ""
 	event.OrganizationID = orgID
-	event.Metadata = metadata
+	maps.Copy(event.Metadata, metadata)
 	if err := deps.Audit.Record(ctx, event); err != nil {
 		slog.WarnContext(ctx, "audit record failed", "err", err)
 	}
@@ -318,7 +318,7 @@ func queueActionHandler(deps Deps, pause bool) gin.HandlerFunc {
 			writeJobAdminError(c, err, "job queue action")
 			return
 		}
-		recordJobAudit(c, deps, orgID, action, queue, map[string]any{"queue": queue})
+		recordJobAudit(c, deps, orgID, action, map[string]any{"queue": queue})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
@@ -489,7 +489,7 @@ func jobActionHandler(deps Deps, action string, fn func(context.Context, jobadmi
 			writeJobAdminError(c, err, action)
 			return
 		}
-		recordJobAudit(c, deps, orgID, action, job.Kind+" "+strconv.FormatInt(job.ID, 10), jobAuditMetadata(job))
+		recordJobAudit(c, deps, orgID, action, jobAuditMetadata(job))
 		c.JSON(http.StatusOK, toJobResponse(job))
 	}
 }
@@ -591,7 +591,7 @@ func runPeriodicJobHandler(deps Deps) gin.HandlerFunc {
 			writeJobAdminError(c, err, "run periodic job")
 			return
 		}
-		recordJobAudit(c, deps, orgID, audit.ActionPeriodicJobRun, job.Kind, jobAuditMetadata(job))
+		recordJobAudit(c, deps, orgID, audit.ActionPeriodicJobRun, jobAuditMetadata(job))
 		c.JSON(http.StatusCreated, toJobResponse(job))
 	}
 }

@@ -138,7 +138,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Browser session only, any role (403 for a bearer token): never anyone\nelse's activity, regardless of whether the caller separately holds the\n`audit:read` permission. Aggregates across every tenant of the caller's\nown organization where they have an account. Newest first. Events carry no\n`metadata`: it can name other members (a role change's target, for example).",
+                "description": "Browser session only, any role (403 for a bearer token): never anyone\nelse's activity, regardless of whether the caller separately holds the\n`audit:read` permission. Aggregates across every tenant of the caller's\nown organization where they have an account. Newest first. Events carry\ntheir `metadata` as the audit feeds do: the client ip, but no user agent.",
                 "produces": [
                     "application/json"
                 ],
@@ -4511,7 +4511,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `workload_identity:write` permission on `org_id` (owner organization role)\nand `service_principals:write` in the policy's tenant, which must be the caller's current\ntenant. A key present is set, an absent key is left as it is. The provider and tenant of a\npolicy cannot change (422): delete it and add another. The same validation as on create\napplies, and the scope fields (service principal, permissions, registry scope, registries)\nare held to the escalation rules only when one of them changes. Audited as\n`workload_identity.trust_policy.update` (the changed fields in Detail, the policy in Metadata).",
+                "description": "Requires the `workload_identity:write` permission on `org_id` (owner organization role)\nand `service_principals:write` in the policy's tenant, which must be the caller's current\ntenant. A key present is set, an absent key is left as it is. The provider and tenant of a\npolicy cannot change (422): delete it and add another. The same validation as on create\napplies, and the scope fields (service principal, permissions, registry scope, registries)\nare held to the escalation rules only when one of them changes. Audited as\n`workload_identity.trust_policy.update` (the policy, and each changed field's old and new value, in Metadata).",
                 "consumes": [
                     "application/json"
                 ],
@@ -25020,10 +25020,11 @@
                     "type": "string"
                 },
                 "detail": {
+                    "description": "Detail is the free-text line of events recorded before metadata\ncarried their context; newer events omit it.",
                     "type": "string"
                 },
                 "metadata": {
-                    "description": "Metadata is the event's structured context (for example ci_actor and\nservice_principal_id on a workload identity exchange), without the\nrequest origin (ip, user_agent). Keys vary by action; absent when the\nevent has none.",
+                    "description": "Metadata is the event's context: the ids, names and values it\ntouched, \"changes\" ({field: {old, new}}) for a settings or policy\nwrite, and the client \"ip\" for a request. The user agent is left\nout. Keys vary by action; absent when the event has none.",
                     "type": "object",
                     "additionalProperties": {}
                 },
@@ -27316,6 +27317,11 @@
                 },
                 "detail": {
                     "type": "string"
+                },
+                "metadata": {
+                    "description": "Metadata is the event's context, as in the audit feeds (ip included,\nuser agent left out); absent when the event has none.",
+                    "type": "object",
+                    "additionalProperties": {}
                 },
                 "tenant_name": {
                     "type": "string"

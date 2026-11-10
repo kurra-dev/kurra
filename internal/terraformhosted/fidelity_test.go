@@ -3,6 +3,7 @@ package terraformhosted_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -51,18 +52,28 @@ func (c *captured) reset() {
 	c.events, c.usage = nil, nil
 }
 
+// metaJSON is ev's metadata as compact JSON, keys sorted.
+func metaJSON(ev audit.Event) string {
+	b, err := json.Marshal(ev.Metadata)
+	if err != nil {
+		return err.Error()
+	}
+	return string(b)
+}
+
 // has reports whether an event of the action carries every fragment in its
-// detail.
+// JSON metadata, such as `"outcome":"success"`.
 func (c *captured) has(action string, fragments ...string) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 loop:
 	for _, ev := range c.events {
-		if ev.Action != action {
+		if ev.Action != action || ev.Detail != "" {
 			continue
 		}
+		meta := metaJSON(ev)
 		for _, f := range fragments {
-			if !strings.Contains(ev.Detail, f) {
+			if !strings.Contains(meta, f) {
 				continue loop
 			}
 		}
@@ -76,7 +87,7 @@ func (c *captured) describe() string {
 	defer c.mu.Unlock()
 	var b strings.Builder
 	for _, ev := range c.events {
-		b.WriteString(ev.Action + ": " + ev.Detail + "\n")
+		b.WriteString(ev.Action + ": " + metaJSON(ev) + "\n")
 	}
 	return b.String()
 }
@@ -404,7 +415,7 @@ func TestFidelity_UploadsAreAudited(t *testing.T) {
 		name := terraformpackage.ModuleName(nsAcme, modVPC, sysAWS)
 
 		e.mustUploadModule(t, nsAcme, modVPC, sysAWS, "1.0.0+build.7", archive)
-		if !cap.has(audit.ActionHostedPublish, `name="`+name+`"`, `version="1.0.0+build.7"`, "outcome=success", "sha256="+sha256Hex(archive), "size="+strconv.Itoa(len(archive))) {
+		if !cap.has(audit.ActionHostedPublish, `"name":"`+name+`"`, `"version":"1.0.0+build.7"`, `"outcome":"success"`, `"sha256":"`+sha256Hex(archive)+`"`, `"size":`+strconv.Itoa(len(archive))) {
 			t.Fatalf("no publish audit line with the module, display version, sha256 and size:\n%s", cap.describe())
 		}
 
@@ -416,20 +427,20 @@ func TestFidelity_UploadsAreAudited(t *testing.T) {
 		}{
 			{"duplicate in another spelling", func() *httptest.ResponseRecorder {
 				return e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "v1.0.0", moduleArchive(t, "dup"))
-			}, http.StatusConflict, []string{"outcome=conflict", `version="1.0.0"`}},
+			}, http.StatusConflict, []string{`"outcome":"conflict"`, `"version":"1.0.0"`}},
 			{"bad version", func() *httptest.ResponseRecorder {
 				return e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "latest", archive)
-			}, http.StatusBadRequest, []string{"outcome=refused", `version="latest"`, "status=400"}},
+			}, http.StatusBadRequest, []string{`"outcome":"refused"`, `"version":"latest"`, `"status":400`}},
 			{"not a module archive", func() *httptest.ResponseRecorder {
 				return e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "2.0.0", []byte("not an archive"))
-			}, http.StatusBadRequest, []string{"outcome=refused", "invalid module archive"}},
+			}, http.StatusBadRequest, []string{`"outcome":"refused"`, "invalid module archive"}},
 			{"missing archive", func() *httptest.ResponseRecorder {
 				return e.uploadModule(t, e.hosted.ID, nsAcme, modVPC, sysAWS, "2.0.0", nil)
-			}, http.StatusBadRequest, []string{"outcome=refused", "missing"}},
+			}, http.StatusBadRequest, []string{`"outcome":"refused"`, "missing"}},
 			{"no write permission", func() *httptest.ResponseRecorder {
 				return e.post(t, tokenReader, e.moduleUploadPath(e.hosted.ID),
 					[][2]string{{"namespace", nsAcme}, {"name", modVPC}, {"system", sysAWS}, {"version", "3.0.0"}}, []file{{"archive", "m.tar.gz", archive}})
-			}, http.StatusForbidden, []string{"outcome=refused", string(rbac.PermissionTerraformPublish)}},
+			}, http.StatusForbidden, []string{`"outcome":"refused"`, string(rbac.PermissionTerraformPublish)}},
 		}
 		for _, tc := range refusals {
 			cap.reset()
@@ -459,7 +470,7 @@ func TestFidelity_ProviderUploadsAreAudited(t *testing.T) {
 		e.registerKey(t, e.hosted.ID, s)
 		r := newRelease(t, s, "random", "1.0.0", "linux_amd64", "darwin_arm64")
 		e.mustUploadProvider(t, nsAcme, r, "5.0")
-		if !cap.has(audit.ActionHostedPublish, `name="acme/random"`, `version="1.0.0"`, "outcome=success", "platforms=2") {
+		if !cap.has(audit.ActionHostedPublish, `"name":"acme/random"`, `"version":"1.0.0"`, `"outcome":"success"`, `"platforms":2`) {
 			t.Fatalf("no publish audit line:\n%s", cap.describe())
 		}
 
@@ -469,7 +480,7 @@ func TestFidelity_ProviderUploadsAreAudited(t *testing.T) {
 		if rec := e.uploadProvider(t, e.hosted.ID, nsAcme, r, "5.0"); rec.Code != http.StatusConflict {
 			t.Fatalf("repeat: %s", describe(rec))
 		}
-		if !cap.has(audit.ActionHostedRefused, "outcome=conflict", `name="acme/random"`) {
+		if !cap.has(audit.ActionHostedRefused, `"outcome":"conflict"`, `"name":"acme/random"`) {
 			t.Errorf("no audit line for the repeat:\n%s", cap.describe())
 		}
 
@@ -479,7 +490,7 @@ func TestFidelity_ProviderUploadsAreAudited(t *testing.T) {
 		if rec := e.uploadProvider(t, e.hosted.ID, nsAcme, armored, "5.0"); rec.Code != http.StatusBadRequest {
 			t.Fatalf("armored signature: %s", describe(rec))
 		}
-		if !cap.has(audit.ActionHostedRefused, "outcome=refused", "ASCII-armored") {
+		if !cap.has(audit.ActionHostedRefused, `"outcome":"refused"`, "ASCII-armored") {
 			t.Errorf("no audit line for the armored signature:\n%s", cap.describe())
 		}
 
@@ -488,7 +499,7 @@ func TestFidelity_ProviderUploadsAreAudited(t *testing.T) {
 		if rec := e.uploadProvider(t, e.hosted.ID, nsAcme, stranger, "5.0"); rec.Code != http.StatusBadRequest {
 			t.Fatalf("unknown signer: %s", describe(rec))
 		}
-		if !cap.has(audit.ActionHostedRefused, "outcome=refused", "not made by a key registered") {
+		if !cap.has(audit.ActionHostedRefused, `"outcome":"refused"`, "not made by a key registered") {
 			t.Errorf("no audit line for the unknown signer:\n%s", cap.describe())
 		}
 	})
@@ -509,7 +520,7 @@ func TestFidelity_WriteMethodsOnProtocolRoutesAreRefusedAndAudited(t *testing.T)
 			if !strings.Contains(rec.Body.String(), "terraform-modules") || !strings.Contains(rec.Body.String(), `"errors"`) {
 				t.Errorf("%s: body = %s, want an errors body that points at the admin upload endpoints", method, rec.Body.String())
 			}
-			if !cap.has(audit.ActionHostedRefused, "outcome=unsupported", "status=405", method) {
+			if !cap.has(audit.ActionHostedRefused, `"outcome":"unsupported"`, `"status":405`, `"operation":"`+method+` `) {
 				t.Errorf("%s: no unsupported audit line:\n%s", method, cap.describe())
 			}
 		}

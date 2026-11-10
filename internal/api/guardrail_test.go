@@ -144,7 +144,7 @@ func TestShadowOverrides_SetListRemoveAndAudit(t *testing.T) {
 		t.Fatalf("audit actions = %v", got)
 	}
 	ev := e.audit.events[0]
-	if ev.Actor != "u-admin" || ev.TenantID != "t1" || !strings.Contains(ev.Detail, `name="left-pad"`) || !strings.Contains(ev.Detail, "ecosystem=npm") {
+	if ev.Actor != "u-admin" || ev.TenantID != "t1" || ev.Metadata["name"] != "left-pad" || ev.Metadata["ecosystem"] != "npm" {
 		t.Fatalf("set audit event = %+v", ev)
 	}
 }

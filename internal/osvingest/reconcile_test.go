@@ -210,8 +210,8 @@ func TestReconcile_AuditsAsOperator(t *testing.T) {
 		if e.TenantID != "" || e.OrganizationID != "" {
 			t.Errorf("%s scoped to tenant %q org %q, want deployment-level", e.Action, e.TenantID, e.OrganizationID)
 		}
-		if e.Metadata["reason"] == nil || e.Detail == "" {
-			t.Errorf("%s metadata = %v detail = %q", e.Action, e.Metadata, e.Detail)
+		if e.Metadata["reason"] == nil || e.Metadata["ecosystem"] == nil {
+			t.Errorf("%s metadata = %v", e.Action, e.Metadata)
 		}
 	}
 }

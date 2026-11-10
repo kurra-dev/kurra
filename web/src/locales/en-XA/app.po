@@ -121,12 +121,6 @@ msgstr ""
 msgid "account.col-created"
 msgstr ""
 
-#. Column header: extra detail recorded with an event.
-#. js-lingui-explicit-id
-#: src/app/screens/account/account.messages.ts
-msgid "account.col-details"
-msgstr ""
-
 #. Column header: the browser and operating system of a session.
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
@@ -689,6 +683,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/account/account.messages.ts
 msgid "account.row-detail-details"
+msgstr ""
+
+#. Label in the expanded activity row above the whole event exactly as the API returns it, shown as formatted JSON with line numbers.
+#. js-lingui-explicit-id
+#: src/app/screens/account/account.messages.ts
+msgid "account.row-detail-raw"
 msgstr ""
 
 #. Label in the expanded activity row: the thing the event was about.
@@ -1793,12 +1793,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/activity/activity.messages.ts
 msgid "activity.col-actor"
-msgstr ""
-
-#. Table column: extra information recorded with the event.
-#. js-lingui-explicit-id
-#: src/app/screens/activity/activity.messages.ts
-msgid "activity.col-details"
 msgstr ""
 
 #. Table column: the thing the event is about, such as a registry or package. Noun.

@@ -109,14 +109,9 @@ func reconcileWith(ctx context.Context, store osv.Store, enqueue jobqueue.Enqueu
 }
 
 func record(ctx context.Context, rec Recorder, action, ecosystem, reason string) {
-	verb := "enabled"
-	if action == audit.ActionOSVSyncDisable {
-		verb = "disabled"
-	}
 	event := audit.Event{
 		Actor:  audit.ActorOperatorConfig,
 		Action: action,
-		Detail: fmt.Sprintf("proactive OSV sync %s for %s (%s)", verb, ecosystem, reason),
 		Metadata: map[string]any{
 			"ecosystem": ecosystem,
 			"reason":    reason,

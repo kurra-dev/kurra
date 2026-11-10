@@ -261,7 +261,7 @@ func (h *Handler) upload(c *gin.Context, reg registries.Registry, principal auth
 	}
 	h.oci.Report(ctx, reg, principal, hosted.Event{
 		Kind: hosted.EventPublish, Name: pub.Name, Version: pub.Version, Outcome: hosted.OutcomeSuccess, Bytes: pub.SizeBytes,
-		Detail: "via=upload repository=" + strconv.Quote(pub.Repository) + " provenance=" + strconv.FormatBool(pub.HasProvenance),
+		Metadata: map[string]any{"via": "upload", "repository": pub.Repository, "provenance": pub.HasProvenance},
 	})
 	h.oci.RecordEverHosted(ctx, reg, principal, pub.Repository)
 	return pub, nil
@@ -278,7 +278,7 @@ func (h *Handler) reportRefused(ctx context.Context, reg registries.Registry, pr
 	}
 	h.oci.Report(ctx, reg, principal, hosted.Event{
 		Kind: hosted.EventRefused, Name: name, Version: version, Outcome: outcome,
-		Detail: "operation=" + strconv.Quote("upload chart") + " status=" + strconv.Itoa(e.status) + " reason=" + strconv.Quote(e.message),
+		Metadata: map[string]any{"operation": "upload chart", "status": e.status, "reason": e.message},
 	})
 }
 

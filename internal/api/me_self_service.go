@@ -3,8 +3,8 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"sort"
 	"strconv"
@@ -92,7 +92,7 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 		}
 		if fe := tokenNameProblem(req.Name); fe != nil {
 			if fe.Message == "is reserved" {
-				recordTokenCreateRefused(c, "reserved_name", "")
+				recordTokenCreateRefused(c, "reserved_name", nil)
 			}
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, fe.Field+" "+fe.Message, *fe)
 			return
@@ -124,10 +124,7 @@ func createMyTokenHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTokenCreate)
-			event.Detail = fmt.Sprintf("name=%q role=%s permissions=%s registries=%s", name, principal.Role, strings.Join(scope.Permissions, ","), registriesForAudit(scope))
-			if token.ExpiresAt != nil {
-				event.Detail += " expires_at=" + token.ExpiresAt.UTC().Format(time.RFC3339)
-			}
+			maps.Copy(event.Metadata, tokenAuditMetadata(token, string(principal.Role), scope))
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
@@ -309,7 +306,7 @@ func revokeMyTokenHandler(deps Deps) gin.HandlerFunc {
 					}
 					if deps.Audit != nil {
 						event := newAuditEvent(c, audit.ActionTokenRevoke)
-						event.Detail = "token_id=" + tokenID
+						event.Metadata["token_id"] = tokenID
 						// The tenant that actually holds the token, which
 						// can be a sibling tenant of the caller's own
 						// organization — see reachableTenantsForIdentity's
@@ -436,7 +433,7 @@ func revokeMySessionHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionSessionRevoke)
-			event.Detail = "session_id=" + sessionID
+			event.Metadata["session_id"] = sessionID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
@@ -483,7 +480,8 @@ func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionSessionRevokeAll)
-			event.Detail = "self, excludes current session"
+			event.Metadata["target_user_id"] = principal.UserID
+			event.Metadata["kept_current_session"] = true
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)
 			}
@@ -498,11 +496,14 @@ func revokeMyOtherSessionsHandler(deps Deps) gin.HandlerFunc {
 // directly so callers never need to resolve a tenant ID to a name
 // themselves.
 type myActivityRow struct {
-	Action     string    `json:"action"`
-	Artifact   string    `json:"artifact,omitempty"`
-	Detail     string    `json:"detail,omitempty"`
-	TenantName string    `json:"tenant_name,omitempty"`
-	CreatedAt  time.Time `json:"created_at"`
+	Action     string `json:"action"`
+	Artifact   string `json:"artifact,omitempty"`
+	Detail     string `json:"detail,omitempty"`
+	TenantName string `json:"tenant_name,omitempty"`
+	// Metadata is the event's context, as in the audit feeds (ip included,
+	// user agent left out); absent when the event has none.
+	Metadata  map[string]any `json:"metadata,omitempty"`
+	CreatedAt time.Time      `json:"created_at"`
 } //@name MyActivityEvent
 
 // myActivityMeta carries this endpoint's pagination and filtering
@@ -541,8 +542,8 @@ type myActivityMeta struct {
 // @Description	Browser session only, any role (403 for a bearer token): never anyone
 // @Description	else's activity, regardless of whether the caller separately holds the
 // @Description	`audit:read` permission. Aggregates across every tenant of the caller's
-// @Description	own organization where they have an account. Newest first. Events carry no
-// @Description	`metadata`: it can name other members (a role change's target, for example).
+// @Description	own organization where they have an account. Newest first. Events carry
+// @Description	their `metadata` as the audit feeds do: the client ip, but no user agent.
 // @Tags			me
 // @Produce		json
 // @Security		BearerAuth
@@ -629,6 +630,7 @@ func listMyActivityHandler(deps Deps) gin.HandlerFunc {
 				Artifact:   m.event.Artifact,
 				Detail:     m.event.Detail,
 				TenantName: m.tenantName,
+				Metadata:   feedMetadata(m.event.Metadata),
 				CreatedAt:  m.event.CreatedAt,
 			}
 		}

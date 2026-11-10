@@ -8,7 +8,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
 
@@ -150,11 +149,11 @@ func (e *Handler) newWrite(c *gin.Context, op, name, version string) *writeCall 
 func (w *writeCall) fail(status int, outcome, message string) {
 	cargoError(w.c, status, message)
 	w.h.report(w.c.Request.Context(), w.reg, w.principal, hosted.Event{
-		Kind:    hosted.EventRefused,
-		Name:    w.name,
-		Version: w.version,
-		Outcome: outcome,
-		Detail:  "operation=" + strconv.Quote(w.op) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+		Kind:     hosted.EventRefused,
+		Name:     w.name,
+		Version:  w.version,
+		Outcome:  outcome,
+		Metadata: map[string]any{"operation": w.op, "status": status, "reason": message},
 	})
 }
 

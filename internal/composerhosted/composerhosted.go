@@ -146,9 +146,9 @@ func (e *Handler) meterRead(c *gin.Context, reg registries.Registry, name, versi
 // pointing at the upload endpoint, and is audited as an unsupported operation.
 func (e *Handler) ServeUnsupported(c *gin.Context, reg registries.Registry) {
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
-		Kind:    hosted.EventRefused,
-		Outcome: hosted.OutcomeUnsupported,
-		Detail:  "operation=" + strconv.Quote("composer "+c.Request.Method) + " status=405",
+		Kind:     hosted.EventRefused,
+		Outcome:  hosted.OutcomeUnsupported,
+		Metadata: map[string]any{"operation": "composer " + c.Request.Method, "status": http.StatusMethodNotAllowed},
 	})
 	c.Header("Allow", "GET, HEAD")
 	c.String(http.StatusMethodNotAllowed, "the Composer repository protocol is read-only; upload packages through the registry's composer-packages admin endpoint")

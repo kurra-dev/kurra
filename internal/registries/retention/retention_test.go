@@ -272,8 +272,8 @@ func TestRunAuditsEachPurge(t *testing.T) {
 	}
 	ev := e.audit.events[0]
 	if ev.Action != audit.ActionRegistryRetentionPurge || ev.Actor != retention.Actor || ev.TenantID != "t1" ||
-		!strings.Contains(ev.Detail, "registry_id=r1") || !strings.Contains(ev.Detail, "deleted_objects=1") ||
-		!strings.Contains(ev.Detail, "resumed=false") {
+		ev.Metadata["registry_id"] != "r1" || ev.Metadata["deleted_objects"] != 1 ||
+		ev.Metadata["resumed"] != false {
 		t.Fatalf("event = %+v", ev)
 	}
 
@@ -318,7 +318,7 @@ func TestRunResumesAfterACrash(t *testing.T) {
 	if e.has("r1/a") || e.store.get("r1").ContentDeletedAt == nil {
 		t.Fatal("recovery run did not finish the purge")
 	}
-	if !strings.Contains(e.audit.events[len(e.audit.events)-1].Detail, "resumed=true") {
+	if e.audit.events[len(e.audit.events)-1].Metadata["resumed"] != true {
 		t.Fatalf("audit = %+v", e.audit.events)
 	}
 

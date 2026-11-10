@@ -110,7 +110,11 @@ func (j *Job) record(ctx context.Context, t tenancy.Tenant, objects int) {
 		Action:         audit.ActionTenantPurgeComplete,
 		TenantID:       t.ID,
 		OrganizationID: t.OrganizationID,
-		Detail:         fmt.Sprintf("tenant_id=%s slug=%s deleted_objects=%d", t.ID, t.Slug, objects),
+		Metadata: map[string]any{
+			"tenant_id":       t.ID,
+			"tenant_slug":     t.Slug,
+			"deleted_objects": objects,
+		},
 	})
 	if err != nil {
 		slog.WarnContext(ctx, "audit record failed", "err", err)

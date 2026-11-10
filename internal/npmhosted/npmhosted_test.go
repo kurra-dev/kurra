@@ -684,6 +684,30 @@ func (r *recordingAudit) all() []audit.Event {
 	return append([]audit.Event(nil), r.events...)
 }
 
+// metaHas reports whether e's metadata holds every key of want with an equal
+// value, compared as JSON.
+func metaHas(e audit.Event, want map[string]any) bool {
+	for k, v := range want {
+		got, ok := e.Metadata[k]
+		if !ok {
+			return false
+		}
+		g, _ := json.Marshal(got)
+		w, _ := json.Marshal(v)
+		if string(g) != string(w) {
+			return false
+		}
+	}
+	return true
+}
+
+// metaContains reports whether e's metadata value under key, as text,
+// contains sub.
+func metaContains(e audit.Event, key, sub string) bool {
+	got, ok := e.Metadata[key]
+	return ok && strings.Contains(fmt.Sprint(got), sub)
+}
+
 func buildNpmPublishBody(name, version, tarballContent string) []byte {
 	body, _ := json.Marshal(map[string]any{
 		"name":      name,

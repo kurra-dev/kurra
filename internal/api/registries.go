@@ -3,7 +3,6 @@ package api
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -198,13 +197,21 @@ func invalidateRegistry(deps Deps, r registries.Registry) {
 	}
 }
 
-func recordRegistryAudit(c *gin.Context, deps Deps, action string, r registries.Registry, extra string) {
+// recordRegistryAudit records action on r, with the registry's identity and
+// extra in Metadata.
+func recordRegistryAudit(c *gin.Context, deps Deps, action string, r registries.Registry, extra map[string]any) {
 	if deps.Audit == nil {
 		return
 	}
 	event := newAuditEvent(c, action)
 	event.TenantID = r.TenantID
-	event.Detail = "registry_id=" + r.ID + " slug=" + strconv.Quote(r.Slug) + " ecosystem=" + string(r.Ecosystem) + " kind=" + string(r.Kind) + extra
+	for k, v := range extra {
+		event.Metadata[k] = v
+	}
+	event.Metadata["registry_id"] = r.ID
+	event.Metadata["slug"] = r.Slug
+	event.Metadata["ecosystem"] = string(r.Ecosystem)
+	event.Metadata["kind"] = string(r.Kind)
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}
@@ -499,13 +506,30 @@ func createRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		invalidateRegistry(deps, created)
-		createdExtra := ""
-		if hostname != "" {
-			createdExtra = " hostname=" + hostname
+		createdMeta := map[string]any{
+			"display_name":   created.DisplayName,
+			"retention_days": created.RetentionDays,
 		}
-		recordRegistryAudit(c, deps, audit.ActionRegistryCreate, created, createdExtra)
+		if hostname != "" {
+			createdMeta["hostname"] = hostname
+		}
+		if created.UpstreamURL != "" {
+			createdMeta["upstream_url"] = created.UpstreamURL
+		}
+		if created.UpstreamCredentialID != "" {
+			createdMeta["upstream_credential_id"] = created.UpstreamCredentialID
+		}
+		if created.StrictMode != nil {
+			createdMeta["strict_mode"] = *created.StrictMode
+		}
+		if len(created.Settings) > 0 {
+			createdMeta["settings"] = created.Settings
+		}
+		recordRegistryAudit(c, deps, audit.ActionRegistryCreate, created, createdMeta)
 		if req.StrictMode != nil {
-			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, created, " strict_mode="+strconv.FormatBool(*req.StrictMode))
+			ch := audit.Changes{}
+			ch.Set("strict_mode", nil, *req.StrictMode)
+			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, created, ch.Apply(nil))
 		}
 		auditDeliveryMode(c, deps, registries.Registry{}, created)
 		if created.Ecosystem == ecosystem.Helm {
@@ -795,7 +819,7 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 				field = "upstream_credential_id"
 			}
 			if !checkCredentialBinding(c, cred, effURL, field) {
-				recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, current, " refused=credential_not_bound")
+				recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, current, map[string]any{"refused": "credential_not_bound"})
 				return
 			}
 		}
@@ -813,9 +837,12 @@ func updateRegistryHandler(deps Deps) gin.HandlerFunc {
 		if mirrorUpstreamChanges(current, req) {
 			invalidateRegistryUpstream(deps, updated.TenantID, updated.ID)
 		}
-		recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, updated, changedFields(req))
+		recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, updated,
+			registryChanges(current, updated).Apply(map[string]any{"fields": changedFields(req)}))
 		if req.StrictMode != nil {
-			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, updated, " strict_mode="+strconv.FormatBool(*req.StrictMode))
+			ch := audit.Changes{}
+			ch.Set("strict_mode", boolPtrValue(current.StrictMode), boolPtrValue(updated.StrictMode))
+			recordRegistryAudit(c, deps, audit.ActionRegistryStrictMode, updated, ch.Apply(nil))
 		}
 		auditDeliveryMode(c, deps, current, updated)
 		if updated.Ecosystem == ecosystem.Helm {
@@ -886,7 +913,11 @@ func upstreamChangeAllowed(c *gin.Context, deps Deps, current registries.Registr
 	if !hasContent {
 		return true
 	}
-	recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, current, " refused=upstream_url_with_cached_content")
+	recordRegistryAudit(c, deps, audit.ActionRegistryUpdate, current, map[string]any{
+		"refused":                "upstream_url_with_cached_content",
+		"upstream_url":           current.UpstreamURL,
+		"requested_upstream_url": newURL,
+	})
 	WriteError(c, http.StatusConflict, CodeConflict,
 		"this mirror has cached content from its current upstream; purge its cache (POST .../cache/purge) before changing the upstream URL")
 	return false
@@ -950,7 +981,7 @@ func purgeRegistryCacheHandler(deps Deps) gin.HandlerFunc {
 		if deps.RegistryInvalidator != nil {
 			deps.RegistryInvalidator.Invalidate(current)
 		}
-		recordRegistryAudit(c, deps, audit.ActionRegistryCachePurge, current, " deleted_objects="+strconv.Itoa(deleted))
+		recordRegistryAudit(c, deps, audit.ActionRegistryCachePurge, current, map[string]any{"deleted_objects": deleted})
 		c.JSON(http.StatusOK, gin.H{"deleted_objects": deleted})
 	}
 }
@@ -963,11 +994,15 @@ func auditHelmMirrorSettings(c *gin.Context, deps Deps, before, after registries
 	if after.Kind != registries.KindMirror {
 		return
 	}
-	if on := registries.HelmMergePrunedVersions(after.Settings); on != registries.HelmMergePrunedVersions(before.Settings) {
-		recordRegistryAudit(c, deps, audit.ActionRegistryMergePruned, after, " merge_pruned_versions="+strconv.FormatBool(on))
+	if on, was := registries.HelmMergePrunedVersions(after.Settings), registries.HelmMergePrunedVersions(before.Settings); on != was {
+		ch := audit.Changes{}
+		ch.Set("merge_pruned_versions", was, on)
+		recordRegistryAudit(c, deps, audit.ActionRegistryMergePruned, after, ch.Apply(nil))
 	}
-	if hosts := registries.HelmChartHosts(after.Settings); !slices.Equal(hosts, registries.HelmChartHosts(before.Settings)) {
-		recordRegistryAudit(c, deps, audit.ActionRegistryChartHosts, after, " chart_hosts="+strings.Join(hosts, ","))
+	if hosts, was := registries.HelmChartHosts(after.Settings), registries.HelmChartHosts(before.Settings); !slices.Equal(hosts, was) {
+		ch := audit.Changes{}
+		ch.Set("chart_hosts", nonNilStrings(was), nonNilStrings(hosts))
+		recordRegistryAudit(c, deps, audit.ActionRegistryChartHosts, after, ch.Apply(nil))
 	}
 }
 
@@ -983,12 +1018,56 @@ func auditAttestationPublishers(c *gin.Context, deps Deps, before, after registr
 	if slices.Equal(now, was) {
 		return
 	}
-	recordRegistryAudit(c, deps, audit.ActionRegistryAttestationPublishers, after, fmt.Sprintf(" attestation_publishers=%q previous=%q", now, was))
+	ch := audit.Changes{}
+	ch.Set("attestation_publishers", nonNilStrings(was), nonNilStrings(now))
+	recordRegistryAudit(c, deps, audit.ActionRegistryAttestationPublishers, after, ch.Apply(nil))
 }
 
-// changedFields lists which fields an update touched, never their values.
-func changedFields(req updateRegistryRequest) string {
-	var fields []string
+// registryChanges is what an update changed on a registry, settings by key.
+func registryChanges(before, after registries.Registry) audit.Changes {
+	ch := audit.Changes{}
+	ch.Set("display_name", before.DisplayName, after.DisplayName)
+	ch.Set("upstream_url", before.UpstreamURL, after.UpstreamURL)
+	ch.Set("upstream_credential_id", before.UpstreamCredentialID, after.UpstreamCredentialID)
+	ch.Set("retention_days", before.RetentionDays, after.RetentionDays)
+	ch.Set("strict_mode", boolPtrValue(before.StrictMode), boolPtrValue(after.StrictMode))
+	settingsChanges(ch, "settings.", before.Settings, after.Settings)
+	return ch
+}
+
+// settingsChanges adds each key whose value differs between before and
+// after to ch, named prefix+key; an absent key is a null.
+func settingsChanges(ch audit.Changes, prefix string, before, after map[string]any) {
+	for k, v := range after {
+		ch.Set(prefix+k, before[k], v)
+	}
+	for k, v := range before {
+		if _, kept := after[k]; !kept {
+			ch.Set(prefix+k, v, nil)
+		}
+	}
+}
+
+// boolPtrValue is *p, or nil for a nil p, for an audit value.
+func boolPtrValue(p *bool) any {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+// nonNilStrings is s, or an empty list for nil, so an audit value is a JSON
+// list either way.
+func nonNilStrings(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+// changedFields lists which fields an update sent.
+func changedFields(req updateRegistryRequest) []string {
+	fields := []string{}
 	if req.DisplayName != nil {
 		fields = append(fields, "display_name")
 	}
@@ -1007,7 +1086,7 @@ func changedFields(req updateRegistryRequest) string {
 	if req.StrictMode != nil {
 		fields = append(fields, "strict_mode")
 	}
-	return " changed=" + strings.Join(fields, ",")
+	return fields
 }
 
 // deleteRegistryHandler soft-deletes a registry.
@@ -1043,7 +1122,7 @@ func deleteRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		invalidateRegistry(deps, removed)
-		recordRegistryAudit(c, deps, audit.ActionRegistryDelete, removed, "")
+		recordRegistryAudit(c, deps, audit.ActionRegistryDelete, removed, nil)
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }
@@ -1099,7 +1178,7 @@ func restoreRegistryHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		invalidateRegistry(deps, restored)
-		recordRegistryAudit(c, deps, audit.ActionRegistryRestore, restored, "")
+		recordRegistryAudit(c, deps, audit.ActionRegistryRestore, restored, nil)
 		restored.Environment = registryEnvironment(c.Request.Context(), deps, restored.TenantID)
 		c.JSON(http.StatusOK, restored)
 	}
@@ -1157,7 +1236,7 @@ func purgeRegistryHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "purge registry")
 			return
 		}
-		recordRegistryAudit(c, deps, audit.ActionRegistryPurge, purged, " deleted_objects="+strconv.Itoa(deleted))
+		recordRegistryAudit(c, deps, audit.ActionRegistryPurge, purged, map[string]any{"deleted_objects": deleted})
 		c.JSON(http.StatusOK, purged)
 	}
 }

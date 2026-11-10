@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"maps"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ func TestGoReaperSource_FallsBackToTheStoredPath(t *testing.T) {
 	if err != nil || len(claims) != 1 {
 		t.Fatalf("List = %v, %v", claims, err)
 	}
-	if want := `module="example.com/Acme" version="v1.0.0"`; claims[0].Detail != want {
-		t.Fatalf("Detail = %q, want %q", claims[0].Detail, want)
+	if want := map[string]any{"module": "example.com/Acme", "version": "v1.0.0"}; !maps.Equal(claims[0].Metadata, want) {
+		t.Fatalf("Metadata = %v, want %v", claims[0].Metadata, want)
 	}
 }

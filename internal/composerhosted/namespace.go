@@ -111,7 +111,7 @@ func (u *uploadCall) checkGuardrail(name string) bool {
 	for _, warn := range verdict.Warnings {
 		e.report(ctx, u.reg, u.principal, hosted.Event{
 			Kind: hosted.EventChange, Action: api.GuardrailAuditAction(warn.Kind), Name: name, Outcome: hosted.OutcomeSuccess,
-			Detail: "operation=upload message=" + strconv.Quote(warn.Message) + " mirrors=" + strconv.Quote(strings.Join(warn.MirrorRegistryIDs, ",")),
+			Metadata: map[string]any{"operation": "upload", "message": warn.Message, "mirror_registry_ids": warn.MirrorRegistryIDs},
 		})
 	}
 	return true
@@ -145,6 +145,6 @@ func (u *uploadCall) recordEverHosted(name string) {
 	slog.ErrorContext(ctx, "composer upload: recording the name in the ever-hosted record failed", "package", name, "registry_id", u.reg.ID, "err", err)
 	e.report(ctx, u.reg, u.principal, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: name,
-		Outcome: hosted.OutcomeFailed, Detail: "operation=upload ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+		Outcome: hosted.OutcomeFailed, Metadata: map[string]any{"operation": "upload", "ever_hosted": "unrecorded", "error": err.Error()},
 	})
 }

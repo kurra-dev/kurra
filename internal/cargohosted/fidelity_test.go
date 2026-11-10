@@ -3,6 +3,7 @@ package cargohosted_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -248,7 +249,7 @@ func TestGovernance_AuditsEveryWriteAndMetersReads(t *testing.T) {
 			t.Fatalf("duplicate event = %+v", ev)
 		}
 		requireStatus(t, publish(t, router, publishSpec{token: tokenReader, meta: meta("aud", "2.0.0")}), http.StatusForbidden)
-		if ev := rec.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionCargoPublish)) {
+		if ev := rec.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(fmt.Sprint(ev.Metadata["reason"]), string(rbac.PermissionCargoPublish)) {
 			t.Fatalf("forbidden publish event = %+v", ev)
 		}
 		requireStatus(t, publish(t, router, publishSpec{meta: meta("1bad", "1.0.0")}), http.StatusBadRequest)
@@ -258,11 +259,11 @@ func TestGovernance_AuditsEveryWriteAndMetersReads(t *testing.T) {
 
 		yankPath := hostedURL + "/api/v1/crates/aud/1.0.0/"
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, yankPath+"yank", tokenAdmin, nil), http.StatusOK)
-		if ev := rec.last(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedYank || ev.Version != "1.0.0" || ev.Outcome != hosted.OutcomeSuccess || !strings.Contains(ev.Detail, "changed=true") {
+		if ev := rec.last(t); ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedYank || ev.Version != "1.0.0" || ev.Outcome != hosted.OutcomeSuccess || ev.Metadata["changed"] != true {
 			t.Fatalf("yank event = %+v", ev)
 		}
 		requireStatus(t, doCargoRequest(router, http.MethodDelete, yankPath+"yank", tokenAdmin, nil), http.StatusOK)
-		if ev := rec.last(t); !strings.Contains(ev.Detail, "changed=false") {
+		if ev := rec.last(t); ev.Metadata["changed"] != false {
 			t.Fatalf("repeated yank event = %+v", ev)
 		}
 		requireStatus(t, doCargoRequest(router, http.MethodPut, yankPath+"unyank", tokenAdmin, nil), http.StatusOK)

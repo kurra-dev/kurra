@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -118,8 +116,6 @@ func versionNames(versions []composerpackage.Version) []string {
 	return names
 }
 
-func quoteList(items []string) string { return strconv.Quote(strings.Join(items, ",")) }
-
 // deleteBlobs deletes objects of the registry's tenant storage, for a purge.
 func (e *Handler) deleteBlobs(reg registries.Registry) func(ctx context.Context, keys []string) error {
 	owner := auth.Principal{TenantID: reg.TenantID}
@@ -195,7 +191,7 @@ func (e *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 		versions := versionNames(removed)
 		e.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: req.Package, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=" + scope + " state=removed via=admin versions=" + quoteList(versions),
+			Metadata: map[string]any{"scope": scope, "state": "removed", "via": "admin", "versions": versions},
 		})
 		c.JSON(http.StatusOK, AdminResult{Package: req.Package, State: composerpackage.StateRemoved, Versions: versions})
 	}
@@ -238,7 +234,7 @@ func (e *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: req.Package, Version: v.Version, Outcome: hosted.OutcomeSuccess,
-			Detail: "via=admin",
+			Metadata: map[string]any{"via": "admin"},
 		})
 		c.JSON(http.StatusOK, AdminResult{Package: req.Package, State: composerpackage.StateReady, Versions: []string{v.Version}})
 	}
@@ -295,7 +291,7 @@ func (e *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 		versions := versionNames(purged)
 		e.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: req.Package, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=" + scope + " via=admin versions=" + quoteList(versions),
+			Metadata: map[string]any{"scope": scope, "via": "admin", "versions": versions},
 		})
 		c.JSON(http.StatusOK, AdminResult{Package: req.Package, State: composerpackage.StatePurged, Versions: versions})
 	}
