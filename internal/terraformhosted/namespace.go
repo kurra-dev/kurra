@@ -125,6 +125,6 @@ func (u *uploadCall) recordEverHosted(name string) {
 	slog.ErrorContext(ctx, "terraform upload: recording the name in the ever-hosted record failed", "name", name, "registry_id", u.reg.ID, "err", err)
 	e.report(ctx, u.reg, u.principal, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: name,
-		Outcome: hosted.OutcomeFailed, Detail: "operation=" + strconv.Quote(u.operation) + " ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+		Outcome: hosted.OutcomeFailed, Metadata: map[string]any{"operation": u.operation, "ever_hosted": "unrecorded", "error": err.Error()},
 	})
 }

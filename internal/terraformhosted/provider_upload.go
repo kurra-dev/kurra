@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -256,7 +255,7 @@ func (e *Handler) providerUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			art := providerArtifact(reg, namespace, typ, display, p.pkg.Filename, p.pkg.OS+"_"+p.pkg.Arch, p.pkg.SHA256)
 			e.Gateway.RecordHostedVerification(c.Request.Context(), reg.TenantID, art.StorageKey, signature.StateVerified, signer.KeyID, "")
 		}
-		u.published(u.name, display, total, "platforms="+strconv.Itoa(len(pv.Packages))+" signing_key="+strconv.Quote(signer.KeyID)+" shasums_sha256="+shasums.sha256)
+		u.published(u.name, display, total, map[string]any{"platforms": len(pv.Packages), "signing_key": signer.KeyID, "shasums_sha256": shasums.sha256})
 		c.JSON(http.StatusCreated, gin.H{
 			"ok": true, "namespace": namespace, "type": typ, "version": display,
 			"platforms": platforms, "warnings": warnings,

@@ -512,14 +512,14 @@ func TestAdmin_Audit(t *testing.T) {
 		t.Fatalf("events = %v, want %v", got, want)
 	}
 	for _, ev := range gov.events[2:] {
-		if !strings.Contains(ev.Detail, "via=admin") || ev.Registry.ID != hostedID || ev.OrganizationID != "org1" || ev.Name != "my-package" {
+		if !metaIs(ev.Metadata, "via", "admin") || ev.Registry.ID != hostedID || ev.OrganizationID != "org1" || ev.Name != "my-package" {
 			t.Fatalf("event = %+v", ev)
 		}
 	}
-	if ev := gov.events[2]; ev.Actor != "user-admin" || !strings.Contains(ev.Detail, "scope=file") || !strings.Contains(ev.Detail, wheel) {
+	if ev := gov.events[2]; ev.Actor != "user-admin" || !metaIs(ev.Metadata, "scope", "file") || !metaIs(ev.Metadata, "filename", wheel) {
 		t.Fatalf("file removal event = %+v", ev)
 	}
-	if ev := gov.events[7]; ev.Actor != "user-admin" || !strings.Contains(ev.Detail, "scope=release") {
+	if ev := gov.events[7]; ev.Actor != "user-admin" || !metaIs(ev.Metadata, "scope", "release") {
 		t.Fatalf("purge event = %+v", ev)
 	}
 }

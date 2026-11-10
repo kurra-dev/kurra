@@ -5,7 +5,6 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -179,8 +178,11 @@ func verifyUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 		// The probe sends the secret to the mirror's upstream: only where the
 		// credential is bound to go. Nothing is sent and no cooldown is used.
 		if !upstreamcred.BoundTo(resolved.AllowedUpstreams, reg.UpstreamURL) {
-			recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialVerify, tenantID,
-				fmt.Sprintf("credential_id=%s registry_id=%s refused=not_bound", credID, reg.ID))
+			recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialVerify, tenantID, map[string]any{
+				"credential_id": credID,
+				"registry_id":   reg.ID,
+				"refused":       "not_bound",
+			})
 			WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "the mirror's upstream_url is not covered by the credential's allowed_upstreams",
 				FieldError{Field: "registry_id", Message: "is not covered by the credential's allowed_upstreams"})
 			return
@@ -197,10 +199,15 @@ func verifyUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			Scheme: resolved.Scheme, Token: resolved.Secret, Username: resolved.Username, Password: resolved.Secret,
 		})
 
-		// The detail names ids and the outcome only: no URL, no secret, no
-		// upstream-supplied text.
-		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialVerify, tenantID,
-			fmt.Sprintf("credential_id=%s registry_id=%s ok=%t reachable=%t status=%d", credID, reg.ID, result.OK, result.Reachable, result.Status))
+		// Ids and the outcome only: no URL, no secret, no upstream-supplied
+		// text.
+		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialVerify, tenantID, map[string]any{
+			"credential_id": credID,
+			"registry_id":   reg.ID,
+			"ok":            result.OK,
+			"reachable":     result.Reachable,
+			"status":        result.Status,
+		})
 		c.JSON(http.StatusOK, result)
 	}
 }

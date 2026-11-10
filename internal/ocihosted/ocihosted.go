@@ -15,7 +15,6 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -257,16 +256,15 @@ func (h *Handler) reportDelete(c *gin.Context, reg registries.Registry, principa
 	if target.Blob {
 		what = "blob"
 	}
-	ev := hosted.Event{Name: auditText(target.Name), Version: auditText(target.Ref), Detail: "removed=" + what}
+	ev := hosted.Event{Name: auditText(target.Name), Version: auditText(target.Ref), Metadata: map[string]any{"removed": what}}
+	refused := map[string]any{"operation": "DELETE " + what, "status": status}
 	switch {
 	case status == http.StatusAccepted:
 		ev.Kind, ev.Outcome = hosted.EventDelete, hosted.OutcomeSuccess
 	case status == http.StatusConflict:
-		ev.Kind, ev.Outcome = hosted.EventRefused, hosted.OutcomeConflict
-		ev.Detail = "operation=" + strconv.Quote("DELETE "+what) + " status=" + strconv.Itoa(status)
+		ev.Kind, ev.Outcome, ev.Metadata = hosted.EventRefused, hosted.OutcomeConflict, refused
 	case status >= http.StatusInternalServerError:
-		ev.Kind, ev.Outcome = hosted.EventRefused, hosted.OutcomeFailed
-		ev.Detail = "operation=" + strconv.Quote("DELETE "+what) + " status=" + strconv.Itoa(status)
+		ev.Kind, ev.Outcome, ev.Metadata = hosted.EventRefused, hosted.OutcomeFailed, refused
 	default:
 		return
 	}
@@ -338,7 +336,10 @@ func (h *Handler) refuse(c *gin.Context, reg registries.Registry, principal auth
 	c.AbortWithStatusJSON(status, gin.H{"errors": []gin.H{{"code": code, "message": message}}})
 	h.report(c.Request.Context(), reg, principal, hosted.Event{
 		Kind: hosted.EventRefused, Name: auditText(target.Name), Version: auditText(target.Ref), Outcome: outcome,
-		Detail: "operation=" + strconv.Quote(c.Request.Method+" "+auditText(c.Request.URL.Path)) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+		Metadata: map[string]any{
+			"operation": c.Request.Method + " " + auditText(c.Request.URL.Path),
+			"status":    status, "reason": message,
+		},
 	})
 }
 
@@ -362,7 +363,7 @@ func (h *Handler) reportManifestPut(c *gin.Context, reg registries.Registry, pri
 	}
 	h.report(ctx, reg, principal, hosted.Event{
 		Kind: hosted.EventRefused, Name: auditText(target.Name), Version: auditText(target.Ref), Outcome: outcome,
-		Detail: "operation=" + strconv.Quote("PUT manifest") + " status=" + strconv.Itoa(status),
+		Metadata: map[string]any{"operation": "PUT manifest", "status": status},
 	})
 }
 
@@ -384,7 +385,7 @@ func actor(p auth.Principal) string {
 	return p.Actor()
 }
 
-// auditText bounds text the client supplied before it reaches the audit line.
+// auditText bounds text the client supplied before it reaches an audit record.
 func auditText(s string) string {
 	const limit = 256
 	if len(s) > limit {

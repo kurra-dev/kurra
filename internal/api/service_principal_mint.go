@@ -122,9 +122,9 @@ func outsideServicePrincipalRole(ctx context.Context, deps Deps, sp auth.Service
 // registryScope must be all, or selected with registryIDs of sp's tenant that
 // the caller may use. Otherwise it writes the response, records the refusal
 // through refuse and reports false.
-func ServicePrincipalScope(c *gin.Context, deps Deps, sp auth.ServicePrincipal, permissions []string, registryScope auth.RegistryScope, registryIDs []string, refuse func(reason, detail string)) (auth.TokenScope, bool) {
+func ServicePrincipalScope(c *gin.Context, deps Deps, sp auth.ServicePrincipal, permissions []string, registryScope auth.RegistryScope, registryIDs []string, refuse func(reason string, meta map[string]any)) (auth.TokenScope, bool) {
 	if fe := registryScopeShape(permissions, registryScope, registryIDs); fe != nil {
-		refuse("invalid_request", "field="+fe.Field)
+		refuse("invalid_request", map[string]any{"field": fe.Field})
 		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, fe.Field+" "+fe.Message, *fe)
 		return auth.TokenScope{}, false
 	}
@@ -135,7 +135,7 @@ func ServicePrincipalScope(c *gin.Context, deps Deps, sp auth.ServicePrincipal, 
 		}
 	}
 	if len(notRegistry) > 0 {
-		refuse(SPRefusalNotRegistry, "")
+		refuse(SPRefusalNotRegistry, nil)
 		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "a service principal token can only hold registry permissions", notRegistry...)
 		return auth.TokenScope{}, false
 	}
@@ -144,12 +144,12 @@ func ServicePrincipalScope(c *gin.Context, deps Deps, sp auth.ServicePrincipal, 
 	if !ok {
 		// Escalation refusals are recorded inside; record the rest.
 		if c.Writer.Status() == http.StatusUnprocessableEntity {
-			refuse("invalid_scope", "")
+			refuse("invalid_scope", nil)
 		}
 		return auth.TokenScope{}, false
 	}
 	if scope.RegistryScope != registryScope {
-		refuse("registry_not_held", "registry_scope="+string(registryScope))
+		refuse("registry_not_held", map[string]any{"registry_scope": string(registryScope)})
 		WriteError(c, http.StatusForbidden, CodePermissionEscalation, "you cannot grant a token a registry you cannot use yourself",
 			FieldError{Field: "registry_scope", Message: string(registryScope)})
 		return auth.TokenScope{}, false
@@ -169,7 +169,7 @@ func ServicePrincipalScope(c *gin.Context, deps Deps, sp auth.ServicePrincipal, 
 		for i, k := range outside {
 			details[i] = FieldError{Field: "permissions", Message: k + " is not granted by the service principal's role"}
 		}
-		refuse(SPRefusalOutsideRole, "permissions="+strings.Join(outside, ","))
+		refuse(SPRefusalOutsideRole, map[string]any{"permissions": outside})
 		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "the service principal's role does not grant every requested permission", details...)
 		return auth.TokenScope{}, false
 	}

@@ -121,7 +121,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 			t.Fatal("a refused upload left a package or an ever-hosted record")
 		}
 		last := e.gov.last(t)
-		if last.Kind != hosted.EventRefused || !strings.Contains(last.Detail, "status=403") || last.Name != "acme/padlib" {
+		if last.Kind != hosted.EventRefused || last.Metadata["status"] != http.StatusForbidden || last.Name != "acme/padlib" {
 			t.Fatalf("refusal event = %+v", last)
 		}
 
@@ -401,7 +401,7 @@ func TestGuardrail_UploadOfAPublicNameIsRefused(t *testing.T) {
 		if len(hits) != 1 || hits[0].Path != "/p2/monolog/monolog.json" {
 			t.Fatalf("probe requests = %+v, want one provider document GET", hits)
 		}
-		if ev := e.gov.last(t); ev.Kind != hosted.EventRefused || !strings.Contains(ev.Detail, "status=409") {
+		if ev := e.gov.last(t); ev.Kind != hosted.EventRefused || ev.Metadata["status"] != http.StatusConflict {
 			t.Fatalf("refusal event = %+v", ev)
 		}
 
@@ -592,7 +592,7 @@ func TestGuardrail_OverrideLetsAPublicNameThrough(t *testing.T) {
 			t.Fatalf("set override: %d %s", rec.Code, rec.Body.String())
 		}
 		events := e.auditEvents(audit.ActionShadowOverrideSet)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, `name="guzzle/http"`) || events[0].Actor == "" {
+		if len(events) != 1 || events[0].Metadata["name"] != "guzzle/http" || events[0].Actor == "" {
 			t.Fatalf("override audit = %+v", events)
 		}
 		// A name that is not vendor/name cannot carry an override.

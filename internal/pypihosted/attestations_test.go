@@ -274,7 +274,7 @@ func TestAttestationPolicy_Matrix(t *testing.T) {
 				if want.status == http.StatusOK && last.Kind != "publish" {
 					t.Fatalf("last event = %+v, want a publish", last)
 				}
-				if want.status != http.StatusOK && (last.Kind != "refused" || !strings.Contains(last.Detail, "reason=")) {
+				if want.status != http.StatusOK && (last.Kind != "refused" || last.Metadata["reason"] == nil) {
 					t.Fatalf("last event = %+v, want a refusal with a reason", last)
 				}
 			})

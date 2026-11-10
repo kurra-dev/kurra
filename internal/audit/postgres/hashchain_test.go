@@ -2,6 +2,7 @@ package postgres_test
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"sync"
 	"testing"
@@ -32,6 +33,37 @@ func connectAndMigrate(t *testing.T) *bun.DB {
 		t.Fatalf("migrate: %v", err)
 	}
 	return database
+}
+
+// TestLoggerRecord_StructuredMetadataVerifies: metadata holding a struct,
+// ints, a typed list and a request origin, written through the Logger,
+// still verifies after its jsonb read-back.
+func TestLoggerRecord_StructuredMetadataVerifies(t *testing.T) {
+	database := connectAndMigrate(t)
+	store := auditpg.New(database)
+	logger := audit.NewLogger(slog.New(slog.DiscardHandler), store)
+	ctx := audit.WithRequestOrigin(context.Background(), "203.0.113.7", "curl/8.0")
+	tenantID := uniqueID("tenant")
+
+	type rateLimit struct {
+		RPS   float64 `json:"requests_per_second"`
+		Burst int     `json:"burst"`
+	}
+	ch := audit.Changes{}
+	ch.Set("upstream_rate_limit", nil, rateLimit{RPS: 2.5, Burst: 10})
+	ch.Set("retention_days", 30, 7)
+	meta := ch.Apply(map[string]any{"versions": []string{"1.0.0", "1.1.0"}, "count": int64(1) << 40})
+	if err := logger.Record(ctx, audit.Event{TenantID: tenantID, Actor: "user-1", Action: "walk.meta", Metadata: meta}); err != nil {
+		t.Fatalf("Record: %v", err)
+	}
+
+	result, err := store.VerifyChain(context.Background(), tenantID, "")
+	if err != nil {
+		t.Fatalf("VerifyChain: %v", err)
+	}
+	if !result.OK() || result.RowsChecked != 1 {
+		t.Fatalf("chain did not verify clean: %+v", result)
+	}
 }
 
 // TestStoreRecord_HashChain_LinksSequentialRows proves the basic

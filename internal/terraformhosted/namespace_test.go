@@ -111,7 +111,7 @@ func TestStrictMode_UploadNeedsACoveringReservation(t *testing.T) {
 		if e.everHostedHas(t, "padlib/vpc/aws") || e.everHostedHas(t, "padlib/random") {
 			t.Fatal("a refused upload left an ever-hosted record")
 		}
-		if !e.namespace.gov.has(audit.ActionHostedRefused, "outcome=refused", "status=403", "no reservation", `name="padlib/vpc/aws"`) {
+		if !e.namespace.gov.has(audit.ActionHostedRefused, `"outcome":"refused"`, `"status":403`, "no reservation", `"name":"padlib/vpc/aws"`) {
 			t.Fatalf("the refusal was not audited:\n%s", e.namespace.gov.describe())
 		}
 
@@ -264,7 +264,7 @@ func TestEverHosted_RecordingIsRetriedAndRepeatedByLaterUploads(t *testing.T) {
 		t.Fatalf("recorded = %v after %d attempts, want 3 failed attempts", e.everHostedHas(t, "flaky/two/aws"), eh.Calls)
 	}
 	requireStatus(t, e.get(e.hosted, versionsPath("flaky", "two", "aws"), tokenOwner), http.StatusOK)
-	if !n.gov.has(audit.ActionEverHostedRecordFailed, "unrecorded", `name="flaky/two/aws"`) {
+	if !n.gov.has(audit.ActionEverHostedRecordFailed, `"ever_hosted":"unrecorded"`, `"name":"flaky/two/aws"`) {
 		t.Fatalf("the failed recording was not audited:\n%s", n.gov.describe())
 	}
 
@@ -420,7 +420,7 @@ func TestOverride_SetListRemoveAreAudited(t *testing.T) {
 			t.Fatalf("set override: %s", describe(rec))
 		}
 		events := e.auditEvents(audit.ActionShadowOverrideSet)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, `name="acme/vpc/aws"`) || !strings.Contains(events[0].Detail, "ecosystem=terraform") || events[0].Actor == "" {
+		if len(events) != 1 || events[0].Metadata["name"] != "acme/vpc/aws" || events[0].Metadata["ecosystem"] != "terraform" || events[0].Actor == "" {
 			t.Fatalf("override audit = %+v", events)
 		}
 		list := e.apiCall(http.MethodGet, "/shadow-overrides?ecosystem=terraform", tokenAdmin, nil)

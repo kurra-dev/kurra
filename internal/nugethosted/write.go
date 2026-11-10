@@ -4,7 +4,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -79,11 +78,11 @@ func adminErrorCode(status int) string {
 // audit records a refused or failed attempt.
 func (w *writeCall) audit(status int, outcome, reason string) {
 	w.h.report(w.c.Request.Context(), w.reg, w.principal, hosted.Event{
-		Kind:    hosted.EventRefused,
-		Name:    w.name,
-		Version: w.version,
-		Outcome: outcome,
-		Detail:  "operation=" + strconv.Quote(w.op) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(auditText(reason)),
+		Kind:     hosted.EventRefused,
+		Name:     w.name,
+		Version:  w.version,
+		Outcome:  outcome,
+		Metadata: map[string]any{"operation": w.op, "status": status, "reason": auditText(reason)},
 	})
 }
 
@@ -170,7 +169,7 @@ func (e *Handler) setListed(c *gin.Context, listed bool) {
 	}
 	e.report(c.Request.Context(), w.reg, w.principal, hosted.Event{
 		Kind: hosted.EventChange, Action: action, Name: id, Version: version,
-		Outcome: hosted.OutcomeSuccess, Detail: "changed=" + strconv.FormatBool(changed),
+		Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"changed": changed},
 	})
 	if listed {
 		c.String(http.StatusOK, "listed")

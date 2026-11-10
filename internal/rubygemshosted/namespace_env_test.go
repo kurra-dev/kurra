@@ -333,7 +333,8 @@ func (e *env) auditEvents(action string) []audit.Event {
 	return out
 }
 
-// govEvents returns the details of the handler's events with the action.
+// govEvents returns the handler's events with the action as text: the name
+// and the metadata as JSON.
 func (e *env) govEvents(action string) []string {
 	r := e.namespace.gov
 	r.mu.Lock()
@@ -341,10 +342,28 @@ func (e *env) govEvents(action string) []string {
 	var out []string
 	for _, ev := range r.events {
 		if ev.Action == action {
-			out = append(out, ev.Detail)
+			meta, _ := json.Marshal(ev.Metadata)
+			out = append(out, ev.Name+" "+string(meta))
 		}
 	}
 	return out
+}
+
+// metaIs reports whether meta holds want under key, compared as JSON.
+func metaIs(meta map[string]any, key string, want any) bool {
+	got, ok := meta[key]
+	if !ok {
+		return false
+	}
+	g, _ := json.Marshal(got)
+	w, _ := json.Marshal(want)
+	return string(g) == string(w)
+}
+
+// metaHas reports whether meta's value under key, as text, contains sub.
+func metaHas(meta map[string]any, key, sub string) bool {
+	got, ok := meta[key]
+	return ok && strings.Contains(fmt.Sprint(got), sub)
 }
 
 // recordCachedGem makes kurra's own cache records say the mirror once cached

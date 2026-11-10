@@ -2,7 +2,6 @@ package api
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/kurra-dev/kurra/internal/audit"
@@ -43,8 +42,7 @@ func TestRegistries_AttestationPublishers(t *testing.T) {
 	}
 	last := e.audit.events[len(e.audit.events)-1]
 	if last.Action != audit.ActionRegistryAttestationPublishers ||
-		!strings.Contains(last.Detail, `attestation_publishers=["https://github.com/acme/*"]`) ||
-		!strings.Contains(last.Detail, `previous=[]`) {
+		auditFieldJSON(last, "changes") != `{"attestation_publishers":{"new":["https://github.com/acme/*"],"old":[]}}` {
 		t.Fatalf("last audit event = %+v", last)
 	}
 
@@ -60,7 +58,7 @@ func TestRegistries_AttestationPublishers(t *testing.T) {
 		t.Fatalf("widening: %d", code)
 	}
 	last = e.audit.events[len(e.audit.events)-1]
-	if !strings.Contains(last.Detail, `"https://github.com/other/*"`) || !strings.Contains(last.Detail, `previous=["https://github.com/acme/*"]`) {
+	if auditFieldJSON(last, "changes") != `{"attestation_publishers":{"new":["https://github.com/acme/*","https://github.com/other/*"],"old":["https://github.com/acme/*"]}}` {
 		t.Fatalf("widening audit event = %+v", last)
 	}
 
@@ -68,7 +66,7 @@ func TestRegistries_AttestationPublishers(t *testing.T) {
 		t.Fatalf("clearing: %d", code)
 	}
 	last = e.audit.events[len(e.audit.events)-1]
-	if last.Action != audit.ActionRegistryAttestationPublishers || !strings.Contains(last.Detail, `attestation_publishers=[]`) {
+	if last.Action != audit.ActionRegistryAttestationPublishers || auditFieldJSON(last, "changes") != `{"attestation_publishers":{"new":[],"old":["https://github.com/acme/*","https://github.com/other/*"]}}` {
 		t.Fatalf("clearing audit event = %+v", last)
 	}
 

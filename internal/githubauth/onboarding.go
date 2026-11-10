@@ -182,16 +182,18 @@ func (h *Handler) CompleteOnboarding(ctx context.Context, t OnboardingToken, org
 		}
 	}
 
-	detail := fmt.Sprintf("organization %q created via github:%s", organization.Name, t.Login)
-	if t.IsAdditionalOrganization {
-		detail += " (additional organization)"
-	}
 	if h.Audit != nil {
 		if err := h.Audit.Record(ctx, audit.Event{
 			Actor:    user.ID,
 			Action:   audit.ActionOrganizationSelfSignup,
-			Detail:   detail,
 			TenantID: tenant.ID,
+			Metadata: map[string]any{
+				"organization_id":         organization.ID,
+				"organization_name":       organization.Name,
+				"tenant_name":             tenant.Name,
+				"github_login":            t.Login,
+				"additional_organization": t.IsAdditionalOrganization,
+			},
 		}); err != nil {
 			slog.WarnContext(ctx, "audit record failed", "err", err)
 		}

@@ -355,12 +355,14 @@ func (e *env) auditEvents(action string) []audit.Event {
 	return out
 }
 
-// govEvents returns the details of the handler's events with the action.
+// govEvents returns the handler's events with the action as text: the name
+// and the metadata as JSON.
 func (e *env) govEvents(action string) []string {
 	var out []string
 	for _, ev := range e.gov.all() {
 		if ev.Action == action {
-			out = append(out, ev.Detail)
+			meta, _ := json.Marshal(ev.Metadata)
+			out = append(out, ev.Name+" "+string(meta))
 		}
 	}
 	return out

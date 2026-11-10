@@ -43,6 +43,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -460,7 +461,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		cookieState, err := c.Cookie(oauthStateCookie)
 		if err != nil || cookieState == "" || subtle.ConstantTimeCompare([]byte(cookieState), []byte(c.Query("state"))) != 1 {
 			span.SetStatus(codes.Error, "invalid or missing oauth state")
-			h.recordAuthFailure(ctx, c, "invalid or missing oauth state")
+			h.recordAuthFailure(ctx, c, "invalid_oauth_state", nil)
 			if redirectFailure(c, next, failInvalidState) {
 				return
 			}
@@ -484,7 +485,7 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		if err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, err.Error())
-			h.recordAuthFailure(ctx, c, "github oauth code exchange failed")
+			h.recordAuthFailure(ctx, c, "code_exchange_failed", nil)
 			if redirectFailure(c, next, failExchange) {
 				return
 			}
@@ -507,7 +508,9 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		userID, tenantID, err := h.provision(ctx, acct)
 		if errors.Is(err, ErrSignupDisabled) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "signup_disabled"))
-			h.recordAuthFailure(ctx, c, "github login refused: no join rule matched and no invite: login="+safeLogin(profile.Login)+" subject="+subject)
+			h.recordAuthFailure(ctx, c, "signup_disabled", map[string]any{
+				"github_login": safeLogin(profile.Login), "github_subject": subject,
+			})
 			if redirectFailure(c, next, failSignupOff) {
 				return
 			}
@@ -987,8 +990,12 @@ func (h *Handler) claimOwner(ctx context.Context, subject, email string, profile
 		if err := h.Audit.Record(ctx, audit.Event{
 			Actor:    user.ID,
 			Action:   audit.ActionOrganizationOwnerClaim,
-			Detail:   fmt.Sprintf("first sign-in github:%s became the organization owner", profile.Login),
 			TenantID: tenant.ID,
+			Metadata: map[string]any{
+				"github_login":    profile.Login,
+				"github_subject":  subject,
+				"organization_id": tenant.OrganizationID,
+			},
 		}); err != nil {
 			slog.WarnContext(ctx, "audit record failed", "err", err)
 		}
@@ -1183,13 +1190,16 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 	c.SetCookie(session.CookieName, plaintext, maxAge, "/", "", true, true)
 
 	if h.Audit != nil {
-		detail := "github login"
+		meta := map[string]any{
+			"method": "github", "session_id": sess.ID,
+			"ip": c.ClientIP(), "user_agent": c.Request.UserAgent(),
+		}
 		if profile.Login != "" {
-			detail = "github login: " + profile.Login
+			meta["github_login"] = profile.Login
 		}
 		event := audit.Event{
-			Actor: userID, Action: audit.ActionSessionCreate, Detail: detail, TenantID: tenantID,
-			Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+			Actor: userID, Action: audit.ActionSessionCreate, TenantID: tenantID,
+			Metadata: meta,
 		}
 		if err := h.Audit.Record(ctx, event); err != nil {
 			slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -1203,15 +1213,20 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 // "invalid logical access attempts". No identity is known yet at either
 // call site (that's exactly why the attempt is worth logging), so Actor/
 // TenantID stay empty; never logs the state/code value itself, only the
-// reason and request-origin context.
-func (h *Handler) recordAuthFailure(ctx context.Context, c *gin.Context, reason string) {
+// reason and request-origin context. reason is a short, stable code; extra,
+// which may be nil, adds to the event's metadata.
+func (h *Handler) recordAuthFailure(ctx context.Context, c *gin.Context, reason string, extra map[string]any) {
 	if h.Audit == nil {
 		return
 	}
+	meta := map[string]any{
+		"method": "github", "reason": reason,
+		"ip": c.ClientIP(), "user_agent": c.Request.UserAgent(),
+	}
+	maps.Copy(meta, extra)
 	event := audit.Event{
 		Action:   audit.ActionAuthFailure,
-		Detail:   reason,
-		Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+		Metadata: meta,
 	}
 	if err := h.Audit.Record(ctx, event); err != nil {
 		slog.WarnContext(ctx, "audit record failed", "err", err)

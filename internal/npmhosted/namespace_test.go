@@ -74,7 +74,7 @@ func TestStrictMode_PublishNeedsACoveringReservation(t *testing.T) {
 			t.Fatal("a refused publish left a package or an ever-hosted record")
 		}
 		refused := env.auditEvents(audit.ActionHostedRefused)
-		if len(refused) == 0 || !strings.Contains(refused[len(refused)-1].Detail, "strict mode") && !strings.Contains(refused[len(refused)-1].Detail, "no reservation") {
+		if len(refused) == 0 || !metaContains(refused[len(refused)-1], "reason", "strict mode") && !metaContains(refused[len(refused)-1], "reason", "no reservation") {
 			t.Fatalf("the refusal was not audited: %+v", refused)
 		}
 
@@ -243,7 +243,7 @@ func TestEverHosted_RecordingIsRetriedAndRepeatedByLaterPublishes(t *testing.T) 
 		t.Fatal("the publish must stand when recording fails")
 	}
 	failed := env.auditEvents(audit.ActionEverHostedRecordFailed)
-	if len(failed) != 1 || !strings.Contains(failed[0].Detail, "flaky-two") {
+	if len(failed) != 1 || !metaHas(failed[0], map[string]any{"name": "flaky-two", "ever_hosted": "unrecorded"}) {
 		t.Fatalf("the failed recording was not audited: %+v", failed)
 	}
 
@@ -377,7 +377,7 @@ func TestEverHosted_ReleaseUsesTheNpmPurgeChecker(t *testing.T) {
 			t.Fatal("the mirror still refuses a released name")
 		}
 		events := env.auditEvents(audit.ActionEverHostedRelease)
-		if len(events) != 1 || !strings.Contains(events[0].Detail, "all_versions_purged=true") {
+		if len(events) != 1 || events[0].Metadata["all_versions_purged"] != true {
 			t.Fatalf("release audit = %+v", events)
 		}
 	})

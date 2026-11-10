@@ -15,13 +15,17 @@ import (
 	"github.com/kurra-dev/kurra/internal/reservations"
 )
 
-func recordEverHostedAudit(c *gin.Context, deps Deps, action string, rec reservations.EverHosted, extra string) {
+func recordEverHostedAudit(c *gin.Context, deps Deps, action string, rec reservations.EverHosted, extra map[string]any) {
 	if deps.Audit == nil {
 		return
 	}
 	event := newAuditEvent(c, action)
 	event.TenantID = rec.TenantID
-	event.Detail = "ecosystem=" + string(rec.Ecosystem) + " name=" + strconv.Quote(rec.Name) + extra
+	for k, v := range extra {
+		event.Metadata[k] = v
+	}
+	event.Metadata["ecosystem"] = string(rec.Ecosystem)
+	event.Metadata["name"] = rec.Name
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}
@@ -170,8 +174,10 @@ func releaseEverHostedHandler(deps Deps) gin.HandlerFunc {
 		if deps.DenyInvalidator != nil {
 			deps.DenyInvalidator.Invalidate(tenantID, eco)
 		}
-		recordEverHostedAudit(c, deps, audit.ActionEverHostedRelease, rec,
-			" all_versions_purged="+strconv.FormatBool(allPurged)+" confirmed="+strconv.FormatBool(confirm))
+		recordEverHostedAudit(c, deps, audit.ActionEverHostedRelease, rec, map[string]any{
+			"all_versions_purged": allPurged,
+			"confirmed":           confirm,
+		})
 		c.Status(http.StatusNoContent)
 	}
 }

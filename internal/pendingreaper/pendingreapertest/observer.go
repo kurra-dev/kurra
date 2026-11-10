@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -37,10 +38,10 @@ type Counter struct {
 
 // Event is an audit event reduced to the fields a reaper sets.
 type Event struct {
-	Actor    string `json:"actor"`
-	Action   string `json:"action"`
-	TenantID string `json:"tenant_id"`
-	Detail   string `json:"detail"`
+	Actor    string         `json:"actor"`
+	Action   string         `json:"action"`
+	TenantID string         `json:"tenant_id"`
+	Metadata map[string]any `json:"metadata"`
 }
 
 // Observer collects the output of runs. Create it with New.
@@ -75,7 +76,7 @@ func New(t testing.TB) *Observer {
 func (o *Observer) Record(_ context.Context, e audit.Event) error {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	o.events = append(o.events, Event{Actor: e.Actor, Action: e.Action, TenantID: e.TenantID, Detail: e.Detail})
+	o.events = append(o.events, Event{Actor: e.Actor, Action: e.Action, TenantID: e.TenantID, Metadata: maps.Clone(e.Metadata)})
 	return o.AuditErr
 }
 

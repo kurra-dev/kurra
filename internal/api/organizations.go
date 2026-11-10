@@ -173,7 +173,10 @@ func updateOrganizationHandler(deps Deps) gin.HandlerFunc {
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionOrganizationUpdate)
 			event.TenantID = "" // org-scoped, not tenant-scoped
-			event.Detail = fmt.Sprintf("renamed from %q to %q", oldName, organization.Name)
+			ch := audit.Changes{}
+			ch.Set("name", oldName, organization.Name)
+			event.Metadata = ch.Apply(event.Metadata)
+			event.Metadata["organization_id"] = orgID
 			event.OrganizationID = orgID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)

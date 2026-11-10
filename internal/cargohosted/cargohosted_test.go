@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -333,7 +334,7 @@ func TestRemovalNeedsCargoDelete(t *testing.T) {
 		if !strings.Contains(detail, string(rbac.PermissionCargoDelete)) {
 			t.Fatalf("%s detail = %q", c.op, detail)
 		}
-		if ev := gov.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionCargoDelete)) {
+		if ev := gov.last(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(fmt.Sprint(ev.Metadata["reason"]), string(rbac.PermissionCargoDelete)) {
 			t.Fatalf("refused %s event = %+v", c.op, ev)
 		}
 	}

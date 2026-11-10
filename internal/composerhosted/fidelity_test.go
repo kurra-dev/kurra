@@ -3,6 +3,7 @@ package composerhosted_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strconv"
@@ -471,7 +472,7 @@ func TestFidelity_DevUploadSupersedesAndKeepsTheOldZip(t *testing.T) {
 		// The audit line of a move names what it replaced.
 		var moved *hosted.Event
 		for _, ev := range e.gov.all() {
-			if ev.Kind == hosted.EventPublish && strings.Contains(ev.Detail, "supersedes="+firstRef) {
+			if ev.Kind == hosted.EventPublish && ev.Metadata["supersedes"] == firstRef {
 				moved = &ev
 			}
 		}
@@ -611,7 +612,7 @@ func TestFidelity_UploadAuditsEveryAttempt(t *testing.T) {
 		ev := e.gov.last(t)
 		ref := composerpackage.Reference(sha256Hex(zipBytes))
 		if ev.Kind != hosted.EventPublish || ev.Outcome != hosted.OutcomeSuccess || ev.Name != "acme/widgets" || ev.Version != "1.0.0" ||
-			ev.Registry.ID != e.hosted || ev.Actor != "user-"+actorSuffix(e) || !strings.Contains(ev.Detail, "reference="+ref) || !strings.Contains(ev.Detail, "sha256="+sha256Hex(zipBytes)) {
+			ev.Registry.ID != e.hosted || ev.Actor != "user-"+actorSuffix(e) || ev.Metadata["reference"] != ref || ev.Metadata["sha256"] != sha256Hex(zipBytes) {
 			t.Fatalf("publish event = %+v", ev)
 		}
 
@@ -628,7 +629,7 @@ func TestFidelity_UploadAuditsEveryAttempt(t *testing.T) {
 			}
 			ev := evs[len(evs)-1]
 			if ev.Kind != hosted.EventRefused || ev.Outcome != wantOutcome || ev.Name != wantName || ev.Version != wantVersion ||
-				ev.Registry.ID != e.hosted || !strings.Contains(ev.Detail, `operation="upload"`) || !strings.Contains(ev.Detail, "status="+strconv.Itoa(wantStatus)) {
+				ev.Registry.ID != e.hosted || ev.Metadata["operation"] != "upload" || ev.Metadata["status"] != wantStatus {
 				t.Fatalf("%s: event = %+v", name, ev)
 			}
 		}
@@ -679,19 +680,19 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 		}
 		ev := e.gov.last(t)
 		if ev.Kind != hosted.EventChange || ev.Action != audit.ActionHostedDeprecate || ev.Outcome != hosted.OutcomeSuccess ||
-			ev.Name != "acme/widgets" || !strings.Contains(ev.Detail, `operation="abandon"`) || !strings.Contains(ev.Detail, "changed=true") ||
-			!strings.Contains(ev.Detail, `replacement="acme/gadgets"`) {
+			ev.Name != "acme/widgets" || ev.Metadata["operation"] != "abandon" || ev.Metadata["changed"] != true ||
+			ev.Metadata["replacement"] != "acme/gadgets" {
 			t.Fatalf("abandon event = %+v", ev)
 		}
 
 		// The same flag again changes nothing, and says so.
 		requireStatus(t, e.adminDo(router, http.MethodPut, path, "kurra_test", `{"replacement":"acme/gadgets"}`), http.StatusOK)
-		if ev := e.gov.last(t); !strings.Contains(ev.Detail, "changed=false") {
+		if ev := e.gov.last(t); ev.Metadata["changed"] != false {
 			t.Fatalf("repeat event = %+v", ev)
 		}
 
 		requireStatus(t, e.adminDo(router, http.MethodDelete, path, "kurra_test", ""), http.StatusOK)
-		if ev := e.gov.last(t); ev.Action != audit.ActionHostedDeprecate || !strings.Contains(ev.Detail, `operation="unabandon"`) {
+		if ev := e.gov.last(t); ev.Action != audit.ActionHostedDeprecate || ev.Metadata["operation"] != "unabandon" {
 			t.Fatalf("unabandon event = %+v", ev)
 		}
 
@@ -709,7 +710,7 @@ func TestFidelity_AbandonEndpoint(t *testing.T) {
 			}
 		}
 		refusedStatus("no permission", e.adminDo(router, http.MethodPut, path, tokenReader, ""), http.StatusForbidden)
-		if ev := e.gov.last(t); ev.Name != "acme/widgets" || !strings.Contains(ev.Detail, string(rbac.PermissionComposerPublish)) {
+		if ev := e.gov.last(t); ev.Name != "acme/widgets" || !strings.Contains(fmt.Sprint(ev.Metadata["reason"]), string(rbac.PermissionComposerPublish)) {
 			t.Fatalf("permission refusal event = %+v", ev)
 		}
 		refusedStatus("unknown package", e.adminDo(router, http.MethodPut, e.abandonPath(e.hosted, "acme/nope"), "kurra_test", ""), http.StatusNotFound)
@@ -789,7 +790,7 @@ func TestFidelity_UnsupportedMethods(t *testing.T) {
 				}
 				ev := evs[len(evs)-1]
 				if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported || ev.Registry.ID != e.hosted ||
-					!strings.Contains(ev.Detail, strconv.Quote("composer "+method)) {
+					ev.Metadata["operation"] != "composer "+method || ev.Metadata["status"] != http.StatusMethodNotAllowed {
 					t.Fatalf("%s %s: event = %+v", method, path, ev)
 				}
 			}

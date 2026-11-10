@@ -180,7 +180,7 @@ func revokeInviteHandler(deps Deps) gin.HandlerFunc {
 
 		if deps.Audit != nil {
 			event := newAuditEvent(c, audit.ActionTenantInviteRevoke)
-			event.Detail = "invite_id=" + inviteID
+			event.Metadata["invite_id"] = inviteID
 			event.TenantID = tenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)

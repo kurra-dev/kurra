@@ -102,8 +102,11 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 		if !usernameOK || !passwordOK {
 			if h.Audit != nil {
 				event := audit.Event{
-					Action: audit.ActionAuthFailure, Detail: "invalid dev login credentials",
-					Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+					Action: audit.ActionAuthFailure,
+					Metadata: map[string]any{
+						"method": "dev_login", "reason": "invalid_credentials",
+						"ip": c.ClientIP(), "user_agent": c.Request.UserAgent(),
+					},
 				}
 				if err := h.Audit.Record(ctx, event); err != nil {
 					slog.WarnContext(ctx, "audit record failed", "err", err)
@@ -113,7 +116,7 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 			return
 		}
 
-		if !h.issueSession(c, span, h.Config.UserID, h.Config.TenantID, "dev login") {
+		if !h.issueSession(c, span, h.Config.UserID, h.Config.TenantID, "dev_login") {
 			return
 		}
 		c.JSON(http.StatusOK, gin.H{"ok": true})
@@ -121,8 +124,9 @@ func (h *Handler) LoginHandler() gin.HandlerFunc {
 }
 
 // issueSession creates a session for userID in tenantID and sets the
-// cookie, writing the error response itself on failure.
-func (h *Handler) issueSession(c *gin.Context, span trace.Span, userID, tenantID, detail string) bool {
+// cookie, writing the error response itself on failure. method names how the
+// session was obtained in its audit event.
+func (h *Handler) issueSession(c *gin.Context, span trace.Span, userID, tenantID, method string) bool {
 	ctx := c.Request.Context()
 	plaintext, sess, err := h.Sessions.Create(ctx, userID, tenantID,
 		c.Request.UserAgent(), c.ClientIP(), h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout, time.Time{})
@@ -143,8 +147,11 @@ func (h *Handler) issueSession(c *gin.Context, span trace.Span, userID, tenantID
 
 	if h.Audit != nil {
 		event := audit.Event{
-			Actor: userID, Action: audit.ActionSessionCreate, Detail: detail, TenantID: tenantID,
-			Metadata: map[string]any{"ip": c.ClientIP(), "user_agent": c.Request.UserAgent()},
+			Actor: userID, Action: audit.ActionSessionCreate, TenantID: tenantID,
+			Metadata: map[string]any{
+				"method": method, "session_id": sess.ID,
+				"ip": c.ClientIP(), "user_agent": c.Request.UserAgent(),
+			},
 		}
 		if err := h.Audit.Record(ctx, event); err != nil {
 			slog.WarnContext(ctx, "audit record failed", "err", err)

@@ -18,6 +18,7 @@ package pendingreaper
 import (
 	"context"
 	"log/slog"
+	"maps"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -44,10 +45,10 @@ type Claim struct {
 	ID, TenantID, RegistryID string
 	// Since is when the claim was made.
 	Since time.Time
-	// Detail is the audit text between "ecosystem=<eco> " and
-	// " pending_since=", for example `name="demo" version="1.0.0"`. The job
-	// appends the pending_since suffix itself.
-	Detail string
+	// Metadata names the claimed artifact in its audit event, for example
+	// {"name": "demo", "version": "1.0.0"}. The job adds registry_id,
+	// ecosystem and pending_since itself.
+	Metadata map[string]any
 	// Reap removes the claim and the keys it owns, deleting objects through
 	// deleteKeys. It reports false when the claim was no longer stale or
 	// pending by the time it ran.
@@ -67,7 +68,7 @@ type Source struct {
 // Spec names the ecosystem and its telemetry.
 type Spec struct {
 	// Ecosystem is the lower-case name used in log messages and in the audit
-	// actor ("system:<ecosystem>-pending-reaper") and detail.
+	// actor ("system:<ecosystem>-pending-reaper") and metadata.
 	Ecosystem string
 	// Meter, MetricName and MetricDescription define the counter of reaped
 	// claims, by result.
@@ -202,12 +203,18 @@ func (j *Job) audit(ctx context.Context, idKey, prefix string, claim Claim) {
 	if j.Auditor == nil {
 		return
 	}
+	meta := maps.Clone(claim.Metadata)
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	meta["registry_id"] = claim.RegistryID
+	meta["ecosystem"] = j.Spec.Ecosystem
+	meta["pending_since"] = claim.Since.UTC().Format(time.RFC3339)
 	err := j.Auditor.Record(ctx, audit.Event{
 		Actor:    "system:" + j.Spec.Ecosystem + "-pending-reaper",
 		Action:   audit.ActionHostedPendingReaped,
 		TenantID: claim.TenantID,
-		Detail: "registry_id=" + claim.RegistryID + " ecosystem=" + j.Spec.Ecosystem + " " + claim.Detail +
-			" pending_since=" + claim.Since.UTC().Format(time.RFC3339),
+		Metadata: meta,
 	})
 	if err != nil {
 		slog.WarnContext(ctx, prefix+"audit record failed", idKey, claim.ID, "err", err)

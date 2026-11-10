@@ -7,7 +7,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -150,7 +149,7 @@ func TestRunPurgesRemovedImagesAfterRetentionAndAuditsThem(t *testing.T) {
 	}
 	ev := aud.events[0]
 	if ev.Action != audit.ActionHostedPurge || ev.Actor != ociregistry.GCActor || ev.TenantID != reg.TenantID ||
-		!strings.Contains(ev.Detail, gone) || !strings.Contains(ev.Detail, "registry_id="+reg.ID) || !strings.Contains(ev.Detail, "via=retention") {
+		ev.Metadata["version"] != gone || ev.Metadata["name"] != "app" || ev.Metadata["registry_id"] != reg.ID || ev.Metadata["via"] != "retention" {
 		t.Fatalf("audit event = %+v", ev)
 	}
 	// A later run has nothing left to do.

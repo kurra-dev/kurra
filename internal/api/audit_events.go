@@ -27,23 +27,25 @@ import (
 // when relevant beyond that — for example, an organization-wide event
 // has no single associated tenant.
 type auditEventRow struct {
-	Actor          string `json:"actor"`
-	Action         string `json:"action"`
-	Artifact       string `json:"artifact,omitempty"`
+	Actor    string `json:"actor"`
+	Action   string `json:"action"`
+	Artifact string `json:"artifact,omitempty"`
+	// Detail is the free-text line of events recorded before metadata
+	// carried their context; newer events omit it.
 	Detail         string `json:"detail,omitempty"`
 	TenantID       string `json:"tenant_id,omitempty"`
 	OrganizationID string `json:"organization_id,omitempty"`
-	// Metadata is the event's structured context (for example ci_actor and
-	// service_principal_id on a workload identity exchange), without the
-	// request origin (ip, user_agent). Keys vary by action; absent when the
-	// event has none.
+	// Metadata is the event's context: the ids, names and values it
+	// touched, "changes" ({field: {old, new}}) for a settings or policy
+	// write, and the client "ip" for a request. The user agent is left
+	// out. Keys vary by action; absent when the event has none.
 	Metadata  map[string]any `json:"metadata,omitempty"`
 	CreatedAt time.Time      `json:"created_at"`
 } //@name AuditEvent
 
 // feedRedactedMetadataKeys are the metadata keys the audit feeds never
-// return: the request origin, available only through the audit export.
-var feedRedactedMetadataKeys = map[string]bool{"ip": true, "user_agent": true}
+// return; the audit export still carries them.
+var feedRedactedMetadataKeys = map[string]bool{audit.MetaUserAgent: true}
 
 // toAuditEventRow renders e for the audit feeds.
 func toAuditEventRow(e audit.Event) auditEventRow {

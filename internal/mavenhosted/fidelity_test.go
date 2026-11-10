@@ -3,9 +3,9 @@ package mavenhosted_test
 import (
 	"context"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
-	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -77,6 +77,18 @@ func withGovernance(e *env) *recordingGovernance {
 // kind (the Postgres env prefixes its user ids).
 func actorIs(ev hosted.Event, kind string) bool {
 	return ev.Actor == "user-"+kind || ev.Actor == "user-pg-"+kind
+}
+
+// metaIs reports whether ev's metadata holds want under key.
+func metaIs(ev hosted.Event, key string, want any) bool {
+	got, ok := ev.Metadata[key]
+	return ok && got == want
+}
+
+// metaHas reports whether ev's metadata value under key, as text, contains sub.
+func metaHas(ev hosted.Event, key, sub string) bool {
+	got, ok := ev.Metadata[key]
+	return ok && strings.Contains(fmt.Sprint(got), sub)
 }
 
 func header(kv ...string) http.Header {
@@ -351,14 +363,14 @@ func TestAudit_DeploySuccessAndRefusals(t *testing.T) {
 		ev := gov.only(t)
 		if ev.Kind != hosted.EventChange || ev.Action != "hosted.deploy_file" || ev.Outcome != hosted.OutcomeSuccess ||
 			ev.Name != "com.acme:billing" || ev.Version != "1.0.0" || !actorIs(ev, "a") ||
-			!strings.Contains(ev.Detail, `file="`+pomPath+`"`) || !strings.Contains(ev.Detail, "changed=true") {
+			!metaIs(ev, "file", pomPath) || !metaIs(ev, "changed", true) {
 			t.Fatalf("deploy event: %+v", ev)
 		}
 
 		// An identical re-run changes nothing and says so.
 		gov.reset()
 		mustPut(t, router, pomPath, pom)
-		if ev = gov.only(t); !strings.Contains(ev.Detail, "changed=false") {
+		if ev = gov.only(t); !metaIs(ev, "changed", false) {
 			t.Fatalf("re-run event: %+v", ev)
 		}
 
@@ -377,8 +389,8 @@ func TestAudit_DeploySuccessAndRefusals(t *testing.T) {
 				t.Fatalf("%s: status = %d, want %d (%s)", name, got.Code, status, got.Body.String())
 			}
 			ev := gov.only(t)
-			if ev.Kind != hosted.EventRefused || ev.Outcome != outcome || !strings.Contains(ev.Detail, `operation="deploy"`) ||
-				!strings.Contains(ev.Detail, "status="+strconv.Itoa(status)) || !strings.Contains(ev.Detail, reason) {
+			if ev.Kind != hosted.EventRefused || ev.Outcome != outcome || !metaIs(ev, "operation", "deploy") ||
+				!metaIs(ev, "status", status) || !metaHas(ev, "reason", reason) {
 				t.Fatalf("%s: event %+v", name, ev)
 			}
 			return ev
@@ -428,7 +440,7 @@ func TestAudit_UnsupportedMethods(t *testing.T) {
 			}
 			ev := gov.only(t)
 			if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeUnsupported || ev.Name != "com.acme:billing" || ev.Version != "1.0.0" ||
-				!strings.Contains(ev.Detail, method) {
+				!metaHas(ev, "operation", method) || !metaIs(ev, "status", http.StatusMethodNotAllowed) {
 				t.Errorf("%s: event %+v", method, ev)
 			}
 		}
@@ -463,20 +475,20 @@ func TestAudit_AdminRemovalAndPromotion(t *testing.T) {
 		requireStatus(t, rec, http.StatusForbidden)
 		ev := gov.only(t)
 		if ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || ev.Name != "com.acme:billing" || ev.Version != "1.0.0" ||
-			!strings.Contains(ev.Detail, `operation="promote"`) || !strings.Contains(ev.Detail, string(rbac.PermissionRegistriesAdmin)) {
+			!metaIs(ev, "operation", "promote") || !metaHas(ev, "reason", string(rbac.PermissionRegistriesAdmin)) {
 			t.Fatalf("refused promotion: %+v", ev)
 		}
 
 		gov.reset()
 		requireStatus(t, adminRequest(router, http.MethodPost, admin+"1.0.0:promote", tokenAdmin), http.StatusOK)
 		ev = gov.only(t)
-		if ev.Kind != hosted.EventPublish || ev.Version != "1.0.0" || !actorIs(ev, "admin") || !strings.Contains(ev.Detail, "promoted_by_admin=true") {
+		if ev.Kind != hosted.EventPublish || ev.Version != "1.0.0" || !actorIs(ev, "admin") || !metaIs(ev, "promoted_by_admin", true) {
 			t.Fatalf("promotion: %+v", ev)
 		}
 
 		gov.reset()
 		requireStatus(t, adminRequest(router, http.MethodDelete, admin+"9.9.9", tokenAdmin), http.StatusNotFound)
-		if ev := gov.only(t); ev.Kind != hosted.EventRefused || !strings.Contains(ev.Detail, `operation="remove"`) {
+		if ev := gov.only(t); ev.Kind != hosted.EventRefused || !metaIs(ev, "operation", "remove") {
 			t.Fatalf("removal of a missing version: %+v", ev)
 		}
 		gov.reset()
@@ -487,7 +499,7 @@ func TestAudit_AdminRemovalAndPromotion(t *testing.T) {
 		// A deployer may publish but not remove: that needs maven:delete.
 		gov.reset()
 		requireStatus(t, adminRequest(router, http.MethodDelete, admin+"1.0.0", tokenA), http.StatusForbidden)
-		if ev := gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !strings.Contains(ev.Detail, string(rbac.PermissionMavenDelete)) {
+		if ev := gov.only(t); ev.Kind != hosted.EventRefused || ev.Outcome != hosted.OutcomeRefused || !metaHas(ev, "reason", string(rbac.PermissionMavenDelete)) {
 			t.Fatalf("removal by a deployer: %+v", ev)
 		}
 		gov.reset()

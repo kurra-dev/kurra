@@ -3,7 +3,6 @@ package api
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -322,7 +321,8 @@ func createTenantSessionHandler(deps Deps) gin.HandlerFunc {
 			// above resolves a different tenancy.User row entirely (same
 			// person, different org's directory entry).
 			event.Actor = targetUserID
-			event.Detail = fmt.Sprintf("from tenant %s to %s", current.TenantID, targetTenantID)
+			event.Metadata["from_tenant_id"] = current.TenantID
+			event.Metadata["to_tenant_id"] = targetTenantID
 			event.TenantID = targetTenantID
 			if err := deps.Audit.Record(ctx, event); err != nil {
 				slog.WarnContext(ctx, "audit record failed", "err", err)

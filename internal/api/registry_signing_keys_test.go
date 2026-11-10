@@ -207,12 +207,12 @@ func TestSigningKeys_AddListRevokeAndAudit(t *testing.T) {
 		t.Fatalf("audit actions = %v, want %v", got, want)
 	}
 	for _, ev := range e.audit.events {
-		if strings.Contains(ev.Detail, "BEGIN PGP") {
-			t.Fatalf("audit detail carries key material: %s", ev.Detail)
+		if raw, _ := json.Marshal(ev); strings.Contains(string(raw), "BEGIN PGP") {
+			t.Fatalf("audit event carries key material: %s", raw)
 		}
 	}
 	ev := e.audit.events[1]
-	if !strings.Contains(ev.Detail, "signing_key_id="+k.ID) || !strings.Contains(ev.Detail, "fingerprint="+k.Fingerprint) ||
+	if ev.Metadata["signing_key_id"] != k.ID || ev.Metadata["fingerprint"] != k.Fingerprint ||
 		ev.Actor != "u-admin" || ev.TenantID != "t1" {
 		t.Fatalf("add audit event = %+v", ev)
 	}

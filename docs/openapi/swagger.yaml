@@ -809,14 +809,17 @@ definitions:
       created_at:
         type: string
       detail:
+        description: |-
+          Detail is the free-text line of events recorded before metadata
+          carried their context; newer events omit it.
         type: string
       metadata:
         additionalProperties: {}
         description: |-
-          Metadata is the event's structured context (for example ci_actor and
-          service_principal_id on a workload identity exchange), without the
-          request origin (ip, user_agent). Keys vary by action; absent when the
-          event has none.
+          Metadata is the event's context: the ids, names and values it
+          touched, "changes" ({field: {old, new}}) for a settings or policy
+          write, and the client "ip" for a request. The user agent is left
+          out. Keys vary by action; absent when the event has none.
         type: object
       organization_id:
         type: string
@@ -2740,6 +2743,12 @@ definitions:
         type: string
       detail:
         type: string
+      metadata:
+        additionalProperties: {}
+        description: |-
+          Metadata is the event's context, as in the audit feeds (ip included,
+          user agent left out); absent when the event has none.
+        type: object
       tenant_name:
         type: string
     required:
@@ -6800,8 +6809,8 @@ paths:
         Browser session only, any role (403 for a bearer token): never anyone
         else's activity, regardless of whether the caller separately holds the
         `audit:read` permission. Aggregates across every tenant of the caller's
-        own organization where they have an account. Newest first. Events carry no
-        `metadata`: it can name other members (a role change's target, for example).
+        own organization where they have an account. Newest first. Events carry
+        their `metadata` as the audit feeds do: the client ip, but no user agent.
       parameters:
       - description: Page size (default 50, max 200)
         in: query
@@ -9860,7 +9869,7 @@ paths:
         policy cannot change (422): delete it and add another. The same validation as on create
         applies, and the scope fields (service principal, permissions, registry scope, registries)
         are held to the escalation rules only when one of them changes. Audited as
-        `workload_identity.trust_policy.update` (the changed fields in Detail, the policy in Metadata).
+        `workload_identity.trust_policy.update` (the policy, and each changed field's old and new value, in Metadata).
       parameters:
       - description: Organization ID
         in: path

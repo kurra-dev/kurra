@@ -149,7 +149,10 @@ func (s *instrumentedTokenStore) VerifyToken(ctx context.Context, plaintext stri
 	case errors.Is(err, ErrInvalidToken):
 		span.SetAttributes(attribute.String("auth.outcome", "invalid"))
 		if s.audit != nil {
-			_ = s.audit.Record(ctx, audit.Event{Action: audit.ActionAuthFailure, Detail: "invalid or revoked token"})
+			_ = s.audit.Record(ctx, audit.Event{
+				Action:   audit.ActionAuthFailure,
+				Metadata: map[string]any{"method": "token", "reason": "invalid_or_revoked"},
+			})
 		}
 	case err != nil:
 		span.SetAttributes(attribute.String("auth.outcome", "error"))
@@ -245,7 +248,12 @@ func (s *instrumentedTokenStore) maybeGraduateBootstrapToken(ctx context.Context
 			Actor:    "system",
 			Action:   audit.ActionTokenRevoke,
 			TenantID: tenantID,
-			Detail:   "bootstrap-admin token auto-revoked: a real, attributed admin token now exists for this tenant",
+			Metadata: map[string]any{
+				"token_id":               bootstrapToken.ID,
+				"name":                   bootstrapToken.Name,
+				"reason":                 "bootstrap_superseded",
+				"superseded_by_token_id": created.ID,
+			},
 		})
 	}
 }

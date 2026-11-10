@@ -134,16 +134,6 @@ export function MyActivitySection({
       sortValue: (r) => r.event.tenant_name,
       cell: (r) => r.event.tenant_name,
     },
-    {
-      id: "details",
-      header: t.colDetails,
-      priority: 3,
-      mono: true,
-      minWidth: 200,
-      sortable: true,
-      sortValue: (r) => r.event.detail,
-      cell: (r) => r.event.detail,
-    },
   ];
 
   const status = activity.isError

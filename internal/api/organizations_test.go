@@ -146,7 +146,8 @@ func TestUpdateOrganizationHandler_NameRules(t *testing.T) {
 		if got := store.organizations["org1"].Name; got != "Acme Corp" {
 			t.Fatalf("stored name = %q, want trimmed", got)
 		}
-		if len(auditStore.events) != 1 || auditStore.events[0].Detail != `renamed from "Acme" to "Acme Corp"` {
+		if len(auditStore.events) != 1 || auditStore.events[0].Detail != "" ||
+			auditFieldJSON(auditStore.events[0], "changes") != `{"name":{"new":"Acme Corp","old":"Acme"}}` {
 			t.Fatalf("audit events = %+v, want one with old and new name", auditStore.events)
 		}
 	})

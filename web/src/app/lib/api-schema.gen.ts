@@ -457,12 +457,16 @@ export interface components {
             actor: string;
             artifact?: string;
             created_at: string;
+            /**
+             * @description Detail is the free-text line of events recorded before metadata
+             *     carried their context; newer events omit it.
+             */
             detail?: string;
             /**
-             * @description Metadata is the event's structured context (for example ci_actor and
-             *     service_principal_id on a workload identity exchange), without the
-             *     request origin (ip, user_agent). Keys vary by action; absent when the
-             *     event has none.
+             * @description Metadata is the event's context: the ids, names and values it
+             *     touched, "changes" ({field: {old, new}}) for a settings or policy
+             *     write, and the client "ip" for a request. The user agent is left
+             *     out. Keys vary by action; absent when the event has none.
              */
             metadata?: {
                 [key: string]: unknown;
@@ -1784,6 +1788,13 @@ export interface components {
             artifact?: string;
             created_at: string;
             detail?: string;
+            /**
+             * @description Metadata is the event's context, as in the audit feeds (ip included,
+             *     user agent left out); absent when the event has none.
+             */
+            metadata?: {
+                [key: string]: unknown;
+            };
             tenant_name?: string;
         };
         MyActivityMeta: {

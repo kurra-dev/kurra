@@ -71,7 +71,7 @@ func (e *Handler) HandleYank(c *gin.Context) {
 	}
 	e.report(c.Request.Context(), w.reg, w.principal, hosted.Event{
 		Kind: hosted.EventDelete, Name: name, Version: versionToken(removed),
-		Outcome: hosted.OutcomeSuccess, Detail: "operation=" + opYank,
+		Outcome: hosted.OutcomeSuccess, Metadata: map[string]any{"operation": opYank},
 	})
 	c.String(http.StatusOK, "Successfully yanked gem: %s (%s)", name, version)
 }

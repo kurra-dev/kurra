@@ -127,7 +127,7 @@ func principalActor(p auth.Principal) string {
 	return p.Actor()
 }
 
-// auditText bounds text the caller supplied before it reaches the audit line.
+// auditText bounds text the caller supplied before it reaches an audit record.
 func auditText(s string) string {
 	const limit = 256
 	if len(s) > limit {
@@ -241,7 +241,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: p.Name, Version: versionLabel(p), Outcome: hosted.OutcomeSuccess,
-			Detail: fmt.Sprintf("state=removed via=admin epoch=%d", p.Epoch),
+			Metadata: map[string]any{"state": "removed", "via": "admin", "epoch": p.Epoch},
 		})
 		res := adminResult(p, rpmpackage.StateRemoved)
 		res.Warnings = h.regenerateAfterChange(ctx, reg,
@@ -287,7 +287,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: p.Name, Version: versionLabel(p), Outcome: hosted.OutcomeSuccess,
-			Detail: fmt.Sprintf("via=admin epoch=%d", p.Epoch),
+			Metadata: map[string]any{"via": "admin", "epoch": p.Epoch},
 		})
 		res := adminResult(p, rpmpackage.StateReady)
 		res.Warnings = h.regenerateAfterChange(ctx, reg,
@@ -335,7 +335,7 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: p.Name, Version: versionLabel(p), Outcome: hosted.OutcomeSuccess,
-			Detail: fmt.Sprintf("via=admin epoch=%d", p.Epoch),
+			Metadata: map[string]any{"via": "admin", "epoch": p.Epoch},
 		})
 		c.JSON(http.StatusOK, adminResult(p, rpmpackage.StatePurged))
 	}

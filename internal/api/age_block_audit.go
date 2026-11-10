@@ -78,7 +78,8 @@ func auditAgeBlocked(c *gin.Context, deps Deps, principal auth.Principal, art re
 	event.TenantID = principal.TenantID
 	event.OrganizationID = principal.OrganizationID
 	event.Artifact = art.CacheKey()
-	event.Detail = v.Reason
+	event.Metadata["reason"] = v.Reason
+	event.Metadata["floored"] = v.Floored
 	event.Metadata["ecosystem"] = art.Ecosystem
 	event.Metadata["name"] = art.Name
 	event.Metadata["version"] = art.Version

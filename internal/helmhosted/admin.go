@@ -5,8 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -263,7 +261,7 @@ func actor(p auth.Principal) string {
 // a chart version, naming the way it was made.
 func (h *Handler) reportAdmin(c *gin.Context, reg registries.Registry, via string, ev hosted.Event, digests []string) {
 	ev.Outcome = hosted.OutcomeSuccess
-	ev.Detail = "via=" + via + " digests=" + strconv.Quote(strings.Join(digests, ","))
+	ev.Metadata = map[string]any{"via": via, "digests": digests}
 	h.oci.Report(c.Request.Context(), reg, api.PrincipalFrom(c), ev)
 }
 

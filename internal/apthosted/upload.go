@@ -13,7 +13,6 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -376,7 +375,7 @@ func (h *Handler) uploadHandler(regs RegistryLookup) gin.HandlerFunc {
 		h.recordEverHosted(c, reg, published.Name)
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventPublish, Name: published.Name, Version: published.Version + "/" + published.Arch, Outcome: hosted.OutcomeSuccess, Bytes: up.size,
-			Detail: "suite=" + strconv.Quote(up.suite) + " component=" + strconv.Quote(component) + " filename=" + strconv.Quote(published.FileName()) + " sha256=" + published.SHA256,
+			Metadata: map[string]any{"suite": up.suite, "component": component, "filename": published.FileName(), "sha256": published.SHA256},
 		})
 		body := gin.H{
 			"ok": true, "name": published.Name, "version": published.Version, "arch": published.Arch,

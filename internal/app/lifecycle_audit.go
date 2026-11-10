@@ -16,7 +16,6 @@ func recordLifecycle(ctx context.Context, auditLogger *audit.Logger, action, ver
 	if err := auditLogger.Record(ctx, audit.Event{
 		Actor:    "system",
 		Action:   action,
-		Detail:   "kurra " + ver,
 		Metadata: map[string]any{"version": ver},
 	}); err != nil {
 		slog.WarnContext(ctx, "audit record failed", "action", action, "err", err)

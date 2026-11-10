@@ -93,12 +93,23 @@ func rateLimitOf(req upstreamRateLimitRequest) (*upstreamcred.RateLimit, error) 
 	return &lim, lim.Validate()
 }
 
-// rateLimitDetail is the audit text of a credential's rate limit.
-func rateLimitDetail(l *upstreamcred.RateLimit) string {
+// rateLimitAuditValue is a credential's rate limit as an audit value, null
+// for none.
+func rateLimitAuditValue(l *upstreamcred.RateLimit) any {
 	if l == nil {
-		return " upstream_rate_limit=none"
+		return nil
 	}
-	return " upstream_rate_limit=" + strconv.FormatFloat(l.RequestsPerSecond, 'f', -1, 64) + "/s burst=" + strconv.Itoa(l.Burst)
+	return map[string]any{"requests_per_second": l.RequestsPerSecond, "burst": l.Burst}
+}
+
+// upstreamCredentialAuditMetadata is a credential's identity for an audit
+// event. The secret is never included.
+func upstreamCredentialAuditMetadata(cred upstreamcred.Credential) map[string]any {
+	return map[string]any{
+		"credential_id": cred.ID,
+		"name":          cred.Name,
+		"scheme":        cred.Scheme,
+	}
 }
 
 // writeUpstreamCredentialError maps the store's sentinel errors to the
@@ -135,13 +146,15 @@ func writeUpstreamCredentialError(c *gin.Context, err error, what string) {
 	}
 }
 
-func recordUpstreamCredentialAudit(c *gin.Context, deps Deps, action, tenantID, detail string) {
+func recordUpstreamCredentialAudit(c *gin.Context, deps Deps, action, tenantID string, meta map[string]any) {
 	if deps.Audit == nil {
 		return
 	}
 	event := newAuditEvent(c, action)
 	event.TenantID = tenantID
-	event.Detail = detail
+	for k, v := range meta {
+		event.Metadata[k] = v
+	}
 	if err := deps.Audit.Record(c.Request.Context(), event); err != nil {
 		slog.WarnContext(c.Request.Context(), "audit record failed", "err", err)
 	}
@@ -205,12 +218,18 @@ func createUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			writeUpstreamCredentialError(c, err, "create upstream credential")
 			return
 		}
-		detail := "credential_id=" + cred.ID + " name=" + strconv.Quote(cred.Name) + " scheme=" + cred.Scheme +
-			" allowed_upstreams=" + strings.Join(cred.AllowedUpstreams, ",")
-		if cred.UpstreamRateLimit != nil {
-			detail += rateLimitDetail(cred.UpstreamRateLimit)
+		meta := upstreamCredentialAuditMetadata(cred)
+		meta["allowed_upstreams"] = nonNilStrings(cred.AllowedUpstreams)
+		if cred.Description != "" {
+			meta["description"] = cred.Description
 		}
-		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialCreate, tenantID, detail)
+		if cred.Username != "" {
+			meta["username"] = cred.Username
+		}
+		if cred.UpstreamRateLimit != nil {
+			meta["upstream_rate_limit"] = rateLimitAuditValue(cred.UpstreamRateLimit)
+		}
+		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialCreate, tenantID, meta)
 		c.JSON(http.StatusCreated, cred)
 	}
 }
@@ -401,6 +420,11 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		id := c.Param("upstream_credential_id")
+		previous, err := deps.UpstreamCredentials.Get(c.Request.Context(), tenantID, id)
+		if err != nil {
+			writeUpstreamCredentialError(c, err, "update upstream credential")
+			return
+		}
 		cred, err := deps.UpstreamCredentials.Update(c.Request.Context(), tenantID, id, upstreamcred.Update{
 			Name: req.Name, Description: req.Description, Scheme: req.Scheme,
 			Username: req.Username, Secret: req.Secret, AllowedUpstreams: allowed,
@@ -417,17 +441,16 @@ func updateUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 				invalidateRegistryUpstream(deps, tenantID, r.ID)
 			}
 		}
-		detail := "credential_id=" + cred.ID + " name=" + strconv.Quote(cred.Name) + " scheme=" + cred.Scheme
-		if req.Secret != nil {
-			detail += " secret_rotated=true"
-		}
-		if allowed != nil {
-			detail += " allowed_upstreams=" + strings.Join(cred.AllowedUpstreams, ",")
-		}
-		if req.rateLimitSent {
-			detail += rateLimitDetail(cred.UpstreamRateLimit)
-		}
-		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialUpdate, tenantID, detail)
+		ch := audit.Changes{}
+		ch.Set("name", previous.Name, cred.Name)
+		ch.Set("description", previous.Description, cred.Description)
+		ch.Set("scheme", previous.Scheme, cred.Scheme)
+		ch.Set("username", previous.Username, cred.Username)
+		ch.SetSensitive("secret", req.Secret != nil)
+		ch.Set("allowed_upstreams", nonNilStrings(previous.AllowedUpstreams), nonNilStrings(cred.AllowedUpstreams))
+		ch.Set("upstream_rate_limit", rateLimitAuditValue(previous.UpstreamRateLimit), rateLimitAuditValue(cred.UpstreamRateLimit))
+		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialUpdate, tenantID,
+			ch.Apply(upstreamCredentialAuditMetadata(cred)))
 		c.JSON(http.StatusOK, cred)
 	}
 }
@@ -459,11 +482,16 @@ func deleteUpstreamCredentialHandler(deps Deps) gin.HandlerFunc {
 			return
 		}
 		id := c.Param("upstream_credential_id")
+		cred, err := deps.UpstreamCredentials.Get(c.Request.Context(), tenantID, id)
+		if err != nil {
+			writeUpstreamCredentialError(c, err, "delete upstream credential")
+			return
+		}
 		if err := deps.UpstreamCredentials.Delete(c.Request.Context(), tenantID, id); err != nil {
 			writeUpstreamCredentialError(c, err, "delete upstream credential")
 			return
 		}
-		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialDelete, tenantID, "credential_id="+id)
+		recordUpstreamCredentialAudit(c, deps, audit.ActionUpstreamCredentialDelete, tenantID, upstreamCredentialAuditMetadata(cred))
 		c.AbortWithStatus(http.StatusNoContent)
 	}
 }

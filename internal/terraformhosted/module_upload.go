@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"os"
 	"path"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -152,7 +151,7 @@ func (e *Handler) moduleUploadHandler(regs RegistryLookup) gin.HandlerFunc {
 			return
 		}
 		u.recordEverHosted(u.name)
-		u.published(u.name, display, archive.size, "sha256="+archive.sha256+" size="+strconv.FormatInt(archive.size, 10))
+		u.published(u.name, display, archive.size, map[string]any{"sha256": archive.sha256, "size": archive.size})
 		c.JSON(http.StatusCreated, gin.H{"ok": true, "namespace": namespace, "name": name, "system": system, "version": display})
 	}
 }

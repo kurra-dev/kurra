@@ -579,29 +579,36 @@ func TestWrite_AuditEvents(t *testing.T) {
 	do(http.MethodPut, "/npm/main/@acme%2fwidget/-rev/"+r, tokenAdmin, packumentBody("@acme/widget", r, map[string]string{"latest": "1.1.0"}, "1.1.0"))
 	do(http.MethodDelete, "/npm/main/@acme%2fwidget/-rev/"+rev(), tokenAdmin, nil)
 
-	type want struct{ action, contains string }
+	type want struct {
+		action string
+		meta   map[string]any
+		reason string
+	}
 	events := env.audits.all()
 	for _, w := range []want{
-		{audit.ActionHostedPublish, `version="1.0.0" outcome=success`},
-		{audit.ActionHostedPublish, `version="1.1.0" outcome=success`},
-		{audit.ActionHostedDeprecate, `outcome=success`},
-		{audit.ActionHostedDistTag, `outcome=success change=add tag="beta"`},
-		{audit.ActionHostedDistTag, `outcome=success change=remove tag="beta"`},
-		{audit.ActionHostedRefused, `outcome=unsupported operation="owner"`},
-		{audit.ActionHostedRefused, `outcome=unsupported operation="star"`},
-		{audit.ActionHostedRefused, `outcome=unsupported operation="access"`},
-		{audit.ActionHostedRefused, `outcome=unsupported operation="stage"`},
-		{audit.ActionHostedRefused, `outcome=refused operation="unpublish package" status=403 reason="this action needs the ` + string(rbac.PermissionNPMDelete) + ` permission`},
-		{audit.ActionHostedRefused, `outcome=conflict operation="unpublish package" status=409`},
-		{audit.ActionHostedRefused, `outcome=conflict operation="unpublish version" status=409`},
-		{audit.ActionHostedDelete, `version="1.0.0" outcome=success scope=version state=removed`},
-		{audit.ActionHostedDelete, `outcome=success scope=package state=removed versions="1.1.0"`},
+		{action: audit.ActionHostedPublish, meta: map[string]any{"version": "1.0.0", "outcome": "success"}},
+		{action: audit.ActionHostedPublish, meta: map[string]any{"version": "1.1.0", "outcome": "success"}},
+		{action: audit.ActionHostedDeprecate, meta: map[string]any{"outcome": "success"}},
+		{action: audit.ActionHostedDistTag, meta: map[string]any{"outcome": "success", "change": "add", "tag": "beta"}},
+		{action: audit.ActionHostedDistTag, meta: map[string]any{"outcome": "success", "change": "remove", "tag": "beta"}},
+		{action: audit.ActionHostedRefused, meta: map[string]any{"outcome": "unsupported", "operation": "owner"}},
+		{action: audit.ActionHostedRefused, meta: map[string]any{"outcome": "unsupported", "operation": "star"}},
+		{action: audit.ActionHostedRefused, meta: map[string]any{"outcome": "unsupported", "operation": "access"}},
+		{action: audit.ActionHostedRefused, meta: map[string]any{"outcome": "unsupported", "operation": "stage"}},
+		{
+			action: audit.ActionHostedRefused, meta: map[string]any{"outcome": "refused", "operation": "unpublish package", "status": 403},
+			reason: "this action needs the " + string(rbac.PermissionNPMDelete) + " permission",
+		},
+		{action: audit.ActionHostedRefused, meta: map[string]any{"outcome": "conflict", "operation": "unpublish package", "status": 409}},
+		{action: audit.ActionHostedRefused, meta: map[string]any{"outcome": "conflict", "operation": "unpublish version", "status": 409}},
+		{action: audit.ActionHostedDelete, meta: map[string]any{"version": "1.0.0", "outcome": "success", "scope": "version", "state": "removed"}},
+		{action: audit.ActionHostedDelete, meta: map[string]any{"outcome": "success", "scope": "package", "state": "removed", "versions": []string{"1.1.0"}}},
 	} {
 		found := false
 		for _, e := range events {
-			if e.Action == w.action && strings.Contains(e.Detail, w.contains) {
+			if e.Action == w.action && metaHas(e, w.meta) && (w.reason == "" || metaContains(e, "reason", w.reason)) {
 				found = true
-				if !strings.Contains(e.Detail, "registry_id="+hostedID) || !strings.Contains(e.Detail, `name="@acme/widget"`) || e.TenantID != "t1" || e.Actor == "" {
+				if !metaHas(e, map[string]any{"registry_id": hostedID, "name": "@acme/widget"}) || e.TenantID != "t1" || e.Actor == "" {
 					t.Errorf("event %+v lacks the registry id, package, tenant or actor", e)
 				}
 				if !strings.HasPrefix(e.Artifact, "npm/main/@acme/widget") {
@@ -610,7 +617,7 @@ func TestWrite_AuditEvents(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Errorf("no %s event containing %q in:\n%s", w.action, w.contains, dumpEvents(events))
+			t.Errorf("no %s event with %v in:\n%s", w.action, w.meta, dumpEvents(events))
 		}
 	}
 
@@ -630,7 +637,8 @@ func TestWrite_AuditEvents(t *testing.T) {
 func dumpEvents(events []audit.Event) string {
 	var b strings.Builder
 	for _, e := range events {
-		b.WriteString(e.Actor + " " + e.Action + " " + e.Detail + "\n")
+		meta, _ := json.Marshal(e.Metadata)
+		b.WriteString(e.Actor + " " + e.Action + " " + string(meta) + "\n")
 	}
 	return b.String()
 }

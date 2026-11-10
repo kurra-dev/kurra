@@ -209,7 +209,7 @@ func (h *Handler) removeHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: p.Name, Version: versionLabel(p), Outcome: hosted.OutcomeSuccess,
-			Detail: "state=removed via=admin",
+			Metadata: map[string]any{"state": "removed", "via": "admin"},
 		})
 		res := adminResult(p)
 		res.Warnings = h.regenerateAfterChange(ctx, reg,
@@ -258,7 +258,7 @@ func (h *Handler) restoreHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: p.Name, Version: versionLabel(p), Outcome: hosted.OutcomeSuccess,
-			Detail: "via=admin",
+			Metadata: map[string]any{"via": "admin"},
 		})
 		res := adminResult(p)
 		res.Warnings = h.regenerateAfterChange(ctx, reg,
@@ -306,7 +306,7 @@ func (h *Handler) purgeHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		h.report(ctx, reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: p.Name, Version: versionLabel(p), Outcome: hosted.OutcomeSuccess,
-			Detail: "via=admin",
+			Metadata: map[string]any{"via": "admin"},
 		})
 		c.JSON(http.StatusOK, adminResult(p))
 	}

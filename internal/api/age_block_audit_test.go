@@ -87,8 +87,8 @@ func TestAgeBlock_IsAnsweredAndAudited(t *testing.T) {
 	if e.Action != audit.ActionArtifactAgeBlocked || e.Actor != "u1" || e.TenantID != "t1" || e.OrganizationID != "o1" {
 		t.Fatalf("event = %+v", e)
 	}
-	if e.Detail != verdict.Reason || e.Artifact != art.CacheKey() {
-		t.Fatalf("detail/artifact = %q / %q", e.Detail, e.Artifact)
+	if e.Detail != "" || e.Metadata["reason"] != verdict.Reason || e.Artifact != art.CacheKey() {
+		t.Fatalf("detail/reason/artifact = %q / %v / %q", e.Detail, e.Metadata["reason"], e.Artifact)
 	}
 	for k, want := range map[string]any{
 		"ecosystem": "npm", "name": "left-pad", "version": "1.3.0",

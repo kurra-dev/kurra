@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
-	"strconv"
-	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -72,8 +70,6 @@ func (e *Handler) deleteBlobs(reg registries.Registry) func(ctx context.Context,
 	}
 }
 
-func quoteList(items []string) string { return strconv.Quote(strings.Join(items, ",")) }
-
 func releaseVersions(rels []pypipackage.Release) []string {
 	out := make([]string, 0, len(rels))
 	for _, r := range rels {
@@ -114,7 +110,7 @@ func (e *Handler) deletePackageHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: name, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=package state=removed via=admin versions=" + quoteList(releaseVersions(rels)) + " files=" + strconv.Itoa(files),
+			Metadata: map[string]any{"scope": "package", "state": "removed", "via": "admin", "versions": releaseVersions(rels), "files": files},
 		})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -153,7 +149,7 @@ func (e *Handler) deleteFileHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: name, Version: f.Version, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=file state=removed via=admin filename=" + strconv.Quote(f.Filename),
+			Metadata: map[string]any{"scope": "file", "state": "removed", "via": "admin", "filename": f.Filename},
 		})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -194,7 +190,7 @@ func (e *Handler) restoreReleaseHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: name, Version: rel.Version, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=release via=admin files=" + strconv.Itoa(files),
+			Metadata: map[string]any{"scope": "release", "via": "admin", "files": files},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: name, State: pypipackage.StateReady, Versions: []string{rel.Version}})
 	}
@@ -235,7 +231,7 @@ func (e *Handler) restoreFileHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: name, Version: f.Version, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=file via=admin filename=" + strconv.Quote(f.Filename),
+			Metadata: map[string]any{"scope": "file", "via": "admin", "filename": f.Filename},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: name, State: pypipackage.StateReady, Versions: []string{f.Version}, Files: []string{f.Filename}})
 	}
@@ -277,7 +273,7 @@ func (e *Handler) purgeReleaseHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: name, Version: rel.Version, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=release via=admin files=" + strconv.Itoa(files),
+			Metadata: map[string]any{"scope": "release", "via": "admin", "files": files},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: name, State: pypipackage.StatePurged, Versions: []string{rel.Version}})
 	}
@@ -315,7 +311,7 @@ func (e *Handler) purgePackageHandler(regs RegistryLookup) gin.HandlerFunc {
 		versions := releaseVersions(rels)
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: name, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=package via=admin versions=" + quoteList(versions) + " files=" + strconv.Itoa(files),
+			Metadata: map[string]any{"scope": "package", "via": "admin", "versions": versions, "files": files},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: name, State: pypipackage.StatePurged, Versions: versions})
 	}
@@ -355,7 +351,7 @@ func (e *Handler) purgeFileHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: name, Version: f.Version, Outcome: hosted.OutcomeSuccess,
-			Detail: "scope=file via=admin filename=" + strconv.Quote(f.Filename),
+			Metadata: map[string]any{"scope": "file", "via": "admin", "filename": f.Filename},
 		})
 		c.JSON(http.StatusOK, AdminResult{Name: name, State: pypipackage.StatePurged, Versions: []string{f.Version}, Files: []string{f.Filename}})
 	}

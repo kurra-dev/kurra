@@ -193,7 +193,9 @@ func createTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 	}
 
 	event := newAuditEvent(c, audit.ActionTenantUserCreate)
-	event.Detail = fmt.Sprintf("email=%s role=%s", email, roleName)
+	event.Metadata["target_user_id"] = user.ID
+	event.Metadata["email"] = email
+	event.Metadata["role"] = roleName
 	event.TenantID = tenantID
 	recordAudit(c, deps, event)
 	c.JSON(http.StatusCreated, tenantUserResponse{User: user, Role: roleName})
@@ -462,10 +464,12 @@ func putTenantUserRoleWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSt
 	}
 
 	event := newAuditEvent(c, audit.ActionTenantUserRoleUpdate)
-	event.Detail = fmt.Sprintf("target_user=%s role=%s previous_role=%s tokens_revoked=%d", userID, req.Role, res.PreviousRole, res.TokensRevoked)
 	event.TenantID = tenantID
-	event.Metadata["previous_role"] = string(res.PreviousRole)
+	event.Metadata["target_user_id"] = userID
 	event.Metadata["tokens_revoked"] = res.TokensRevoked
+	ch := audit.Changes{}
+	ch.Set("role", string(res.PreviousRole), req.Role)
+	event.Metadata = ch.Apply(event.Metadata)
 	recordAudit(c, deps, event)
 	c.JSON(http.StatusOK, res.Membership)
 }
@@ -582,8 +586,8 @@ func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 	}
 
 	event := newAuditEvent(c, audit.ActionTenantUserRemove)
-	event.Detail = fmt.Sprintf("target_user=%s sessions_revoked=%d tokens_revoked=%d", userID, res.SessionsRevoked, res.TokensRevoked)
 	event.TenantID = tenantID
+	event.Metadata["target_user_id"] = userID
 	event.Metadata["sessions_revoked"] = res.SessionsRevoked
 	event.Metadata["tokens_revoked"] = res.TokensRevoked
 	recordAudit(c, deps, event)
@@ -629,8 +633,10 @@ func createInviteWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, 
 	}
 
 	event := newAuditEvent(c, audit.ActionTenantInviteCreate)
-	event.Detail = fmt.Sprintf("github_login=%s role=%s", githubLogin, roleName)
 	event.TenantID = tenantID
+	event.Metadata["invite_id"] = invite.ID
+	event.Metadata["github_login"] = githubLogin
+	event.Metadata["role"] = roleName
 	recordAudit(c, deps, event)
 	c.JSON(http.StatusCreated, invite)
 }
@@ -764,8 +770,9 @@ func revokeTenantUserSessionHandler(deps Deps) gin.HandlerFunc {
 		}
 
 		event := newAuditEvent(c, audit.ActionSessionRevoke)
-		event.Detail = fmt.Sprintf("target_user=%s session_id=%s", userID, sessionID)
 		event.TenantID = tenantID
+		event.Metadata["target_user_id"] = userID
+		event.Metadata["session_id"] = sessionID
 		recordAudit(c, deps, event)
 		c.AbortWithStatus(http.StatusNoContent)
 	}

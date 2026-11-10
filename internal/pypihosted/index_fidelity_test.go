@@ -103,6 +103,17 @@ func (f *fakeGovernance) kinds() []string {
 	return out
 }
 
+// metaIs reports whether meta holds want under key, compared as JSON.
+func metaIs(meta map[string]any, key string, want any) bool {
+	got, ok := meta[key]
+	if !ok {
+		return false
+	}
+	g, _ := json.Marshal(got)
+	w, _ := json.Marshal(want)
+	return string(g) == string(w)
+}
+
 func (f *fakeGovernance) last() hosted.Event {
 	f.mu.Lock()
 	defer f.mu.Unlock()

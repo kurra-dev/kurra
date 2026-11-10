@@ -57,7 +57,7 @@ func (h *Handler) refuseUpload(c *gin.Context, reg registries.Registry, name str
 	}
 	h.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventRefused, Name: name, Outcome: outcome,
-		Detail: "operation=\"publish\" status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(message),
+		Metadata: map[string]any{"operation": "publish", "status": status, "reason": message},
 	})
 }
 
@@ -129,7 +129,7 @@ func (h *Handler) checkGuardrail(c *gin.Context, reg registries.Registry, name s
 	for _, warn := range verdict.Warnings {
 		h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{
 			Kind: hosted.EventChange, Action: api.GuardrailAuditAction(warn.Kind), Name: name, Outcome: hosted.OutcomeSuccess,
-			Detail: "operation=publish message=" + strconv.Quote(warn.Message) + " mirrors=" + strconv.Quote(strings.Join(warn.MirrorRegistryIDs, ",")),
+			Metadata: map[string]any{"operation": "publish", "message": warn.Message, "mirror_registry_ids": warn.MirrorRegistryIDs},
 		})
 	}
 	return true
@@ -162,7 +162,8 @@ func (h *Handler) recordEverHosted(c *gin.Context, reg registries.Registry, name
 	slog.ErrorContext(ctx, "rpm upload: recording the name in the ever-hosted record failed", "name", name, "registry_id", reg.ID, "err", err)
 	h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionEverHostedRecordFailed, Name: name,
-		Outcome: hosted.OutcomeFailed, Detail: "operation=publish ever_hosted=unrecorded err=" + strconv.Quote(err.Error()),
+		Outcome:  hosted.OutcomeFailed,
+		Metadata: map[string]any{"operation": "publish", "ever_hosted": "unrecorded", "error": err.Error()},
 	})
 }
 
@@ -271,8 +272,10 @@ func (h *Handler) warnReservedCapabilities(c *gin.Context, regs RegistryLookup, 
 		warnings = append(warnings, f.body(nevra))
 		h.report(ctx, reg, api.PrincipalFrom(c), hosted.Event{
 			Kind: hosted.EventChange, Action: audit.ActionHostedReservedCapability, Name: p.Name, Version: versionLabel(p), Outcome: hosted.OutcomeSuccess,
-			Detail: "operation=publish relation=" + f.relation + " capability=" + strconv.Quote(f.capability) + " reservation=" + strconv.Quote(f.pattern) +
-				" registry=" + strconv.Quote(f.registry),
+			Metadata: map[string]any{
+				"operation": "publish", "relation": f.relation, "capability": auditText(f.capability),
+				"reservation": f.pattern, "reservation_registry_slug": f.registry,
+			},
 		})
 	}
 	return warnings

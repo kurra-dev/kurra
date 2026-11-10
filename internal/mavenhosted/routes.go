@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -53,7 +52,7 @@ func (e *Handler) adminRefuse(c *gin.Context, reg registries.Registry, op, name,
 	api.WriteError(c, status, code, message)
 	e.report(c.Request.Context(), reg, api.PrincipalFrom(c), hosted.Event{
 		Kind: hosted.EventRefused, Name: name, Version: version, Outcome: outcomeFor(status),
-		Detail: "operation=" + strconv.Quote(op) + " status=" + strconv.Itoa(status) + " reason=" + strconv.Quote(auditText(message)),
+		Metadata: map[string]any{"operation": op, "status": status, "reason": auditText(message)},
 	})
 }
 
@@ -150,7 +149,7 @@ func (e *Handler) deleteVersionHandler(regs RegistryLookup) gin.HandlerFunc {
 		}
 		e.report(c.Request.Context(), reg, principal, hosted.Event{
 			Kind: hosted.EventDelete, Name: name, Version: version, Outcome: hosted.OutcomeSuccess,
-			Detail: "state=" + state + " via=admin",
+			Metadata: map[string]any{"state": state, "via": "admin"},
 		})
 		c.AbortWithStatus(http.StatusNoContent)
 	}
@@ -270,7 +269,7 @@ func (e *Handler) restore(c *gin.Context, regs RegistryLookup, version string) {
 	}
 	e.report(ctx, reg, principal, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionHostedRestore, Name: name, Version: v.Version, Outcome: hosted.OutcomeSuccess,
-		Detail: "via=admin",
+		Metadata: map[string]any{"via": "admin"},
 	})
 	c.JSON(http.StatusOK, VersionResponse{GroupID: groupID, ArtifactID: artifactID, Version: v.Version, State: v.State})
 }
@@ -295,7 +294,7 @@ func (e *Handler) purge(c *gin.Context, regs RegistryLookup, version string) {
 	}
 	e.report(ctx, reg, principal, hosted.Event{
 		Kind: hosted.EventChange, Action: audit.ActionHostedPurge, Name: name, Version: v.Version, Outcome: hosted.OutcomeSuccess,
-		Detail: "via=admin",
+		Metadata: map[string]any{"via": "admin"},
 	})
 	c.JSON(http.StatusOK, VersionResponse{GroupID: groupID, ArtifactID: artifactID, Version: v.Version, State: v.State})
 }
@@ -360,7 +359,7 @@ func (e *Handler) promote(c *gin.Context, regs RegistryLookup, version string) {
 		refuse(http.StatusInternalServerError, api.CodeInternalError, "internal error")
 		return
 	}
-	e.reportAvailable(c, reg, name, version, "promoted_by_admin=true")
+	e.reportAvailable(c, reg, name, version, map[string]any{"promoted_by_admin": true})
 	c.JSON(http.StatusOK, VersionResponse{GroupID: groupID, ArtifactID: artifactID, Version: v.Version, State: v.State})
 }
 
