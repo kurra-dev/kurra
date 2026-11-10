@@ -282,6 +282,9 @@ func run(version string, ed Edition) int {
 	slogOpts := slog.HandlerOptions{AddSource: true}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slogOpts))
 	slog.SetDefault(logger)
+	if shadowed := cfg.ShadowedFileSettings(); len(shadowed) > 0 {
+		slog.Warn("environment variables override these config file settings; the file's values are ignored", "settings", shadowed)
+	}
 	configureMemoryLimit(cfg)
 	inflightTotal := upstreamInflightTotal(cfg)
 	directMax := fillDirectMax(cfg)

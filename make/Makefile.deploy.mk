@@ -2,6 +2,10 @@
 
 HELM_CHART := deploy/helm/kurra
 
+.PHONY: config-example
+config-example: ## Regenerate deploy/kurra.example.yaml, the reference config file, from internal/config's settings registry (go test checks it is current)
+	go test ./internal/config -run '^TestExampleFile$$' -update -count=1
+
 .PHONY: helm-deps
 helm-deps: ## Refresh the Helm chart's vendored dependencies (charts/ and Chart.lock) from the versions pinned in Chart.yaml (needs helm and network)
 	helm dependency update $(HELM_CHART)

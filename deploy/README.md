@@ -93,6 +93,39 @@ SELECT id, tenant_id, created_by FROM api_tokens
 WHERE lower(btrim(name)) = 'bootstrap-admin' AND created_by IS NOT NULL AND revoked_at IS NULL;
 ```
 
+## Configuration file
+
+Every `KURRA_*` setting this guide names can also go in a YAML config file.
+[`kurra.example.yaml`](kurra.example.yaml) lists every key, nested by area,
+each beside the variable it stands for, for example:
+
+```yaml
+server:
+  base_url: https://kurra.example.com
+  trusted_proxies: [10.42.0.0/16]
+database:
+  max_open_conns: 32
+auth:
+  session:
+    idle_timeout: 8h
+```
+
+- `KURRA_CONFIG_FILE` names the file. A comma-separated list of files is
+  merged in order, a later file winning key by key, which keeps secrets in a
+  file of their own. It can only be set as a variable.
+- A variable that is set and not empty wins over the file, so existing
+  deployments keep working unchanged; kurra logs a warning at start naming
+  each file setting a variable overrides. A key set to `null` (or left
+  empty) is unset.
+- A list setting takes a YAML list (or the comma-separated string), and
+  `upstream.host_limits` takes a mapping in place of its JSON.
+- kurra refuses to start when a file is missing, is not valid YAML, or sets
+  a key it does not know: a typo never silently falls back to a default. A
+  value that fails validation is reported with its variable name and its
+  key in the file.
+- The file is read at start; restart kurra to apply a change. The Helm chart
+  does this for you (see its `configFile` and `secretConfigFile` values).
+
 ## What's bundled vs. bring-your-own
 
 | Piece | Bundled default | Swap for |

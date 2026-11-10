@@ -1,0 +1,25 @@
+{{- /* The kurra config files configFile and secretConfigFile set; see values.yaml. */ -}}
+{{- if .Values.configFile }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kurra.fullname" . }}-config
+  labels:
+    {{- include "kurra.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- toYaml .Values.configFile | nindent 4 }}
+{{- end }}
+{{- if and .Values.secretConfigFile.values (not .Values.secretConfigFile.existingSecret) }}
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ include "kurra.fullname" . }}-config
+  labels:
+    {{- include "kurra.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  {{ .Values.secretConfigFile.key }}: |
+    {{- toYaml .Values.secretConfigFile.values | nindent 4 }}
+{{- end }}
