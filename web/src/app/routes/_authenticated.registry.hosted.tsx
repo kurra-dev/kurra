@@ -9,14 +9,14 @@ import {
   validateHostedSearch,
 } from "../screens/hosted";
 
-// tab (`names` is the ever-hosted ledger), q, eco, state, sort and dir are the lists'. `registry` (an id) opens that registry's
+// q, eco, state, sort and dir are the registries list's; nq and neco the previously published names'. `registry` (an id) opens that registry's
 // drawer, `edit` (an id) its Edit form and `new` (an ecosystem) the Create dialog: all search state on this one path, because
 // a pathname change closes every open overlay (OVS-16). An Edit form with six or more controls is a page in place of the list,
 // still on this path.
 export const Route = createFileRoute("/_authenticated/registry/hosted")({
   validateSearch: validateHostedSearch,
-  // The lists are read per tab and lifecycle state; filters, sorting and overlays are applied on the rows already read.
-  loaderDeps: ({ search: { tab, state } }) => ({ tab, state }),
+  // The registries are read per lifecycle state; filters, sorting and overlays are applied on the rows already read.
+  loaderDeps: ({ search: { state } }) => ({ state }),
   loader: ({ context, deps }) =>
     prefetchHosted(context.queryClient, context.me, deps),
   component: RouteComponent,
@@ -27,7 +27,7 @@ const storageHref = (() => {
   return item ? hrefFor(item) : `${APP_BASE}/`;
 })();
 
-// A thin wrapper handing plain props to Hosted. Tabs, filters, opening a registry or a form push a history entry (Back undoes
+// A thin wrapper handing plain props to Hosted. Filters, opening a registry or a form push a history entry (Back undoes
 // it); typing in the search box and closing an overlay replace it. Closing a form from its own Cancel or after saving must not
 // ask about unsaved changes again.
 function RouteComponent() {

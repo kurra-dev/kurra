@@ -56,9 +56,6 @@ test.describe("page", () => {
       page.getByRole("heading", { level: 1, name: "Hosted" }),
     ).toBeVisible();
     await expect(page).toHaveTitle("Hosted | Kurra");
-    await expect(
-      page.getByText(/in the storage bucket acme-kurra/),
-    ).toBeVisible();
     // Header row plus the two active hosted registries.
     await expect(ledger(page).getByRole("row")).toHaveCount(3);
     const npm = rowFor(page, "Internal npm");
@@ -121,8 +118,8 @@ test.describe("page", () => {
       ).toBeVisible();
       await expectNoAxeViolations(page);
 
-      // The ever-hosted ledger.
-      await page.goto(`${BASE}?tab=names`);
+      // The ever-hosted ledger, under the registries.
+      await page.goto(BASE);
       await expect(names(page).getByRole("row")).toHaveCount(3);
       await expectNoAxeViolations(page);
     });
@@ -656,24 +653,25 @@ test.describe("remove, restore and purge", () => {
 });
 
 test.describe("ever-hosted names", () => {
-  test("lists every name with where it was first published, on its own tab", async ({
+  test("lists every name with where it was first published, in a section under the registries", async ({
     page,
   }) => {
     await mockRegistries(page, newWorld());
     await page.goto(BASE);
-    await page.getByRole("tab", { name: "Previously published names" }).click();
-    await expect(page).toHaveURL(/tab=names/);
+    await expect(
+      page.getByRole("region", { name: /Previously published names/ }),
+    ).toBeVisible();
     await expect(names(page).getByRole("row")).toHaveCount(3);
     await expect(names(page)).toContainText("@acme/ui");
     await expect(names(page)).toContainText("Internal npm");
     await expect(
       names(page).locator('[data-slot="timestamp"]').first(),
     ).toBeVisible();
-    // The registries ledger is not on screen: one self-scrolling table, not two stacked headers.
-    await expect(ledger(page)).toHaveCount(0);
+    // Each list scrolls in its own ledger, so their sticky headers never stack.
+    await expect(ledger(page)).toBeVisible();
     await expect(
       page.locator('[data-slot="table-scroll"][data-scroll="self"]'),
-    ).toHaveCount(1);
+    ).toHaveCount(2);
   });
 
   test("releases a name after a typed confirmation, and asks again when versions may remain", async ({
@@ -681,7 +679,7 @@ test.describe("ever-hosted names", () => {
   }) => {
     const world = newWorld({ releaseNeedsConfirm: true });
     await mockRegistries(page, world);
-    await page.goto(`${BASE}?tab=names`);
+    await page.goto(BASE);
     await page.getByRole("button", { name: "Actions for @acme/ui" }).click();
     await page.getByRole("menuitem", { name: "Release name" }).click();
     const dialog = page.getByRole("alertdialog");
@@ -747,7 +745,7 @@ test.describe("states", () => {
     ).toHaveCount(0);
   });
 
-  test("a read-only person sees everything; Create is unavailable with the reason and the names tab too", async ({
+  test("a read-only person sees the registries; Create is unavailable with the reason and the names are left out", async ({
     page,
   }) => {
     await mockRegistries(page, newWorld(), { me: readOnlyMe });
@@ -759,9 +757,7 @@ test.describe("states", () => {
     await expect(page.getByRole("tooltip")).toContainText(
       "Requires the registries:admin permission.",
     );
-    await expect(
-      page.getByRole("tab", { name: "Previously published names" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    await expect(names(page)).toHaveCount(0);
   });
 
   test("without registries:read the page says so", async ({ page }) => {

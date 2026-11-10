@@ -511,15 +511,8 @@ const cases: Case[] = [
   },
   {
     id: "hosted",
-    name: "hosted: the active registries",
+    name: "hosted: the active registries and the previously published names",
     path: "/dashboard/registry/hosted",
-    permissions: ["registries:read", "registries:admin"],
-    requests: [/\/tenants\/t1\/registries\?kind=hosted&state=active/],
-  },
-  {
-    id: "hosted",
-    name: "hosted: the names tab",
-    path: "/dashboard/registry/hosted?tab=names",
     permissions: ["registries:read", "registries:admin"],
     requests: [
       /\/tenants\/t1\/registries\?kind=hosted&state=active/,

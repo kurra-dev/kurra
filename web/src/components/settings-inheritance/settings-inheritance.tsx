@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { AnchorTarget } from "@/components/anchor-nav";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import {
@@ -265,9 +266,16 @@ export function SettingsInheritanceGroup({
       variant="flush"
       data-slot="settings-inheritance-group"
       className={ctx?.column ?? column}
+      {...(group.anchorId ? { "aria-labelledby": group.anchorId } : {})}
     >
       <PanelHeader>
-        <PanelTitle level={2}>{group.title}</PanelTitle>
+        {group.anchorId ? (
+          <PanelTitle level={2} asChild>
+            <AnchorTarget id={group.anchorId}>{group.title}</AnchorTarget>
+          </PanelTitle>
+        ) : (
+          <PanelTitle level={2}>{group.title}</PanelTitle>
+        )}
       </PanelHeader>
       <PanelBody>
         <SettingsRowGroup apply="save">

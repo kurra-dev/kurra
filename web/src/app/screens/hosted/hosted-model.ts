@@ -103,10 +103,10 @@ export const nameKey = (n: Pick<EverHostedName, "ecosystem" | "name">) =>
 
 export function applyNameFilters(
   rows: readonly EverHostedName[],
-  search: HostedSearch,
+  search: Pick<HostedSearch, "nq" | "neco">,
 ): EverHostedName[] {
-  const eco = splitList(search.eco);
-  const needle = search.q?.trim().toLowerCase();
+  const eco = splitList(search.neco);
+  const needle = search.nq?.trim().toLowerCase();
   return rows
     .filter(
       (n) =>
@@ -120,5 +120,5 @@ export function applyNameFilters(
     );
 }
 
-export const appliedNameFilterCount = (s: HostedSearch) =>
-  splitList(s.eco).length + (s.q?.trim() ? 1 : 0);
+export const appliedNameFilterCount = (s: Pick<HostedSearch, "nq" | "neco">) =>
+  splitList(s.neco).length + (s.nq?.trim() ? 1 : 0);

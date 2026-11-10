@@ -1,6 +1,11 @@
 import { useMemo, useState } from "react";
 import { Trans } from "@lingui/react/macro";
 
+import {
+  AnchorNav,
+  type AnchorItem,
+  type AnchorNavProps,
+} from "@/components/anchor-nav";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
 import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
@@ -37,7 +42,10 @@ import {
 import { useEntitlements } from "../../lib/queries/shell";
 import type { SettingsMap } from "../../lib/types-policies";
 import { useDocumentTitle } from "../../lib/use-document-title";
-import { ControlCoverageTable } from "./control-coverage-table";
+import {
+  COVERAGE_HEADING_ID,
+  ControlCoverageTable,
+} from "./control-coverage-table";
 import { usePoliciesMessages } from "./policies.messages";
 import type { PolicyLevel } from "./policies-state";
 import { organizationGroups, tenantGroups } from "./policy-groups";
@@ -63,6 +71,10 @@ type Pending = {
   run: () => Promise<SettingsSaveResult>;
   resolve: (r: SettingsSaveResult) => void;
 };
+
+const fourOrMore = (
+  items: readonly AnchorItem[],
+): items is AnchorNavProps["items"] => items.length >= 4;
 
 const forbidden = (e: unknown) => e instanceof APIError && e.status === 403;
 
@@ -127,7 +139,7 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
   );
   const groups: SettingGroup[] = useMemo(
     () =>
-      level === "organization"
+      (level === "organization"
         ? organizationGroups(
             states,
             org,
@@ -145,10 +157,18 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
             withVerification,
             t,
             withImages,
-          ),
+          )
+      ).map((g) => ({ ...g, anchorId: `policies-${g.id}` })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [level, states, withSources, withMinAge, withVerification, withImages, t],
   );
+  // The section list links each group and the coverage table; it takes 4 to 8 sections, so a short page has none (ANC-01).
+  const sections: AnchorItem[] = [
+    ...groups.map((g) => ({ id: g.anchorId!, label: g.title })),
+    { id: COVERAGE_HEADING_ID, label: t.coverageHeading },
+  ];
+  const nav = sections.length <= 8 && fourOrMore(sections) ? sections : null;
+  const withNav = nav !== null;
 
   const labelOf = (id: string) =>
     groups.flatMap((g) => g.settings).find((s) => s.id === id)?.label ?? id;
@@ -261,64 +281,81 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
           <Spinner label={t.loading} />
         </div>
       ) : (
-        <StickyScope className="grid w-full min-w-0 gap-4">
-          {!isOrg && orgHidden ? (
-            <InlineAlert tone="info">{t.orgUnreadable}</InlineAlert>
+        <div
+          className={
+            withNav
+              ? "grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(0,1fr)_var(--anchor-w)] @cq-lg/vp:gap-8"
+              : "contents"
+          }
+        >
+          {withNav ? (
+            <div className="self-stretch @cq-lg/vp:order-2">
+              <AnchorNav
+                // Below whatever is stuck above it (the top bar, and the condensed page header once it shows), with a gap.
+                className="top-[calc(var(--x-sticky-stack-h,var(--topbar-h,0px))+var(--space-4))] max-h-[calc(100dvh-var(--x-topbar-h,0px)-var(--x-sticky-stack-h,var(--topbar-h,0px))-var(--space-8))]"
+                items={nav}
+              />
+            </div>
           ) : null}
-          {!withSources ? (
-            <EmptyState
-              variant="locked"
-              size="sm"
-              level={2}
-              title={t.advisoryLockedTitle}
-              description={t.advisoryLockedDescription}
-              feature={t.advisoryFeature}
-              licenseNeed={t.advisoryLicenseNeed}
+          <StickyScope className="grid w-full min-w-0 gap-4 @cq-lg/vp:order-1">
+            {!isOrg && orgHidden ? (
+              <InlineAlert tone="info">{t.orgUnreadable}</InlineAlert>
+            ) : null}
+            {!withSources ? (
+              <EmptyState
+                variant="locked"
+                size="sm"
+                level={2}
+                title={t.advisoryLockedTitle}
+                description={t.advisoryLockedDescription}
+                feature={t.advisoryFeature}
+                licenseNeed={t.advisoryLicenseNeed}
+              />
+            ) : null}
+            {!withMinAge ? (
+              <EmptyState
+                variant="locked"
+                size="sm"
+                level={2}
+                title={t.minAgeLockedTitle}
+                description={t.minAgeLockedDescription}
+                feature={t.minAgeFeature}
+                licenseNeed={t.advisoryLicenseNeed}
+              />
+            ) : null}
+            {!withVerification ? (
+              <EmptyState
+                variant="locked"
+                size="sm"
+                level={2}
+                title={t.verificationLockedTitle}
+                description={t.verificationLockedDescription}
+                feature={t.verificationFeature}
+                licenseNeed={t.advisoryLicenseNeed}
+              />
+            ) : null}
+            <SettingsInheritance
+              key={level}
+              fill
+              level={
+                level === "organization"
+                  ? {
+                      kind: "organization",
+                      organization: t.organizationChip(me.organization.name),
+                    }
+                  : { kind: "tenant", tenant: t.tenantChip(me.tenant.name) }
+              }
+              title={t.formTitle}
+              titleLevel={2}
+              groups={groups}
+              onSave={onSave}
+              onReset={onReset}
+              {...(navigationBlocker ? { navigationBlocker } : {})}
+              {...(unavailable ? { unavailable } : {})}
             />
-          ) : null}
-          {!withMinAge ? (
-            <EmptyState
-              variant="locked"
-              size="sm"
-              level={2}
-              title={t.minAgeLockedTitle}
-              description={t.minAgeLockedDescription}
-              feature={t.minAgeFeature}
-              licenseNeed={t.advisoryLicenseNeed}
-            />
-          ) : null}
-          {!withVerification ? (
-            <EmptyState
-              variant="locked"
-              size="sm"
-              level={2}
-              title={t.verificationLockedTitle}
-              description={t.verificationLockedDescription}
-              feature={t.verificationFeature}
-              licenseNeed={t.advisoryLicenseNeed}
-            />
-          ) : null}
-          <SettingsInheritance
-            key={level}
-            fill
-            level={
-              level === "organization"
-                ? {
-                    kind: "organization",
-                    organization: t.organizationChip(me.organization.name),
-                  }
-                : { kind: "tenant", tenant: t.tenantChip(me.tenant.name) }
-            }
-            title={t.formTitle}
-            titleLevel={2}
-            groups={groups}
-            onSave={onSave}
-            onReset={onReset}
-            {...(navigationBlocker ? { navigationBlocker } : {})}
-            {...(unavailable ? { unavailable } : {})}
-          />
-          <ControlCoverageTable t={t} />
-        </StickyScope>
+            <ControlCoverageTable t={t} />
+          </StickyScope>
+        </div>
       )}
 
       {pending ? (
