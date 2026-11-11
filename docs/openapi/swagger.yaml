@@ -4234,6 +4234,13 @@ definitions:
     - state
     - versions
     type: object
+  SSOArmUnclaimedRequest:
+    properties:
+      expires_in_hours:
+        description: 'ExpiresInHours is each link''s lifetime: 1 to 720, 168 when
+          omitted.'
+        type: integer
+    type: object
   SSOPendingLink:
     properties:
       connection_id:
@@ -4283,6 +4290,16 @@ definitions:
           UserID is the existing user the next new subject signing in with their
           email becomes. Give it or Email, not both.
         type: string
+    type: object
+  SSOUnclaimedAccount:
+    properties:
+      email:
+        type: string
+      id:
+        type: string
+    required:
+    - email
+    - id
     type: object
   SbomDownloadResponse:
     properties:
@@ -9337,6 +9354,104 @@ paths:
       security:
       - BearerAuth: []
       summary: Revoke a pending account link
+      tags:
+      - sso
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/pending-links/unclaimed:
+    get:
+      description: |-
+        Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Lists the organization's accounts that have never signed in (no single sign-on identity on any connection, no GitHub identity), by email: an admin added them, and nobody has signed in as them yet.
+        A new identity provider subject with one of these emails signs in as the account only through a link (see the pending-links routes).
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/SSOUnclaimedAccount'
+                type: array
+            type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the accounts that have never signed in
+      tags:
+      - sso
+      - enterprise
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement.
+        Arms a link on this connection for each account that has never signed in (see the unclaimed list), as one link per account would, replacing the account's earlier live link on the connection. Each lasts `expires_in_hours` (1 to 720, 168 when omitted) and may be used by any subject with the account's email. Each link is audited.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: The links' lifetime
+        in: body
+        name: body
+        schema:
+          $ref: '#/definitions/SSOArmUnclaimedRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: the links armed, by email
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/SSOPendingLink'
+                type: array
+            type: object
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Link every account that has never signed in
       tags:
       - sso
       - enterprise

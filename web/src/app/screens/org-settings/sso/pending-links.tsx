@@ -17,8 +17,10 @@ import { useToast } from "@/components/toast";
 import { useApiErrorCopy } from "../../../lib/api-error-copy";
 import {
   useAddSsoPendingLink,
+  useLinkUnclaimedAccounts,
   useRemoveSsoPendingLink,
   useSsoPendingLinks,
+  useSsoUnclaimedAccounts,
 } from "../../../lib/queries/sso";
 import { Timestamp } from "../../../lib/timestamp";
 import type { SsoConnection } from "../../../lib/types-sso";
@@ -48,7 +50,13 @@ export function PendingLinks({
   const toast = useToast();
   const links = useSsoPendingLinks(orgId, connection.id, true);
   const remove = useRemoveSsoPendingLink(orgId, connection.id);
+  const unclaimed = useSsoUnclaimedAccounts(orgId, connection.id, true);
+  const linkUnclaimed = useLinkUnclaimedAccounts(orgId, connection.id);
   const gate = canWrite ? {} : { unavailable: { reason: t.readOnlyReason } };
+  // Accounts that have never signed in and have no live link here yet.
+  const waiting = (unclaimed.data ?? []).filter(
+    (u) => !(links.data ?? []).some((l) => l.user_id === u.id),
+  );
 
   let body: ReactNode;
   if (links.isPending) body = <Spinner label={t.loading} />;
@@ -133,6 +141,32 @@ export function PendingLinks({
         </Button>
       </div>
       <p className="m-0 text-small text-fg-muted">{t.help}</p>
+      {waiting.length > 0 ? (
+        <InlineAlert tone="info" insertion="static" data-slot="sso-unclaimed">
+          <span className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+            <span>{t.unclaimed(waiting.length)}</span>
+            <Button
+              type="button"
+              loading={linkUnclaimed.isPending}
+              onClick={() =>
+                void linkUnclaimed
+                  .mutateAsync()
+                  .then((armed) =>
+                    toast.success(t.linkedUnclaimed(armed.length)),
+                  )
+                  .catch((failure: unknown) =>
+                    toast.error(
+                      `${t.linkUnclaimedFailed} ${describe(failure).reason}`,
+                    ),
+                  )
+              }
+              {...gate}
+            >
+              {t.linkUnclaimedAction(waiting.length)}
+            </Button>
+          </span>
+        </InlineAlert>
+      ) : null}
       {body}
     </section>
   );

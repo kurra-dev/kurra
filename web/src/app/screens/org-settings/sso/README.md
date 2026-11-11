@@ -37,6 +37,10 @@ are runtime data, so they are editable on a config file's connection too. The di
 owners only. On a self-hosted server nobody may be able to sign in yet after a switch of login type: the operator arms the first
 links with `kurra sso link --email ...` on the host.
 
+This holds on every connection, made in the console or in the config file, and for accounts an admin added by email that have
+never signed in. When there are such accounts (`GET .../{id}/pending-links/unclaimed`) and some have no live link on the
+connection, the section says how many, with Link all (`POST .../{id}/pending-links/unclaimed`), which arms a link for each.
+
 Overlays are search params of the page, owned by this section and prefixed `sso`: `sso` (inspector), `ssoNew` (`oidc` or `saml`),
 `ssoEdit`, `ssoSecret` and `ssoDelete`. The page hands them to the section as `search` and `onSearchChange`
 (`OrgSettingsSectionProps`); without a router (a test) the section keeps them itself (`sso-hooks.ts`, `useOverlay`). With several
