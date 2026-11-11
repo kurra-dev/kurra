@@ -81,7 +81,6 @@ var auditorPermissions = slices.Concat(viewerPermissions, []rbac.Permission{
 	rbac.PermissionOrgMembershipsRead,
 	rbac.PermissionSSOConnectionsRead,
 	rbac.PermissionNetworkAllowlistRead,
-	rbac.PermissionOrgWorkloadIdentityRead,
 	rbac.PermissionOrgAuditRead,
 	rbac.PermissionOrgJobsRead,
 	rbac.PermissionOrgSecurityRead,

@@ -46,7 +46,7 @@ func TestRoleBundles_MatchPinnedSets(t *testing.T) {
 		rbac.PermissionOrgSettingsRead, rbac.PermissionEntitlementsRead)
 	auditor := append(slices.Clone(viewer), rbactest.Keys(
 		rbac.PermissionOrgMembershipsRead, rbac.PermissionSSOConnectionsRead, rbac.PermissionNetworkAllowlistRead,
-		rbac.PermissionOrgWorkloadIdentityRead, rbac.PermissionOrgAuditRead, rbac.PermissionOrgJobsRead,
+		rbac.PermissionOrgAuditRead, rbac.PermissionOrgJobsRead,
 		rbac.PermissionOrgSecurityRead)...)
 	for role, want := range map[tenancy.OrgRole][]string{
 		tenancy.OrgRoleViewer:  viewer,

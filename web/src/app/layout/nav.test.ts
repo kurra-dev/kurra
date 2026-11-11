@@ -35,7 +35,6 @@ const AUDITOR_KEYS = [
   "org_memberships:read",
   "sso_connections:read",
   "network_allowlist:read",
-  "org_workload_identity:read",
   "org_audit:read",
   "org_jobs:read",
 ];
@@ -277,14 +276,14 @@ describe("permission gating (SHL-08)", () => {
     expect(item && hrefFor(item)).toBe("/dashboard/access/service-principals");
   });
 
-  it("shows Workload identity with the tenant's workload_identity:read, not the organization's view key", () => {
+  it("shows Workload identity only with workload_identity:read", () => {
     const accessItems = (permissions: string[]) =>
       visibleSections(buildSections({ permissions }, {}))
         .find((s) => s.id === "access")
         ?.items.map((i) => i.id);
-    expect(
-      accessItems(["org_workload_identity:read", "users:read"]),
-    ).not.toContain("access.workload-identity");
+    expect(accessItems(["users:read"])).not.toContain(
+      "access.workload-identity",
+    );
     expect(accessItems(["workload_identity:read"])).toContain(
       "access.workload-identity",
     );

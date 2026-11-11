@@ -107,7 +107,6 @@ var catalog = []CatalogEntry{
 	{PermissionNetworkAllowlistWrite, ClassWrite, ScopeOrg},
 	{PermissionWorkloadIdentityRead, ClassRead, ScopeTenant},
 	{PermissionWorkloadIdentityWrite, ClassWrite, ScopeTenant},
-	{PermissionOrgWorkloadIdentityRead, ClassRead, ScopeOrg},
 	{PermissionRolesRead, ClassRead, ScopeTenant},
 	{PermissionRolesWrite, ClassWrite, ScopeTenant},
 	{PermissionOrganizationsRead, ClassRead, ScopeOrg},
