@@ -2,7 +2,7 @@
 // The logic is the old screen's (web/src/screens/package-detail/index.tsx), reorganized.
 import { useEffect, useMemo, useState } from "react";
 
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { splitCatalogEcosystem } from "../../lib/ecosystem-id";
 import {
   useAdvisoryVerdicts,
@@ -70,7 +70,7 @@ export const UNKNOWN_PYPI = "(unknown)";
 
 export function usePackageDetail(input: PackageDetailInput) {
   const { ecosystem, name, onVersionChange } = input;
-  const { me } = useAuth();
+  const me = useTenantMe();
   const tenantID = me.tenant.id;
 
   const versions = usePackageVersions(tenantID, { ecosystem, name });

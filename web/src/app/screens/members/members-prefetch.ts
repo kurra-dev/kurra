@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { membersOptions } from "../../lib/queries/members";
-import type { Me } from "../../lib/types";
+import type { TenantMe } from "../../lib/types";
 import { membersQuery } from "./members-model";
 import type { MembersSearch } from "./members-state";
 
@@ -13,7 +13,7 @@ import type { MembersSearch } from "./members-state";
  */
 export function prefetchMembers(
   queryClient: QueryClient,
-  me: Me,
+  me: TenantMe,
   search: MembersSearch,
 ) {
   if (!me.permissions.includes("users:read")) return;

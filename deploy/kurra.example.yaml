@@ -72,6 +72,8 @@ bootstrap:
   token_ttl: # KURRA_BOOTSTRAP_TOKEN_TTL
 
 auth:
+  # The one way people sign in outside SaaS: github, or oidc or saml with the enterprise build. API tokens work whatever it is. Default: github when auth.github.client_id is set, else none.
+  mode: # KURRA_AUTH_MODE
   session:
     # A browser session ends after this long without activity. Default: 24h.
     idle_timeout: # KURRA_SESSION_IDLE_TIMEOUT

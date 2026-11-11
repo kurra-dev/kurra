@@ -29,12 +29,13 @@ export interface ColumnOptions {
   /** The screen's copy: this builder isn't a component, so it can't call the hook. */
   messages: TenantsMessages;
   zone: string;
-  currentId: string;
+  currentId: string | null;
   gates: (row: TenantRow) => RowGates;
   onOpen: (row: TenantRow) => void;
   onRename: (row: TenantRow) => void;
   onSwitch: (row: TenantRow) => void;
-  onGrant: (row: TenantRow) => void;
+  /** Absent when single sign-on's rules decide tenant access, so Give access is not offered. */
+  onGrant?: (row: TenantRow) => void;
   onDelete: (row: TenantRow) => void;
   onRestore: (row: TenantRow) => void;
   onPurge: (row: TenantRow) => void;
@@ -199,13 +200,15 @@ export function tenantColumns({
                   >
                     {t.switchAction}
                   </DropdownMenuItem>
-                  <DropdownMenuItem
-                    icon={<Icon name="key" size={16} />}
-                    {...reason(gate.grant)}
-                    onSelect={() => onGrant(row)}
-                  >
-                    {t.grantAction}
-                  </DropdownMenuItem>
+                  {onGrant ? (
+                    <DropdownMenuItem
+                      icon={<Icon name="key" size={16} />}
+                      {...reason(gate.grant)}
+                      onSelect={() => onGrant(row)}
+                    >
+                      {t.grantAction}
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuSeparator />
                   <DropdownMenuItem
                     variant="danger"

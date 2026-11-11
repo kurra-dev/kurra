@@ -4,7 +4,31 @@ import type { QueryClient } from "@tanstack/react-query";
 import { APIError, isUnauthorized } from "./api";
 import { meOptions } from "./auth";
 import { APP_BASE, signInUrl } from "./paths";
-import type { Me } from "./types";
+import { hasTenant, type Me, type TenantMe } from "./types";
+
+/** The server's error code for a tenant route called by an organization session. */
+export const NO_TENANT = "no_tenant";
+
+/** A tenant page reached by a session with no tenant; the server answers the same (403 `no_tenant`). */
+export class NoTenantError extends APIError {
+  constructor() {
+    super(403, NO_TENANT, "no tenant");
+    this.name = "NoTenantError";
+  }
+}
+
+export function isNoTenant(error: unknown): boolean {
+  return error instanceof APIError && error.code === NO_TENANT;
+}
+
+/**
+ * Route guard for every tenant page: a session with no tenant throws, and the router shows the No tenant page.
+ * Return it as `{ me }` from `beforeLoad` so the loader and later guards see the narrowed identity.
+ */
+export function requireTenant(me: Me): TenantMe {
+  if (!hasTenant(me)) throw new NoTenantError();
+  return me;
+}
 
 /** A direct visit to a page the person lacks the permission for (see requirePermission). */
 export class ForbiddenError extends APIError {

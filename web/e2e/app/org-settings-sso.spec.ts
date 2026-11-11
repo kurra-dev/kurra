@@ -71,9 +71,7 @@ test.describe("section", () => {
       await page.goto(`${BASE}?sso=c1`);
       await expect(drawer(page, "Okta")).toBeVisible();
       await expect(
-        drawer(page, "Okta").getByRole("list", {
-          name: "groups is engineering",
-        }),
+        drawer(page, "Okta").getByText("https://kurra.example/sso/c1/login"),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });
@@ -239,97 +237,5 @@ test.describe("connections", () => {
     await drawer(page, "Entra").getByRole("button", { name: "Enable" }).click();
     await expect(toast(page, "Enabled Entra")).toBeVisible();
     expect(world.patched).toEqual([{ enabled: true }]);
-  });
-});
-
-test.describe("mapping", () => {
-  test("shows one value with every tenant and role it grants", async ({
-    page,
-  }) => {
-    await mockSso(page, newSsoWorld());
-    await page.goto(`${BASE}?sso=c1`);
-    const eng = drawer(page, "Okta").getByRole("list", {
-      name: "groups is engineering",
-    });
-    await expect(eng.getByText("Publisher in Platform")).toBeVisible();
-    await expect(eng.getByText("Reader in Payments")).toBeVisible();
-    await expect(
-      drawer(page, "Okta").getByText(/The person is refused/),
-    ).toBeVisible();
-  });
-
-  test("maps one value to two tenants in one request", async ({ page }) => {
-    const world = newSsoWorld({ rules: [] });
-    await mockSso(page, world);
-    await page.goto(`${BASE}?sso=c1`);
-    await drawer(page, "Okta")
-      .getByRole("button", { name: "Add mapping" })
-      .click();
-    const dialog = page.getByRole("dialog", { name: "Add mapping" });
-    await dialog.getByRole("textbox", { name: /^Value/ }).fill("finance");
-    await dialog
-      .getByRole("radiogroup", { name: "Tenant 1" })
-      .getByRole("radio", { name: "Payments" })
-      .click();
-    await dialog.getByRole("button", { name: "Add another tenant" }).click();
-    await dialog
-      .getByRole("radiogroup", { name: "Tenant 2" })
-      .getByRole("radio", { name: "Data" })
-      .click();
-    await dialog.getByRole("button", { name: "Add mapping" }).click();
-    await expect(
-      drawer(page, "Okta").getByRole("list", { name: "groups is finance" }),
-    ).toBeVisible();
-    expect(world.addedRules).toEqual([
-      {
-        attribute: "groups",
-        value: "finance",
-        targets: [
-          { tenant_id: "t2", role: "reader" },
-          { tenant_id: "t3", role: "reader" },
-        ],
-      },
-    ]);
-  });
-
-  test("removes one tenant and role from a value after a confirmation", async ({
-    page,
-  }) => {
-    const world = newSsoWorld();
-    await mockSso(page, world);
-    await page.goto(`${BASE}?sso=c1`);
-    await drawer(page, "Okta")
-      .getByRole("button", { name: "Remove Reader in Payments" })
-      .click();
-    const dialog = page.getByRole("alertdialog", { name: "Remove mapping" });
-    await dialog.getByRole("button", { name: "Remove mapping" }).click();
-    await expect(toast(page, "Mapping removed")).toBeVisible();
-    expect(world.rules.map((r) => r.id)).toEqual(["r1", "r3"]);
-  });
-
-  test("tells what a sample sign-in would get", async ({ page }) => {
-    const world = newSsoWorld();
-    await mockSso(page, world);
-    await page.goto(`${BASE}?sso=c1`);
-    const d = drawer(page, "Okta");
-    await d
-      .getByRole("textbox", { name: "Claims and attributes" })
-      .fill("groups=engineering");
-    await d.getByRole("button", { name: "Check access" }).click();
-    const result = d.getByRole("group", { name: "Result" });
-    await expect(
-      result.getByText("This person would get 2 tenant and role pairs."),
-    ).toBeVisible();
-    await expect(result.getByText("Publisher in Platform")).toBeVisible();
-    expect(world.previews).toEqual([
-      { attributes: { groups: ["engineering"] } },
-    ]);
-    await d
-      .getByRole("textbox", { name: "Claims and attributes" })
-      .fill("groups=sales");
-    await d.getByRole("button", { name: "Check access" }).click();
-    await expect(
-      d.getByText(/No access. This person would be refused/),
-    ).toBeVisible();
   });
 });

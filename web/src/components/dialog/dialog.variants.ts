@@ -36,7 +36,7 @@ export const headerClass =
   "flex min-h-[56px] items-start gap-3 px-6 py-4 @max-cq-sm/vp:p-4 @max-cq-sm/vp:[[data-short]_&]:min-h-12 @max-cq-sm/vp:[[data-short]_&]:px-4 @max-cq-sm/vp:[[data-short]_&]:py-2";
 
 export const bodyClass =
-  "@container/vp grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-6 pb-6 text-body @max-cq-sm/vp:px-4 @max-cq-sm/vp:pb-4";
+  "@container/vp grid min-h-0 flex-1 auto-rows-max content-start gap-4 overflow-y-auto px-6 pb-6 text-body @max-cq-sm/vp:px-4 @max-cq-sm/vp:pb-4";
 
 export const footerClass =
   "flex min-h-16 items-center justify-end gap-2 border-t border-border-default px-6 py-4 *:shrink-0 " +

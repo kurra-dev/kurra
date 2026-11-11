@@ -13,25 +13,29 @@ package audit
 // deliberately not exhaustive of every module: enterprise/ maintains its own
 // action vocabulary in its own repo.
 const (
-	ActionTenantUpdate                  = "tenant.update"
-	ActionTenantDelete                  = "tenant.delete"
-	ActionTenantRestore                 = "tenant.restore"
-	ActionTenantPurge                   = "tenant.purge"
-	ActionTenantPurgeComplete           = "tenant.purge_complete"
-	ActionTenantMemberGrant             = "tenant.member.grant"
-	ActionTenantUserCreate              = "tenant.user.create"
-	ActionTenantUserRemove              = "tenant.user.remove"
-	ActionTenantUserRoleUpdate          = "tenant.user.role_update"
-	ActionTenantRoleCreate              = "tenant.role.create"
-	ActionTenantRoleUpdate              = "tenant.role.update"
-	ActionTenantRoleDelete              = "tenant.role.delete"
-	ActionTenantInviteCreate            = "tenant.invite.create"
-	ActionTenantInviteRevoke            = "tenant.invite.revoke"
-	ActionTenantInviteAccept            = "tenant.invite.accept"
-	ActionTenantInviteDecline           = "tenant.invite.decline"
-	ActionOrganizationUpdate            = "organization.update"
-	ActionOrganizationSelfSignup        = "organization.self_signup"
-	ActionOrganizationOwnerClaim        = "organization.owner_claim"
+	ActionTenantUpdate           = "tenant.update"
+	ActionTenantDelete           = "tenant.delete"
+	ActionTenantRestore          = "tenant.restore"
+	ActionTenantPurge            = "tenant.purge"
+	ActionTenantPurgeComplete    = "tenant.purge_complete"
+	ActionTenantMemberGrant      = "tenant.member.grant"
+	ActionTenantUserCreate       = "tenant.user.create"
+	ActionTenantUserRemove       = "tenant.user.remove"
+	ActionTenantUserRoleUpdate   = "tenant.user.role_update"
+	ActionTenantRoleCreate       = "tenant.role.create"
+	ActionTenantRoleUpdate       = "tenant.role.update"
+	ActionTenantRoleDelete       = "tenant.role.delete"
+	ActionTenantInviteCreate     = "tenant.invite.create"
+	ActionTenantInviteRevoke     = "tenant.invite.revoke"
+	ActionTenantInviteAccept     = "tenant.invite.accept"
+	ActionTenantInviteDecline    = "tenant.invite.decline"
+	ActionOrganizationUpdate     = "organization.update"
+	ActionOrganizationSelfSignup = "organization.self_signup"
+	ActionOrganizationOwnerClaim = "organization.owner_claim"
+	// ActionAuthModeChange records a self-hosted instance starting under a
+	// login type (auth.mode) other than its last; every browser session was
+	// ended. Metadata carries from, to and the users whose sessions ended.
+	ActionAuthModeChange                = "auth.mode.change"
 	ActionOrgMembershipGrant            = "organization.membership.grant"
 	ActionOrgMembershipRemove           = "organization.membership.remove"
 	ActionSessionCreate                 = "session.create"
@@ -219,19 +223,27 @@ const (
 	ActionSSOConnectionUpdate       = "sso.connection.update"
 	ActionSSOConnectionDelete       = "sso.connection.delete"
 	ActionSSOConnectionRotateSecret = "sso.connection.rotate_secret" //nolint:gosec // an audit action name, not a credential value
-	ActionSSOMappingRuleCreate      = "sso.mapping_rule.create"
-	ActionSSOMappingRuleDelete      = "sso.mapping_rule.delete"
-	// ActionSSOMappingRuleRefused records a rule write turned away for a
-	// role the caller does not hold. Detail names the reason.
-	ActionSSOMappingRuleRefused = "sso.mapping_rule.create_refused"
-	// ActionSSOProvisionGrant and ActionSSOProvisionRevoke record a login
-	// granting or removing a tenant membership from the connection's rules;
-	// Metadata carries the connection, tenant, role and matched rules.
+	// ActionSSOBindingCreate, ...Update, ...Delete and ...Reorder record a
+	// change to a connection's tenant bindings; each carries the tenant, and
+	// Metadata the connection, binding and role.
+	ActionSSOBindingCreate  = "sso.binding.create"
+	ActionSSOBindingUpdate  = "sso.binding.update"
+	ActionSSOBindingDelete  = "sso.binding.delete"
+	ActionSSOBindingReorder = "sso.binding.reorder"
+	// ActionSSOProvisionGrant and ActionSSOProvisionRevoke record a login, or
+	// a binding change, granting or removing a tenant membership; Metadata
+	// carries the connection, tenant, role and binding.
 	ActionSSOProvisionGrant  = "sso.provision.grant"
 	ActionSSOProvisionRevoke = "sso.provision.revoke"
-	// ActionSSOLoginDenied records a login refused: no rule matched and the
-	// connection has no default mapping, the connection is disabled, or the
-	// organization is at its member limit.
+	// ActionSSOOrgRoleGranted and ActionSSOOrgRoleRevoked record a login
+	// granting, changing or removing an organization role from the managed
+	// connection's org role rules; Metadata carries the connection and roles.
+	ActionSSOOrgRoleGranted = "sso.org_role.grant"
+	ActionSSOOrgRoleRevoked = "sso.org_role.revoke"
+	// ActionSSOLoginDenied records a login refused: it got neither a tenant
+	// nor an organization role, the connection is disabled, or the
+	// organization is at its member limit. It also records a binding's grant
+	// skipped at login because its tenant or role is gone.
 	ActionSSOLoginDenied = "sso.login.denied"
 )
 

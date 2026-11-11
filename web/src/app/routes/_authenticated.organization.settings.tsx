@@ -2,6 +2,7 @@ import {
   createFileRoute,
   useBlocker,
   useNavigate,
+  useRouter,
 } from "@tanstack/react-router";
 
 import {
@@ -28,6 +29,11 @@ export const Route = createFileRoute("/_authenticated/organization/settings")({
 function RouteComponent() {
   const search = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
+  const router = useRouter();
+  // An overlay that closes because the page is being left (a drawer closes on a pathname change) must not
+  // navigate back here to drop its search param.
+  const onThisPage = () =>
+    router.latestLocation.pathname.endsWith("/organization/settings");
   const blocker = useBlocker({
     shouldBlockFn: ({ current, next }) => current.pathname !== next.pathname,
     withResolver: true,
@@ -43,12 +49,13 @@ function RouteComponent() {
     <OrgSettings
       navigationBlocker={navigationBlocker}
       search={search}
-      onSearchChange={(patch, options) =>
+      onSearchChange={(patch, options) => {
+        if (!onThisPage()) return;
         void navigate({
           search: (prev) => ({ ...prev, ...patch }),
           replace: options?.replace,
-        })
-      }
+        });
+      }}
     />
   );
 }

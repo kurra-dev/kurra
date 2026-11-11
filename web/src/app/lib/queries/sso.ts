@@ -10,25 +10,30 @@ import {
 
 import { request, unwrap } from "../api";
 import type {
+  CreateSsoBindingsBody,
   CreateSsoConnectionBody,
+  SsoBinding,
   SsoConnection,
-  SsoMappingPreview,
-  SsoMappingRule,
-  SsoMappingTarget,
+  SsoOrgRoleRule,
+  UpdateSsoBindingBody,
   UpdateSsoConnectionBody,
 } from "../types-sso";
 
 export const ssoKeys = {
   prefix: (orgId: string) => ["sso", orgId] as const,
   connections: (orgId: string) => ["sso", orgId, "connections"] as const,
-  rules: (orgId: string, connectionId: string) =>
-    ["sso", orgId, "rules", connectionId] as const,
+  bindings: (orgId: string, connectionId: string) =>
+    ["sso", orgId, "bindings", connectionId] as const,
+  orgRoleRules: (orgId: string, connectionId: string) =>
+    ["sso", orgId, "org-role-rules", connectionId] as const,
 };
 
 const base = (orgId: string) =>
   `/api/v1/organizations/${encodeURIComponent(orgId)}/sso-connections`;
 const one = (orgId: string, id: string) =>
   `${base(orgId)}/${encodeURIComponent(id)}`;
+const binding = (orgId: string, id: string, bindingId: string) =>
+  `${one(orgId, id)}/bindings/${encodeURIComponent(bindingId)}`;
 
 export const ssoApi = {
   list: (orgId: string, signal?: AbortSignal) =>
@@ -45,32 +50,45 @@ export const ssoApi = {
     }),
   remove: (orgId: string, id: string) =>
     request<void>("DELETE", one(orgId, id)),
-  rules: (orgId: string, id: string, signal?: AbortSignal) =>
-    request<{ data: SsoMappingRule[] }>(
+  bindings: (orgId: string, id: string, signal?: AbortSignal) =>
+    request<{ data: SsoBinding[] }>(
       "GET",
-      `${one(orgId, id)}/mapping-rules`,
+      `${one(orgId, id)}/bindings`,
       undefined,
       { signal },
     ).then(unwrap),
-  addRules: (
-    orgId: string,
-    id: string,
-    body: { attribute: string; value: string; targets: SsoMappingTarget[] },
-  ) =>
-    request<{ data: SsoMappingRule[] }>(
+  orgRoleRules: (orgId: string, id: string, signal?: AbortSignal) =>
+    request<{ data: SsoOrgRoleRule[] }>(
+      "GET",
+      `${one(orgId, id)}/org-role-rules`,
+      undefined,
+      { signal },
+    ).then(unwrap),
+  addBindings: (orgId: string, id: string, body: CreateSsoBindingsBody) =>
+    request<{ data: SsoBinding[] }>(
       "POST",
-      `${one(orgId, id)}/mapping-rules`,
+      `${one(orgId, id)}/bindings`,
       body,
     ).then(unwrap),
-  removeRule: (orgId: string, id: string, ruleId: string) =>
-    request<void>(
-      "DELETE",
-      `${one(orgId, id)}/mapping-rules/${encodeURIComponent(ruleId)}`,
-    ),
-  preview: (orgId: string, id: string, attributes: Record<string, string[]>) =>
-    request<SsoMappingPreview>("POST", `${one(orgId, id)}/mapping-preview`, {
-      attributes,
-    }),
+  updateBinding: (
+    orgId: string,
+    id: string,
+    bindingId: string,
+    body: UpdateSsoBindingBody,
+  ) => request<SsoBinding>("PATCH", binding(orgId, id, bindingId), body),
+  removeBinding: (orgId: string, id: string, bindingId: string) =>
+    request<void>("DELETE", binding(orgId, id, bindingId)),
+  reorderBindings: (
+    orgId: string,
+    id: string,
+    tenantId: string,
+    bindingIds: string[],
+  ) =>
+    request<{ data: SsoBinding[] }>(
+      "PUT",
+      `${one(orgId, id)}/tenants/${encodeURIComponent(tenantId)}/binding-order`,
+      { binding_ids: bindingIds },
+    ).then(unwrap),
 };
 
 /** The organization's SSO connections. */
@@ -84,15 +102,28 @@ export function useSsoConnections(orgId: string, enabled: boolean) {
   return useQuery({ ...ssoConnectionsOptions(orgId), enabled });
 }
 
-/** One connection's mapping rules. */
-export function useSsoRules(
+/** One connection's tenant bindings: by tenant name, each tenant's in order, its catch-all last. */
+export function useSsoBindings(
   orgId: string,
   connectionId: string,
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: ssoKeys.rules(orgId, connectionId),
-    queryFn: ({ signal }) => ssoApi.rules(orgId, connectionId, signal),
+    queryKey: ssoKeys.bindings(orgId, connectionId),
+    queryFn: ({ signal }) => ssoApi.bindings(orgId, connectionId, signal),
+    enabled,
+  });
+}
+
+/** One connection's organization role rules (read-only: only the config file sets them). */
+export function useSsoOrgRoleRules(
+  orgId: string,
+  connectionId: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ssoKeys.orgRoleRules(orgId, connectionId),
+    queryFn: ({ signal }) => ssoApi.orgRoleRules(orgId, connectionId, signal),
     enabled,
   });
 }
@@ -142,37 +173,47 @@ export function useDeleteSsoConnection(orgId: string) {
   });
 }
 
-export function useAddSsoRules(orgId: string, connectionId: string) {
+function useRefreshBindings(orgId: string, connectionId: string) {
   const client = useQueryClient();
+  return () =>
+    client.invalidateQueries({
+      queryKey: ssoKeys.bindings(orgId, connectionId),
+    });
+}
+
+export function useAddSsoBindings(orgId: string, connectionId: string) {
+  const refresh = useRefreshBindings(orgId, connectionId);
   return useMutation({
-    mutationFn: (body: {
-      attribute: string;
-      value: string;
-      targets: SsoMappingTarget[];
-    }) => ssoApi.addRules(orgId, connectionId, body),
-    onSuccess: () =>
-      client.invalidateQueries({
-        queryKey: ssoKeys.rules(orgId, connectionId),
-      }),
+    mutationFn: (body: CreateSsoBindingsBody) =>
+      ssoApi.addBindings(orgId, connectionId, body),
+    onSuccess: refresh,
   });
 }
 
-export function useRemoveSsoRule(orgId: string, connectionId: string) {
-  const client = useQueryClient();
+export function useUpdateSsoBinding(orgId: string, connectionId: string) {
+  const refresh = useRefreshBindings(orgId, connectionId);
   return useMutation({
-    mutationFn: (ruleId: string) =>
-      ssoApi.removeRule(orgId, connectionId, ruleId),
-    onSuccess: () =>
-      client.invalidateQueries({
-        queryKey: ssoKeys.rules(orgId, connectionId),
-      }),
+    mutationFn: (v: { id: string; body: UpdateSsoBindingBody }) =>
+      ssoApi.updateBinding(orgId, connectionId, v.id, v.body),
+    onSuccess: refresh,
   });
 }
 
-/** "What would this person get?": evaluates sample attributes without changing anything. */
-export function usePreviewSsoMapping(orgId: string, connectionId: string) {
+export function useRemoveSsoBinding(orgId: string, connectionId: string) {
+  const refresh = useRefreshBindings(orgId, connectionId);
   return useMutation({
-    mutationFn: (attributes: Record<string, string[]>) =>
-      ssoApi.preview(orgId, connectionId, attributes),
+    mutationFn: (bindingId: string) =>
+      ssoApi.removeBinding(orgId, connectionId, bindingId),
+    onSuccess: refresh,
+  });
+}
+
+/** Set one tenant's order of explicit bindings, first match first. */
+export function useReorderSsoBindings(orgId: string, connectionId: string) {
+  const refresh = useRefreshBindings(orgId, connectionId);
+  return useMutation({
+    mutationFn: (v: { tenantId: string; bindingIds: string[] }) =>
+      ssoApi.reorderBindings(orgId, connectionId, v.tenantId, v.bindingIds),
+    onSuccess: refresh,
   });
 }

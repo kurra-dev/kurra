@@ -146,35 +146,35 @@ export interface PlanQuery {
   readable: boolean;
 }
 
-/** How to read the plan by `route`; the shell and the package page share it so they share one cache entry. */
+/**
+ * How to read the plan by `route`; the shell and the package page share it so they share one cache entry. The tenant's
+ * view needs a tenant: a session without one (`tenantId` null) can't read it.
+ */
 export function entitlementsQuery(
   route: PlanRoute,
   orgId: string,
-  tenantId: string,
+  tenantId: string | null,
 ): PlanQuery {
-  switch (route) {
-    case "organization":
-      return {
-        queryKey: shellKeys.entitlements(orgId),
-        queryFn: (context) => shellApi.entitlements(orgId, context?.signal),
-        readable: true,
-      };
-    case "tenant":
-      return {
-        queryKey: shellKeys.tenantEntitlements(orgId, tenantId),
-        queryFn: (context) =>
-          shellApi
-            .tenantEntitlements(tenantId, context?.signal)
-            .catch(unknownWhenRefused),
-        readable: true,
-      };
-    default:
-      return {
-        queryKey: [...shellKeys.entitlements(orgId), "unreadable"],
-        queryFn: () => Promise.resolve(null),
-        readable: false,
-      };
-  }
+  if (route === "organization")
+    return {
+      queryKey: shellKeys.entitlements(orgId),
+      queryFn: (context) => shellApi.entitlements(orgId, context?.signal),
+      readable: true,
+    };
+  if (route === "tenant" && tenantId !== null)
+    return {
+      queryKey: shellKeys.tenantEntitlements(orgId, tenantId),
+      queryFn: (context) =>
+        shellApi
+          .tenantEntitlements(tenantId, context?.signal)
+          .catch(unknownWhenRefused),
+      readable: true,
+    };
+  return {
+    queryKey: [...shellKeys.entitlements(orgId), "unreadable"],
+    queryFn: () => Promise.resolve(null),
+    readable: false,
+  };
 }
 
 /**
@@ -185,7 +185,11 @@ export function entitlementsQuery(
  */
 export function useEntitlements(orgId: string) {
   const { me } = useAuth();
-  const q = entitlementsQuery(planRoute(me.permissions), orgId, me.tenant.id);
+  const q = entitlementsQuery(
+    planRoute(me.permissions),
+    orgId,
+    me.tenant?.id ?? null,
+  );
   return useQuery<Entitlements | null>({
     queryKey: q.queryKey,
     queryFn: q.queryFn,
@@ -233,20 +237,24 @@ const base = { staleTime: COUNT_STALE, refetchOnWindowFocus: false } as const;
  * while a section that shows it is on screen, and only by a caller allowed to read it (no 403 noise).
  */
 export function shellCountQueries(
-  scope: { tenantId: string; orgId: string },
+  scope: { tenantId: string | null; orgId: string },
   access: CountAccess,
   visible: CountVisibility,
 ) {
   const { tenantId, orgId } = scope;
   const shown = (section: ShellSectionId) => visible.sections.includes(section);
+  // A session without a tenant has nothing the tenant counts: never enabled, so the empty id is never sent.
+  const counted = tenantId ?? "";
   return {
     counts: {
       ...base,
-      queryKey: tenantCountsKey(tenantId),
+      queryKey: tenantCountsKey(counted),
       queryFn: ({ signal }: { signal: AbortSignal }) =>
-        shellApi.counts(tenantId, signal),
+        shellApi.counts(counted, signal),
       enabled:
-        (shown("registry") || shown("access")) && can(access, TENANTS_READ),
+        tenantId !== null &&
+        (shown("registry") || shown("access")) &&
+        can(access, TENANTS_READ),
     },
     tenants: {
       ...base,
@@ -260,7 +268,7 @@ export function shellCountQueries(
 
 /** Counts for the menu; a source that is not loaded, failed or is unknown stays undefined (no count shown). */
 export function useShellCounts(
-  scope: { tenantId: string; orgId: string },
+  scope: { tenantId: string | null; orgId: string },
   access: CountAccess,
   visible: CountVisibility,
 ): ShellCounts {

@@ -96,12 +96,15 @@ type AdvisoryOnChange func(ctx context.Context, ecosystem string, nv advisory.Na
 // Core is what an edition's Wire may build on: the components Run has
 // constructed by the time optional features are wired.
 type Core struct {
-	Config         config.Config
-	Logger         *slog.Logger
-	Database       *bun.DB
-	Audit          *audit.Logger
-	Entitlement    entitlement.Checker
-	TracerProvider trace.TracerProvider
+	Config config.Config
+	// SoleOrganizationID is the one organization a self-hosted edition runs;
+	// empty in SaaS.
+	SoleOrganizationID string
+	Logger             *slog.Logger
+	Database           *bun.DB
+	Audit              *audit.Logger
+	Entitlement        entitlement.Checker
+	TracerProvider     trace.TracerProvider
 
 	// Jobs is the registry every job extension registers on; the one shared
 	// client is built and started after Wire returns.
@@ -192,6 +195,12 @@ type Extensions struct {
 	// ImageAdvisories lists images on the security advisories list.
 	ImageAdvisories api.ImageAdvisorySource
 
+	// SSOGrants marks SSO-granted members on the member list.
+	SSOGrants api.SSOGrantSource
+	// SSOAccess reports whether SSO rules decide an organization's tenant
+	// access, so grants by hand are refused.
+	SSOAccess api.SSOTenantAccess
+
 	UpstreamAccess api.UpstreamAccessChecker
 
 	// TenantRestoreHooks clean up grants an edition keeps outside the core
@@ -208,6 +217,10 @@ type Extensions struct {
 
 	// SSOProfile resolves a user's SSO identity; see api.Deps.SSOProfile.
 	SSOProfile api.ProfileResolver
+
+	// SignInProviders are sign-in methods the sign-in page offers beside
+	// GitHub, such as a self-hosted instance's configured SSO connection.
+	SignInProviders []api.SignInProvider
 
 	// Routes are mounted on the admin group after the open-source routes.
 	Routes []RouteFunc

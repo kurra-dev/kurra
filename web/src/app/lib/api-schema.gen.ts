@@ -880,14 +880,21 @@ export interface components {
              */
             registry_scope: components["schemas"]["github_com_kurra-dev_kurra_internal_auth.RegistryScope"];
         };
-        CreateSsoConnectionRequest: {
-            default_role?: string;
+        CreateSsoBindingsRequest: {
             /**
-             * @description DefaultTenantID and DefaultRole are the default mapping, granted when
-             *     no rule matches. Send both, or both empty to clear it (then no match
-             *     means no access).
+             * @description Attribute is the OIDC claim or SAML attribute to read, such as groups.
+             *     Leave it and value empty for a catch-all.
              */
-            default_tenant_id?: string;
+            attribute?: string;
+            /**
+             * @description Targets are the tenants to bind and the role in each; one binding is
+             *     stored per target.
+             */
+            targets: components["schemas"]["SsoBindingTarget"][];
+            /** @description Value is compared byte for byte with each value the attribute holds. */
+            value?: string;
+        };
+        CreateSsoConnectionRequest: {
             enabled?: boolean;
             name?: string;
             oidc_client_id?: string;
@@ -901,19 +908,6 @@ export interface components {
             saml_idp_metadata_xml?: string;
             saml_idp_sso_url?: string;
             saml_sp_entity_id?: string;
-        };
-        CreateSsoMappingRulesRequest: {
-            /** @description Attribute is the OIDC claim or SAML attribute to read, such as groups. */
-            attribute: string;
-            /** @description Match is "exact" (the default). */
-            match?: string;
-            /**
-             * @description Targets are the (tenant, role) pairs the value grants; one rule is
-             *     stored per target.
-             */
-            targets: components["schemas"]["SsoMappingTarget"][];
-            /** @description Value is compared byte for byte with each value the attribute holds. */
-            value: string;
         };
         CreateTenantRequest: {
             /**
@@ -1747,13 +1741,22 @@ export interface components {
              *     "no permissions" from a missing field.
              */
             permissions: string[];
-            role: string;
+            /**
+             * @description Role is the caller's role in its current tenant; null for an
+             *     organization session, which has no tenant.
+             */
+            role: string | null;
             /**
              * @description ServicePrincipalID is set when the caller is a service principal's
              *     token; user_id is then empty.
              */
             service_principal_id?: string;
-            tenant: components["schemas"]["MeTenant"];
+            /**
+             * @description Tenant is the tenant the caller is working in; null for an
+             *     organization session: someone with an organization role and no
+             *     tenant membership, who can use only the organization's own routes.
+             */
+            tenant: components["schemas"]["MeTenant"] | null;
             /**
              * @description The personal-token lifetime that applies in the caller's current
              *     tenant (tenant setting capped by the organization's).
@@ -2098,6 +2101,12 @@ export interface components {
         };
         /** @enum {string} */
         OrgRole: "owner" | "auditor" | "viewer";
+        OrgRoleDefinition: {
+            /** @description Licensed reports whether this organization may assign the role. */
+            licensed: boolean;
+            permissions: string[];
+            role: components["schemas"]["OrgRole"];
+        };
         OrgTenant: {
             created_at: string;
             deleted_at?: string;
@@ -2169,12 +2178,6 @@ export interface components {
              * @enum {string}
              */
             verb_class: "pull" | "publish" | "delete" | "read" | "write" | "action" | "admin";
-        };
-        PreviewSsoMappingRequest: {
-            /** @description Attributes is a sample login: attribute name to the values it holds. */
-            attributes?: {
-                [key: string]: string[];
-            };
         };
         ProvenanceBuilder: {
             id?: string;
@@ -2871,6 +2874,49 @@ export interface components {
             trust_root: string;
             workflow_ref?: string;
         };
+        SsoBinding: {
+            /** @description Attribute and Value are both empty for the tenant's catch-all. */
+            attribute: string;
+            catch_all: boolean;
+            connection_id: string;
+            created_at: string;
+            created_by?: string;
+            id: string;
+            /**
+             * @description Position orders the tenant's explicit bindings from 1: a sign-in
+             *     matching several gets the first. The catch-all is 0 and applies only
+             *     when none matches.
+             */
+            position: number;
+            role: components["schemas"]["SsoBindingRole"];
+            tenant: components["schemas"]["SsoBindingTenant"];
+            updated_at: string;
+            value: string;
+        };
+        SsoBindingOrderRequest: {
+            /**
+             * @description BindingIDs lists each of the tenant's explicit bindings once, first
+             *     match first.
+             */
+            binding_ids: string[];
+        };
+        SsoBindingRole: {
+            id: string;
+            name: string;
+        };
+        SsoBindingTarget: {
+            /**
+             * @description Role is a system role or one of the tenant's own custom roles, by
+             *     name. The binding keeps the role itself: renaming it keeps the
+             *     binding, and deleting it deletes the binding.
+             */
+            role: string;
+            tenant_id: string;
+        };
+        SsoBindingTenant: {
+            id: string;
+            name: string;
+        };
         SsoConnection: {
             /** @description saml assertion consumer service URL */
             acs_url?: string;
@@ -2878,13 +2924,16 @@ export interface components {
             callback_url?: string;
             created_at: string;
             created_by?: string;
-            default_role?: components["schemas"]["TenantRole"];
-            default_tenant_id?: string;
             enabled: boolean;
             has_client_secret: boolean;
             id: string;
             /** @description The values the administrator enters at the identity provider. */
             login_url: string;
+            /**
+             * @description Managed is the connection a self-hosted instance's config file defines;
+             *     outside SaaS no other connection signs anyone in.
+             */
+            managed: boolean;
             /** @description saml service provider metadata */
             metadata_url?: string;
             name: string;
@@ -2911,61 +2960,10 @@ export interface components {
             status: "active" | "disabled";
             updated_at: string;
         };
-        SsoMappingPreview: {
-            /** @description Access is false when the login would be refused. */
-            access: boolean;
-            grants: components["schemas"]["SsoPreviewGrant"][];
-            /**
-             * @description MatchedRuleIDs lists every rule that matched, including those whose
-             *     role lost to a broader role in the same tenant.
-             */
-            matched_rule_ids: string[];
-            skipped: components["schemas"]["SsoPreviewSkipped"][];
-            used_default: boolean;
-            /**
-             * @description WouldSkip lists grants whose author no longer holds the permissions of
-             *     the role (reason grantor_lacks_permissions) while the deployment only
-             *     checks and does not enforce. They are still in grants; once enforced
-             *     they move to skipped.
-             */
-            would_skip: components["schemas"]["SsoPreviewSkipped"][];
-        };
-        SsoMappingRule: {
+        SsoOrgRoleRule: {
             attribute: string;
-            connection_id: string;
-            created_at: string;
-            created_by?: string;
-            id: string;
-            match: string;
-            organization_id: string;
-            role: string;
-            tenant_id: string;
+            org_role: components["schemas"]["OrgRole"];
             value: string;
-        };
-        SsoMappingTarget: {
-            role: string;
-            tenant_id: string;
-        };
-        SsoPreviewGrant: {
-            role: string;
-            rule_ids: string[];
-            /**
-             * @description Source is "rule" or "default".
-             * @enum {string}
-             */
-            source: "rule" | "default";
-            tenant_id: string;
-        };
-        SsoPreviewSkipped: {
-            /** @enum {string} */
-            reason: "tenant_unavailable" | "role_unavailable" | "grantor_lacks_permissions";
-            role: string;
-            /**
-             * @description RuleIDs are the rules that produced the grant; empty for the default
-             *     mapping.
-             */
-            rule_ids?: string[];
-            tenant_id: string;
         };
         SubmitProvenanceRequest: {
             digest: string;
@@ -3047,8 +3045,6 @@ export interface components {
             tenant_id: string;
             user_id: string;
         };
-        /** @enum {string} */
-        TenantRole: "admin" | "security_manager" | "publisher" | "reader" | "auditor";
         TenantSigningKey: {
             algorithm: string;
             bits: number;
@@ -3094,6 +3090,11 @@ export interface components {
              *     when sessions are not kept in Postgres.
              */
             session_count?: number;
+            /**
+             * @description SSOConnection names the single sign-on connection whose rules granted
+             *     this membership at its current role; absent when it was added by hand.
+             */
+            sso_connection?: string;
             /**
              * @description Status is active (the member has signed in or used a credential) or
              *     pending (neither yet). There is no disabled state.
@@ -3250,14 +3251,12 @@ export interface components {
             name?: string;
             role?: string;
         };
+        UpdateSsoBindingRequest: {
+            attribute?: string;
+            role?: string;
+            value?: string;
+        };
         UpdateSsoConnectionRequest: {
-            default_role?: string;
-            /**
-             * @description DefaultTenantID and DefaultRole are the default mapping, granted when
-             *     no rule matches. Send both, or both empty to clear it (then no match
-             *     means no access).
-             */
-            default_tenant_id?: string;
             enabled?: boolean;
             name?: string;
             oidc_client_id?: string;

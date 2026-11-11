@@ -585,14 +585,19 @@ func run(version string, ed Edition) int {
 	// (github_auth.go) picks for GitHub accounts a join rule admits, so it has
 	// to exist before that lookup happens rather than after.
 	singleOrganization := ed.Name() != api.EditionSaaS
+	if err := checkAuthMode(cfg, singleOrganization); err != nil {
+		log.Fatalf("invalid configuration: %v", err)
+	}
 	newOrg := func(ctx context.Context) (org.Organization, error) {
 		return orgStore.CreateOrganization(ctx, defaultOrganizationName)
 	}
+	soleOrganizationID := ""
 	if singleOrganization {
 		sole, err := soleOrganization(ctx, orgStore)
 		if err != nil {
 			log.Fatalf("%v", err)
 		}
+		soleOrganizationID = sole.ID
 		newOrg = func(context.Context) (org.Organization, error) { return sole, nil }
 	}
 	if err := bootstrap(ctx, newOrg, tenancyStore, tokenStore, cfg.BootstrapTokenFile, cfg.BootstrapTokenTTL); err != nil {
@@ -668,6 +673,11 @@ func run(version string, ed Edition) int {
 	// KURRA_VALKEY_ADDR selected, and keeps observability wiring out of
 	// the editions (see RateLimitBackends's doc comment).
 	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
+	if singleOrganization {
+		if _, err := endSessionsOnAuthModeChange(ctx, database, sessionStore, auditLogger, soleOrganizationID, cfg.AuthMode); err != nil {
+			log.Fatalf("auth.mode: %v", err)
+		}
+	}
 
 	// Coalesced fills run apart from the requests waiting on them, so they are
 	// stopped once the listeners have drained rather than at the signal, which
@@ -818,6 +828,7 @@ func run(version string, ed Edition) int {
 	githubProfileResolver := newGitHubProfileResolver(database)
 	ext, err := ed.Wire(ctx, &Core{
 		Config:             cfg,
+		SoleOrganizationID: soleOrganizationID,
 		Logger:             logger,
 		Database:           database,
 		Audit:              auditLogger,
@@ -1059,7 +1070,11 @@ func run(version string, ed Edition) int {
 	// is optional — left unset, a join rule uses the seeded tenant in a
 	// single-tenant (OSS) deployment; see resolveDefaultTenant and
 	// newGitHubAuthExtension.
-	githubAuth := newGitHubAuthExtension(ctx, cfg, singleOrganization, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger, providers.TracerProvider)
+	// Outside SaaS it is the one login type only when auth.mode says github.
+	var githubAuth *githubauth.Handler
+	if !singleOrganization || cfg.AuthMode == config.AuthModeGitHub {
+		githubAuth = newGitHubAuthExtension(ctx, cfg, singleOrganization, baseURL, database, sessionStore, tenancyStore, orgStore, auditLogger, providers.TracerProvider)
+	}
 	if githubAuth != nil {
 		githubAuth.SeedRegistries = func(ctx context.Context, tenantID string) {
 			if _, err := registries.EnsureSeedMirrors(ctx, registryStore, tenantID, registries.SkipAnonymousDockerHub(ed.RequireDockerHubCredential())); err != nil {
@@ -1067,6 +1082,7 @@ func run(version string, ed Edition) int {
 			}
 		}
 		githubAuth.MaxDeploymentTenants = deploymentTenantLimit(entitlementChecker, ed.Ceilings())
+		githubAuth.OrgRole = permissionResolver.OrgRole
 		if ext.SSOProfile != nil {
 			githubAuth.SSOLinked = func(ctx context.Context, userID string) (bool, error) {
 				_, linked, err := ext.SSOProfile.ResolveProfile(ctx, userID)
@@ -1201,6 +1217,8 @@ func run(version string, ed Edition) int {
 		TerraformAttestations: terraformAttestationStore,
 		Provenance:            ext.Provenance,
 		ImageAdvisories:       ext.ImageAdvisories,
+		SSOGrants:             ext.SSOGrants,
+		SSOAccess:             ext.SSOAccess,
 
 		TerraformAttestationRecorder: terraformAttestationStore,
 
@@ -1239,6 +1257,7 @@ func run(version string, ed Edition) int {
 		RubyGemsHosted:   hostedDeps.RubyGemsHosted,
 		RubyGemsVersions: api.NewRubyGemsVersionsCache(2*time.Minute, 32),
 		GitHubAuth:       githubAuth,
+		SignInProviders:  ext.SignInProviders,
 		Sessions:         sessionStore,
 		Audit:            auditLogger,
 		AuditStore:       auditpg.New(database),

@@ -9,3 +9,6 @@ export const ORG_ROLES = allOf<OrgRole>()(["owner", "auditor", "viewer"]);
 
 // GET /api/v1/organizations/{org}/memberships -> {"data": OrgMembership[]}; POST answers one (201 new, 200 changed).
 export type OrgMembership = Schema<"OrgMembership">;
+
+// GET /api/v1/organizations/{org}/roles -> {"data": OrgRoleDefinition[]}: owner, auditor, viewer, keys sorted.
+export type OrgRoleDefinition = Schema<"OrgRoleDefinition">;

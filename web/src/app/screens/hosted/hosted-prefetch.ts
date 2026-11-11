@@ -2,7 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { everHostedOptions } from "../../lib/queries/hosted";
 import { registriesOptions } from "../../lib/queries/registries";
-import type { Me } from "../../lib/types";
+import type { TenantMe } from "../../lib/types";
 import { PERM } from "../registry-common/registry-model";
 import { statesOf, type HostedSearch } from "./hosted-state";
 
@@ -15,7 +15,7 @@ import { statesOf, type HostedSearch } from "./hosted-state";
  */
 export function prefetchHosted(
   queryClient: QueryClient,
-  me: Me,
+  me: TenantMe,
   search: Pick<HostedSearch, "state">,
 ) {
   if (!me.permissions.includes(PERM.read)) return;

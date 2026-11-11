@@ -370,6 +370,53 @@ afterEach(() => {
   vi.stubGlobal("fetch", realFetch);
 });
 
+describe("Account: an organization session (no tenant)", () => {
+  const orgMe: Me = {
+    ...me,
+    role: null,
+    tenant: null,
+    org_role: "owner",
+    permissions: ["org_settings:read", "org_tenants:read"],
+  };
+  const NEEDS_TENANT =
+    "Personal tokens belong to a tenant, and you're not working in one. Switch to a tenant you belong to, in the top bar, to see and create your tokens.";
+
+  it("shows a note in place of the tokens, no tenant role, and never asks for tokens or activity", async () => {
+    const fn = stubApi();
+    renderAccount(orgMe);
+    const tokens = section(t.sectionTokens);
+    expect(within(tokens).getByText(NEEDS_TENANT)).toBeInTheDocument();
+    expect(
+      within(tokens).queryByRole("button", { name: t.createToken }),
+    ).toBeNull();
+    const profile = screen.getByRole("region", { name: t.profileLabel });
+    const value = (term: string) =>
+      within(profile).getByText(term, { selector: "dt" }).nextElementSibling;
+    expect(value("Current tenant")).toHaveTextContent("None");
+    expect(within(profile).queryByText("Tenant role")).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: t.sectionActivity }),
+    ).toBeNull();
+    // Sessions still load: they need no tenant.
+    await waitFor(() =>
+      expect(calls(fn, "GET", "/api/v1/me/sessions").length).toBeGreaterThan(0),
+    );
+    expect(calls(fn, "GET", "/api/v1/me/tokens")).toHaveLength(0);
+    expect(
+      fn.mock.calls.some(([url]) =>
+        String(url).includes("/api/v1/me/activity"),
+      ),
+    ).toBe(false);
+  });
+
+  it("the create token page says tokens need a tenant and loads no catalog", () => {
+    const fn = stubApi();
+    renderAccount(orgMe, { form: "token" });
+    expect(screen.getByText(NEEDS_TENANT)).toBeInTheDocument();
+    expect(calls(fn, "GET", "/api/v1/permissions")).toHaveLength(0);
+  });
+});
+
 describe("Account: identity and sections", () => {
   it("shows who you are and a section list with a link to every section", async () => {
     stubApi();

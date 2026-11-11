@@ -1,55 +1,21 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 
-import { useSsoRules } from "../../../lib/queries/sso";
-import type { SsoMappingRule } from "../../../lib/types-sso";
+import type { SsoBinding } from "../../../lib/types-sso";
 import { useMembersMessages } from "../../members/members.messages";
 import type {
   OrgSettingsSearchChange,
   OrgSettingsSectionProps,
 } from "../section-access";
-import type { TenantOption } from "./sso-pickers";
-import { useSsoMessages } from "./sso.messages";
+import { useSsoRulesMessages } from "./sso-rules.messages";
 
-/** "Publisher in Platform", for chips, labels and announcements. */
-export function useGrantLabel(tenants: readonly TenantOption[] | undefined) {
-  const t = useSsoMessages();
-  const members = useMembersMessages();
-  const names = useMemo(
-    () => new Map((tenants ?? []).map((x) => [x.id, x.name])),
-    [tenants],
-  );
-  const tenantName = (id: string) => names.get(id) ?? t.unknownTenant;
-  return {
-    tenantName,
-    grant: (tenantId: string, role: string) =>
-      t.mapGrant(members.roleName(role), tenantName(tenantId)),
-  };
-}
-
-/**
- * The open connection's rules, read from the same cache entry as the editor: finds one by id (for the remove dialog)
- * and lists the tenants an attribute value already grants (the add dialog does not offer them again).
- */
-export function useRulesLookup(
-  orgId: string,
-  connectionId: string | undefined,
-) {
-  const rules = useSsoRules(
-    orgId,
-    connectionId ?? "",
-    connectionId !== undefined,
-  );
-  const all = rules.data ?? [];
-  return {
-    find: (id: string | undefined): SsoMappingRule | undefined =>
-      id === undefined ? undefined : all.find((r) => r.id === id),
-    takenBy: (attribute: string | undefined, value: string | undefined) =>
-      attribute === undefined || value === undefined
-        ? []
-        : all
-            .filter((r) => r.attribute === attribute && r.value === value)
-            .map((r) => r.tenant_id),
-  };
+/** "groups contains engineering → Publisher", or "Anyone else → Reader" for a catch-all. */
+export function useBindingLabel() {
+  const t = useSsoRulesMessages();
+  const { roleName } = useMembersMessages();
+  return (b: Pick<SsoBinding, "attribute" | "value" | "role">) =>
+    b.attribute === "" && b.value === ""
+      ? t.anyoneElseRow(roleName(b.role.name))
+      : t.ruleRow(b.attribute, b.value, roleName(b.role.name));
 }
 
 /**

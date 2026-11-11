@@ -126,6 +126,46 @@ export function useErrorPagesMessages() {
             "Names the permission the person is missing, to pass on to an administrator. The placeholder is a permission name such as governance:read and is not translated.",
         }),
 
+      // No tenant: signed in to the organization, working in no tenant.
+      noTenantDocumentTitle: t({
+        id: "error-pages.no-tenant-document-title",
+        message: "No tenant | Kurra",
+        comment:
+          "Browser tab title of the page shown when a person signed in to the organization opens a page that needs a tenant, and works in none. Kurra is the product name.",
+      }),
+      noTenantTitle: t({
+        id: "error-pages.no-tenant-title",
+        message: "You're not in a tenant yet",
+        comment:
+          "Heading of the page shown when a person signed in to the organization opens a page that needs a tenant. A tenant is a team or business unit inside the organization.",
+      }),
+      noTenantBody: t({
+        id: "error-pages.no-tenant-body",
+        message:
+          "Registries, packages and members live in tenants. An organization owner can add you to one, or create one under Organization > Tenants.",
+        comment:
+          "Explains the not in a tenant heading. Organization > Tenants is the menu path to the Tenants page.",
+      }),
+      noTenantSwitchIntro: t({
+        id: "error-pages.no-tenant-switch-intro",
+        message: "You can now work in these tenants:",
+        comment:
+          "Shown on the not in a tenant page above the tenants the person was added to since signing in. Each one is a button that switches into it.",
+      }),
+      switchToTenant: (tenant: string) =>
+        t({
+          id: "error-pages.switch-to-tenant",
+          message: `Switch to ${tenant}`,
+          comment:
+            "Button on the not in a tenant page. It switches the session into that tenant. The placeholder is a tenant name.",
+        }),
+      goToOrganizationSettings: t({
+        id: "error-pages.go-to-organization-settings",
+        message: "Go to Organization settings",
+        comment:
+          "Button on the not in a tenant page. It opens the settings page of the organization.",
+      }),
+
       // 500.
       serverErrorDocumentTitle: t({
         id: "error-pages.server-error-document-title",

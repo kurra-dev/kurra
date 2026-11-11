@@ -28,7 +28,7 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
 import {
   useMemberSessions,
@@ -57,10 +57,7 @@ import {
   RevokeInviteDialog,
   SignOutDialog,
 } from "./member-dialogs";
-import {
-  MemberDrawer,
-  type SessionsState,
-} from "./member-drawer";
+import { MemberDrawer, type SessionsState } from "./member-drawer";
 import {
   ACTIVITY_BUCKETS,
   adminCount,
@@ -100,7 +97,7 @@ export interface MembersProps {
 export function Members({ search, onSearchChange, rolesPath }: MembersProps) {
   const t = useMembersMessages();
   const apiCopy = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const tenant = me.tenant.name;
   const toast = useToast();
   const announce = useAnnounce();

@@ -30,7 +30,7 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
 import {
   usePublicBaseUrl,
@@ -117,7 +117,7 @@ export function Hosted({
   const editCopy = useEditMessages();
   const t = useHostedMessages();
   const apiError = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const tenant = me.tenant.name;
   const toast = useToast();
   const announce = useAnnounce();

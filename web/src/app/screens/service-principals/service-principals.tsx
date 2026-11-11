@@ -20,7 +20,7 @@ import { Table } from "@/components/table";
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { APP_BASE } from "../../lib/paths";
 import { TenantName } from "../../lib/tenant-name";
 import { usePermissionCatalog, useTenantRoles } from "../../lib/queries/roles";
@@ -115,7 +115,7 @@ export function ServicePrincipals({
   const t = useServicePrincipalsMessages();
   const apiCopy = useApiErrorCopy();
   const roleName = useRoleName();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const tenant = me.tenant.name;
   const description = (
     <Trans

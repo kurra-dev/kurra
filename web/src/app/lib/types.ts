@@ -7,3 +7,13 @@ import type { Schema } from "./api-types";
  * `permissions`.
  */
 export type Me = Schema<"Me">;
+
+/** A session working in a tenant. An organization session (organization role, no tenant) has `tenant` and `role` null. */
+export type TenantMe = Me & {
+  tenant: NonNullable<Me["tenant"]>;
+  role: string;
+};
+
+export function hasTenant(me: Me): me is TenantMe {
+  return me.tenant !== null && me.role !== null;
+}

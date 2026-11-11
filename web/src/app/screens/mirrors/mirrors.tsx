@@ -30,7 +30,7 @@ import { useAnnounce } from "@/hooks";
 import { APIError } from "../../lib/api";
 import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
 import { useMirrorCount } from "../../lib/queries/packages";
 import { useEntitlements } from "../../lib/queries/shell";
@@ -125,7 +125,7 @@ export function Mirrors({
   const createCopy = copyFor(useCreateMessages(), "mirror");
   const editCopy = useEditMessages();
   const describe = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const toast = useToast();
   const announce = useAnnounce();
   const stateOptions: FilterOption[] = useMemo(

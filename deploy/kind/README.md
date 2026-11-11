@@ -170,3 +170,8 @@ With `KIND_HTTPS_PORT` other than 443 the address needs that port.
 The S3 API takes `kurra` / `kurra123` directly too, for example
 `AWS_CA_BUNDLE=deploy/kind/.work/tls.crt AWS_ACCESS_KEY_ID=kurra AWS_SECRET_ACCESS_KEY=kurra123 aws --endpoint-url https://s3.local.kurra.dev --region us-east-1 s3 ls`,
 and `make run` reaches rustfs on `localhost:9000`.
+
+## Extending the stack
+
+An edition can add to the stack through the extension hook described at the
+top of `kind.sh`.
