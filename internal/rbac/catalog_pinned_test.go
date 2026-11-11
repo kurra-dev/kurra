@@ -32,7 +32,7 @@ var (
 		"org_memberships:read", "org_memberships:write",
 		"sso_connections:read", "sso_connections:write",
 		"network_allowlist:read", "network_allowlist:write",
-		"workload_identity:read", "workload_identity:write", "org_audit:read",
+		"org_workload_identity:read", "org_audit:read",
 		"org_jobs:read", "org_jobs:write", "org_security:read",
 	}
 	pinnedAll = append([]string{
@@ -47,7 +47,7 @@ var (
 		"org_jobs:read", "org_jobs:write", "org_security:read", "org_memberships:read", "org_memberships:write", "sso_connections:read",
 		"sso_connections:write", "upstream_access:write", "license_policy:read",
 		"license_policy:write", "network_allowlist:read", "network_allowlist:write",
-		"workload_identity:read", "workload_identity:write", "roles:read", "roles:write",
+		"workload_identity:read", "workload_identity:write", "org_workload_identity:read", "roles:read", "roles:write",
 		"organizations:read", "organizations:write", "tenants:read", "tenants:write",
 		"service_principals:read", "service_principals:write", "registries:read", "registries:admin", "registries:hard_delete",
 		"helm:publish", "go:publish", "terraform:publish", "composer:publish",

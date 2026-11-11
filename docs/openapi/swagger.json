@@ -4466,7 +4466,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `workload_identity:read` permission on `org_id` and the workload_identity entitlement.\nOnly providers this server has registered are listed. Each carries its issuer, the audience\nevery token must be requested with, what each policy field means for it and an example.",
+                "description": "Requires the `org_workload_identity:read` permission on `org_id` and the workload_identity\nentitlement. As a tenant's list.",
                 "produces": [
                     "application/json"
                 ],
@@ -4515,7 +4515,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `workload_identity:read` permission on `org_id`, held by the owner and auditor organization roles.\nNewest first, keyset on (created_at, id). With neither `limit` nor `cursor` the list comes in one go (capped at 1000);\n`meta.total` (the filtered count) is always present. Each policy carries the names of its tenant, service principal and creator.",
+                "description": "Requires the `org_workload_identity:read` permission on `org_id`, held by the owner and auditor organization roles.\nRead-only: a tenant's policies are managed in that tenant. Paging, `q` and `meta.total` as for a tenant's list;\neach policy also carries its tenant's name, which `q` matches too.",
                 "produces": [
                     "application/json"
                 ],
@@ -4523,7 +4523,7 @@
                     "workload-identity",
                     "enterprise"
                 ],
-                "summary": "List an organization's CI workload-identity trust policies",
+                "summary": "List every tenant's CI workload-identity trust policies",
                 "parameters": [
                     {
                         "type": "string",
@@ -4606,81 +4606,6 @@
                         }
                     }
                 }
-            },
-            "post": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `workload_identity:write` permission on `org_id` (owner organization role)\nand `service_principals:write` in `tenant_id`, which must be the caller's current\ntenant: an owner manages another tenant's policies by switching to it.\nA matching workload gets a token owned by `service_principal_id` (a service principal\nof the tenant) holding exactly `permissions` and the registry scope. `permissions`:\nregistry permissions only, each held by the caller (403 permission_escalation\notherwise) and granted by the principal's role (422 otherwise). `registry_scope`:\n`all`, or `selected` with `registry_ids` of the tenant that the caller may use.\n`role` is no longer accepted (422).\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected.\nEvery refusal after the organization checks is audited as\n`workload_identity.trust_policy.create_refused`.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "workload-identity",
-                    "enterprise"
-                ],
-                "summary": "Add a CI workload-identity trust policy",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Trust policy",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/CreateWorkloadIdentityTrustPolicyRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "201": {
-                        "description": "Created",
-                        "schema": {
-                            "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: organization or tenant mismatch, insufficient permission or unlicensed; permission_escalation: a permission or registry the caller does not hold",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "conflict: identical or ambiguously-overlapping policy already exists",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: role sent, unknown provider, unknown service principal, a permission that is not a registry permission or that the principal's role does not grant, bad registry scope or unknown registry, bad repository ids",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
             }
         },
         "/api/v1/organizations/{org_id}/workload-identity/trust-policies/test": {
@@ -4690,7 +4615,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `workload_identity:read` permission on `org_id`. Mints nothing and verifies no\ntoken: it runs the sample claims through the same matching an exchange uses and reports, per\npolicy of the provider, whether it matches and the first condition that fails, plus the\nwinning policy. Not audited.",
+                "description": "Requires the `org_workload_identity:read` permission on `org_id`, held by the owner and\nauditor organization roles. As a tenant's test, over every tenant's policies. Not audited.",
                 "consumes": [
                     "application/json"
                 ],
@@ -4701,7 +4626,7 @@
                     "workload-identity",
                     "enterprise"
                 ],
-                "summary": "Try claims against the trust policies",
+                "summary": "Try claims against every tenant's trust policies",
                 "parameters": [
                     {
                         "type": "string",
@@ -4741,151 +4666,6 @@
                     },
                     "422": {
                         "description": "validation_error: unknown provider, malformed policy_id or an overlong value",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}": {
-            "delete": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `workload_identity:write` permission on `org_id`, held by the owner organization role.",
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "workload-identity",
-                    "enterprise"
-                ],
-                "summary": "Remove a CI workload-identity trust policy",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trust policy ID",
-                        "name": "policy_id",
-                        "in": "path",
-                        "required": true
-                    }
-                ],
-                "responses": {
-                    "204": {
-                        "description": "no body"
-                    },
-                    "403": {
-                        "description": "forbidden: organization mismatch, insufficient permission or unlicensed",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "not_found",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            },
-            "patch": {
-                "security": [
-                    {
-                        "BearerAuth": []
-                    }
-                ],
-                "description": "Requires the `workload_identity:write` permission on `org_id` (owner organization role)\nand `service_principals:write` in the policy's tenant, which must be the caller's current\ntenant. A key present is set, an absent key is left as it is. The provider and tenant of a\npolicy cannot change (422): delete it and add another. The same validation as on create\napplies, and the scope fields (service principal, permissions, registry scope, registries)\nare held to the escalation rules only when one of them changes. Audited as\n`workload_identity.trust_policy.update` (the policy, and each changed field's old and new value, in Metadata).",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "workload-identity",
-                    "enterprise"
-                ],
-                "summary": "Change a CI workload-identity trust policy",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "type": "string",
-                        "description": "Trust policy ID",
-                        "name": "policy_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Fields to change",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/UpdateWorkloadIdentityTrustPolicyRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: organization or tenant mismatch, insufficient permission or unlicensed; permission_escalation: a permission or registry the caller does not hold",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "404": {
-                        "description": "not_found",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "409": {
-                        "description": "conflict: identical or ambiguously-overlapping policy already exists",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "422": {
-                        "description": "validation_error: as on create, or a provider or tenant change",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -18906,6 +18686,440 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/workload-identity/providers": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's\ncurrent tenant, and the workload_identity entitlement. Only providers this server has\nregistered are listed. Each carries its issuer, the audience every token must be requested\nwith, what each policy field means for it and an example.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "List the CI providers a tenant's trust policies can name",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/WorkloadIdentityProvider"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, insufficient permission or unlicensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/workload-identity/trust-policies": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's current\ntenant (held by the admin, security_manager and auditor tenant roles).\nNewest first, keyset on (created_at, id). With neither `limit` nor `cursor` the list comes in one go (capped at 1000);\n`meta.total` (the filtered count) is always present. Each policy carries the names of its service principal and creator.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "List a tenant's CI workload-identity trust policies",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Keep only these providers (repeatable or comma list)",
+                        "name": "provider",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Case-insensitive substring of a pattern or the service principal's name (max 200)",
+                        "name": "q",
+                        "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Opaque pagination cursor from a prior response's meta.next_cursor",
+                        "name": "cursor",
+                        "in": "query"
+                    },
+                    {
+                        "type": "integer",
+                        "description": "Page size (default 50, max 200); sending it selects paged mode",
+                        "name": "limit",
+                        "in": "query"
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
+                                    }
+                                },
+                                "meta": {
+                                    "$ref": "#/definitions/WorkloadIdentityTrustPolicyListMeta"
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: invalid cursor",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, insufficient permission or unlicensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: an overlong q",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `workload_identity:write` and `service_principals:write` permissions in\n`tenant_id`, which must be the caller's current tenant (the admin tenant role holds both).\nA matching workload gets a token owned by `service_principal_id` (a service principal\nof the tenant) holding exactly `permissions` and the registry scope. `permissions`:\nregistry permissions only, each held by the caller (403 permission_escalation\notherwise) and granted by the principal's role (422 otherwise). `registry_scope`:\n`all`, or `selected` with `registry_ids` of the tenant that the caller may use.\n`role` is no longer accepted (422).\nrepository/ref accept an exact string or a glob (\"*\"/\"?\", path.Match syntax — never\ncrosses a \"/\"); environment is exact-match only. A policy that would tie an existing\none's specificity score while still able to match overlapping claims is rejected, whichever\ntenant of the organization holds it: an exchange matches across the organization.\nEvery refusal after the tenant checks is audited as\n`workload_identity.trust_policy.create_refused`.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "Add a CI workload-identity trust policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Trust policy",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/CreateWorkloadIdentityTrustPolicyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, insufficient permission or unlicensed; permission_escalation: a permission or registry the caller does not hold",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: identical or ambiguously-overlapping policy already exists",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: role sent, unknown provider, unknown service principal, a permission that is not a registry permission or that the principal's role does not grant, bad registry scope or unknown registry, bad repository ids",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/workload-identity/trust-policies/test": {
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's\ncurrent tenant. Mints nothing and verifies no token: it runs the sample claims through the\nsame matching an exchange uses, across every tenant of the organization, and reports per\npolicy of this tenant whether it matches and the first condition that fails, plus the\nwinning policy, or `winner_in_other_tenant` when another tenant's policy would win. Not audited.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "Try claims against a tenant's trust policies",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Sample claims",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/TestWorkloadIdentityTrustPolicyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/TestWorkloadIdentityTrustPolicyResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, insufficient permission or unlicensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: unknown provider, malformed policy_id or an overlong value",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/tenants/{tenant_id}/workload-identity/trust-policies/{policy_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `workload_identity:write` permission in `tenant_id`, which must be the caller's\ncurrent tenant (held by the admin tenant role). Another tenant's policy is not found.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "Remove a CI workload-identity trust policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust policy ID",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "no body"
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, insufficient permission or unlicensed",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "patch": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `workload_identity:write` and `service_principals:write` permissions in\n`tenant_id`, which must be the caller's current tenant; another tenant's policy is not found.\nA key present is set, an absent key is left as it is. The provider of a policy cannot\nchange (422): delete it and add another. The same validation as on create\napplies, and the scope fields (service principal, permissions, registry scope, registries)\nare held to the escalation rules only when one of them changes. Audited as\n`workload_identity.trust_policy.update` (the policy, and each changed field's old and new value, in Metadata).",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "Change a CI workload-identity trust policy",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Trust policy ID",
+                        "name": "policy_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Fields to change",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/UpdateWorkloadIdentityTrustPolicyRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: tenant mismatch, insufficient permission or unlicensed; permission_escalation: a permission or registry the caller does not hold",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "409": {
+                        "description": "conflict: identical or ambiguously-overlapping policy already exists",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error: as on create, or a provider change",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/apk/{slug}/{path}": {
             "get": {
                 "security": [
@@ -26224,8 +26438,7 @@
                 "provider",
                 "registry_scope",
                 "repository",
-                "service_principal_id",
-                "tenant_id"
+                "service_principal_id"
             ],
             "properties": {
                 "environment": {
@@ -26269,11 +26482,7 @@
                     "type": "string"
                 },
                 "service_principal_id": {
-                    "description": "ServicePrincipalID owns every token the policy mints; a service\nprincipal of tenant_id.",
-                    "type": "string"
-                },
-                "tenant_id": {
-                    "description": "TenantID must be the caller's current tenant.",
+                    "description": "ServicePrincipalID owns every token the policy mints; a service\nprincipal of the tenant.",
                     "type": "string"
                 }
             }
@@ -30847,7 +31056,8 @@
             "required": [
                 "matched",
                 "results",
-                "winner"
+                "winner",
+                "winner_in_other_tenant"
             ],
             "properties": {
                 "matched": {
@@ -30861,13 +31071,17 @@
                     }
                 },
                 "winner": {
-                    "description": "Winner is that policy.",
+                    "description": "Winner is that policy; null when it belongs to another tenant.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
                         }
                     ],
                     "x-nullable": true
+                },
+                "winner_in_other_tenant": {
+                    "description": "WinnerInOtherTenant is true when the policy an exchange would use\nbelongs to another tenant of the organization (a tenant's test only).",
+                    "type": "boolean"
                 }
             }
         },
@@ -31157,7 +31371,7 @@
                     "type": "string"
                 },
                 "service_principal_id": {
-                    "description": "ServicePrincipalID, Permissions, RegistryScope and RegistryIDs are\nchecked as on create (the policy's tenant is the caller's current one)\nwhen any of them changes.",
+                    "description": "ServicePrincipalID, Permissions, RegistryScope and RegistryIDs are\nchecked as on create when any of them changes.",
                     "type": "string"
                 }
             }
