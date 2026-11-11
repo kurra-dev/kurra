@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strconv"
+	"time"
 
 	"github.com/uptrace/bun"
 
@@ -32,65 +34,76 @@ func checkAuthMode(cfg config.Config, singleOrganization bool) error {
 	return nil
 }
 
-// endSessionsOnAuthModeChange ends every browser session of a self-hosted
-// organization when it starts under a login type other than its last, so a
-// session from the old login type does not outlive the switch. Replicas
-// starting together take the organization's lock in turn, and only the first
-// to see the change ends the sessions. The first start that records a mode
-// ends nothing. It returns how many users' sessions were ended.
-func endSessionsOnAuthModeChange(ctx context.Context, database *bun.DB, sessions session.Store, auditLogger *audit.Logger, organizationID, mode string) (int, error) {
+// noSignIn is the login method sessions are bound to on a self-hosted
+// server with no sign-in configured, so the sessions of an earlier login type
+// are refused there too.
+const noSignIn = "none"
+
+// sessionLoginMethod is what a self-hosted server's sessions are bound to:
+// the login type and when the server began running under it, so a switch
+// away and back again does not revive the sessions of the first spell.
+func sessionLoginMethod(mode string, since time.Time) string {
+	if mode == "" {
+		mode = noSignIn
+	}
+	return mode + "@" + strconv.FormatInt(since.UTC().UnixMicro(), 10)
+}
+
+// bindSessionsToAuthMode makes sessions refuse any session not signed in
+// under the self-hosted server's auth.mode since since, when the server began
+// running under it (see session.LoginMethodBound): switching the login type
+// ends every older browser session at its next request, on every replica,
+// however the switch was rolled out.
+func bindSessionsToAuthMode(sessions session.Store, mode string, since time.Time) error {
+	bound, ok := sessions.(session.LoginMethodBound)
+	if !ok {
+		return errors.New("the session store cannot record a session's login type")
+	}
+	bound.RequireLoginMethod(sessionLoginMethod(mode, since))
+	return nil
+}
+
+// recordAuthModeChange records the login type a self-hosted organization
+// starts under and audits a change from the last one, and returns when the
+// organization began running under the current type. The sessions of the old
+// type need no sweep: bindSessionsToAuthMode refuses them. Replicas starting
+// together take the organization's lock in turn, and only the first to see the
+// change records it, so all of them read the same start. The first start that
+// records a mode audits nothing.
+func recordAuthModeChange(ctx context.Context, database *bun.DB, auditLogger *audit.Logger, organizationID, mode string) (time.Time, error) {
 	var previous string
+	var since time.Time
 	changed := false
 	err := database.RunInTx(ctx, nil, func(ctx context.Context, tx bun.Tx) error {
 		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, "auth_mode:"+organizationID); err != nil {
 			return err
 		}
-		err := tx.QueryRowContext(ctx, `SELECT mode FROM auth_mode_state WHERE organization_id = ?`, organizationID).Scan(&previous)
+		err := tx.QueryRowContext(ctx, `SELECT mode, changed_at FROM auth_mode_state WHERE organization_id = ?`, organizationID).Scan(&previous, &since)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
-			_, err = tx.ExecContext(ctx, `INSERT INTO auth_mode_state (organization_id, mode) VALUES (?, ?)`, organizationID, mode)
-			return err
+			return tx.QueryRowContext(ctx, `INSERT INTO auth_mode_state (organization_id, mode) VALUES (?, ?) RETURNING changed_at`, organizationID, mode).Scan(&since)
 		case err != nil:
 			return err
 		case previous == mode:
 			return nil
 		}
 		changed = true
-		_, err = tx.ExecContext(ctx, `UPDATE auth_mode_state SET mode = ?, changed_at = now() WHERE organization_id = ?`, mode, organizationID)
-		return err
+		return tx.QueryRowContext(ctx, `UPDATE auth_mode_state SET mode = ?, changed_at = now() WHERE organization_id = ? RETURNING changed_at`, mode, organizationID).Scan(&since)
 	})
-	if err != nil || !changed {
-		return 0, err
-	}
-	rows, err := database.QueryContext(ctx, `SELECT id FROM users WHERE organization_id = ?`, organizationID)
 	if err != nil {
-		return 0, err
+		return time.Time{}, err
 	}
-	var users []string
-	for rows.Next() {
-		var id string
-		if err := rows.Scan(&id); err != nil {
-			_ = rows.Close()
-			return 0, err
-		}
-		users = append(users, id)
+	if !changed {
+		return since, nil
 	}
-	if err := rows.Close(); err != nil {
-		return 0, err
-	}
-	for _, id := range users {
-		if err := sessions.RevokeAllForUser(ctx, id); err != nil {
-			return 0, fmt.Errorf("ending sessions after the auth.mode change: %w", err)
-		}
-	}
-	slog.Warn("auth.mode changed: every browser session ended", "from", previous, "to", mode, "users", len(users))
+	slog.Warn("auth.mode changed: browser sessions of the old login type no longer sign in", "from", previous, "to", mode)
 	if auditLogger != nil {
 		if err := auditLogger.Record(ctx, audit.Event{
 			Actor: "system", Action: audit.ActionAuthModeChange, OrganizationID: organizationID,
-			Metadata: map[string]any{"from": previous, "to": mode, "users": len(users)},
+			Metadata: map[string]any{"from": previous, "to": mode},
 		}); err != nil {
 			slog.Warn("audit record failed", "action", audit.ActionAuthModeChange, "err", err)
 		}
 	}
-	return len(users), nil
+	return since, nil
 }

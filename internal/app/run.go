@@ -672,12 +672,16 @@ func run(version string, ed Edition) int {
 	// constructor — one wrap point covers whichever backend
 	// KURRA_VALKEY_ADDR selected, and keeps observability wiring out of
 	// the editions (see RateLimitBackends's doc comment).
-	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 	if singleOrganization {
-		if _, err := endSessionsOnAuthModeChange(ctx, database, sessionStore, auditLogger, soleOrganizationID, cfg.AuthMode); err != nil {
+		since, err := recordAuthModeChange(ctx, database, auditLogger, soleOrganizationID, cfg.AuthMode)
+		if err != nil {
+			log.Fatalf("auth.mode: %v", err)
+		}
+		if err := bindSessionsToAuthMode(rl.SessionStore, cfg.AuthMode, since); err != nil {
 			log.Fatalf("auth.mode: %v", err)
 		}
 	}
+	sessionStore := session.NewInstrumentedStore(rl.SessionStore, providers.TracerProvider)
 
 	// Coalesced fills run apart from the requests waiting on them, so they are
 	// stopped once the listeners have drained rather than at the signal, which
