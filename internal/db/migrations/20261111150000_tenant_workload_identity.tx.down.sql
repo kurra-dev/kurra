@@ -1,12 +1,10 @@
 SET statement_timeout = 0;
 
 DELETE FROM api_token_permissions
-WHERE permission_key IN ('workload_identity:read', 'workload_identity:write', 'org_workload_identity:read');
+WHERE permission_key IN ('workload_identity:read', 'workload_identity:write');
 
 DELETE FROM role_permissions
-WHERE permission_key IN ('workload_identity:read', 'workload_identity:write', 'org_workload_identity:read');
-
-DELETE FROM permissions WHERE key = 'org_workload_identity:read';
+WHERE permission_key IN ('workload_identity:read', 'workload_identity:write');
 
 UPDATE permissions
 SET scope = 'org',

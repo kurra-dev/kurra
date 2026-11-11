@@ -3182,7 +3182,7 @@ export interface components {
             winner: components["schemas"]["WorkloadIdentityTrustPolicy"] | null;
             /**
              * @description WinnerInOtherTenant is true when the policy an exchange would use
-             *     belongs to another tenant of the organization (a tenant's test only).
+             *     belongs to another tenant of the organization.
              */
             winner_in_other_tenant: boolean;
         };
@@ -3565,12 +3565,6 @@ export interface components {
         SettingsRequest: {
             content: {
                 "application/json": components["schemas"]["SettingsRequest"];
-            };
-        };
-        /** @description Sample claims */
-        TestWorkloadIdentityTrustPolicyRequest: {
-            content: {
-                "application/json": components["schemas"]["TestWorkloadIdentityTrustPolicyRequest"];
             };
         };
         /** @description New name */

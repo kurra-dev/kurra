@@ -113,10 +113,6 @@ const (
 	// entitlement.FeatureWorkloadIdentity plus a matching policy.
 	PermissionWorkloadIdentityRead  Permission = "workload_identity:read"
 	PermissionWorkloadIdentityWrite Permission = "workload_identity:write"
-	// PermissionOrgWorkloadIdentityRead lists every tenant's trust policies
-	// across the organization, read-only; held by the owner and auditor
-	// organization roles.
-	PermissionOrgWorkloadIdentityRead Permission = "org_workload_identity:read"
 
 	// Gates enterprise/customroles' /tenants/:tenant_id/roles admin API
 	// (list vs. create/edit/delete a tenant's own custom role); a separate
