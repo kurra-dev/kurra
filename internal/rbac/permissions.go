@@ -102,19 +102,21 @@ const (
 	// configured, let alone changes it.
 	PermissionNetworkAllowlistRead  Permission = "network_allowlist:read"
 	PermissionNetworkAllowlistWrite Permission = "network_allowlist:write"
-	// PermissionWorkloadIdentityRead/Write gate an organization's CI
-	// workload-identity trust policies (enterprise/workloadidentity) —
-	// which repo/ref/environment claims from a provider like GitHub
-	// Actions get exchanged for a token, and for which tenant/role.
-	// Org-scoped like network_allowlist: owner writes, auditor reads — a
-	// trust policy is functionally "who can self-serve a role grant," the
-	// same weight as granting a token directly. Does NOT gate the exchange
-	// endpoint itself (unauthenticated by necessity — the whole point is
-	// the caller has no kurra credential yet); that's gated by
-	// entitlement.FeatureWorkloadIdentity plus whether a trust policy
-	// actually matches.
+	// PermissionWorkloadIdentityRead/Write gate a tenant's CI
+	// workload-identity trust policies (enterprise workloadidentity): which
+	// repo/ref/environment claims from a provider like GitHub Actions are
+	// exchanged for a token of one of the tenant's service principals.
+	// Admin writes; admin, security_manager and auditor read. Writing also
+	// needs service_principals:write, since a policy mints that principal's
+	// tokens. Neither gates the exchange endpoint itself, which is
+	// unauthenticated by necessity and gated by
+	// entitlement.FeatureWorkloadIdentity plus a matching policy.
 	PermissionWorkloadIdentityRead  Permission = "workload_identity:read"
 	PermissionWorkloadIdentityWrite Permission = "workload_identity:write"
+	// PermissionOrgWorkloadIdentityRead lists every tenant's trust policies
+	// across the organization, read-only; held by the owner and auditor
+	// organization roles.
+	PermissionOrgWorkloadIdentityRead Permission = "org_workload_identity:read"
 
 	// Gates enterprise/customroles' /tenants/:tenant_id/roles admin API
 	// (list vs. create/edit/delete a tenant's own custom role); a separate
