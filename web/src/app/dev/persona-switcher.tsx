@@ -2,8 +2,15 @@ import { useEffect, useId, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { meOptions } from "../lib/auth";
+import type { Me } from "../lib/types";
 
 import { PersonaList } from "./persona-list";
+
+// An organization session has no tenant: it shows its organization role instead.
+const personaLabel = (me: Me) =>
+  me.tenant
+    ? `${me.role} @ ${me.tenant.slug}`
+    : `org ${me.org_role ?? "none"} @ ${me.organization.name}`;
 
 /**
  * Dev-only floating switcher: sign in as a seeded persona (a system or custom role in some tenant) to see
@@ -39,7 +46,7 @@ export function PersonaSwitcher() {
           </p>
           <PersonaList
             currentUserId={me?.user_id}
-            currentTenantId={me?.tenant.id}
+            currentTenantId={me?.tenant?.id}
             onSwitched={() => window.location.reload()}
           />
           {me ? (
@@ -63,7 +70,7 @@ export function PersonaSwitcher() {
         onClick={() => setOpen((v) => !v)}
         className="rounded-control border border-border-strong bg-bg-surface px-2 py-1 text-small-strong text-fg-default shadow-menu hover:bg-bg-subtle"
       >
-        {me ? `${me.role} @ ${me.tenant.slug}` : "Dev personas"}
+        {me ? personaLabel(me) : "Dev personas"}
       </button>
     </div>
   );

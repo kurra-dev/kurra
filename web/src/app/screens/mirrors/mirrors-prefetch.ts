@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { registriesOptions } from "../../lib/queries/registries";
-import type { Me } from "../../lib/types";
+import type { TenantMe } from "../../lib/types";
 import { PERM } from "../registry-common/registry-model";
 import { statesOf, type MirrorsSearch } from "./mirrors-state";
 
@@ -13,7 +13,7 @@ import { statesOf, type MirrorsSearch } from "./mirrors-state";
  */
 export function prefetchMirrors(
   queryClient: QueryClient,
-  me: Me,
+  me: TenantMe,
   search: Pick<MirrorsSearch, "state">,
 ) {
   if (!me.permissions.includes(PERM.read)) return;

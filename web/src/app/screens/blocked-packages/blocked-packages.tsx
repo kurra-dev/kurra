@@ -14,7 +14,7 @@ import { Table } from "@/components/table";
 
 import { useNavigateToHref } from "../../layout/navigate";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import {
   planAllows,
   planLacks,
@@ -56,7 +56,7 @@ export function BlockedPackages({
   const t = useBlockedMessages();
   const o = useOverrideMessages();
   const errorCopy = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const [zone] = useTimeZonePreference();
   const iana = resolveZone(zone);
   const openHref = useNavigateToHref();

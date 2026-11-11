@@ -1,6 +1,5 @@
 // Pure rules for Organization > Tenants: the name check, the tenant limit, rows, filtering and sorting.
 import type { OrgMember } from "../../lib/types-activity";
-import type { RoleRecord } from "../../lib/types-roles";
 import type { OrgTenant } from "../../lib/types-shell";
 import { SYSTEM_ROLE_ORDER } from "../roles/roles-model";
 import type { SortDir, SortKey, TenantsSearch } from "./tenants-state";
@@ -76,25 +75,6 @@ export function tenantRows(tenants: readonly OrgTenant[]): TenantRow[] {
 
 export function tenantStatus(row: TenantRow): TenantStatus {
   return row.purging ? "purging" : row.removed ? "removed" : "active";
-}
-
-/**
- * The system roles the person may add themselves with: those whose permissions they all hold (the server's escalation
- * rule), in the order the page lists roles. The roles list is an enterprise route that needs `roles:read`, so without it
- * the holder of the system admin role (exempt from the rule) may pick any, and anyone else none: they can still be given
- * access afterwards.
- */
-export function grantableRoles(
-  roles: readonly RoleRecord[] | undefined,
-  held: readonly string[],
-  roleName: string,
-): string[] {
-  if (!roles) return roleName === "admin" ? [...GRANT_ROLES] : [];
-  const have = new Set(held);
-  return GRANT_ROLES.filter((name) => {
-    const role = roles.find((r) => r.is_system && r.name === name);
-    return role !== undefined && role.permissions.every((p) => have.has(p));
-  });
 }
 
 /** A person who can be given access to the tenant: an organization member with no account in it yet. */

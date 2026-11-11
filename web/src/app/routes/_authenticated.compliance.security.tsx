@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { useNavigateToHref } from "../layout/navigate";
-import { requirePermission } from "../lib/guards";
+import { requirePermission, requireTenant } from "../lib/guards";
 import {
   SecurityAdvisories,
   prefetchAdvisories,
@@ -11,8 +11,11 @@ import {
 // ecosystem/min_severity are the list's server-side filters; `after` and `limit` are the cursor and page size under
 // the names every table uses (PGN-03). All are optional: the bare route is the unfiltered first page.
 export const Route = createFileRoute("/_authenticated/compliance/security")({
-  beforeLoad: ({ context }) =>
-    requirePermission(context.me, "governance:read", "compliance.advisories"),
+  beforeLoad: ({ context }) => {
+    const me = requireTenant(context.me);
+    requirePermission(me, "governance:read", "compliance.advisories");
+    return { me };
+  },
   validateSearch: validateAdvisoriesSearch,
   loaderDeps: ({ search }) => search,
   loader: ({ context, deps }) =>

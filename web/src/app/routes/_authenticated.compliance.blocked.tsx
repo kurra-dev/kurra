@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-import { requirePermission } from "../lib/guards";
+import { requirePermission, requireTenant } from "../lib/guards";
 import {
   BlockedPackages,
   prefetchBlocked,
@@ -11,8 +11,11 @@ import {
 // name search, `after` and `limit` are the cursor and page size under the names every table uses, and `entry` (an id)
 // opens that entry's drawer. All optional: the bare route is the first page of all blocks.
 export const Route = createFileRoute("/_authenticated/compliance/blocked")({
-  beforeLoad: ({ context }) =>
-    requirePermission(context.me, "governance:read", "compliance.blocked"),
+  beforeLoad: ({ context }) => {
+    const me = requireTenant(context.me);
+    requirePermission(me, "governance:read", "compliance.blocked");
+    return { me };
+  },
   validateSearch: validateBlockedSearch,
   // Opening an entry's drawer changes `entry` only, and must not start the list again.
   loaderDeps: ({ search }) => {

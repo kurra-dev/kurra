@@ -8,10 +8,15 @@ import {
 } from "@tanstack/react-query";
 
 import { request, unwrap } from "../api";
-import type { OrgMembership, OrgRole } from "../types-org-members";
+import type {
+  OrgMembership,
+  OrgRole,
+  OrgRoleDefinition,
+} from "../types-org-members";
 
 export const orgMembershipKeys = {
   list: (orgId: string) => ["org-memberships", orgId] as const,
+  roles: (orgId: string) => ["org-roles", orgId] as const,
 };
 
 const path = (orgId: string) => `/api/v1/organizations/${orgId}/memberships`;
@@ -26,7 +31,24 @@ export const orgMembershipsApi = {
     request<OrgMembership>("POST", path(orgId), body),
   remove: (orgId: string, userId: string) =>
     request<void>("DELETE", `${path(orgId)}/${encodeURIComponent(userId)}`),
+  roles: (orgId: string, signal?: AbortSignal) =>
+    request<{ data: OrgRoleDefinition[] }>(
+      "GET",
+      `/api/v1/organizations/${orgId}/roles`,
+      undefined,
+      { signal },
+    ).then(unwrap),
 };
+
+/** The built-in organization roles, their keys and whether the plan includes each. Needs organizations:read. */
+export function useOrgRoles(orgId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: orgMembershipKeys.roles(orgId),
+    queryFn: ({ signal }) => orgMembershipsApi.roles(orgId, signal),
+    staleTime: 5 * 60 * 1000,
+    enabled,
+  });
+}
 
 /** Every organization membership. */
 export const orgMembershipsOptions = (orgId: string) =>

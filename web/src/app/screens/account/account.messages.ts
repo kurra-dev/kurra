@@ -122,6 +122,19 @@ export function useAccountMessages() {
         comment:
           "Label of the tenant (a team or business unit) this console is showing, in the profile details.",
       }),
+      noTenant: t({
+        id: "account.no-tenant",
+        message: "None",
+        comment:
+          "Value of Current tenant in the profile details when you are signed in to the organization but work in no tenant.",
+      }),
+      tokensNeedTenant: t({
+        id: "account.tokens-need-tenant",
+        message:
+          "Personal tokens belong to a tenant, and you're not working in one. Switch to a tenant you belong to, in the top bar, to see and create your tokens.",
+        comment:
+          "Shown in place of the personal tokens list, and of the create token form, when you are signed in to the organization but work in no tenant. A tenant is a team or business unit inside the organization.",
+      }),
       copyUserId: t({
         id: "account.copy-user-id",
         message: "Copy user ID",

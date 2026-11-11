@@ -19,12 +19,13 @@ export function prefetchAccount(
   me: Me,
   search: AccountSearch,
 ) {
+  // Personal tokens need a tenant: a session without one reads neither the tokens nor the catalog.
   if (search.form === "token") {
-    if (me.permissions.includes(TOKENS_SELF))
+    if (me.tenant && me.permissions.includes(TOKENS_SELF))
       void queryClient.prefetchQuery(permissionCatalogOptions());
     return;
   }
   void queryClient.prefetchQuery(myInvitesOptions());
-  void queryClient.prefetchQuery(myTokensOptions());
+  if (me.tenant) void queryClient.prefetchQuery(myTokensOptions());
   void queryClient.prefetchQuery(mySessionsOptions());
 }

@@ -4,7 +4,6 @@ import {
   appliedFilterCount,
   applyFilters,
   effectiveSort,
-  grantableRoles,
   grantCandidates,
   NAME_MAX,
   quotaState,
@@ -179,40 +178,5 @@ describe("removed tenants", () => {
   it("counts the removed filter among the applied filters", () => {
     expect(appliedFilterCount({ removed: "show" })).toBe(1);
     expect(appliedFilterCount({ q: "x", removed: "show" })).toBe(2);
-  });
-});
-
-describe("grantableRoles", () => {
-  const role = (name: string, permissions: string[]) => ({
-    id: name,
-    name,
-    is_system: true,
-    permissions,
-    created_at: "",
-    updated_at: "",
-  });
-  const roles = [
-    role("admin", ["a", "b", "c"]),
-    role("reader", ["a"]),
-    role("auditor", ["a", "b"]),
-    { ...role("publisher", ["a", "z"]), is_system: false },
-  ];
-
-  it("offers the system roles whose permissions are all held, in the page's order", () => {
-    expect(grantableRoles(roles, ["a", "b"], "custom")).toEqual([
-      "reader",
-      "auditor",
-    ]);
-    expect(grantableRoles(roles, ["a", "b", "c"], "admin")).toEqual([
-      "admin",
-      "reader",
-      "auditor",
-    ]);
-    expect(grantableRoles(roles, [], "custom")).toEqual([]);
-  });
-
-  it("without the roles list the system admin may pick any role and others none", () => {
-    expect(grantableRoles(undefined, [], "admin")).toHaveLength(5);
-    expect(grantableRoles(undefined, ["a"], "reader")).toEqual([]);
   });
 });

@@ -15,7 +15,7 @@ export function Profile() {
   const t = useAccountMessages();
   const orgMembers = useOrgMembersMessages();
   const { me } = useAuth();
-  const name = me.name || me.login || me.tenant.name;
+  const name = me.name || me.login || me.tenant?.name || me.organization.name;
   return (
     <Panel aria-label={t.profileLabel} data-slot="account-profile">
       <PanelBody className="grid gap-4">
@@ -55,11 +55,13 @@ export function Profile() {
             )}
           </DescriptionListItem>
           <DescriptionListItem term={t.termTenant}>
-            {me.tenant.name}
+            {me.tenant?.name ?? t.noTenant}
           </DescriptionListItem>
-          <DescriptionListItem term={t.termRole}>
-            <Badge>{me.role}</Badge>
-          </DescriptionListItem>
+          {me.role !== null ? (
+            <DescriptionListItem term={t.termRole}>
+              <Badge>{me.role}</Badge>
+            </DescriptionListItem>
+          ) : null}
         </DescriptionList>
         <p className="m-0 text-small text-fg-muted">{t.profileNote}</p>
       </PanelBody>

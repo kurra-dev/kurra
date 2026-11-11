@@ -98,7 +98,9 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
       : reason;
   };
   const orgID = me.organization.id;
-  const tenantID = me.tenant.id;
+  // Only the tenant level reads these, and its route needs a tenant; the organization level works without one.
+  const tenantID = me.tenant?.id ?? "";
+  const tenantName = me.tenant?.name ?? "";
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has("settings:read");
   const canWrite = has("settings:write");
@@ -343,7 +345,7 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
                       kind: "organization",
                       organization: t.organizationChip(me.organization.name),
                     }
-                  : { kind: "tenant", tenant: t.tenantChip(me.tenant.name) }
+                  : { kind: "tenant", tenant: t.tenantChip(tenantName) }
               }
               title={t.formTitle}
               titleLevel={2}
@@ -370,7 +372,7 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
           scope={
             <Chip>
               {pending.kind === "weaken"
-                ? t.looserScope(me.tenant.name)
+                ? t.looserScope(tenantName)
                 : t.orgScope(me.organization.name)}
             </Chip>
           }
@@ -401,8 +403,7 @@ export function Policies({ level, navigationBlocker }: PoliciesProps) {
           }
           target={{
             kind: "single",
-            name:
-              pending.kind === "weaken" ? me.tenant.name : me.organization.name,
+            name: pending.kind === "weaken" ? tenantName : me.organization.name,
           }}
           impact={{
             tenantCount: pending.kind === "weaken" ? 1 : tenantCount,

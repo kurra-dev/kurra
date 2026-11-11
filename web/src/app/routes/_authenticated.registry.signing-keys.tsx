@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
+import { requireTenant } from "../lib/guards";
 import {
   TenantSigningKeys,
   validateTenantSigningKeysSearch,
@@ -10,6 +11,7 @@ import {
 // and the API check.
 export const Route = createFileRoute("/_authenticated/registry/signing-keys")({
   validateSearch: validateTenantSigningKeysSearch,
+  beforeLoad: ({ context }) => ({ me: requireTenant(context.me) }),
   component: RouteComponent,
 });
 

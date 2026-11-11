@@ -11,7 +11,7 @@ import { Table, type TableColumn } from "@/components/table";
 import { useToast } from "@/components/toast";
 
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { useMyTokens, useRevokeMyToken } from "../../lib/queries/account";
 import { OrganizationName } from "../../lib/tenant-name";
 import { Timestamp } from "../../lib/timestamp";
@@ -35,7 +35,8 @@ export function TokensSection({
   const t = useAccountMessages();
   const access = useTokenMessages();
   const errorCopy = useApiErrorCopy();
-  const { me } = useAuth();
+  // Account draws this section only for a session with a tenant.
+  const me = useTenantMe();
   const organization = me.organization.name;
   const toast = useToast();
   const tokens = useMyTokens();

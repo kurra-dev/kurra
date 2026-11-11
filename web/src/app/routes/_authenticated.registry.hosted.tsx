@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { requireTenant } from "../lib/guards";
 import { APP_BASE } from "../lib/paths";
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
 import {
@@ -15,6 +16,7 @@ import {
 // still on this path.
 export const Route = createFileRoute("/_authenticated/registry/hosted")({
   validateSearch: validateHostedSearch,
+  beforeLoad: ({ context }) => ({ me: requireTenant(context.me) }),
   // The registries are read per lifecycle state; filters, sorting and overlays are applied on the rows already read.
   loaderDeps: ({ search: { state } }) => ({ state }),
   loader: ({ context, deps }) =>

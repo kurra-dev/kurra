@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 
 import type { NavigationBlocker } from "@/components/create-edit-form";
 
+import { requireTenant } from "../lib/guards";
 import { Roles, validateRolesSearch } from "../screens/roles";
 
 // role (selected id), q (search), form (new | edit) and from (duplicate source) are all optional: the bare route shows
@@ -10,6 +11,7 @@ import { Roles, validateRolesSearch } from "../screens/roles";
 // by the page and the API.
 export const Route = createFileRoute("/_authenticated/access/rbac/roles")({
   validateSearch: validateRolesSearch,
+  beforeLoad: ({ context }) => ({ me: requireTenant(context.me) }),
   component: RouteComponent,
 });
 

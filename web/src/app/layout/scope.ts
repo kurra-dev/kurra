@@ -10,16 +10,27 @@ import { SEARCH_ID, buildSections, hrefFor, NAV_ITEMS } from "./nav";
  * The scope the shell shows: the session's own Organization and Tenant, plus the Organization's Tenants the
  * caller can switch into. A session belongs to one Organization, so there is no Organization list. The Tenant
  * list falls back to the session's own entry until it loads, and always contains it so its check mark shows.
+ * A session with no tenant shows `noTenantName` in its place, with no id, so no entry is checked.
  */
 export function buildScope(
   me: Me,
   tenants: readonly Tenant[] | undefined,
   manageHref: string | undefined,
+  noTenantName: string,
 ): ShellScopeData {
   const list = (tenants ?? []).map((t) => ({ id: t.id, name: t.name }));
+  const organization = { id: me.organization.id, name: me.organization.name };
+  if (me.tenant === null) {
+    return {
+      organization,
+      tenant: { id: "", name: noTenantName },
+      tenants: list,
+      manageHref,
+    };
+  }
   const current = { id: me.tenant.id, name: me.tenant.name };
   return {
-    organization: { id: me.organization.id, name: me.organization.name },
+    organization,
     tenant: current,
     tenants: list.some((t) => t.id === current.id) ? list : [current, ...list],
     manageHref,

@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { requireTenant } from "../lib/guards";
 import { APP_BASE } from "../lib/paths";
 import {
   Credentials,
@@ -13,6 +14,7 @@ import {
 // (OVS-16).
 export const Route = createFileRoute("/_authenticated/registry/credentials")({
   validateSearch: validateCredentialsSearch,
+  beforeLoad: ({ context }) => ({ me: requireTenant(context.me) }),
   // Every URL starts from the first, unfiltered page of the ledger; nothing in the search changes that request.
   loaderDeps: () => ({}),
   loader: ({ context }) => prefetchCredentials(context.queryClient, context.me),

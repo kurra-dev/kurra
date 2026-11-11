@@ -17,6 +17,7 @@ import {
 import { InlineAlert } from "@/components/inline-alert";
 
 import { Timestamp } from "../../lib/timestamp";
+import { TenantSsoAccess } from "../org-settings/sso/tenant-rules";
 import type { RowGates } from "./columns";
 import { TenantStatus } from "./tenant-status";
 import type { QuotaState, TenantRow } from "./tenants-model";
@@ -35,7 +36,8 @@ export interface TenantDrawerProps {
   onClose: () => void;
   onRename: () => void;
   onSwitch: () => void;
-  onGrant: () => void;
+  /** Absent when single sign-on's rules decide tenant access, so Give access is not offered. */
+  onGrant?: () => void;
   onDelete: () => void;
   onRestore: () => void;
   onPurge: () => void;
@@ -46,8 +48,8 @@ const reason = (why: string | undefined) =>
 
 /**
  * One tenant, inspected beside the list (a non-modal inspector at 1280 and wider): its identifiers, how many people have
- * an account in it and where it stands against the organization's tenant limit. Facts are a description list, so sections
- * for what is configured per tenant at organization level (such as a group to tenant mapping) can be added to it.
+ * an account in it, where it stands against the organization's tenant limit, and who gets which role in it through
+ * single sign-on (the tenant's sign-in rules).
  */
 export function TenantDrawer({
   tenant,
@@ -155,6 +157,9 @@ export function TenantDrawer({
               {tenant.id}
             </DescriptionListItem>
           </DescriptionList>
+          {tenant.removed ? null : (
+            <TenantSsoAccess tenant={{ id: tenant.id, name: tenant.name }} />
+          )}
         </DrawerBody>
         <DrawerFooter>
           {tenant.removed ? (
@@ -194,13 +199,15 @@ export function TenantDrawer({
               >
                 {t.renameAction}
               </Button>
-              <Button
-                aria-haspopup="dialog"
-                onClick={onGrant}
-                {...reason(gates.grant)}
-              >
-                {t.grantAction}
-              </Button>
+              {onGrant ? (
+                <Button
+                  aria-haspopup="dialog"
+                  onClick={onGrant}
+                  {...reason(gates.grant)}
+                >
+                  {t.grantAction}
+                </Button>
+              ) : null}
               <Button onClick={onSwitch} {...reason(gates.switch)}>
                 {t.switchAction}
               </Button>

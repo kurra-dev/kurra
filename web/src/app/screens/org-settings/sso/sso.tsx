@@ -1,4 +1,4 @@
-import { useMemo, useRef, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
@@ -12,33 +12,24 @@ import { toast } from "@/components/toast";
 import { APIError } from "../../../lib/api";
 import { useApiErrorCopy } from "../../../lib/api-error-copy";
 import { useAuth } from "../../../lib/auth";
-import { useOrgTenantsLedger } from "../../../lib/queries/org-tenants";
+import { useEntitlements } from "../../../lib/queries/shell";
 import {
   useSsoConnections,
   useUpdateSsoConnection,
 } from "../../../lib/queries/sso";
 import { Timestamp } from "../../../lib/timestamp";
-import type { SsoConnection, SsoMappingRule } from "../../../lib/types-sso";
+import type { SsoConnection } from "../../../lib/types-sso";
 import { useTimeZonePreference } from "../../../lib/use-time-zone";
 import type { OrgSettingsSectionProps } from "../section-access";
 import { ConnectionDrawer } from "./connection-drawer";
-import { useGrantLabel, useOverlay, useRulesLookup } from "./sso-hooks";
+import { useOverlay } from "./sso-hooks";
 import {
   AddConnectionDialog,
   DeleteConnectionDialog,
-  DefaultAccessDialog,
   EditConnectionDialog,
-  MappingDialog,
   RotateSecretDialog,
-  UnmapDialog,
 } from "./sso-dialogs";
-import {
-  ORG_TENANTS_READ,
-  SSO_PARAMS,
-  SSO_WRITE,
-  isProtocol,
-} from "./sso-model";
-import type { TenantOption } from "./sso-pickers";
+import { SSO_PARAMS, SSO_WRITE, isProtocol } from "./sso-model";
 import { useSsoMessages, type SsoMessages } from "./sso.messages";
 
 const PLAIN_CLICK = (event: {
@@ -69,18 +60,25 @@ function columns(
       sortValue: (row) => row.name,
       minWidth: 200,
       cell: (row) => (
-        <Link
-          href={`?${SSO_PARAMS.open}=${encodeURIComponent(row.id)}`}
-          truncate
-          onClick={(event) => {
-            // A plain click opens the inspector in place; a modified one (new tab) follows the href.
-            if (!PLAIN_CLICK(event)) return;
-            event.preventDefault();
-            onOpen(row);
-          }}
-        >
-          {row.name}
-        </Link>
+        <span className="flex min-w-0 items-center gap-2">
+          <Link
+            href={`?${SSO_PARAMS.open}=${encodeURIComponent(row.id)}`}
+            truncate
+            onClick={(event) => {
+              // A plain click opens the inspector in place; a modified one (new tab) follows the href.
+              if (!PLAIN_CLICK(event)) return;
+              event.preventDefault();
+              onOpen(row);
+            }}
+          >
+            {row.name}
+          </Link>
+          {row.managed ? (
+            <Badge variant="outline" data-slot="sso-managed-badge">
+              {t.managedBadge}
+            </Badge>
+          ) : null}
+        </span>
       ),
     },
     {
@@ -121,10 +119,10 @@ function columns(
 }
 
 /**
- * Single sign-on: the organization's identity provider connections (OpenID Connect and SAML), the rules that map what the
- * provider says about a person (a groups claim, a SAML attribute) to tenants and roles, and a tester for them. Every
- * drawer and dialog is a search param of the page. Owners write; auditors read. Without the `sso` entitlement the page
- * shows this section locked and never renders it, so nothing here is requested.
+ * Single sign-on: the organization's identity provider connections, OpenID Connect and SAML. Each tenant's rules are
+ * edited in its drawer on Organization > Tenants. Every drawer and dialog is a search param of the page. Owners write;
+ * auditors read. Outside SaaS the server's config file defines the connections, so they are read-only there. Without
+ * the `sso` entitlement the page shows this section locked and never renders it.
  */
 export function Sso(props: OrgSettingsSectionProps) {
   const t = useSsoMessages();
@@ -133,48 +131,41 @@ export function Sso(props: OrgSettingsSectionProps) {
   const orgId = me.organization.id;
   const orgName = me.organization.name;
   const canWrite = me.permissions.includes(SSO_WRITE);
-  const canListTenants = me.permissions.includes(ORG_TENANTS_READ);
+  // Outside SaaS the server's config file owns single sign-on: no mutation control is drawn. An unknown edition
+  // leaves the controls in place and the server decides.
+  const edition = useEntitlements(orgId).data?.edition;
+  const configManaged = edition !== undefined && edition !== "saas";
+  const canChange = canWrite && !configManaged;
   const [zonePref] = useTimeZonePreference();
   const zone = resolveZone(zonePref);
   const overlay = useOverlay(props);
   const justCreated = useRef(false);
 
   const connections = useSsoConnections(orgId, true);
-  const tenantLedger = useOrgTenantsLedger(orgId, canListTenants);
-  const tenants: readonly TenantOption[] | undefined = useMemo(
-    () => tenantLedger.data?.tenants.map((x) => ({ id: x.id, name: x.name })),
-    [tenantLedger.data],
-  );
   const update = useUpdateSsoConnection(orgId);
-  const { grant } = useGrantLabel(tenants);
 
   const rows = connections.data ?? [];
   const byId = (id: string | undefined) => rows.find((c) => c.id === id);
   const get = overlay.get;
   const open = byId(get(SSO_PARAMS.open));
   const editing = byId(get(SSO_PARAMS.edit));
-  const defaulting = byId(get(SSO_PARAMS.defaults));
   const rotating = byId(get(SSO_PARAMS.secret));
   const deleting = byId(get(SSO_PARAMS.remove));
   const addProtocol = get(SSO_PARAMS.add);
-  const mapping = get(SSO_PARAMS.map) !== undefined && open ? open : undefined;
 
   const set = overlay.set;
   const closeParam = (key: string) =>
     set({ [key]: undefined }, { replace: true });
 
-  const rulesCache = useRulesLookup(orgId, open?.id);
-  const unmapRule = rulesCache.find(get(SSO_PARAMS.unmap));
-
   const reason = canWrite ? {} : { unavailable: { reason: t.readOnlyReason } };
 
-  let body: ReactNode;
+  let list: ReactNode;
   if (connections.isPending) {
-    body = <p className="m-0 text-small text-fg-muted">{t.loading}</p>;
+    list = <p className="m-0 text-small text-fg-muted">{t.loading}</p>;
   } else if (connections.isError) {
     const status =
       connections.error instanceof APIError ? connections.error.status : 0;
-    body = (
+    list = (
       <InlineAlert tone="error" insertion="dynamic">
         <strong>{t.loadFailed}</strong>{" "}
         <span>{describe(connections.error).reason}</span>
@@ -189,7 +180,7 @@ export function Sso(props: OrgSettingsSectionProps) {
       </InlineAlert>
     );
   } else {
-    body = (
+    list = (
       <Table
         variant="ledger"
         aria-label={t.tableLabel}
@@ -209,7 +200,7 @@ export function Sso(props: OrgSettingsSectionProps) {
           variant: "no-data",
           title: t.emptyTitle,
           description: t.emptyDescription,
-          ...(canWrite
+          ...(canChange
             ? {
                 action: {
                   label: t.addOidcAction,
@@ -225,57 +216,64 @@ export function Sso(props: OrgSettingsSectionProps) {
 
   return (
     <div className="grid min-w-0 gap-4" data-slot="org-settings-sso">
-      <p className="m-0 text-small text-fg-muted">
-        {t.introSecurity} {t.loginNote}
-      </p>
-      <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          aria-haspopup="dialog"
-          onClick={() => set({ [SSO_PARAMS.add]: "saml" })}
-          {...reason}
-        >
-          {t.addSamlAction}
-        </Button>
-        <Button
-          type="button"
-          // The empty state carries its own primary Add: this one steps back to secondary then.
-          variant={
-            rows.length === 0 && connections.isSuccess ? "secondary" : "primary"
-          }
-          aria-haspopup="dialog"
-          onClick={() => set({ [SSO_PARAMS.add]: "oidc" })}
-          {...reason}
-        >
-          {t.addOidcAction}
-        </Button>
-      </div>
-      {body}
+      {configManaged ? (
+        <>
+          <p className="m-0 text-small text-fg-muted">{t.introSecurity}</p>
+          <InlineAlert
+            tone="info"
+            insertion="static"
+            title={t.configManagedTitle}
+            data-slot="sso-config-managed"
+          >
+            {t.configManagedBody}
+          </InlineAlert>
+        </>
+      ) : (
+        <p className="m-0 text-small text-fg-muted">
+          {t.introSecurity} {t.loginNote}
+        </p>
+      )}
+
+      {configManaged ? null : (
+        <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            aria-haspopup="dialog"
+            onClick={() => set({ [SSO_PARAMS.add]: "saml" })}
+            {...reason}
+          >
+            {t.addSamlAction}
+          </Button>
+          <Button
+            type="button"
+            // The empty state carries its own primary Add: this one steps back to secondary then.
+            variant={
+              rows.length === 0 && connections.isSuccess
+                ? "secondary"
+                : "primary"
+            }
+            aria-haspopup="dialog"
+            onClick={() => set({ [SSO_PARAMS.add]: "oidc" })}
+            {...reason}
+          >
+            {t.addOidcAction}
+          </Button>
+        </div>
+      )}
+      {list}
 
       {open ? (
         <ConnectionDrawer
           orgId={orgId}
           orgName={orgName}
           connection={open}
-          tenants={tenants}
           zone={zone}
           canWrite={canWrite}
+          configManaged={configManaged}
           toggling={update.isPending}
-          onClose={() =>
-            set(
-              {
-                [SSO_PARAMS.open]: undefined,
-                [SSO_PARAMS.map]: undefined,
-                [SSO_PARAMS.mapAttribute]: undefined,
-                [SSO_PARAMS.mapValue]: undefined,
-                [SSO_PARAMS.unmap]: undefined,
-              },
-              { replace: true },
-            )
-          }
+          onClose={() => closeParam(SSO_PARAMS.open)}
           onEdit={() => set({ [SSO_PARAMS.edit]: open.id })}
-          onChangeDefault={() => set({ [SSO_PARAMS.defaults]: open.id })}
           onRotate={() => set({ [SSO_PARAMS.secret]: open.id })}
           onDelete={() => set({ [SSO_PARAMS.remove]: open.id })}
           onToggle={() =>
@@ -292,20 +290,10 @@ export function Sso(props: OrgSettingsSectionProps) {
                 toast.error(`${t.toggleFailed} ${describe(failure).reason}`),
               )
           }
-          onAddMapping={(prefill) =>
-            set({
-              [SSO_PARAMS.map]: "new",
-              [SSO_PARAMS.mapAttribute]: prefill?.attribute,
-              [SSO_PARAMS.mapValue]: prefill?.value,
-            })
-          }
-          onRemoveMapping={(rule: SsoMappingRule) =>
-            set({ [SSO_PARAMS.unmap]: rule.id })
-          }
         />
       ) : null}
 
-      {canWrite && addProtocol !== undefined ? (
+      {canChange && addProtocol !== undefined ? (
         <AddConnectionDialog
           orgId={orgId}
           orgName={orgName}
@@ -322,7 +310,7 @@ export function Sso(props: OrgSettingsSectionProps) {
         />
       ) : null}
 
-      {canWrite && editing ? (
+      {canChange && editing ? (
         <EditConnectionDialog
           orgId={orgId}
           orgName={orgName}
@@ -331,17 +319,7 @@ export function Sso(props: OrgSettingsSectionProps) {
         />
       ) : null}
 
-      {canWrite && defaulting ? (
-        <DefaultAccessDialog
-          orgId={orgId}
-          orgName={orgName}
-          connection={defaulting}
-          tenants={tenants}
-          onClose={() => closeParam(SSO_PARAMS.defaults)}
-        />
-      ) : null}
-
-      {canWrite && rotating ? (
+      {canChange && rotating ? (
         <RotateSecretDialog
           orgId={orgId}
           orgName={orgName}
@@ -350,7 +328,7 @@ export function Sso(props: OrgSettingsSectionProps) {
         />
       ) : null}
 
-      {canWrite && deleting ? (
+      {canChange && deleting ? (
         <DeleteConnectionDialog
           orgId={orgId}
           orgName={orgName}
@@ -365,43 +343,6 @@ export function Sso(props: OrgSettingsSectionProps) {
               { replace: true },
             )
           }
-        />
-      ) : null}
-
-      {canWrite && mapping ? (
-        <MappingDialog
-          orgId={orgId}
-          orgName={orgName}
-          connection={mapping}
-          tenants={tenants}
-          tenantsLoading={tenantLedger.isPending && canListTenants}
-          initialAttribute={get(SSO_PARAMS.mapAttribute) ?? "groups"}
-          initialValue={get(SSO_PARAMS.mapValue) ?? ""}
-          taken={rulesCache.takenBy(
-            get(SSO_PARAMS.mapAttribute),
-            get(SSO_PARAMS.mapValue),
-          )}
-          onClose={() =>
-            set(
-              {
-                [SSO_PARAMS.map]: undefined,
-                [SSO_PARAMS.mapAttribute]: undefined,
-                [SSO_PARAMS.mapValue]: undefined,
-              },
-              { replace: true },
-            )
-          }
-        />
-      ) : null}
-
-      {canWrite && open && unmapRule ? (
-        <UnmapDialog
-          orgId={orgId}
-          orgName={orgName}
-          connection={open}
-          rule={unmapRule}
-          grant={grant(unmapRule.tenant_id, unmapRule.role)}
-          onClose={() => closeParam(SSO_PARAMS.unmap)}
         />
       ) : null}
     </div>

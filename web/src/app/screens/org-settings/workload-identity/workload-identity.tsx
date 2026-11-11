@@ -16,7 +16,7 @@ import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../../lib/api";
 import { useApiErrorCopy } from "../../../lib/api-error-copy";
-import { useAuth } from "../../../lib/auth";
+import { useAuth, useTenantMe } from "../../../lib/auth";
 import { useRegistries } from "../../../lib/queries/registries";
 import { useOrgSettingsMap } from "../../../lib/queries/org-settings";
 import {
@@ -66,9 +66,24 @@ function lifetimeWords(
  * Organization > Settings > Workload identity: the trust policies that let a CI job trade its platform's identity token for a
  * short-lived kurra token. A ledger (search, provider and tenant filters, paged), an inspector for one policy with a test of
  * sample job details, an add and edit form in a drawer, and a typed delete. Overlays are search params of the page. A policy
- * belongs to the tenant the person is working in: changing one of another tenant needs a switch first.
+ * belongs to the tenant the person is working in: changing one of another tenant needs a switch first, and a session with
+ * no tenant sees only a note saying so.
  */
-export function WorkloadIdentity({
+export function WorkloadIdentity(props: OrgSettingsSectionProps) {
+  const { me } = useAuth();
+  const t = useWorkloadIdentityMessages();
+  if (!me.tenant) {
+    return (
+      <div data-slot="workload-identity" className="grid min-w-0 gap-2">
+        <p className="m-0 text-small text-fg-muted">{t.intro}</p>
+        <InlineAlert tone="info">{t.needsTenant}</InlineAlert>
+      </div>
+    );
+  }
+  return <WorkloadIdentityInTenant {...props} />;
+}
+
+function WorkloadIdentityInTenant({
   search: rawSearch,
   onSearchChange,
 }: OrgSettingsSectionProps) {
@@ -76,7 +91,7 @@ export function WorkloadIdentity({
   const shell = useOrgSettingsMessages();
   const errorCopy = useApiErrorCopy();
   const announce = useAnnounce();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const orgId = me.organization.id;
   const tenant = me.tenant;
   const has = (p: string) => me.permissions.includes(p);

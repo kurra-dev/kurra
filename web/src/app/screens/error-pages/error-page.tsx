@@ -19,6 +19,8 @@ export interface ErrorPageProps {
   actions: ReactNode;
   /** Defaults to the surrounding chrome: in the frame when there is one, else the bare canvas. */
   chrome?: ErrorChrome;
+  /** The small label above the heading; defaults to the status code. */
+  caption?: string;
 }
 
 /**
@@ -34,6 +36,7 @@ export function ErrorPage({
   children,
   actions,
   chrome,
+  caption,
 }: ErrorPageProps) {
   const m = useErrorPagesMessages();
   const inherited = useErrorChrome();
@@ -51,7 +54,9 @@ export function ErrorPage({
       data-chrome={mode}
       className="flex w-full max-w-form flex-col gap-3"
     >
-      <p className="m-0 text-mono text-fg-muted">{m.statusCaption(status)}</p>
+      <p className="m-0 text-mono text-fg-muted">
+        {caption ?? m.statusCaption(status)}
+      </p>
       <h1
         ref={headingRef}
         tabIndex={-1}

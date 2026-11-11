@@ -5,7 +5,7 @@ import { Spinner } from "@/components/loading-indicator";
 import { StickyScope } from "@/components/sticky-regions";
 
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { usePermissionCatalog, useTenantRoles } from "../../lib/queries/roles";
 import { useMintServicePrincipalToken } from "../../lib/queries/service-principals";
 import type { MyToken } from "../../lib/types-account";
@@ -43,7 +43,7 @@ export function MintToken({
   const t = useServicePrincipalsMessages();
   const tokenCopy = useTokenMessages();
   const apiCopy = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const usable = canWrite && !principal.disabled;
   const catalog = usePermissionCatalog(usable);
   const roles = useTenantRoles(

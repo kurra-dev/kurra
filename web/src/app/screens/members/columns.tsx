@@ -15,6 +15,7 @@ import { EMPTY_VALUE } from "@/hooks";
 import { Timestamp } from "../../lib/timestamp";
 import type { TenantUser } from "../../lib/types-members";
 import type { MembersMessages } from "./members.messages";
+import { SsoGrantedTag } from "./sso-granted-tag";
 
 export interface ColumnOptions {
   /** The screen's copy: this builder isn't a component, so it can't call the hook. */
@@ -182,7 +183,12 @@ export function memberColumns({
       minWidth: 150,
       cell: (u) =>
         u.role ? (
-          <Badge>{t.roleName(u.role)}</Badge>
+          <span className="flex flex-wrap items-center gap-1">
+            <Badge>{t.roleName(u.role)}</Badge>
+            {u.sso_connection ? (
+              <SsoGrantedTag connection={u.sso_connection} messages={t} />
+            ) : null}
+          </span>
         ) : (
           <span className="text-fg-muted">{t.noRole}</span>
         ),
