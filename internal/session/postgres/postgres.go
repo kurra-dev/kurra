@@ -22,7 +22,15 @@ import (
 type Store struct {
 	db  *bun.DB
 	rev *Revocations
+	// loginMethod is the login type sessions are signed in under; see
+	// RequireLoginMethod.
+	loginMethod string
 }
+
+// RequireLoginMethod implements session.LoginMethodBound.
+func (s *Store) RequireLoginMethod(method string) { s.loginMethod = method }
+
+var _ session.LoginMethodBound = (*Store)(nil)
 
 // New wraps an already-connected, already-migrated database.
 func New(database *bun.DB) *Store {
@@ -123,6 +131,7 @@ func (s *Store) create(ctx context.Context, userID, tenantID, userAgent, ip stri
 		ExpiresAt:     time.Now().Add(maxLifetime),
 		IdleTimeoutMS: idleTimeout.Milliseconds(),
 		RootUserID:    root,
+		LoginMethod:   s.loginMethod,
 	}
 	if _, err := s.db.NewInsert().Model(row).Returning("*").Exec(ctx); err != nil {
 		return "", session.Session{}, err
@@ -174,6 +183,11 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 
 	idleTimeout := time.Duration(row.IdleTimeoutMS) * time.Millisecond
 	if idleTimeout > 0 && time.Since(row.LastSeenAt) > idleTimeout {
+		return auth.Principal{}, session.ErrInvalidSession
+	}
+	// A session of another login type than this server signs in with ends
+	// here (see session.LoginMethodBound).
+	if s.loginMethod != "" && row.LoginMethod != s.loginMethod {
 		return auth.Principal{}, session.ErrInvalidSession
 	}
 
@@ -331,12 +345,14 @@ func (s *Store) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID s
 
 func (s *Store) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {
 	var rows []dbSession
-	err := s.db.NewSelect().Model(&rows).
+	q := s.db.NewSelect().Model(&rows).
 		Where("user_id = ?", userID).
 		Where("revoked_at IS NULL").
-		Where("expires_at > now()").
-		OrderExpr("last_seen_at DESC").
-		Scan(ctx)
+		Where("expires_at > now()")
+	if s.loginMethod != "" {
+		q = q.Where("login_method = ?", s.loginMethod)
+	}
+	err := q.OrderExpr("last_seen_at DESC").Scan(ctx)
 	if err != nil {
 		return nil, err
 	}

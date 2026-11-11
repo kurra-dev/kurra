@@ -85,6 +85,67 @@ func TestOrganizationSessionFence(t *testing.T) {
 	}
 }
 
+// A server bound to a login type refuses, and does not list, a session signed
+// in under another one, whichever replica made it; a fresh sign-in works. An
+// unbound server (several login types at once) accepts both.
+func TestSessionLoginMethod(t *testing.T) {
+	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
+	if dsn == "" {
+		t.Skip("KURRA_TEST_DATABASE_URL not set")
+	}
+	ctx := context.Background()
+	database, err := db.Connect(ctx, dsn)
+	if err != nil {
+		t.Fatalf("connect: %v", err)
+	}
+	defer database.Close()
+	if err := db.Migrate(ctx, database); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	organization, err := orgpg.New(database).CreateOrganization(ctx, "Method "+time.Now().Format(time.RFC3339Nano))
+	if err != nil {
+		t.Fatal(err)
+	}
+	user, err := tenancypg.New(database, rbacpg.New(database)).CreateUser(ctx, organization.ID, "method@example.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bound := func(method string) *sessionpg.Store {
+		s := sessionpg.New(database)
+		s.RequireLoginMethod(method)
+		return s
+	}
+	create := func(s *sessionpg.Store) string {
+		t.Helper()
+		plaintext, _, err := s.Create(ctx, user.ID, "", "test-agent", "", time.Hour, time.Hour, time.Time{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return plaintext
+	}
+	github, oidc, unbound := bound("github"), bound("oidc"), sessionpg.New(database)
+
+	old := create(github)
+	if _, err := github.Verify(ctx, old); err != nil {
+		t.Fatalf("a session under its own login type = %v", err)
+	}
+	if _, err := oidc.Verify(ctx, old); !errors.Is(err, session.ErrInvalidSession) {
+		t.Fatalf("a github session on an oidc server = %v, want ErrInvalidSession", err)
+	}
+	if listed, err := oidc.ListSessionsForUser(ctx, user.ID); err != nil || len(listed) != 0 {
+		t.Fatalf("an oidc server lists %+v, %v, want no github session", listed, err)
+	}
+	fresh := create(oidc)
+	if _, err := oidc.Verify(ctx, fresh); err != nil {
+		t.Fatalf("a fresh oidc session = %v", err)
+	}
+	for _, s := range []string{old, fresh} {
+		if _, err := unbound.Verify(ctx, s); err != nil {
+			t.Fatalf("an unbound server refused a session: %v", err)
+		}
+	}
+}
+
 // A session created with no tenant verifies to its user and organization with
 // no tenant or role, and a user-wide revoke ends it.
 func TestOrganizationSession(t *testing.T) {

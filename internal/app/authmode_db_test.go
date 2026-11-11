@@ -3,29 +3,49 @@ package app
 import (
 	"context"
 	"os"
-	"sort"
 	"strconv"
 	"testing"
 	"time"
 
 	"github.com/kurra-dev/kurra/internal/db"
 	orgpg "github.com/kurra-dev/kurra/internal/org/postgres"
-	rbacpg "github.com/kurra-dev/kurra/internal/rbac/postgres"
 	"github.com/kurra-dev/kurra/internal/session"
-	tenancypg "github.com/kurra-dev/kurra/internal/tenancy/postgres"
 )
 
-type revokeRecorder struct {
+// boundStore records the login method it is bound to.
+type boundStore struct {
 	session.Store
-	revoked []string
+	method string
 }
 
-func (r *revokeRecorder) RevokeAllForUser(_ context.Context, userID string) error {
-	r.revoked = append(r.revoked, userID)
-	return nil
+func (b *boundStore) RequireLoginMethod(method string) { b.method = method }
+
+// A self-hosted server binds sessions to its login type and when it began
+// running under it; with no sign-in configured to "none", so an earlier
+// type's sessions are refused there too. A store that cannot record the type
+// is refused.
+func TestBindSessionsToAuthMode(t *testing.T) {
+	since := time.Date(2026, 11, 12, 1, 2, 3, 4000, time.UTC)
+	micros := "@" + strconv.FormatInt(since.UnixMicro(), 10)
+	for mode, want := range map[string]string{
+		"github": "github" + micros,
+		"oidc":   "oidc" + micros,
+		"":       noSignIn + micros,
+	} {
+		s := &boundStore{}
+		if err := bindSessionsToAuthMode(s, mode, since); err != nil || s.method != want {
+			t.Fatalf("mode %q: bound to %q, %v; want %q", mode, s.method, err, want)
+		}
+	}
+	if sessionLoginMethod("oidc", since) == sessionLoginMethod("oidc", since.Add(time.Second)) {
+		t.Fatal("two spells under one login type bind sessions alike")
+	}
+	if err := bindSessionsToAuthMode(struct{ session.Store }{}, "oidc", since); err == nil {
+		t.Fatal("a store that cannot record a session's login type was accepted")
+	}
 }
 
-func TestEndSessionsOnAuthModeChange(t *testing.T) {
+func TestRecordAuthModeChange(t *testing.T) {
 	dsn := os.Getenv("KURRA_TEST_DATABASE_URL")
 	if dsn == "" {
 		t.Skip("KURRA_TEST_DATABASE_URL not set")
@@ -39,42 +59,29 @@ func TestEndSessionsOnAuthModeChange(t *testing.T) {
 	if err := db.Migrate(ctx, database); err != nil {
 		t.Fatal(err)
 	}
-	suffix := strconv.FormatInt(time.Now().UnixNano(), 36)
-	organization, err := orgpg.New(database).CreateOrganization(ctx, "Mode "+suffix)
+	organization, err := orgpg.New(database).CreateOrganization(ctx, "Mode "+strconv.FormatInt(time.Now().UnixNano(), 36))
 	if err != nil {
 		t.Fatal(err)
 	}
-	tenants := tenancypg.New(database, rbacpg.New(database))
-	var users []string
-	for _, name := range []string{"a", "b"} {
-		u, err := tenants.CreateUser(ctx, organization.ID, name+"-"+suffix+"@example.com")
-		if err != nil {
-			t.Fatal(err)
-		}
-		users = append(users, u.ID)
-	}
-	sort.Strings(users)
-
-	step := func(mode string, wantUsers int) {
+	start := func(mode string) time.Time {
 		t.Helper()
-		rec := &revokeRecorder{}
-		n, err := endSessionsOnAuthModeChange(ctx, database, rec, nil, organization.ID, mode)
+		since, err := recordAuthModeChange(ctx, database, nil, organization.ID, mode)
 		if err != nil {
 			t.Fatalf("mode %q: %v", mode, err)
 		}
-		if n != wantUsers || len(rec.revoked) != wantUsers {
-			t.Fatalf("mode %q: ended %d (%v), want %d", mode, n, rec.revoked, wantUsers)
+		var recorded string
+		if err := database.QueryRowContext(ctx, `SELECT mode FROM auth_mode_state WHERE organization_id = ?`, organization.ID).Scan(&recorded); err != nil || recorded != mode {
+			t.Fatalf("after mode %q: recorded %q, %v", mode, recorded, err)
 		}
-		if wantUsers > 0 {
-			sort.Strings(rec.revoked)
-			if rec.revoked[0] != users[0] || rec.revoked[1] != users[1] {
-				t.Fatalf("mode %q: revoked %v, want %v", mode, rec.revoked, users)
-			}
-		}
+		return since
 	}
-	step("github", 0) // the first start records the mode
-	step("github", 0) // same mode
-	step("oidc", 2)   // switch ends everyone's sessions
-	step("oidc", 0)
-	step("", 2) // leaving sign-in altogether counts too
+	first := start("oidc")
+	if again := start("oidc"); !again.Equal(first) {
+		t.Fatalf("a restart under the same login type moved its start from %s to %s", first, again)
+	}
+	start("saml")
+	if back := start("oidc"); back.Equal(first) || sessionLoginMethod("oidc", back) == sessionLoginMethod("oidc", first) {
+		t.Fatalf("switching back to oidc kept the first spell's start %s: its sessions would sign in again", first)
+	}
+	start("")
 }
