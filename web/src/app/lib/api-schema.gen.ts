@@ -2963,6 +2963,36 @@ export interface components {
             org_role: components["schemas"]["OrgRole"];
             value: string;
         };
+        SSOPendingLink: {
+            connection_id: string;
+            created_at: string;
+            /**
+             * @description CreatedBy is the owner who armed the link; empty when the operator did
+             *     from the command line.
+             */
+            created_by: string;
+            expires_at: string;
+            external_subject: string;
+            id: string;
+            user_email: string;
+            user_id: string;
+        };
+        SSOPendingLinkRequest: {
+            /** @description Email names the existing user by their email instead. */
+            email?: string;
+            /** @description ExpiresInHours is the link's lifetime: 1 to 720, 168 when omitted. */
+            expires_in_hours?: number;
+            /**
+             * @description ExternalSubject, when set, is the only IdP subject (OIDC sub, SAML
+             *     NameID) that may use the link.
+             */
+            external_subject?: string;
+            /**
+             * @description UserID is the existing user the next new subject signing in with their
+             *     email becomes. Give it or Email, not both.
+             */
+            user_id?: string;
+        };
         SubmitProvenanceRequest: {
             digest: string;
             ecosystem: string;
@@ -3178,13 +3208,8 @@ export interface components {
             /** @description Matched is true when an exchange with these claims would find a policy. */
             matched: boolean;
             results: components["schemas"]["TestWorkloadIdentityTrustPolicyResult"][];
-            /** @description Winner is that policy; null when it belongs to another tenant. */
+            /** @description Winner is that policy; null when none matches. */
             winner: components["schemas"]["WorkloadIdentityTrustPolicy"] | null;
-            /**
-             * @description WinnerInOtherTenant is true when the policy an exchange would use
-             *     belongs to another tenant of the organization.
-             */
-            winner_in_other_tenant: boolean;
         };
         TestWorkloadIdentityTrustPolicyResult: {
             actual: string;

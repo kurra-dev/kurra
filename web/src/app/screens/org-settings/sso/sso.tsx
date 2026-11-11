@@ -22,6 +22,7 @@ import type { SsoConnection } from "../../../lib/types-sso";
 import { useTimeZonePreference } from "../../../lib/use-time-zone";
 import type { OrgSettingsSectionProps } from "../section-access";
 import { ConnectionDrawer } from "./connection-drawer";
+import { LinkAccountDialog } from "./pending-links";
 import { useOverlay } from "./sso-hooks";
 import {
   AddConnectionDialog,
@@ -151,6 +152,7 @@ export function Sso(props: OrgSettingsSectionProps) {
   const editing = byId(get(SSO_PARAMS.edit));
   const rotating = byId(get(SSO_PARAMS.secret));
   const deleting = byId(get(SSO_PARAMS.remove));
+  const linking = byId(get(SSO_PARAMS.link));
   const addProtocol = get(SSO_PARAMS.add);
 
   const set = overlay.set;
@@ -276,6 +278,7 @@ export function Sso(props: OrgSettingsSectionProps) {
           onEdit={() => set({ [SSO_PARAMS.edit]: open.id })}
           onRotate={() => set({ [SSO_PARAMS.secret]: open.id })}
           onDelete={() => set({ [SSO_PARAMS.remove]: open.id })}
+          onLink={() => set({ [SSO_PARAMS.link]: open.id })}
           onToggle={() =>
             void update
               .mutateAsync({ id: open.id, body: { enabled: !open.enabled } })
@@ -316,6 +319,15 @@ export function Sso(props: OrgSettingsSectionProps) {
           orgName={orgName}
           connection={editing}
           onClose={() => closeParam(SSO_PARAMS.edit)}
+        />
+      ) : null}
+
+      {canWrite && linking ? (
+        <LinkAccountDialog
+          orgId={orgId}
+          orgName={orgName}
+          connection={linking}
+          onClose={() => closeParam(SSO_PARAMS.link)}
         />
       ) : null}
 

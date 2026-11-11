@@ -4234,6 +4234,56 @@ definitions:
     - state
     - versions
     type: object
+  SSOPendingLink:
+    properties:
+      connection_id:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        description: |-
+          CreatedBy is the owner who armed the link; empty when the operator did
+          from the command line.
+        type: string
+      expires_at:
+        type: string
+      external_subject:
+        type: string
+      id:
+        type: string
+      user_email:
+        type: string
+      user_id:
+        type: string
+    required:
+    - connection_id
+    - created_at
+    - created_by
+    - expires_at
+    - external_subject
+    - id
+    - user_email
+    - user_id
+    type: object
+  SSOPendingLinkRequest:
+    properties:
+      email:
+        description: Email names the existing user by their email instead.
+        type: string
+      expires_in_hours:
+        description: 'ExpiresInHours is the link''s lifetime: 1 to 720, 168 when omitted.'
+        type: integer
+      external_subject:
+        description: |-
+          ExternalSubject, when set, is the only IdP subject (OIDC sub, SAML
+          NameID) that may use the link.
+        type: string
+      user_id:
+        description: |-
+          UserID is the existing user the next new subject signing in with their
+          email becomes. Give it or Email, not both.
+        type: string
+    type: object
   SbomDownloadResponse:
     properties:
       expires_at:
@@ -5313,18 +5363,12 @@ definitions:
       winner:
         allOf:
         - $ref: '#/definitions/WorkloadIdentityTrustPolicy'
-        description: Winner is that policy; null when it belongs to another tenant.
+        description: Winner is that policy; null when none matches.
         x-nullable: true
-      winner_in_other_tenant:
-        description: |-
-          WinnerInOtherTenant is true when the policy an exchange would use
-          belongs to another tenant of the organization.
-        type: boolean
     required:
     - matched
     - results
     - winner
-    - winner_in_other_tenant
     type: object
   TestWorkloadIdentityTrustPolicyResult:
     properties:
@@ -9163,6 +9207,139 @@ paths:
       tags:
       - sso
       - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/pending-links:
+    get:
+      description: |-
+        Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Lists the live, unexpired links, newest first.
+        A new identity provider subject whose email names an existing user signs in as that user only through such a link: an email match alone never does.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/SSOPendingLink'
+                type: array
+            type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a connection's pending account links
+      tags:
+      - sso
+      - enterprise
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement. Allowed on a connection the config file manages too.
+        Arms a single-use link: the next sign-in through this connection of a new identity provider subject whose email is the user's signs in as the user, replacing any identity they had on the connection and ending their sessions. Without a link such a sign-in is refused.
+        Name the user by `user_id` or by `email` (one of the organization's accounts). `external_subject`, when set, is the only subject that may use it. The link lasts `expires_in_hours` (1 to 720, 168 when omitted) and replaces the user's earlier live link on the connection.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: The user and the link's limits
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SSOPendingLinkRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/SSOPendingLink'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Link an existing user to a connection
+      tags:
+      - sso
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/pending-links/{link_id}:
+    delete:
+      description: Requires the `sso_connections:write` permission on `org_id`, held
+        by the owner organization role, and the `sso` entitlement. A link already
+        used, expired or revoked is not found.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: Link ID
+        in: path
+        name: link_id
+        required: true
+        type: string
+      responses:
+        "204":
+          description: revoked
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Revoke a pending account link
+      tags:
+      - sso
+      - enterprise
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}/rotate-secret:
     post:
       consumes:
@@ -9763,73 +9940,6 @@ paths:
       summary: List tenants I can switch into
       tags:
       - tenants
-  /api/v1/organizations/{org_id}/workload-identity/exchange:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        No kurra credential required — that's the point. The presented token is verified
-        against the named provider's own issuer/audience/signature, matched against this
-        organization's configured trust policies (most-specific match wins; a policy whose
-        service principal is deleted never matches), and exchanged for a short-lived token
-        owned by the policy's service principal, holding exactly the policy's permissions and
-        registry scope. Like every token of that principal, it is bounded by the principal's
-        live role and stops working when the principal is disabled or deleted. The lifetime is
-        the organization's workload-identity token TTL. Refused (403, audited) when the
-        principal is disabled or deleted, its role no longer grants a permission of the policy,
-        or a selected-registries policy has no registry left. A token that fails verification,
-        or matches no trust policy, is refused without an audit entry. Requires
-        entitlement.FeatureWorkloadIdentity to be licensed for this organization; an unknown
-        organization is answered like an unlicensed one. The body is limited to 32 KiB and the
-        endpoint is rate limited per client address and per organization.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: Provider name + the raw identity token
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/WorkloadIdentityExchangeRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/WorkloadIdentityExchangeResponse'
-        "400":
-          description: 'bad_request: malformed body or unregistered provider'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "401":
-          description: 'unauthorized: token failed verification'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: unlicensed or unknown organization, no trust policy
-            matched, or the matched policy''s service principal cannot hold the token'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "413":
-          description: 'bad_request: body larger than 32 KiB'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "429":
-          description: rate_limited
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      summary: Exchange a CI-issued identity token for a kurra token
-      tags:
-      - workload-identity
-      - enterprise
   /api/v1/permissions:
     get:
       description: |-
@@ -20249,6 +20359,74 @@ paths:
       summary: Revoke one of a user's sessions
       tags:
       - users
+  /api/v1/tenants/{tenant_id}/workload-identity/exchange:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        No kurra credential required — that's the point. The presented token is verified
+        against the named provider's own issuer/audience/signature, matched against this
+        tenant's trust policies only (most-specific match wins; a policy whose
+        service principal is deleted never matches), and exchanged for a short-lived token
+        owned by the policy's service principal, holding exactly the policy's permissions and
+        registry scope. Like every token of that principal, it is bounded by the principal's
+        live role and stops working when the principal is disabled or deleted. The lifetime is
+        the organization's workload-identity token TTL. Refused (403, audited) when the
+        principal is disabled or deleted, its role no longer grants a permission of the policy,
+        or a selected-registries policy has no registry left. A token that fails verification,
+        or matches no trust policy, is refused without an audit entry. Requires
+        entitlement.FeatureWorkloadIdentity to be licensed for the tenant's organization; an
+        unknown or deleted tenant is answered like an unlicensed one. The body is limited to
+        32 KiB and the endpoint is rate limited per client address, per tenant and per organization.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Provider name + the raw identity token
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/WorkloadIdentityExchangeRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/WorkloadIdentityExchangeResponse'
+        "400":
+          description: 'bad_request: malformed body or unregistered provider'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "401":
+          description: 'unauthorized: token failed verification'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: unlicensed, unknown or deleted tenant, no trust
+            policy matched, or the matched policy''s service principal cannot hold
+            the token'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "413":
+          description: 'bad_request: body larger than 32 KiB'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "429":
+          description: rate_limited
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      summary: Exchange a CI-issued identity token for a kurra token
+      tags:
+      - workload-identity
+      - enterprise
   /api/v1/tenants/{tenant_id}/workload-identity/providers:
     get:
       description: |-
@@ -20531,9 +20709,8 @@ paths:
       description: |-
         Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's
         current tenant. Mints nothing and verifies no token: it runs the sample claims through the
-        same matching an exchange uses, across every tenant of the organization, and reports per
-        policy of this tenant whether it matches and the first condition that fails, plus the
-        winning policy, or `winner_in_other_tenant` when another tenant's policy would win. Not audited.
+        same matching an exchange addressed to this tenant uses, and reports per policy whether it
+        matches and the first condition that fails, plus the winning policy. Not audited.
       parameters:
       - description: Tenant ID
         in: path

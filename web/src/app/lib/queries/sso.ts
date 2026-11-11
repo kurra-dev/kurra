@@ -12,9 +12,11 @@ import { request, unwrap } from "../api";
 import type {
   CreateSsoBindingsBody,
   CreateSsoConnectionBody,
+  CreateSsoPendingLinkBody,
   SsoBinding,
   SsoConnection,
   SsoOrgRoleRule,
+  SsoPendingLink,
   UpdateSsoBindingBody,
   UpdateSsoConnectionBody,
 } from "../types-sso";
@@ -26,6 +28,8 @@ export const ssoKeys = {
     ["sso", orgId, "bindings", connectionId] as const,
   orgRoleRules: (orgId: string, connectionId: string) =>
     ["sso", orgId, "org-role-rules", connectionId] as const,
+  pendingLinks: (orgId: string, connectionId: string) =>
+    ["sso", orgId, "pending-links", connectionId] as const,
 };
 
 const base = (orgId: string) =>
@@ -89,7 +93,60 @@ export const ssoApi = {
       `${one(orgId, id)}/tenants/${encodeURIComponent(tenantId)}/binding-order`,
       { binding_ids: bindingIds },
     ).then(unwrap),
+  pendingLinks: (orgId: string, id: string, signal?: AbortSignal) =>
+    request<{ data: SsoPendingLink[] }>(
+      "GET",
+      `${one(orgId, id)}/pending-links`,
+      undefined,
+      { signal },
+    ).then(unwrap),
+  addPendingLink: (orgId: string, id: string, body: CreateSsoPendingLinkBody) =>
+    request<SsoPendingLink>("POST", `${one(orgId, id)}/pending-links`, body),
+  removePendingLink: (orgId: string, id: string, linkId: string) =>
+    request<void>(
+      "DELETE",
+      `${one(orgId, id)}/pending-links/${encodeURIComponent(linkId)}`,
+    ),
 };
+
+/** One connection's pending account links, newest first (only live, unexpired ones). */
+export function useSsoPendingLinks(
+  orgId: string,
+  connectionId: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ssoKeys.pendingLinks(orgId, connectionId),
+    queryFn: ({ signal }) => ssoApi.pendingLinks(orgId, connectionId, signal),
+    enabled,
+  });
+}
+
+function useRefreshPendingLinks(orgId: string, connectionId: string) {
+  const client = useQueryClient();
+  return () =>
+    client.invalidateQueries({
+      queryKey: ssoKeys.pendingLinks(orgId, connectionId),
+    });
+}
+
+export function useAddSsoPendingLink(orgId: string, connectionId: string) {
+  const refresh = useRefreshPendingLinks(orgId, connectionId);
+  return useMutation({
+    mutationFn: (body: CreateSsoPendingLinkBody) =>
+      ssoApi.addPendingLink(orgId, connectionId, body),
+    onSuccess: refresh,
+  });
+}
+
+export function useRemoveSsoPendingLink(orgId: string, connectionId: string) {
+  const refresh = useRefreshPendingLinks(orgId, connectionId);
+  return useMutation({
+    mutationFn: (linkId: string) =>
+      ssoApi.removePendingLink(orgId, connectionId, linkId),
+    onSuccess: refresh,
+  });
+}
 
 /** The organization's SSO connections. */
 export const ssoConnectionsOptions = (orgId: string) =>

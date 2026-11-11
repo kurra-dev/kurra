@@ -674,7 +674,7 @@ describe("Workload identity: the inspector", () => {
     ).toBeInTheDocument();
     expect(
       within(drawer).getByText(
-        /\/api\/v1\/organizations\/o1\/workload-identity\/exchange$/,
+        /\/api\/v1\/tenants\/t1\/workload-identity\/exchange$/,
       ),
     ).toBeInTheDocument();
     expect(
@@ -731,35 +731,6 @@ describe("Workload identity: the inspector", () => {
     expect(
       within(drawer).getByRole("button", { name: "Delete" }),
     ).toHaveAttribute("aria-disabled", "true");
-  });
-
-  it("says another tenant's policy wins without naming it", async () => {
-    stub(
-      world({
-        testAnswer: {
-          matched: true,
-          winner: null,
-          winner_in_other_tenant: true,
-          results: [
-            {
-              policy_id: P1,
-              matches: true,
-              selected: false,
-              failed_condition: "",
-              pattern: "",
-              actual: "",
-            },
-          ],
-        },
-      }),
-    );
-    const { user: u } = renderSection(owner, { wiPolicy: P1 });
-    const drawer = await screen.findByRole("dialog");
-    await u.click(within(drawer).getByRole("button", { name: "Test" }));
-    expect(
-      await within(drawer).findByText(/more specific policy of another tenant/),
-    ).toBeInTheDocument();
-    expect(within(drawer).queryByText(/No policy matches/)).toBeNull();
   });
 
   it("tests this policy: used, shadowed and no match, without issuing anything", async () => {
@@ -1131,26 +1102,6 @@ describe("Workload identity: add", () => {
     expect(
       await within(form).findByText(
         /Another policy already trusts the same jobs/,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("says when the conflict is with another tenant's policy", async () => {
-    const { user: u, form } = await openAdd(
-      owner,
-      world({
-        createError: () =>
-          failure(
-            409,
-            "conflict",
-            "policy ties the specificity of another tenant's policy for overlapping claims",
-          ),
-      }),
-    );
-    await fill(u, form);
-    expect(
-      await within(form).findByText(
-        /A policy of another tenant already trusts the same jobs/,
       ),
     ).toBeInTheDocument();
   });
