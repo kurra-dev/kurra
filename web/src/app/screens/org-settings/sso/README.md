@@ -16,15 +16,26 @@ The console is organized by perspective:
 
 ## What the person can do
 
-| Where              | Does                                                                                             | API                                                                                                    |
-| ------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
-| List               | Connections: name, type tag, status, created. Add OpenID Connect, Add SAML                       | `GET`, `POST .../sso-connections`                                                                      |
-| Inspector          | Facts, the values to enter at the provider (copy controls), the config file's organization roles | `GET .../{id}/org-role-rules` (config file's connection only)                                          |
-| Edit               | Name and how kurra reaches the provider (issuer, client ID, scopes; SAML URL, entity IDs, cert)  | `PATCH .../sso-connections/{id}`                                                                       |
-| Replace secret     | New client secret (OpenID Connect). Write-only: never shown, never cached (`gcTime: 0`)          | `POST .../{id}/rotate-secret`                                                                          |
-| Enable and disable | A disabled connection refuses every sign-in                                                      | `PATCH .../{id}` (`enabled`)                                                                           |
-| Delete             | Typed name; says what happens to the people it provisioned                                       | `DELETE .../{id}`                                                                                      |
-| Tenant inspector   | One tenant's rules: add, edit, delete, move up or down, set or clear Anyone else                 | `POST`, `PATCH`, `DELETE .../{id}/bindings[/{binding}]`, `PUT .../{id}/tenants/{tenant}/binding-order` |
+| Where              | Does                                                                                                  | API                                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| List               | Connections: name, type tag, status, created. Add OpenID Connect, Add SAML                            | `GET`, `POST .../sso-connections`                                                                      |
+| Inspector          | Facts, the values to enter at the provider (copy controls), the config file's organization roles      | `GET .../{id}/org-role-rules` (config file's connection only)                                          |
+| Edit               | Name and how kurra reaches the provider (issuer, client ID, scopes; SAML URL, entity IDs, cert)       | `PATCH .../sso-connections/{id}`                                                                       |
+| Replace secret     | New client secret (OpenID Connect). Write-only: never shown, never cached (`gcTime: 0`)               | `POST .../{id}/rotate-secret`                                                                          |
+| Enable and disable | A disabled connection refuses every sign-in                                                           | `PATCH .../{id}` (`enabled`)                                                                           |
+| Delete             | Typed name; says what happens to the people it provisioned                                            | `DELETE .../{id}`                                                                                      |
+| Tenant inspector   | One tenant's rules: add, edit, delete, move up or down, set or clear Anyone else                      | `POST`, `PATCH`, `DELETE .../{id}/bindings[/{binding}]`, `PUT .../{id}/tenants/{tenant}/binding-order` |
+| Account links      | In the inspector: accounts waiting to be linked; Link an account (by email, optional subject), Revoke | `GET`, `POST .../{id}/pending-links`, `DELETE .../{id}/pending-links/{link}`                           |
+
+## Account links
+
+A new identity provider subject whose email names an existing account is refused unless an owner linked that account to the
+connection first: an email match alone never grants an account. A link is used by one sign-in, then gone; it expires after 7 days;
+with a subject (OpenID Connect `sub`, SAML NameID) only that identity may use it. Using it replaces the account's earlier identity on
+the connection and ends its sessions, which is also how an account whose identity provider user was re-created gets back in. Links
+are runtime data, so they are editable on a config file's connection too. The dialog is the `ssoLink` param (the connection's id);
+owners only. On a self-hosted server nobody may be able to sign in yet after a switch of login type: the operator arms the first
+links with `kurra sso link --email ...` on the host.
 
 Overlays are search params of the page, owned by this section and prefixed `sso`: `sso` (inspector), `ssoNew` (`oidc` or `saml`),
 `ssoEdit`, `ssoSecret` and `ssoDelete`. The page hands them to the section as `search` and `onSearchChange`

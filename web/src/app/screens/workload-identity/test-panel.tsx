@@ -37,7 +37,7 @@ function verdictText(v: TestVerdict, t: WorkloadIdentityMessages): string {
     case "used":
       return t.verdictUsed;
     case "shadowed":
-      return v.otherTenant ? t.verdictOtherTenant : t.verdictShadowed;
+      return t.verdictShadowed;
     case "no-match": {
       if (v.condition === "service_principal_deleted")
         return t.verdictDeadPrincipal;
@@ -90,11 +90,7 @@ export function TestPanel({ tenantId, policy, provider }: TestPanelProps) {
             });
             return;
           }
-          const verdict = testVerdict(
-            result,
-            response.winner,
-            response.winner_in_other_tenant,
-          );
+          const verdict = testVerdict(result, response.winner);
           setOutcome({ kind: "result", response, verdict });
           announce(verdictText(verdict, t), {
             politeness: "polite",
@@ -180,10 +176,6 @@ export function TestPanel({ tenantId, policy, provider }: TestPanelProps) {
             ) : null}
             {outcome.verdict.kind !== "used" && !outcome.response.matched ? (
               <span className="text-small">{t.verdictNone}</span>
-            ) : null}
-            {outcome.verdict.kind === "no-match" &&
-            outcome.response.winner_in_other_tenant ? (
-              <span className="text-small">{t.verdictOtherTenantWins}</span>
             ) : null}
           </span>
         </InlineAlert>

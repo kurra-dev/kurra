@@ -20,9 +20,8 @@ principals. Nav entry `access.workload-identity` with `permission: workload_iden
 
 The form also reads the tenant's service principals, the permission catalog, the roles and the registries.
 
-Matching runs across the organization: an exchange picks the most specific policy of any tenant. So the dry run says when
-another tenant's policy would win (`winner_in_other_tenant`) without naming it, and a policy that ties another tenant's is
-refused (409) without naming that one either.
+An exchange names its tenant (`POST /tenants/{t}/workload-identity/exchange`) and picks the most specific of that tenant's
+policies only, so the dry run, the conflict check and the inspector never involve another tenant.
 
 ## The ledger
 
@@ -52,10 +51,10 @@ history entry.
 ## The inspector
 
 Facts (provider, the platform's own names for repository, ref and environment, bound ids, tenant, service principal,
-permissions, registries by name, who and when, the id with copy), then "Use it from CI" (the organization's exchange
+permissions, registries by name, who and when, the id with copy), then "Use it from CI" (the tenant's exchange
 address, the provider id to send, the audience every token must be requested with, the issuer, an example subject, each
 with copy), then "Test this policy": sample repository, ref and environment (prefilled from the policy, wildcards filled
-in) are sent to the dry run, and the answer reads as used, a more specific policy wins (or one of another tenant), or the
+in) are sent to the dry run, and the answer reads as used, a more specific policy wins, or the
 first condition that fails ("it wants ref refs/heads/main, the job has refs/heads/dev"). Edit and Delete are in the footer.
 
 ## The form
@@ -68,7 +67,7 @@ principal's role grants are offered; "Start from" fills the usual sets and re-ap
 person edits the list. Client checks mirror the server's (repository required and not only wildcards, no spaces, brackets
 or backslashes, 255 characters, no wildcard in an environment, numeric ids). Server refusals land where they can be fixed:
 422 details on their field, 403 `permission_escalation` lists the keys, a 422 for permissions outside the role lists them,
-409 explains the overlap with another policy, or with another tenant's.
+409 explains the overlap with another policy.
 
 Edit sends only what changed. Changing the repository without touching the ids drops the old binding on the server.
 

@@ -3532,6 +3532,199 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/pending-links": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Lists the live, unexpired links, newest first.\nA new identity provider subject whose email names an existing user signs in as that user only through such a link: an email match alone never does.",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
+                "summary": "List a connection's pending account links",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/SSOPendingLink"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement. Allowed on a connection the config file manages too.\nArms a single-use link: the next sign-in through this connection of a new identity provider subject whose email is the user's signs in as the user, replacing any identity they had on the connection and ending their sessions. Without a link such a sign-in is refused.\nName the user by `user_id` or by `email` (one of the organization's accounts). `external_subject`, when set, is the only subject that may use it. The link lasts `expires_in_hours` (1 to 720, 168 when omitted) and replaces the user's earlier live link on the connection.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
+                "summary": "Link an existing user to a connection",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The user and the link's limits",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/SSOPendingLinkRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "Created",
+                        "schema": {
+                            "$ref": "#/definitions/SSOPendingLink"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
+        "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/pending-links/{link_id}": {
+            "delete": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement. A link already used, expired or revoked is not found.",
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
+                "summary": "Revoke a pending account link",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Link ID",
+                        "name": "link_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "204": {
+                        "description": "revoked"
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/rotate-secret": {
             "post": {
                 "security": [
@@ -4368,84 +4561,6 @@
                     },
                     "404": {
                         "description": "not_found: `tenant_id` not found, or belongs to a different organization",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "500": {
-                        "description": "internal_error",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    }
-                }
-            }
-        },
-        "/api/v1/organizations/{org_id}/workload-identity/exchange": {
-            "post": {
-                "description": "No kurra credential required — that's the point. The presented token is verified\nagainst the named provider's own issuer/audience/signature, matched against this\norganization's configured trust policies (most-specific match wins; a policy whose\nservice principal is deleted never matches), and exchanged for a short-lived token\nowned by the policy's service principal, holding exactly the policy's permissions and\nregistry scope. Like every token of that principal, it is bounded by the principal's\nlive role and stops working when the principal is disabled or deleted. The lifetime is\nthe organization's workload-identity token TTL. Refused (403, audited) when the\nprincipal is disabled or deleted, its role no longer grants a permission of the policy,\nor a selected-registries policy has no registry left. A token that fails verification,\nor matches no trust policy, is refused without an audit entry. Requires\nentitlement.FeatureWorkloadIdentity to be licensed for this organization; an unknown\norganization is answered like an unlicensed one. The body is limited to 32 KiB and the\nendpoint is rate limited per client address and per organization.",
-                "consumes": [
-                    "application/json"
-                ],
-                "produces": [
-                    "application/json"
-                ],
-                "tags": [
-                    "workload-identity",
-                    "enterprise"
-                ],
-                "summary": "Exchange a CI-issued identity token for a kurra token",
-                "parameters": [
-                    {
-                        "type": "string",
-                        "description": "Organization ID",
-                        "name": "org_id",
-                        "in": "path",
-                        "required": true
-                    },
-                    {
-                        "description": "Provider name + the raw identity token",
-                        "name": "body",
-                        "in": "body",
-                        "required": true,
-                        "schema": {
-                            "$ref": "#/definitions/WorkloadIdentityExchangeRequest"
-                        }
-                    }
-                ],
-                "responses": {
-                    "200": {
-                        "description": "OK",
-                        "schema": {
-                            "$ref": "#/definitions/WorkloadIdentityExchangeResponse"
-                        }
-                    },
-                    "400": {
-                        "description": "bad_request: malformed body or unregistered provider",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "401": {
-                        "description": "unauthorized: token failed verification",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "403": {
-                        "description": "forbidden: unlicensed or unknown organization, no trust policy matched, or the matched policy's service principal cannot hold the token",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "413": {
-                        "description": "bad_request: body larger than 32 KiB",
-                        "schema": {
-                            "$ref": "#/definitions/ApiErrorResponse"
-                        }
-                    },
-                    "429": {
-                        "description": "rate_limited",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -18466,6 +18581,84 @@
                 }
             }
         },
+        "/api/v1/tenants/{tenant_id}/workload-identity/exchange": {
+            "post": {
+                "description": "No kurra credential required — that's the point. The presented token is verified\nagainst the named provider's own issuer/audience/signature, matched against this\ntenant's trust policies only (most-specific match wins; a policy whose\nservice principal is deleted never matches), and exchanged for a short-lived token\nowned by the policy's service principal, holding exactly the policy's permissions and\nregistry scope. Like every token of that principal, it is bounded by the principal's\nlive role and stops working when the principal is disabled or deleted. The lifetime is\nthe organization's workload-identity token TTL. Refused (403, audited) when the\nprincipal is disabled or deleted, its role no longer grants a permission of the policy,\nor a selected-registries policy has no registry left. A token that fails verification,\nor matches no trust policy, is refused without an audit entry. Requires\nentitlement.FeatureWorkloadIdentity to be licensed for the tenant's organization; an\nunknown or deleted tenant is answered like an unlicensed one. The body is limited to\n32 KiB and the endpoint is rate limited per client address, per tenant and per organization.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "workload-identity",
+                    "enterprise"
+                ],
+                "summary": "Exchange a CI-issued identity token for a kurra token",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Tenant ID",
+                        "name": "tenant_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "Provider name + the raw identity token",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "$ref": "#/definitions/WorkloadIdentityExchangeRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "$ref": "#/definitions/WorkloadIdentityExchangeResponse"
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body or unregistered provider",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "401": {
+                        "description": "unauthorized: token failed verification",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden: unlicensed, unknown or deleted tenant, no trust policy matched, or the matched policy's service principal cannot hold the token",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "413": {
+                        "description": "bad_request: body larger than 32 KiB",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "429": {
+                        "description": "rate_limited",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "500": {
+                        "description": "internal_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/tenants/{tenant_id}/workload-identity/providers": {
             "get": {
                 "security": [
@@ -18691,7 +18884,7 @@
                         "BearerAuth": []
                     }
                 ],
-                "description": "Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's\ncurrent tenant. Mints nothing and verifies no token: it runs the sample claims through the\nsame matching an exchange uses, across every tenant of the organization, and reports per\npolicy of this tenant whether it matches and the first condition that fails, plus the\nwinning policy, or `winner_in_other_tenant` when another tenant's policy would win. Not audited.",
+                "description": "Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's\ncurrent tenant. Mints nothing and verifies no token: it runs the sample claims through the\nsame matching an exchange addressed to this tenant uses, and reports per policy whether it\nmatches and the first condition that fails, plus the winning policy. Not audited.",
                 "consumes": [
                     "application/json"
                 ],
@@ -29494,6 +29687,67 @@
                 }
             }
         },
+        "SSOPendingLink": {
+            "type": "object",
+            "required": [
+                "connection_id",
+                "created_at",
+                "created_by",
+                "expires_at",
+                "external_subject",
+                "id",
+                "user_email",
+                "user_id"
+            ],
+            "properties": {
+                "connection_id": {
+                    "type": "string"
+                },
+                "created_at": {
+                    "type": "string"
+                },
+                "created_by": {
+                    "description": "CreatedBy is the owner who armed the link; empty when the operator did\nfrom the command line.",
+                    "type": "string"
+                },
+                "expires_at": {
+                    "type": "string"
+                },
+                "external_subject": {
+                    "type": "string"
+                },
+                "id": {
+                    "type": "string"
+                },
+                "user_email": {
+                    "type": "string"
+                },
+                "user_id": {
+                    "type": "string"
+                }
+            }
+        },
+        "SSOPendingLinkRequest": {
+            "type": "object",
+            "properties": {
+                "email": {
+                    "description": "Email names the existing user by their email instead.",
+                    "type": "string"
+                },
+                "expires_in_hours": {
+                    "description": "ExpiresInHours is the link's lifetime: 1 to 720, 168 when omitted.",
+                    "type": "integer"
+                },
+                "external_subject": {
+                    "description": "ExternalSubject, when set, is the only IdP subject (OIDC sub, SAML\nNameID) that may use the link.",
+                    "type": "string"
+                },
+                "user_id": {
+                    "description": "UserID is the existing user the next new subject signing in with their\nemail becomes. Give it or Email, not both.",
+                    "type": "string"
+                }
+            }
+        },
         "SbomDownloadResponse": {
             "type": "object",
             "required": [
@@ -30836,8 +31090,7 @@
             "required": [
                 "matched",
                 "results",
-                "winner",
-                "winner_in_other_tenant"
+                "winner"
             ],
             "properties": {
                 "matched": {
@@ -30851,17 +31104,13 @@
                     }
                 },
                 "winner": {
-                    "description": "Winner is that policy; null when it belongs to another tenant.",
+                    "description": "Winner is that policy; null when none matches.",
                     "allOf": [
                         {
                             "$ref": "#/definitions/WorkloadIdentityTrustPolicy"
                         }
                     ],
                     "x-nullable": true
-                },
-                "winner_in_other_tenant": {
-                    "description": "WinnerInOtherTenant is true when the policy an exchange would use\nbelongs to another tenant of the organization.",
-                    "type": "boolean"
                 }
             }
         },

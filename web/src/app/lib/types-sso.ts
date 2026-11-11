@@ -19,6 +19,14 @@ export type UpdateSsoBindingBody = Schema<"UpdateSsoBindingRequest">;
 /** An attribute value mapped to an organization role. Only the server's config file sets these. */
 export type SsoOrgRoleRule = Schema<"SsoOrgRoleRule">;
 
+/**
+ * A pending account link: the next sign-in of a new identity provider subject with this account's email becomes the
+ * account. Used once; it expires. An email match alone never links an existing account.
+ */
+export type SsoPendingLink = Schema<"SSOPendingLink">;
+
+export type CreateSsoPendingLinkBody = Schema<"SSOPendingLinkRequest">;
+
 export type CreateSsoConnectionBody = Body<
   Schema<"CreateSsoConnectionRequest">,
   "name"

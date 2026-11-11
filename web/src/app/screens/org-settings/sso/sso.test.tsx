@@ -9,7 +9,11 @@ import { expectEveryColumnSortable } from "@/test/sortable";
 import { AuthProvider } from "../../../lib/auth";
 import { APP_BASE } from "../../../lib/paths";
 import type { Me } from "../../../lib/types";
-import type { SsoConnection, SsoOrgRoleRule } from "../../../lib/types-sso";
+import type {
+  SsoConnection,
+  SsoOrgRoleRule,
+  SsoPendingLink,
+} from "../../../lib/types-sso";
 import { OrgSettings } from "../org-settings";
 import type { OrgSettingsSection } from "../section-access";
 import { ORG_SETTINGS_SECTIONS } from "../sections";
@@ -100,7 +104,21 @@ interface World {
   rotateFailure?: Response;
   /** The organization's edition; without it the entitlements route answers 404 (unknown). */
   edition?: "oss" | "enterprise" | "saas";
+  pendingLinks?: SsoPendingLink[];
+  /** What the next POST of a pending link answers instead of creating. */
+  linkFailure?: Response;
 }
+
+const pendingLink: SsoPendingLink = {
+  id: "l1",
+  connection_id: "c1",
+  user_id: "u7",
+  user_email: "moved@example.com",
+  external_subject: "",
+  created_by: "u1",
+  created_at: AT,
+  expires_at: "2026-03-21T10:00:00Z",
+};
 
 interface Call {
   method: string;
@@ -111,6 +129,7 @@ interface Call {
 function stub(world: World = {}) {
   const state = {
     connections: [...(world.connections ?? [oidc, saml])],
+    links: [...(world.pendingLinks ?? [])],
     calls: [] as Call[],
   };
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
@@ -166,6 +185,25 @@ function stub(world: World = {}) {
     }
     if (new RegExp(`^${base}/[^/]+/org-role-rules$`).test(p))
       return json({ data: world.orgRoleRules ?? [] });
+    if (new RegExp(`^${base}/[^/]+/pending-links$`).test(p)) {
+      if (method === "POST") {
+        if (world.linkFailure) return world.linkFailure.clone();
+        const made: SsoPendingLink = {
+          ...pendingLink,
+          id: "l9",
+          user_email: body.email,
+          external_subject: body.external_subject ?? "",
+        };
+        state.links.push(made);
+        return json(made, 201);
+      }
+      return json({ data: state.links });
+    }
+    const link = new RegExp(`^${base}/[^/]+/pending-links/([^/]+)$`).exec(p);
+    if (link && method === "DELETE") {
+      state.links = state.links.filter((l) => l.id !== link[1]);
+      return new Response(null, { status: 204 });
+    }
     return failure(404, "not_found", "no");
   });
   vi.stubGlobal("fetch", fn);
@@ -631,6 +669,165 @@ describe("Single sign-on: the inspector", () => {
       }),
     ).toBeNull();
     expect(callsOf(s, "GET", /org-role-rules$/)).toEqual([]);
+  });
+
+  it("lists the accounts waiting to be linked, on a config file's connection too", async () => {
+    stub({
+      edition: "enterprise",
+      connections: [{ ...oidc, managed: true }],
+      pendingLinks: [
+        pendingLink,
+        {
+          ...pendingLink,
+          id: "l2",
+          user_email: "pinned@example.com",
+          external_subject: "kc-42",
+        },
+      ],
+    });
+    renderSso(owner, { sso: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    const list = await within(drawer).findByRole("list", {
+      name: "Account links",
+    });
+    const rows = within(list).getAllByRole("listitem");
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent("moved@example.com");
+    expect(rows[0]).toHaveTextContent("Any identity");
+    expect(rows[1]).toHaveTextContent("Only kc-42");
+    expect(
+      within(drawer).getByRole("button", { name: "Link an account" }),
+    ).not.toHaveAttribute("aria-disabled");
+  });
+
+  it("links an account by its email, with an optional subject", async () => {
+    const s = stub({
+      edition: "enterprise",
+      connections: [{ ...oidc, managed: true }],
+    });
+    const { user } = renderSso(owner, { sso: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    await within(drawer).findByText("No account is waiting to be linked.");
+    await user.click(
+      within(drawer).getByRole("button", { name: "Link an account" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Link an account to Okta",
+    });
+    await user.click(
+      within(dialog).getByRole("button", { name: "Link account" }),
+    );
+    expect(
+      await within(dialog).findByText("Enter the account's email."),
+    ).toBeInTheDocument();
+    expect(callsOf(s, "POST", /pending-links$/)).toEqual([]);
+
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /Account email/ }),
+      "  moved@example.com ",
+    );
+    await user.type(
+      within(dialog).getByRole("textbox", {
+        name: /Identity provider subject/,
+      }),
+      "kc-7",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Link account" }),
+    );
+    await waitFor(() =>
+      expect(callsOf(s, "POST", /pending-links$/)).toHaveLength(1),
+    );
+    expect(callsOf(s, "POST", /pending-links$/)[0]?.body).toEqual({
+      email: "moved@example.com",
+      external_subject: "kc-7",
+    });
+    expect(
+      await screen.findByText(
+        "moved@example.com can now sign in through single sign-on once.",
+        {},
+        slow,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("puts the server's refusal of the email on the email field", async () => {
+    stub({
+      edition: "enterprise",
+      connections: [{ ...oidc, managed: true }],
+      linkFailure: failure(422, "validation_error", "validation failed", [
+        {
+          field: "email",
+          message:
+            "no account of this organization has this email; a new person needs no link",
+        },
+      ]),
+    });
+    const { user } = renderSso(owner, { sso: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    await user.click(
+      await within(drawer).findByRole("button", { name: "Link an account" }),
+    );
+    const dialog = await screen.findByRole("dialog", {
+      name: "Link an account to Okta",
+    });
+    await user.type(
+      within(dialog).getByRole("textbox", { name: /Account email/ }),
+      "nobody@example.com",
+    );
+    await user.click(
+      within(dialog).getByRole("button", { name: "Link account" }),
+    );
+    expect(
+      await within(dialog).findAllByText(
+        /no account of this organization has this email/,
+        {},
+        slow,
+      ),
+    ).not.toHaveLength(0);
+  });
+
+  it("revokes a link", async () => {
+    const s = stub({
+      edition: "enterprise",
+      connections: [{ ...oidc, managed: true }],
+      pendingLinks: [pendingLink],
+    });
+    const { user } = renderSso(owner, { sso: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    await user.click(
+      await within(drawer).findByRole("button", {
+        name: "Revoke the link for moved@example.com",
+      }),
+    );
+    await waitFor(() =>
+      expect(callsOf(s, "DELETE", /pending-links\/l1$/)).toHaveLength(1),
+    );
+    expect(
+      await within(drawer).findByText("No account is waiting to be linked."),
+    ).toBeInTheDocument();
+  });
+
+  it("lets an auditor read the links but not link or revoke", async () => {
+    stub({
+      edition: "enterprise",
+      connections: [{ ...oidc, managed: true }],
+      pendingLinks: [pendingLink],
+    });
+    renderSso(auditor, { sso: "c1", ssoLink: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    await within(drawer).findByText("moved@example.com");
+    for (const name of [
+      "Link an account",
+      "Revoke the link for moved@example.com",
+    ])
+      expect(within(drawer).getByRole("button", { name })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+    expect(
+      screen.queryByRole("dialog", { name: "Link an account to Okta" }),
+    ).toBeNull();
   });
 
   it("closes on an outside press", async () => {

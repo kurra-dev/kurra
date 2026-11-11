@@ -11249,6 +11249,156 @@ msgstr ""
 msgid "org-settings.sso.issuer-label"
 msgstr ""
 
+#. Shown for a link that any identity provider account with the email may use (no subject was named).
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.any-subject"
+msgstr ""
+
+#. Explains what linking does, in the Link an account dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.dialog-description"
+msgstr ""
+
+#. Title of the dialog. The placeholder is the sign-in connection's name.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.dialog-title"
+msgstr ""
+
+#. Help under the account email field.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.email-help"
+msgstr ""
+
+#. Label of the field for the existing account's email.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.email-label"
+msgstr ""
+
+#. Validation message when the email field is empty.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.email-required"
+msgstr ""
+
+#. Shown when the connection has no pending account links.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.empty"
+msgstr ""
+
+#. Label before the time a pending link stops working.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.expires"
+msgstr ""
+
+#. Heading of the connection drawer's section that lists existing accounts waiting to be linked to this sign-in connection.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.heading"
+msgstr ""
+
+#. Explains why account links exist. Shown under the Account links heading.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.help"
+msgstr ""
+
+#. Button that opens the dialog to link an existing account.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.link-action"
+msgstr ""
+
+#. Error when the link could not be created; the reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.link-failed"
+msgstr ""
+
+#. Toast after a link is armed. The placeholder is the account's email.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.linked"
+msgstr ""
+
+#. Error shown when the pending account links could not be read.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.load-failed"
+msgstr ""
+
+#. Accessible label of the spinner while the links load.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.loading"
+msgstr ""
+
+#. Shown for a link only one identity provider account may use. The placeholder is that account's subject identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.only-subject"
+msgstr ""
+
+#. Why the link controls are unavailable to an auditor.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.read-only-reason"
+msgstr ""
+
+#. Button that loads the account links again.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.retry"
+msgstr ""
+
+#. Button that removes a pending account link before it is used.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.revoke-action"
+msgstr ""
+
+#. Error toast when a pending link could not be revoked; the reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.revoke-failed"
+msgstr ""
+
+#. Accessible name of the Revoke button of one link. The placeholder is the account's email.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.revoke-label"
+msgstr ""
+
+#. Toast after a pending link is revoked. The placeholder is the account's email.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.revoked"
+msgstr ""
+
+#. Help under the subject field. sub and NameID are protocol terms and stay untranslated.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.subject-help"
+msgstr ""
+
+#. Label of the optional field that limits the link to one identity provider account, by its subject identifier.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.subject-label"
+msgstr ""
+
+#. Submit button of the Link an account dialog.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.submit"
+msgstr ""
+
 #. Error shown when the connection list could not be read.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso.messages.ts
@@ -22366,12 +22516,6 @@ msgstr ""
 msgid "workload-identity.conflict"
 msgstr ""
 
-#. Error when a new trust policy overlaps one of a different tenant with the same specificity. A tenant is a team or business unit inside the organization.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.conflict-other-tenant"
-msgstr ""
-
 #. Accessible name of the button that copies the policy id.
 #. js-lingui-explicit-id
 #: src/app/screens/workload-identity/workload-identity.messages.ts
@@ -23378,18 +23522,6 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/workload-identity/workload-identity.messages.ts
 msgid "workload-identity.verdict-other"
-msgstr ""
-
-#. Result of the test: the sample job fits this policy, but a more specific policy of a different tenant wins. A tenant is a team or business unit inside the organization.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.verdict-other-tenant"
-msgstr ""
-
-#. Shown under a failed test when a policy of a different tenant would accept the sample job. A tenant is a team or business unit inside the organization.
-#. js-lingui-explicit-id
-#: src/app/screens/workload-identity/workload-identity.messages.ts
-msgid "workload-identity.verdict-other-tenant-wins"
 msgstr ""
 
 #. Result of the test: the sample job fits this policy, but another, more specific policy wins.

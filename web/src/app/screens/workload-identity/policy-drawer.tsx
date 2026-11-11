@@ -30,8 +30,6 @@ import { useWorkloadIdentityMessages } from "./workload-identity.messages";
 export interface PolicyDrawerProps {
   policy: TrustPolicy;
   tenant: { id: string; name: string };
-  /** The exchange is the organization's, whichever tenant the policy belongs to. */
-  orgId: string;
   zone: string;
   providers: readonly WorkloadProvider[] | undefined;
   /** Registry names by id, for the tenant. */
@@ -53,7 +51,6 @@ const reason = (why: string | undefined) =>
 export function PolicyDrawer({
   policy,
   tenant,
-  orgId,
   zone,
   providers,
   registryNames,
@@ -65,7 +62,7 @@ export function PolicyDrawer({
   const t = useWorkloadIdentityMessages();
   const provider = providers?.find((p) => p.id === policy.provider);
   const none = <span className="text-fg-muted">{t.anyValue}</span>;
-  const url = exchangeUrl(window.location.origin, orgId);
+  const url = exchangeUrl(window.location.origin, tenant.id);
   return (
     <Drawer
       variant="inspector"
