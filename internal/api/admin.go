@@ -291,6 +291,10 @@ func listTenantUsersHandler(deps Deps) gin.HandlerFunc {
 			resp.LastActiveAt = laterOf(lastSeen[u.ID], lastUsed[u.ID])
 			out[i] = resp
 		}
+		if err := markSSOGranted(ctx, deps, tenantID, out); err != nil {
+			WriteInternalError(c, err, "sso grant lookup")
+			return
+		}
 		c.JSON(http.StatusOK, gin.H{
 			"data": out,
 			"meta": paginationMeta{NextCursor: page.NextCursor, HasMore: page.HasMore},
@@ -319,6 +323,9 @@ type tenantUserResponse struct {
 	tenancy.User
 	Role         string     `json:"role"`
 	LastActiveAt *time.Time `json:"last_active_at,omitempty"`
+	// SSOConnection names the single sign-on connection whose rules granted
+	// this membership at its current role; absent when it was added by hand.
+	SSOConnection *string `json:"sso_connection,omitempty"`
 	// The fields below are filled by the list on stores that support
 	// member management; clients detect them by their presence.
 
@@ -601,7 +608,7 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // @Description	Creating an organization itself isn't self-serve.
 // @Description	The tenant's `settings` are included only for a caller holding `org_settings:read`.
 // @Description	`name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that another tenant already uses is a 409 conflict with a details entry on `slug`. A deleted tenant keeps its slug, so this includes the slug of a deleted tenant of the organization: the details entry then names it by id, and it can be restored, or purged to free the slug.
-// @Description	`grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
+// @Description	`grant_creator` optionally names a system role to add the caller with, in the same request. Any system role may be granted: `org_tenants:write` is the organization owner's authority over every tenant's access. The grant counts against the seat limit (403 quota_exceeded); on such a failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
 // @Tags			tenants
 // @Produce		json
 // @Security		BearerAuth
@@ -609,8 +616,8 @@ func listOrgTenantsHandler(deps Deps) gin.HandlerFunc {
 // @Param			body	body	createTenantRequest	true	"Tenant name, optional slug, optional grant_creator"
 // @Success		201	{object}	createdTenantResponse
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
-// @Failure		403	{object}	ErrorEnvelope	"forbidden, quota_exceeded (tenant or seat limit), or permission_escalation"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden, or quota_exceeded (tenant or seat limit)"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: slug already in use, or grant_creator while single sign-on's rules decide tenant access"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: name missing or too long, bad slug, or unknown grant_creator role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Failure		503	{object}	ErrorEnvelope	"internal_error: other creations in the organization held it too long; retry after the Retry-After delay"

@@ -38,6 +38,10 @@ const (
 	// resource itself. A client tells it apart to point an admin at storage
 	// configuration.
 	CodeBucketNotConfigured = "bucket_not_configured"
+	// CodeNoTenant is a 403 for a tenant route called from an organization
+	// session, which has no tenant to act in. A client tells it apart to
+	// point the person at the organization pages or a tenant to switch into.
+	CodeNoTenant = "no_tenant"
 )
 
 // FieldError names one field at fault in a validation_error response.

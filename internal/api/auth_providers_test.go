@@ -11,7 +11,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/githubauth"
 )
 
-func listProviders(t *testing.T, deps Deps) []signInProvider {
+func listProviders(t *testing.T, deps Deps) []SignInProvider {
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -25,7 +25,7 @@ func listProviders(t *testing.T, deps Deps) []signInProvider {
 		t.Errorf("Cache-Control = %q", rec.Header().Get("Cache-Control"))
 	}
 	var body struct {
-		Data []signInProvider `json:"data"`
+		Data []SignInProvider `json:"data"`
 	}
 	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
 		t.Fatal(err)
@@ -36,6 +36,14 @@ func listProviders(t *testing.T, deps Deps) []signInProvider {
 func TestListSignInProviders_GitHubConfigured(t *testing.T) {
 	got := listProviders(t, Deps{GitHubAuth: &githubauth.Handler{}})
 	if len(got) != 1 || got[0].ID != "github" || got[0].LoginURL != "/oauth/github/login" {
+		t.Fatalf("providers = %+v", got)
+	}
+}
+
+func TestListSignInProviders_EditionProvider(t *testing.T) {
+	sso := SignInProvider{ID: "sso", Name: "Corporate SSO", LoginURL: "/sso/abc/login"}
+	got := listProviders(t, Deps{SignInProviders: []SignInProvider{sso}})
+	if len(got) != 1 || got[0] != sso {
 		t.Fatalf("providers = %+v", got)
 	}
 }

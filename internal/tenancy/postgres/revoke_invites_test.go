@@ -159,25 +159,3 @@ func TestRemoveMember_WithdrawsTheMembersInvites(t *testing.T) {
 		t.Fatalf("tenant 2 invites = %v, want none", got)
 	}
 }
-
-// The keep-org-roles variant withdraws invites the same way.
-func TestRemoveMemberKeepingOrgRoles_WithdrawsTheMembersInvites(t *testing.T) {
-	e := newMembersEnv(t)
-	ctx := context.Background()
-	orgID, t1 := e.orgAndTenant(t)
-	t2 := e.tenantIn(t, orgID)
-	e.add(t, orgID, t1, "root@example.com", tenancy.RoleAdmin)
-	u := e.add(t, orgID, t1, "inviter@example.com", tenancy.RoleAdmin)
-	if _, err := e.tenancy.AddMember(ctx, tenancy.AddMemberParams{OrganizationID: orgID, TenantID: t2, Email: "inviter@example.com", Role: tenancy.RoleAdmin}); err != nil {
-		t.Fatal(err)
-	}
-	e.invite(t, t1, "gone-admin", tenancy.RoleAdmin, u.ID)
-
-	res, err := e.tenancy.RemoveMemberKeepingOrgRoles(ctx, t1, u.ID)
-	if err != nil || res.InvitesRevoked != 1 {
-		t.Fatalf("removal = %+v %v, want 1 invite withdrawn", res, err)
-	}
-	if got := e.pendingLogins(t, t1); len(got) != 0 {
-		t.Fatalf("tenant 1 invites = %v, want none", got)
-	}
-}

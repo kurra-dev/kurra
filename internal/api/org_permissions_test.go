@@ -250,7 +250,9 @@ func TestPermissionResolver_OrgRoleCache(t *testing.T) {
 var orgRoutePermissions = map[string]rbac.Permission{
 	"GET /api/v1/organizations/:org_id":                             rbac.PermissionOrganizationsRead,
 	"PUT /api/v1/organizations/:org_id":                             rbac.PermissionOrganizationsWrite,
+	"GET /api/v1/organizations/:org_id/roles":                       rbac.PermissionOrganizationsRead,
 	"GET /api/v1/organizations/:org_id/tenants":                     rbac.PermissionOrgTenantsRead,
+	"GET /api/v1/organizations/:org_id/tenants/:tenant_id/roles":    rbac.PermissionOrgTenantsRead,
 	"POST /api/v1/organizations/:org_id/tenants":                    rbac.PermissionOrgTenantsWrite,
 	"PUT /api/v1/organizations/:org_id/tenants/:tenant_id":          rbac.PermissionOrgTenantsWrite,
 	"DELETE /api/v1/organizations/:org_id/tenants/:tenant_id":       rbac.PermissionOrgTenantsWrite,

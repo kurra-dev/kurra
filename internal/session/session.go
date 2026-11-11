@@ -59,7 +59,8 @@ type Session struct {
 
 // Store issues, verifies, and revokes browser sessions.
 type Store interface {
-	// Create mints a new session for userID (a member of tenantID),
+	// Create mints a new session for userID (a member of tenantID; an
+	// empty tenantID is an organization session, see auth.Principal),
 	// absolute-expiring maxLifetime from now regardless of activity, and
 	// idle-expiring after idleTimeout of no use — whichever comes first
 	// (see Verify). userAgent/ip are stored for a future "list my
@@ -178,6 +179,16 @@ func CreateFrom(ctx context.Context, s Store, userID, tenantID, userAgent, ip st
 // ZeroTenant is the sentinel tenant id of a user-wide revocation — one
 // that fences every one of a user's sessions regardless of tenant.
 const ZeroTenant = "00000000-0000-0000-0000-000000000000"
+
+// FenceTenant is the tenant a session's revocation stamps are read for: its
+// own, or ZeroTenant for an organization session, which only a user-wide
+// revoke covers.
+func FenceTenant(tenantID string) string {
+	if tenantID == "" {
+		return ZeroTenant
+	}
+	return tenantID
+}
 
 // Revocations is the revocation fence behind every Store. A revoke stamps
 // the wall-clock time; Verify rejects a session whose auth_time is at or

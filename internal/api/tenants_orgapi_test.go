@@ -453,15 +453,14 @@ func TestCreateOrgTenant_GrantCreator(t *testing.T) {
 		}
 	})
 
-	t.Run("a role beyond the caller's own is refused and no tenant is created", func(t *testing.T) {
+	// The owner's authority over tenants is the organization role, not the
+	// tenant role the caller happens to be working in.
+	t.Run("an owner grants themselves admin whatever their current tenant role", func(t *testing.T) {
 		ft := newFakeOrgTenantTenancy(alice)
 		limited := withOrgRolePermissions(principalWithRole(t, store, userAdmin, uidAlice), tenancy.OrgRoleOwner)
 		rec, _ := create(ft, limited, map[string]any{"name": "n", "grant_creator": "admin"})
-		if rec.Code != http.StatusForbidden || decodeErr(t, rec).Error.Code != CodePermissionEscalation {
+		if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"creator_role":"admin"`) {
 			t.Fatalf("status = %d (%s)", rec.Code, rec.Body)
-		}
-		if len(ft.created) != 0 {
-			t.Fatal("tenant created despite the refused grant")
 		}
 	})
 

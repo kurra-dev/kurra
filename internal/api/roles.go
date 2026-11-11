@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
 // RoleResponse is one role (system or tenant-defined custom) with its full
@@ -101,30 +102,72 @@ func listRolesHandler(deps Deps) gin.HandlerFunc {
 		if !SameAdminTenant(c, tenantID) {
 			return
 		}
-		ctx := c.Request.Context()
-		roles, err := deps.RBAC.ListRoles(ctx, tenantID)
-		if err != nil {
-			WriteInternalError(c, err, "list roles")
-			return
-		}
-		// One PermissionsForRole call per role: a tenant has five system
-		// roles plus however many custom ones a person deliberately made.
-		usage, err := deps.RBAC.RoleUsageCounts(ctx, tenantID)
-		if err != nil {
-			WriteInternalError(c, err, "list roles")
-			return
-		}
-		out := make([]RoleResponse, len(roles))
-		for i, role := range roles {
-			perms, err := deps.RBAC.PermissionsForRole(ctx, role.ID)
-			if err != nil {
-				WriteInternalError(c, err, "list roles")
-				return
-			}
-			out[i] = NewRoleResponse(role, perms).WithUsage(usage[role.ID])
-		}
-		c.JSON(http.StatusOK, gin.H{"data": out})
+		writeTenantRoles(c, deps, tenantID)
 	}
+}
+
+// listOrgTenantRolesHandler is listRolesHandler from the organization: an
+// owner granting access to any tenant (a member, an SSO binding) picks from
+// that tenant's roles without working in it.
+//
+// @Summary		List a tenant's roles, from its organization
+// @Description	Every system role plus `tenant_id`'s own custom roles, as GET /tenants/{tenant_id}/roles answers. Requires the `org_tenants:read` permission on `org_id`; works from any tenant of the organization, or none.
+// @Tags			roles
+// @Produce		json
+// @Security		BearerAuth
+// @Param			org_id		path	string	true	"Organization ID"
+// @Param			tenant_id	path	string	true	"Tenant ID"
+// @Success		200	{object}	object{data=[]RoleResponse}
+// @Failure		403	{object}	ErrorEnvelope	"forbidden"
+// @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
+// @Failure		500	{object}	ErrorEnvelope	"internal_error"
+// @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/roles [get]
+func listOrgTenantRolesHandler(deps Deps) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		orgID := c.Param("org_id")
+		if !RequireOrgPermission(c, orgID, rbac.PermissionOrgTenantsRead) {
+			return
+		}
+		tenantID := c.Param("tenant_id")
+		tenant, err := deps.Tenancy.GetTenant(c.Request.Context(), tenantID)
+		if errors.Is(err, tenancy.ErrNotFound) || (err == nil && tenant.OrganizationID != orgID) {
+			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if err != nil {
+			WriteInternalError(c, err, "tenant lookup")
+			return
+		}
+		writeTenantRoles(c, deps, tenantID)
+	}
+}
+
+// writeTenantRoles answers every system role plus tenantID's custom roles,
+// each with its permissions and usage.
+func writeTenantRoles(c *gin.Context, deps Deps, tenantID string) {
+	ctx := c.Request.Context()
+	roles, err := deps.RBAC.ListRoles(ctx, tenantID)
+	if err != nil {
+		WriteInternalError(c, err, "list roles")
+		return
+	}
+	// One PermissionsForRole call per role: a tenant has five system
+	// roles plus however many custom ones a person deliberately made.
+	usage, err := deps.RBAC.RoleUsageCounts(ctx, tenantID)
+	if err != nil {
+		WriteInternalError(c, err, "list roles")
+		return
+	}
+	out := make([]RoleResponse, len(roles))
+	for i, role := range roles {
+		perms, err := deps.RBAC.PermissionsForRole(ctx, role.ID)
+		if err != nil {
+			WriteInternalError(c, err, "list roles")
+			return
+		}
+		out[i] = NewRoleResponse(role, perms).WithUsage(usage[role.ID])
+	}
+	c.JSON(http.StatusOK, gin.H{"data": out})
 }
 
 // @Summary		Get a tenant's role

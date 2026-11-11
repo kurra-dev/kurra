@@ -612,6 +612,15 @@ type Deps struct {
 	// advisories on the security advisories list; nil lists none.
 	ImageAdvisories ImageAdvisorySource `wire:"optional"`
 
+	// SSOGrants marks the members a single sign-on connection's rules
+	// granted on the member list; nil marks none.
+	SSOGrants SSOGrantSource `wire:"optional"`
+
+	// SSOAccess reports whether single sign-on's rules decide an
+	// organization's tenant access; while they do, the organization routes
+	// refuse to grant tenant access by hand. nil never refuses.
+	SSOAccess SSOTenantAccess `wire:"optional"`
+
 	// Blocklist optionally reports an artifact's current manual
 	// governance status (denylist/isolate) on the detail response — see
 	// cache.BlocklistChecker's doc. nil (the OSS default) means every
@@ -725,6 +734,9 @@ type Deps struct {
 	// above, this isn't an enterprise-only capability — it's core OSS
 	// behavior that just happens to be off until configured.
 	GitHubAuth *githubauth.Handler `wire:"optional"`
+	// SignInProviders are sign-in methods an edition offers beside GitHub
+	// (GET /oauth/providers).
+	SignInProviders []SignInProvider `wire:"optional"`
 	// GitHubUsers resolves an invited GitHub login to the numeric id the
 	// invite is bound to. nil uses GitHubAuth; with neither, invites cannot
 	// be created.
@@ -1396,6 +1408,7 @@ func NewRouter(deps Deps) http.Handler {
 	// Every tenant in the organization — see listOrgTenantsHandler's doc
 	// for how this differs from tenants/mine below.
 	orgs.GET("/tenants", RequireAdminPermission(rbac.PermissionOrgTenantsRead), listOrgTenantsHandler(deps))
+	orgs.GET("/tenants/:tenant_id/roles", RequireAdminPermission(rbac.PermissionOrgTenantsRead), listOrgTenantRolesHandler(deps))
 	orgs.POST("/tenants", RequireAdminPermission(rbac.PermissionOrgTenantsWrite), createOrgTenantHandler(deps))
 	// Renaming/deleting a tenant are the other half of that same
 	// org-level lifecycle decision — see updateOrgTenantHandler/
@@ -1452,6 +1465,7 @@ func NewRouter(deps Deps) http.Handler {
 	// sub-resource above.
 	orgs.GET("", RequireAdminPermission(rbac.PermissionOrganizationsRead), getOrganizationHandler(deps))
 	orgs.PUT("", RequireAdminPermission(rbac.PermissionOrganizationsWrite), updateOrganizationHandler(deps))
+	orgs.GET("/roles", RequireAdminPermission(rbac.PermissionOrganizationsRead), listOrgRolesHandler(deps))
 	if deps.OrgMemberships != nil {
 		memberships := orgs.Group("/memberships")
 		memberships.GET("", RequireAdminPermission(rbac.PermissionOrgMembershipsRead), listOrgMembershipsHandler(deps))

@@ -29,13 +29,18 @@ type meResponse struct {
 	// ServicePrincipalID is set when the caller is a service principal's
 	// token; user_id is then empty.
 	ServicePrincipalID string `json:"service_principal_id,omitempty"`
-	Role               string `json:"role"`
+	// Role is the caller's role in its current tenant; null for an
+	// organization session, which has no tenant.
+	Role *string `json:"role" extensions:"x-nullable"`
 	// OrgRole is the caller's role in its organization: null when it has
 	// none, and always null for an unattributed token or a service
 	// principal. The org-scoped permissions it grants are already in
 	// permissions.
-	OrgRole      *string        `json:"org_role" enums:"owner,auditor,viewer" extensions:"x-nullable"`
-	Tenant       meTenant       `json:"tenant"`
+	OrgRole *string `json:"org_role" enums:"owner,auditor,viewer" extensions:"x-nullable"`
+	// Tenant is the tenant the caller is working in; null for an
+	// organization session: someone with an organization role and no
+	// tenant membership, who can use only the organization's own routes.
+	Tenant       *meTenant      `json:"tenant" extensions:"x-nullable"`
 	Organization meOrganization `json:"organization"`
 
 	// The caller's full set of resolved permissions, sorted for a stable
@@ -93,10 +98,17 @@ func meHandler(deps Deps) gin.HandlerFunc {
 		principal := PrincipalFrom(c)
 		ctx := c.Request.Context()
 
-		tenant, err := deps.Tenancy.GetTenant(ctx, principal.TenantID)
-		if err != nil {
-			WriteInternalError(c, err, "tenant lookup")
-			return
+		var tenant *meTenant
+		var role *string
+		if principal.TenantID != "" {
+			t, err := deps.Tenancy.GetTenant(ctx, principal.TenantID)
+			if err != nil {
+				WriteInternalError(c, err, "tenant lookup")
+				return
+			}
+			tenant = &meTenant{ID: t.ID, Name: t.Name, Slug: t.Slug}
+			name := string(principal.Role)
+			role = &name
 		}
 		organization, err := deps.Org.GetOrganization(ctx, principal.OrganizationID)
 		if err != nil {
@@ -124,7 +136,9 @@ func meHandler(deps Deps) gin.HandlerFunc {
 		sort.Strings(permissions)
 
 		var lifetime *meTokenLifetime
-		if settings, err := tenancy.EffectiveSettings(ctx, deps.Tenancy, deps.Org, principal.TenantID); err != nil {
+		if tenant == nil {
+			// No tenant, so no personal tokens to mint.
+		} else if settings, err := tenancy.EffectiveSettings(ctx, deps.Tenancy, deps.Org, principal.TenantID); err != nil {
 			slog.WarnContext(ctx, "resolving token lifetime failed", "tenant_id", principal.TenantID, "error", err)
 		} else {
 			defaultDays, ceiling, capped := tokenLifetimeDefaults(settings)
@@ -137,10 +151,10 @@ func meHandler(deps Deps) gin.HandlerFunc {
 		c.JSON(http.StatusOK, meResponse{
 			UserID:             principal.UserID,
 			ServicePrincipalID: principal.ServicePrincipalID,
-			Role:               string(principal.Role),
+			Role:               role,
 			OrgRole:            meOrgRole(c, deps, principal),
 			Permissions:        permissions,
-			Tenant:             meTenant{ID: tenant.ID, Name: tenant.Name, Slug: tenant.Slug},
+			Tenant:             tenant,
 			Organization: meOrganization{
 				ID:   organization.ID,
 				Name: organization.Name,
