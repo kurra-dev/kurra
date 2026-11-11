@@ -3670,6 +3670,151 @@
                 }
             }
         },
+        "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/pending-links/unclaimed": {
+            "get": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Lists the organization's accounts that have never signed in (no single sign-on identity on any connection, no GitHub identity), by email: an admin added them, and nobody has signed in as them yet.\nA new identity provider subject with one of these emails signs in as the account only through a link (see the pending-links routes).",
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
+                "summary": "List the accounts that have never signed in",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "OK",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/SSOUnclaimedAccount"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            },
+            "post": {
+                "security": [
+                    {
+                        "BearerAuth": []
+                    }
+                ],
+                "description": "Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement.\nArms a link on this connection for each account that has never signed in (see the unclaimed list), as one link per account would, replacing the account's earlier live link on the connection. Each lasts `expires_in_hours` (1 to 720, 168 when omitted) and may be used by any subject with the account's email. Each link is audited.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "sso",
+                    "enterprise"
+                ],
+                "summary": "Link every account that has never signed in",
+                "parameters": [
+                    {
+                        "type": "string",
+                        "description": "Organization ID",
+                        "name": "org_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "type": "string",
+                        "description": "Connection ID",
+                        "name": "connection_id",
+                        "in": "path",
+                        "required": true
+                    },
+                    {
+                        "description": "The links' lifetime",
+                        "name": "body",
+                        "in": "body",
+                        "schema": {
+                            "$ref": "#/definitions/SSOArmUnclaimedRequest"
+                        }
+                    }
+                ],
+                "responses": {
+                    "201": {
+                        "description": "the links armed, by email",
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "data": {
+                                    "type": "array",
+                                    "items": {
+                                        "$ref": "#/definitions/SSOPendingLink"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "bad_request: malformed body",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "403": {
+                        "description": "forbidden",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "404": {
+                        "description": "not_found",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    },
+                    "422": {
+                        "description": "validation_error",
+                        "schema": {
+                            "$ref": "#/definitions/ApiErrorResponse"
+                        }
+                    }
+                }
+            }
+        },
         "/api/v1/organizations/{org_id}/sso-connections/{connection_id}/pending-links/{link_id}": {
             "delete": {
                 "security": [
@@ -29687,6 +29832,15 @@
                 }
             }
         },
+        "SSOArmUnclaimedRequest": {
+            "type": "object",
+            "properties": {
+                "expires_in_hours": {
+                    "description": "ExpiresInHours is each link's lifetime: 1 to 720, 168 when omitted.",
+                    "type": "integer"
+                }
+            }
+        },
         "SSOPendingLink": {
             "type": "object",
             "required": [
@@ -29744,6 +29898,21 @@
                 },
                 "user_id": {
                     "description": "UserID is the existing user the next new subject signing in with their\nemail becomes. Give it or Email, not both.",
+                    "type": "string"
+                }
+            }
+        },
+        "SSOUnclaimedAccount": {
+            "type": "object",
+            "required": [
+                "email",
+                "id"
+            ],
+            "properties": {
+                "email": {
+                    "type": "string"
+                },
+                "id": {
                     "type": "string"
                 }
             }

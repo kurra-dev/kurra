@@ -17,6 +17,7 @@ import type {
   SsoConnection,
   SsoOrgRoleRule,
   SsoPendingLink,
+  SsoUnclaimedAccount,
   UpdateSsoBindingBody,
   UpdateSsoConnectionBody,
 } from "../types-sso";
@@ -30,6 +31,7 @@ export const ssoKeys = {
     ["sso", orgId, "org-role-rules", connectionId] as const,
   pendingLinks: (orgId: string, connectionId: string) =>
     ["sso", orgId, "pending-links", connectionId] as const,
+  unclaimed: (orgId: string) => ["sso", orgId, "unclaimed"] as const,
 };
 
 const base = (orgId: string) =>
@@ -107,7 +109,42 @@ export const ssoApi = {
       "DELETE",
       `${one(orgId, id)}/pending-links/${encodeURIComponent(linkId)}`,
     ),
+  unclaimed: (orgId: string, id: string, signal?: AbortSignal) =>
+    request<{ data: SsoUnclaimedAccount[] }>(
+      "GET",
+      `${one(orgId, id)}/pending-links/unclaimed`,
+      undefined,
+      { signal },
+    ).then(unwrap),
+  linkUnclaimed: (orgId: string, id: string) =>
+    request<{ data: SsoPendingLink[] }>(
+      "POST",
+      `${one(orgId, id)}/pending-links/unclaimed`,
+      {},
+    ).then(unwrap),
 };
+
+/** The organization's accounts that have never signed in (the same through any connection). */
+export function useSsoUnclaimedAccounts(
+  orgId: string,
+  connectionId: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ssoKeys.unclaimed(orgId),
+    queryFn: ({ signal }) => ssoApi.unclaimed(orgId, connectionId, signal),
+    enabled,
+  });
+}
+
+/** Link every account that has never signed in to one connection. */
+export function useLinkUnclaimedAccounts(orgId: string, connectionId: string) {
+  const refresh = useRefreshPendingLinks(orgId, connectionId);
+  return useMutation({
+    mutationFn: () => ssoApi.linkUnclaimed(orgId, connectionId),
+    onSuccess: refresh,
+  });
+}
 
 /** One connection's pending account links, newest first (only live, unexpired ones). */
 export function useSsoPendingLinks(
