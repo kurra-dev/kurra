@@ -10145,12 +10145,6 @@ msgstr ""
 msgid "org-members.roles-heading"
 msgstr ""
 
-#. Button that collapses the permissions of one organization role. The placeholder is the role name, such as Owner.
-#. js-lingui-explicit-id
-#: src/app/screens/org-members/org-members.messages.ts
-msgid "org-members.roles-hide-permissions"
-msgstr ""
-
 #. Error in the Organization roles section. The placeholder is a sentence with the reason.
 #. js-lingui-explicit-id
 #: src/app/screens/org-members/org-members.messages.ts
@@ -10163,28 +10157,10 @@ msgstr ""
 msgid "org-members.roles-note"
 msgstr ""
 
-#. Shown beside a permission key the permission catalog doesn't describe, or while the catalog is unavailable.
-#. js-lingui-explicit-id
-#: src/app/screens/org-members/org-members.messages.ts
-msgid "org-members.roles-permission-unknown"
-msgstr ""
-
-#. Accessible name of the list of one organization role's permissions. The placeholder is the role name.
-#. js-lingui-explicit-id
-#: src/app/screens/org-members/org-members.messages.ts
-msgid "org-members.roles-permissions-label"
-msgstr ""
-
 #. Button that reloads the organization roles after an error.
 #. js-lingui-explicit-id
 #: src/app/screens/org-members/org-members.messages.ts
 msgid "org-members.roles-retry"
-msgstr ""
-
-#. Button that reveals the permissions of one organization role. The number is how many; the placeholder is the role name, such as Owner.
-#. js-lingui-explicit-id
-#: src/app/screens/org-members/org-members.messages.ts
-msgid "org-members.roles-show-permissions"
 msgstr ""
 
 #. Accessible name of a table row. The placeholders are an email address and an organization role name.
