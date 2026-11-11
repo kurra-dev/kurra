@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { APIError } from "../../../lib/api";
-import type { TrustPolicy } from "../../../lib/types-workload-identity";
+import { APIError } from "../../lib/api";
+import type { TrustPolicy } from "../../lib/types-workload-identity";
 import {
   appliedFilterCount,
   createInput,
@@ -51,7 +51,6 @@ describe("the overlay params", () => {
         wiDelete: "p3",
         wiQ: "api",
         wiProvider: "gitlab_ci,github_actions",
-        wiTenant: "current",
         other: "x",
       }),
     ).toEqual({
@@ -61,12 +60,10 @@ describe("the overlay params", () => {
       wiDelete: "p3",
       wiQ: "api",
       wiProvider: "gitlab_ci,github_actions",
-      wiTenant: "current",
     });
     expect(
       validateWorkloadIdentitySearch({
         wiNew: "yes",
-        wiTenant: "all",
         wiQ: "",
       }),
     ).toEqual({});
@@ -76,9 +73,7 @@ describe("the overlay params", () => {
     expect(providerFilter({ wiProvider: "a,b,a" })).toEqual(["a", "b"]);
     expect(providerFilter({})).toEqual([]);
     expect(appliedFilterCount({})).toBe(0);
-    expect(
-      appliedFilterCount({ wiQ: " x ", wiProvider: "a", wiTenant: "current" }),
-    ).toBe(3);
+    expect(appliedFilterCount({ wiQ: " x ", wiProvider: "a" })).toBe(2);
   });
 });
 
@@ -140,12 +135,11 @@ describe("the form's draft", () => {
       registryIds: ["r1"],
       repositoryId: " 12 ",
     };
-    expect(createInput(draft, "t9")).toEqual({
+    expect(createInput(draft)).toEqual({
       provider: "github_actions",
       repository: "my-org/web",
       ref: "refs/heads/main",
       environment: "",
-      tenant_id: "t9",
       service_principal_id: "sp1",
       permissions: ["npm:publish", "npm:pull"],
       registry_scope: "all",
@@ -153,7 +147,7 @@ describe("the form's draft", () => {
       repository_id: "12",
     });
     expect(
-      createInput({ ...draft, registryScope: "selected" }, "t9").registry_ids,
+      createInput({ ...draft, registryScope: "selected" }).registry_ids,
     ).toEqual(["r1"]);
   });
 
@@ -241,16 +235,21 @@ describe("server refusals", () => {
         { field: "registry_scope", message: "all" },
       ]),
     ).toEqual({ kind: "escalation", keys: ["npm:publish"], registries: true });
-    expect(
-      refuse(403, "forbidden", "switch", [
-        { field: "tenant_id", message: "x" },
-      ]),
-    ).toEqual({ kind: "wrong-tenant" });
     expect(refuse(403, "forbidden", "insufficient permission")).toEqual({
       kind: "forbidden",
     });
     expect(refuse(404, "not_found", "gone")).toEqual({ kind: "gone" });
-    expect(refuse(409, "conflict", "ties")).toEqual({ kind: "conflict" });
+    expect(refuse(409, "conflict", "ties")).toEqual({
+      kind: "conflict",
+      otherTenant: false,
+    });
+    expect(
+      refuse(
+        409,
+        "conflict",
+        "policy ties the specificity of another tenant's policy for overlapping claims",
+      ),
+    ).toEqual({ kind: "conflict", otherTenant: true });
     expect(
       refuse(422, "validation_error", "role", [
         {
@@ -309,7 +308,12 @@ describe("the dry run", () => {
     expect(testVerdict(hit, base)).toEqual({ kind: "used" });
     expect(
       testVerdict({ ...hit, selected: false }, { ...base, id: "p2" }),
-    ).toEqual({ kind: "shadowed", by: "p2" });
+    ).toEqual({ kind: "shadowed", by: "p2", otherTenant: false });
+    expect(testVerdict({ ...hit, selected: false }, null, true)).toEqual({
+      kind: "shadowed",
+      by: "",
+      otherTenant: true,
+    });
     expect(
       testVerdict(
         {

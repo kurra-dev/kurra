@@ -24,7 +24,6 @@ const AUDITOR_KEYS = [
   "org_memberships:read",
   "sso_connections:read",
   "network_allowlist:read",
-  "workload_identity:read",
   "org_audit:read",
 ];
 const OWNER_KEYS = [

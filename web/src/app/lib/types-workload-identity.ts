@@ -1,5 +1,5 @@
-// Shapes for Organization > Settings > Workload identity (enterprise/workloadidentity/routes.go, providers.go,
-// policy.go), from the generated schema.
+// Shapes for Access > Workload identity (enterprise/workloadidentity/routes.go, providers.go, policy.go), from the
+// generated schema.
 import { allOf, type Schema } from "./api-types";
 import type { Body } from "./request-body";
 
@@ -17,7 +17,6 @@ export interface PolicyPage {
 export interface PolicyFilter {
   q?: string | undefined;
   providers?: readonly string[] | undefined;
-  tenantId?: string | undefined;
 }
 
 /** What one policy field means for one provider. */
@@ -33,7 +32,6 @@ export type CreatePolicyInput = Body<
   | "repository"
   | "ref"
   | "environment"
-  | "tenant_id"
   | "service_principal_id"
   | "permissions"
   | "registry_scope"

@@ -1637,10 +1637,7 @@ definitions:
       service_principal_id:
         description: |-
           ServicePrincipalID owns every token the policy mints; a service
-          principal of tenant_id.
-        type: string
-      tenant_id:
-        description: TenantID must be the caller's current tenant.
+          principal of the tenant.
         type: string
     required:
     - permissions
@@ -1648,7 +1645,6 @@ definitions:
     - registry_scope
     - repository
     - service_principal_id
-    - tenant_id
     type: object
   CreatedTenant:
     properties:
@@ -5317,12 +5313,18 @@ definitions:
       winner:
         allOf:
         - $ref: '#/definitions/WorkloadIdentityTrustPolicy'
-        description: Winner is that policy.
+        description: Winner is that policy; null when it belongs to another tenant.
         x-nullable: true
+      winner_in_other_tenant:
+        description: |-
+          WinnerInOtherTenant is true when the policy an exchange would use
+          belongs to another tenant of the organization.
+        type: boolean
     required:
     - matched
     - results
     - winner
+    - winner_in_other_tenant
     type: object
   TestWorkloadIdentityTrustPolicyResult:
     properties:
@@ -5541,8 +5543,7 @@ definitions:
       service_principal_id:
         description: |-
           ServicePrincipalID, Permissions, RegistryScope and RegistryIDs are
-          checked as on create (the policy's tenant is the caller's current one)
-          when any of them changes.
+          checked as on create when any of them changes.
         type: string
     type: object
   UpstreamAllowlistEntry:
@@ -9826,339 +9827,6 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
       summary: Exchange a CI-issued identity token for a kurra token
-      tags:
-      - workload-identity
-      - enterprise
-  /api/v1/organizations/{org_id}/workload-identity/providers:
-    get:
-      description: |-
-        Requires the `workload_identity:read` permission on `org_id` and the workload_identity entitlement.
-        Only providers this server has registered are listed. Each carries its issuer, the audience
-        every token must be requested with, what each policy field means for it and an example.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/WorkloadIdentityProvider'
-                type: array
-            type: object
-        "403":
-          description: 'forbidden: organization mismatch, insufficient permission
-            or unlicensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List the CI providers trust policies can name
-      tags:
-      - workload-identity
-      - enterprise
-  /api/v1/organizations/{org_id}/workload-identity/trust-policies:
-    get:
-      description: |-
-        Requires the `workload_identity:read` permission on `org_id`, held by the owner and auditor organization roles.
-        Newest first, keyset on (created_at, id). With neither `limit` nor `cursor` the list comes in one go (capped at 1000);
-        `meta.total` (the filtered count) is always present. Each policy carries the names of its tenant, service principal and creator.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: Keep only these providers (repeatable or comma list)
-        in: query
-        name: provider
-        type: string
-      - description: Keep only this tenant's policies
-        in: query
-        name: tenant_id
-        type: string
-      - description: Case-insensitive substring of a pattern, the service principal's
-          name or the tenant's name (max 200)
-        in: query
-        name: q
-        type: string
-      - description: Opaque pagination cursor from a prior response's meta.next_cursor
-        in: query
-        name: cursor
-        type: string
-      - description: Page size (default 50, max 200); sending it selects paged mode
-        in: query
-        name: limit
-        type: integer
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            properties:
-              data:
-                items:
-                  $ref: '#/definitions/WorkloadIdentityTrustPolicy'
-                type: array
-              meta:
-                $ref: '#/definitions/WorkloadIdentityTrustPolicyListMeta'
-            type: object
-        "400":
-          description: 'bad_request: invalid cursor'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: organization mismatch, insufficient permission
-            or unlicensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: malformed tenant_id or an overlong q'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: List an organization's CI workload-identity trust policies
-      tags:
-      - workload-identity
-      - enterprise
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Requires the `workload_identity:write` permission on `org_id` (owner organization role)
-        and `service_principals:write` in `tenant_id`, which must be the caller's current
-        tenant: an owner manages another tenant's policies by switching to it.
-        A matching workload gets a token owned by `service_principal_id` (a service principal
-        of the tenant) holding exactly `permissions` and the registry scope. `permissions`:
-        registry permissions only, each held by the caller (403 permission_escalation
-        otherwise) and granted by the principal's role (422 otherwise). `registry_scope`:
-        `all`, or `selected` with `registry_ids` of the tenant that the caller may use.
-        `role` is no longer accepted (422).
-        repository/ref accept an exact string or a glob ("*"/"?", path.Match syntax — never
-        crosses a "/"); environment is exact-match only. A policy that would tie an existing
-        one's specificity score while still able to match overlapping claims is rejected.
-        Every refusal after the organization checks is audited as
-        `workload_identity.trust_policy.create_refused`.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: Trust policy
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/CreateWorkloadIdentityTrustPolicyRequest'
-      produces:
-      - application/json
-      responses:
-        "201":
-          description: Created
-          schema:
-            $ref: '#/definitions/WorkloadIdentityTrustPolicy'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: organization or tenant mismatch, insufficient permission
-            or unlicensed; permission_escalation: a permission or registry the caller
-            does not hold'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: identical or ambiguously-overlapping policy already
-            exists'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: role sent, unknown provider, unknown service
-            principal, a permission that is not a registry permission or that the
-            principal''s role does not grant, bad registry scope or unknown registry,
-            bad repository ids'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Add a CI workload-identity trust policy
-      tags:
-      - workload-identity
-      - enterprise
-  /api/v1/organizations/{org_id}/workload-identity/trust-policies/{policy_id}:
-    delete:
-      description: Requires the `workload_identity:write` permission on `org_id`,
-        held by the owner organization role.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: Trust policy ID
-        in: path
-        name: policy_id
-        required: true
-        type: string
-      produces:
-      - application/json
-      responses:
-        "204":
-          description: no body
-        "403":
-          description: 'forbidden: organization mismatch, insufficient permission
-            or unlicensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "404":
-          description: not_found
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Remove a CI workload-identity trust policy
-      tags:
-      - workload-identity
-      - enterprise
-    patch:
-      consumes:
-      - application/json
-      description: |-
-        Requires the `workload_identity:write` permission on `org_id` (owner organization role)
-        and `service_principals:write` in the policy's tenant, which must be the caller's current
-        tenant. A key present is set, an absent key is left as it is. The provider and tenant of a
-        policy cannot change (422): delete it and add another. The same validation as on create
-        applies, and the scope fields (service principal, permissions, registry scope, registries)
-        are held to the escalation rules only when one of them changes. Audited as
-        `workload_identity.trust_policy.update` (the policy, and each changed field's old and new value, in Metadata).
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: Trust policy ID
-        in: path
-        name: policy_id
-        required: true
-        type: string
-      - description: Fields to change
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/UpdateWorkloadIdentityTrustPolicyRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/WorkloadIdentityTrustPolicy'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: organization or tenant mismatch, insufficient permission
-            or unlicensed; permission_escalation: a permission or registry the caller
-            does not hold'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "404":
-          description: not_found
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "409":
-          description: 'conflict: identical or ambiguously-overlapping policy already
-            exists'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: as on create, or a provider or tenant change'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Change a CI workload-identity trust policy
-      tags:
-      - workload-identity
-      - enterprise
-  /api/v1/organizations/{org_id}/workload-identity/trust-policies/test:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Requires the `workload_identity:read` permission on `org_id`. Mints nothing and verifies no
-        token: it runs the sample claims through the same matching an exchange uses and reports, per
-        policy of the provider, whether it matches and the first condition that fails, plus the
-        winning policy. Not audited.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: Sample claims
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/TestWorkloadIdentityTrustPolicyRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/TestWorkloadIdentityTrustPolicyResponse'
-        "400":
-          description: 'bad_request: malformed body'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "403":
-          description: 'forbidden: organization mismatch, insufficient permission
-            or unlicensed'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: 'validation_error: unknown provider, malformed policy_id or
-            an overlong value'
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "500":
-          description: internal_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Try claims against the trust policies
       tags:
       - workload-identity
       - enterprise
@@ -20581,6 +20249,333 @@ paths:
       summary: Revoke one of a user's sessions
       tags:
       - users
+  /api/v1/tenants/{tenant_id}/workload-identity/providers:
+    get:
+      description: |-
+        Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's
+        current tenant, and the workload_identity entitlement. Only providers this server has
+        registered are listed. Each carries its issuer, the audience every token must be requested
+        with, what each policy field means for it and an example.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/WorkloadIdentityProvider'
+                type: array
+            type: object
+        "403":
+          description: 'forbidden: tenant mismatch, insufficient permission or unlicensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List the CI providers a tenant's trust policies can name
+      tags:
+      - workload-identity
+      - enterprise
+  /api/v1/tenants/{tenant_id}/workload-identity/trust-policies:
+    get:
+      description: |-
+        Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's current
+        tenant (held by the admin, security_manager and auditor tenant roles).
+        Newest first, keyset on (created_at, id). With neither `limit` nor `cursor` the list comes in one go (capped at 1000);
+        `meta.total` (the filtered count) is always present. Each policy carries the names of its service principal and creator.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Keep only these providers (repeatable or comma list)
+        in: query
+        name: provider
+        type: string
+      - description: Case-insensitive substring of a pattern or the service principal's
+          name (max 200)
+        in: query
+        name: q
+        type: string
+      - description: Opaque pagination cursor from a prior response's meta.next_cursor
+        in: query
+        name: cursor
+        type: string
+      - description: Page size (default 50, max 200); sending it selects paged mode
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/WorkloadIdentityTrustPolicy'
+                type: array
+              meta:
+                $ref: '#/definitions/WorkloadIdentityTrustPolicyListMeta'
+            type: object
+        "400":
+          description: 'bad_request: invalid cursor'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch, insufficient permission or unlicensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: an overlong q'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a tenant's CI workload-identity trust policies
+      tags:
+      - workload-identity
+      - enterprise
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `workload_identity:write` and `service_principals:write` permissions in
+        `tenant_id`, which must be the caller's current tenant (the admin tenant role holds both).
+        A matching workload gets a token owned by `service_principal_id` (a service principal
+        of the tenant) holding exactly `permissions` and the registry scope. `permissions`:
+        registry permissions only, each held by the caller (403 permission_escalation
+        otherwise) and granted by the principal's role (422 otherwise). `registry_scope`:
+        `all`, or `selected` with `registry_ids` of the tenant that the caller may use.
+        `role` is no longer accepted (422).
+        repository/ref accept an exact string or a glob ("*"/"?", path.Match syntax — never
+        crosses a "/"); environment is exact-match only. A policy that would tie an existing
+        one's specificity score while still able to match overlapping claims is rejected, whichever
+        tenant of the organization holds it: an exchange matches across the organization.
+        Every refusal after the tenant checks is audited as
+        `workload_identity.trust_policy.create_refused`.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Trust policy
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/CreateWorkloadIdentityTrustPolicyRequest'
+      produces:
+      - application/json
+      responses:
+        "201":
+          description: Created
+          schema:
+            $ref: '#/definitions/WorkloadIdentityTrustPolicy'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch, insufficient permission or unlicensed;
+            permission_escalation: a permission or registry the caller does not hold'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: identical or ambiguously-overlapping policy already
+            exists'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: role sent, unknown provider, unknown service
+            principal, a permission that is not a registry permission or that the
+            principal''s role does not grant, bad registry scope or unknown registry,
+            bad repository ids'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Add a CI workload-identity trust policy
+      tags:
+      - workload-identity
+      - enterprise
+  /api/v1/tenants/{tenant_id}/workload-identity/trust-policies/{policy_id}:
+    delete:
+      description: |-
+        Requires the `workload_identity:write` permission in `tenant_id`, which must be the caller's
+        current tenant (held by the admin tenant role). Another tenant's policy is not found.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Trust policy ID
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "204":
+          description: no body
+        "403":
+          description: 'forbidden: tenant mismatch, insufficient permission or unlicensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Remove a CI workload-identity trust policy
+      tags:
+      - workload-identity
+      - enterprise
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `workload_identity:write` and `service_principals:write` permissions in
+        `tenant_id`, which must be the caller's current tenant; another tenant's policy is not found.
+        A key present is set, an absent key is left as it is. The provider of a policy cannot
+        change (422): delete it and add another. The same validation as on create
+        applies, and the scope fields (service principal, permissions, registry scope, registries)
+        are held to the escalation rules only when one of them changes. Audited as
+        `workload_identity.trust_policy.update` (the policy, and each changed field's old and new value, in Metadata).
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Trust policy ID
+        in: path
+        name: policy_id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateWorkloadIdentityTrustPolicyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/WorkloadIdentityTrustPolicy'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch, insufficient permission or unlicensed;
+            permission_escalation: a permission or registry the caller does not hold'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: identical or ambiguously-overlapping policy already
+            exists'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: as on create, or a provider change'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change a CI workload-identity trust policy
+      tags:
+      - workload-identity
+      - enterprise
+  /api/v1/tenants/{tenant_id}/workload-identity/trust-policies/test:
+    post:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `workload_identity:read` permission in `tenant_id`, which must be the caller's
+        current tenant. Mints nothing and verifies no token: it runs the sample claims through the
+        same matching an exchange uses, across every tenant of the organization, and reports per
+        policy of this tenant whether it matches and the first condition that fails, plus the
+        winning policy, or `winner_in_other_tenant` when another tenant's policy would win. Not audited.
+      parameters:
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: Sample claims
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/TestWorkloadIdentityTrustPolicyRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/TestWorkloadIdentityTrustPolicyResponse'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: 'forbidden: tenant mismatch, insufficient permission or unlicensed'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: 'validation_error: unknown provider, malformed policy_id or
+            an overlong value'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Try claims against a tenant's trust policies
+      tags:
+      - workload-identity
+      - enterprise
   /apk/{slug}/{path}:
     get:
       parameters:
