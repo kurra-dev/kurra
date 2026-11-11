@@ -7,10 +7,17 @@ export type SsoConnection = Schema<"SsoConnection">;
 
 export type SsoProtocol = SsoConnection["protocol"];
 
-/** One rule: an attribute value mapped to one (tenant, role). Several rules may share an attribute and value. */
-export type SsoMappingRule = Schema<"SsoMappingRule">;
+/** One tenant binding: an attribute value (or, both empty, the tenant's catch-all) giving one role in one tenant. */
+export type SsoBinding = Schema<"SsoBinding">;
 
-export type SsoMappingTarget = Schema<"SsoMappingTarget">;
+export type SsoBindingTarget = Schema<"SsoBindingTarget">;
+
+export type CreateSsoBindingsBody = Schema<"CreateSsoBindingsRequest">;
+
+export type UpdateSsoBindingBody = Schema<"UpdateSsoBindingRequest">;
+
+/** An attribute value mapped to an organization role. Only the server's config file sets these. */
+export type SsoOrgRoleRule = Schema<"SsoOrgRoleRule">;
 
 export type CreateSsoConnectionBody = Body<
   Schema<"CreateSsoConnectionRequest">,
@@ -20,9 +27,3 @@ export type CreateSsoConnectionBody = Body<
 export type UpdateSsoConnectionBody = Body<
   Schema<"UpdateSsoConnectionRequest">
 >;
-
-export type SsoPreviewGrant = Schema<"SsoPreviewGrant">;
-
-export type SsoPreviewSkipped = Schema<"SsoPreviewSkipped">;
-
-export type SsoMappingPreview = Schema<"SsoMappingPreview">;

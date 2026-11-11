@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { resolvePageSize } from "@/components/pagination";
 
 import { advisoriesOptions } from "../../lib/queries/advisories";
-import type { Me } from "../../lib/types";
+import type { TenantMe } from "../../lib/types";
 import {
   ADVISORIES_TABLE_ID,
   advisoryFilters,
@@ -18,7 +18,7 @@ import {
  */
 export function prefetchAdvisories(
   queryClient: QueryClient,
-  me: Me,
+  me: TenantMe,
   search: AdvisoriesSearch,
 ) {
   if (!me.permissions.includes("governance:read")) return;

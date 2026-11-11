@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import type { SsoMappingRule } from "../../../lib/types-sso";
+import type { SsoBinding, SsoConnection } from "../../../lib/types-sso";
 import {
+  connectionsByUse,
   daysUntil,
-  groupRules,
+  groupBindings,
   httpsUrlProblem,
-  parseClaimLines,
+  moveBinding,
   parseScopes,
   targetField,
+  tenantBindings,
   validateConnection,
   type ConnectionFormValues,
 } from "./sso-model";
@@ -106,71 +108,47 @@ describe("connection validation", () => {
   });
 });
 
-describe("rule groups", () => {
-  const rule = (
-    id: string,
-    attribute: string,
-    value: string,
-    tenant: string,
-    role: string,
-  ): SsoMappingRule => ({
-    id,
-    organization_id: "o",
-    connection_id: "c",
-    attribute,
-    match: "exact",
-    value,
-    tenant_id: tenant,
-    role,
-    created_at: "2026-03-14T10:00:00Z",
-  });
+describe("tenant bindings", () => {
   const names: Record<string, string> = { t1: "Platform", t2: "Payments" };
+  const bind = (id: string, tenant: string, position: number): SsoBinding => ({
+    id,
+    connection_id: "c",
+    tenant: { id: tenant, name: names[tenant] ?? tenant },
+    attribute: position === 0 ? "" : "groups",
+    value: position === 0 ? "" : "eng",
+    catch_all: position === 0,
+    position,
+    role: { id: "reader", name: "reader" },
+    created_at: "2026-03-14T10:00:00Z",
+    updated_at: "2026-03-14T10:00:00Z",
+  });
 
-  it("puts one value's tenants in one group, ordered by tenant name then role", () => {
-    const groups = groupRules(
-      [
-        rule("1", "groups", "eng", "t1", "reader"),
-        rule("2", "groups", "ops", "t1", "admin"),
-        rule("3", "groups", "eng", "t2", "publisher"),
-        rule("4", "dept", "eng", "t1", "reader"),
-        rule("5", "groups", "eng", "t1", "auditor"),
-      ],
-      (id) => names[id] ?? id,
-    );
-    expect(groups.map((g) => [g.attribute, g.value])).toEqual([
-      ["dept", "eng"],
-      ["groups", "eng"],
-      ["groups", "ops"],
+  it("groups by tenant name, explicit bindings by position, the catch-all apart", () => {
+    const groups = groupBindings([
+      bind("a", "t1", 2),
+      bind("b", "t1", 0),
+      bind("c", "t2", 1),
+      bind("d", "t1", 1),
     ]);
-    expect(groups[1]?.rules.map((r) => r.id)).toEqual(["3", "5", "1"]);
+    expect(groups.map((g) => g.tenant.name)).toEqual(["Payments", "Platform"]);
+    expect(groups[1]?.explicit.map((b) => b.id)).toEqual(["d", "a"]);
+    expect(groups[1]?.catchAll?.id).toBe("b");
+    expect(groups[0]?.catchAll).toBeUndefined();
   });
 
-  it("keeps a value that looks like another group's key apart", () => {
-    const groups = groupRules(
-      [
-        rule("1", "a", "b,c", "t1", "reader"),
-        rule("2", "a,b", "c", "t1", "reader"),
-      ],
-      (id) => id,
-    );
-    expect(groups).toHaveLength(2);
-  });
-});
-
-describe("the sample sign-in", () => {
-  it("collects name=value lines, repeats of a name, and values holding =", () => {
-    expect(
-      parseClaimLines("groups=eng\n\ngroups=on-call\nurl=https://x/?a=b\r\n"),
-    ).toEqual({
-      attributes: { groups: ["eng", "on-call"], url: ["https://x/?a=b"] },
-      badLines: [],
-    });
+  it("moves one binding a place up or down, and not past either end", () => {
+    expect(moveBinding(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
+    expect(moveBinding(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"]);
+    expect(moveBinding(["a", "b"], "a", -1)).toBeUndefined();
+    expect(moveBinding(["a", "b"], "b", 1)).toBeUndefined();
+    expect(moveBinding(["a"], "x", 1)).toBeUndefined();
   });
 
-  it("reports the lines that are not name=value", () => {
-    expect(parseClaimLines("groups=a\noops\n=x\ny=").badLines).toEqual([
-      2, 3, 4,
-    ]);
+  it("picks one tenant's bindings, or none", () => {
+    const all = [bind("a", "t1", 2), bind("b", "t1", 0), bind("c", "t2", 1)];
+    expect(tenantBindings(all, "t1").explicit.map((b) => b.id)).toEqual(["a"]);
+    expect(tenantBindings(all, "t1").catchAll?.id).toBe("b");
+    expect(tenantBindings(all, "t9")).toEqual({ explicit: [] });
   });
 });
 
@@ -183,12 +161,31 @@ describe("helpers", () => {
     expect(daysUntil("nope", now)).toBeUndefined();
   });
 
-  it("reads a rule target's field name from the server's details", () => {
+  it("reads a binding target's field name from the server's details", () => {
     expect(targetField("targets[2].tenant_id")).toEqual({
       index: 2,
       field: "tenant_id",
     });
     expect(targetField("targets[0].role")).toEqual({ index: 0, field: "role" });
     expect(targetField("targets")).toBeUndefined();
+  });
+});
+
+describe("connectionsByUse", () => {
+  const c = (id: string, enabled: boolean, managed: boolean) =>
+    ({ id, enabled, managed }) as SsoConnection;
+  it("puts the config file's enabled connection first and disabled ones last", () => {
+    const ordered = connectionsByUse([
+      c("old", false, false),
+      c("console", true, false),
+      c("file", true, true),
+      c("saml", false, true),
+    ]);
+    expect(ordered.map((x) => x.id)).toEqual([
+      "file",
+      "console",
+      "old",
+      "saml",
+    ]);
   });
 });

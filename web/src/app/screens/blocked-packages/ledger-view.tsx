@@ -16,7 +16,7 @@ import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import {
   blockedKeys,
   useBlockedArtifacts,
@@ -75,7 +75,7 @@ export function LedgerView({
   const t = useBlockedMessages();
   const o = useOverrideMessages();
   const apiError = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const tenantID = me.tenant.id;
   const announce = useAnnounce();
   const queryClient = useQueryClient();

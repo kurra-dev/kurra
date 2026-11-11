@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from "react";
+import { useLocation } from "@tanstack/react-router";
 
 import { Button } from "@/components/button";
 import { CopyControl } from "@/components/copy-control";
 
 import { AppLink } from "../../layout/links";
 import { useNavigateToHref } from "../../layout/navigate";
-import { labelOf, NAV_ITEMS, searchHref } from "../../layout/nav";
+import {
+  currentNavId,
+  hrefFor,
+  labelOf,
+  NAV_ITEMS,
+  searchHref,
+} from "../../layout/nav";
+import { useSwitchTenant } from "../../layout/tenant-switch";
+import { useMeQuery } from "../../lib/auth";
 import { signInUrl } from "../../lib/paths";
+import { useMyTenantsInOrg } from "../../lib/queries/shell";
 import { ErrorPage, type ErrorPageProps } from "./error-page";
 import { useErrorPagesMessages } from "./error-pages.messages";
 import { buildReference, newErrorId } from "./status";
@@ -114,6 +124,65 @@ export function ForbiddenPage({
         </p>
       ) : null}
     </ErrorPage>
+  );
+}
+
+/**
+ * A tenant page opened by a session with no tenant (an organization role only). Points to the organization's settings,
+ * and offers to switch into any tenant the person was given since signing in.
+ */
+export function NoTenantPage({ chrome }: ChromeProp) {
+  const m = useErrorPagesMessages();
+  const me = useMeQuery().data;
+  const settings = NAV_ITEMS.find((i) => i.id === "organization.settings");
+  return (
+    <ErrorPage
+      chrome={chrome}
+      status={403}
+      caption={me?.organization.name}
+      documentTitle={m.noTenantDocumentTitle}
+      title={m.noTenantTitle}
+      description={m.noTenantBody}
+      actions={
+        settings ? (
+          <Button asChild variant="primary">
+            <AppLink href={hrefFor(settings)}>
+              {m.goToOrganizationSettings}
+            </AppLink>
+          </Button>
+        ) : (
+          <GoBack />
+        )
+      }
+    >
+      {me ? <TenantChoices orgId={me.organization.id} /> : null}
+    </ErrorPage>
+  );
+}
+
+// The caller's own tenants, as switch buttons; nothing while loading, on failure or when there are none.
+function TenantChoices({ orgId }: { orgId: string }) {
+  const m = useErrorPagesMessages();
+  const tenants = useMyTenantsInOrg(orgId);
+  const pathname = useLocation({ select: (l) => l.pathname });
+  const switchTenant = useSwitchTenant(currentNavId(pathname));
+  const list = tenants.data ?? [];
+  if (list.length === 0) return null;
+  return (
+    <div data-slot="no-tenant-choices" className="grid gap-2">
+      <p className="m-0 text-body text-fg-default">{m.noTenantSwitchIntro}</p>
+      <div className="flex flex-wrap gap-2">
+        {list.map((tenant) => (
+          <Button
+            key={tenant.id}
+            variant="secondary"
+            onClick={() => void switchTenant(tenant.id)}
+          >
+            {m.switchToTenant(tenant.name)}
+          </Button>
+        ))}
+      </div>
+    </div>
   );
 }
 

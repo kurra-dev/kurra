@@ -1,11 +1,4 @@
-import {
-  Combobox,
-  ComboboxContent,
-  ComboboxField,
-  ComboboxInput,
-  ComboboxItem,
-} from "@/components/combobox";
-import { Radio, RadioGroup } from "@/components/radio";
+import { Field, FieldLabel } from "@/components/field";
 import {
   Select,
   SelectContent,
@@ -13,104 +6,66 @@ import {
   SelectTrigger,
 } from "@/components/select";
 
-import { useTenantRoles } from "../../../lib/queries/roles";
-import { roleOptions } from "../../members/members-model";
+import { useAuth } from "../../../lib/auth";
+import { useOrgTenantRoles } from "../../../lib/queries/roles";
+import type { SsoConnection } from "../../../lib/types-sso";
+import { roleOptions, withCurrentRole } from "../../members/members-model";
 import { RolePicker } from "../../members/role-picker";
-import { useSsoMessages } from "./sso.messages";
-
-const SELECT_FROM = 5;
-const COMBOBOX_FROM = 12;
+import { ORG_TENANTS_READ } from "./sso-model";
+import { useSsoRulesMessages } from "./sso-rules.messages";
 
 export interface TenantOption {
   id: string;
   name: string;
 }
 
-/** One tenant of the organization. */
-export function TenantPicker({
-  tenants,
+/**
+ * The connection a view of the rules looks at: a select when the organization has several, else its name only. Draws
+ * nothing without a connection.
+ */
+export function ConnectionPicker({
+  connections,
   value,
   onChange,
-  name,
-  label,
-  invalid,
 }: {
-  tenants: readonly TenantOption[];
-  value: string;
-  onChange: (tenantId: string) => void;
-  name: string;
-  label: string;
-  invalid?: boolean;
+  connections: readonly SsoConnection[];
+  value: SsoConnection | undefined;
+  onChange: (connectionId: string) => void;
 }) {
-  const t = useSsoMessages();
-  // The design system's sizes: radios for up to 4 options (RAD-01), a select for 5 to 12 (SEL-01), a combobox above.
-  if (tenants.length < SELECT_FROM) {
+  const t = useSsoRulesMessages();
+  if (!value) return null;
+  if (connections.length < 2)
     return (
-      <fieldset className="m-0 min-w-0 border-0 p-0">
-        <legend className="sr-only">{label}</legend>
-        <RadioGroup
-          aria-label={label}
-          name={name}
-          value={value}
-          onValueChange={(next) => onChange(next ?? "")}
-        >
-          {tenants.map((o) => (
-            <Radio key={o.id} value={o.id}>
-              {o.name}
-            </Radio>
-          ))}
-        </RadioGroup>
-      </fieldset>
+      <p className="m-0 text-small text-fg-muted" data-slot="sso-connection">
+        {t.connectionName(value.name)}
+      </p>
     );
-  }
-  if (tenants.length > COMBOBOX_FROM) {
-    return (
-      <Combobox
-        fieldName={label}
-        value={value || null}
-        total={tenants.length}
-        onValueChange={(next) => onChange(next ?? "")}
-      >
-        <ComboboxField>
-          <ComboboxInput
-            name={name}
-            aria-label={label}
-            {...(invalid ? { invalid } : {})}
-          />
-        </ComboboxField>
-        <ComboboxContent>
-          {tenants.map((o) => (
-            <ComboboxItem key={o.id} value={o.id} label={o.name} />
-          ))}
-        </ComboboxContent>
-      </Combobox>
-    );
-  }
   return (
-    <Select
-      name={name}
-      value={value || null}
-      onValueChange={(next) => onChange(next ?? "")}
-    >
-      <SelectTrigger
-        aria-label={label}
-        placeholder={t.mapTenantPlaceholder}
-        {...(invalid ? { invalid } : {})}
-      />
-      <SelectContent>
-        {tenants.map((o) => (
-          <SelectItem key={o.id} value={o.id}>
-            {o.name}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <Field className="max-w-80" data-slot="sso-connection">
+      <FieldLabel>{t.connectionLabel}</FieldLabel>
+      <Select
+        name="connection"
+        value={value.id}
+        onValueChange={(next) => {
+          if (next) onChange(next);
+        }}
+      >
+        <SelectTrigger aria-label={t.connectionLabel} />
+        <SelectContent>
+          {connections.map((c) => (
+            <SelectItem key={c.id} value={c.id}>
+              {c.name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </Field>
   );
 }
 
 /**
- * The roles of one tenant: the system roles always, plus that tenant's custom roles when its role list can be read
- * (custom roles belong to a tenant, so the choice follows the tenant picked beside it).
+ * The roles of one tenant: the system roles always, plus that tenant's custom roles, read from the organization. The
+ * current value stays offered even when it is not listed.
  */
 export function TenantRolePicker({
   tenantId,
@@ -123,11 +78,16 @@ export function TenantRolePicker({
   onChange: (role: string) => void;
   name: string;
 }) {
-  const roles = useTenantRoles(tenantId, tenantId !== "");
+  const { me } = useAuth();
+  const readable = tenantId !== "" && me.permissions.includes(ORG_TENANTS_READ);
+  const roles = useOrgTenantRoles(me.organization.id, tenantId, readable);
   return (
     <RolePicker
       name={name}
-      options={roleOptions(roles.data)}
+      options={withCurrentRole(
+        roleOptions(readable ? roles.data : undefined),
+        value,
+      )}
       value={value}
       onChange={onChange}
     />

@@ -230,6 +230,96 @@ describe("SignIn", () => {
     expect(document.querySelector("a[href*='evil']")).toBeNull();
   });
 
+  const SSO_ID = "0b6f3c1e-2a4d-4c8e-9f1a-7d2e5b8c9a01";
+
+  it("offers single sign-on alone when the server runs it: one primary link, no GitHub", async () => {
+    stubApi({
+      providers: [
+        { id: "sso", name: "Corporate SSO", login_url: `/sso/${SSO_ID}/login` },
+      ],
+    });
+    renderPage();
+    const link = await screen.findByRole("link", {
+      name: "Continue with Corporate SSO",
+    });
+    expect(link).toHaveAttribute("href", `/sso/${SSO_ID}/login`);
+    expect(link.getAttribute("data-slot")).toBe("button");
+    expect(screen.queryByRole("link", { name: t.button })).toBeNull();
+    expect(screen.queryByText(t.githubOnly)).toBeNull();
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("names single sign-on generically when the connection has no name", async () => {
+    stubApi({
+      providers: [{ id: "sso", name: " ", login_url: `/sso/${SSO_ID}/login` }],
+    });
+    renderPage();
+    expect(
+      await screen.findByRole("link", { name: "Continue with single sign-on" }),
+    ).toHaveAttribute("href", `/sso/${SSO_ID}/login`);
+  });
+
+  it.each([
+    `https://evil.test/sso/${SSO_ID}/login`,
+    `//evil.test/sso/${SSO_ID}/login`,
+    `/sso/${SSO_ID}/login?next=https://evil.test`,
+    `/sso/${SSO_ID}/../../evil/login`,
+    "/sso/not-a-uuid/login",
+    `/SSO/${SSO_ID.toUpperCase()}/login`,
+  ])("ignores a single sign-on entry whose path is %s", async (loginUrl) => {
+    stubApi({
+      providers: [{ id: "sso", name: "Corporate SSO", login_url: loginUrl }],
+    });
+    renderPage();
+    expect(await screen.findByText(t.notConfiguredTitle)).toBeInTheDocument();
+    expect(document.querySelector("a[href*='sso']")).toBeNull();
+  });
+
+  it("keeps the GitHub page unchanged when an invalid single sign-on entry sits beside GitHub", async () => {
+    stubApi({
+      providers: [
+        { id: "github" },
+        { id: "sso", name: "Corporate SSO", login_url: "//evil.test" },
+      ],
+    });
+    renderPage();
+    expect(await screen.findByRole("link", { name: t.button })).toHaveAttribute(
+      "href",
+      "/oauth/github/login?next=%2Fdashboard%2F",
+    );
+    expect(screen.getByText(t.githubOnly)).toBeInTheDocument();
+    expect(screen.getAllByRole("link")).toHaveLength(1);
+  });
+
+  it("shows both, single sign-on first, when the server lists both", async () => {
+    stubApi({
+      providers: [
+        { id: "github" },
+        { id: "sso", name: "Corporate SSO", login_url: `/sso/${SSO_ID}/login` },
+      ],
+    });
+    renderPage();
+    const sso = await screen.findByRole("link", {
+      name: "Continue with Corporate SSO",
+    });
+    const github = screen.getByRole("link", { name: t.button });
+    expect(
+      sso.compareDocumentPosition(github) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(screen.queryByText(t.githubOnly)).toBeNull();
+  });
+
+  it("has no axe violations with single sign-on", async () => {
+    stubApi({
+      providers: [
+        { id: "sso", name: "Corporate SSO", login_url: `/sso/${SSO_ID}/login` },
+      ],
+    });
+    const { container } = renderPage();
+    await screen.findByRole("link", { name: "Continue with Corporate SSO" });
+    expect(await axe(container)).toHaveNoViolations();
+  });
+
   it("offers a retry when the check itself fails", async () => {
     const fn = stubApi({ providers: 500 });
     const { user } = renderPage();

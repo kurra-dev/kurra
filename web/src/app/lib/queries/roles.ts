@@ -30,6 +30,14 @@ export const rolesApi = {
       undefined,
       { signal },
     ).then(unwrap),
+  /** Any tenant's roles, read from its organization (org_tenants:read): no need to be working in that tenant. */
+  orgTenantRoles: (orgId: string, tenantId: string, signal?: AbortSignal) =>
+    request<{ data: RoleRecord[] }>(
+      "GET",
+      `/api/v1/organizations/${orgId}/tenants/${tenantId}/roles`,
+      undefined,
+      { signal },
+    ).then(unwrap),
   create: (tenantId: string, body: RoleInput) =>
     request<RoleRecord>("POST", `/api/v1/tenants/${tenantId}/roles`, body),
   update: (tenantId: string, roleId: string, body: RoleInput) =>
@@ -64,6 +72,19 @@ export const tenantRolesOptions = (tenantId: string) =>
 /** Every system role plus the tenant's own custom roles (roles:read). */
 export function useTenantRoles(tenantId: string, enabled: boolean) {
   return useQuery({ ...tenantRolesOptions(tenantId), enabled });
+}
+
+/** Every system role plus any of the organization's tenants' custom roles (org_tenants:read). */
+export function useOrgTenantRoles(
+  orgId: string,
+  tenantId: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: ["org-tenant-roles", orgId, tenantId] as const,
+    queryFn: ({ signal }) => rolesApi.orgTenantRoles(orgId, tenantId, signal),
+    enabled,
+  });
 }
 
 function useInvalidateRoles(tenantId: string) {

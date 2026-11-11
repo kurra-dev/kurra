@@ -31,16 +31,17 @@ import { useAuth } from "../../lib/auth";
 import { APP_BASE } from "../../lib/paths";
 import { useOrgMembers } from "../../lib/queries/activity";
 import { useOrgTenantsLedger } from "../../lib/queries/org-tenants";
-import { useTenantRoles } from "../../lib/queries/roles";
 import {
   shellApi,
   useEntitlements,
   useMyTenantsInOrg,
 } from "../../lib/queries/shell";
+import { useSsoConnections } from "../../lib/queries/sso";
 import { OrganizationName } from "../../lib/tenant-name";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { useTimeZonePreference } from "../../lib/use-time-zone";
 import { FilterMulti } from "../activity/filters";
+import { SSO_READ } from "../org-settings/sso/sso-model";
 import { asList, useQueryText } from "../registry-common/use-query-text";
 import { tenantColumns, type RowGates } from "./columns";
 import { DeleteTenantDialog } from "./delete-dialog";
@@ -56,7 +57,7 @@ import {
   appliedFilterCount,
   applyFilters,
   effectiveSort,
-  grantableRoles,
+  GRANT_ROLES,
   grantCandidates,
   quotaState,
   sortRows,
@@ -67,6 +68,7 @@ import { PERM_READ, type SortKey, type TenantsSearch } from "./tenants-state";
 import { TENANTS_ROUTE_KEY, useTenantsMessages } from "./tenants.messages";
 
 const PERM_WRITE = "org_tenants:write";
+const NO_ROLES: readonly string[] = [];
 
 export interface TenantsProps {
   /** The URL's params: search, sort, the open tenant and the dialogs. */
@@ -99,7 +101,8 @@ export function Tenants({
   const announce = useAnnounce();
   const orgId = me.organization.id;
   const orgName = me.organization.name;
-  const currentId = me.tenant.id;
+  // Null for an organization session: no row is the current tenant.
+  const currentId = me.tenant?.id ?? null;
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has(PERM_READ);
   const canWrite = has(PERM_WRITE);
@@ -114,6 +117,10 @@ export function Tenants({
   const people = useOrgMembers(orgId, canRead);
   const mine = useMyTenantsInOrg(orgId);
   const entitlements = useEntitlements(orgId);
+  // With single sign-on on, each tenant's sign-in rules decide who gets in, so Give access is not offered: a grant by
+  // hand would sit beside the rules and contradict them.
+  const ssoConnections = useSsoConnections(orgId, has(SSO_READ));
+  const ssoDecides = ssoConnections.data?.some((c) => c.enabled) ?? false;
 
   useDocumentTitle(t.documentTitle);
 
@@ -132,24 +139,11 @@ export function Tenants({
   const rows = useMemo(() => tenantRows(listed ?? []), [listed]);
   // The people list matters for Give access.
   const peopleFailed = people.isError;
-  // "Add me as" needs a person (not a machine token) and the roles the person may grant.
-  const canAddSelf = canWrite && Boolean(me.user_id);
-  const rolesWanted = canAddSelf && has("roles:read");
-  const roles = useTenantRoles(me.tenant.id, rolesWanted);
-  const grantable = useMemo(
-    () =>
-      !canAddSelf || (rolesWanted && roles.isPending)
-        ? []
-        : grantableRoles(roles.data, me.permissions, me.role),
-    [
-      canAddSelf,
-      rolesWanted,
-      roles.isPending,
-      roles.data,
-      me.permissions,
-      me.role,
-    ],
-  );
+  // "Add me as" needs a person (not a machine token). Managing tenants is the organization owner's authority over
+  // every tenant's access, so any system role may be picked, whatever role the person holds in their current tenant.
+  // With single sign-on on, the sign-in rules decide that instead, and the server refuses the grant.
+  const canAddSelf = canWrite && Boolean(me.user_id) && !ssoDecides;
+  const grantable = canAddSelf ? GRANT_ROLES : NO_ROLES;
   const accountIds = useMemo(
     () => (mine.isSuccess ? new Set(mine.data.map((x) => x.id)) : undefined),
     [mine.isSuccess, mine.data],
@@ -337,7 +331,9 @@ export function Tenants({
         onOpen: (row) => onOpen(row.id),
         onRename: (row) => onSearchChange({ rename: row.id }),
         onSwitch: (row) => void onSwitch(row),
-        onGrant: (row) => onSearchChange({ grant: row.id }),
+        ...(ssoDecides
+          ? {}
+          : { onGrant: (row: TenantRow) => onSearchChange({ grant: row.id }) }),
         onDelete: setDeleting,
         onRestore: (row) => onSearchChange({ restore: row.id }),
         onPurge: (row) => onSearchChange({ purge: row.id }),
@@ -355,6 +351,7 @@ export function Tenants({
       people.data,
       peopleFailed,
       people.isSuccess,
+      ssoDecides,
     ],
   );
 
@@ -362,7 +359,7 @@ export function Tenants({
     id ? rows.find((r) => r.id === id) : undefined;
   const selected = find(search.tenant);
   const renaming = find(search.rename);
-  const granting = find(search.grant);
+  const granting = ssoDecides ? undefined : find(search.grant);
   const restoring = find(search.restore);
   const purging = find(search.purge);
   const creating = search.new !== undefined;
@@ -651,7 +648,9 @@ export function Tenants({
           onClose={onCloseOverlay}
           onRename={() => onSearchChange({ rename: selected.id })}
           onSwitch={() => void onSwitch(selected)}
-          onGrant={() => onSearchChange({ grant: selected.id })}
+          {...(ssoDecides
+            ? {}
+            : { onGrant: () => onSearchChange({ grant: selected.id }) })}
           onDelete={() => setDeleting(selected)}
           onRestore={() => onSearchChange({ restore: selected.id })}
           onPurge={() => onSearchChange({ purge: selected.id })}

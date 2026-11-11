@@ -19,7 +19,7 @@ import {
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { LEDGER_MAX_H } from "../../lib/ledger-height";
 import { useTenantSigningKeys } from "../../lib/queries/signing-keys";
 import { Timestamp } from "../../lib/timestamp";
@@ -206,7 +206,7 @@ export function TenantSigningKeys({
   const t = useTenantKeysMessages();
   const keys = useSigningKeysMessages();
   const errorCopy = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const canAdmin = me.permissions.includes(PERM.admin);
   const list = useTenantSigningKeys(me.tenant.id, canAdmin);
   useDocumentTitle(t.documentTitle);

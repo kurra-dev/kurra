@@ -2,7 +2,7 @@ import { createFileRoute, redirect, useBlocker } from "@tanstack/react-router";
 
 import type { NavigationBlocker } from "@/components/settings-inheritance";
 
-import { requirePermission } from "../lib/guards";
+import { requirePermission, requireTenant } from "../lib/guards";
 import {
   Policies,
   prefetchPolicies,
@@ -17,7 +17,9 @@ export const Route = createFileRoute("/_authenticated/compliance/policies")({
   beforeLoad: ({ context, search }) => {
     if (search.level === "organization")
       throw redirect({ to: "/organization/policies", replace: true });
-    requirePermission(context.me, "governance:read", "compliance.policies");
+    const me = requireTenant(context.me);
+    requirePermission(me, "governance:read", "compliance.policies");
+    return { me };
   },
   loaderDeps: () => ({}),
   loader: ({ context }) =>

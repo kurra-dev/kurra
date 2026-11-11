@@ -4,7 +4,7 @@ import {
   servicePrincipalOptions,
   servicePrincipalsOptions,
 } from "../../lib/queries/service-principals";
-import type { Me } from "../../lib/types";
+import type { TenantMe } from "../../lib/types";
 import { SP_READ } from "./service-principals-model";
 import type { ServicePrincipalsSearch } from "./service-principals-state";
 
@@ -16,7 +16,7 @@ import type { ServicePrincipalsSearch } from "./service-principals-state";
  */
 export function prefetchServicePrincipals(
   queryClient: QueryClient,
-  me: Me,
+  me: TenantMe,
   search: Pick<ServicePrincipalsSearch, "principal">,
 ) {
   if (!me.permissions.includes(SP_READ)) return;

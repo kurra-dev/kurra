@@ -29,7 +29,7 @@ export function prefetchPolicies(
     void queryClient.prefetchQuery(orgPolicyTenantsOptions(me.organization.id));
     return;
   }
-  if (!has("settings:read")) return;
+  if (!me.tenant || !has("settings:read")) return;
   void queryClient.prefetchQuery(tenantSettingsOptions(me.tenant.id));
   if (has("org_settings:read"))
     void queryClient.prefetchQuery(

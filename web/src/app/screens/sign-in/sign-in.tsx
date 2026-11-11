@@ -8,7 +8,7 @@ import { Spinner } from "@/components/loading-indicator";
 import { APP_BASE } from "../../lib/paths";
 import { useDocumentTitle } from "../../lib/use-document-title";
 import { BareHeader } from "../error-pages";
-import { githubLoginHref, useSignInProviders } from "./providers";
+import { githubLoginHref, ssoLoginHref, useSignInProviders } from "./providers";
 import { useSignInMessages } from "./sign-in.messages";
 
 // Present only in a dev build: the bundler drops the import (and the dev folder with it) from production.
@@ -52,7 +52,7 @@ function GitHubMark() {
 
 /**
  * Where a signed-out person starts: a brand region (logo, tagline, ecosystems) beside the sign-in region
- * (heading, one primary button that continues with GitHub, notes). Below the large breakpoint the brand
+ * (heading, one primary button that continues with single sign-on or GitHub, notes). Below the large breakpoint the brand
  * region folds away and the logo sits above the sign-in region. `next` is already validated by the route; `error` is the
  * failure code the sign-in callback put in the address, shown as fixed copy and never as the raw value. See
  * ./README.md.
@@ -136,6 +136,27 @@ export function SignIn({ next, error }: { next?: string; error?: string }) {
               >
                 {t.loadFailedBody}
               </InlineAlert>
+            ) : providers.data.sso ? (
+              <>
+                <div className="mt-2 grid gap-2">
+                  <Button asChild variant="primary" className="w-full">
+                    <a href={ssoLoginHref(providers.data.sso)}>
+                      {providers.data.sso.name
+                        ? t.continueWithSso(providers.data.sso.name)
+                        : t.continueWithSsoFallback}
+                    </a>
+                  </Button>
+                  {providers.data.github ? (
+                    <Button asChild variant="secondary" className="w-full">
+                      <a href={githubLoginHref(next)}>
+                        <GitHubMark />
+                        {t.continueWithGithub}
+                      </a>
+                    </Button>
+                  ) : null}
+                </div>
+                <p className="m-0 mt-2 text-small text-fg-muted">{t.ssoNote}</p>
+              </>
             ) : providers.data.github ? (
               <>
                 <div className="mt-2">

@@ -204,6 +204,26 @@ export function useSignInMessages() {
         comment:
           "Label of the main button that starts signing in with a GitHub account. GitHub is a product name.",
       }),
+      continueWithSso: (name: string) =>
+        t({
+          id: "sign-in.continue-with-sso",
+          message: `Continue with ${{ name }}`,
+          comment:
+            "Label of the main button that starts single sign-on. The placeholder is the sign-in connection's name as the server's administrator set it, such as Corporate SSO.",
+        }),
+      continueWithSsoFallback: t({
+        id: "sign-in.continue-with-sso-fallback",
+        message: "Continue with single sign-on",
+        comment:
+          "Label of the main button that starts single sign-on when the connection has no name. Single sign-on means signing in with the company's own identity provider.",
+      }),
+      ssoNote: t({
+        id: "sign-in.sso-note",
+        message:
+          "You sign in with your organization's identity provider. Signing in the first time creates your account.",
+        comment:
+          "Note under the single sign-on button. An identity provider is the company's login service, such as Okta or Entra ID.",
+      }),
       githubOnlyNote: t({
         id: "sign-in.github-only-note",
         message:

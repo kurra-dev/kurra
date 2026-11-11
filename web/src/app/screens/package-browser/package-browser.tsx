@@ -5,7 +5,7 @@ import { QueryInput } from "@/components/query-input";
 import { useAnnounce, useDelayedFlag } from "@/hooks";
 import { cn } from "@/lib/utils";
 
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { catalogEcosystem } from "../../lib/ecosystem-id";
 import { useHasCachedArtifacts, usePackages } from "../../lib/queries/packages";
 import {
@@ -65,7 +65,7 @@ export function PackageBrowser({
   onClearSelection,
   onVersionChange,
 }: PackageBrowserProps) {
-  const { me } = useAuth();
+  const me = useTenantMe();
   const t = usePackageBrowserMessages();
   const qualifiers = usePackageQualifiers();
   const announce = useAnnounce();

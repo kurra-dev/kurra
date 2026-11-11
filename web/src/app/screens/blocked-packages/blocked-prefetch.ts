@@ -3,7 +3,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { resolvePageSize } from "@/components/pagination";
 
 import { blockedListOptions } from "../../lib/queries/blocked-artifacts";
-import type { Me } from "../../lib/types";
+import type { TenantMe } from "../../lib/types";
 import {
   LEDGER_TABLE_ID,
   isLedgerView,
@@ -19,7 +19,7 @@ import {
  */
 export function prefetchBlocked(
   queryClient: QueryClient,
-  me: Me,
+  me: TenantMe,
   search: BlockedSearch,
 ) {
   if (!isLedgerView(viewOf(search))) return;

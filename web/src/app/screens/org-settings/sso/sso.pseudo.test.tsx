@@ -23,6 +23,7 @@ const owner: Me = {
   permissions: [
     "org_tenants:read",
     "org_settings:read",
+    "entitlements:read",
     "sso_connections:read",
     "sso_connections:write",
   ],
@@ -56,42 +57,22 @@ const ALLOW = [
   /^https?:\/\//,
   /^client$/,
   /^openid groups$/,
-  /^Platform$/,
-  /^Payments$/,
-  /^groups = engineering$/,
-  /^groups$/,
 ];
 
-function stub() {
+function stub(edition?: string) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
       const p = new URL(input, "http://x").pathname;
-      if (p.endsWith("/mapping-rules"))
+      if (p === "/api/v1/organizations/o1/entitlements" && edition)
+        return json({ max_mirrors: 0, sso: true, edition });
+      if (p.endsWith("/sso-connections") && edition)
+        return json({ data: [{ ...connection, managed: true }] });
+      if (p.endsWith("/org-role-rules"))
         return json({
-          data: [
-            {
-              id: "r1",
-              organization_id: "o1",
-              connection_id: "c1",
-              attribute: "groups",
-              match: "exact",
-              value: "engineering",
-              tenant_id: "t1",
-              role: "publisher",
-              created_at: AT,
-            },
-          ],
+          data: [{ attribute: "groups", value: "admins", org_role: "owner" }],
         });
       if (p.endsWith("/sso-connections")) return json({ data: [connection] });
-      if (p === "/api/v1/organizations/o1/tenants")
-        return json({
-          data: [
-            { id: "t1", name: "Platform", organization_id: "o1", slug: "p" },
-            { id: "t2", name: "Payments", organization_id: "o1", slug: "q" },
-          ],
-          meta: { has_more: false },
-        });
       return json({ error: { code: "not_found", message: "no" } }, 404);
     }),
   );
@@ -151,11 +132,26 @@ describe("Single sign-on under the pseudo-locale", { timeout: 20_000 }, () => {
     expect(untranslatedText(container, { allow: ALLOW })).toEqual([]);
   });
 
-  it("has no untranslated text in the inspector with its mapping editor and tester", async () => {
+  it("has no untranslated text in the inspector", async () => {
     stub();
     renderSso({ sso: "c1" });
     const drawer = await screen.findByRole("dialog", undefined, slow);
-    await within(drawer).findAllByRole("list", { name: /./ }, slow);
+    await within(drawer).findByText(connection.login_url, {}, slow);
+    expect(untranslatedText(drawer, { allow: ALLOW })).toEqual([]);
+  });
+
+  it("has no untranslated text when the config file owns single sign-on", async () => {
+    stub("enterprise");
+    const { container } = renderSso({ sso: "c1" });
+    const drawer = await screen.findByRole("dialog", undefined, slow);
+    await within(drawer).findByText(connection.login_url, {}, slow);
+    await within(drawer).findByRole("listitem", undefined, slow);
+    await vi.waitFor(() =>
+      expect(
+        container.querySelector("[data-slot=sso-config-managed]"),
+      ).not.toBeNull(),
+    );
+    expect(untranslatedText(container, { allow: ALLOW })).toEqual([]);
     expect(untranslatedText(drawer, { allow: ALLOW })).toEqual([]);
   });
 

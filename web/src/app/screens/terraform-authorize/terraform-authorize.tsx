@@ -32,7 +32,7 @@ import {
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { APP_BASE, goToSignIn } from "../../lib/paths";
 import { shellApi, useMyTenantsInOrg } from "../../lib/queries/shell";
 import {
@@ -132,7 +132,7 @@ function Consent({
   const lifetimeCopy = useLifetimeMessages();
   const scopeCopy = useTokenScopeMessages();
   const errorCopy = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const authorize = useTerraformAuthorize();
   const tenants = useMyTenantsInOrg(me.organization.id);
   useDocumentTitle(t.documentTitle);

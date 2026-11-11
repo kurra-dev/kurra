@@ -13,6 +13,7 @@ export type LayoutMessages = {
   signOut: string;
   lockedName: (label: string) => string;
   scopeTitle: string;
+  noTenant: string;
   switchTenantFailed: (reason: string) => string;
 };
 
@@ -85,6 +86,12 @@ export function useLayoutMessages(): LayoutMessages {
         message: "Switch tenant",
         comment:
           "Accessible name of the popover in the top bar for choosing which tenant the console shows.",
+      }),
+      noTenant: t({
+        id: "navigation.no-tenant",
+        message: "No tenant",
+        comment:
+          "Shown in the top bar's tenant switcher, after the organization name, when the person is signed in to the organization but works in no tenant yet.",
       }),
       switchTenantFailed: (reason) =>
         t({

@@ -28,6 +28,9 @@ Owner works on every plan; auditor and viewer need the advanced RBAC entitlement
   user id per tenant. A user belongs to one organization (unique by email), so the user id joins a membership to its email. People
   with no account in any tenant have no user id there and can't be picked.
 - Plan: `useEntitlements` (`entitlements:read`, held by every organization role).
+- Roles: `GET /organizations/{o}/roles` (`organizations:read`, `useOrgRoles`): `{role, permissions, licensed}` for owner, auditor
+  and viewer, keys sorted; `licensed` says whether this organization may assign the role. Descriptions come from
+  `GET /permissions` (`usePermissionCatalog`); a key the catalog doesn't describe shows "No description available."
 
 ## Page
 
@@ -47,6 +50,10 @@ Owner works on every plan; auditor and viewer need the advanced RBAC entitlement
   unlicensed role on the role field, a user outside the organization on the person field.
 - States: loading, error with retry, no access (no `org_memberships:read`, or a `403`), people unavailable (warning, ids shown),
   a link to someone without a membership.
+- **Organization roles** (`org-roles-section.tsx`, anchor `#organization-roles`): read-only, below the ledger, for anyone who can
+  open the page. Each role with its one-line description, "Requires the Enterprise plan." when `licensed` is false, and a toggle
+  that lists its keys with the catalog's descriptions. Opening the page with the hash scrolls to and focuses the section; the SSO
+  inspector links its rules' role names here.
 
 ## Organization access elsewhere
 
@@ -71,5 +78,5 @@ page's own row already shows it from the memberships, marked "You", so it doesn'
 ## Tests
 
 `org-members-model.test.ts` (join, candidates, last owner, search state), `org-members.test.tsx` (list, gates, grant, plan-gated roles,
-change, remove, last-owner refusals, axe), `org-members.pseudo.test.tsx`, and `../../org-access.test.tsx` (the whole app for a tenant
+change, remove, last-owner refusals, the roles section, axe), `org-members.pseudo.test.tsx`, and `../../org-access.test.tsx` (the whole app for a tenant
 admin, a viewer, an auditor and an owner). Mocked e2e: `e2e/app/org-members.spec.ts` with `e2e/app/fixtures/org-members.ts`.

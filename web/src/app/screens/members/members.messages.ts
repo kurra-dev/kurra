@@ -1058,6 +1058,20 @@ export function useMembersMessages() {
           "Reason the removal failed because the member is already gone.",
       }),
 
+      // Single sign-on.
+      ssoGranted: t({
+        id: "members.sso.granted",
+        message: "Single sign-on",
+        comment:
+          "Tag beside a member's role when the organization's single sign-on rules gave them this membership.",
+      }),
+      ssoGrantedNote: (connection: string) =>
+        t({
+          id: "members.sso.granted-note",
+          message: `Granted by the ${{ connection }} sign-in rules. Changes there change this access.`,
+          comment:
+            "Tooltip of the Single sign-on tag. The placeholder is the single sign-on connection's name.",
+        }),
       recordedInAudit: t({
         id: "members.recorded-in-audit",
         message: "Recorded in the audit log.",

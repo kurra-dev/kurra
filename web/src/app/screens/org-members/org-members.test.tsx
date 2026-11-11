@@ -102,6 +102,41 @@ function stub(w: World) {
     const body = () => JSON.parse(String(init?.body ?? "{}"));
     if (p === "/api/v1/organizations/o1/entitlements")
       return json({ advanced_rbac: w.advancedRbac });
+    if (p === "/api/v1/organizations/o1/roles")
+      return json({
+        data: [
+          { role: "owner", permissions: OWNER_KEYS, licensed: true },
+          {
+            role: "auditor",
+            permissions: AUDITOR_KEYS,
+            licensed: w.advancedRbac,
+          },
+          {
+            role: "viewer",
+            permissions: VIEWER_KEYS,
+            licensed: w.advancedRbac,
+          },
+        ],
+      });
+    if (p === "/api/v1/permissions")
+      return json({
+        data: [
+          {
+            key: "organizations:read",
+            description: "Read the organization's record",
+            scope: "org",
+            verb_class: "read",
+            registry_scoped: false,
+          },
+          {
+            key: "org_audit:read",
+            description: "Read the organization's activity",
+            scope: "org",
+            verb_class: "read",
+            registry_scoped: false,
+          },
+        ],
+      });
     if (p === "/api/v1/organizations/o1/members")
       return json({ data: w.people });
     if (p === "/api/v1/organizations/o1/memberships") {
@@ -577,5 +612,80 @@ describe("Organization members: change and remove", () => {
         /The organization would be left without an owner/,
       ),
     ).toBeInTheDocument();
+  });
+});
+
+describe("Organization members: organization roles", () => {
+  const rolesSection = async () =>
+    (await screen.findByRole("region", { name: "Organization roles" })).closest(
+      "section",
+    ) as HTMLElement;
+
+  it("lists the three roles with their descriptions, collapsed, under a stable anchor", async () => {
+    stub(world());
+    renderPage();
+    const section = await rolesSection();
+    expect(section.id).toBe("organization-roles");
+    expect(
+      within(section).getByText(/built in and can't be changed/),
+    ).toBeInTheDocument();
+    const items = await within(section).findAllByRole("listitem");
+    expect(
+      items.map((li) => within(li).getByRole("heading").textContent),
+    ).toEqual(["Owner", "Auditor", "Viewer"]);
+    expect(
+      within(section).getByText(/Manages the organization: settings/),
+    ).toBeInTheDocument();
+    expect(
+      within(section).queryByRole("list", { name: /^Permissions of/ }),
+    ).toBeNull();
+    expect(
+      within(section).queryByText("Requires the Enterprise plan."),
+    ).toBeNull();
+  });
+
+  it("expands a role to its permissions with the catalog's descriptions", async () => {
+    stub(world());
+    const { user: u } = renderPage();
+    const section = await rolesSection();
+    const toggle = await within(section).findByRole("button", {
+      name: "Show the 4 permissions of Viewer",
+    });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await u.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const list = within(section).getByRole("list", {
+      name: "Permissions of Viewer",
+    });
+    expect(
+      await within(list).findByText("Read the organization's record"),
+    ).toBeInTheDocument();
+    expect(within(list).getByText("organizations:read")).toBeInTheDocument();
+    // A key the catalog doesn't describe still shows.
+    expect(within(list).getByText("org_settings:read")).toBeInTheDocument();
+    expect(within(list).queryByText("org_audit:read")).toBeNull();
+  });
+
+  it("a link to the anchor lands focus on the section", async () => {
+    stub(world());
+    window.location.hash = "#organization-roles";
+    try {
+      renderPage();
+      const section = await rolesSection();
+      await waitFor(() => expect(section).toHaveFocus());
+    } finally {
+      window.location.hash = "";
+    }
+  });
+
+  it("marks the roles the plan doesn't include", async () => {
+    stub(world({ advancedRbac: false }));
+    renderPage();
+    const section = await rolesSection();
+    await within(section).findByRole("heading", { name: "Viewer" });
+    const locked = within(section)
+      .getAllByText("Requires the Enterprise plan.")
+      .map((b) => b.closest("li")?.getAttribute("data-role"));
+    expect(locked).toEqual(["auditor", "viewer"]);
   });
 });

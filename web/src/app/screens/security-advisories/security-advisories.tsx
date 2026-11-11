@@ -20,7 +20,7 @@ import {
 import { useAnnounce } from "@/hooks";
 
 import { APIError } from "../../lib/api";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { useAdvisories } from "../../lib/queries/advisories";
 import { useAdvisoryVerdicts } from "../../lib/queries/package-detail";
 import { useEntitlements } from "../../lib/queries/shell";
@@ -85,7 +85,7 @@ export function SecurityAdvisories({
   onSearchChange,
   onOpenHref,
 }: SecurityAdvisoriesProps) {
-  const { me } = useAuth();
+  const me = useTenantMe();
   const tenantID = me.tenant.id;
   const announce = useAnnounce();
   const queryClient = useQueryClient();

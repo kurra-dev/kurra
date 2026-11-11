@@ -4,9 +4,10 @@ import { useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { AppLayout } from "../../layout/app-layout";
 import { AuthProvider, useMeQuery } from "../../lib/auth";
 import { isOutage } from "../../lib/api";
-import { ForbiddenError } from "../../lib/guards";
+import { ForbiddenError, isNoTenant } from "../../lib/guards";
 import {
   ForbiddenPage,
+  NoTenantPage,
   NotFoundPage,
   ServerErrorPage,
   UnauthorizedPage,
@@ -24,6 +25,8 @@ export function RouteError({ error, reset }: ErrorComponentProps) {
     case 401:
       return <UnauthorizedPage />;
     case 403:
+      // The route guard and the server (403 no_tenant) agree: a session without a tenant on a tenant page.
+      if (isNoTenant(error)) return <NoTenantPage />;
       return error instanceof ForbiddenError ? (
         <ForbiddenPage navId={error.navId} permission={error.permission} />
       ) : (

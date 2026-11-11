@@ -179,30 +179,20 @@ describe("Tenants: counts, creator grant and removed tenants", () => {
     });
   });
 
-  it("offers only the roles whose permissions the person holds", async () => {
-    const world = newWorld({
-      roles: [
-        { name: "admin", permissions: ["tokens:write", "users:write"] },
-        { name: "reader", permissions: ["tokens:self"] },
-        { name: "auditor", permissions: ["usage:read"] },
-      ],
-    });
-    stubTenantsApi(world);
-    const me: Me = {
-      ...owner,
-      role: "custom",
-      permissions: [...owner.permissions, "roles:read", "tokens:self"],
-    };
+  // Managing tenants is the owner's authority over every tenant's access: any system role, whatever role the owner
+  // holds in their current tenant, or with no tenant at all.
+  it("offers every system role to an owner, even with no tenant", async () => {
+    stubTenantsApi(newWorld({}));
+    const me: Me = { ...owner, tenant: null, role: null };
     const { user } = renderPage(me, { new: "add" });
     const dialog = await screen.findByRole("dialog", { name: "Add tenant" });
     await user.click(
       await within(dialog).findByRole("combobox", { name: /Add me as/ }),
     );
     expect(
-      await screen.findByRole("option", { name: "Reader" }),
+      await screen.findByRole("option", { name: "Admin" }),
     ).toBeInTheDocument();
-    expect(screen.queryByRole("option", { name: "Admin" })).toBeNull();
-    expect(screen.queryByRole("option", { name: "Auditor" })).toBeNull();
+    expect(screen.getByRole("option", { name: "Reader" })).toBeInTheDocument();
   });
 
   it("falls back to a sentence when the slug conflict carries no detail", async () => {

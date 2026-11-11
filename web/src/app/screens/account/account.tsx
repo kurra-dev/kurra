@@ -76,14 +76,15 @@ export function Account({
   useDocumentTitle(documentTitle);
 
   const closeForm = () => onSearchChange({}, { replace: true });
-  const reveal = created ? (
-    <TokenReveal
-      token={created}
-      tenantName={me.tenant.name}
-      zone={iana}
-      onDone={() => setCreated(null)}
-    />
-  ) : null;
+  const reveal =
+    created && me.tenant ? (
+      <TokenReveal
+        token={created}
+        tenantName={me.tenant.name}
+        zone={iana}
+        onDone={() => setCreated(null)}
+      />
+    ) : null;
 
   if (formOpen) {
     return (
@@ -137,7 +138,7 @@ export function Account({
               SECTIONS[2],
               SECTIONS[3],
               SECTIONS[4],
-              SECTIONS[5],
+              ...(me.tenant ? [SECTIONS[5]] : []),
             ]}
           />
         </div>
@@ -149,16 +150,25 @@ export function Account({
           <Section id="appearance" title={t.sectionAppearance}>
             <Appearance zone={zone} onZoneChange={setZone} />
           </Section>
-          <TokensSection
-            zone={iana}
-            onCreate={() => onSearchChange({ form: "token" })}
-          />
+          {me.tenant ? (
+            <TokensSection
+              zone={iana}
+              onCreate={() => onSearchChange({ form: "token" })}
+            />
+          ) : (
+            <Section id="tokens" title={t.sectionTokens}>
+              <InlineAlert tone="info">{t.tokensNeedTenant}</InlineAlert>
+            </Section>
+          )}
           <SessionsSection zone={iana} />
-          <MyActivitySection
-            zone={iana}
-            zonePreference={zone}
-            onZoneChange={setZone}
-          />
+          {/* Your activity is read from a tenant, like your tokens. */}
+          {me.tenant ? (
+            <MyActivitySection
+              zone={iana}
+              zonePreference={zone}
+              onZoneChange={setZone}
+            />
+          ) : null}
         </div>
       </div>
       {reveal}
@@ -176,13 +186,24 @@ function CreateTokenBody({
   onCancel: () => void;
   onCreated: (token: MyToken) => void;
 }) {
+  const t = useAccountMessages();
   const tokenCopy = useTokenMessages();
   const apiCopy = useApiErrorCopy();
   const { me } = useAuth();
   const canCreate = me.permissions.includes(TOKENS_SELF);
-  const catalog = usePermissionCatalog(canCreate);
+  const catalog = usePermissionCatalog(canCreate && me.tenant !== null);
   const create = useCreateMyToken();
 
+  if (!me.tenant) {
+    return (
+      <InlineAlert
+        tone="info"
+        action={{ label: tokenCopy.backToAccount, onClick: onCancel }}
+      >
+        {t.tokensNeedTenant}
+      </InlineAlert>
+    );
+  }
   if (!canCreate) {
     return (
       <InlineAlert
