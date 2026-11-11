@@ -27,6 +27,9 @@ type dbSession struct {
 	// RootUserID is the user whose sign-in a session derived across users
 	// descends from; nil means the session is its own root.
 	RootUserID *string `bun:"root_user_id,type:uuid"`
+	// LoginMethod is the login type the session was signed in under; empty
+	// where the server runs several.
+	LoginMethod string `bun:"login_method,notnull"`
 }
 
 // dbSessionRevocation is a row of the revocation fence. A zero tenant_id
