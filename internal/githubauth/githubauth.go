@@ -277,7 +277,16 @@ type Handler struct {
 	// as userID. A GitHub identity is never linked to such a user: the IdP's
 	// owner chose the email that matched it.
 	SSOLinked func(ctx context.Context, userID string) (bool, error)
+
+	// OrgRole, if set, returns userID's role in organizationID, empty when it
+	// has none. A returning user with no tenant who holds one signs in to an
+	// organization session.
+	OrgRole func(ctx context.Context, userID, organizationID string) (tenancy.OrgRole, error)
 }
+
+// ErrNoAccess is returned when a returning user holds neither a tenant
+// membership nor an organization role, so there is nothing to sign in to.
+var ErrNoAccess = errors.New("githubauth: the account has no tenant and no organization role")
 
 // ErrSessionExpired is returned when a session would be minted from one
 // that has already reached its absolute expiry.
@@ -528,6 +537,13 @@ func (h *Handler) CallbackHandler() gin.HandlerFunc {
 		if errors.Is(err, ErrEmailClaimed) {
 			span.SetAttributes(attribute.String("githubauth.outcome", "email_claimed"))
 			c.String(http.StatusForbidden, "%s", ErrEmailClaimed.Error())
+			return
+		}
+		if errors.Is(err, ErrNoAccess) {
+			h.recordAuthFailure(ctx, c, "no_access", map[string]any{
+				"github_login": safeLogin(profile.Login), "github_subject": subject,
+			})
+			c.String(http.StatusForbidden, "this account has no tenant and no organization role; ask an organization owner to add you")
 			return
 		}
 		var seatErr *tenancy.SeatLimitError
@@ -916,7 +932,20 @@ func (h *Handler) provision(ctx context.Context, acct ghAccount) (userID, tenant
 			return "", "", err
 		}
 		if len(tenants.Records) == 0 {
-			return "", "", fmt.Errorf("githubauth: user %s has no live tenant membership in its own organization", user.ID)
+			// No tenant: an organization role still signs in, to the
+			// organization alone.
+			if h.OrgRole != nil {
+				role, err := h.OrgRole(ctx, user.ID, user.OrganizationID)
+				if err != nil {
+					return "", "", err
+				}
+				if role != "" {
+					span.SetAttributes(attribute.String("githubauth.outcome", "organization_session"))
+					return user.ID, "", nil
+				}
+			}
+			span.SetAttributes(attribute.String("githubauth.outcome", "no_access"))
+			return "", "", ErrNoAccess
 		}
 		span.SetAttributes(attribute.String("githubauth.outcome", "existing_user"))
 		return user.ID, tenants.Records[0].ID, nil
@@ -1161,7 +1190,7 @@ func (h *Handler) createSession(c *gin.Context, userID, tenantID string, profile
 	// login — it just means this session falls back to Config's fixed
 	// defaults.
 	maxLifetime, idleTimeout := h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout
-	if settings, err := tenancy.EffectiveSettings(ctx, h.Tenancy, h.Org, tenantID); err == nil {
+	if settings, err := tenancy.SessionSettings(ctx, h.Tenancy, h.Org, userID, tenantID); err == nil {
 		maxLifetime, idleTimeout = session.ResolveLifetimes(settings, h.Config.SessionMaxLifetime, h.Config.SessionIdleTimeout)
 	} else {
 		slog.WarnContext(ctx, "resolving effective settings for session lifetimes failed — using configured defaults",

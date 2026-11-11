@@ -14,7 +14,7 @@ type dbSession struct {
 
 	ID            string     `bun:"id,pk,type:uuid,default:gen_random_uuid()"`
 	UserID        string     `bun:"user_id,notnull"`
-	TenantID      string     `bun:"tenant_id,notnull"`
+	TenantID      string     `bun:"tenant_id,nullzero,type:uuid"` // empty for an organization session
 	SessionHash   []byte     `bun:"session_hash,notnull"`
 	UserAgent     string     `bun:"user_agent,notnull"`
 	IP            *string    `bun:"ip,type:inet"`

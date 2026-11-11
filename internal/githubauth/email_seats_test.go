@@ -109,9 +109,6 @@ func (s *seatTenancy) ChangeMemberRole(ctx context.Context, tenantID, userID str
 func (s *seatTenancy) RemoveMember(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
 	return tenancy.MemberRemoval{}, nil
 }
-func (s *seatTenancy) RemoveMemberKeepingOrgRoles(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
-	return tenancy.MemberRemoval{}, nil
-}
 func (s *seatTenancy) CountSeats(ctx context.Context, organizationID string) (int, int, error) {
 	return 0, 0, nil
 }

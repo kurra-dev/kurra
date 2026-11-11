@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 )
@@ -21,8 +22,9 @@ type Setting struct {
 	Secret bool
 	// List takes a YAML list in the file (a comma-separated variable).
 	List bool
-	// Mapping takes a YAML mapping in the file (a JSON object variable).
-	Mapping bool
+	// JSON takes a YAML mapping or list in the file (a JSON variable), for
+	// structured values such as a list of rules.
+	JSON bool
 	// Check parses the value of a setting read outside Load, so Validate
 	// (and `kurra config check`) refuses a bad one before startup reaches
 	// the code that reads it. It returns what the value should be, or "".
@@ -119,6 +121,32 @@ func isSection(path string) bool {
 	return false
 }
 
+// AuthModeGitHub is the login type every build has.
+const AuthModeGitHub = "github"
+
+// authModes are the login types auth.mode accepts; an edition adds its own
+// with RegisterAuthModes. Guarded by registryMu.
+var authModes = []string{AuthModeGitHub}
+
+// RegisterAuthModes adds login types auth.mode accepts, such as the
+// enterprise build's oidc and saml.
+func RegisterAuthModes(modes ...string) {
+	registryMu.Lock()
+	defer registryMu.Unlock()
+	for _, m := range modes {
+		if !slices.Contains(authModes, m) {
+			authModes = append(authModes, m)
+		}
+	}
+}
+
+// AuthModes lists the login types this build accepts.
+func AuthModes() []string {
+	registryMu.RLock()
+	defer registryMu.RUnlock()
+	return slices.Clone(authModes)
+}
+
 // retiredPaths are file keys kurra no longer reads, each with what to do
 // instead. A file that still sets one starts with a warning rather than
 // failing, so an upgrade never breaks on a setting it dropped. When a
@@ -167,6 +195,7 @@ var coreSettings = []Setting{
 	{Env: "KURRA_BOOTSTRAP_TOKEN_FILE", Path: "bootstrap.token_file", Description: "Where the one-time admin token minted on an empty database is written (mode 0600)."},
 	{Env: "KURRA_BOOTSTRAP_TOKEN_TTL", Path: "bootstrap.token_ttl", Description: "How long the bootstrap admin token stays valid if unused."},
 
+	{Env: "KURRA_AUTH_MODE", Path: "auth.mode", DefaultDoc: "github when auth.github.client_id is set, else none", Description: "The one way people sign in outside SaaS: github, or oidc or saml with the enterprise build. API tokens work whatever it is."},
 	{Env: "KURRA_SESSION_IDLE_TIMEOUT", Path: "auth.session.idle_timeout", Description: "A browser session ends after this long without activity."},
 	{Env: "KURRA_SESSION_MAX_LIFETIME", Path: "auth.session.max_lifetime", Description: "A browser session ends this long after sign-in, active or not."},
 	{Env: "KURRA_GITHUB_CLIENT_ID", Path: "auth.github.client_id", Description: "GitHub OAuth App client id; set, it turns on sign-in with GitHub."},
@@ -189,7 +218,7 @@ var coreSettings = []Setting{
 	{Env: "KURRA_UPSTREAM_MAX_INFLIGHT_TOTAL", Path: "upstream.max_inflight_total", DefaultDoc: "derived from the memory limit", Description: "Artifact calls open at once on a replica toward every host; 0 turns the cap off."},
 	{Env: "KURRA_UPSTREAM_QUEUE_WAIT", Path: "upstream.queue_wait", Description: "How long a call waits for an upstream slot before it is refused."},
 	{Env: "KURRA_UPSTREAM_FAIR_QUEUING", Path: "upstream.fair_queuing", Description: "Share upstream slots fairly between tenants and back off from a struggling upstream."},
-	{Env: "KURRA_UPSTREAM_HOST_LIMITS", Path: "upstream.host_limits", Mapping: true, Description: "Per-host overrides: host -> {max_inflight, cluster_max_inflight, rps, burst}."},
+	{Env: "KURRA_UPSTREAM_HOST_LIMITS", Path: "upstream.host_limits", JSON: true, Description: "Per-host overrides: host -> {max_inflight, cluster_max_inflight, rps, burst}."},
 
 	{Env: "KURRA_TENANT_RATE_LIMIT", Path: "tenant_limits.rate_limit", Description: "Requests per second a tenant without its own setting may make; 0 turns it off."},
 	{Env: "KURRA_TENANT_RATE_BURST", Path: "tenant_limits.rate_burst", Description: "Burst allowed above tenant_limits.rate_limit."},

@@ -63,10 +63,6 @@ type TokenRevoker interface {
 	RevokeTokensOfUser(ctx context.Context, userID string) (int, error)
 }
 
-// ErrLastOrgTenant is returned when a removal would take the last live tenant
-// membership of a user who holds an organization role.
-var ErrLastOrgTenant = errors.New("tenancy: removal would leave an organization member without a tenant")
-
 // ErrEmailRequired is returned when a user would be created or matched by an
 // empty email. Users are unique per (organization, email), so an empty one
 // would join every email-less person of the organization into one user.
@@ -255,14 +251,10 @@ type MemberStore interface {
 	// same transaction, revokes their sessions and API tokens in that
 	// tenant (nothing in other tenants). ErrNotFound when userID is not a
 	// member; ErrLastAdmin as ChangeMemberRole. The user row is deleted
-	// when this was their last membership in the organization.
+	// when this was their last membership in the organization and they hold
+	// no organization role; one who does keeps their account and signs in
+	// to an organization session.
 	RemoveMember(ctx context.Context, tenantID, userID string) (MemberRemoval, error)
-
-	// RemoveMemberKeepingOrgRoles is RemoveMember, refusing with
-	// ErrLastOrgTenant, inside the same transaction, to take the last live
-	// tenant membership of a user who holds an organization role: without
-	// one, none of their sessions or tokens verify.
-	RemoveMemberKeepingOrgRoles(ctx context.Context, tenantID, userID string) (MemberRemoval, error)
 
 	// CountSeats counts the organization's seats in use: distinct members
 	// across its live tenants, and live (unconsumed, unexpired) invites.

@@ -126,7 +126,10 @@ func checkTenantRateLimit(c *gin.Context, deps Deps, principal auth.Principal, o
 func admitTenantRequest(c *gin.Context, deps Deps, principal auth.Principal, onLimited rateLimitWriter) (bool, inboundRelease) {
 	tenantID := principal.TenantID
 	rps, burst, concurrency := deps.RateLimitDefaultRPS, deps.RateLimitDefaultBurst, deps.RateLimitDefaultConcurrency
-	if deps.Gateway != nil && deps.Gateway.Settings != nil {
+	if tenantID == "" {
+		// An organization session: limited per organization, at the defaults.
+		tenantID = "org:" + principal.OrganizationID
+	} else if deps.Gateway != nil && deps.Gateway.Settings != nil {
 		if settings, err := deps.Gateway.Settings.EffectiveSettings(c.Request.Context(), tenantID); err == nil {
 			rps, burst, concurrency = resolveTenantLimits(settings, rps, burst, concurrency)
 		}

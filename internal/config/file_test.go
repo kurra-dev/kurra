@@ -288,7 +288,7 @@ func TestDefaults_Recorded(t *testing.T) {
 		}
 	}
 	for _, s := range coreSettings {
-		if _, ok := Default(s.Env); !ok && !s.Mapping {
+		if _, ok := Default(s.Env); !ok && !s.JSON {
 			t.Errorf("%s records no default; give it a DefaultDoc", s.Env)
 		}
 	}

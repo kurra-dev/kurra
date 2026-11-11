@@ -188,6 +188,16 @@ func resolvePrincipalPermissions(ctx context.Context, resolver *PermissionResolv
 	if resolver == nil {
 		return
 	}
+	// An organization session has no tenant role: it holds its organization
+	// role's keys and nothing else.
+	if principal.TenantID == "" && principal.SessionID != "" {
+		perms := map[string]struct{}{}
+		for _, k := range resolver.orgPermissions(ctx, principal) {
+			perms[string(k)] = struct{}{}
+		}
+		principal.Permissions = perms
+		return
+	}
 	// A token is bounded by its owner's live role, not the role it was
 	// minted under, so a downgrade reaches tokens already issued.
 	roleID := principal.RoleID

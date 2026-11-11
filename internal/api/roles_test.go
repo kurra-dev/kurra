@@ -75,6 +75,50 @@ func TestListRoles_SystemRolesWithoutExtensions(t *testing.T) {
 	}
 }
 
+// An organization owner lists any of the organization's tenants' roles,
+// custom ones included, whatever tenant (if any) they are working in.
+func TestListOrgTenantRoles(t *testing.T) {
+	store := rbactest.NewStore()
+	if _, err := store.CreateRole(context.Background(), "t1", "deploy-bot", "", []string{string(rbac.PermissionOCIPublish)}); err != nil {
+		t.Fatal(err)
+	}
+	deps := Deps{RBAC: store, Tenancy: &fakeAdminTenancyStore{tenants: map[string]tenancy.Tenant{
+		"t1": {ID: "t1", OrganizationID: "org1"},
+		"x1": {ID: "x1", OrganizationID: "org2"},
+	}}}
+	call := func(tenantID string, perms map[string]struct{}) *httptest.ResponseRecorder {
+		rec := httptest.NewRecorder()
+		c, _ := gin.CreateTestContext(rec)
+		c.Request = httptest.NewRequest(http.MethodGet, "/", nil)
+		c.Params = gin.Params{{Key: "org_id", Value: "org1"}, {Key: "tenant_id", Value: tenantID}}
+		c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "u1", SessionID: "s1", Permissions: perms})
+		listOrgTenantRolesHandler(deps)(c)
+		return rec
+	}
+	owner := rbactest.Set(rbac.PermissionOrgTenantsRead)
+
+	rec := call("t1", owner)
+	var listed struct {
+		Data []RoleResponse `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &listed); err != nil || rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	found := false
+	for _, r := range listed.Data {
+		found = found || r.Name == "deploy-bot"
+	}
+	if !found || len(listed.Data) != len(systemRoles)+1 {
+		t.Fatalf("roles = %+v, want the system roles and deploy-bot", listed.Data)
+	}
+	if rec := call("x1", owner); rec.Code != http.StatusNotFound {
+		t.Fatalf("another organization's tenant: status = %d, want 404", rec.Code)
+	}
+	if rec := call("t1", rbactest.Set()); rec.Code != http.StatusForbidden {
+		t.Fatalf("without org_tenants:read: status = %d, want 403", rec.Code)
+	}
+}
+
 func TestGetRole_TenantScoped(t *testing.T) {
 	store := rbactest.NewStore()
 	custom, err := store.CreateRole(context.Background(), "t1", "deploy-bot", "", []string{string(rbac.PermissionOCIPublish)})

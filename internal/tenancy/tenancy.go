@@ -594,6 +594,24 @@ func EffectiveSettings(ctx context.Context, tenants Store, orgs org.Store, tenan
 	return effective, err
 }
 
+// SessionSettings are the settings a new session's lifetimes come from: its
+// tenant's effective settings, or, for an organization session (no tenant),
+// the user's organization's own.
+func SessionSettings(ctx context.Context, tenants Store, orgs org.Store, userID, tenantID string) (map[string]any, error) {
+	if tenantID != "" {
+		return EffectiveSettings(ctx, tenants, orgs, tenantID)
+	}
+	user, err := tenants.GetUser(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	organization, err := orgs.GetOrganization(ctx, user.OrganizationID)
+	if err != nil {
+		return nil, err
+	}
+	return organization.Settings, nil
+}
+
 // resolveSettings returns tenantID's effective settings together with the
 // organization's own settings, before any tenant value is merged in. Callers
 // must not mutate either map.
