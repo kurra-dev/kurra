@@ -29,6 +29,7 @@ import { Timestamp } from "../../../lib/timestamp";
 import type { SsoConnection } from "../../../lib/types-sso";
 import { useOrgMembersMessages } from "../../org-members/org-members.messages";
 import { ORG_ROLES_ANCHOR } from "../../org-members/org-roles-section";
+import { PendingLinks } from "./pending-links";
 import { daysUntil } from "./sso-model";
 import { useSsoRulesMessages } from "./sso-rules.messages";
 import { useSsoMessages } from "./sso.messages";
@@ -48,6 +49,8 @@ export interface ConnectionDrawerProps {
   onRotate: () => void;
   onToggle: () => void;
   onDelete: () => void;
+  /** Open the Link an account dialog; allowed on a config file's connection too. */
+  onLink: () => void;
 }
 
 /** A value to copy into the identity provider. */
@@ -178,6 +181,7 @@ export function ConnectionDrawer({
   onRotate,
   onToggle,
   onDelete,
+  onLink,
 }: ConnectionDrawerProps) {
   const t = useSsoMessages();
   const gate = canWrite ? {} : { unavailable: { reason: t.readOnlyReason } };
@@ -319,6 +323,14 @@ export function ConnectionDrawer({
           </section>
 
           <OrgRoleRules orgId={orgId} connection={c} />
+
+          <PendingLinks
+            orgId={orgId}
+            connection={c}
+            zone={zone}
+            canWrite={canWrite}
+            onLink={onLink}
+          />
         </DrawerBody>
         {configManaged ? null : (
           <DrawerFooter>

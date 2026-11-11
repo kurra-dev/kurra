@@ -499,7 +499,6 @@ function Ledger({
         <PolicyDrawer
           policy={inspected}
           tenant={tenant}
-          orgId={orgId}
           zone={iana}
           providers={providerList}
           registryNames={names}

@@ -23,6 +23,8 @@ export const SSO_PARAMS = {
   secret: "ssoSecret",
   /** The connection open in the Delete dialog. */
   remove: "ssoDelete",
+  /** The connection open in the Link an account dialog. */
+  link: "ssoLink",
 } as const;
 
 /** Limits shared with the server. */

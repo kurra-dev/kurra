@@ -593,20 +593,6 @@ export function useWorkloadIdentityMessages() {
         comment:
           "Result of the test: the sample job fits this policy, but another, more specific policy wins.",
       }),
-      verdictOtherTenantWins: t({
-        id: "workload-identity.verdict-other-tenant-wins",
-        message:
-          "A policy of another tenant matches these details, so the job would get that tenant's token.",
-        comment:
-          "Shown under a failed test when a policy of a different tenant would accept the sample job. A tenant is a team or business unit inside the organization.",
-      }),
-      verdictOtherTenant: t({
-        id: "workload-identity.verdict-other-tenant",
-        message:
-          "This policy matches, but a more specific policy of another tenant is used instead, so the job would get that tenant's token.",
-        comment:
-          "Result of the test: the sample job fits this policy, but a more specific policy of a different tenant wins. A tenant is a team or business unit inside the organization.",
-      }),
       verdictOther: t({
         id: "workload-identity.verdict-other",
         message: "Another policy would be used",
@@ -1124,13 +1110,6 @@ export function useWorkloadIdentityMessages() {
           "Another policy already trusts the same jobs at the same level of detail, so Kurra couldn't tell which to use. Make this one more specific, for example name a ref or an environment, or change the other policy.",
         comment:
           "Error when a new trust policy overlaps an existing one with the same specificity.",
-      }),
-      conflictOtherTenant: t({
-        id: "workload-identity.conflict-other-tenant",
-        message:
-          "A policy of another tenant already trusts the same jobs at the same level of detail, so Kurra couldn't tell which to use. Make this one more specific, for example name a ref or an environment, or ask an organization owner which tenant should own these jobs.",
-        comment:
-          "Error when a new trust policy overlaps one of a different tenant with the same specificity. A tenant is a team or business unit inside the organization.",
       }),
       forbidden: t({
         id: "workload-identity.forbidden",

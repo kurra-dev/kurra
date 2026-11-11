@@ -653,7 +653,7 @@ function explain(
     case "not-registry":
       return failed(t.notRegistryBody(refusal.keys.length));
     case "conflict":
-      return failed(refusal.otherTenant ? t.conflictOtherTenant : t.conflict);
+      return failed(t.conflict);
     case "forbidden":
       return failed(t.forbidden);
     case "gone":
