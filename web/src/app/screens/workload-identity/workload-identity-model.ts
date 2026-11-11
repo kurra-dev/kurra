@@ -244,8 +244,7 @@ export type PolicyRefusal =
   | { kind: "escalation"; keys: string[]; registries: boolean }
   | { kind: "outside-role"; keys: string[] }
   | { kind: "not-registry"; keys: string[] }
-  /** Policies match across the organization, so the tie may be with another tenant's policy, which isn't named. */
-  | { kind: "conflict"; otherTenant: boolean }
+  | { kind: "conflict" }
   | { kind: "gone" }
   | { kind: "fields"; fields: Record<string, string> }
   | { kind: "forbidden" };
@@ -269,11 +268,7 @@ export function policyRefusal(error: unknown): PolicyRefusal | null {
   }
   if (error.status === 403) return { kind: "forbidden" };
   if (error.status === 404) return { kind: "gone" };
-  if (error.status === 409)
-    return {
-      kind: "conflict",
-      otherTenant: /another tenant/i.test(error.message),
-    };
+  if (error.status === 409) return { kind: "conflict" };
   if (error.status === 422) {
     if (
       details.some((d) =>
@@ -317,7 +312,7 @@ export function sampleFrom(policy: TrustPolicy) {
 export type TestVerdict =
   | { kind: "used" }
   /** `by` is the winning policy's id, empty when it is another tenant's (which a tenant isn't shown). */
-  | { kind: "shadowed"; by: string; otherTenant: boolean }
+  | { kind: "shadowed"; by: string }
   | {
       kind: "no-match";
       condition: FailedCondition;
@@ -334,15 +329,9 @@ const failedCondition = (value: string): FailedCondition =>
 export function testVerdict(
   result: TestPolicyResult,
   winner: TrustPolicy | null,
-  winnerInOtherTenant = false,
 ): TestVerdict {
   if (result.selected) return { kind: "used" };
-  if (result.matches)
-    return {
-      kind: "shadowed",
-      by: winner?.id ?? "",
-      otherTenant: winnerInOtherTenant,
-    };
+  if (result.matches) return { kind: "shadowed", by: winner?.id ?? "" };
   return {
     kind: "no-match",
     condition: failedCondition(result.failed_condition),
@@ -371,6 +360,6 @@ export const isDead = (policy: TrustPolicy) => policy.service_principal_deleted;
 
 export const shortId = (id: string) => id.slice(0, 8);
 
-/** The address a CI job posts its identity token to. */
-export const exchangeUrl = (origin: string, orgId: string) =>
-  `${origin}/api/v1/organizations/${encodeURIComponent(orgId)}/workload-identity/exchange`;
+/** The address a CI job posts its identity token to: the policy's tenant, whose policies alone it matches. */
+export const exchangeUrl = (origin: string, tenantId: string) =>
+  `${origin}/api/v1/tenants/${encodeURIComponent(tenantId)}/workload-identity/exchange`;

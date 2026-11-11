@@ -239,17 +239,7 @@ describe("server refusals", () => {
       kind: "forbidden",
     });
     expect(refuse(404, "not_found", "gone")).toEqual({ kind: "gone" });
-    expect(refuse(409, "conflict", "ties")).toEqual({
-      kind: "conflict",
-      otherTenant: false,
-    });
-    expect(
-      refuse(
-        409,
-        "conflict",
-        "policy ties the specificity of another tenant's policy for overlapping claims",
-      ),
-    ).toEqual({ kind: "conflict", otherTenant: true });
+    expect(refuse(409, "conflict", "ties")).toEqual({ kind: "conflict" });
     expect(
       refuse(422, "validation_error", "role", [
         {
@@ -308,12 +298,7 @@ describe("the dry run", () => {
     expect(testVerdict(hit, base)).toEqual({ kind: "used" });
     expect(
       testVerdict({ ...hit, selected: false }, { ...base, id: "p2" }),
-    ).toEqual({ kind: "shadowed", by: "p2", otherTenant: false });
-    expect(testVerdict({ ...hit, selected: false }, null, true)).toEqual({
-      kind: "shadowed",
-      by: "",
-      otherTenant: true,
-    });
+    ).toEqual({ kind: "shadowed", by: "p2" });
     expect(
       testVerdict(
         {
@@ -336,9 +321,9 @@ describe("the dry run", () => {
 });
 
 describe("addresses", () => {
-  it("makes the exchange address", () => {
-    expect(exchangeUrl("https://kurra.example", "o 1")).toBe(
-      "https://kurra.example/api/v1/organizations/o%201/workload-identity/exchange",
+  it("makes the tenant's exchange address", () => {
+    expect(exchangeUrl("https://kurra.example", "t 1")).toBe(
+      "https://kurra.example/api/v1/tenants/t%201/workload-identity/exchange",
     );
   });
 });

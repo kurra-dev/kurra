@@ -245,9 +245,18 @@ const (
 	// organization is at its member limit. It also records a binding's grant
 	// skipped at login because its tenant or role is gone.
 	ActionSSOLoginDenied = "sso.login.denied"
+	// ActionSSOLinkCreate and ActionSSOLinkRevoke record an organization owner
+	// (or, with Actor ActorOperatorConfig, the operator) arming or revoking a
+	// pending link of an existing user to a connection; ActionSSOLinkConsume
+	// records the sign-in that used it. Metadata carries the connection, the
+	// link and the user.
+	ActionSSOLinkCreate  = "sso.link.create"
+	ActionSSOLinkRevoke  = "sso.link.revoke"
+	ActionSSOLinkConsume = "sso.link.consume"
 )
 
-// ActorOperatorConfig is the Actor of a change made by applying the
-// deployment's own configuration (environment set by its operator) rather
-// than by any user, token or background job.
+// ActorOperatorConfig is the Actor of a change made by the deployment's
+// operator rather than by any user, token or background job: applying its
+// own configuration (environment and config file), or a kurra command run on
+// the host.
 const ActorOperatorConfig = "operator:config"
