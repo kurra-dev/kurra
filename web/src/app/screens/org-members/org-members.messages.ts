@@ -1,5 +1,4 @@
 import { useMemo } from "react";
-import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
 import { useFormat } from "@/lib/i18n";
@@ -520,33 +519,6 @@ export function useOrgMembersMessages() {
         id: "org-members.roles-retry",
         message: "Try again",
         comment: "Button that reloads the organization roles after an error.",
-      }),
-      showPermissions: (role: string, n: number) =>
-        t({
-          id: "org-members.roles-show-permissions",
-          message: `Show the ${plural(n, { one: "# permission", other: "# permissions" })} of ${role}`,
-          comment:
-            "Button that reveals the permissions of one organization role. The number is how many; the placeholder is the role name, such as Owner.",
-        }),
-      hidePermissions: (role: string) =>
-        t({
-          id: "org-members.roles-hide-permissions",
-          message: `Hide the permissions of ${role}`,
-          comment:
-            "Button that collapses the permissions of one organization role. The placeholder is the role name, such as Owner.",
-        }),
-      permissionsLabel: (role: string) =>
-        t({
-          id: "org-members.roles-permissions-label",
-          message: `Permissions of ${role}`,
-          comment:
-            "Accessible name of the list of one organization role's permissions. The placeholder is the role name.",
-        }),
-      rolesPermissionUnknown: t({
-        id: "org-members.roles-permission-unknown",
-        message: "No description available.",
-        comment:
-          "Shown beside a permission key the permission catalog doesn't describe, or while the catalog is unavailable.",
       }),
     };
   }, [t, format]);
