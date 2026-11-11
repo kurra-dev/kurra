@@ -5,9 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { untranslatedText } from "@/test/pseudo";
 import { renderWithProviders } from "@/test/render";
 
-import { AuthProvider } from "../../../lib/auth";
-import type { Me } from "../../../lib/types";
-import { WorkloadIdentity } from "./workload-identity";
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import { WorkloadIdentityPage } from "./workload-identity";
 
 const AT = "2026-09-01T10:00:00Z";
 const ID = "11111111-aaaa-4aaa-8aaa-111111111111";
@@ -149,12 +149,7 @@ function renderSection(search: Record<string, string> = {}, who: Me = owner) {
   return renderWithProviders(
     <QueryClientProvider client={client}>
       <AuthProvider me={who}>
-        <WorkloadIdentity
-          sectionId="workload-identity"
-          onDirtyChange={() => {}}
-          search={search}
-          onSearchChange={() => {}}
-        />
+        <WorkloadIdentityPage search={search} onSearchChange={() => {}} />
       </AuthProvider>
     </QueryClientProvider>,
     { locale: "en-XA", toast: true },
@@ -217,7 +212,7 @@ describe(SUITE, { timeout: 20_000 }, () => {
   it("has no untranslated text when the list is refused", async () => {
     stub([], 403);
     const { container } = renderSection();
-    await screen.findByRole("heading", undefined, slow);
+    await screen.findByRole("heading", { level: 2 }, slow);
     expect(untranslatedText(container, { allow: ALLOW })).toEqual([]);
   });
 

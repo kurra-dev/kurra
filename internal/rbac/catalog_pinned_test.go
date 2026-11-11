@@ -32,7 +32,7 @@ var (
 		"org_memberships:read", "org_memberships:write",
 		"sso_connections:read", "sso_connections:write",
 		"network_allowlist:read", "network_allowlist:write",
-		"workload_identity:read", "workload_identity:write", "org_audit:read",
+		"org_audit:read",
 		"org_jobs:read", "org_jobs:write", "org_security:read",
 	}
 	pinnedAll = append([]string{

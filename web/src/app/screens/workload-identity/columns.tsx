@@ -11,11 +11,11 @@ import { Link } from "@/components/link";
 import type { TableColumn } from "@/components/table";
 import { EMPTY_VALUE } from "@/hooks";
 
-import { Timestamp } from "../../../lib/timestamp";
+import { Timestamp } from "../../lib/timestamp";
 import type {
   TrustPolicy,
   WorkloadProvider,
-} from "../../../lib/types-workload-identity";
+} from "../../lib/types-workload-identity";
 import { patternKind, providerName } from "./workload-identity-model";
 import type { WorkloadIdentityMessages } from "./workload-identity.messages";
 
@@ -133,15 +133,10 @@ export function policyColumns({
           : row.service_principal_name,
       minWidth: 130,
       cell: (row) => (
-        <span className="grid min-w-0 gap-0.5">
-          <span className="wrap-anywhere">
-            {row.service_principal_deleted
-              ? t.deletedPrincipal
-              : row.service_principal_name || EMPTY_VALUE}
-          </span>
-          <span className="text-small text-fg-muted wrap-anywhere">
-            {row.tenant_name || EMPTY_VALUE}
-          </span>
+        <span className="wrap-anywhere">
+          {row.service_principal_deleted
+            ? t.deletedPrincipal
+            : row.service_principal_name || EMPTY_VALUE}
         </span>
       ),
     },
