@@ -1,7 +1,9 @@
 package api
 
 import (
+	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"net/http"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/entitlement"
 	"github.com/kurra-dev/kurra/internal/orgaccess"
 	"github.com/kurra-dev/kurra/internal/rbac"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -192,6 +195,24 @@ func createOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 	}
 }
 
+// OrgRoleRemoved ends what userID's organization role in organizationID gave:
+// its cached answer here, and every organization session (one with no
+// tenant), which nothing else authenticates. Their tenant sessions stay.
+// Without it a removed owner's organization session would keep working until
+// the role cache expired on every replica, and a later grant of the role
+// would bring old sessions back. A failure to end the sessions is logged: the
+// role is already gone, so they fail at the next uncached check anyway.
+func OrgRoleRemoved(ctx context.Context, resolver *PermissionResolver, sessions session.Store, userID, organizationID string) {
+	resolver.ForgetOrgRole(userID, organizationID)
+	if sessions == nil {
+		return
+	}
+	if err := sessions.RevokeAllForUserInTenant(ctx, userID, ""); err != nil {
+		slog.ErrorContext(ctx, "ending organization sessions after an organization role was removed failed",
+			"user_id", userID, "organization_id", organizationID, "err", err)
+	}
+}
+
 func writeUserNotInOrg(c *gin.Context) {
 	WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "user_id does not belong to this organization",
 		FieldError{Field: "user_id", Message: "does not belong to this organization"})
@@ -232,7 +253,7 @@ func removeOrgMembershipHandler(deps Deps) gin.HandlerFunc {
 			WriteInternalError(c, err, "remove organization membership")
 			return
 		}
-		deps.PermissionResolver.ForgetOrgRole(userID, orgID)
+		OrgRoleRemoved(c.Request.Context(), deps.PermissionResolver, deps.Sessions, userID, orgID)
 		recordOrgMembershipAudit(c, deps, audit.ActionOrgMembershipRemove, orgID,
 			map[string]any{"target_user_id": userID, "role": string(removed)})
 		c.AbortWithStatus(http.StatusNoContent)
