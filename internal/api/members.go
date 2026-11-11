@@ -63,6 +63,37 @@ func refuseGrantWhileSSODecides(c *gin.Context, deps Deps, organizationID string
 	return false
 }
 
+// refuseRoleChangeOfSSOGrant writes a 409 and reports true when userID's
+// membership of tenantID was granted by single sign-on and its rules decide the
+// organization's tenant access: a role set by hand would stop the rules
+// managing the membership, so it would no longer follow the identity provider.
+// A membership granted by hand can still be changed. A failed lookup is a 500.
+func refuseRoleChangeOfSSOGrant(c *gin.Context, deps Deps, tenantID, userID string) bool {
+	if deps.SSOAccess == nil || deps.SSOGrants == nil {
+		return false
+	}
+	ctx := c.Request.Context()
+	decides, err := deps.SSOAccess.RulesDecideTenantAccess(ctx, PrincipalFrom(c).OrganizationID)
+	if err != nil {
+		WriteInternalError(c, err, "single sign-on lookup")
+		return true
+	}
+	if !decides {
+		return false
+	}
+	granted, err := deps.SSOGrants.SSOGrantedMemberships(ctx, tenantID, []string{userID})
+	if err != nil {
+		WriteInternalError(c, err, "single sign-on grant lookup")
+		return true
+	}
+	if _, ok := granted[userID]; ok {
+		WriteError(c, http.StatusConflict, CodeConflict,
+			"this member's role comes from single sign-on: change the tenant's sign-in rule instead")
+		return true
+	}
+	return false
+}
+
 // markSSOGranted sets SSOConnection on the members a connection granted, in
 // one lookup for the page.
 func markSSOGranted(ctx context.Context, deps Deps, tenantID string, users []tenantUserResponse) error {

@@ -69,3 +69,61 @@ func TestGrantsRefusedWhileSSODecides(t *testing.T) {
 		t.Fatalf("create without grant_creator and SSO on: status = %d (%s), want 201", rec.Code, rec.Body)
 	}
 }
+
+// While single sign-on's rules decide tenant access, the tenant routes grant
+// none by hand either: adding a member and inviting one are refused, and so is
+// changing the role of a member single sign-on granted (that would take the
+// membership out of the rules' hands). A member added by hand before can
+// still have their role changed.
+func TestTenantRoutesRefuseHandGrantsWhileSSODecides(t *testing.T) {
+	store := rbactest.NewStore()
+	admin := principalWithRole(t, store, "admin", uidAlice)
+
+	addUser := func(access SSOTenantAccess) (*httptest.ResponseRecorder, *fakeMemberTenancy) {
+		ft := newFakeMemberTenancy()
+		deps := Deps{Tenancy: ft, RBAC: store, SSOAccess: access}
+		c, rec := memberRequest(t, http.MethodPost, "/api/v1/tenants/t1/users", map[string]string{"email": "hand@example.com", "role": "admin"}, admin, nil)
+		createTenantUserHandler(deps)(c)
+		return rec, ft
+	}
+	rec, ft := addUser(fakeSSOAccess{decides: true})
+	if rec.Code != http.StatusConflict || decodeErr(t, rec).Error.Code != CodeConflict {
+		t.Fatalf("add a member with SSO on: %d (%s), want 409", rec.Code, rec.Body)
+	}
+	if len(ft.users) != 0 {
+		t.Fatalf("a member was added despite the refusal: %+v", ft.users)
+	}
+	if rec, _ := addUser(fakeSSOAccess{}); rec.Code != http.StatusCreated {
+		t.Fatalf("add a member with SSO off: %d (%s), want 201", rec.Code, rec.Body)
+	}
+	if rec, _ := addUser(fakeSSOAccess{err: errors.New("db down")}); rec.Code != http.StatusInternalServerError {
+		t.Fatalf("add a member when the lookup fails: %d, want 500", rec.Code)
+	}
+
+	c, rec := memberRequest(t, http.MethodPost, "/api/v1/tenants/t1/invites", map[string]string{"github_login": "octocat", "role": "reader"}, admin, nil)
+	createInviteHandler(Deps{Tenancy: newFakeMemberTenancy(), RBAC: store, SSOAccess: fakeSSOAccess{decides: true}})(c)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("invite with SSO on: %d (%s), want 409", rec.Code, rec.Body)
+	}
+
+	changeRole := func(access SSOTenantAccess, granted map[string]string) (*httptest.ResponseRecorder, *fakeMemberTenancy) {
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "bob@example.com"})
+		ft.member(uidBob, "t1", "reader")
+		ft.changeResult = tenancy.RoleChange{Membership: tenancy.Membership{UserID: uidBob, TenantID: "t1", Role: "publisher"}, Changed: true}
+		deps := Deps{Tenancy: ft, RBAC: store, SSOAccess: access, SSOGrants: &fakeSSOGrants{granted: granted}}
+		c, rec := memberRequest(t, http.MethodPut, "/api/v1/tenants/t1/users/"+uidBob+"/role", map[string]string{"role": "publisher"}, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+		putTenantUserRoleHandler(deps)(c)
+		return rec, ft
+	}
+	ssoGranted := map[string]string{uidBob: "Okta"}
+	rec, ft = changeRole(fakeSSOAccess{decides: true}, ssoGranted)
+	if rec.Code != http.StatusConflict || ft.changeUser != "" {
+		t.Fatalf("change an SSO-granted role with SSO on: %d (%s), changed %q; want 409 and no change", rec.Code, rec.Body, ft.changeUser)
+	}
+	if rec, ft := changeRole(fakeSSOAccess{decides: true}, nil); rec.Code != http.StatusOK || ft.changeUser != uidBob {
+		t.Fatalf("change a hand-granted role with SSO on: %d (%s), want 200", rec.Code, rec.Body)
+	}
+	if rec, _ := changeRole(fakeSSOAccess{}, ssoGranted); rec.Code != http.StatusOK {
+		t.Fatalf("change an SSO-granted role with SSO off: %d (%s), want 200", rec.Code, rec.Body)
+	}
+}

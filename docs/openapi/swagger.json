@@ -6647,7 +6647,7 @@
                         }
                     },
                     "409": {
-                        "description": "conflict: this tenant already has a live pending invite for this login",
+                        "description": "conflict: this tenant already has a live pending invite for this login, or single sign-on's rules decide tenant access",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -18247,7 +18247,7 @@
                         }
                     },
                     "409": {
-                        "description": "conflict: the email is already a member of this tenant",
+                        "description": "conflict: the email is already a member of this tenant, or single sign-on's rules decide tenant access",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
@@ -18395,7 +18395,7 @@
                         }
                     },
                     "409": {
-                        "description": "conflict: would leave the tenant without an admin",
+                        "description": "conflict: would leave the tenant without an admin, or single sign-on granted this membership and its rules decide tenant access",
                         "schema": {
                             "$ref": "#/definitions/ApiErrorResponse"
                         }
