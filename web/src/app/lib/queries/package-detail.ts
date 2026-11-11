@@ -9,7 +9,7 @@ import {
 } from "@tanstack/react-query";
 
 import { request, unwrap } from "../api";
-import { useAuth } from "../auth";
+import { useTenantMe } from "../auth";
 import { splitCatalogEcosystem } from "../ecosystem-id";
 import { queryString } from "../query-string";
 import { entitlementsQuery, planRoute } from "./shell";
@@ -497,7 +497,7 @@ export function useAdvisoryVerdicts(tenantID: string, enabled = true) {
  * neither is readable (settled, nothing requested) or the tenant view is refused.
  */
 export function useEntitlements(orgID: string) {
-  const { me } = useAuth();
+  const me = useTenantMe();
   const q = entitlementsQuery(planRoute(me.permissions), orgID, me.tenant.id);
   return useQuery<DetailEntitlements | null>({
     queryKey: q.queryKey,

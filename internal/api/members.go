@@ -16,7 +16,6 @@ import (
 
 	"github.com/kurra-dev/kurra/internal/audit"
 	"github.com/kurra-dev/kurra/internal/auth"
-	"github.com/kurra-dev/kurra/internal/orgaccess"
 	"github.com/kurra-dev/kurra/internal/pagination"
 	"github.com/kurra-dev/kurra/internal/rbac"
 	"github.com/kurra-dev/kurra/internal/session"
@@ -28,6 +27,63 @@ import (
 // rule, the seat limit and revoking a removed member's access. They need
 // tenancy.MemberStore; the handlers that write memberships, invites or
 // users refuse to run without it rather than skip those rules.
+
+// SSOGrantSource reports which tenant memberships a single sign-on
+// connection's rules granted. An edition provides it.
+type SSOGrantSource interface {
+	// SSOGrantedMemberships maps each of userIDs whose membership of tenantID
+	// a connection granted, at the role it still holds, to the connection's
+	// name. Users absent from the map were added by hand.
+	SSOGrantedMemberships(ctx context.Context, tenantID string, userIDs []string) (map[string]string, error)
+}
+
+// SSOTenantAccess reports whether single sign-on's rules decide an
+// organization's tenant access. An edition provides it.
+type SSOTenantAccess interface {
+	RulesDecideTenantAccess(ctx context.Context, organizationID string) (bool, error)
+}
+
+// refuseGrantWhileSSODecides writes a 409 and reports true when organizationID's
+// tenant access is decided by single sign-on's rules: a grant by hand would
+// sit beside them and contradict them. A failed lookup is a 500.
+func refuseGrantWhileSSODecides(c *gin.Context, deps Deps, organizationID string) bool {
+	if deps.SSOAccess == nil {
+		return false
+	}
+	decides, err := deps.SSOAccess.RulesDecideTenantAccess(c.Request.Context(), organizationID)
+	if err != nil {
+		WriteInternalError(c, err, "single sign-on lookup")
+		return true
+	}
+	if decides {
+		WriteError(c, http.StatusConflict, CodeConflict,
+			"single sign-on is on: each tenant's sign-in rules decide who gets into it, so access is not granted by hand; add a sign-in rule for the tenant instead")
+		return true
+	}
+	return false
+}
+
+// markSSOGranted sets SSOConnection on the members a connection granted, in
+// one lookup for the page.
+func markSSOGranted(ctx context.Context, deps Deps, tenantID string, users []tenantUserResponse) error {
+	if deps.SSOGrants == nil || len(users) == 0 {
+		return nil
+	}
+	ids := make([]string, len(users))
+	for i, u := range users {
+		ids[i] = u.ID
+	}
+	granted, err := deps.SSOGrants.SSOGrantedMemberships(ctx, tenantID, ids)
+	if err != nil {
+		return err
+	}
+	for i := range users {
+		if name, ok := granted[users[i].ID]; ok {
+			users[i].SSOConnection = &name
+		}
+	}
+	return nil
+}
 
 // memberStoreOf returns deps.Tenancy as a MemberStore, nil when it is not.
 func memberStoreOf(deps Deps) tenancy.MemberStore {
@@ -203,13 +259,13 @@ func createTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 
 // grantOrgTenantMemberWithMembers is the org-level grant on a MemberStore:
 // a new member goes through AddMember (seat limit) and an existing one
-// through ChangeMemberRole (last-admin guard, token revocation), both
-// under the escalation rule. It writes the error response and returns
-// false on failure.
+// through ChangeMemberRole (last-admin guard, token revocation). The caller
+// holds org_tenants:write, the organization owner's authority over every
+// tenant's access, so no tenant role of theirs bounds the role granted. It
+// writes the error response and returns false on failure.
 func grantOrgTenantMemberWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, orgID, tenantID, email string, role tenancy.Role) (tenancy.User, tenancy.Membership, bool) {
 	ctx := c.Request.Context()
-	target, ok := resolveRoleForWrite(c, deps, tenantID, string(role))
-	if !ok || refuseEscalation(c, deps, target.ID, escalationGrantMessage) {
+	if _, ok := resolveRoleForWrite(c, deps, tenantID, string(role)); !ok {
 		return tenancy.User{}, tenancy.Membership{}, false
 	}
 
@@ -219,12 +275,9 @@ func grantOrgTenantMemberWithMembers(c *gin.Context, deps Deps, ms tenancy.Membe
 		return tenancy.User{}, tenancy.Membership{}, false
 	}
 	if err == nil {
-		current, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID)
+		_, err := deps.Tenancy.GetMembership(ctx, user.ID, tenantID)
 		switch {
 		case err == nil:
-			if refuseEscalation(c, deps, current.RoleID, escalationModifyMessage) {
-				return tenancy.User{}, tenancy.Membership{}, false
-			}
 			res, err := ms.ChangeMemberRole(ctx, tenantID, user.ID, role)
 			switch {
 			case errors.Is(err, tenancy.ErrLastAdmin):
@@ -402,6 +455,10 @@ func listTenantUsersWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStor
 		}
 		out[i] = memberResponse(m, tableSessions)
 	}
+	if err := markSSOGranted(ctx, deps, tenantID, out); err != nil {
+		WriteInternalError(c, err, "sso grant lookup")
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"data": out,
 		"meta": userListMeta{NextCursor: page.NextCursor, HasMore: page.HasMore, Total: page.Total},
@@ -474,41 +531,6 @@ func putTenantUserRoleWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSt
 	c.JSON(http.StatusOK, res.Membership)
 }
 
-// refuseOrgMemberLockout writes a 403 and reports true when removing userID
-// from tenantID would take away the last live tenant membership of someone
-// who holds an organization role, and the caller can't manage organization
-// memberships: without a tenant membership neither their sessions nor their
-// tokens verify, so a tenant role could lock an organization owner out of
-// the organization.
-func refuseOrgMemberLockout(c *gin.Context, deps Deps, userID, tenantID string) bool {
-	principal := PrincipalFrom(c)
-	if deps.OrgMemberships == nil || principal.OrganizationID == "" || HasPermission(principal, rbac.PermissionOrgMembershipsWrite) {
-		return false
-	}
-	ctx := c.Request.Context()
-	held, err := deps.OrgMemberships.GetMembership(ctx, userID, principal.OrganizationID)
-	if errors.Is(err, orgaccess.ErrNotFound) {
-		return false
-	}
-	if err != nil {
-		WriteInternalError(c, err, "organization membership lookup")
-		return true
-	}
-	tenants, err := deps.Tenancy.ListTenantsForUserInOrg(ctx, userID, principal.OrganizationID, tenancy.TenantListFilter{Limit: 2})
-	if err != nil {
-		WriteInternalError(c, err, "tenant memberships lookup")
-		return true
-	}
-	for _, t := range tenants.Records {
-		if t.ID != tenantID {
-			return false
-		}
-	}
-	WriteError(c, http.StatusForbidden, CodeForbidden,
-		fmt.Sprintf("this member is an organization %s and this is their only tenant; removing them needs the %s permission", held.Role, rbac.PermissionOrgMembershipsWrite))
-	return true
-}
-
 // removeTenantUserWithMembers is removeTenantUserHandler on a MemberStore:
 // the removal revokes the member's sessions and tokens in this tenant.
 func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberStore, tenantID string) {
@@ -531,7 +553,7 @@ func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 		WriteInternalError(c, err, "membership lookup")
 		return
 	}
-	if refuseEscalation(c, deps, current.RoleID, escalationModifyMessage) || refuseOrgMemberLockout(c, deps, userID, tenantID) {
+	if refuseEscalation(c, deps, current.RoleID, escalationModifyMessage) {
 		return
 	}
 
@@ -548,24 +570,13 @@ func removeTenantUserWithMembers(c *gin.Context, deps Deps, ms tenancy.MemberSto
 		}
 	}
 
-	// refuseOrgMemberLockout read the memberships before the removal; the
-	// store re-counts them under its lock, so concurrent removals from
-	// several tenants can't strand an organization member either.
-	remove := ms.RemoveMember
-	if !HasPermission(PrincipalFrom(c), rbac.PermissionOrgMembershipsWrite) {
-		remove = ms.RemoveMemberKeepingOrgRoles
-	}
-	res, err := remove(ctx, tenantID, userID)
+	res, err := ms.RemoveMember(ctx, tenantID, userID)
 	switch {
 	case errors.Is(err, tenancy.ErrNotFound):
 		WriteError(c, http.StatusNotFound, CodeNotFound, "user not found")
 		return
 	case errors.Is(err, tenancy.ErrLastAdmin):
 		writeLastAdmin(c, "remove")
-		return
-	case errors.Is(err, tenancy.ErrLastOrgTenant):
-		WriteError(c, http.StatusForbidden, CodeForbidden,
-			"this member holds an organization role and this is their only tenant; removing them needs the "+string(rbac.PermissionOrgMembershipsWrite)+" permission")
 		return
 	case err != nil:
 		WriteInternalError(c, err, "remove member")

@@ -46,6 +46,7 @@ import {
   ORG_MEMBERS_ROUTE_KEY,
   useOrgMembersMessages,
 } from "./org-members.messages";
+import { OrgRolesSection } from "./org-roles-section";
 
 export interface OrgMembersProps {
   /** The URL's params: the open dialog. */
@@ -238,6 +239,7 @@ export function OrgMembers({ search, onSearchChange }: OrgMembersProps) {
                 }
           }
         />
+        <OrgRolesSection orgId={orgId} />
       </>
     );
   }

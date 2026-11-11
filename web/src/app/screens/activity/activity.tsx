@@ -130,10 +130,12 @@ export function Activity({
   );
   const tenants = useOrgTenantList(orgID, canRead);
   const members = useOrgMembers(orgID, canRead);
-  // Service principals are named only for the current tenant, and only with the key to read them.
+  // Service principals are named only for the current tenant, and only with the key to read them: never without a tenant.
   const principals = useServicePrincipalNames(
-    me.tenant.id,
-    canRead && me.permissions.includes("service_principals:read"),
+    me.tenant?.id ?? "",
+    canRead &&
+      me.tenant !== null &&
+      me.permissions.includes("service_principals:read"),
   );
   const entitlements = useEntitlements(orgID);
 

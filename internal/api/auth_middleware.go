@@ -162,11 +162,60 @@ func withAdminAuth(tokens auth.TokenStore, sessions session.Store, resolver *Per
 			return
 		}
 
+		if principal.TenantID == "" {
+			// An organization session lives on its organization role: without
+			// one it grants nothing, the same as a session whose membership
+			// was removed.
+			if !holdsOrgRole(c, resolver, principal) {
+				WriteError(c, http.StatusUnauthorized, CodeUnauthorized, "invalid or expired session")
+				return
+			}
+			if !organizationSessionRoute(c.FullPath()) {
+				WriteError(c, http.StatusForbidden, CodeNoTenant, "this needs a tenant: switch into one of your tenants, or ask an organization owner to add you to one")
+				return
+			}
+		}
+
 		resolvePrincipalPermissions(c.Request.Context(), resolver, &principal)
 		setPrincipal(c, principal)
 		c.Set(sessionAuthContextKey, true)
 		c.Next()
 	}
+}
+
+// holdsOrgRole reports whether principal's user holds a role in its
+// organization. A lookup error counts as no role, so the request fails
+// closed.
+func holdsOrgRole(c *gin.Context, resolver *PermissionResolver, principal auth.Principal) bool {
+	if resolver == nil {
+		return false
+	}
+	role, err := resolver.OrgRole(c.Request.Context(), principal.UserID, principal.OrganizationID)
+	return err == nil && role != ""
+}
+
+// organizationSessionRoutes are the routes, outside an organization's own
+// /organizations/:org_id tree, that a session with no tenant may use: the
+// caller's own account, the permission catalog, and switching into a tenant.
+var organizationSessionRoutes = map[string]bool{
+	"/api/v1/me":                            true,
+	"/api/v1/me/sessions":                   true,
+	"/api/v1/me/sessions/:session_id":       true,
+	"/api/v1/me/invites":                    true,
+	"/api/v1/me/invites/:invite_id/accept":  true,
+	"/api/v1/me/invites/:invite_id/decline": true,
+	"/api/v1/organizations":                 true,
+	"/api/v1/permissions":                   true,
+	"/api/v1/tenants/:tenant_id/sessions":   true,
+}
+
+// organizationSessionRoute reports whether the route fullPath matched may be
+// called from an organization session. Every organization route qualifies;
+// they authorize by the caller's organization role, never by a tenant.
+func organizationSessionRoute(fullPath string) bool {
+	return organizationSessionRoutes[fullPath] ||
+		strings.HasPrefix(fullPath, "/api/v1/organizations/:org_id/") ||
+		fullPath == "/api/v1/organizations/:org_id"
 }
 
 // sessionAuthContextKey is set on a request withAdminAuth authenticated with

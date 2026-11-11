@@ -2,7 +2,6 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -19,16 +18,13 @@ import {
   type ShellRenderLink,
   type ShellScopeChange,
 } from "@/components/shell";
-import { useToast } from "@/components/toast";
 import { useLocale } from "@/lib/i18n";
 
 import { ShellChromeProvider } from "../screens/error-pages/chrome";
 import { UnavailablePage } from "../screens/error-pages/pages";
 import { isOutage } from "../lib/api";
-import { useApiErrorCopy } from "../lib/api-error-copy";
 import { signOut, useAuth } from "../lib/auth";
 import {
-  shellApi,
   useEntitlements,
   useMyTenantsInOrg,
   useShellCounts,
@@ -52,7 +48,8 @@ import {
 import { useLayoutMessages } from "./layout.messages";
 import { routeSearchKey } from "./search-focus";
 import { AppCommandPalette } from "./palette";
-import { buildScope, landingAfterSwitch } from "./scope";
+import { buildScope } from "./scope";
+import { useSwitchTenant } from "./tenant-switch";
 import { useTheme } from "./theme";
 
 const DOCS_HREF = "/docs";
@@ -61,12 +58,16 @@ const TENANTS_HREF = linkForId("organization.tenants");
 // This app's own Account page (a router link).
 const PROFILE_HREF = `${APP_BASE}/account`;
 
-// The kurra mark: the specimen's brand square with a mono "k". Links home (Search).
-function Logo() {
+// Home with no tenant: search needs one, so the organization's settings.
+const ORG_HOME_HREF = linkForId("organization.settings") ?? searchHref;
+
+// The kurra mark: the specimen's brand square with a mono "k". Links home: Search, or the organization's settings
+// for a session with no tenant.
+function Logo({ hasTenant }: { hasTenant: boolean }) {
   const m = useLayoutMessages();
   return (
     <AppLink
-      href={searchHref}
+      href={hasTenant ? searchHref : ORG_HOME_HREF}
       aria-label={m.logoLabel}
       className="grid size-7 flex-none place-items-center rounded-control bg-brand text-on-brand no-underline [font:600_14px/1_var(--font-mono)]"
     >
@@ -134,9 +135,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
   // A signal in the account menu only: a failed or empty list shows nothing.
   const inviteCount = useMyInvites().data?.length ?? 0;
-  const toast = useToast();
   const m = useLayoutMessages();
-  const errorCopy = useApiErrorCopy();
   const { locale } = useLocale();
   const navigateToHref = useNavigateToHref();
   const pathname = useLocation({ select: (l) => l.pathname });
@@ -156,7 +155,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
   );
   const menu = useMenuVisibility();
   const counts = useShellCounts(
-    { tenantId: me.tenant.id, orgId: me.organization.id },
+    { tenantId: me.tenant?.id ?? null, orgId: me.organization.id },
     access,
     menu.visibility,
   );
@@ -178,8 +177,9 @@ export function AppLayout({ children }: { children: ReactNode }) {
         me,
         tenants.data,
         me.permissions.includes("org_tenants:read") ? TENANTS_HREF : undefined,
+        m.noTenant,
       ),
-    [me, tenants.data],
+    [me, tenants.data, m],
   );
 
   // Items locked by the plan keep their link (the page shows its own locked view) and draw the lock (G-52).
@@ -211,35 +211,18 @@ export function AppLayout({ children }: { children: ReactNode }) {
     [m],
   );
 
-  const switching = useRef(false);
+  const switchTenant = useSwitchTenant(current);
   const onScopeChange = useCallback(
     async ({ tenantId }: ShellScopeChange) => {
-      if (switching.current || tenantId === me.tenant.id) return;
-      switching.current = true;
-      try {
-        await shellApi.switchTenant(tenantId);
-        // Every cached query is tenant scoped: leave with a full navigation (as web/ does), to the same
-        // page when the new scope still has it, else the section's first sub-link (SHL-16).
-        const fresh = await shellApi.me();
-        window.location.assign(
-          landingAfterSwitch({
-            permissions: fresh.permissions,
-            currentId: current,
-            currentUrl: window.location.href,
-            searchUrl: searchHref,
-          }),
-        );
-      } catch (error) {
-        switching.current = false;
-        toast.error(m.switchTenantFailed(errorCopy(error).reason));
-      }
+      if (tenantId === me.tenant?.id) return;
+      await switchTenant(tenantId);
     },
-    [me, current, toast, m, errorCopy],
+    [me, switchTenant],
   );
 
   const account = useMemo<ShellAccountData>(
     () => ({
-      name: me.name || me.login || me.tenant.name,
+      name: me.name || me.login || me.tenant?.name || me.organization.name,
       imageSrc: me.avatar_url,
       items: [
         {
@@ -283,7 +266,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         sections={sections}
         searchHref={searchHref}
         docsHref={DOCS_HREF}
-        logo={<Logo />}
+        logo={<Logo hasTenant={me.tenant !== null} />}
         scope={scope}
         account={account}
         current={current}
@@ -306,7 +289,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         access={access}
-        tenantName={me.tenant.name}
+        tenantName={me.tenant?.name ?? m.noTenant}
       />
       <KeyboardShortcutSheet />
     </ShellChromeProvider>

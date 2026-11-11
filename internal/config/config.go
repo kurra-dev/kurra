@@ -618,6 +618,14 @@ type Config struct {
 	GitHubJoinUsers        []string // KURRA_GITHUB_JOIN_USERS
 	GitHubJoinAny          bool     // KURRA_GITHUB_JOIN_ANY
 
+	// AuthMode is the one login type a self-hosted instance runs
+	// (KURRA_AUTH_MODE): github, or a type an edition registers (oidc,
+	// saml). Unset, it is github when GitHub sign-in is configured, else
+	// empty: no interactive sign-in, API tokens only. SaaS ignores it.
+	AuthMode string
+	// AuthModeSet reports that KURRA_AUTH_MODE was set rather than derived.
+	AuthModeSet bool
+
 	// githubJoinAnyInvalid records a KURRA_GITHUB_JOIN_ANY value that is not
 	// a boolean, which Validate refuses rather than reading as false.
 	githubJoinAnyInvalid bool
@@ -841,6 +849,7 @@ func (c Config) Validate() error {
 	if c.GitHubJoinAny && c.GitHubDefaultRole != "reader" {
 		errs = append(errs, errors.New("KURRA_GITHUB_JOIN_ANY requires KURRA_GITHUB_DEFAULT_ROLE=reader: a role above reader must not be given to every GitHub account"))
 	}
+	errs = append(errs, validateAuthMode(c)...)
 	errs = append(errs, fileValueErrors(append(c.badValues, checkedValues()...), errs)...)
 	return errors.Join(annotateFileErrors(errs, c.configFiles)...)
 }
@@ -1171,6 +1180,11 @@ func Load() Config {
 		RiverUIAddr:          getEnv("KURRA_RIVERUI_ADDR", ""),
 	}
 	cfg.UpstreamHostLimits, cfg.upstreamHostLimitsErr = parseUpstreamHostLimits(Getenv("KURRA_UPSTREAM_HOST_LIMITS"))
+	cfg.AuthMode = getEnv("KURRA_AUTH_MODE", "")
+	cfg.AuthModeSet = cfg.AuthMode != ""
+	if !cfg.AuthModeSet && cfg.GitHubClientID != "" {
+		cfg.AuthMode = AuthModeGitHub
+	}
 	cfg.configFiles, cfg.configFileErr = files, files.err
 	cfg.badValues = loading.bad
 	return cfg

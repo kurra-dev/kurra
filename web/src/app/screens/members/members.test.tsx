@@ -9,10 +9,7 @@ import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../lib/auth";
 import type { Me } from "../../lib/types";
-import type {
-  MemberInvite,
-  TenantUser,
-} from "../../lib/types-members";
+import type { MemberInvite, TenantUser } from "../../lib/types-members";
 import type { RoleRecord } from "../../lib/types-roles";
 import { Members } from "./members";
 import type { MembersSearch } from "./members-state";
@@ -1150,5 +1147,25 @@ describe("Members: pending invites", () => {
     renderPage();
     await screen.findByText("bob@acme.test");
     expect(screen.queryByRole("table", { name: "Pending invites" })).toBeNull();
+  });
+});
+
+describe("Members: single sign-on", () => {
+  it("tags the members the sign-in rules granted, naming the connection", async () => {
+    const users = USERS();
+    users[1] = { ...users[1]!, sso_connection: "Okta" };
+    stub(world({ users }));
+    renderPage();
+    const t = await table();
+    await screen.findByText("bob@acme.test");
+    const tag = within(rowOf(t, "bob@acme.test")).getByText("Single sign-on");
+    expect(
+      tag.closest('[data-slot="member-sso-granted"]'),
+    ).toHaveAccessibleDescription(
+      "Granted by the Okta sign-in rules. Changes there change this access.",
+    );
+    expect(
+      within(rowOf(t, "cy@acme.test")).queryByText("Single sign-on"),
+    ).toBeNull();
   });
 });

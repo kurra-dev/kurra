@@ -109,7 +109,9 @@ the slug on create, takes `grant_creator`, restores removed tenants (the restore
    conflict as the server's own slug message (which names the deleted tenant holding the slug, when there is one) or "try again" when it
    gives none, any other failure as the failure line.
 4. **Rename** (`?rename=<id>`): a dialog with the name (the slug stays, said in the help). Unchanged is refused before sending.
-5. **Give access** (`?grant=<id>`): a dialog with two fields: the person (an existing organization member without an account in that tenant,
+5. **Give access** (`?grant=<id>`), offered only while no single sign-on connection is enabled (with one, each tenant's sign-in
+   rules decide who gets in, and a grant by hand would contradict them; the row action, the inspector button and `?grant` all go):
+   a dialog with two fields: the person (an existing organization member without an account in that tenant,
    by email) and their role in that tenant (the five system roles, least access first). The old page offered this right after create and on
    the tenant's own page; it is the only way for an organization owner to get into a new tenant. People who are new to the organization are
    invited from the tenant's own Members page, not here (the endpoint would accept any email, but this page does not invite strangers).
@@ -142,6 +144,13 @@ the slug on create, takes `grant_creator`, restores removed tenants (the restore
 9. **States**: loading, error with Retry, first run (an organization always has the tenant it was created with, so it is rare: an Add action),
    no match (clear search), forbidden, a link to a tenant that is gone ("That tenant isn't in this organization"), the limit reached,
    a tenant that is removed or purging (status chip, banner in the inspector).
+10. **Single sign-on access** (in the inspector of a live tenant): the tenant's sign-in rules from one SSO connection, in match order
+    ("1 groups contains kurra-admins → Admin"), then "Anyone else → No access" (or the catch-all's role), under one line saying the
+    first match wins. A connection select when the organization has several, else its name. Owners (`sso_connections:write`) move a rule
+    up or down, edit, delete, set or clear Anyone else (clearing deletes the catch-all) and **Add a rule** for this tenant only (attribute,
+    default `groups`; value; a role of this tenant). Everyone else reads it. Drawn only with `sso_connections:read` and at least one
+    connection (a failing list, such as an unlicensed organization, draws nothing). The component lives with the SSO screen
+    (`../org-settings/sso/tenant-rules.tsx`, see its README); its dialogs are local state, not search params.
 
 ### Audit
 
@@ -175,6 +184,8 @@ actor. The confirmations end with "Recorded in the audit log". The page does not
 `tenants-model.test.ts` (validation, limit, rows, filter and sort), `tenants.test.tsx` (list, search, create with its
 failures, quota, rename, give access, switch, delete and every refusal, current-tenant protection, gates, error and empty states, axe),
 `tenants.newer.test.tsx` (counts, name-only create, Add me as, the 409 and the slug held by a deleted tenant, removed and purging tenants with their status chip, restore, purge and its refusals), both over the fake in
-`tenants-stub.ts`, `tenants.pseudo.test.tsx` (every string comes from the catalog),
+`tenants-stub.ts`, `tenants.sso.test.tsx` (the single sign-on section: this tenant's ordered rules only, add, move, delete,
+set and clear Anyone else, read-only, the connection select, left out without the permission or a connection),
+`tenants.pseudo.test.tsx` (every string comes from the catalog),
 `lib/queries/org-tenants-api.test.ts` (the shared reader and the menu count). Mocked e2e: `e2e/app/tenants.spec.ts` with
 `e2e/app/fixtures/tenants.ts` (the shell fixture's owner persona holds `org_tenants:write`, as the real owner role does).

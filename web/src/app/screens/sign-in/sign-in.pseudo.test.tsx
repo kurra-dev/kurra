@@ -52,6 +52,18 @@ afterEach(() => {
 });
 
 describe("sign-in page under the pseudo-locale", () => {
+  it("the page with the single sign-on button", async () => {
+    stubProviders([
+      {
+        id: "sso",
+        login_url: "/sso/0b6f3c1e-2a4d-4c8e-9f1a-7d2e5b8c9a01/login",
+      },
+    ]);
+    const { container } = renderPage();
+    await screen.findByRole("link");
+    expect(untranslatedText(container, { allow })).toEqual([]);
+  });
+
   it("the page with the GitHub button: every word comes from the catalog", async () => {
     stubProviders([{ id: "github" }]);
     const { container } = renderPage();

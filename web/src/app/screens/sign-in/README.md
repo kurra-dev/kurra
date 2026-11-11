@@ -1,6 +1,6 @@
 # Sign-in page (`/sign-in?next=...&error=...`)
 
-Where a signed-out person starts: the page that continues with GitHub. Route: `routes/sign-in.tsx`, a child of the root route and
+Where a signed-out person starts: the page that continues with GitHub or the instance's single sign-on. Route: `routes/sign-in.tsx`, a child of the root route and
 deliberately not of `_authenticated`: there is no session to guard and no app frame to show (no menu, no shell).
 
 ## Layout
@@ -22,7 +22,9 @@ This is an owner decision that overrides the "bare canvas, logo only" guidance f
 1. A guard (`_authenticated`, `_focused`, the index route, the 401 status page, the Terraform authorize page, sign out, the onboarding
    dead ends) sends the browser to `/dashboard/sign-in?next=<address>` (`signInUrl` in `lib/paths.ts`).
 2. The page asks `GET /oauth/providers` (public) which methods exist. GitHub configured: the primary button is a plain link to
-   `/oauth/github/login?next=<address>`. Not configured: a notice and no button.
+   `/oauth/github/login?next=<address>`. A self-hosted server whose config file sets `auth.mode` to `oidc` or `saml` lists one
+   `sso` entry instead (`name`, `login_url: /sso/<connection id>/login`): the primary button links there (steps 3 to 5 then belong
+   to the single sign-on login, not `internal/githubauth`). Not configured: a notice and no button.
 3. `internal/githubauth` `LoginHandler` stores a validated `next` in a short-lived HttpOnly cookie (`isSafeRedirectPath`: a path, no
    scheme, no host, no `//`, no backslash) and redirects to GitHub with a random `state` (also a cookie).
 4. `CallbackHandler` checks `state`, exchanges the code, reads the identity, then provisions:
@@ -36,15 +38,18 @@ This is an owner decision that overrides the "bare canvas, logo only" guidance f
 
 ## Requirements
 
-| Case                                    | Shows                                                                                                           |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Checking providers                      | Heading and sentence at once, a spinner with "Checking sign-in options" where the button will be                |
-| GitHub configured                       | Primary link "Continue with GitHub" to the login endpoint with `next`; two short notes; no other primary action |
-| No method configured                    | Warning "Sign-in isn't set up" saying who can fix it; no button                                                 |
-| The provider check failed               | Error "Couldn't check sign-in options" with Try again (repeats the check)                                       |
-| `?error=<code>`                         | An error alert above the button with the code's own title and sentence; the button stays (it is the retry)      |
-| Unknown code                            | The generic "Something went wrong"; the raw value is never shown, put in an attribute or used in a link         |
-| Dev build and a `-tags devlogin` server | An extra "Development sign-in" section listing the seeded personas; signing in as one moves to `next`           |
+| Case                                        | Shows                                                                                                              |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Checking providers                          | Heading and sentence at once, a spinner with "Checking sign-in options" where the button will be                   |
+| GitHub configured                           | Primary link "Continue with GitHub" to the login endpoint with `next`; two short notes; no other primary action    |
+| Single sign-on configured                   | Primary link "Continue with <name>" ("Continue with single sign-on" without a name) to `/sso/<id>/login`; one note |
+| Both listed                                 | The single sign-on link first, GitHub as a secondary link below it                                                 |
+| Single sign-on path not `/sso/<uuid>/login` | The entry is ignored (the page reads as if the server never listed it)                                             |
+| No method configured                        | Warning "Sign-in isn't set up" saying who can fix it; no button                                                    |
+| The provider check failed                   | Error "Couldn't check sign-in options" with Try again (repeats the check)                                          |
+| `?error=<code>`                             | An error alert above the button with the code's own title and sentence; the button stays (it is the retry)         |
+| Unknown code                                | The generic "Something went wrong"; the raw value is never shown, put in an attribute or used in a link            |
+| Dev build and a `-tags devlogin` server     | An extra "Development sign-in" section listing the seeded personas; signing in as one moves to `next`              |
 
 Error codes (set by the callback, mapped in `sign-in.messages.ts`): `access_denied` (declined on GitHub), `provider_error` (any other
 error GitHub reports), `invalid_state` (missing or mismatched state: expired or started elsewhere), `exchange_failed` (code
@@ -56,9 +61,10 @@ refused), `identity_failed` (GitHub account details unavailable), `signup_disabl
 - `next` is a path into this app and nothing else (`consoleNextPath`: `/dashboard` prefix; an old `/dashboard-new` prefix is
   accepted and mapped to `/dashboard` so stale cookies and links keep working; no dot segments even when percent-encoded, no backslash, tab/newline/CR stripped, never the sign-in page itself). The route
   validates it once; the page only ever receives the sanitized value. The server validates it again.
-- The login link is built from the provider id, never from a path the server sent.
+- The login link is built from the provider id, never from a path the server sent. The single sign-on path is accepted only when
+  it matches `^/sso/[0-9a-f-]{36}/login$`, and the link is rebuilt from the connection id it holds.
 - A signed-in visit does not show the page: a full navigation to `next`, else the app's home (Search).
-- One primary action. The heading takes focus on load; the next Tab stop is the GitHub link. Errors use the shared inline alert,
+- One primary action. The heading takes focus on load; the next Tab stop is the sign-in link. Errors use the shared inline alert,
   plain words, sentence case, no em dashes. The document title is "Sign in | Kurra".
 - Dev sign-in lives in `src/app/dev/sign-in-dev-login.tsx`, imported only behind `import.meta.env.DEV`, so a production bundle has
   neither the code nor any credential. It shows only when the persona endpoints answer.

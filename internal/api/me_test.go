@@ -42,10 +42,10 @@ func TestMeHandler(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("unmarshal response: %v", err)
 	}
-	if got.UserID != "u1" || got.Role != "admin" {
-		t.Fatalf("got user_id=%q role=%q, want u1/admin", got.UserID, got.Role)
+	if got.UserID != "u1" || got.Role == nil || *got.Role != "admin" {
+		t.Fatalf("got user_id=%q role=%v, want u1/admin", got.UserID, got.Role)
 	}
-	if got.Tenant.Name != "Production" || got.Tenant.Slug != "production" {
+	if got.Tenant == nil || got.Tenant.Name != "Production" || got.Tenant.Slug != "production" {
 		t.Fatalf("got tenant %+v, want name=Production slug=production", got.Tenant)
 	}
 	if got.Organization.Name != "Acme Corp" {
@@ -56,6 +56,39 @@ func TestMeHandler(t *testing.T) {
 	}
 	if len(got.Permissions) != 0 {
 		t.Fatalf("expected no permissions with principal.Permissions unset, got %v", got.Permissions)
+	}
+}
+
+// An organization session has no tenant: tenant, role and token_lifetime are
+// null or absent, and the organization is still reported.
+func TestMeHandler_OrganizationSession(t *testing.T) {
+	orgStore := &fakeAdminOrgStore{organizations: map[string]org.Organization{
+		"org1": {ID: "org1", Name: "Acme Corp"},
+	}}
+	deps := Deps{Tenancy: &fakeAdminTenancyStore{}, Org: orgStore}
+
+	rec := httptest.NewRecorder()
+	c, _ := gin.CreateTestContext(rec)
+	c.Request = httptest.NewRequest(http.MethodGet, "/api/v1/me", nil)
+	c.Set(principalContextKey, auth.Principal{OrganizationID: "org1", UserID: "u1", SessionID: "s1"})
+
+	meHandler(deps)(c)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 (body: %s)", rec.Code, rec.Body.String())
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &raw); err != nil {
+		t.Fatal(err)
+	}
+	if raw["tenant"] != nil || raw["role"] != nil {
+		t.Fatalf("tenant = %v, role = %v; want both null", raw["tenant"], raw["role"])
+	}
+	if _, ok := raw["token_lifetime"]; ok {
+		t.Fatal("token_lifetime present for a session with no tenant")
+	}
+	if o, _ := raw["organization"].(map[string]any); o["name"] != "Acme Corp" {
+		t.Fatalf("organization = %v", raw["organization"])
 	}
 }
 

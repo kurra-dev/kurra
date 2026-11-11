@@ -1486,16 +1486,29 @@ definitions:
     - permissions
     - registry_scope
     type: object
+  CreateSsoBindingsRequest:
+    properties:
+      attribute:
+        description: |-
+          Attribute is the OIDC claim or SAML attribute to read, such as groups.
+          Leave it and value empty for a catch-all.
+        type: string
+      targets:
+        description: |-
+          Targets are the tenants to bind and the role in each; one binding is
+          stored per target.
+        items:
+          $ref: '#/definitions/SsoBindingTarget'
+        type: array
+      value:
+        description: Value is compared byte for byte with each value the attribute
+          holds.
+        type: string
+    required:
+    - targets
+    type: object
   CreateSsoConnectionRequest:
     properties:
-      default_role:
-        type: string
-      default_tenant_id:
-        description: |-
-          DefaultTenantID and DefaultRole are the default mapping, granted when
-          no rule matches. Send both, or both empty to clear it (then no match
-          means no access).
-        type: string
       enabled:
         type: boolean
       name:
@@ -1525,31 +1538,6 @@ definitions:
         type: string
     required:
     - protocol
-    type: object
-  CreateSsoMappingRulesRequest:
-    properties:
-      attribute:
-        description: Attribute is the OIDC claim or SAML attribute to read, such as
-          groups.
-        type: string
-      match:
-        description: Match is "exact" (the default).
-        type: string
-      targets:
-        description: |-
-          Targets are the (tenant, role) pairs the value grants; one rule is
-          stored per target.
-        items:
-          $ref: '#/definitions/SsoMappingTarget'
-        type: array
-      value:
-        description: Value is compared byte for byte with each value the attribute
-          holds.
-        type: string
-    required:
-    - attribute
-    - targets
-    - value
     type: object
   CreateTenantRequest:
     properties:
@@ -2654,14 +2642,24 @@ definitions:
           type: string
         type: array
       role:
+        description: |-
+          Role is the caller's role in its current tenant; null for an
+          organization session, which has no tenant.
         type: string
+        x-nullable: true
       service_principal_id:
         description: |-
           ServicePrincipalID is set when the caller is a service principal's
           token; user_id is then empty.
         type: string
       tenant:
-        $ref: '#/definitions/MeTenant'
+        allOf:
+        - $ref: '#/definitions/MeTenant'
+        description: |-
+          Tenant is the tenant the caller is working in; null for an
+          organization session: someone with an organization role and no
+          tenant membership, who can use only the organization's own routes.
+        x-nullable: true
       token_lifetime:
         allOf:
         - $ref: '#/definitions/MeTokenLifetime'
@@ -3363,6 +3361,22 @@ definitions:
     - OrgRoleOwner
     - OrgRoleAuditor
     - OrgRoleViewer
+  OrgRoleDefinition:
+    properties:
+      licensed:
+        description: Licensed reports whether this organization may assign the role.
+        type: boolean
+      permissions:
+        items:
+          type: string
+        type: array
+      role:
+        $ref: '#/definitions/OrgRole'
+    required:
+    - licensed
+    - permissions
+    - role
+    type: object
   OrgTenant:
     properties:
       created_at:
@@ -3544,17 +3558,6 @@ definitions:
     - registry_scoped
     - scope
     - verb_class
-    type: object
-  PreviewSsoMappingRequest:
-    properties:
-      attributes:
-        additionalProperties:
-          items:
-            type: string
-          type: array
-        description: 'Attributes is a sample login: attribute name to the values it
-          holds.'
-        type: object
     type: object
   ProvenanceBuilder:
     properties:
@@ -4719,6 +4722,93 @@ definitions:
     - predicate_type
     - trust_root
     type: object
+  SsoBinding:
+    properties:
+      attribute:
+        description: Attribute and Value are both empty for the tenant's catch-all.
+        type: string
+      catch_all:
+        type: boolean
+      connection_id:
+        type: string
+      created_at:
+        type: string
+      created_by:
+        type: string
+      id:
+        type: string
+      position:
+        description: |-
+          Position orders the tenant's explicit bindings from 1: a sign-in
+          matching several gets the first. The catch-all is 0 and applies only
+          when none matches.
+        type: integer
+      role:
+        $ref: '#/definitions/SsoBindingRole'
+      tenant:
+        $ref: '#/definitions/SsoBindingTenant'
+      updated_at:
+        type: string
+      value:
+        type: string
+    required:
+    - attribute
+    - catch_all
+    - connection_id
+    - created_at
+    - id
+    - position
+    - role
+    - tenant
+    - updated_at
+    - value
+    type: object
+  SsoBindingOrderRequest:
+    properties:
+      binding_ids:
+        description: |-
+          BindingIDs lists each of the tenant's explicit bindings once, first
+          match first.
+        items:
+          type: string
+        type: array
+    required:
+    - binding_ids
+    type: object
+  SsoBindingRole:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    required:
+    - id
+    - name
+    type: object
+  SsoBindingTarget:
+    properties:
+      role:
+        description: |-
+          Role is a system role or one of the tenant's own custom roles, by
+          name. The binding keeps the role itself: renaming it keeps the
+          binding, and deleting it deletes the binding.
+        type: string
+      tenant_id:
+        type: string
+    required:
+    - role
+    - tenant_id
+    type: object
+  SsoBindingTenant:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    required:
+    - id
+    - name
+    type: object
   SsoConnection:
     properties:
       acs_url:
@@ -4731,10 +4821,6 @@ definitions:
         type: string
       created_by:
         type: string
-      default_role:
-        $ref: '#/definitions/TenantRole'
-      default_tenant_id:
-        type: string
       enabled:
         type: boolean
       has_client_secret:
@@ -4744,6 +4830,11 @@ definitions:
       login_url:
         description: The values the administrator enters at the identity provider.
         type: string
+      managed:
+        description: |-
+          Managed is the connection a self-hosted instance's config file defines;
+          outside SaaS no other connection signs anyone in.
+        type: boolean
       metadata_url:
         description: saml service provider metadata
         type: string
@@ -4792,139 +4883,25 @@ definitions:
     - has_client_secret
     - id
     - login_url
+    - managed
     - name
     - organization_id
     - protocol
     - status
     - updated_at
     type: object
-  SsoMappingPreview:
-    properties:
-      access:
-        description: Access is false when the login would be refused.
-        type: boolean
-      grants:
-        items:
-          $ref: '#/definitions/SsoPreviewGrant'
-        type: array
-      matched_rule_ids:
-        description: |-
-          MatchedRuleIDs lists every rule that matched, including those whose
-          role lost to a broader role in the same tenant.
-        items:
-          type: string
-        type: array
-      skipped:
-        items:
-          $ref: '#/definitions/SsoPreviewSkipped'
-        type: array
-      used_default:
-        type: boolean
-      would_skip:
-        description: |-
-          WouldSkip lists grants whose author no longer holds the permissions of
-          the role (reason grantor_lacks_permissions) while the deployment only
-          checks and does not enforce. They are still in grants; once enforced
-          they move to skipped.
-        items:
-          $ref: '#/definitions/SsoPreviewSkipped'
-        type: array
-    required:
-    - access
-    - grants
-    - matched_rule_ids
-    - skipped
-    - used_default
-    - would_skip
-    type: object
-  SsoMappingRule:
+  SsoOrgRoleRule:
     properties:
       attribute:
         type: string
-      connection_id:
-        type: string
-      created_at:
-        type: string
-      created_by:
-        type: string
-      id:
-        type: string
-      match:
-        type: string
-      organization_id:
-        type: string
-      role:
-        type: string
-      tenant_id:
-        type: string
+      org_role:
+        $ref: '#/definitions/OrgRole'
       value:
         type: string
     required:
     - attribute
-    - connection_id
-    - created_at
-    - id
-    - match
-    - organization_id
-    - role
-    - tenant_id
+    - org_role
     - value
-    type: object
-  SsoMappingTarget:
-    properties:
-      role:
-        type: string
-      tenant_id:
-        type: string
-    required:
-    - role
-    - tenant_id
-    type: object
-  SsoPreviewGrant:
-    properties:
-      role:
-        type: string
-      rule_ids:
-        items:
-          type: string
-        type: array
-      source:
-        description: Source is "rule" or "default".
-        enum:
-        - rule
-        - default
-        type: string
-      tenant_id:
-        type: string
-    required:
-    - role
-    - rule_ids
-    - source
-    - tenant_id
-    type: object
-  SsoPreviewSkipped:
-    properties:
-      reason:
-        enum:
-        - tenant_unavailable
-        - role_unavailable
-        - grantor_lacks_permissions
-        type: string
-      role:
-        type: string
-      rule_ids:
-        description: |-
-          RuleIDs are the rules that produced the grant; empty for the default
-          mapping.
-        items:
-          type: string
-        type: array
-      tenant_id:
-        type: string
-    required:
-    - reason
-    - role
-    - tenant_id
     type: object
   SubmitProvenanceRequest:
     properties:
@@ -5084,20 +5061,6 @@ definitions:
     - tenant_id
     - user_id
     type: object
-  TenantRole:
-    enum:
-    - admin
-    - security_manager
-    - publisher
-    - reader
-    - auditor
-    type: string
-    x-enum-varnames:
-    - RoleAdmin
-    - RoleSecurityManager
-    - RolePublisher
-    - RoleReader
-    - RoleAuditor
   TenantSigningKey:
     properties:
       algorithm:
@@ -5197,6 +5160,11 @@ definitions:
           SessionCount is the member's live sessions in this tenant; absent
           when sessions are not kept in Postgres.
         type: integer
+      sso_connection:
+        description: |-
+          SSOConnection names the single sign-on connection whose rules granted
+          this membership at its current role; absent when it was added by hand.
+        type: string
       status:
         description: |-
           Status is active (the member has signed in or used a credential) or
@@ -5479,16 +5447,17 @@ definitions:
       role:
         type: string
     type: object
+  UpdateSsoBindingRequest:
+    properties:
+      attribute:
+        type: string
+      role:
+        type: string
+      value:
+        type: string
+    type: object
   UpdateSsoConnectionRequest:
     properties:
-      default_role:
-        type: string
-      default_tenant_id:
-        description: |-
-          DefaultTenantID and DefaultRole are the default mapping, granted when
-          no rule matches. Send both, or both empty to clear it (then no match
-          means no access).
-        type: string
       enabled:
         type: boolean
       name:
@@ -8489,6 +8458,42 @@ paths:
       summary: Run a periodic background job now
       tags:
       - jobs
+  /api/v1/organizations/{org_id}/roles:
+    get:
+      description: |-
+        Requires the `organizations:read` permission on `org_id`, held by the owner, auditor and viewer organization roles.
+        Organization roles are built in. `licensed` is false for a role that needs the advanced RBAC entitlement this organization lacks.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/OrgRoleDefinition'
+                type: array
+            type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List organization roles
+      tags:
+      - memberships
   /api/v1/organizations/{org_id}/security/blocked-artifacts:
     get:
       description: |-
@@ -8747,8 +8752,7 @@ paths:
       - application/json
       description: |-
         Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement (403 otherwise).
-        The client secret is write-only: never echoed back, here or by GET; the response is metadata plus the URLs to enter at the identity provider.
-        The default mapping is optional; without one, a login no rule matches is refused. Setting one requires holding every permission of its role (403 permission_escalation).
+        The client secret is write-only: never echoed back, here or by GET; the response is metadata plus the URLs to enter at the identity provider. Who gets into which tenant is set by the connection's bindings.
       parameters:
       - description: Organization ID
         in: path
@@ -8773,7 +8777,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: 'forbidden: not licensed, or permission_escalation'
+          description: 'forbidden: not licensed'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -8793,8 +8797,8 @@ paths:
   /api/v1/organizations/{org_id}/sso-connections/{connection_id}:
     delete:
       description: Requires the `sso_connections:write` permission on `org_id` and
-        the `sso` entitlement. Its mapping rules go with it; members it provisioned
-        keep their memberships, which then count as granted by hand.
+        the `sso` entitlement. Its bindings go with it; members it provisioned keep
+        their memberships, which then count as granted by hand.
       parameters:
       - description: Organization ID
         in: path
@@ -8863,9 +8867,10 @@ paths:
     patch:
       consumes:
       - application/json
-      description: |-
-        Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the protocol cannot change. The client secret is rotated through `rotate-secret`; changing `oidc_issuer` or `oidc_client_id` drops it until it is set again.
-        Changing the default mapping requires holding every permission of its role (403 permission_escalation). Send `default_tenant_id` and `default_role` both empty to remove the default mapping.
+      description: Requires the `sso_connections:write` permission on `org_id` and
+        the `sso` entitlement. A field left out keeps its value; the protocol cannot
+        change. The client secret is rotated through `rotate-secret`; changing `oidc_issuer`
+        or `oidc_client_id` drops it until it is set again.
       parameters:
       - description: Organization ID
         in: path
@@ -8891,7 +8896,7 @@ paths:
           schema:
             $ref: '#/definitions/SsoConnection'
         "403":
-          description: forbidden, permission_escalation
+          description: forbidden
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -8908,60 +8913,11 @@ paths:
       tags:
       - sso
       - enterprise
-  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-preview:
-    post:
-      consumes:
-      - application/json
-      description: |-
-        Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. Evaluates a sample set of attributes against the connection's rules and default mapping without changing anything, returning the (tenant, role) pairs a person holding those attributes would get. The seat limit is not applied.
-        A rule, or the default mapping, whose author no longer holds the permissions of its role is refused at sign-in when the deployment enforces the check (`skipped`, reason `grantor_lacks_permissions`); while it only checks, the grant stays and is listed in `would_skip`.
-      parameters:
-      - description: Organization ID
-        in: path
-        name: org_id
-        required: true
-        type: string
-      - description: Connection ID
-        in: path
-        name: connection_id
-        required: true
-        type: string
-      - description: Sample attributes
-        in: body
-        name: body
-        required: true
-        schema:
-          $ref: '#/definitions/PreviewSsoMappingRequest'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/SsoMappingPreview'
-        "403":
-          description: forbidden
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "404":
-          description: not_found
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-        "422":
-          description: validation_error
-          schema:
-            $ref: '#/definitions/ApiErrorResponse'
-      security:
-      - BearerAuth: []
-      summary: Preview what a sign-in would receive
-      tags:
-      - sso
-      - enterprise
-  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules:
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/bindings:
     get:
-      description: 'Requires the `sso_connections:read` permission on `org_id` and
-        the `sso` entitlement. At most 200 rules per connection: not paged. Ordered
-        by attribute, then value.'
+      description: |-
+        Requires the `sso_connections:read` permission on `org_id` and the `sso` entitlement. At most 200 bindings per connection: not paged.
+        Ordered by tenant name, then each tenant's explicit bindings by position (first match wins), its catch-all last.
       parameters:
       - description: Organization ID
         in: path
@@ -8982,7 +8938,7 @@ paths:
             properties:
               data:
                 items:
-                  $ref: '#/definitions/SsoMappingRule'
+                  $ref: '#/definitions/SsoBinding'
                 type: array
             type: object
         "403":
@@ -8995,7 +8951,7 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: List a connection's mapping rules
+      summary: List a connection's tenant bindings
       tags:
       - sso
       - enterprise
@@ -9003,8 +8959,9 @@ paths:
       consumes:
       - application/json
       description: |-
-        Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. One request maps one attribute value to one or more (tenant, role) targets and stores one rule per target; they are created together or not at all.
-        Every tenant must belong to this organization and every role must be a system role or one of that tenant's own custom roles (422, field `targets[i].tenant_id` or `targets[i].role`). The caller must hold every permission of each role (403 permission_escalation). A rule for the same attribute, value and tenant already existing is 409. A connection holds at most 200 rules.
+        Requires the `sso_connections:write` permission on `org_id`, held by the owner organization role, and the `sso` entitlement. Allowed on a connection the config file manages too.
+        One request binds one attribute value, or with both empty the catch-all, in one or more tenants, one role each, and stores one binding per target; they are created together or not at all. Each new explicit binding goes last among its tenant's.
+        Every tenant must belong to this organization and every role must be a system role or one of that tenant's own custom roles (422, field `targets[i].tenant_id` or `targets[i].role`); an attribute without a value or the reverse is 422. A tenant that already has a binding for the value, or a catch-all, is 409. A connection holds at most 200 bindings.
       parameters:
       - description: Organization ID
         in: path
@@ -9021,7 +8978,7 @@ paths:
         name: body
         required: true
         schema:
-          $ref: '#/definitions/CreateSsoMappingRulesRequest'
+          $ref: '#/definitions/CreateSsoBindingsRequest'
       produces:
       - application/json
       responses:
@@ -9031,11 +8988,15 @@ paths:
             properties:
               data:
                 items:
-                  $ref: '#/definitions/SsoMappingRule'
+                  $ref: '#/definitions/SsoBinding'
                 type: array
             type: object
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: forbidden, permission_escalation
+          description: forbidden
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -9043,7 +9004,7 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: a rule already exists'
+          description: 'conflict: the tenant already has this binding'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -9052,16 +9013,17 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Map an attribute value to tenants and roles
+      summary: Bind an attribute value to tenants and roles
       tags:
       - sso
       - enterprise
-  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/mapping-rules/{rule_id}:
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/bindings/{binding_id}:
     delete:
       description: Requires the `sso_connections:write` permission on `org_id` and
-        the `sso` entitlement. Members already provisioned by the rule lose that access
-        at their next sign-in, when the connection's grants are reconciled; manually
-        granted memberships are never touched.
+        the `sso` entitlement. The memberships the binding granted are removed at
+        once; people who match another binding of the tenant get theirs at their next
+        sign-in. A membership whose role was changed by hand, or that another connection
+        also grants, is left alone.
       parameters:
       - description: Organization ID
         in: path
@@ -9073,9 +9035,9 @@ paths:
         name: connection_id
         required: true
         type: string
-      - description: Rule ID
+      - description: Binding ID
         in: path
-        name: rule_id
+        name: binding_id
         required: true
         type: string
       responses:
@@ -9091,7 +9053,112 @@ paths:
             $ref: '#/definitions/ApiErrorResponse'
       security:
       - BearerAuth: []
-      summary: Delete a mapping rule
+      summary: Delete a tenant binding
+      tags:
+      - sso
+      - enterprise
+    patch:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. A field left out keeps its value; the tenant cannot change.
+        A new role moves the memberships the binding granted to it at once. A new attribute or value removes them at once: people get them back at their next sign-in if they still match. A membership whose role was changed by hand, or that another connection also grants, is left alone.
+        Errors as creating one: 422 for a bad role or attribute and value pair, 409 when the tenant already has a binding for the new value.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: Binding ID
+        in: path
+        name: binding_id
+        required: true
+        type: string
+      - description: Fields to change
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/UpdateSsoBindingRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/SsoBinding'
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: the tenant already has this binding'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Change a tenant binding
+      tags:
+      - sso
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/org-role-rules:
+    get:
+      description: Requires the `sso_connections:read` permission on `org_id` and
+        the `sso` entitlement. Only a connection from a self-hosted instance's config
+        file has them (auth.mapping.org_roles); any other connection answers an empty
+        list. Ordered by attribute, value, then role.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/SsoOrgRoleRule'
+                type: array
+            type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: not_found
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a connection's organization role rules
       tags:
       - sso
       - enterprise
@@ -9141,6 +9208,69 @@ paths:
       security:
       - BearerAuth: []
       summary: Rotate an SSO connection's client secret
+      tags:
+      - sso
+      - enterprise
+  /api/v1/organizations/{org_id}/sso-connections/{connection_id}/tenants/{tenant_id}/binding-order:
+    put:
+      consumes:
+      - application/json
+      description: |-
+        Requires the `sso_connections:write` permission on `org_id` and the `sso` entitlement. `binding_ids` must list each of the tenant's explicit bindings on the connection exactly once (422 otherwise); the catch-all always comes last and is not listed.
+        A sign-in matching several of them gets the first one's role. kurra does not keep identity provider attributes, so the new order takes effect at each person's next sign-in.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Connection ID
+        in: path
+        name: connection_id
+        required: true
+        type: string
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      - description: The tenant's explicit bindings, first match first
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/SsoBindingOrderRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: the tenant's bindings in their new order
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/SsoBinding'
+                type: array
+            type: object
+        "400":
+          description: 'bad_request: malformed body'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: connection or tenant'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "422":
+          description: validation_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: Order a tenant's bindings
       tags:
       - sso
       - enterprise
@@ -9206,7 +9336,7 @@ paths:
         Creating an organization itself isn't self-serve.
         The tenant's `settings` are included only for a caller holding `org_settings:read`.
         `name` is required, trimmed, at most 80 characters. `slug` is optional: omitted, the server derives it from the name with a random suffix; given, it must be lowercase letters, digits and inner hyphens, at most 63 characters. A slug that another tenant already uses is a 409 conflict with a details entry on `slug`. A deleted tenant keeps its slug, so this includes the slug of a deleted tenant of the organization: the details entry then names it by id, and it can be restored, or purged to free the slug.
-        `grant_creator` optionally names a system role to add the caller with, in the same request. The caller may only grant a role whose permissions they hold (403 permission_escalation) and the grant counts against the seat limit (403 quota_exceeded); on any such failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
+        `grant_creator` optionally names a system role to add the caller with, in the same request. Any system role may be granted: `org_tenants:write` is the organization owner's authority over every tenant's access. The grant counts against the seat limit (403 quota_exceeded); on such a failure no tenant is created. The response then carries `creator_role`; a server that does not know the field ignores it and omits `creator_role`.
       parameters:
       - description: Organization ID
         in: path
@@ -9231,11 +9361,12 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "403":
-          description: forbidden, quota_exceeded (tenant or seat limit), or permission_escalation
+          description: forbidden, or quota_exceeded (tenant or seat limit)
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: slug already in use'
+          description: 'conflict: slug already in use, or grant_creator while single
+            sign-on''s rules decide tenant access'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -9400,6 +9531,11 @@ paths:
             organization'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
+        "409":
+          description: 'conflict: single sign-on''s rules decide tenant access; add
+            a sign-in rule instead'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
         "422":
           description: 'validation_error: missing email, or bad role'
           schema:
@@ -9497,7 +9633,7 @@ paths:
           schema:
             $ref: '#/definitions/CreatedTenant'
         "403":
-          description: forbidden, quota_exceeded, or permission_escalation
+          description: forbidden, or quota_exceeded
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "404":
@@ -9505,7 +9641,8 @@ paths:
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "409":
-          description: 'conflict: a purge of the tenant has started'
+          description: 'conflict: a purge of the tenant has started, or grant_creator
+            while single sign-on''s rules decide tenant access'
           schema:
             $ref: '#/definitions/ApiErrorResponse'
         "422":
@@ -9526,6 +9663,52 @@ paths:
       summary: Restore a deleted tenant
       tags:
       - tenants
+  /api/v1/organizations/{org_id}/tenants/{tenant_id}/roles:
+    get:
+      description: Every system role plus `tenant_id`'s own custom roles, as GET /tenants/{tenant_id}/roles
+        answers. Requires the `org_tenants:read` permission on `org_id`; works from
+        any tenant of the organization, or none.
+      parameters:
+      - description: Organization ID
+        in: path
+        name: org_id
+        required: true
+        type: string
+      - description: Tenant ID
+        in: path
+        name: tenant_id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            properties:
+              data:
+                items:
+                  $ref: '#/definitions/CustomRole'
+                type: array
+            type: object
+        "403":
+          description: forbidden
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "404":
+          description: 'not_found: `tenant_id` not found, or belongs to a different
+            organization'
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+        "500":
+          description: internal_error
+          schema:
+            $ref: '#/definitions/ApiErrorResponse'
+      security:
+      - BearerAuth: []
+      summary: List a tenant's roles, from its organization
+      tags:
+      - roles
   /api/v1/organizations/{org_id}/tenants/mine:
     get:
       description: |-

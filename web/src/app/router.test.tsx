@@ -34,6 +34,17 @@ const baseMe: Me = {
 type Backend = {
   me: Me | number;
   tenants?: number;
+  /** The caller's own tenants (tenants/mine); defaults to platform-team. */
+  mine?: { id: string; organization_id: string; name: string }[];
+};
+
+// An organization session: an organization role, no tenant.
+const orgMe: Me = {
+  ...baseMe,
+  role: null,
+  tenant: null,
+  org_role: "owner",
+  permissions: ["org_settings:read", "org_tenants:read"],
 };
 
 const json = (body: unknown, status = 200) =>
@@ -42,7 +53,11 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 
-function stubBackend({ me, tenants = 200 }: Backend) {
+function stubBackend({
+  me,
+  tenants = 200,
+  mine = [{ id: "t1", organization_id: "o1", name: "platform-team" }],
+}: Backend) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (input: string) => {
@@ -51,13 +66,7 @@ function stubBackend({ me, tenants = 200 }: Backend) {
         return typeof me === "number" ? json({}, me) : json(me);
       }
       if (p.endsWith("/tenants/mine")) {
-        return tenants === 200
-          ? json({
-            data: [
-              { id: "t1", organization_id: "o1", name: "platform-team" },
-            ],
-          })
-          : json({}, tenants);
+        return tenants === 200 ? json({ data: mine }) : json({}, tenants);
       }
       if (p === "/oauth/providers") return json({ data: [{ id: "github" }] });
       return json({ data: [] });
@@ -65,11 +74,13 @@ function stubBackend({ me, tenants = 200 }: Backend) {
   );
 }
 
+let router: ReturnType<typeof createAppRouter>;
+
 function renderAt(path: string) {
   const client = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  const router = createAppRouter(
+  router = createAppRouter(
     client,
     createMemoryHistory({ initialEntries: [path] }),
   );
@@ -257,6 +268,53 @@ describe("router wiring", () => {
     await waitFor(() =>
       expect(loc.replace).toHaveBeenCalledWith("/dashboard/packages?q=x"),
     );
+  });
+
+  it("an organization session on a tenant page: the No tenant page inside the frame, nothing of the page", async () => {
+    stubBackend({ me: orgMe, mine: [] });
+    renderAt("/dashboard/registry/credentials");
+    await h1("You're not in a tenant yet");
+    expect(nav()).not.toBeNull();
+    expect(screen.queryByText("credentials page")).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Go to Organization settings" }),
+    ).toHaveAttribute("href", "/dashboard/organization/settings");
+    expect(screen.queryByRole("button", { name: /^Switch to / })).toBeNull();
+    // Nothing tenant scoped was asked for.
+    const calls = vi.mocked(fetch).mock.calls.map((c) => String(c[0]));
+    expect(calls.some((u) => u.includes("/api/v1/tenants/"))).toBe(false);
+  });
+
+  it("an organization session given a tenant since signing in: the No tenant page offers to switch into it", async () => {
+    stubBackend({ me: orgMe });
+    renderAt("/dashboard/compliance/blocked");
+    await h1("You're not in a tenant yet");
+    expect(
+      await screen.findByRole("button", { name: "Switch to platform-team" }),
+    ).toBeVisible();
+  });
+
+  it("an API 403 no_tenant while a page renders: the No tenant page", async () => {
+    stubBackend({ me: baseMe });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    failure.error = new APIError(403, "no_tenant", "this needs a tenant");
+    renderAt("/dashboard/registry/credentials");
+    await h1("You're not in a tenant yet");
+  });
+
+  it("an organization session at the app's home: on to Organization settings, not Search", async () => {
+    stubBackend({ me: orgMe, mine: [] });
+    renderAt("/dashboard/");
+    await waitFor(
+      () =>
+        expect(router.state.location.pathname).toMatch(
+          /\/organization\/settings$/,
+        ),
+      { timeout: 4000 },
+    );
+    expect(
+      screen.queryByRole("heading", { name: "You're not in a tenant yet" }),
+    ).toBeNull();
   });
 
   it("the sign-in page, signed in with no next: on to the app's home", async () => {

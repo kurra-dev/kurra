@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { requireTenant } from "../lib/guards";
 import { APP_BASE } from "../lib/paths";
 import { useNavigationBlocker } from "../lib/use-navigation-blocker";
 import {
@@ -16,6 +17,7 @@ export const Route = createFileRoute(
   "/_authenticated/access/service-principals",
 )({
   validateSearch: validateServicePrincipalsSearch,
+  beforeLoad: ({ context }) => ({ me: requireTenant(context.me) }),
   // Dialogs and the create token page change nothing the page reads first; only the principal opened in place of the list does.
   loaderDeps: ({ search: { principal } }) => ({ principal }),
   loader: ({ context, deps }) =>

@@ -1,100 +1,88 @@
 # Single sign-on (Organization > Settings, section `sso`, anchor `#sso`)
 
-Identity provider connections (OpenID Connect and SAML) for the organization, the rules that map what the provider says about a
-person to tenants and roles, and a tester for them. Registered in `../sections.ts` as one entry:
+Identity provider connections (OpenID Connect and SAML) for the organization, and the sign-in rules (bindings in the API) that turn
+what the provider says about a person into a role per tenant. Registered in `../sections.ts` as one entry:
 `requires: { permission: "sso_connections:read", entitlement: "sso", edition: ["enterprise", "saas"] }`. Owners hold
 `sso_connections:write`; auditors read. Without the plan flag the page draws the locked state (this component never renders, so it
 requests nothing); on the open-source build the page shows the edition note instead; without the read permission the section is
 left out. Enterprise code: `enterprise/sso` (handlers, store, login and provisioning).
 
+The console is organized by perspective:
+
+- **Organization** (this section): the connections and their inspector, with the organization roles the config file gives
+  shown read-only in the config file's connection.
+- **Tenant** (Organization > Tenants, a tenant's inspector): that tenant's rules, edited there and only there
+  (`tenant-rules.tsx`, see `../../tenants/README.md`).
+
 ## What the person can do
 
-| Where                | Does                                                                                              | API                                                                       |
-| -------------------- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| List                 | Connections: name, type tag, status, created. Add OpenID Connect, Add SAML                        | `GET`, `POST .../sso-connections`                                         |
-| Inspector            | Facts, the values to enter at the provider (copy controls), the mapping editor, the access tester | `GET .../mapping-rules`, `POST .../mapping-preview`                       |
-| Edit                 | Name and how kurra reaches the provider (issuer, client ID, scopes; SAML URL, entity IDs, cert)   | `PATCH .../sso-connections/{id}`                                          |
-| Replace secret       | New client secret (OpenID Connect). Write-only: never shown, never cached (`gcTime: 0`)           | `POST .../{id}/rotate-secret`                                             |
-| Default access       | None (refuse) or one tenant and role, used only when no rule matches                              | `PATCH .../{id}` (`default_tenant_id`, `default_role`; both empty clears) |
-| Enable and disable   | A disabled connection refuses every sign-in                                                       | `PATCH .../{id}` (`enabled`)                                              |
-| Delete               | Typed name; says what happens to the people it provisioned                                        | `DELETE .../{id}`                                                         |
-| Add mapping          | One attribute value to one to three (tenant, role) pairs, saved together                          | `POST .../{id}/mapping-rules`                                             |
-| Remove mapping       | One tenant and role off a value, after a confirmation                                             | `DELETE .../{id}/mapping-rules/{rule}`                                    |
-| What would they get? | `name=value` lines, evaluated by the server without changing anything                             | `POST .../{id}/mapping-preview`                                           |
+| Where              | Does                                                                                             | API                                                                                                    |
+| ------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| List               | Connections: name, type tag, status, created. Add OpenID Connect, Add SAML                       | `GET`, `POST .../sso-connections`                                                                      |
+| Inspector          | Facts, the values to enter at the provider (copy controls), the config file's organization roles | `GET .../{id}/org-role-rules` (config file's connection only)                                          |
+| Edit               | Name and how kurra reaches the provider (issuer, client ID, scopes; SAML URL, entity IDs, cert)  | `PATCH .../sso-connections/{id}`                                                                       |
+| Replace secret     | New client secret (OpenID Connect). Write-only: never shown, never cached (`gcTime: 0`)          | `POST .../{id}/rotate-secret`                                                                          |
+| Enable and disable | A disabled connection refuses every sign-in                                                      | `PATCH .../{id}` (`enabled`)                                                                           |
+| Delete             | Typed name; says what happens to the people it provisioned                                       | `DELETE .../{id}`                                                                                      |
+| Tenant inspector   | One tenant's rules: add, edit, delete, move up or down, set or clear Anyone else                 | `POST`, `PATCH`, `DELETE .../{id}/bindings[/{binding}]`, `PUT .../{id}/tenants/{tenant}/binding-order` |
 
 Overlays are search params of the page, owned by this section and prefixed `sso`: `sso` (inspector), `ssoNew` (`oidc` or `saml`),
-`ssoEdit`, `ssoDefault`, `ssoSecret`, `ssoDelete`, `ssoMap` (+ `ssoMapAttr`, `ssoMapValue` to add a tenant to an existing value),
-`ssoUnmap`. The page hands them to the section as `search` and `onSearchChange` (`OrgSettingsSectionProps`); without a router
-(a test) the section keeps them itself (`sso-hooks.ts`, `useOverlay`).
+`ssoEdit`, `ssoSecret` and `ssoDelete`. The page hands them to the section as `search` and `onSearchChange`
+(`OrgSettingsSectionProps`); without a router (a test) the section keeps them itself (`sso-hooks.ts`, `useOverlay`). With several
+connections a tenant's inspector shows a connection select; with one, its name.
 
 Values to enter at the provider come from the server (`login_url`, `callback_url`, `acs_url`, `saml_sp_entity_id`,
-`metadata_url`), built from the instance's own base URL, so a reverse proxy cannot make them differ from what login uses. The
-sign-in page does not list SSO connections: which organization a person belongs to is unknown before they sign in, so people
-start from the connection's sign-in link.
+`metadata_url`), built from the instance's own base URL, so a reverse proxy cannot make them differ from what login uses. On SaaS
+the sign-in page does not list SSO connections: which organization a person belongs to is unknown before they sign in, so people
+start from the connection's sign-in link. A self-hosted server's sign-in page offers its one configured connection.
 
-## The mapping model
+## Self-hosted: set in the config file
 
-One IdP attribute (an OpenID Connect claim such as `groups`, or a SAML attribute, matched by name or friendly name) maps to one
-or many (tenant, role) pairs. A rule is one row: `connection`, `attribute`, `match` (`exact`), `value`, `tenant_id`, `role`.
-Several rows may share an attribute and value (one value, many tenants); the same attribute, value and tenant twice is a 409.
+Outside SaaS (the organization's `edition` from the entitlements is `oss` or `enterprise`) the server's config file defines the
+connections (`auth.mode`, `auth.oidc` / `auth.saml`, `auth.mapping.org_roles`; changes apply on restart) and every connection
+mutation answers 409 `config_managed`. The connection is then read-only: an info note says where it is set (and that tenant rules
+are edited under Organization > Tenants); the Add buttons, the empty state's Add and the inspector footer (Delete, Disable or
+Enable, Replace secret, Edit) are not drawn, and those dialogs do not open from the address. **Rules stay editable** on every
+edition: they live in the database, not the config file. While the edition is unknown (loading, unreadable) the controls stay and
+the server decides. A connection with `managed: true` carries a "From config file" badge in the list and the inspector, and its
+inspector lists, read-only under "Organization roles (from the config file)", the attribute values the config file maps to an
+organization role (owner, auditor or viewer); the inspector of a connection that is not managed shows no such section and never
+requests them. Each rule's role name links to `/organization/members#organization-roles`, where that role's permissions are
+listed (a plain click navigates in the app; the section takes focus).
 
-At every sign-in the server:
+## The rule model
 
-1. Reads the values of every attribute the rules name (a list claim contributes each member; a dotted name such as `realm.roles`
-   reads a nested claim when no claim has that exact name).
-2. Takes every rule whose attribute holds exactly the rule's value (case sensitive, no wildcards). The person gets the **union**
-   of all their (tenant, role) pairs.
-3. A membership holds one role, so when two matching rules name different roles for the same tenant the role with **more
-   permissions** wins; equal counts go to the role name that sorts first. The result is ordered by tenant id, so it is
-   deterministic.
-4. If **no rule matches**, the connection's **default access** applies when it has one. Otherwise the sign-in is refused (HTTP 403
-   page, audited `sso.login.denied`): **no match means no access**. The default never adds to what rules grant. A connection
-   created before mappings existed keeps its old default tenant and role as its default access, so it behaves as before until
-   rules are added.
-5. Drops any grant whose tenant is gone or belongs to another organization, or whose role no longer resolves in that tenant
-   (audited, never fatal to the others).
-6. Creates the user and the memberships (counting against the organization's seat limit: a new person at the limit is refused;
-   someone already in the organization takes no new seat) and starts the session in the connection's default tenant if granted,
-   else the first granted tenant.
+A rule gives people whose IdP attribute (an OpenID Connect claim such as `groups`, or a SAML attribute) holds a value, matched
+exactly (any entry of a list), one role in **one** tenant. Both attribute and value empty make the tenant's catch-all, "Anyone
+else": everyone the connection signs in whom no other rule matches. Each tenant has its own ordered list; at sign-in the **first**
+matching rule decides that tenant's role, and the catch-all applies only when none matched. Tenants are independent of each other.
+Without any rule nobody gets a tenant (organization owners from the config file can still sign in to the organization).
 
-**Reconciliation.** Memberships the connection granted are recorded (`sso_memberships`), and every later sign-in compares them
-with what the rules now say: a grant no longer earned is removed, a role the rules changed is updated, a new one is added. It
-touches **only what SSO granted**: a membership that exists without a record was granted by hand and is never changed or removed
-(even when a rule also names it); a role changed by hand after SSO granted it is left alone and its record dropped; a membership
-another connection also grants stays; the only admin of a tenant is not removed (retried at the next sign-in). Deleting a
-connection deletes its rules and records but keeps the access it gave, which then counts as granted by hand. Removing a member
-ends their sessions and tokens in that tenant (`RemoveMember`); an existing session is otherwise not cut at the moment a rule is
-deleted, it changes at the next sign-in.
+Changes: deleting a rule, or changing what it matches, removes the access it granted at once; a new role applies at once; a new
+order applies at each person's next sign-in. Access granted by hand, or also granted by another connection, is left alone. Server
+checks, shown on the field they name: the role is a system role or one of that tenant's custom roles (by name), one value once per
+tenant and one catch-all per tenant (409), at most 200 rules per connection (422; Add a rule is unavailable at the limit). Only
+owners (`sso_connections:write`) write; the controls are not drawn for anyone else.
 
-**Writing a rule** (server checks, shown on the field they name): the tenant must belong to the connection's organization; the
-role must be a system role or one of that tenant's custom roles (custom roles are tenant-scoped, so the role list follows the
-tenant picked); the caller must hold every permission of each role (403 `permission_escalation`, explained in the dialog); a
-connection holds at most 200 rules; one request holds at most 20 targets and each tenant once. Rules, default access changes,
-connection changes and secret rotation are audited (`sso.mapping_rule.create|delete|create_refused`, `sso.connection.*`,
-`sso.provision.grant|revoke`), never with a secret.
+## Files
 
-## Layout and states
-
-Section: intro and login-link note, the Add buttons (the primary steps back to secondary while the empty state carries its own),
-a ledger table (`scroll="self"`, `isolate`). The inspector is a non-modal panel at wide widths and a dialog at narrow ones
-(`dismissOnOutsidePress`, header X, wrapping footer: Delete, Disable or Enable, Replace secret, Edit). A connection that is
-disabled says so in a banner. States: loading, list error (with Try again except on 403), empty, read-only (controls
-unavailable with the reason), locked, edition note.
+`sso.tsx` (section), `connection-drawer.tsx` (inspector, with the config file's organization roles), `sso-dialogs.tsx` (connection
+dialogs), `tenant-rules.tsx` (a tenant's rules, used by the Tenants inspector), `binding-dialogs.tsx` (add, edit, Anyone else,
+delete a rule), `sso-pickers.tsx` (connection select, tenant role picker), `sso-model.ts` (pure rules), `sso.messages.ts`
+(connections) and `sso-rules.messages.ts` (rules and organization roles).
 
 ## Deviations worth knowing
 
-- The add mapping dialog holds up to three pairs; the design system warns in development (DLG-11) that a dialog holds at most
-  five fields, which a second pair passes. Further tenants are added to the value afterwards ("Add tenant"), one dialog at a
-  time. A drawer form would hold more but would stack a second drawer on the inspector.
-- Custom roles are tenant-scoped, so a role is stored by name and resolved per tenant at write and at sign-in. Renaming or
-  deleting a custom role a rule uses makes that grant skipped (audited) until the rule is fixed.
+- Each tenant offers its system and custom roles, read from the organization (`GET /organizations/{org}/tenants/{id}/roles`,
+  `org_tenants:read`), so an owner adds a rule in any tenant without working in it. An existing rule keeps its role in the picker
+  even when it is no longer listed.
+- One rule is added per dialog, in one tenant: the API's multi-tenant add is not offered.
 - No wildcard or prefix match, no domain claims, no enforcement (SSO-required), no SCIM, no "test connection" yet.
 
 ## Tests
 
-`sso.test.tsx` (list, add OpenID Connect and SAML with per-field validation and server 422, edit, default access, replace
-secret, delete, inspector values, mapping one value to many tenants, escalation and conflict errors, removal, the tester, locked,
-edition note, forbidden), `sso-model.test.ts` (validation, grouping, claim lines), `sso.pseudo.test.tsx` (no untranslated text),
-`e2e/app/org-settings-sso.spec.ts` with `e2e/app/fixtures/org-settings-sso.ts` (axe light and dark with the inspector open,
-narrow width, outside press, add, mapping, tester, locked, read-only). Go: `enterprise/sso` (`mapping_test.go`,
-`provision_test.go`, `admin_test.go`, `routes_test.go`, `postgres/postgres_test.go`).
+`sso.test.tsx` (list, add OpenID Connect and SAML with per-field validation and server 422, edit, replace secret, delete, inspector
+values, the config file's organization roles in the inspector and none for other connections, the config file, locked, edition
+note, forbidden, the managed badge), `sso-model.test.ts` (validation, grouping, moving), `sso.pseudo.test.tsx` (no untranslated text), `../../tenants/tenants.sso.test.tsx` (a tenant's rules),
+`e2e/app/org-settings-sso.spec.ts` with `e2e/app/fixtures/org-settings-sso.ts`. Go: `enterprise/sso` (`bindings_test.go`,
+`mapping_test.go`, `provision_test.go`, `routes_test.go`, `postgres/postgres_test.go`).

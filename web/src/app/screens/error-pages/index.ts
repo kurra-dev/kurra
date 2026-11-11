@@ -4,6 +4,7 @@ export type { ErrorPageProps } from "./error-page";
 export { ShellChromeProvider, useErrorChrome } from "./chrome";
 export {
   ForbiddenPage,
+  NoTenantPage,
   NotFoundPage,
   ServerErrorPage,
   UnauthorizedPage,

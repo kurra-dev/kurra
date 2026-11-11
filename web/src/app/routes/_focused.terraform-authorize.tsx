@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 
+import { requireTenant } from "../lib/guards";
 import { TerraformAuthorize } from "../screens/terraform-authorize";
 
 // /dashboard/terraform-authorize?redirect_uri=...&state=...&client_id=...&code_challenge=...&code_challenge_method=...
@@ -17,6 +18,7 @@ export const Route = createFileRoute("/_focused/terraform-authorize")({
     code_challenge: read(search, "code_challenge"),
     code_challenge_method: read(search, "code_challenge_method"),
   }),
+  beforeLoad: ({ context }) => ({ me: requireTenant(context.me) }),
   component: RouteComponent,
 });
 

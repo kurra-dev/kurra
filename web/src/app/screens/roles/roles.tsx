@@ -20,7 +20,7 @@ import { useToast } from "@/components/toast";
 
 import { APIError } from "../../lib/api";
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import { TenantName } from "../../lib/tenant-name";
 import {
   useCreateRole,
@@ -70,7 +70,7 @@ export function Roles({
 }: RolesProps) {
   const t = useRolesMessages();
   const apiCopy = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const toast = useToast();
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has("roles:read");

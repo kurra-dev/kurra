@@ -33,6 +33,13 @@ export function useWorkloadIdentityMessages() {
           comment:
             "Note above the trust policy list. A tenant is a team or business unit inside the organization. The placeholder is the name of the tenant the person is working in.",
         }),
+      needsTenant: t({
+        id: "org-settings.workload-identity.needs-tenant",
+        message:
+          "A trust policy belongs to a tenant and runs as one of its service principals. Switch to a tenant you belong to, in the top bar, to see and manage its policies.",
+        comment:
+          "Shown in place of the trust policy list when the person is signed in to the organization but works in no tenant. A tenant is a team or business unit inside the organization.",
+      }),
       lifetimeNote: (lifetime: string) =>
         t({
           id: "org-settings.workload-identity.lifetime-note",

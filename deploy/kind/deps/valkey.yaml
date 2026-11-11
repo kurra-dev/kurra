@@ -8,6 +8,8 @@ metadata:
   namespace: kurra-deps
 spec:
   replicas: 1
+  # A replacement pod can't take the host port while the old one holds it.
+  strategy: {type: Recreate}
   selector:
     matchLabels: {app: valkey}
   template:

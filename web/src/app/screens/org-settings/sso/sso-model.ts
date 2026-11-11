@@ -1,9 +1,9 @@
-// Pure rules of the single sign-on section: the overlay keys, grouping rules for the mapping editor, the sample-login
-// parser of the evaluator, and the client-side checks that mirror the server's (which stay the authority: every server
-// 422 shows on its field as well).
+// Pure rules of the single sign-on section: the overlay keys, the tenant grouping and reordering of bindings, and the
+// client-side checks that mirror the server's (which stay the authority: every server 422 shows on its field as well).
+import { APIError } from "../../../lib/api";
 import type {
+  SsoBinding,
   SsoConnection,
-  SsoMappingRule,
   SsoProtocol,
 } from "../../../lib/types-sso";
 
@@ -23,32 +23,28 @@ export const SSO_PARAMS = {
   secret: "ssoSecret",
   /** The connection open in the Delete dialog. */
   remove: "ssoDelete",
-  /** The connection open in the Default access dialog. */
-  defaults: "ssoDefault",
-  /** The mapping dialog is open on the connection in `sso`: "new". */
-  map: "ssoMap",
-  /** Prefills the mapping dialog with an existing attribute and value (a new tenant for the same value). */
-  mapAttribute: "ssoMapAttr",
-  mapValue: "ssoMapValue",
-  /** The rule open in the Remove mapping dialog (its id). */
-  unmap: "ssoUnmap",
 } as const;
-
-export const SSO_PARAM_KEYS: readonly string[] = Object.values(SSO_PARAMS);
 
 /** Limits shared with the server. */
 export const NAME_MAX = 100;
-export const MAX_TARGETS = 20;
-/** Pairs one add mapping dialog holds (a dialog holds at most 5 fields: value, attribute and these); more are added to the value afterwards. */
-export const MAX_PAIRS = 3;
-export const MAX_RULES = 200;
+export const MAX_BINDINGS = 200;
 export const DEFAULT_SCOPES = "openid profile email";
+/** The attribute a new rule starts on. */
+export const DEFAULT_ATTRIBUTE = "groups";
 
 export const isProtocol = (v: unknown): v is SsoProtocol =>
   v === "oidc" || v === "saml";
 
-/** The mapping dialog's "no tenant chosen yet" value. */
-export const NO_TENANT = "";
+/**
+ * The connections in the order the rule views offer them: the ones people sign in through first (enabled, the config
+ * file's before others), disabled ones last, each group keeping the server's order.
+ */
+export function connectionsByUse(
+  connections: readonly SsoConnection[],
+): SsoConnection[] {
+  const rank = (c: SsoConnection) => (c.enabled ? (c.managed ? 0 : 1) : 2);
+  return [...connections].sort((a, b) => rank(a) - rank(b));
+}
 
 /** Why an absolute https URL is not one, or undefined. */
 export function httpsUrlProblem(raw: string): "required" | "https" | undefined {
@@ -80,9 +76,7 @@ export type ConnectionProblem =
   | "sso-url-required"
   | "sso-url-https"
   | "entity-required"
-  | "cert-required"
-  | "default-tenant"
-  | "default-role";
+  | "cert-required";
 
 export interface ConnectionFormValues {
   protocol: SsoProtocol;
@@ -132,81 +126,58 @@ export function validateConnection(
   return out;
 }
 
-/** The rules of one attribute value: what the mapping editor draws as one row of chips. */
-export interface RuleGroup {
-  key: string;
-  attribute: string;
-  value: string;
-  rules: SsoMappingRule[];
+/** One tenant's bindings: the explicit ones in match order, then its catch-all. */
+export interface TenantBindings {
+  tenant: SsoBinding["tenant"];
+  explicit: SsoBinding[];
+  catchAll?: SsoBinding;
 }
 
-/**
- * Groups rules by attribute and value (one value, several tenants and roles), ordered by attribute then value; inside a
- * group by tenant name then role, so the same data always draws the same way.
- */
-export function groupRules(
-  rules: readonly SsoMappingRule[],
-  tenantName: (tenantId: string) => string,
-): RuleGroup[] {
-  const groups = new Map<string, RuleGroup>();
-  for (const rule of rules) {
-    const key = JSON.stringify([rule.attribute, rule.value]);
-    const group = groups.get(key) ?? {
-      key,
-      attribute: rule.attribute,
-      value: rule.value,
-      rules: [],
-    };
-    group.rules.push(rule);
-    groups.set(key, group);
+/** Groups bindings by tenant, ordered by tenant name; inside a tenant by position, the catch-all apart. */
+export function groupBindings(
+  bindings: readonly SsoBinding[],
+): TenantBindings[] {
+  const groups = new Map<string, TenantBindings>();
+  for (const b of bindings) {
+    const group = groups.get(b.tenant.id) ?? { tenant: b.tenant, explicit: [] };
+    if (b.catch_all) group.catchAll = b;
+    else group.explicit.push(b);
+    groups.set(b.tenant.id, group);
   }
-  const text = (a: string, b: string) => a.localeCompare(b, "en");
   return [...groups.values()]
     .map((g) => ({
       ...g,
-      rules: [...g.rules].sort(
-        (a, b) =>
-          text(tenantName(a.tenant_id), tenantName(b.tenant_id)) ||
-          text(a.role, b.role),
-      ),
+      explicit: [...g.explicit].sort((a, b) => a.position - b.position),
     }))
-    .sort((a, b) => text(a.attribute, b.attribute) || text(a.value, b.value));
+    .sort(
+      (a, b) =>
+        a.tenant.name.localeCompare(b.tenant.name, "en") ||
+        a.tenant.id.localeCompare(b.tenant.id, "en"),
+    );
 }
 
-export interface ParsedClaims {
-  attributes: Record<string, string[]>;
-  /** 1-based numbers of lines that are not `name=value`. */
-  badLines: number[];
+/** The ids with `id` moved one place up (-1) or down (1), or undefined when it cannot move that way. */
+export function moveBinding(
+  ids: readonly string[],
+  id: string,
+  by: -1 | 1,
+): string[] | undefined {
+  const at = ids.indexOf(id);
+  const to = at + by;
+  if (at < 0 || to < 0 || to >= ids.length) return undefined;
+  const next = [...ids];
+  next[at] = ids[to] as string;
+  next[to] = id;
+  return next;
 }
 
-/**
- * The evaluator's sample login: one `name=value` per line, the first `=` splits (a value may contain `=`); a name given
- * on several lines holds each of its values, as a claim that is a list does. Blank lines are skipped.
- */
-export function parseClaimLines(raw: string): ParsedClaims {
-  const attributes: Record<string, string[]> = {};
-  const badLines: number[] = [];
-  raw.split(/\r?\n/).forEach((line, i) => {
-    if (line.trim() === "") return;
-    const at = line.indexOf("=");
-    const name = at < 0 ? "" : line.slice(0, at).trim();
-    const value = at < 0 ? "" : line.slice(at + 1).trim();
-    if (name === "" || value === "") {
-      badLines.push(i + 1);
-      return;
-    }
-    (attributes[name] ??= []).push(value);
-  });
-  return { attributes, badLines };
-}
-
-/** The connection's default mapping, when it has one. */
-export function defaultMapping(
-  conn: Pick<SsoConnection, "default_tenant_id" | "default_role">,
-): { tenantId: string; role: string } | undefined {
-  return conn.default_tenant_id && conn.default_role
-    ? { tenantId: conn.default_tenant_id, role: conn.default_role }
-    : undefined;
+/** One tenant's bindings, or none: the explicit ones in match order and its catch-all. */
+export function tenantBindings(
+  bindings: readonly SsoBinding[],
+  tenantId: string,
+): Omit<TenantBindings, "tenant"> {
+  const group = groupBindings(bindings).find((g) => g.tenant.id === tenantId);
+  return group ?? { explicit: [] };
 }
 
 /** Days until a certificate expires (negative once expired), or undefined without an expiry. */
@@ -220,7 +191,15 @@ export function daysUntil(
   return Math.floor((at - now.getTime()) / 86_400_000);
 }
 
-/** Field name of a rule target in the server's details: `targets[1].role` gives {index 1, field "role"}. */
+/** The server's field errors by field name; its own wording is the message (it names what is wrong). */
+export function serverFields(error: unknown): Record<string, string> {
+  if (!(error instanceof APIError) || error.status !== 422) return {};
+  const out: Record<string, string> = {};
+  for (const d of error.details ?? []) out[d.field] = d.message;
+  return out;
+}
+
+/** Field name of a binding target in the server's details: `targets[1].role` gives {index 1, field "role"}. */
 export function targetField(
   field: string,
 ): { index: number; field: "tenant_id" | "role" } | undefined {

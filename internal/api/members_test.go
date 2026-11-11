@@ -43,8 +43,6 @@ type fakeMemberTenancy struct {
 	addParams tenancy.AddMemberParams
 	addErr    error
 
-	removeKeepingOrgRoles bool
-
 	changeUser, changeRole string
 	changeResult           tenancy.RoleChange
 	changeErr              error
@@ -112,11 +110,6 @@ func (f *fakeMemberTenancy) ChangeMemberRole(ctx context.Context, tenantID, user
 func (f *fakeMemberTenancy) RemoveMember(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
 	f.removeUser = userID
 	return f.removeResult, f.removeErr
-}
-
-func (f *fakeMemberTenancy) RemoveMemberKeepingOrgRoles(ctx context.Context, tenantID, userID string) (tenancy.MemberRemoval, error) {
-	f.removeKeepingOrgRoles = true
-	return f.RemoveMember(ctx, tenantID, userID)
 }
 
 func (f *fakeMemberTenancy) CountSeats(ctx context.Context, organizationID string) (int, int, error) {
@@ -493,6 +486,94 @@ func TestListTenantUsers_FiltersAndFields(t *testing.T) {
 	})
 }
 
+type fakeSSOGrants struct {
+	granted map[string]string
+	err     error
+	calls   int
+	tenant  string
+	asked   []string
+}
+
+func (f *fakeSSOGrants) SSOGrantedMemberships(ctx context.Context, tenantID string, userIDs []string) (map[string]string, error) {
+	f.calls++
+	f.tenant, f.asked = tenantID, userIDs
+	return f.granted, f.err
+}
+
+func TestListTenantUsers_MarksSSOGranted(t *testing.T) {
+	store := rbactest.NewStore()
+	reader := principalWithRole(t, store, "reader", uidAlice)
+	page := tenancy.MemberPage{Records: []tenancy.Member{
+		{User: tenancy.User{ID: uidBob, Email: "bob@example.com"}, Role: "publisher"},
+		{User: tenancy.User{ID: uidCaro, Email: "caro@example.com"}, Role: "reader"},
+	}}
+	decode := func(t *testing.T, rec *httptest.ResponseRecorder) []map[string]any {
+		t.Helper()
+		var body struct {
+			Data []map[string]any `json:"data"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return body.Data
+	}
+
+	t.Run("one lookup for the page; only granted members carry the connection", func(t *testing.T) {
+		ft := newFakeMemberTenancy()
+		ft.listPage = page
+		grants := &fakeSSOGrants{granted: map[string]string{uidCaro: "Okta"}}
+		deps := Deps{Tenancy: ft, RBAC: store, SSOGrants: grants}
+		c, rec := memberRequest(t, http.MethodGet, "/users", nil, reader, nil)
+		listTenantUsersHandler(deps)(c)
+		rows := decode(t, rec)
+		if rec.Code != http.StatusOK || len(rows) != 2 {
+			t.Fatalf("status = %d rows = %v", rec.Code, rows)
+		}
+		if grants.calls != 1 || grants.tenant != "t1" || !reflect.DeepEqual(grants.asked, []string{uidBob, uidCaro}) {
+			t.Fatalf("lookup = %d calls, tenant %q, users %v", grants.calls, grants.tenant, grants.asked)
+		}
+		if _, ok := rows[0]["sso_connection"]; ok {
+			t.Errorf("hand-added member carries sso_connection: %v", rows[0])
+		}
+		if rows[1]["sso_connection"] != "Okta" {
+			t.Errorf("sso_connection = %v, want Okta", rows[1]["sso_connection"])
+		}
+	})
+
+	t.Run("without a source no member is marked", func(t *testing.T) {
+		ft := newFakeMemberTenancy()
+		ft.listPage = page
+		c, rec := memberRequest(t, http.MethodGet, "/users", nil, reader, nil)
+		listTenantUsersHandler(Deps{Tenancy: ft, RBAC: store})(c)
+		for _, row := range decode(t, rec) {
+			if _, ok := row["sso_connection"]; ok {
+				t.Errorf("row = %v, want no sso_connection", row)
+			}
+		}
+	})
+
+	t.Run("an empty page asks nothing", func(t *testing.T) {
+		ft := newFakeMemberTenancy()
+		grants := &fakeSSOGrants{}
+		c, rec := memberRequest(t, http.MethodGet, "/users", nil, reader, nil)
+		listTenantUsersHandler(Deps{Tenancy: ft, RBAC: store, SSOGrants: grants})(c)
+		if rec.Code != http.StatusOK || grants.calls != 0 {
+			t.Fatalf("status = %d, calls = %d", rec.Code, grants.calls)
+		}
+	})
+
+	t.Run("a failed lookup is a 500", func(t *testing.T) {
+		ft := newFakeMemberTenancy()
+		ft.listPage = page
+		grants := &fakeSSOGrants{err: context.DeadlineExceeded}
+		c, rec := memberRequest(t, http.MethodGet, "/users", nil, reader, nil)
+		listTenantUsersHandler(Deps{Tenancy: ft, RBAC: store, SSOGrants: grants})(c)
+		if rec.Code != http.StatusInternalServerError {
+			t.Fatalf("status = %d, want 500", rec.Code)
+		}
+	})
+}
+
 type pgBackedSessions struct{ fakeAdminSessionStore }
 
 func (*pgBackedSessions) SessionsInTable() bool { return true }
@@ -605,36 +686,18 @@ func TestRemoveTenantUser_RevokesAndAudits(t *testing.T) {
 		}
 	})
 
-	t.Run("an organization owner's last tenant needs "+string(rbac.PermissionOrgMembershipsWrite), func(t *testing.T) {
-		newDeps := func(otherTenant bool) Deps {
-			ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
-			ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}, "t2": {ID: "t2", OrganizationID: "org1"}}
-			ft.member(uidBob, "t1", "reader")
-			if otherTenant {
-				ft.member(uidBob, "t2", "reader")
-			}
-			om := newFakeOrgMemberships()
-			om.m[uidBob+"/org1"] = tenancy.OrgRoleOwner
-			return Deps{Tenancy: ft, RBAC: store, OrgMemberships: om}
-		}
-
-		c, rec := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
-		removeTenantUserHandler(newDeps(false))(c)
-		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), string(rbac.PermissionOrgMembershipsWrite)) {
-			t.Fatalf("removing an owner's only tenant: status = %d (%s), want 403", rec.Code, rec.Body)
-		}
-
-		c, _ = memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
-		removeTenantUserHandler(newDeps(true))(c)
+	// The owner keeps their organization role and signs in to an
+	// organization session, so a tenant admin may remove their last tenant.
+	t.Run("an organization owner's last tenant can be removed", func(t *testing.T) {
+		ft := newFakeMemberTenancy(tenancy.User{ID: uidBob, OrganizationID: "org1", Email: "b@example.com"})
+		ft.tenants = map[string]tenancy.Tenant{"t1": {ID: "t1", OrganizationID: "org1"}}
+		ft.member(uidBob, "t1", "reader")
+		om := newFakeOrgMemberships()
+		om.m[uidBob+"/org1"] = tenancy.OrgRoleOwner
+		c, _ := memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, admin, gin.Params{{Key: "user_id", Value: uidBob}})
+		removeTenantUserHandler(Deps{Tenancy: ft, RBAC: store, OrgMemberships: om})(c)
 		if c.Writer.Status() != http.StatusNoContent {
-			t.Fatalf("removing an owner who keeps another tenant: status = %d, want 204", c.Writer.Status())
-		}
-
-		owner := withOrgRolePermissions(admin, tenancy.OrgRoleOwner)
-		c, _ = memberRequest(t, http.MethodDelete, "/users/"+uidBob, nil, owner, gin.Params{{Key: "user_id", Value: uidBob}})
-		removeTenantUserHandler(newDeps(false))(c)
-		if c.Writer.Status() != http.StatusNoContent {
-			t.Fatalf("an organization owner removing another: status = %d, want 204", c.Writer.Status())
+			t.Fatalf("status = %d, want 204", c.Writer.Status())
 		}
 	})
 

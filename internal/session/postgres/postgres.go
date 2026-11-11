@@ -181,7 +181,7 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 	// revoke covering it (user-wide, or its tenant) is rejected — this is
 	// what makes a revoke a fence rather than a point-in-time sweep, so a
 	// session created during the revoke cannot survive it.
-	userStamp, tenantStamp, err := s.rev.RevokedAfter(ctx, row.UserID, row.TenantID)
+	userStamp, tenantStamp, err := s.rev.RevokedAfter(ctx, row.UserID, session.FenceTenant(row.TenantID))
 	if err != nil {
 		return auth.Principal{}, err
 	}
@@ -201,6 +201,27 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 		if !rootStamp.Before(row.AuthTime) {
 			return auth.Principal{}, session.ErrInvalidSession
 		}
+	}
+
+	if row.TenantID == "" {
+		var organizationID string
+		err := s.db.NewSelect().Table("users").Column("organization_id").
+			Where("id = ?", row.UserID).Scan(ctx, &organizationID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return auth.Principal{}, session.ErrInvalidSession
+		}
+		if err != nil {
+			return auth.Principal{}, err
+		}
+		s.touch(ctx, hash)
+		return auth.Principal{
+			OrganizationID:    organizationID,
+			UserID:            row.UserID,
+			SessionID:         row.ID,
+			SessionExpiresAt:  row.ExpiresAt,
+			SessionAuthTime:   row.AuthTime,
+			SessionRootUserID: rootUserID,
+		}, nil
 	}
 
 	// Resolved live, not cached on the session row — see
@@ -242,12 +263,7 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 		return auth.Principal{}, err
 	}
 
-	// Best-effort; a failure here shouldn't fail a request that already
-	// authenticated successfully.
-	_, _ = s.db.NewUpdate().Model((*dbSession)(nil)).
-		Set("last_seen_at = now()").
-		Where("session_hash = ?", hash).
-		Exec(ctx)
+	s.touch(ctx, hash)
 
 	return auth.Principal{
 		TenantID:         row.TenantID,
@@ -261,6 +277,15 @@ func (s *Store) Verify(ctx context.Context, plaintext string) (auth.Principal, e
 
 		SessionRootUserID: rootUserID,
 	}, nil
+}
+
+// touch bumps last_seen_at, best-effort: a failure here shouldn't fail a
+// request that already authenticated successfully.
+func (s *Store) touch(ctx context.Context, hash []byte) {
+	_, _ = s.db.NewUpdate().Model((*dbSession)(nil)).
+		Set("last_seen_at = now()").
+		Where("session_hash = ?", hash).
+		Exec(ctx)
 }
 
 func (s *Store) Revoke(ctx context.Context, plaintext string) error {

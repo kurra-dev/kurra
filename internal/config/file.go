@@ -227,17 +227,28 @@ func isRegistered(path string) bool {
 }
 
 // scalarText is the value a setting's environment variable would hold: a
-// scalar as written, a list of scalars comma-separated, a mapping as JSON.
-// Null is nil: the setting is unset.
+// scalar as written, a list of scalars comma-separated, a JSON setting's
+// mapping or list as JSON. Null is nil: the setting is unset.
 func scalarText(s Setting, n *yaml.Node) (*string, error) {
 	switch {
 	case isNull(n):
 		return nil, nil
 	case n.Kind == yaml.ScalarNode:
 		return &n.Value, nil
+	case s.JSON && (n.Kind == yaml.MappingNode || n.Kind == yaml.SequenceNode):
+		var v any
+		if err := n.Decode(&v); err != nil {
+			return nil, fmt.Errorf("line %d: %s: %w", n.Line, s.Path, err)
+		}
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %s: %w", n.Line, s.Path, err)
+		}
+		out := string(b)
+		return &out, nil
 	case n.Kind == yaml.SequenceNode && !s.List:
 		return nil, fmt.Errorf("line %d: %s takes a single value, not a list", n.Line, s.Path)
-	case n.Kind == yaml.MappingNode && !s.Mapping:
+	case n.Kind == yaml.MappingNode:
 		return nil, fmt.Errorf("line %d: %s takes a single value, not a mapping", n.Line, s.Path)
 	case n.Kind == yaml.SequenceNode:
 		items := make([]string, 0, len(n.Content))
@@ -253,17 +264,6 @@ func scalarText(s Setting, n *yaml.Node) (*string, error) {
 		}
 		joined := strings.Join(items, ",")
 		return &joined, nil
-	case n.Kind == yaml.MappingNode:
-		var v any
-		if err := n.Decode(&v); err != nil {
-			return nil, fmt.Errorf("line %d: %s: %w", n.Line, s.Path, err)
-		}
-		b, err := json.Marshal(v)
-		if err != nil {
-			return nil, fmt.Errorf("line %d: %s: %w", n.Line, s.Path, err)
-		}
-		out := string(b)
-		return &out, nil
 	}
 	return nil, fmt.Errorf("line %d: %s has a value of an unsupported kind", n.Line, s.Path)
 }

@@ -30,16 +30,23 @@ const tenant = (id: string, slug: string): Tenant => ({
   created_at: "",
 });
 
+const NO_TENANT = "No tenant";
+
+// An organization session: an organization role, no tenant.
+const orgSession: Me = { ...me, tenant: null, role: null, org_role: "owner" };
+
 describe("buildScope", () => {
   it("shows the session's own scope before the list loads", () => {
-    const scope = buildScope(me, undefined, undefined);
+    const scope = buildScope(me, undefined, undefined, NO_TENANT);
     expect(scope.organization).toEqual({ id: "o1", name: "Acme Corp" });
     expect(scope.tenant).toEqual({ id: "t1", name: "platform-team" });
     expect(scope.tenants).toEqual([{ id: "t1", name: "platform-team" }]);
   });
 
   it("has no Organization list: a session belongs to one Organization", () => {
-    expect(buildScope(me, [], undefined).organizations).toBeUndefined();
+    expect(
+      buildScope(me, [], undefined, NO_TENANT).organizations,
+    ).toBeUndefined();
   });
 
   it("lists every Tenant, in the API's order", () => {
@@ -47,6 +54,7 @@ describe("buildScope", () => {
       me,
       [tenant("t1", "platform-team"), tenant("t2", "data-eng")],
       "/dashboard/organization/tenants",
+      NO_TENANT,
     );
     expect(scope.tenants.map((t) => t.name)).toEqual([
       "platform-team",
@@ -56,8 +64,33 @@ describe("buildScope", () => {
   });
 
   it("always contains the current Tenant, even when the list omits it", () => {
-    const scope = buildScope(me, [tenant("t2", "data-eng")], undefined);
+    const scope = buildScope(
+      me,
+      [tenant("t2", "data-eng")],
+      undefined,
+      NO_TENANT,
+    );
     expect(scope.tenants.map((t) => t.id)).toEqual(["t1", "t2"]);
+  });
+
+  it("shows No tenant for an organization session, with the caller's tenants to switch into and none checked", () => {
+    const scope = buildScope(
+      orgSession,
+      [tenant("t1", "platform-team"), tenant("t2", "data-eng")],
+      "/dashboard/organization/tenants",
+      NO_TENANT,
+    );
+    expect(scope.organization).toEqual({ id: "o1", name: "Acme Corp" });
+    expect(scope.tenant).toEqual({ id: "", name: NO_TENANT });
+    expect(scope.tenants.map((t) => t.id)).toEqual(["t1", "t2"]);
+    expect(scope.tenants.some((t) => t.id === scope.tenant.id)).toBe(false);
+    expect(scope.manageHref).toBe("/dashboard/organization/tenants");
+  });
+
+  it("lists no tenant for an organization session before the list loads", () => {
+    const scope = buildScope(orgSession, undefined, undefined, NO_TENANT);
+    expect(scope.tenant.name).toBe(NO_TENANT);
+    expect(scope.tenants).toEqual([]);
   });
 });
 

@@ -7,8 +7,9 @@ import { axe, renderWithProviders } from "@/test/render";
 import { expectEveryColumnSortable } from "@/test/sortable";
 
 import { AuthProvider } from "../../../lib/auth";
+import { APP_BASE } from "../../../lib/paths";
 import type { Me } from "../../../lib/types";
-import type { SsoConnection, SsoMappingRule } from "../../../lib/types-sso";
+import type { SsoConnection, SsoOrgRoleRule } from "../../../lib/types-sso";
 import { OrgSettings } from "../org-settings";
 import type { OrgSettingsSection } from "../section-access";
 import { ORG_SETTINGS_SECTIONS } from "../sections";
@@ -59,6 +60,7 @@ const oidc: SsoConnection = {
   name: "Okta",
   enabled: true,
   status: "active",
+  managed: false,
   oidc_issuer: "https://idp.example.com",
   oidc_client_id: "client",
   oidc_scopes: ["openid", "groups"],
@@ -75,6 +77,7 @@ const saml: SsoConnection = {
   name: "Entra",
   enabled: false,
   status: "disabled",
+  managed: false,
   has_client_secret: false,
   saml_idp_sso_url: "https://idp.example.com/sso",
   saml_idp_entity_id: "https://idp.example.com/meta",
@@ -87,43 +90,16 @@ const saml: SsoConnection = {
   updated_at: AT,
 };
 
-const rule = (
-  id: string,
-  value: string,
-  tenant: string,
-  role: string,
-  attribute = "groups",
-): SsoMappingRule => ({
-  id,
-  organization_id: "o1",
-  connection_id: "c1",
-  attribute,
-  match: "exact",
-  value,
-  tenant_id: tenant,
-  role,
-  created_at: AT,
-});
-
-const SYSTEM_ROLES = [
-  "admin",
-  "security_manager",
-  "publisher",
-  "reader",
-  "auditor",
-];
-
 interface World {
   connections?: SsoConnection[];
-  rules?: SsoMappingRule[];
-  tenants?: { id: string; name: string }[];
+  orgRoleRules?: SsoOrgRoleRule[];
   listStatus?: number;
   /** What the next POST of the connection list answers instead of creating. */
   createFailure?: Response;
   patchFailure?: Response;
   rotateFailure?: Response;
-  rulesFailure?: Response;
-  preview?: unknown;
+  /** The organization's edition; without it the entitlements route answers 404 (unknown). */
+  edition?: "oss" | "enterprise" | "saas";
 }
 
 interface Call {
@@ -135,14 +111,8 @@ interface Call {
 function stub(world: World = {}) {
   const state = {
     connections: [...(world.connections ?? [oidc, saml])],
-    rules: [...(world.rules ?? [])],
     calls: [] as Call[],
   };
-  const tenants = world.tenants ?? [
-    { id: "t1", name: "Platform" },
-    { id: "t2", name: "Payments" },
-    { id: "t3", name: "Data" },
-  ];
   const fn = vi.fn(async (input: string, init?: RequestInit) => {
     const url = new URL(input, "http://x");
     const p = url.pathname;
@@ -150,28 +120,8 @@ function stub(world: World = {}) {
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     state.calls.push({ method, path: p, body });
     const base = "/api/v1/organizations/o1/sso-connections";
-    if (p === "/api/v1/organizations/o1/tenants")
-      return json({
-        data: tenants.map((x) => ({
-          ...x,
-          organization_id: "o1",
-          slug: x.id,
-          created_at: AT,
-        })),
-        meta: { has_more: false },
-      });
-    const roles = /^\/api\/v1\/tenants\/([^/]+)\/roles$/.exec(p);
-    if (roles)
-      return json({
-        data: SYSTEM_ROLES.map((name) => ({
-          id: name,
-          name,
-          is_system: true,
-          permissions: [],
-          created_at: AT,
-          updated_at: AT,
-        })),
-      });
+    if (p === "/api/v1/organizations/o1/entitlements" && world.edition)
+      return json({ max_mirrors: 0, sso: true, edition: world.edition });
     if (p === base) {
       if (method === "POST") {
         if (world.createFailure) return world.createFailure.clone();
@@ -214,34 +164,8 @@ function stub(world: World = {}) {
       if (world.rotateFailure) return world.rotateFailure.clone();
       return json(oidc);
     }
-    if (new RegExp(`^${base}/[^/]+/mapping-rules$`).test(p)) {
-      if (method === "POST") {
-        if (world.rulesFailure) return world.rulesFailure.clone();
-        const made = (
-          body.targets as { tenant_id: string; role: string }[]
-        ).map((t, i) =>
-          rule(`n${i}`, body.value, t.tenant_id, t.role, body.attribute),
-        );
-        state.rules.push(...made);
-        return json({ data: made }, 201);
-      }
-      return json({ data: state.rules });
-    }
-    const del = new RegExp(`^${base}/[^/]+/mapping-rules/([^/]+)$`).exec(p);
-    if (del) {
-      state.rules = state.rules.filter((r) => r.id !== del[1]);
-      return new Response(null, { status: 204 });
-    }
-    if (new RegExp(`^${base}/[^/]+/mapping-preview$`).test(p))
-      return json(
-        world.preview ?? {
-          access: false,
-          used_default: false,
-          grants: [],
-          skipped: [],
-          matched_rule_ids: [],
-        },
-      );
+    if (new RegExp(`^${base}/[^/]+/org-role-rules$`).test(p))
+      return json({ data: world.orgRoleRules ?? [] });
     return failure(404, "not_found", "no");
   });
   vi.stubGlobal("fetch", fn);
@@ -569,53 +493,6 @@ describe("Single sign-on: edit, replace the secret, delete", () => {
     expect(callsOf(s, "PATCH", /c1$/)[0]?.body).toEqual({ name: "Okta prod" });
   });
 
-  it("sets a default access as one tenant and role, and clears it again", async () => {
-    const s = stub({
-      connections: [
-        { ...oidc, default_tenant_id: "t2", default_role: "reader" },
-      ],
-    });
-    const { user } = renderSso(owner, { ssoDefault: "c1" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Default access of Okta",
-    });
-    await user.click(within(dialog).getByRole("radio", { name: "No access" }));
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
-    await waitFor(() => expect(callsOf(s, "PATCH", /c1$/)).toHaveLength(1));
-    expect(callsOf(s, "PATCH", /c1$/)[0]?.body).toEqual({
-      default_tenant_id: "",
-      default_role: "",
-    });
-  });
-
-  it("gives a default access of one tenant and role when none was set", async () => {
-    const s = stub();
-    const { user } = renderSso(owner, { ssoDefault: "c1" });
-    const dialog = await screen.findByRole("dialog", {
-      name: "Default access of Okta",
-    });
-    await user.click(
-      within(dialog).getByRole("radio", { name: "Give access" }),
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
-    expect(
-      (await within(dialog).findAllByText("Choose a tenant.")).length,
-    ).toBeGreaterThan(0);
-    await user.click(within(dialog).getByRole("radio", { name: "Payments" }));
-    await user.click(
-      within(dialog).getByRole("button", { name: "Save changes" }),
-    );
-    await waitFor(() => expect(callsOf(s, "PATCH", /c1$/)).toHaveLength(1));
-    expect(callsOf(s, "PATCH", /c1$/)[0]?.body).toEqual({
-      default_tenant_id: "t2",
-      default_role: "reader",
-    });
-  });
-
   it("replaces the client secret without echoing it", async () => {
     const s = stub();
     const { user } = renderSso(owner, { ssoSecret: "c1" });
@@ -707,13 +584,53 @@ describe("Single sign-on: the inspector", () => {
     ).toBeInTheDocument();
   });
 
-  it("says that no match means refusal, and shows the default access when there is one", async () => {
-    stub({ connections: [oidc, saml] });
+  it("lists the organization roles the config file maps, read-only, and no tenant rules", async () => {
+    const s = stub({
+      edition: "enterprise",
+      connections: [{ ...oidc, managed: true }],
+      orgRoleRules: [
+        { attribute: "groups", value: "admins", org_role: "owner" },
+      ],
+    });
+    renderSso(owner, { sso: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    const list = await within(drawer).findByRole("list", {
+      name: "Organization roles (from the config file)",
+    });
+    expect(within(list).getByRole("listitem")).toHaveTextContent(
+      "groups contains admins → Owner",
+    );
+    // The role name leads to what that role can do.
+    expect(within(list).getByRole("link", { name: "Owner" })).toHaveAttribute(
+      "href",
+      `${APP_BASE}/organization/members#organization-roles`,
+    );
+    expect(within(list).queryAllByRole("button")).toHaveLength(0);
+    expect(callsOf(s, "GET", /bindings$/)).toEqual([]);
+  });
+
+  it("says when the config file maps no organization role", async () => {
+    stub({ edition: "enterprise", connections: [{ ...oidc, managed: true }] });
     renderSso(owner, { sso: "c1" });
     const drawer = await screen.findByRole("dialog", { name: "Okta" });
     expect(
-      await within(drawer).findByText(/The person is refused/),
+      await within(drawer).findByText(
+        "No organization roles are mapped; give one group owner in auth.mapping.org_roles.",
+      ),
     ).toBeInTheDocument();
+  });
+
+  it("shows no organization roles for a connection made in the console, without asking", async () => {
+    const s = stub({ edition: "saas", connections: [oidc] });
+    renderSso(owner, { sso: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    await within(drawer).findByText("https://kurra.example/sso/c1/login");
+    expect(
+      within(drawer).queryByRole("heading", {
+        name: "Organization roles (from the config file)",
+      }),
+    ).toBeNull();
+    expect(callsOf(s, "GET", /org-role-rules$/)).toEqual([]);
   });
 
   it("closes on an outside press", async () => {
@@ -730,285 +647,87 @@ describe("Single sign-on: the inspector", () => {
   });
 });
 
-/** Opens the add mapping dialog from the inspector, as a person does (the dialog stacks over the open inspector). */
-async function openMapping(user: ReturnType<typeof renderSso>["user"]) {
-  const drawer = await screen.findByRole("dialog", { name: "Okta" });
-  await user.click(
-    await within(drawer).findByRole("button", { name: "Add mapping" }),
-  );
-  return screen.findByRole("dialog", { name: "Add mapping" });
-}
-
-describe("Single sign-on: mapping rules", () => {
-  const world = (extra: Partial<World> = {}): World => ({
-    connections: [oidc],
-    rules: [
-      rule("r1", "engineering", "t1", "publisher"),
-      rule("r2", "engineering", "t2", "reader"),
-      rule("r3", "on-call", "t1", "admin"),
-    ],
-    ...extra,
+describe("Single sign-on: set in the server's config file", () => {
+  const NOTE = "Single sign-on is set in the server's config file";
+  const MUTATIONS = [
+    "Add OpenID Connect",
+    "Add SAML",
+    "Delete",
+    "Disable",
+    "Enable",
+    "Replace secret",
+    "Edit",
+  ];
+  const managed: SsoConnection = { ...oidc, managed: true };
+  const world = (edition: World["edition"]): World => ({
+    edition,
+    connections: [managed],
   });
 
-  it("groups rules by value, one value with several tenants and roles", async () => {
-    stub(world());
+  it.each(["enterprise", "oss"] as const)(
+    "on a self-hosted (%s) server: the note and the details, and no connection change control",
+    async (edition) => {
+      const s = stub(world(edition));
+      renderSso(owner, { sso: "c1" });
+      const drawer = await screen.findByRole("dialog", { name: "Okta" });
+      const note = await screen.findByText(NOTE);
+      expect(note.closest("[data-slot=sso-config-managed]")).not.toBeNull();
+      expect(
+        screen.getByText(/auth\.mapping\.org_roles in the config file/),
+      ).toBeInTheDocument();
+      // Everything to read stays: the values for the provider.
+      expect(
+        within(drawer).getByText("https://kurra.example/sso/c1/login"),
+      ).toBeInTheDocument();
+      expect(
+        within(drawer).getByText("https://kurra.example/sso/c1/oidc/callback"),
+      ).toBeInTheDocument();
+      for (const name of MUTATIONS)
+        expect(screen.queryByRole("button", { name, hidden: true })).toBeNull();
+      expect(s.state.calls.filter((c) => c.method !== "GET")).toEqual([]);
+    },
+  );
+
+  it("opens no change dialog from the address on a self-hosted server", async () => {
+    stub(world("enterprise"));
+    renderSso(owner, { ssoNew: "oidc", ssoEdit: "c1", ssoDelete: "c1" });
+    await screen.findByText(NOTE);
+    await table();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("keeps every change control on SaaS", async () => {
+    stub(world("saas"));
     renderSso(owner, { sso: "c1" });
     const drawer = await screen.findByRole("dialog", { name: "Okta" });
-    const groups = await within(drawer)
-      .findAllByRole("listitem", {
-        name: "",
-      })
-      .catch(() => []);
-    void groups;
-    const eng = await within(drawer).findByRole("list", {
-      name: "groups is engineering",
-    });
-    expect(within(eng).getByText("Publisher in Platform")).toBeInTheDocument();
-    expect(within(eng).getByText("Reader in Payments")).toBeInTheDocument();
-    const oncall = within(drawer).getByRole("list", {
-      name: "groups is on-call",
-    });
-    expect(within(oncall).getByText("Admin in Platform")).toBeInTheDocument();
-    expect(within(drawer).getByText("3 of 200 rules used")).toBeInTheDocument();
+    for (const name of ["Add OpenID Connect", "Add SAML"])
+      expect(
+        screen.getByRole("button", { name, hidden: true }),
+      ).toBeInTheDocument();
+    for (const name of ["Delete", "Disable", "Replace secret", "Edit"])
+      expect(within(drawer).getByRole("button", { name })).toBeInTheDocument();
+    expect(screen.queryByText(NOTE)).toBeNull();
   });
 
-  it("maps one value to several tenants and roles in one request", async () => {
-    const s = stub(world({ rules: [] }));
-    const { user } = renderSso(owner, { sso: "c1" });
-    const dialog = await openMapping(user);
-    await user.type(
-      within(dialog).getByRole("textbox", { name: /^Value/ }),
-      "finance",
-    );
-
-    await user.click(
-      within(
-        within(dialog).getByRole("radiogroup", { name: "Tenant 1" }),
-      ).getByRole("radio", { name: "Payments" }),
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Add another tenant" }),
-    );
-    await user.click(
-      within(
-        within(dialog).getByRole("radiogroup", { name: "Tenant 2" }),
-      ).getByRole("radio", { name: "Data" }),
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Add mapping" }),
-    );
-    await waitFor(() =>
-      expect(callsOf(s, "POST", /mapping-rules$/)).toHaveLength(1),
-    );
-    expect(callsOf(s, "POST", /mapping-rules$/)[0]?.body).toEqual({
-      attribute: "groups",
-      value: "finance",
-      targets: [
-        { tenant_id: "t2", role: "reader" },
-        { tenant_id: "t3", role: "reader" },
-      ],
-    });
-  });
-
-  it("validates the value and each pair's tenant before sending", async () => {
-    const s = stub(world({ rules: [] }));
-    const { user } = renderSso(owner, { sso: "c1" });
-    const dialog = await openMapping(user);
-    await user.click(
-      within(dialog).getByRole("button", { name: "Add mapping" }),
-    );
-    expect(
-      (await within(dialog).findAllByText("Enter the value to match.")).length,
-    ).toBeGreaterThan(0);
-    expect(
-      within(dialog).getAllByText("Choose a tenant.").length,
-    ).toBeGreaterThan(0);
-    expect(callsOf(s, "POST", /mapping-rules$/)).toHaveLength(0);
-  });
-
-  it("explains a refused role and puts a server field error on its pair", async () => {
-    stub(
-      world({
-        rules: [],
-        rulesFailure: failure(
-          403,
-          "permission_escalation",
-          "you cannot grant a role with permissions you do not hold yourself",
-          [{ field: "permissions", message: "tokens:write" }],
-        ),
-      }),
-    );
-    const { user } = renderSso(owner, { sso: "c1" });
-    const dialog = await openMapping(user);
-    await user.type(
-      within(dialog).getByRole("textbox", { name: /^Value/ }),
-      "x",
-    );
-    await user.click(
-      within(
-        within(dialog).getByRole("radiogroup", { name: "Tenant 1" }),
-      ).getByRole("radio", { name: "Data" }),
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Add mapping" }),
-    );
-    expect(
-      await within(dialog).findByText(
-        /You can't give a role with permissions you don't hold/,
-        {},
-        slow,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("reports a repeat of a value and tenant as already existing", async () => {
-    stub(
-      world({
-        rules: [],
-        rulesFailure: failure(409, "conflict", "a rule already exists"),
-      }),
-    );
-    const { user } = renderSso(owner, { sso: "c1" });
-    const dialog = await openMapping(user);
-    await user.type(
-      within(dialog).getByRole("textbox", { name: /^Value/ }),
-      "x",
-    );
-    await user.click(
-      within(
-        within(dialog).getByRole("radiogroup", { name: "Tenant 1" }),
-      ).getByRole("radio", { name: "Data" }),
-    );
-    await user.click(
-      within(dialog).getByRole("button", { name: "Add mapping" }),
-    );
-    expect(
-      await within(dialog).findByText(
-        /A rule for this attribute, value and tenant already exists/,
-        {},
-        slow,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("removes one tenant and role after a confirmation", async () => {
-    const s = stub(world());
-    const { user } = renderSso(owner, { sso: "c1" });
+  it("marks the connection the config file defines, in the list and the inspector", async () => {
+    stub({ edition: "saas", connections: [managed, saml] });
+    const { user } = renderSso(owner);
+    const t = await table();
+    const okta = within(t).getByRole("link", { name: "Okta" }).closest("tr")!;
+    expect(within(okta).getByText("From config file")).toBeInTheDocument();
+    const entra = within(t).getByRole("link", { name: "Entra" }).closest("tr")!;
+    expect(within(entra).queryByText("From config file")).toBeNull();
+    await user.click(within(t).getByRole("link", { name: "Okta" }));
     const drawer = await screen.findByRole("dialog", { name: "Okta" });
-    const eng = await within(drawer).findByRole("list", {
-      name: "groups is engineering",
-    });
-    await user.click(
-      within(eng).getByRole("button", { name: "Remove Reader in Payments" }),
-    );
-    const dialog = await screen.findByRole("alertdialog", {
-      name: "Remove mapping",
-    });
-    expect(
-      within(dialog).getByText(/will no longer give Reader in Payments/),
-    ).toBeInTheDocument();
-    await user.click(
-      within(dialog).getByRole("button", { name: "Remove mapping" }),
-    );
-    await waitFor(() =>
-      expect(callsOf(s, "DELETE", /mapping-rules\/r2$/)).toHaveLength(1),
-    );
+    expect(within(drawer).getByText("From config file")).toBeInTheDocument();
   });
 
-  it("leaves the mapping controls unavailable for a read-only auditor", async () => {
-    stub(world());
-    renderSso(auditor, { sso: "c1" });
-    const drawer = await screen.findByRole("dialog", { name: "Okta" });
-    await within(drawer).findByRole("list", { name: "groups is engineering" });
-    const add = within(drawer).getAllByRole("button", {
-      name: "Add mapping",
-    })[0];
-    expect(add).toHaveAttribute("aria-disabled", "true");
-    expect(
-      within(drawer).getByRole("button", { name: "Edit" }),
-    ).toHaveAttribute("aria-disabled", "true");
-  });
-});
-
-describe("Single sign-on: what would this person get?", () => {
-  it("sends the lines as attributes and lists the resulting pairs", async () => {
-    const s = stub({
-      connections: [oidc],
-      preview: {
-        access: true,
-        used_default: false,
-        grants: [
-          {
-            tenant_id: "t1",
-            role: "publisher",
-            rule_ids: ["r1"],
-            source: "rule",
-          },
-          { tenant_id: "t2", role: "reader", rule_ids: ["r2"], source: "rule" },
-        ],
-        skipped: [],
-        matched_rule_ids: ["r1", "r2"],
-      },
-    });
-    const { user } = renderSso(owner, { sso: "c1" });
-    const drawer = await screen.findByRole("dialog", { name: "Okta" });
-    await user.type(
-      within(drawer).getByRole("textbox", { name: "Claims and attributes" }),
-      "groups=engineering{Enter}groups=on-call",
-    );
-    await user.click(
-      within(drawer).getByRole("button", { name: "Check access" }),
-    );
-    const result = await within(drawer).findByRole("group", { name: "Result" });
-    expect(callsOf(s, "POST", /mapping-preview$/)[0]?.body).toEqual({
-      attributes: { groups: ["engineering", "on-call"] },
-    });
-    expect(
-      within(result).getByText(
-        "This person would get 2 tenant and role pairs.",
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(result).getByText("Publisher in Platform"),
-    ).toBeInTheDocument();
-    expect(within(result).getByText("Reader in Payments")).toBeInTheDocument();
-  });
-
-  it("says no access when nothing matches", async () => {
-    stub({ connections: [oidc] });
-    const { user } = renderSso(owner, { sso: "c1" });
-    const drawer = await screen.findByRole("dialog", { name: "Okta" });
-    await user.type(
-      within(drawer).getByRole("textbox", { name: "Claims and attributes" }),
-      "groups=sales",
-    );
-    await user.click(
-      within(drawer).getByRole("button", { name: "Check access" }),
-    );
-    expect(
-      await within(drawer).findByText(
-        /No access. This person would be refused/,
-      ),
-    ).toBeInTheDocument();
-  });
-
-  it("names the lines that are not name=value and sends nothing", async () => {
-    const s = stub({ connections: [oidc] });
-    const { user } = renderSso(owner, { sso: "c1" });
-    const drawer = await screen.findByRole("dialog", { name: "Okta" });
-    await user.type(
-      within(drawer).getByRole("textbox", { name: "Claims and attributes" }),
-      "groups=a{Enter}oops",
-    );
-    await user.click(
-      within(drawer).getByRole("button", { name: "Check access" }),
-    );
-    expect(
-      await within(drawer).findByText(
-        "Use name=value on every line. Check line 2.",
-      ),
-    ).toBeInTheDocument();
-    expect(callsOf(s, "POST", /mapping-preview$/)).toHaveLength(0);
+  it("has no accessibility violations when read-only", async () => {
+    stub(world("enterprise"));
+    const { container } = renderSso();
+    await screen.findByText(NOTE);
+    await table();
+    expect(await axe(container)).toHaveNoViolations();
   });
 });
 

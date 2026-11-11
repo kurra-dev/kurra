@@ -1,3 +1,7 @@
+import type { MouseEvent, ReactNode } from "react";
+import { Trans } from "@lingui/react/macro";
+import { useRouter } from "@tanstack/react-router";
+
 import { Badge } from "@/components/badge";
 import { Button } from "@/components/button";
 import { Chip } from "@/components/chip-scoped-label";
@@ -15,32 +19,35 @@ import {
   DrawerTitle,
 } from "@/components/drawer";
 import { InlineAlert } from "@/components/inline-alert";
+import { Link } from "@/components/link";
+import { Spinner } from "@/components/loading-indicator";
 
+import { useApiErrorCopy } from "../../../lib/api-error-copy";
+import { APP_BASE } from "../../../lib/paths";
+import { useSsoOrgRoleRules } from "../../../lib/queries/sso";
 import { Timestamp } from "../../../lib/timestamp";
-import type { SsoConnection, SsoMappingRule } from "../../../lib/types-sso";
-import { Evaluator } from "./evaluator";
-import { MappingEditor } from "./mapping-editor";
+import type { SsoConnection } from "../../../lib/types-sso";
+import { useOrgMembersMessages } from "../../org-members/org-members.messages";
+import { ORG_ROLES_ANCHOR } from "../../org-members/org-roles-section";
 import { daysUntil } from "./sso-model";
-import type { TenantOption } from "./sso-pickers";
+import { useSsoRulesMessages } from "./sso-rules.messages";
 import { useSsoMessages } from "./sso.messages";
 
 export interface ConnectionDrawerProps {
   orgId: string;
   orgName: string;
   connection: SsoConnection;
-  tenants: readonly TenantOption[] | undefined;
   zone: string;
   canWrite: boolean;
+  /** The server's config file owns the connection: no connection change control is drawn. */
+  configManaged?: boolean;
   /** The status change in flight. */
   toggling: boolean;
   onClose: () => void;
   onEdit: () => void;
-  onChangeDefault: () => void;
   onRotate: () => void;
   onToggle: () => void;
   onDelete: () => void;
-  onAddMapping: (prefill?: { attribute: string; value: string }) => void;
-  onRemoveMapping: (rule: SsoMappingRule) => void;
 }
 
 /** A value to copy into the identity provider. */
@@ -60,26 +67,117 @@ function ProviderValue({
   );
 }
 
+const ORG_ROLES_HREF = `${APP_BASE}/organization/members#${ORG_ROLES_ANCHOR}`;
+
+const isPlainClick = (event: MouseEvent) =>
+  event.button === 0 &&
+  !event.metaKey &&
+  !event.ctrlKey &&
+  !event.shiftKey &&
+  !event.altKey;
+
+/** The organization roles the config file maps attribute values to, read-only. Nothing for any other connection. */
+function OrgRoleRules({
+  orgId,
+  connection,
+}: {
+  orgId: string;
+  connection: SsoConnection;
+}) {
+  const t = useSsoRulesMessages();
+  const { roleName } = useOrgMembersMessages();
+  const describe = useApiErrorCopy();
+  const rules = useSsoOrgRoleRules(orgId, connection.id, connection.managed);
+  // A screen rendered on its own (tests) has no router: the link then navigates in full.
+  const router = useRouter({ warn: false }) as
+    ReturnType<typeof useRouter> | undefined;
+  const openRoles = (event: MouseEvent<HTMLAnchorElement>) => {
+    if (!router || !isPlainClick(event)) return;
+    event.preventDefault();
+    void router.navigate({
+      to: "/organization/members",
+      hash: ORG_ROLES_ANCHOR,
+    });
+  };
+  if (!connection.managed) return null;
+  let body: ReactNode;
+  if (rules.isPending) body = <Spinner label={t.orgRolesLoading} />;
+  else if (rules.isError)
+    body = (
+      <InlineAlert tone="error" insertion="dynamic">
+        <strong>{t.orgRolesLoadFailed}</strong>{" "}
+        <span>{describe(rules.error).reason}</span>{" "}
+        <Button type="button" onClick={() => void rules.refetch()}>
+          {t.retry}
+        </Button>
+      </InlineAlert>
+    );
+  else if (rules.data.length === 0)
+    body = <p className="m-0 text-small text-fg-muted">{t.orgRolesEmpty}</p>;
+  else
+    body = (
+      <ul
+        aria-labelledby="sso-org-roles-heading"
+        className="m-0 grid list-none gap-1 p-0"
+      >
+        {rules.data.map((r) => {
+          const attribute = r.attribute;
+          const value = r.value;
+          const role = roleName(r.org_role);
+          return (
+            <li
+              key={`${r.attribute}\u0000${r.value}\u0000${r.org_role}`}
+              className="min-w-0 wrap-anywhere text-mono"
+            >
+              <Trans
+                id="org-settings.sso.rules.org-role-row"
+                comment="One organization role rule, such as groups contains kurra-admins → Owner. The placeholders are the attribute, the value it must hold and the organization role, which links to what that role can do."
+              >
+                {attribute} contains {value} →{" "}
+                <Link href={ORG_ROLES_HREF} onClick={openRoles}>
+                  {role}
+                </Link>
+              </Trans>
+            </li>
+          );
+        })}
+      </ul>
+    );
+  return (
+    <section
+      aria-labelledby="sso-org-roles-heading"
+      data-slot="sso-org-roles"
+      className="grid min-w-0 gap-2"
+    >
+      <h3
+        id="sso-org-roles-heading"
+        className="m-0 text-body-strong text-fg-default"
+      >
+        {t.orgRolesHeading}
+      </h3>
+      {body}
+    </section>
+  );
+}
+
 /**
- * One connection beside the list: what it is, the values to enter at the identity provider (each with a copy control),
- * the mapping editor and the access tester. The secret is never shown: only that one is stored.
+ * One connection beside the list: what it is, the values to enter at the identity provider (each with a copy
+ * control) and, for the config file's connection, the organization roles it gives. The secret is never shown: only
+ * that one is stored.
  */
 export function ConnectionDrawer({
   orgId,
   orgName,
   connection: c,
-  tenants,
   zone,
   canWrite,
+  configManaged = false,
   toggling,
   onClose,
   onEdit,
-  onChangeDefault,
   onRotate,
   onToggle,
   onDelete,
-  onAddMapping,
-  onRemoveMapping,
 }: ConnectionDrawerProps) {
   const t = useSsoMessages();
   const gate = canWrite ? {} : { unavailable: { reason: t.readOnlyReason } };
@@ -109,7 +207,14 @@ export function ConnectionDrawer({
               {c.protocol === "oidc" ? t.typeOidc : t.typeSaml}
             </DescriptionListItem>
             <DescriptionListItem term={t.factStatus}>
-              <Badge>{c.enabled ? t.statusActive : t.statusDisabled}</Badge>
+              <span className="flex flex-wrap items-center gap-2">
+                <Badge>{c.enabled ? t.statusActive : t.statusDisabled}</Badge>
+                {c.managed ? (
+                  <Badge variant="outline" data-slot="sso-managed-badge">
+                    {t.managedBadge}
+                  </Badge>
+                ) : null}
+              </span>
             </DescriptionListItem>
             {c.protocol === "oidc" ? (
               <>
@@ -213,38 +318,31 @@ export function ConnectionDrawer({
             </DescriptionList>
           </section>
 
-          <MappingEditor
-            orgId={orgId}
-            connection={c}
-            canWrite={canWrite}
-            tenants={tenants}
-            onAdd={onAddMapping}
-            onRemove={onRemoveMapping}
-            onChangeDefault={onChangeDefault}
-          />
-          <Evaluator orgId={orgId} connectionId={c.id} tenants={tenants} />
+          <OrgRoleRules orgId={orgId} connection={c} />
         </DrawerBody>
-        <DrawerFooter>
-          <Button
-            variant="danger"
-            aria-haspopup="dialog"
-            onClick={onDelete}
-            {...gate}
-          >
-            {t.deleteAction}
-          </Button>
-          <Button onClick={onToggle} loading={toggling} {...gate}>
-            {c.enabled ? t.disableAction : t.enableAction}
-          </Button>
-          {c.protocol === "oidc" ? (
-            <Button aria-haspopup="dialog" onClick={onRotate} {...gate}>
-              {t.secretAction}
+        {configManaged ? null : (
+          <DrawerFooter>
+            <Button
+              variant="danger"
+              aria-haspopup="dialog"
+              onClick={onDelete}
+              {...gate}
+            >
+              {t.deleteAction}
             </Button>
-          ) : null}
-          <Button aria-haspopup="dialog" onClick={onEdit} {...gate}>
-            {t.editAction}
-          </Button>
-        </DrawerFooter>
+            <Button onClick={onToggle} loading={toggling} {...gate}>
+              {c.enabled ? t.disableAction : t.enableAction}
+            </Button>
+            {c.protocol === "oidc" ? (
+              <Button aria-haspopup="dialog" onClick={onRotate} {...gate}>
+                {t.secretAction}
+              </Button>
+            ) : null}
+            <Button aria-haspopup="dialog" onClick={onEdit} {...gate}>
+              {t.editAction}
+            </Button>
+          </DrawerFooter>
+        )}
       </DrawerContent>
     </Drawer>
   );

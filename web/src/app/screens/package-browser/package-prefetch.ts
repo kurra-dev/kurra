@@ -5,7 +5,7 @@ import {
   packagesOptions,
 } from "../../lib/queries/packages";
 import { parsePackageQuery } from "../../lib/search-query";
-import type { Me } from "../../lib/types";
+import type { TenantMe } from "../../lib/types";
 import {
   browserMode,
   seedText,
@@ -20,7 +20,7 @@ import {
  */
 export function prefetchPackages(
   queryClient: QueryClient,
-  me: Me,
+  me: TenantMe,
   search: PackageBrowserSelection & { q?: string },
 ) {
   const query = search.q ?? "";

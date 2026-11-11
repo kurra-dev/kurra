@@ -271,6 +271,7 @@ type grantOrgTenantMemberRequest struct {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"forbidden"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: `tenant_id` not found, or belongs to a different organization"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: single sign-on's rules decide tenant access; add a sign-in rule instead"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: missing email, or bad role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/organizations/{org_id}/tenants/{tenant_id}/members [post]
@@ -295,6 +296,9 @@ func grantOrgTenantMemberHandler(deps Deps) gin.HandlerFunc {
 		if tenant.OrganizationID != orgID {
 			// Cross-org existence must not leak — see contributing/api.md.
 			WriteError(c, http.StatusNotFound, CodeNotFound, "tenant not found")
+			return
+		}
+		if refuseGrantWhileSSODecides(c, deps, orgID) {
 			return
 		}
 
@@ -414,14 +418,19 @@ func orgTenantStoreOf(deps Deps) tenancy.OrgTenantStore {
 }
 
 // validateCreatorGrant checks a grant_creator role before anything is
-// written: the caller must be a person, the role a system role (a new
-// tenant has no custom roles yet) and no more than the caller holds. An
-// empty role is valid and means no grant. It writes the error response and
-// returns false on failure.
+// written: the caller must be a person and the role a system role (a new
+// tenant has no custom roles yet). The caller holds org_tenants:write, the
+// organization owner's authority over every tenant's access, so any system
+// role may be granted. An empty role is valid and means no grant. With
+// single sign-on deciding tenant access, any grant is refused (409). It writes
+// the error response and returns false on failure.
 func validateCreatorGrant(c *gin.Context, deps Deps, roleName string) (tenancy.Role, bool) {
 	roleName = strings.TrimSpace(roleName)
 	if roleName == "" {
 		return "", true
+	}
+	if refuseGrantWhileSSODecides(c, deps, c.Param("org_id")) {
+		return "", false
 	}
 	invalid := func(msg string) (tenancy.Role, bool) {
 		WriteError(c, http.StatusUnprocessableEntity, CodeValidationError, "grant_creator is invalid",
@@ -434,15 +443,12 @@ func validateCreatorGrant(c *gin.Context, deps Deps, roleName string) (tenancy.R
 	if deps.RBAC == nil {
 		return invalid(RoleValidationFieldMessage)
 	}
-	role, err := deps.RBAC.GetSystemRoleByName(c.Request.Context(), roleName)
+	_, err := deps.RBAC.GetSystemRoleByName(c.Request.Context(), roleName)
 	if errors.Is(err, rbac.ErrNotFound) {
 		return invalid(RoleValidationFieldMessage)
 	}
 	if err != nil {
 		WriteInternalError(c, err, "resolve role")
-		return "", false
-	}
-	if refuseEscalation(c, deps, role.ID, escalationGrantMessage) {
 		return "", false
 	}
 	return tenancy.Role(roleName), true
@@ -570,9 +576,9 @@ type restoreTenantRequest struct {
 // @Param			tenant_id	path	string					true	"Tenant ID"
 // @Param			body		body	restoreTenantRequest	false	"Optional grant_creator"
 // @Success		200	{object}	createdTenantResponse
-// @Failure		403	{object}	ErrorEnvelope	"forbidden, quota_exceeded, or permission_escalation"
+// @Failure		403	{object}	ErrorEnvelope	"forbidden, or quota_exceeded"
 // @Failure		404	{object}	ErrorEnvelope	"not_found"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: a purge of the tenant has started"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: a purge of the tenant has started, or grant_creator while single sign-on's rules decide tenant access"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: unknown grant_creator role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Failure		503	{object}	ErrorEnvelope	"internal_error: other tenant changes in the organization held it too long; retry after the Retry-After delay"

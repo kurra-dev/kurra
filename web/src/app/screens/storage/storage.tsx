@@ -25,7 +25,7 @@ import { StickyScope } from "@/components/sticky-regions";
 import { useToast } from "@/components/toast";
 
 import { useApiErrorCopy } from "../../lib/api-error-copy";
-import { useAuth } from "../../lib/auth";
+import { useTenantMe } from "../../lib/auth";
 import {
   storageStateOf,
   useRemoveBucket,
@@ -51,7 +51,7 @@ export interface ObjectStorageProps {
 export function ObjectStorage({ navigationBlocker }: ObjectStorageProps) {
   const t = useStorageMessages();
   const describe = useApiErrorCopy();
-  const { me } = useAuth();
+  const me = useTenantMe();
   const toast = useToast();
   const has = (p: string) => me.permissions.includes(p);
   const canRead = has("bucket:read");

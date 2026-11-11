@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 
 import { NAV_ITEMS, hrefFor } from "../layout/nav";
+import { requireTenant } from "../lib/guards";
 import { APP_BASE } from "../lib/paths";
 import {
   Members,
@@ -13,6 +14,7 @@ import {
 // change closes every open overlay.
 export const Route = createFileRoute("/_authenticated/access/users")({
   validateSearch: validateMembersSearch,
+  beforeLoad: ({ context }) => ({ me: requireTenant(context.me) }),
   // Opening a member or a dialog changes `member`, `edit` or `new` only, and must not start the list again.
   loaderDeps: ({ search: { q, role, activity, sort, dir } }) => ({
     q,
