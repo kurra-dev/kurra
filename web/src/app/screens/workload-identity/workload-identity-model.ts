@@ -1,6 +1,6 @@
-// Pure rules of the Workload identity section: the URL's overlay params, how a pattern reads, the checks the form runs
+// Pure rules of Access > Workload identity: the URL's overlay params, how a pattern reads, the checks the form runs
 // before asking (the server repeats them) and how the server's refusals map onto fields.
-import { APIError } from "../../../lib/api";
+import { APIError } from "../../lib/api";
 import {
   FAILED_CONDITIONS,
   type CreatePolicyInput,
@@ -10,12 +10,11 @@ import {
   type TrustPolicy,
   type UpdatePolicyInput,
   type WorkloadProvider,
-} from "../../../lib/types-workload-identity";
+} from "../../lib/types-workload-identity";
 
 export const WI_READ = "workload_identity:read";
 export const WI_WRITE = "workload_identity:write";
 export const SP_WRITE = "service_principals:write";
-export const WI_ANCHOR = "workload-identity";
 
 /** The most characters a repository, ref or environment may have (the server's bound). */
 export const PATTERN_MAX = 255;
@@ -23,7 +22,7 @@ export const PATTERN_MAX = 255;
 // ---------------------------------------------------------------------------------------------------------------------
 // URL state
 
-/** The section's params, every one optional. They sit on the page's one path, so they carry the section's prefix. */
+/** The page's params, every one optional. */
 export type WorkloadIdentitySearch = {
   /** The policy open in the inspector (its id). */
   wiPolicy?: string;
@@ -37,8 +36,6 @@ export type WorkloadIdentitySearch = {
   wiQ?: string;
   /** The ledger's provider filter, a comma list. */
   wiProvider?: string;
-  /** "current": only the policies of the tenant the person is working in. */
-  wiTenant?: string;
 };
 
 const text = (v: unknown) =>
@@ -57,7 +54,6 @@ export function validateWorkloadIdentitySearch(
     ...(text(search.wiProvider)
       ? { wiProvider: text(search.wiProvider)! }
       : {}),
-    ...(search.wiTenant === "current" ? { wiTenant: "current" } : {}),
   };
 }
 
@@ -66,11 +62,9 @@ export const providerFilter = (search: WorkloadIdentitySearch): string[] =>
     ? [...new Set(search.wiProvider.split(",").filter(Boolean))]
     : [];
 
-/** The filters in force: the search text, providers and tenant. */
+/** The filters in force: the search text and providers. */
 export const appliedFilterCount = (search: WorkloadIdentitySearch) =>
-  (search.wiQ?.trim() ? 1 : 0) +
-  (providerFilter(search).length > 0 ? 1 : 0) +
-  (search.wiTenant ? 1 : 0);
+  (search.wiQ?.trim() ? 1 : 0) + (providerFilter(search).length > 0 ? 1 : 0);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Patterns
@@ -145,17 +139,13 @@ export function draftOf(policy: TrustPolicy): PolicyDraft {
   };
 }
 
-/** The create request, with the tenant fixed to the one the person is working in. */
-export function createInput(
-  draft: PolicyDraft,
-  tenantId: string,
-): CreatePolicyInput {
+/** The create request; the tenant is the one in the request's path. */
+export function createInput(draft: PolicyDraft): CreatePolicyInput {
   return {
     provider: draft.provider,
     repository: draft.repository.trim(),
     ref: draft.ref.trim(),
     environment: draft.environment.trim(),
-    tenant_id: tenantId,
     service_principal_id: draft.servicePrincipalId,
     permissions: [...draft.permissions].sort(),
     registry_scope: draft.registryScope,
@@ -251,11 +241,11 @@ export function draftProblems(
 
 export type PolicyRefusal =
   | { kind: "licensed" }
-  | { kind: "wrong-tenant" }
   | { kind: "escalation"; keys: string[]; registries: boolean }
   | { kind: "outside-role"; keys: string[] }
   | { kind: "not-registry"; keys: string[] }
-  | { kind: "conflict" }
+  /** Policies match across the organization, so the tie may be with another tenant's policy, which isn't named. */
+  | { kind: "conflict"; otherTenant: boolean }
   | { kind: "gone" }
   | { kind: "fields"; fields: Record<string, string> }
   | { kind: "forbidden" };
@@ -277,11 +267,13 @@ export function policyRefusal(error: unknown): PolicyRefusal | null {
     );
     return { kind: "escalation", keys, registries };
   }
-  if (error.status === 403 && details.some((d) => d.field === "tenant_id"))
-    return { kind: "wrong-tenant" };
   if (error.status === 403) return { kind: "forbidden" };
   if (error.status === 404) return { kind: "gone" };
-  if (error.status === 409) return { kind: "conflict" };
+  if (error.status === 409)
+    return {
+      kind: "conflict",
+      otherTenant: /another tenant/i.test(error.message),
+    };
   if (error.status === 422) {
     if (
       details.some((d) =>
@@ -324,7 +316,8 @@ export function sampleFrom(policy: TrustPolicy) {
 /** The result of a dry run for one policy, as the panel states it. */
 export type TestVerdict =
   | { kind: "used" }
-  | { kind: "shadowed"; by: string }
+  /** `by` is the winning policy's id, empty when it is another tenant's (which a tenant isn't shown). */
+  | { kind: "shadowed"; by: string; otherTenant: boolean }
   | {
       kind: "no-match";
       condition: FailedCondition;
@@ -341,9 +334,15 @@ const failedCondition = (value: string): FailedCondition =>
 export function testVerdict(
   result: TestPolicyResult,
   winner: TrustPolicy | null,
+  winnerInOtherTenant = false,
 ): TestVerdict {
   if (result.selected) return { kind: "used" };
-  if (result.matches) return { kind: "shadowed", by: winner?.id ?? "" };
+  if (result.matches)
+    return {
+      kind: "shadowed",
+      by: winner?.id ?? "",
+      otherTenant: winnerInOtherTenant,
+    };
   return {
     kind: "no-match",
     condition: failedCondition(result.failed_condition),
@@ -366,10 +365,6 @@ export function providerName(
 ): string {
   return providers?.find((p) => p.id === id)?.display_name ?? id;
 }
-
-/** Whether a policy can be changed from the tenant the person works in. */
-export const editableHere = (policy: TrustPolicy, tenantId: string) =>
-  policy.tenant_id === tenantId;
 
 /** A deleted-principal policy never matches: it can only be removed. */
 export const isDead = (policy: TrustPolicy) => policy.service_principal_deleted;

@@ -1,7 +1,6 @@
 // The page's URL params: each section that opens overlays through them contributes its own validator (its keys carry
 // the section's prefix), and the route keeps what they accept.
 import type { OrgSettingsSearch } from "./section-access";
-import { validateWorkloadIdentitySearch } from "./workload-identity/workload-identity-model";
 
 /**
  * The SSO section's overlay keys (`sso`, `ssoNew`, `ssoEdit`, ...): every key with that prefix is kept as a string (the
@@ -19,7 +18,7 @@ function validateSsoSearch(search: Record<string, unknown>): OrgSettingsSearch {
 
 const SECTION_VALIDATORS: readonly ((
   search: Record<string, unknown>,
-) => OrgSettingsSearch)[] = [validateSsoSearch, validateWorkloadIdentitySearch];
+) => OrgSettingsSearch)[] = [validateSsoSearch];
 
 /** Route `validateSearch`: a stale or malformed value is dropped, never thrown on. */
 export function validateOrgSettingsSearch(

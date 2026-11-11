@@ -14,13 +14,11 @@ import type { OrgSettingsSection } from "./section-access";
 import { ORGANIZATIONS_READ, ORG_SETTINGS_READ } from "./section-permissions";
 import { Sso } from "./sso/sso";
 import { SSO_READ } from "./sso/sso-model";
-import { WI_READ } from "./workload-identity/workload-identity-model";
-import { WorkloadIdentity } from "./workload-identity/workload-identity";
 
 /**
  * In page order, which is also the order of the section list: who the organization is first, what changes least
  * and carries least risk, then the operational limits. A section that adds access paths (single sign-on, network
- * allowlist, workload identity) goes after these.
+ * allowlist) goes after these.
  */
 export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
   {
@@ -98,30 +96,6 @@ export const ORG_SETTINGS_SECTIONS: readonly OrgSettingsSection[] = [
     }),
     requires: { permission: NETWORK_ALLOWLIST_READ },
     component: NetworkAllowlist,
-  },
-  {
-    id: "workload-identity",
-    label: msg({
-      id: "org-settings.section-workload-identity",
-      message: "Workload identity (CI)",
-      comment:
-        "Heading of the section of the Organization settings page where CI jobs are trusted to get short-lived tokens without a stored secret. It is also the label of its link in the section list. CI is continuous integration, the build system that runs jobs for a repository.",
-    }),
-    description: msg({
-      id: "org-settings.section-workload-identity-description",
-      message:
-        "Let CI jobs trade their platform's identity for a short-lived Kurra token, with no secret stored in CI.",
-      comment:
-        "Sentence under the Workload identity heading of the Organization settings page. CI is continuous integration.",
-    }),
-    lockedFeature: msg({
-      id: "org-settings.section-workload-identity-feature",
-      message: "Workload identity",
-      comment:
-        "Name of the feature shown in the locked state of the Workload identity section, which says the plan does not include it.",
-    }),
-    requires: { permission: WI_READ, entitlement: "workload_identity" },
-    component: WorkloadIdentity,
   },
 ];
 

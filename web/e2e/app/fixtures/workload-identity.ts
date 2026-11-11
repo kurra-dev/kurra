@@ -1,6 +1,7 @@
-// Fixtures for Organization > Settings > Workload identity: the providers, the trust policies (list with filters and
-// paging, create, patch, delete, dry run) and what the form reads (service principals, permissions, roles, registries).
-// Layered on the Organization settings fixture; its routes are registered last, so they win.
+// Fixtures for Access > Workload identity: the providers, the trust policies (list with filters and paging, create,
+// patch, delete, dry run) and what the form reads (service principals, permissions, roles, registries). Layered on the
+// Organization settings fixture (the shell, the plan and the token lifetime); its routes are registered last, so they
+// win.
 import type { Page } from "@playwright/test";
 
 import { me } from "./shell";
@@ -11,10 +12,10 @@ import {
 } from "./org-settings";
 
 const at = "2026-09-01T10:00:00Z";
-const ORG = "/api/v1/organizations/o1/workload-identity";
-const POLICIES = `${ORG}/trust-policies`;
+const TENANT = "/api/v1/tenants/t1/workload-identity";
+const POLICIES = `${TENANT}/trust-policies`;
 
-/** An owner of the organization who can also manage the tenant's service principals. */
+/** An admin of the tenant who is also an organization owner. */
 export const wiOwnerMe = {
   ...me,
   permissions: [
@@ -32,19 +33,11 @@ export const wiOwnerMe = {
   ],
 };
 
-/** The auditor organization role: reads trust policies, writes nothing. */
-export const wiAuditorMe = {
+/** The auditor tenant role: reads the tenant's trust policies, writes nothing. */
+export const wiReaderMe = {
   ...me,
-  org_role: "auditor" as const,
-  permissions: [
-    "artifacts:read",
-    "registries:read",
-    "organizations:read",
-    "org_tenants:read",
-    "org_settings:read",
-    "entitlements:read",
-    "workload_identity:read",
-  ],
+  role: "auditor",
+  permissions: ["artifacts:read", "registries:read", "workload_identity:read"],
 };
 
 export const providers = [
@@ -286,7 +279,7 @@ export async function mockWorkloadIdentity(
     },
   );
   await page.route(
-    (url) => url.pathname === `${ORG}/providers`,
+    (url) => url.pathname === `${TENANT}/providers`,
     (route) => route.fulfill({ json: { data: world.providers } }),
   );
   await page.route(

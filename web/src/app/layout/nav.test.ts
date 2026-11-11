@@ -35,7 +35,6 @@ const AUDITOR_KEYS = [
   "org_memberships:read",
   "sso_connections:read",
   "network_allowlist:read",
-  "workload_identity:read",
   "org_audit:read",
   "org_jobs:read",
 ];
@@ -53,6 +52,7 @@ const TENANT_READ_KEYS = [
   "bucket:read",
   "users:read",
   "service_principals:read",
+  "workload_identity:read",
   "roles:read",
 ];
 const ALL = ["governance:read", ...TENANT_READ_KEYS, ...OWNER_KEYS];
@@ -94,7 +94,10 @@ describe("nav table", () => {
         "Registry",
         ["Mirrors", "Hosted", "Upstream credentials", "Object storage"],
       ],
-      ["Access", ["Members", "Service principals", "Roles"]],
+      [
+        "Access",
+        ["Members", "Service principals", "Workload identity", "Roles"],
+      ],
       ["Compliance", ["Security advisories", "Blocked packages", "Policies"]],
       [
         "Organization",
@@ -158,6 +161,7 @@ describe("nav table", () => {
       "registry.storage",
       "access.members",
       "access.service-principals",
+      "access.workload-identity",
       "access.roles",
       "compliance.advisories",
       "compliance.blocked",
@@ -270,6 +274,22 @@ describe("permission gating (SHL-08)", () => {
     );
     const item = NAV_ITEMS.find((i) => i.id === "access.service-principals");
     expect(item && hrefFor(item)).toBe("/dashboard/access/service-principals");
+  });
+
+  it("shows Workload identity only with workload_identity:read", () => {
+    const accessItems = (permissions: string[]) =>
+      visibleSections(buildSections({ permissions }, {}))
+        .find((s) => s.id === "access")
+        ?.items.map((i) => i.id);
+    expect(accessItems(["users:read"])).not.toContain(
+      "access.workload-identity",
+    );
+    expect(accessItems(["workload_identity:read"])).toContain(
+      "access.workload-identity",
+    );
+    expect(linkForId("access.workload-identity")).toBe(
+      "/dashboard/access/workload-identity",
+    );
   });
 
   it("hides every tenant page whose read key is missing", () => {

@@ -6,13 +6,13 @@ import { InlineAlert } from "@/components/inline-alert";
 import { TextInput } from "@/components/text-input";
 import { useAnnounce } from "@/hooks";
 
-import { useApiErrorCopy } from "../../../lib/api-error-copy";
-import { useTestTrustPolicy } from "../../../lib/queries/workload-identity";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
+import { useTestTrustPolicy } from "../../lib/queries/workload-identity";
 import type {
   TestPolicyResponse,
   TrustPolicy,
   WorkloadProvider,
-} from "../../../lib/types-workload-identity";
+} from "../../lib/types-workload-identity";
 import {
   sampleFrom,
   testVerdict,
@@ -24,7 +24,8 @@ import {
 } from "./workload-identity.messages";
 
 export interface TestPanelProps {
-  orgId: string;
+  /** The tenant's own policies are shown; another tenant's that would win is only said to exist. */
+  tenantId: string;
   policy: TrustPolicy;
   /** The provider's own words for the three fields; undefined when this server no longer lists it. */
   provider: WorkloadProvider | undefined;
@@ -36,7 +37,7 @@ function verdictText(v: TestVerdict, t: WorkloadIdentityMessages): string {
     case "used":
       return t.verdictUsed;
     case "shadowed":
-      return t.verdictShadowed;
+      return v.otherTenant ? t.verdictOtherTenant : t.verdictShadowed;
     case "no-match": {
       if (v.condition === "service_principal_deleted")
         return t.verdictDeadPrincipal;
@@ -52,11 +53,11 @@ function verdictText(v: TestVerdict, t: WorkloadIdentityMessages): string {
  * "Test this policy": a sample job (repository, ref, environment) is run through the same matching an exchange uses. It
  * says whether this policy would be used, and why not when it would not. Nothing is issued and nothing is audited.
  */
-export function TestPanel({ orgId, policy, provider }: TestPanelProps) {
+export function TestPanel({ tenantId, policy, provider }: TestPanelProps) {
   const t = useWorkloadIdentityMessages();
   const errorCopy = useApiErrorCopy();
   const announce = useAnnounce();
-  const test = useTestTrustPolicy(orgId);
+  const test = useTestTrustPolicy(tenantId);
   const start = sampleFrom(policy);
   const [repository, setRepository] = useState(start.repository);
   const [ref, setRef] = useState(start.ref);
@@ -89,7 +90,11 @@ export function TestPanel({ orgId, policy, provider }: TestPanelProps) {
             });
             return;
           }
-          const verdict = testVerdict(result, response.winner);
+          const verdict = testVerdict(
+            result,
+            response.winner,
+            response.winner_in_other_tenant,
+          );
           setOutcome({ kind: "result", response, verdict });
           announce(verdictText(verdict, t), {
             politeness: "polite",
@@ -173,8 +178,12 @@ export function TestPanel({ orgId, policy, provider }: TestPanelProps) {
                 {winner.service_principal_name})
               </span>
             ) : null}
-            {outcome.verdict.kind !== "used" && !winner ? (
+            {outcome.verdict.kind !== "used" && !outcome.response.matched ? (
               <span className="text-small">{t.verdictNone}</span>
+            ) : null}
+            {outcome.verdict.kind === "no-match" &&
+            outcome.response.winner_in_other_tenant ? (
+              <span className="text-small">{t.verdictOtherTenantWins}</span>
             ) : null}
           </span>
         </InlineAlert>
