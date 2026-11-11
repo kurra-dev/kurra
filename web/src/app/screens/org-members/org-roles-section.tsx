@@ -1,9 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Badge } from "@/components/badge";
-import { Button } from "@/components/button";
 import { InlineAlert } from "@/components/inline-alert";
+import { List, ListGroup, ListItem } from "@/components/list";
 import { Spinner } from "@/components/loading-indicator";
+import {
+  Panel,
+  PanelBody,
+  PanelDescription,
+  PanelHeader,
+  PanelTitle,
+} from "@/components/panel";
 import {
   SectionHeader,
   SectionHeaderDescription,
@@ -13,22 +20,23 @@ import {
 import { useApiErrorCopy } from "../../lib/api-error-copy";
 import { useOrgRoles } from "../../lib/queries/org-members";
 import { usePermissionCatalog } from "../../lib/queries/roles";
+import type { PermissionInfo } from "../../lib/types-roles";
 import type { OrgRoleDefinition } from "../../lib/types-org-members";
+import { PermissionGroups } from "../roles/permission-groups";
+import { groupGranted } from "../roles/roles-model";
+import { useRolesMessages } from "../roles/roles.messages";
 import { useOrgMembersMessages } from "./org-members.messages";
 
 /** The section's anchor: other pages link to `/organization/members#organization-roles`. */
 export const ORG_ROLES_ANCHOR = "organization-roles";
 
-/** What each built-in organization role grants, read-only, with each role's permissions on request. */
+/** The built-in organization roles, read-only, as Access > Roles shows tenant roles: a list and the selected role's detail. */
 export function OrgRolesSection({ orgId }: { orgId: string }) {
   const t = useOrgMembersMessages();
   const apiCopy = useApiErrorCopy();
   const roles = useOrgRoles(orgId, true);
   const catalog = usePermissionCatalog(true);
-  const descriptions = useMemo(
-    () => new Map((catalog.data ?? []).map((p) => [p.key, p.description])),
-    [catalog.data],
-  );
+  const [selectedRole, setSelectedRole] = useState<string>();
   const section = useRef<HTMLElement>(null);
   const settled = !roles.isPending;
 
@@ -51,14 +59,29 @@ export function OrgRolesSection({ orgId }: { orgId: string }) {
         {t.rolesLoadFailed(apiCopy(roles.error).reason)}
       </InlineAlert>
     );
-  else
+  else {
+    const selected =
+      roles.data.find((r) => r.role === selectedRole) ?? roles.data[0];
     body = (
-      <ul className="m-0 flex list-none flex-col p-0">
-        {roles.data.map((r) => (
-          <RoleItem key={r.role} role={r} descriptions={descriptions} />
-        ))}
-      </ul>
+      <div
+        data-slot="org-roles-workspace"
+        className="grid min-w-0 items-start gap-6 @cq-lg/vp:grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)]"
+      >
+        <OrgRoleList
+          roles={roles.data}
+          selected={selected?.role}
+          onSelect={setSelectedRole}
+        />
+        {selected ? (
+          <OrgRoleDetail
+            key={selected.role}
+            role={selected}
+            catalog={catalog.data ?? []}
+          />
+        ) : null}
+      </div>
     );
+  }
 
   return (
     <section
@@ -80,62 +103,101 @@ export function OrgRolesSection({ orgId }: { orgId: string }) {
   );
 }
 
-function RoleItem({
-  role,
-  descriptions,
+function OrgRoleList({
+  roles,
+  selected,
+  onSelect,
 }: {
-  role: OrgRoleDefinition;
-  descriptions: ReadonlyMap<string, string>;
+  roles: readonly OrgRoleDefinition[];
+  selected: string | undefined;
+  onSelect: (role: string) => void;
 }) {
   const t = useOrgMembersMessages();
-  const [open, setOpen] = useState(false);
-  const name = t.roleName(role.role);
-  const listId = `org-role-${role.role}-permissions`;
+  const r = useRolesMessages();
   return (
-    <li
-      data-slot="org-role"
-      data-role={role.role}
-      className="flex min-w-0 flex-col gap-1.5 border-b border-border-default py-3 last:border-b-0"
+    <List
+      aria-label={t.rolesHeading}
+      selectionMode="single"
+      selected={selected ? [selected] : []}
+      onSelectedChange={(ids) => {
+        if (ids[0]) onSelect(ids[0]);
+      }}
     >
-      <div className="flex flex-wrap items-center gap-2">
-        <h3 className="m-0 text-body-strong text-fg-default">{name}</h3>
-        {role.licensed ? null : (
-          <Badge data-slot="org-role-plan-locked">{t.planLockedShort}</Badge>
-        )}
-      </div>
-      <p className="m-0 text-small text-fg-muted">
-        {t.roleDescriptions[role.role]}
-      </p>
-      <div>
-        <Button
-          variant="ghost"
-          aria-expanded={open}
-          aria-controls={listId}
-          onClick={() => setOpen((o) => !o)}
-        >
-          {open
-            ? t.hidePermissions(name)
-            : t.showPermissions(name, role.permissions.length)}
-        </Button>
-      </div>
-      {open ? (
-        <ul
-          id={listId}
-          aria-label={t.permissionsLabel(name)}
-          className="m-0 grid list-none gap-1.5 p-0 ps-3"
-        >
-          {role.permissions.map((key) => (
-            <li key={key} className="flex min-w-0 flex-col">
-              <span className="text-small text-fg-default">
-                {descriptions.get(key) ?? t.rolesPermissionUnknown}
+      <ListGroup label={r.systemGroup}>
+        {roles.map((role) => (
+          <ListItem
+            key={role.role}
+            id={role.role}
+            secondary={r.permissionCount(role.permissions.length)}
+            onSelect={() => onSelect(role.role)}
+          >
+            <span className="flex w-full items-center justify-between gap-2">
+              <span className="min-w-0 truncate">{t.roleName(role.role)}</span>
+              <span className="flex shrink-0 items-center gap-1">
+                {role.licensed ? null : (
+                  <Badge data-slot="org-role-plan-locked">
+                    {t.planLockedShort}
+                  </Badge>
+                )}
+                <Badge>{r.systemTag}</Badge>
               </span>
-              <code className="text-mono text-fg-muted wrap-anywhere">
-                {key}
-              </code>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </li>
+            </span>
+          </ListItem>
+        ))}
+      </ListGroup>
+    </List>
+  );
+}
+
+function OrgRoleDetail({
+  role,
+  catalog,
+}: {
+  role: OrgRoleDefinition;
+  catalog: readonly PermissionInfo[];
+}) {
+  const t = useOrgMembersMessages();
+  const r = useRolesMessages();
+  const name = t.roleName(role.role);
+  return (
+    <Panel data-slot="org-role-detail" data-role={role.role}>
+      <PanelHeader>
+        <PanelTitle>
+          <span className="flex flex-wrap items-center gap-2">
+            {name}
+            <Badge>{r.systemTag}</Badge>
+          </span>
+        </PanelTitle>
+        <PanelDescription>{t.roleDescriptions[role.role]}</PanelDescription>
+      </PanelHeader>
+      <PanelBody>
+        <div className="grid gap-5">
+          {role.licensed ? null : (
+            <InlineAlert tone="info">{t.planLocked}</InlineAlert>
+          )}
+          <section
+            aria-labelledby="org-role-permissions-heading"
+            className="grid gap-3"
+          >
+            <h3
+              id="org-role-permissions-heading"
+              className="m-0 text-body-strong text-fg-default"
+            >
+              {r.permissionsHeading}{" "}
+              <span className="text-small text-fg-muted tabular-nums">
+                {r.permissionCount(role.permissions.length)}
+              </span>
+            </h3>
+            {role.permissions.length === 0 ? (
+              <p className="m-0 text-small text-fg-muted">{r.noPermissions}</p>
+            ) : (
+              <PermissionGroups
+                groups={groupGranted(role.permissions, catalog)}
+              />
+            )}
+          </section>
+        </div>
+      </PanelBody>
+    </Panel>
   );
 }

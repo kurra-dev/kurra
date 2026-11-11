@@ -30,7 +30,7 @@ Owner works on every plan; auditor and viewer need the advanced RBAC entitlement
 - Plan: `useEntitlements` (`entitlements:read`, held by every organization role).
 - Roles: `GET /organizations/{o}/roles` (`organizations:read`, `useOrgRoles`): `{role, permissions, licensed}` for owner, auditor
   and viewer, keys sorted; `licensed` says whether this organization may assign the role. Descriptions come from
-  `GET /permissions` (`usePermissionCatalog`); a key the catalog doesn't describe shows "No description available."
+  `GET /permissions` (`usePermissionCatalog`); a key the catalog doesn't describe shows "This permission isn't in the permission list."
 
 ## Page
 
@@ -51,8 +51,8 @@ Owner works on every plan; auditor and viewer need the advanced RBAC entitlement
 - States: loading, error with retry, no access (no `org_memberships:read`, or a `403`), people unavailable (warning, ids shown),
   a link to someone without a membership.
 - **Organization roles** (`org-roles-section.tsx`, anchor `#organization-roles`): read-only, below the ledger, for anyone who can
-  open the page. Each role with its one-line description, "Requires the Enterprise plan." when `licensed` is false, and a toggle
-  that lists its keys with the catalog's descriptions. Opening the page with the hash scrolls to and focuses the section; the SSO
+  open the page. Laid out like Access > Roles: a list of the roles (System tag, permission count, "Requires the Enterprise plan."
+  when `licensed` is false) and the selected role's detail panel with its description and its keys grouped as Roles groups them. Opening the page with the hash scrolls to and focuses the section; the SSO
   inspector links its rules' role names here.
 
 ## Organization access elsewhere
