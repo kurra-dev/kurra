@@ -6,16 +6,15 @@ import { ConfirmDialog, ConfirmName } from "@/components/confirm-dialog";
 import { InlineAlert } from "@/components/inline-alert";
 import { useToast } from "@/components/toast";
 
-import { APIError } from "../../../lib/api";
-import { useApiErrorCopy } from "../../../lib/api-error-copy";
-import { useDeleteTrustPolicy } from "../../../lib/queries/workload-identity";
-import type { TrustPolicy } from "../../../lib/types-workload-identity";
+import { APIError } from "../../lib/api";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
+import { useDeleteTrustPolicy } from "../../lib/queries/workload-identity";
+import type { TrustPolicy } from "../../lib/types-workload-identity";
 import { useWorkloadIdentityMessages } from "./workload-identity.messages";
 
 export interface DeletePolicyDialogProps {
   policy: TrustPolicy;
-  orgId: string;
-  orgName: string;
+  tenant: { id: string; name: string };
   /** How long a token issued to a CI job lives, in words ("15 minutes"). */
   lifetime: string;
   onClose: () => void;
@@ -28,8 +27,7 @@ export interface DeletePolicyDialogProps {
  */
 export function DeletePolicyDialog({
   policy,
-  orgId,
-  orgName,
+  tenant,
   lifetime,
   onClose,
   onDone,
@@ -37,7 +35,7 @@ export function DeletePolicyDialog({
   const t = useWorkloadIdentityMessages();
   const errorCopy = useApiErrorCopy();
   const toast = useToast();
-  const remove = useDeleteTrustPolicy(orgId);
+  const remove = useDeleteTrustPolicy(tenant.id);
   const [error, setError] = useState<ReactNode>(null);
   const name = policy.repository;
 
@@ -48,10 +46,10 @@ export function DeletePolicyDialog({
         if (!open) onClose();
       }}
       title={t.deleteTitle(name)}
-      scope={<Chip>{t.deleteScope(orgName)}</Chip>}
+      scope={<Chip>{t.scope(tenant.name)}</Chip>}
       effect={
         <Trans
-          id="org-settings.workload-identity.delete-effect"
+          id="workload-identity.delete-effect"
           comment="Effect line of the delete confirmation of a CI trust policy. The placeholder is the policy's repository, shown in bold."
         >
           This permanently deletes the trust policy for{" "}

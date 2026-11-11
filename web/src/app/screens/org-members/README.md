@@ -11,7 +11,7 @@ organization keys, so organization settings, tenants, activity and members are r
 
 - **owner**: every organization key, read and write (billing on SaaS).
 - **auditor**: what a viewer has, plus `org_memberships:read`, `sso_connections:read`, `network_allowlist:read`,
-  `workload_identity:read` and `org_audit:read`.
+  `org_workload_identity:read` and `org_audit:read`.
 - **viewer**: `organizations:read`, `org_tenants:read`, `org_settings:read` and `entitlements:read`.
 
 Owner works on every plan; auditor and viewer need the advanced RBAC entitlement (`advanced_rbac`).

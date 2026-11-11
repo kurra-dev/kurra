@@ -229,6 +229,27 @@ export const NAV_ITEMS: readonly NavItem[] = [
     }),
   },
   {
+    id: "access.workload-identity",
+    section: "access",
+    label: msg({
+      id: "navigation.item-workload-identity",
+      message: "Workload identity",
+      comment:
+        "Menu link to the tenant's CI trust policies, which let CI jobs get short-lived tokens without a stored secret.",
+    }),
+    path: "/access/workload-identity",
+    implemented: true,
+    permission: "workload_identity:read",
+    entitlement: "workload_identity",
+    keywords: msg({
+      id: "navigation.keywords-workload-identity",
+      message:
+        "ci, oidc, github actions, gitlab, buildkite, circleci, bitbucket, trust policy, keyless",
+      comment:
+        "Words people may type in the command palette to find the Workload identity page. Comma separated. Not shown.",
+    }),
+  },
+  {
     id: "access.roles",
     section: "access",
     label: msg({
@@ -320,7 +341,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     keywords: msg({
       id: "navigation.keywords-settings",
       message:
-        "organization name, rename, token lifetime, workload identity token ttl, single sign-on, sso, saml, oidc, identity provider, group mapping, network allowlist, private network, cidr, ssrf, workload identity, ci, github actions, gitlab, trust policy",
+        "organization name, rename, token lifetime, workload identity token ttl, single sign-on, sso, saml, oidc, identity provider, group mapping, network allowlist, private network, cidr, ssrf, every tenant's trust policies",
       comment:
         "Words people may type in the command palette to find the organization Settings page. Comma separated. Not shown.",
     }),

@@ -45,7 +45,7 @@ const catalog = [
   p("artifacts:read"),
   p("helm:publish", "publish", "registry"),
   p("org_settings:write", "write", "org"),
-  p("workload_identity:read", "read", "org"),
+  p("org_workload_identity:read", "read", "org"),
 ];
 
 const role = (over: Partial<RoleRecord>): RoleRecord => ({

@@ -6,19 +6,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { axe, renderWithProviders } from "@/test/render";
 import { expectEveryColumnSortable } from "@/test/sortable";
 
-import { AuthProvider } from "../../../lib/auth";
-import type { Me } from "../../../lib/types";
-import type { PermissionInfo, RoleRecord } from "../../../lib/types-roles";
-import type { ServicePrincipal } from "../../../lib/types-service-principals";
+import { AuthProvider } from "../../lib/auth";
+import type { Me } from "../../lib/types";
+import type { PermissionInfo, RoleRecord } from "../../lib/types-roles";
+import type { ServicePrincipal } from "../../lib/types-service-principals";
 import type {
   TrustPolicy,
   WorkloadProvider,
-} from "../../../lib/types-workload-identity";
-import { WorkloadIdentity } from "./workload-identity";
+} from "../../lib/types-workload-identity";
+import { WorkloadIdentityPage } from "./workload-identity";
 
 const AT = "2026-09-01T10:00:00Z";
-const ORG = "/api/v1/organizations/o1/workload-identity";
-const POLICIES = `${ORG}/trust-policies`;
+const BASE = "/api/v1/tenants/t1/workload-identity";
+const POLICIES = `${BASE}/trust-policies`;
 const SPS = "/api/v1/tenants/t1/service-principals";
 
 const json = (body: unknown, status = 200) =>
@@ -202,9 +202,10 @@ const owner: Me = {
 };
 const auditor: Me = {
   ...owner,
+  role: "auditor",
   permissions: ["workload_identity:read", "org_settings:read"],
 };
-// Owns the organization but cannot manage service principals in this tenant.
+// Writes trust policies but cannot manage service principals in this tenant.
 const noPrincipals: Me = {
   ...owner,
   permissions: OWNER_KEYS.filter((k) => k !== "service_principals:write"),
@@ -283,7 +284,7 @@ function stub(w: World) {
         ],
         meta: { has_more: false },
       });
-    if (p === `${ORG}/providers`)
+    if (p === `${BASE}/providers`)
       return json({ data: w.providers ?? PROVIDERS });
     if (p === `${POLICIES}/test`) return json(w.testAnswer);
     if (p === POLICIES) {
@@ -316,9 +317,7 @@ function stub(w: World) {
       let all = w.policies.filter(
         (x) =>
           (!q || x.repository.toLowerCase().includes(q)) &&
-          (!provider || provider.split(",").includes(x.provider)) &&
-          (!url.searchParams.get("tenant_id") ||
-            x.tenant_id === url.searchParams.get("tenant_id")),
+          (!provider || provider.split(",").includes(x.provider)),
       );
       const total = all.length;
       const start = cursor ? Number(cursor) : 0;
@@ -373,21 +372,18 @@ let current: Record<string, string | undefined> = {};
 function Host({ initial }: { initial: Record<string, string | undefined> }) {
   const [search, setSearch] = useState(initial);
   current = search;
+  const onSearchChange = (
+    patch: Readonly<Record<string, string | undefined>>,
+  ) =>
+    setSearch((prev) => {
+      const next: Record<string, string | undefined> = { ...prev, ...patch };
+      for (const k of Object.keys(next))
+        if (next[k] === undefined) delete next[k];
+      current = next;
+      return next;
+    });
   return (
-    <WorkloadIdentity
-      sectionId="workload-identity"
-      onDirtyChange={() => {}}
-      search={search}
-      onSearchChange={(patch) =>
-        setSearch((prev) => {
-          const next = { ...prev, ...patch };
-          for (const k of Object.keys(next))
-            if (next[k] === undefined) delete next[k];
-          current = next;
-          return next;
-        })
-      }
-    />
+    <WorkloadIdentityPage search={search} onSearchChange={onSearchChange} />
   );
 }
 
@@ -454,7 +450,6 @@ describe("Workload identity: the ledger", () => {
     expect(within(t).getByText("Any branch or tag")).toBeInTheDocument();
     expect(within(t).getByText("Environment production")).toBeInTheDocument();
     expect(within(t).getAllByText("release")).toHaveLength(2);
-    expect(within(t).getAllByText("platform-team")).toHaveLength(2);
     expect(within(t).getByText("2 permissions")).toBeInTheDocument();
     expect(within(t).getByText("1 permission")).toBeInTheDocument();
     expect(within(t).getByText("All registries")).toBeInTheDocument();
@@ -466,10 +461,18 @@ describe("Workload identity: the ledger", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole("link", { name: "Change it under Operational limits" }),
-    ).toHaveAttribute("href", "#limits");
+    ).toHaveAttribute(
+      "href",
+      expect.stringMatching(/\/organization\/settings#limits$/),
+    );
     expect(
-      screen.getByText(/platform-team, and runs as one of/),
+      screen.getByText(/policies of the platform-team tenant/),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Workload identity" }),
+    ).toBeInTheDocument();
+    // A tenant's own policies: no tenant name under each principal.
+    expect(within(t).queryByText("platform-team")).toBeNull();
   });
 
   it("lets every column sort from its header", async () => {
@@ -541,9 +544,30 @@ describe("Workload identity: the ledger", () => {
         /trades it for a short-lived Kurra token\. Nothing secret is stored in CI/i,
       ),
     ).toBeInTheDocument();
+    // The empty state's Add is the primary; the header's steps back to secondary.
+    await waitFor(() =>
+      expect(
+        screen
+          .getAllByRole("button", { name: "Add policy" })
+          .map((b) => b.getAttribute("data-variant"))
+          .sort(),
+      ).toEqual(["primary", "secondary"]),
+    );
+    const empty = screen
+      .getByText("No trust policies yet")
+      .closest('[data-slot="empty-state"]') as HTMLElement;
     expect(
-      screen.getAllByRole("button", { name: "Add policy" }).length,
-    ).toBeGreaterThan(0);
+      within(empty).getByRole("button", { name: "Add policy" }),
+    ).toHaveAttribute("data-variant", "primary");
+  });
+
+  it("keeps the header's Add primary once there are policies", async () => {
+    stub(world());
+    renderSection();
+    await table();
+    const adds = screen.getAllByRole("button", { name: "Add policy" });
+    expect(adds).toHaveLength(1);
+    expect(adds[0]).toHaveAttribute("data-variant", "primary");
   });
 
   it("tells a reader there is nothing yet and cannot add", async () => {
@@ -551,7 +575,7 @@ describe("Workload identity: the ledger", () => {
     renderSection(auditor);
     expect(
       await screen.findByText(
-        /until an organization owner adds a trust policy/,
+        /until an admin of this tenant adds a trust policy/,
       ),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add policy" })).toHaveAttribute(
@@ -697,22 +721,45 @@ describe("Workload identity: the inspector", () => {
     ).toBeInTheDocument();
   });
 
-  it("disables Edit with the reason for a policy of another tenant", async () => {
-    stub(
-      world({
-        policies: [
-          policy(P1, "my-org/api", { tenant_id: "t9", tenant_name: "other" }),
-        ],
-      }),
-    );
-    renderSection(owner, { wiPolicy: P1 });
+  it("makes Edit and Delete unavailable to a reader of the tenant", async () => {
+    stub(world());
+    renderSection(auditor, { wiPolicy: P1 });
     const drawer = await screen.findByRole("dialog");
     expect(
       within(drawer).getByRole("button", { name: "Edit" }),
     ).toHaveAttribute("aria-disabled", "true");
     expect(
       within(drawer).getByRole("button", { name: "Delete" }),
-    ).not.toHaveAttribute("aria-disabled", "true");
+    ).toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("says another tenant's policy wins without naming it", async () => {
+    stub(
+      world({
+        testAnswer: {
+          matched: true,
+          winner: null,
+          winner_in_other_tenant: true,
+          results: [
+            {
+              policy_id: P1,
+              matches: true,
+              selected: false,
+              failed_condition: "",
+              pattern: "",
+              actual: "",
+            },
+          ],
+        },
+      }),
+    );
+    const { user: u } = renderSection(owner, { wiPolicy: P1 });
+    const drawer = await screen.findByRole("dialog");
+    await u.click(within(drawer).getByRole("button", { name: "Test" }));
+    expect(
+      await within(drawer).findByText(/more specific policy of another tenant/),
+    ).toBeInTheDocument();
+    expect(within(drawer).queryByText(/No policy matches/)).toBeNull();
   });
 
   it("tests this policy: used, shadowed and no match, without issuing anything", async () => {
@@ -831,15 +878,13 @@ describe("Workload identity: add", () => {
     await u.click(await screen.findByRole("option", { name: option }));
   }
 
-  it("fixes the tenant to the current one and says why", async () => {
+  it("shows the policy's tenant, read only", async () => {
     const { form } = await openAdd();
     const tenant = within(form).getByRole("textbox", { name: "Tenant" });
     expect(tenant).toHaveValue("platform-team");
     expect(tenant).toHaveAttribute("readonly");
     expect(
-      within(form).getByText(
-        /Always the tenant you are working in, platform-team/,
-      ),
+      within(form).getByText(/A policy belongs to this tenant, platform-team/),
     ).toBeInTheDocument();
     expect(current.wiNew).toBe("add");
   });
@@ -885,7 +930,6 @@ describe("Workload identity: add", () => {
       repository: "my-org/web",
       ref: "refs/heads/main",
       environment: "production",
-      tenant_id: "t1",
       service_principal_id: "sp1",
       permissions: ["npm:pull", "oci:pull"],
       registry_scope: "all",
@@ -1087,6 +1131,26 @@ describe("Workload identity: add", () => {
     expect(
       await within(form).findByText(
         /Another policy already trusts the same jobs/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("says when the conflict is with another tenant's policy", async () => {
+    const { user: u, form } = await openAdd(
+      owner,
+      world({
+        createError: () =>
+          failure(
+            409,
+            "conflict",
+            "policy ties the specificity of another tenant's policy for overlapping claims",
+          ),
+      }),
+    );
+    await fill(u, form);
+    expect(
+      await within(form).findByText(
+        /A policy of another tenant already trusts the same jobs/,
       ),
     ).toBeInTheDocument();
   });

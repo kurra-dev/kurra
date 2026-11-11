@@ -8,10 +8,11 @@ import {
 import {
   mockWorkloadIdentity,
   newWiWorld,
-  wiAuditorMe,
-} from "./fixtures/org-settings-workload-identity";
+  wiReaderMe,
+} from "./fixtures/workload-identity";
 
-const BASE = "/dashboard/organization/settings";
+const BASE = "/dashboard/access/workload-identity";
+const ORG_SETTINGS = "/dashboard/organization/settings";
 const P1 = "11111111-aaaa-4aaa-8aaa-111111111111";
 
 test.use({ viewport: { width: 1440, height: 1000 } });
@@ -36,10 +37,10 @@ async function expectNoAxeViolations(page: Page) {
 
 const ledger = (page: Page) =>
   page.getByRole("table", { name: "Trust policies" });
-const section = (page: Page) =>
-  page.locator(
-    '[data-slot="org-settings-section"][data-section="workload-identity"]',
-  );
+const pageRoot = (page: Page) =>
+  page.locator('[data-slot="workload-identity"]');
+const addButton = (page: Page) =>
+  pageRoot(page).getByRole("button", { name: "Add policy" }).first();
 const toast = (page: Page, text: string) =>
   page.locator('[data-slot="toast-message"]').filter({ hasText: text });
 
@@ -48,29 +49,26 @@ async function openLedger(page: Page) {
   await expect(ledger(page).getByText("my-org/api")).toBeVisible();
 }
 
-test.describe("section", () => {
-  test("is in the section list and shows the ledger with names and plain words", async ({
+test.describe("page", () => {
+  test("is under Access and shows the tenant's ledger with names and plain words", async ({
     page,
   }) => {
     await mockWorkloadIdentity(page, newWiWorld());
     await openLedger(page);
     await expect(
-      page
-        .getByRole("navigation", { name: "On this page" })
-        .getByRole("link", { name: "Workload identity (CI)" }),
+      page.getByRole("heading", { level: 1, name: "Workload identity" }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "Workload identity (CI)" }),
+      pageRoot(page).getByText(/policies of the platform-team tenant/),
     ).toBeVisible();
     const table = ledger(page);
     await expect(table.getByText("Only refs/heads/main")).toBeVisible();
     await expect(table.getByText("Environment production")).toBeVisible();
     await expect(table.getByText("Any branch or tag")).toBeVisible();
     await expect(table.getByText("release").first()).toBeVisible();
-    await expect(table.getByText("platform-team").first()).toBeVisible();
     await expect(table.getByText("1 registry")).toBeVisible();
     await expect(
-      section(page).getByText(/Tokens issued to CI jobs last 15 minutes\./),
+      pageRoot(page).getByText(/Tokens issued to CI jobs last 15 minutes\./),
     ).toBeVisible();
   });
 
@@ -104,7 +102,7 @@ test.describe("section", () => {
       ),
     ).toBe(true);
     await expectNoAxeViolations(page);
-    await section(page).getByRole("button", { name: "Add policy" }).click();
+    await addButton(page).click();
     const form = page.getByRole("dialog");
     await expect(
       form.getByRole("combobox", { name: /CI provider/ }),
@@ -163,7 +161,7 @@ test.describe("popups inside the drawer", () => {
   }) => {
     await mockWorkloadIdentity(page, newWiWorld());
     await openLedger(page);
-    await section(page).getByRole("button", { name: "Add policy" }).click();
+    await addButton(page).click();
     const form = page.getByRole("dialog");
     await form.getByRole("radio", { name: /Only chosen registries/ }).check();
     const trigger = form.getByRole("combobox", { name: /Registries/ });
@@ -179,7 +177,7 @@ test.describe("popups inside the drawer", () => {
   test("the CI provider select stays anchored", async ({ page }) => {
     await mockWorkloadIdentity(page, newWiWorld());
     await openLedger(page);
-    await section(page).getByRole("button", { name: "Add policy" }).click();
+    await addButton(page).click();
     const form = page.getByRole("dialog");
     const trigger = form.getByRole("combobox", { name: /CI provider/ });
     await openAnchoredAndExpect(page, trigger, form);
@@ -194,7 +192,7 @@ test.describe("add", () => {
     const world = newWiWorld();
     await mockWorkloadIdentity(page, world);
     await openLedger(page);
-    await section(page).getByRole("button", { name: "Add policy" }).click();
+    await addButton(page).click();
     const form = page.getByRole("dialog");
     await expect(form.getByRole("textbox", { name: "Tenant" })).toHaveValue(
       "platform-team",
@@ -220,7 +218,6 @@ test.describe("add", () => {
         repository: "my-org/web",
         ref: "refs/heads/main",
         environment: "",
-        tenant_id: "t1",
         service_principal_id: "sp1",
         permissions: ["npm:pull", "oci:pull"],
         registry_scope: "all",
@@ -237,7 +234,7 @@ test.describe("add", () => {
     const world = newWiWorld();
     await mockWorkloadIdentity(page, world);
     await openLedger(page);
-    await section(page).getByRole("button", { name: "Add policy" }).click();
+    await addButton(page).click();
     const form = page.getByRole("dialog");
     await form.getByRole("combobox", { name: /CI provider/ }).click();
     await page.getByRole("option", { name: "GitHub Actions" }).click();
@@ -307,19 +304,24 @@ test.describe("states", () => {
     await expectNoAxeViolations(page);
   });
 
-  test("is read only for an auditor", async ({ page }) => {
-    await mockWorkloadIdentity(page, newWiWorld(), { me: wiAuditorMe });
+  test("is read only for a reader of the tenant", async ({ page }) => {
+    await mockWorkloadIdentity(page, newWiWorld(), { me: wiReaderMe });
     await openLedger(page);
-    await expect(
-      section(page).getByRole("button", { name: "Add policy" }),
-    ).toHaveAttribute("aria-disabled", "true");
+    await expect(addButton(page)).toHaveAttribute("aria-disabled", "true");
   });
 
   test("is locked without the workload identity plan", async ({ page }) => {
-    await mockWorkloadIdentity(page, newWiWorld(), { plan: false });
+    await mockWorkloadIdentity(
+      page,
+      newWiWorld({
+        listStatus: 403,
+        listMessage: "workload identity is not licensed for this organization",
+      }),
+      { plan: false },
+    );
     await page.goto(BASE);
     await expect(
-      section(page).getByText("Workload identity isn't in your plan"),
+      pageRoot(page).getByText("Workload identity isn't in your plan"),
     ).toBeVisible();
     await expect(
       page.getByRole("table", { name: "Trust policies" }),
@@ -334,4 +336,21 @@ test.describe("states", () => {
     await page.goto(BASE);
     await expect(page.getByText("You can't see trust policies")).toBeVisible();
   });
+});
+
+test("the organization settings have no workload identity section", async ({
+  page,
+}) => {
+  await mockWorkloadIdentity(page, newWiWorld());
+  await page.goto(ORG_SETTINGS);
+  const sections = page.getByRole("navigation", { name: "On this page" });
+  await expect(
+    sections.getByRole("link", { name: "General" }),
+  ).toBeVisible();
+  await expect(
+    sections.getByRole("link", { name: /Workload identity/ }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Trust policies" })).toHaveCount(
+    0,
+  );
 });
