@@ -182,6 +182,18 @@ func CreateFrom(ctx context.Context, s Store, userID, tenantID, userAgent, ip st
 // that fences every one of a user's sessions regardless of tenant.
 const ZeroTenant = "00000000-0000-0000-0000-000000000000"
 
+// LoginMethodBound is a Store that records the login type each session was
+// signed in under.
+type LoginMethodBound interface {
+	// RequireLoginMethod stamps every session created from now on with
+	// method, and makes Verify refuse a session stamped with any other one:
+	// a server that switches login type (auth.mode) ends every older session
+	// on its first request, on every replica, with nothing to sweep. Call it
+	// once, before the store serves. An empty method stamps and refuses
+	// nothing, for a server that runs several login types at once.
+	RequireLoginMethod(method string)
+}
+
 // OrgSessionFence is the sentinel tenant id that fences a user's
 // organization sessions (those with no tenant) and nothing else: removing
 // someone's organization role ends those without touching their tenant
