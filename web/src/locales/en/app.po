@@ -11321,11 +11321,29 @@ msgstr "Link an account"
 msgid "org-settings.sso.links.link-failed"
 msgstr "Couldn't link the account."
 
+#. Button that links every account that has never signed in to this connection. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.link-unclaimed-action"
+msgstr "{count, plural, one {Link it} other {Link all #}}"
+
+#. Error toast when linking the accounts that never signed in failed; the reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.link-unclaimed-failed"
+msgstr "Couldn't link the accounts."
+
 #. Toast after a link is armed. The placeholder is the account's email.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso-links.messages.ts
 msgid "org-settings.sso.links.linked"
 msgstr "{email} can now sign in through single sign-on once."
+
+#. Toast after linking every account that had never signed in. The number is how many were linked.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.linked-unclaimed"
+msgstr "{count, plural, one {# account can now sign in through single sign-on once.} other {# accounts can now sign in through single sign-on once.}}"
 
 #. Error shown when the pending account links could not be read.
 #. js-lingui-explicit-id
@@ -11398,6 +11416,12 @@ msgstr "Identity provider subject (optional)"
 #: src/app/screens/org-settings/sso/sso-links.messages.ts
 msgid "org-settings.sso.links.submit"
 msgstr "Link account"
+
+#. Shown above the Link all button when some accounts have never signed in. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.unclaimed"
+msgstr "{count, plural, one {# account was added by email and has never signed in. It signs in through this connection only once it is linked.} other {# accounts were added by email and have never signed in. They sign in through this connection only once they are linked.}}"
 
 #. Error shown when the connection list could not be read.
 #. js-lingui-explicit-id

@@ -105,6 +105,8 @@ interface World {
   /** The organization's edition; without it the entitlements route answers 404 (unknown). */
   edition?: "oss" | "enterprise" | "saas";
   pendingLinks?: SsoPendingLink[];
+  /** The accounts that have never signed in. */
+  unclaimed?: { id: string; email: string }[];
   /** What the next POST of a pending link answers instead of creating. */
   linkFailure?: Response;
 }
@@ -185,6 +187,20 @@ function stub(world: World = {}) {
     }
     if (new RegExp(`^${base}/[^/]+/org-role-rules$`).test(p))
       return json({ data: world.orgRoleRules ?? [] });
+    if (new RegExp(`^${base}/[^/]+/pending-links/unclaimed$`).test(p)) {
+      const unclaimed = world.unclaimed ?? [];
+      if (method === "POST") {
+        const made = unclaimed.map((u, i) => ({
+          ...pendingLink,
+          id: `lu${i}`,
+          user_id: u.id,
+          user_email: u.email,
+        }));
+        state.links.push(...made);
+        return json({ data: made }, 201);
+      }
+      return json({ data: unclaimed });
+    }
     if (new RegExp(`^${base}/[^/]+/pending-links$`).test(p)) {
       if (method === "POST") {
         if (world.linkFailure) return world.linkFailure.clone();
@@ -785,6 +801,52 @@ describe("Single sign-on: the inspector", () => {
         slow,
       ),
     ).not.toHaveLength(0);
+  });
+
+  it("links every account that has never signed in, then stops asking", async () => {
+    const s = stub({
+      edition: "saas",
+      connections: [oidc],
+      unclaimed: [
+        { id: "u8", email: "added-1@example.com" },
+        { id: "u9", email: "added-2@example.com" },
+      ],
+    });
+    const { user } = renderSso(owner, { sso: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    expect(
+      await within(drawer).findByText(/2 accounts were added by email/),
+    ).toBeInTheDocument();
+    await user.click(
+      within(drawer).getByRole("button", { name: "Link all 2" }),
+    );
+    await waitFor(() =>
+      expect(callsOf(s, "POST", /pending-links\/unclaimed$/)).toHaveLength(1),
+    );
+    expect(
+      await screen.findByText(
+        "2 accounts can now sign in through single sign-on once.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      await within(drawer).findByText("added-2@example.com"),
+    ).toBeInTheDocument();
+    expect(
+      within(drawer).queryByRole("button", { name: "Link all 2" }),
+    ).toBeNull();
+  });
+
+  it("lets an auditor see the accounts that never signed in, but not link them", async () => {
+    stub({
+      edition: "saas",
+      connections: [oidc],
+      unclaimed: [{ id: "u8", email: "added-1@example.com" }],
+    });
+    renderSso(auditor, { sso: "c1" });
+    const drawer = await screen.findByRole("dialog", { name: "Okta" });
+    expect(
+      await within(drawer).findByRole("button", { name: "Link it" }),
+    ).toHaveAttribute("aria-disabled", "true");
   });
 
   it("revokes a link", async () => {
