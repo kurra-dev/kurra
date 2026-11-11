@@ -135,7 +135,7 @@ type createTenantUserRequest struct {
 // @Success		201	{object}	tenantUserResponse
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"permission_escalation: the role holds permissions the caller does not (keys in details); quota_exceeded: member limit reached"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: the email is already a member of this tenant"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: the email is already a member of this tenant, or single sign-on's rules decide tenant access"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: missing email, or bad role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users [post]
@@ -143,6 +143,9 @@ func createTenantUserHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenant_id")
 		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if refuseGrantWhileSSODecides(c, deps, PrincipalFrom(c).OrganizationID) {
 			return
 		}
 		if ms := memberStoreOf(deps); ms != nil {
@@ -379,7 +382,7 @@ type putTenantUserRoleRequest struct {
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"permission_escalation: grants or modifies beyond the caller's own permissions (keys in details)"
 // @Failure		404	{object}	ErrorEnvelope	"not_found: `user_id` not found, or not in this tenant"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: would leave the tenant without an admin"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: would leave the tenant without an admin, or single sign-on granted this membership and its rules decide tenant access"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: bad role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/users/{user_id}/role [put]
@@ -391,6 +394,9 @@ func putTenantUserRoleHandler(deps Deps) gin.HandlerFunc {
 		}
 		ms, ok := requireMemberStore(c, deps)
 		if !ok {
+			return
+		}
+		if refuseRoleChangeOfSSOGrant(c, deps, tenantID, c.Param("user_id")) {
 			return
 		}
 		putTenantUserRoleWithMembers(c, deps, ms, tenantID)

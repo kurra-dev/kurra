@@ -45,7 +45,7 @@ type createInviteRequest struct {
 // @Success		201	{object}	tenancy.Invite
 // @Failure		400	{object}	ErrorEnvelope	"bad_request: malformed body"
 // @Failure		403	{object}	ErrorEnvelope	"permission_escalation: the role holds permissions the caller does not (keys in details); quota_exceeded: member limit reached"
-// @Failure		409	{object}	ErrorEnvelope	"conflict: this tenant already has a live pending invite for this login"
+// @Failure		409	{object}	ErrorEnvelope	"conflict: this tenant already has a live pending invite for this login, or single sign-on's rules decide tenant access"
 // @Failure		422	{object}	ErrorEnvelope	"validation_error: missing github_login, or bad role"
 // @Failure		500	{object}	ErrorEnvelope	"internal_error"
 // @Router			/api/v1/tenants/{tenant_id}/invites [post]
@@ -53,6 +53,9 @@ func createInviteHandler(deps Deps) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		tenantID := c.Param("tenant_id")
 		if !SameAdminTenant(c, tenantID) {
+			return
+		}
+		if refuseGrantWhileSSODecides(c, deps, PrincipalFrom(c).OrganizationID) {
 			return
 		}
 
