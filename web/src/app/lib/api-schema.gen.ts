@@ -971,11 +971,9 @@ export interface components {
             repository_owner_id?: string;
             /**
              * @description ServicePrincipalID owns every token the policy mints; a service
-             *     principal of tenant_id.
+             *     principal of the tenant.
              */
             service_principal_id: string;
-            /** @description TenantID must be the caller's current tenant. */
-            tenant_id: string;
         };
         CustomRole: {
             created_at: string;
@@ -3180,8 +3178,13 @@ export interface components {
             /** @description Matched is true when an exchange with these claims would find a policy. */
             matched: boolean;
             results: components["schemas"]["TestWorkloadIdentityTrustPolicyResult"][];
-            /** @description Winner is that policy. */
+            /** @description Winner is that policy; null when it belongs to another tenant. */
             winner: components["schemas"]["WorkloadIdentityTrustPolicy"] | null;
+            /**
+             * @description WinnerInOtherTenant is true when the policy an exchange would use
+             *     belongs to another tenant of the organization (a tenant's test only).
+             */
+            winner_in_other_tenant: boolean;
         };
         TestWorkloadIdentityTrustPolicyResult: {
             actual: string;
@@ -3298,8 +3301,7 @@ export interface components {
             repository_owner_id?: string;
             /**
              * @description ServicePrincipalID, Permissions, RegistryScope and RegistryIDs are
-             *     checked as on create (the policy's tenant is the caller's current one)
-             *     when any of them changes.
+             *     checked as on create when any of them changes.
              */
             service_principal_id?: string;
         };
@@ -3563,6 +3565,12 @@ export interface components {
         SettingsRequest: {
             content: {
                 "application/json": components["schemas"]["SettingsRequest"];
+            };
+        };
+        /** @description Sample claims */
+        TestWorkloadIdentityTrustPolicyRequest: {
+            content: {
+                "application/json": components["schemas"]["TestWorkloadIdentityTrustPolicyRequest"];
             };
         };
         /** @description New name */

@@ -29,36 +29,33 @@ import {
 } from "@/components/select";
 import { TextInput } from "@/components/text-input";
 
-import { useApiErrorCopy } from "../../../lib/api-error-copy";
+import { useApiErrorCopy } from "../../lib/api-error-copy";
 import {
   useCreateTrustPolicy,
   usePrincipalChoices,
   useUpdateTrustPolicy,
-} from "../../../lib/queries/workload-identity";
-import {
-  usePermissionCatalog,
-  useTenantRoles,
-} from "../../../lib/queries/roles";
+} from "../../lib/queries/workload-identity";
+import { usePermissionCatalog, useTenantRoles } from "../../lib/queries/roles";
 import type {
   PolicyRegistryScope,
   TrustPolicy,
   WorkloadProvider,
-} from "../../../lib/types-workload-identity";
-import { KeyList } from "../../account/token-form";
-import { RegistryMultiSelect } from "../../account/token-registries";
+} from "../../lib/types-workload-identity";
+import { KeyList } from "../account/token-form";
+import { RegistryMultiSelect } from "../account/token-registries";
 import {
   DEFAULT_PRESET,
   grantable,
   presetKeys,
   reconcile,
   type PresetId,
-} from "../../account/token-model";
-import { PermissionPicker } from "../../roles/permission-picker";
-import { groupCatalog } from "../../roles/roles-model";
+} from "../account/token-model";
+import { PermissionPicker } from "../roles/permission-picker";
+import { groupCatalog } from "../roles/roles-model";
 import {
   mintCatalog,
   roleRegistryKeys,
-} from "../../service-principals/service-principals-model";
+} from "../service-principals/service-principals-model";
 import {
   createInput,
   draftOf,
@@ -78,8 +75,7 @@ export interface PolicyFormProps {
   /** `new` adds; `edit` changes `policy`. */
   mode: "new" | "edit";
   policy?: TrustPolicy;
-  orgId: string;
-  /** The tenant the person is working in: the only one a policy can be added to or changed from. */
+  /** The tenant the policy belongs to: the one the person is working in. */
   tenant: { id: string; name: string };
   /** What the person signed in holds themselves (me.permissions). */
   held: readonly string[];
@@ -182,7 +178,6 @@ type Loaded = PolicyFormProps & {
 function PolicyFormBody({
   mode,
   policy,
-  orgId,
   tenant,
   held,
   providers,
@@ -194,8 +189,8 @@ function PolicyFormBody({
 }: Loaded) {
   const t = useWorkloadIdentityMessages();
   const apiCopy = useApiErrorCopy();
-  const create = useCreateTrustPolicy(orgId);
-  const update = useUpdateTrustPolicy(orgId);
+  const create = useCreateTrustPolicy(tenant.id);
+  const update = useUpdateTrustPolicy(tenant.id);
   const heldSet = useMemo(() => new Set(held), [held]);
 
   const initial: PolicyDraft = policy
@@ -322,7 +317,7 @@ function PolicyFormBody({
     try {
       let result: TrustPolicy;
       if (mode === "new") {
-        result = await create.mutateAsync(createInput(current, tenant.id));
+        result = await create.mutateAsync(createInput(current));
       } else {
         const body = updateInput(policy!, current);
         if (Object.keys(body).length === 0)
@@ -658,9 +653,7 @@ function explain(
     case "not-registry":
       return failed(t.notRegistryBody(refusal.keys.length));
     case "conflict":
-      return failed(t.conflict);
-    case "wrong-tenant":
-      return failed(t.wrongTenant);
+      return failed(refusal.otherTenant ? t.conflictOtherTenant : t.conflict);
     case "forbidden":
       return failed(t.forbidden);
     case "gone":

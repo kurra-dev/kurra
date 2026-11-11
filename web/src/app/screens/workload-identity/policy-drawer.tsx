@@ -17,11 +17,11 @@ import {
 import { InlineAlert } from "@/components/inline-alert";
 import { EMPTY_VALUE } from "@/hooks";
 
-import { Timestamp } from "../../../lib/timestamp";
+import { Timestamp } from "../../lib/timestamp";
 import type {
   TrustPolicy,
   WorkloadProvider,
-} from "../../../lib/types-workload-identity";
+} from "../../lib/types-workload-identity";
 import type { RowGates } from "./columns";
 import { TestPanel } from "./test-panel";
 import { exchangeUrl, shortId } from "./workload-identity-model";
@@ -29,14 +29,13 @@ import { useWorkloadIdentityMessages } from "./workload-identity.messages";
 
 export interface PolicyDrawerProps {
   policy: TrustPolicy;
+  tenant: { id: string; name: string };
+  /** The exchange is the organization's, whichever tenant the policy belongs to. */
   orgId: string;
-  orgName: string;
   zone: string;
   providers: readonly WorkloadProvider[] | undefined;
-  /** Registry names by id, for the tenant the person works in; other tenants' registries show by id. */
+  /** Registry names by id, for the tenant. */
   registryNames: ReadonlyMap<string, string>;
-  /** Whether the registry names are those of this policy's tenant. */
-  namesApply: boolean;
   gates: RowGates;
   onClose: () => void;
   onEdit: () => void;
@@ -53,12 +52,11 @@ const reason = (why: string | undefined) =>
  */
 export function PolicyDrawer({
   policy,
+  tenant,
   orgId,
-  orgName,
   zone,
   providers,
   registryNames,
-  namesApply,
   gates,
   onClose,
   onEdit,
@@ -77,7 +75,7 @@ export function PolicyDrawer({
       }}
     >
       <DrawerContent data-slot="policy-drawer" dismissOnOutsidePress>
-        <DrawerHeader scope={<Chip>{t.deleteScope(orgName)}</Chip>}>
+        <DrawerHeader scope={<Chip>{t.scope(tenant.name)}</Chip>}>
           <DrawerTitle>
             <span className="text-mono wrap-anywhere">{policy.repository}</span>
           </DrawerTitle>
@@ -164,8 +162,7 @@ export function PolicyDrawer({
                 <ul className="m-0 grid list-none gap-1 p-0">
                   {policy.registry_ids.map((id) => (
                     <li key={id} className="wrap-anywhere">
-                      {(namesApply ? registryNames.get(id) : undefined) ??
-                        t.unknownRegistry(shortId(id))}
+                      {registryNames.get(id) ?? t.unknownRegistry(shortId(id))}
                     </li>
                   ))}
                 </ul>
@@ -258,7 +255,7 @@ export function PolicyDrawer({
             </h3>
             <TestPanel
               key={policy.id}
-              orgId={orgId}
+              tenantId={tenant.id}
               policy={policy}
               provider={provider}
             />
