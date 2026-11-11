@@ -314,16 +314,19 @@ func (s *Store) RevokeAllForUser(ctx context.Context, userID string) error {
 }
 
 func (s *Store) RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error {
-	_, err := s.db.NewUpdate().Model((*dbSession)(nil)).
+	q := s.db.NewUpdate().Model((*dbSession)(nil)).
 		Set("revoked_at = now()").
 		Where("user_id = ?", userID).
-		Where("tenant_id = ?", tenantID).
-		Where("revoked_at IS NULL").
-		Exec(ctx)
-	if err != nil {
+		Where("revoked_at IS NULL")
+	if tenantID == "" {
+		q = q.Where("tenant_id IS NULL")
+	} else {
+		q = q.Where("tenant_id = ?", tenantID)
+	}
+	if _, err := q.Exec(ctx); err != nil {
 		return err
 	}
-	return s.rev.StampUserTenant(ctx, userID, tenantID)
+	return s.rev.StampUserTenant(ctx, userID, session.FenceTenant(tenantID))
 }
 
 func (s *Store) ListSessionsForUser(ctx context.Context, userID string) ([]session.Session, error) {

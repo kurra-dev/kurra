@@ -100,7 +100,9 @@ type Store interface {
 	// tenancy.User's doc), so the same person can hold a live session
 	// under a sibling tenant of the same organization that the caller
 	// administering tenantID has no permission on at all — this must
-	// never end that one.
+	// never end that one. An empty tenantID ends the user's organization
+	// sessions (those with no tenant) instead, as removing their
+	// organization role must.
 	RevokeAllForUserInTenant(ctx context.Context, userID, tenantID string) error
 
 	// ListSessionsForUser lists userID's live (non-revoked, non-expired)
@@ -180,12 +182,18 @@ func CreateFrom(ctx context.Context, s Store, userID, tenantID, userAgent, ip st
 // that fences every one of a user's sessions regardless of tenant.
 const ZeroTenant = "00000000-0000-0000-0000-000000000000"
 
+// OrgSessionFence is the sentinel tenant id that fences a user's
+// organization sessions (those with no tenant) and nothing else: removing
+// someone's organization role ends those without touching their tenant
+// sessions. No tenant has this id.
+const OrgSessionFence = "00000000-0000-0000-0000-00000000000f"
+
 // FenceTenant is the tenant a session's revocation stamps are read for: its
-// own, or ZeroTenant for an organization session, which only a user-wide
-// revoke covers.
+// own, or OrgSessionFence for an organization session. A user-wide revoke
+// covers both.
 func FenceTenant(tenantID string) string {
 	if tenantID == "" {
-		return ZeroTenant
+		return OrgSessionFence
 	}
 	return tenantID
 }

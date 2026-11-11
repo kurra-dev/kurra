@@ -17,6 +17,7 @@ import (
 	"github.com/kurra-dev/kurra/internal/orgaccess"
 	"github.com/kurra-dev/kurra/internal/orgaccess/orgaccesstest"
 	"github.com/kurra-dev/kurra/internal/rbac/rbactest"
+	"github.com/kurra-dev/kurra/internal/session"
 	"github.com/kurra-dev/kurra/internal/tenancy"
 )
 
@@ -175,8 +176,22 @@ func TestCreateOrgMembership_LastOwnerCannotBeDemoted(t *testing.T) {
 	}
 }
 
+// orgSessionRevoker records which users' sessions were ended in which tenant
+// ("" for organization sessions).
+type orgSessionRevoker struct {
+	session.Store
+	revoked []string
+}
+
+func (r *orgSessionRevoker) RevokeAllForUserInTenant(_ context.Context, userID, tenantID string) error {
+	r.revoked = append(r.revoked, userID+"@"+tenantID)
+	return nil
+}
+
 func TestRemoveOrgMembership(t *testing.T) {
 	f := newMembershipsFixture(true)
+	sessions := &orgSessionRevoker{}
+	f.deps.Sessions = sessions
 	remove := func(p auth.Principal, userID string) *httptest.ResponseRecorder {
 		return membershipRequest(removeOrgMembershipHandler(f.deps), http.MethodDelete, "", p, gin.Param{Key: "user_id", Value: userID})
 	}
@@ -187,8 +202,15 @@ func TestRemoveOrgMembership(t *testing.T) {
 	if rec := remove(tenantAdminPrincipal, memTarget); rec.Code != http.StatusForbidden {
 		t.Fatalf("tenant admin removing: status = %d, want 403", rec.Code)
 	}
+	if len(sessions.revoked) != 0 {
+		t.Fatalf("refused removals ended sessions: %v", sessions.revoked)
+	}
 	if rec := remove(ownerPrincipal, memTarget); rec.Code != http.StatusNoContent {
 		t.Fatalf("owner removing a viewer: status = %d, want 204: %s", rec.Code, rec.Body.String())
+	}
+	// The role was all the target's organization sessions stood on.
+	if len(sessions.revoked) != 1 || sessions.revoked[0] != memTarget+"@" {
+		t.Fatalf("sessions ended = %v, want only %s's organization sessions", sessions.revoked, memTarget)
 	}
 	if rec := remove(ownerPrincipal, memTarget); rec.Code != http.StatusNotFound {
 		t.Fatalf("removing twice: status = %d, want 404", rec.Code)
