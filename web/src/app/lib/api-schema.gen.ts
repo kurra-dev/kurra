@@ -2872,6 +2872,10 @@ export interface components {
             trust_root: string;
             workflow_ref?: string;
         };
+        SSOArmUnclaimedRequest: {
+            /** @description ExpiresInHours is each link's lifetime: 1 to 720, 168 when omitted. */
+            expires_in_hours?: number;
+        };
         SsoBinding: {
             /** @description Attribute and Value are both empty for the tenant's catch-all. */
             attribute: string;
@@ -2992,6 +2996,10 @@ export interface components {
              *     email becomes. Give it or Email, not both.
              */
             user_id?: string;
+        };
+        SSOUnclaimedAccount: {
+            email: string;
+            id: string;
         };
         SubmitProvenanceRequest: {
             digest: string;

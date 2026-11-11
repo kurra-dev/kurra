@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { plural } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
 
 /**
@@ -32,6 +33,43 @@ export function useSsoLinksMessages() {
         id: "org-settings.sso.links.empty",
         message: "No account is waiting to be linked.",
         comment: "Shown when the connection has no pending account links.",
+      }),
+      unclaimed: (count: number) =>
+        t({
+          id: "org-settings.sso.links.unclaimed",
+          message: plural(count, {
+            one: "# account was added by email and has never signed in. It signs in through this connection only once it is linked.",
+            other:
+              "# accounts were added by email and have never signed in. They sign in through this connection only once they are linked.",
+          }),
+          comment:
+            "Shown above the Link all button when some accounts have never signed in. The number is how many.",
+        }),
+      linkUnclaimedAction: (count: number) =>
+        t({
+          id: "org-settings.sso.links.link-unclaimed-action",
+          message: plural(count, {
+            one: "Link it",
+            other: "Link all #",
+          }),
+          comment:
+            "Button that links every account that has never signed in to this connection. The number is how many.",
+        }),
+      linkedUnclaimed: (count: number) =>
+        t({
+          id: "org-settings.sso.links.linked-unclaimed",
+          message: plural(count, {
+            one: "# account can now sign in through single sign-on once.",
+            other: "# accounts can now sign in through single sign-on once.",
+          }),
+          comment:
+            "Toast after linking every account that had never signed in. The number is how many were linked.",
+        }),
+      linkUnclaimedFailed: t({
+        id: "org-settings.sso.links.link-unclaimed-failed",
+        message: "Couldn't link the accounts.",
+        comment:
+          "Error toast when linking the accounts that never signed in failed; the reason follows.",
       }),
       loading: t({
         id: "org-settings.sso.links.loading",

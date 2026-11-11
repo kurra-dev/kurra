@@ -11321,10 +11321,28 @@ msgstr ""
 msgid "org-settings.sso.links.link-failed"
 msgstr ""
 
+#. Button that links every account that has never signed in to this connection. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.link-unclaimed-action"
+msgstr ""
+
+#. Error toast when linking the accounts that never signed in failed; the reason follows.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.link-unclaimed-failed"
+msgstr ""
+
 #. Toast after a link is armed. The placeholder is the account's email.
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso-links.messages.ts
 msgid "org-settings.sso.links.linked"
+msgstr ""
+
+#. Toast after linking every account that had never signed in. The number is how many were linked.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.linked-unclaimed"
 msgstr ""
 
 #. Error shown when the pending account links could not be read.
@@ -11397,6 +11415,12 @@ msgstr ""
 #. js-lingui-explicit-id
 #: src/app/screens/org-settings/sso/sso-links.messages.ts
 msgid "org-settings.sso.links.submit"
+msgstr ""
+
+#. Shown above the Link all button when some accounts have never signed in. The number is how many.
+#. js-lingui-explicit-id
+#: src/app/screens/org-settings/sso/sso-links.messages.ts
+msgid "org-settings.sso.links.unclaimed"
 msgstr ""
 
 #. Error shown when the connection list could not be read.

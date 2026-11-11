@@ -27,6 +27,9 @@ export type SsoPendingLink = Schema<"SSOPendingLink">;
 
 export type CreateSsoPendingLinkBody = Schema<"SSOPendingLinkRequest">;
 
+/** An account that has never signed in: an admin added it, and nobody has signed in as it yet. */
+export type SsoUnclaimedAccount = Schema<"SSOUnclaimedAccount">;
+
 export type CreateSsoConnectionBody = Body<
   Schema<"CreateSsoConnectionRequest">,
   "name"
