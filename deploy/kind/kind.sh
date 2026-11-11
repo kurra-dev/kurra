@@ -27,6 +27,18 @@
 # enterprise builds enterprise/cmd/kurra with the dev license key compiled
 # in and runs it with deploy/dev-license/license, which `make dev-up
 # EDITION=enterprise` mints first, and Valkey).
+#
+# Extension hook: when enterprise/deploy/kind/ext.sh exists, it is sourced and
+# each of these functions it defines is called at its point:
+#   kind_ext_preflight          after the argument checks (preflight)
+#   kind_ext_secret_config FILE may append YAML to kurra's secret config file
+#   kind_ext_drop_env KEY       returns 0 to keep KEY of the .env from kurra
+#   kind_ext_deps               after the dependencies are up (up only)
+#   kind_ext_values             before the helm install; may append to the
+#                               arrays extra (helm arguments, e.g. -f FILE)
+#                               and extra_env, extra_volumes,
+#                               extra_volume_mounts (one YAML flow mapping each)
+#   kind_ext_ready              extra lines for the ready summary
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
@@ -70,6 +82,15 @@ DEV_ENV_GITHUB=""
 export KUBECONFIG="${WORK}/kubeconfig"
 export HELM_CONFIG_HOME="${WORK}/helm/config" HELM_CACHE_HOME="${WORK}/helm/cache" HELM_DATA_HOME="${WORK}/helm/data"
 
+EXT_FILE="${ROOT}/enterprise/deploy/kind/ext.sh"
+# shellcheck source=/dev/null
+[ ! -f "$EXT_FILE" ] || source "$EXT_FILE"
+
+# ext NAME [ARGS]: runs the extension's hook NAME, if it defines one.
+ext() {
+  ! declare -F "$1" >/dev/null || "$@"
+}
+
 die() {
   echo "kind.sh: $*" >&2
   exit 1
@@ -105,6 +126,7 @@ preflight() {
       ;;
     *) die "EDITION=${EDITION} does not run in kind; oss and enterprise do, saas runs as a local process" ;;
   esac
+  ext kind_ext_preflight
   local tool
   for tool in docker kind kubectl helm openssl curl jq; do
     command -v "$tool" >/dev/null 2>&1 || die "$tool is required and was not found on PATH"
@@ -186,6 +208,7 @@ database:
   url: postgres://kurra:kurra@postgres.kurra-deps.svc.cluster.local:5432/kurra?sslmode=disable
 EOF
   )
+  ext kind_ext_secret_config "${WORK}/secret-config.yaml"
   kubectl -n kurra create secret generic kurra-secrets --from-file="config.yaml=${WORK}/secret-config.yaml" \
     --dry-run=client -o yaml | kubectl apply -f - >/dev/null
   kubectl apply -f "${KIND_DIR}/ingress/hsts-off.yaml" >/dev/null
@@ -226,6 +249,9 @@ apply_dev_env() {
       key="${BASH_REMATCH[2]}"
       val="${BASH_REMATCH[3]}"
       [[ "$key" =~ $DEV_ENV_ALLOW ]] || continue
+      if declare -F kind_ext_drop_env >/dev/null && kind_ext_drop_env "$key"; then
+        continue
+      fi
       case "$val" in
         \"*\") val="${val#\"}"; val="${val%\"}" ;;
         \'*\') val="${val#\'}"; val="${val%\'}" ;;
@@ -275,11 +301,20 @@ build_and_load() {
   kind load docker-image "$KIND_IMAGE" --name "$KIND_CLUSTER" >/dev/null
 }
 
+# yaml_list KEY ITEM...: a values-file list, nothing when there are no items.
+yaml_list() {
+  local key="$1"
+  shift
+  [ "$#" -gt 0 ] || return 0
+  echo "${key}:"
+  printf '  - %s\n' "$@"
+}
+
 install_kurra() {
   echo "==> Installing kurra (${KIND_REPLICAS} replicas)"
   # The image tag never changes, so its id in the pod template is what makes a
   # rebuilt image roll the pods.
-  local image_id extra=()
+  local image_id extra=() extra_env=() extra_volumes=() extra_volume_mounts=()
   image_id="$(docker image inspect -f '{{.Id}}' "$KIND_IMAGE")"
   # A changed .env must roll the pods, which read it only at start.
   [ -z "$DEV_ENV_SUM" ] || extra+=(--set-string "podAnnotations.dev-env-checksum=${DEV_ENV_SUM}")
@@ -294,14 +329,20 @@ configFile:
     file: /etc/kurra-license/license
   valkey:
     addr: valkey.kurra-deps.svc.cluster.local:6379
-extraVolumes:
-  - name: kurra-license
-    secret: {secretName: kurra-license}
-extraVolumeMounts:
-  - {name: kurra-license, mountPath: /etc/kurra-license, readOnly: true}
 EOF
     extra+=(-f "${WORK}/values-enterprise.yaml")
+    extra_volumes+=("{name: kurra-license, secret: {secretName: kurra-license}}")
+    extra_volume_mounts+=("{name: kurra-license, mountPath: /etc/kurra-license, readOnly: true}")
   fi
+  ext kind_ext_values
+  # A list in a later values file replaces the earlier one, so the lists are
+  # written once, from everything added to them.
+  {
+    yaml_list extraEnv ${extra_env[@]+"${extra_env[@]}"}
+    yaml_list extraVolumes ${extra_volumes[@]+"${extra_volumes[@]}"}
+    yaml_list extraVolumeMounts ${extra_volume_mounts[@]+"${extra_volume_mounts[@]}"}
+  } >"${WORK}/values-lists.yaml"
+  [ ! -s "${WORK}/values-lists.yaml" ] || extra+=(-f "${WORK}/values-lists.yaml")
   helm upgrade --install kurra deploy/helm/kurra -n kurra -f "${KIND_DIR}/values.yaml" \
     --set "replicaCount=${KIND_REPLICAS}" \
     --set-string "image.repository=${KIND_IMAGE%:*}" --set-string "image.tag=${KIND_IMAGE##*:}" \
@@ -395,6 +436,7 @@ print_ready() {
   echo "    Storage: bucket ${BUCKET} on rustfs, presigned URLs at $(s3_url)"
   echo "    kubectl:  export KUBECONFIG=${KIND_DIR}/.work/kubeconfig"
   [ -z "$DEV_ENV_GITHUB" ] || echo "    GitHub sign-in is on: the OAuth App's callback URL must be $(base_url)/oauth/github/callback"
+  ext kind_ext_ready
   echo "    Tear down: make dev-down"
 }
 
@@ -406,6 +448,7 @@ cmd_up() {
   apply_secrets
   apply_dev_env
   apply_deps
+  ext kind_ext_deps
   build_and_load
   install_kurra
   wait_healthy
