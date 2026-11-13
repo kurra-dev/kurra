@@ -20398,7 +20398,7 @@ msgstr ""
 msgid "sign-in.error.signup-disabled.title"
 msgstr ""
 
-#. Note under the sign-in button for new people: what happens after the first sign-in, depending on how many organizations the person belongs to. An organization is the top-level group that owns teams and settings in Kurra.
+#. Note under the sign-in button for new people: what happens after the first sign-in. Some installations don't let people create their own organization, hence 'where that's allowed'. An organization is the top-level group that owns teams and settings in Kurra.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.first-time-note"
@@ -20410,7 +20410,7 @@ msgstr ""
 msgid "sign-in.footer"
 msgstr ""
 
-#. Note under the sign-in button explaining the only way to sign in. GitHub, SAML and OIDC are product or protocol names.
+#. Note under the sign-in button when GitHub is the only way to sign in. GitHub is a product name.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.github-only-note"
@@ -20452,7 +20452,7 @@ msgstr ""
 msgid "sign-in.not-configured.title"
 msgstr ""
 
-#. Note under the single sign-on button. An identity provider is the company's login service, such as Okta or Entra ID.
+#. Note under the single sign-on button. The company account is the one from the company's login service, such as Okta or Entra ID; its groups decide which organization and tenants the person can use.
 #. js-lingui-explicit-id
 #: src/app/screens/sign-in/sign-in.messages.ts
 msgid "sign-in.sso-note"
