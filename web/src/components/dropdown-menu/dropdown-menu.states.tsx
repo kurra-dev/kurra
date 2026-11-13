@@ -16,8 +16,6 @@ import {
 } from "./index";
 import { cn } from "@/lib/utils";
 
-// mask: the specimen draws glyphs with its 16-unit stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const ROW = "lodash-es 4.17.22";
 
@@ -67,7 +65,6 @@ export const states = defineStates([
     id: "trigger-closed",
     label: "trigger closed",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <DropdownMenu>
         <DropdownMenuRowActionsTrigger rowName={ROW} />
@@ -78,7 +75,6 @@ export const states = defineStates([
     id: "trigger-focus",
     label: "trigger focus",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "focus",
     render: () => (
       <DropdownMenu>
@@ -90,7 +86,6 @@ export const states = defineStates([
     id: "trigger-open",
     label: "trigger open",
     widths: WIDTHS,
-    mask: MASK,
     // aria-controls points at a content that the specimen cell does not draw (the menu is portaled in practice).
     axeDisable: ["aria-valid-attr-value"],
     render: () => (
@@ -103,7 +98,6 @@ export const states = defineStates([
     id: "checkable-items",
     label: "checkable items",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Menu label="View options">
         <Item highlighted>Compact density</Item>

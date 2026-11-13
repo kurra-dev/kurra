@@ -93,8 +93,6 @@ export interface MockOptions {
   mirrors?: { id: string; ecosystem: string }[];
   tokens?: { id: string; name: string }[];
   bucket?: "connected" | "missing";
-  /** Fail artifact searches with a 500 until this many failures have been served. */
-  artifactFailures?: number;
   pageSize?: number;
 }
 
@@ -114,7 +112,6 @@ export async function mockApi(
     bucket = "connected",
     pageSize = 25,
   } = options;
-  let failures = options.artifactFailures ?? 0;
   const recorded: Recorded = { artifacts: [] };
 
   await page.route(
@@ -125,15 +122,6 @@ export async function mockApi(
       if (path === "/api/v1/me") return route.fulfill({ json: me });
       if (path.endsWith("/artifacts")) {
         recorded.artifacts.push(url.searchParams);
-        if (failures > 0) {
-          failures -= 1;
-          return route.fulfill({
-            status: 500,
-            json: {
-              error: { code: "internal", message: "database unavailable" },
-            },
-          });
-        }
         const ecosystems = url.searchParams.get("ecosystem")?.split(",");
         const name = url.searchParams.get("name")?.toLowerCase();
         // hosted=true and mirror=false both ask for hosted packages only; the server refuses the two together.
@@ -166,6 +154,11 @@ export async function mockApi(
         });
       if (path.endsWith("/tokens"))
         return route.fulfill({ json: { data: tokens } });
+      // The menu's counts, which the cold start's token step reads too.
+      if (path.endsWith("/counts"))
+        return route.fulfill({
+          json: { mirrors: mirrors.length, hosted: 0, tokens: tokens.length },
+        });
       if (path.endsWith("/bucket")) {
         return bucket === "connected"
           ? route.fulfill({ json: { tenant_id: "t1", bucket: "kurra-cache" } })

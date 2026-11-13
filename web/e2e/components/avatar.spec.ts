@@ -30,11 +30,11 @@ test.describe("avatar browser behavior", () => {
     const machine = page.locator('[data-variant="machine"]').nth(1);
     expect(
       await machine.evaluate((el) => getComputedStyle(el).borderRadius),
-    ).toBe("6px");
+    ).toBe("4px");
     const human = page.locator('[data-variant="human"]').nth(1);
     expect(
       await human.evaluate((el) => getComputedStyle(el).borderTopLeftRadius),
-    ).not.toBe("6px");
+    ).not.toBe("4px");
   });
 
   test("P2 AVT-04 [viewport]: the stack shows 2 avatars at 359px and 3 at 360px, +N matches", async ({

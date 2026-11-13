@@ -35,7 +35,7 @@ test.describe("breadcrumbs browser behavior", () => {
   }) => {
     for (const vp of [480, 479, 360, 359]) {
       await open(page, "responsive", vp);
-      const list = page.locator("ol");
+      const list = page.locator("[data-slot=breadcrumbs-list]");
       const parent = page.locator('[data-slot="breadcrumbs-parent"]');
       const listBox = (await list.boundingBox())!;
       if (vp >= 480) {
@@ -47,7 +47,9 @@ test.describe("breadcrumbs browser behavior", () => {
         await expect(parent).toHaveText("Upstreams");
         expect(listBox.width).toBeLessThanOrEqual(1);
         expect(listBox.height).toBeLessThanOrEqual(1);
-        expect(await page.locator("ol a").count()).toBe(2);
+        expect(
+          await page.locator("[data-slot=breadcrumbs-list] a").count(),
+        ).toBe(2);
       }
       const fits = await page
         .locator(nav)
@@ -81,18 +83,22 @@ test.describe("breadcrumbs browser behavior", () => {
   }) => {
     for (const vp of [480, 720]) {
       await open(page, "deep-trail-collapsed", vp);
-      const text = await page.locator("ol").innerText();
+      const text = await page
+        .locator("[data-slot=breadcrumbs-list]")
+        .innerText();
       expect(text.replace(/\s+/g, " ")).toBe("Registry … npmjs Credentials");
       // Separators are generated content: three between four slots, none in the text.
       const seps = await page
-        .locator("ol > li")
+        .locator("[data-slot=breadcrumbs-list] > li")
         .evaluateAll((els) =>
           els.map((el) => getComputedStyle(el, "::before").content),
         );
       expect(seps[0]).toBe("none");
       seps.slice(1).forEach((c) => expect(c.startsWith('"/"')).toBe(true));
       const cut = await page
-        .locator("ol a, ol [aria-current]")
+        .locator(
+          "[data-slot=breadcrumbs-list] a, [data-slot=breadcrumbs-list] [aria-current]",
+        )
         .evaluateAll((els) =>
           els.some((el) => el.scrollWidth > el.clientWidth),
         );
@@ -112,7 +118,10 @@ test.describe("breadcrumbs browser behavior", () => {
     expect(await head.evaluate((el) => getComputedStyle(el).textOverflow)).toBe(
       "ellipsis",
     );
-    expect((await page.locator("ol").boundingBox())!.height).toBeLessThan(30);
+    expect(
+      (await page.locator("[data-slot=breadcrumbs-list]").boundingBox())!
+        .height,
+    ).toBeLessThan(30);
     await head.hover();
     await expect(page.getByRole("tooltip")).toContainText("sha256:9f2c41d0");
   });
@@ -122,12 +131,14 @@ test.describe("breadcrumbs browser behavior", () => {
     browser,
   }) => {
     await open(page, "default");
-    const boxes = await page.locator("ol a").evaluateAll((els) =>
-      els.map((el) => {
-        const r = el.getBoundingClientRect();
-        return { left: r.left, right: r.right, height: r.height };
-      }),
-    );
+    const boxes = await page
+      .locator("[data-slot=breadcrumbs-list] a")
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const r = el.getBoundingClientRect();
+          return { left: r.left, right: r.right, height: r.height };
+        }),
+      );
     boxes.forEach((b) => expect(b.height).toBeGreaterThanOrEqual(24));
     expect(boxes[1]!.left - boxes[0]!.right).toBeGreaterThanOrEqual(8);
     const cur = (await page.locator("[aria-current]").boundingBox())!;
@@ -148,10 +159,16 @@ test.describe("breadcrumbs browser behavior", () => {
   }) => {
     await open(page, "loading-current-item");
     const loading = (await page.locator(nav).boundingBox())!;
-    const link = (await page.locator("ol a").first().boundingBox())!;
+    const link = (await page
+      .locator("[data-slot=breadcrumbs-list] a")
+      .first()
+      .boundingBox())!;
     await open(page, "default");
     const ready = (await page.locator(nav).boundingBox())!;
-    const link2 = (await page.locator("ol a").first().boundingBox())!;
+    const link2 = (await page
+      .locator("[data-slot=breadcrumbs-list] a")
+      .first()
+      .boundingBox())!;
     expect(loading.height).toBe(ready.height);
     expect(link.y).toBe(link2.y);
     await open(page, "loading-current-item");
@@ -165,7 +182,7 @@ test.describe("breadcrumbs browser behavior", () => {
     page,
   }) => {
     await open(page, "default");
-    const link = page.locator("ol a").first();
+    const link = page.locator("[data-slot=breadcrumbs-list] a").first();
     expect(
       await link.evaluate((el) => getComputedStyle(el).textDecorationLine),
     ).toBe("none");
@@ -203,7 +220,10 @@ test.describe("breadcrumbs browser behavior", () => {
       probe.remove();
       return c;
     });
-    for (const selector of ["ol a", '[data-slot="breadcrumbs-collapse"]']) {
+    for (const selector of [
+      "[data-slot=breadcrumbs-list] a",
+      '[data-slot="breadcrumbs-collapse"]',
+    ]) {
       await page.locator("body").click({ position: { x: 1, y: 1 } });
       const target = page.locator(selector).first();
       for (let i = 0; i < 6; i++) {
@@ -229,7 +249,7 @@ test.describe("breadcrumbs browser behavior", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await open(page, "default");
     const durations = await page
-      .locator("ol a")
+      .locator("[data-slot=breadcrumbs-list] a")
       .evaluateAll((els) =>
         els.map((el) => getComputedStyle(el).transitionDuration),
       );
@@ -315,7 +335,7 @@ test.describe("breadcrumbs contrast", () => {
       const pairs: [string, number[], number, number][] = [
         [
           "ancestor link",
-          await computed("ol a"),
+          await computed("[data-slot=breadcrumbs-list] a"),
           light ? 6.97 : 7.1,
           light ? 6.51 : 7.5,
         ],
@@ -327,7 +347,10 @@ test.describe("breadcrumbs contrast", () => {
         ],
         [
           "separator",
-          await computed("ol > li:nth-child(2)", "::before"),
+          await computed(
+            "[data-slot=breadcrumbs-list] > li:nth-child(2)",
+            "::before",
+          ),
           light ? 5.79 : 6.45,
           light ? 5.4 : 6.82,
         ],

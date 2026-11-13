@@ -39,8 +39,6 @@ import {
   type TableSort,
 } from "./index";
 
-// mask: the specimen draws its empty-state and alert glyphs with a stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Skeleton rows appear after 300 ms (G-62); the harness screenshots at ready, so hold ready until they show.
@@ -242,17 +240,9 @@ const wideColumns: TableColumn<PackageRow>[] = [
 export const states = defineStates([
   {
     id: "loading-skeleton",
-    knownSpecDefect: {
-      pixels: 5374,
-      pixelsByWidth: { 360: 4221, 840: 5374, 1280: 3674 },
-      reason:
-        "The specimen paints a shimmer gradient over every skeleton bar (.x-data1-sk::after, linear-gradient with --skeleton-shine at opacity .6), against SKL-04 (static fill, no shimmer, G-33) and the skeleton specimen. The real static Skeleton is rendered. The specimen bars are also 10px tall against the 12px Skeleton bar.",
-      specSelector: ".x-data1-sk::after",
-    },
     label: "loading (skeleton)",
     widths: WIDTHS,
     density: "compact",
-    mask: MASK,
     render: () => (
       <HoldReady ms={450}>
         <Table<PackageRow>
@@ -274,7 +264,6 @@ export const states = defineStates([
     id: "empty-no-data",
     label: "empty, no data",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Table<PackageRow>
         aria-label="Upstreams"
@@ -294,7 +283,6 @@ export const states = defineStates([
     id: "empty-no-match",
     label: "empty, no match",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Table<PackageRow>
         aria-label="Packages"
@@ -312,16 +300,8 @@ export const states = defineStates([
   },
   {
     id: "error",
-    knownSpecDefect: {
-      pixels: 1357,
-      pixelsByWidth: { 360: 1230, 840: 1357, 1280: 1170 },
-      reason:
-        "The specimen draws the error row as a hand-made .x-data1-alert (warning triangle, 100% red border, 28px Retry) instead of the merged inline-alert (octagon glyph, 40% red border, 32px action). The real InlineAlert is rendered; the table compacts its padding and gap to 12px and 8px so the text wraps on the same lines and the box height matches.",
-      specSelector: ".x-data1-alert",
-    },
     label: "error",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Table<PackageRow>
         variant="registry"

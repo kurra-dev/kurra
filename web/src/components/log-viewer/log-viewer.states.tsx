@@ -14,7 +14,7 @@ const specimenCopy = {
 
 // Scaffold: the specimen forces the hover row with a class and lists only eight rows above the chip, so the
 // twelve appended lines that make the chip are laid out but hidden, and the OK row shows its hover fill. It
-// also draws a selected row without the Copy controls the contract shows for a selection (the handoff notes).
+// also draws a selected row without the Copy controls the contract shows for a selection.
 const scaffold =
   "[&_[data-slot=log-viewer-row]:nth-child(8)]:bg-log-line-hover [&_[data-slot=log-viewer-row]:nth-child(n+10)]:hidden [&_[data-slot=log-viewer-toolbar]>:nth-child(6)]:hidden [&_[data-slot=log-viewer-toolbar]>:nth-child(7)]:hidden";
 
@@ -73,17 +73,6 @@ export const states = defineStates([
     id: "live-paused",
     label: "live, paused, match, selected line",
     widths: [360, 840, 1280],
-    mask: ["svg.lucide"],
-    // Rows, gutter, levels, match, selection, redaction, status and the chip box are compared at 0 px in
-    // e2e/components/log-viewer.spec.ts; what is left here is the hand-drawn toolbar and the chip position.
-    knownSpecDefect: {
-      pixels: 9410,
-      pixelsByWidth: { 360: 8050, 840: 9330, 1280: 9410 },
-      reason:
-        "The specimen draws its toolbar by hand (.x-log-viewer-btn: 13px text and 8px padding, no pressed check; .k-input: no search glyph or clear) against the real toggle-button, button and search-field; its sticky chip (.x-log-viewer-newwrap) sits after the eight rows where the real chip is anchored to the viewport bottom; at 360 it keeps Follow and a Download icon inline where the contract moves them into the More actions menu.",
-      specSelector:
-        ".x-log-viewer-bar, .x-log-viewer-btn, .x-log-viewer-newwrap",
-    },
     render: () => <Paused />,
   },
   {

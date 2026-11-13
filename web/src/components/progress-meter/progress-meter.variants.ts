@@ -13,10 +13,10 @@ export const valueVariants = cva("inline-flex items-baseline gap-2");
 export const monoVariants = cva("font-mono tabular-nums");
 
 export const trackVariants = cva(
-  "relative box-content h-meter overflow-hidden rounded-pill border border-border-default bg-bg-inset forced-colors:border-[ButtonBorder]",
+  "relative box-content h-meter overflow-hidden rounded-sm border border-border-default bg-bg-inset forced-colors:border-[ButtonBorder]",
 );
 
-export const fillVariants = cva("absolute rounded-pill", {
+export const fillVariants = cva("absolute rounded-sm", {
   variants: {
     tone: {
       brand: "bg-brand",
@@ -56,9 +56,9 @@ export const statusVariants = cva(
 );
 
 export const loadingBarVariants = cva(
-  "block h-meter rounded-pill border border-transparent bg-skeleton-base",
+  "block h-meter rounded-sm border border-transparent bg-skeleton-base",
 );
-// The specimen draws the row bars at meter height too (44px total against 60px loaded, HANDOFFS).
+// The specimen draws the row bars at meter height too (44px total against 60px loaded).
 export const loadingTextVariants = loadingBarVariants;
 
 export type FillVariants = VariantProps<typeof fillVariants>;

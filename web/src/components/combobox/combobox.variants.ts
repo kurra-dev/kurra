@@ -12,7 +12,7 @@ export const fieldClass = [
   "relative flex w-full max-w-[320px] @max-cq-sm/vp:max-w-none min-h-control items-stretch rounded-control border border-border-control bg-bg-surface text-fg-default text-input",
   "transition-colors duration-fast ease-std",
   "hover:border-fg-muted",
-  "has-[input:focus-visible]:border-brand focus-ring-within has-[input:focus-visible]:outline-offset-1!",
+  "focus-ring-within has-[input:focus-visible]:outline-offset-1!",
   "has-[[aria-invalid=true]]:border-verdict-block has-[[aria-invalid=true]]:hover:border-verdict-block",
   "data-[disabled]:cursor-not-allowed data-[disabled]:border-dashed data-[disabled]:bg-bg-disabled data-[disabled]:text-fg-disabled data-[disabled]:hover:border-border-control",
 ].join(" ");

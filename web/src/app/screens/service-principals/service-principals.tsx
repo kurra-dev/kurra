@@ -1,4 +1,10 @@
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import {
+  useMemo,
+  useRef,
+  useState,
+  type MouseEvent,
+  type ReactNode,
+} from "react";
 import { Trans } from "@lingui/react/macro";
 
 import type { BreadcrumbsRenderLink } from "@/components/breadcrumbs";
@@ -211,6 +217,12 @@ export function ServicePrincipals({
     });
   const closeDialogs = () =>
     onSearchChange({ create: undefined, edit: undefined }, { replace: true });
+  // A successful create has already opened the new principal: the dialog's own close must not undo that.
+  const justCreated = useRef(false);
+  const closeCreate = () => {
+    if (justCreated.current) justCreated.current = false;
+    else closeDialogs();
+  };
   const toggle = (row: ServicePrincipal) =>
     setPending({ kind: "toggle", principal: row });
 
@@ -467,13 +479,14 @@ export function ServicePrincipals({
           tenantId={tenantId}
           tenantName={me.tenant.name}
           roles={ceiling}
-          onClose={closeDialogs}
-          onCreated={(sp) =>
+          onClose={closeCreate}
+          onCreated={(sp) => {
+            justCreated.current = true;
             onSearchChange(
               { create: undefined, principal: sp.id },
               { replace: true },
-            )
-          }
+            );
+          }}
         />
       ) : null}
       {ready && editing ? (

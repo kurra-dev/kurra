@@ -240,7 +240,7 @@ test.describe("inline-alert browser behavior", () => {
     expect(parseFloat(a.w)).toBeGreaterThanOrEqual(2);
     await page.keyboard.press("Tab");
     const d = await ring();
-    expect(d.name).toBe("Dismiss");
+    expect(d.name).toBe("Dismiss message");
     expect(d.s).toBe("solid");
     expect(parseFloat(d.w)).toBeGreaterThanOrEqual(2);
   });

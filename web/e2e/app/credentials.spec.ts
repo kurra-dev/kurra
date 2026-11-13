@@ -45,7 +45,7 @@ async function expectNoSecret(page: Page, ...secrets: string[]) {
 }
 
 const ledger = (page: Page) =>
-  page.getByRole("table", { name: "Credentials", exact: true });
+  page.getByRole("table", { name: "Upstream credentials", exact: true });
 const rowFor = (page: Page, name: string) =>
   ledger(page)
     .getByRole("row")
@@ -59,13 +59,13 @@ test.describe("page", () => {
     await page.goto("/dashboard/packages");
     await page
       .getByRole("navigation")
-      .getByRole("link", { name: /^Credentials/ })
+      .getByRole("link", { name: /^Upstream credentials/ })
       .click();
     await expect(page).toHaveURL(/\/dashboard\/registry\/credentials$/);
     await expect(
-      page.getByRole("heading", { level: 1, name: "Credentials" }),
+      page.getByRole("heading", { level: 1, name: "Upstream credentials" }),
     ).toBeVisible();
-    await expect(page).toHaveTitle("Credentials | Kurra");
+    await expect(page).toHaveTitle("Upstream credentials | Kurra");
     await expect(ledger(page).getByRole("row")).toHaveCount(4);
     const hub = rowFor(page, "hub-login");
     await expect(hub).toContainText("Basic");
@@ -86,7 +86,7 @@ test.describe("page", () => {
     await page.goto(BASE);
     await expect(ledger(page).getByRole("row")).toHaveCount(4);
     await page
-      .getByRole("searchbox", { name: "Search credentials" })
+      .getByRole("searchbox", { name: "Search upstream credentials" })
       .fill("ghcr");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/q=ghcr/);
@@ -94,7 +94,7 @@ test.describe("page", () => {
     await page.reload();
     await expect(ledger(page).getByRole("row")).toHaveCount(2);
     await expect(
-      page.getByRole("searchbox", { name: "Search credentials" }),
+      page.getByRole("searchbox", { name: "Search upstream credentials" }),
     ).toHaveValue("ghcr");
 
     await page.goto(`${BASE}?scheme=raw,basic&use=unused`);
@@ -115,7 +115,7 @@ test.describe("page", () => {
     world.credentials = [];
     await mockCredentials(page, world);
     await page.goto(BASE);
-    await expect(page.getByText("No credentials yet")).toBeVisible();
+    await expect(page.getByText("No upstream credentials yet")).toBeVisible();
   });
 
   test("a person without credentials:read sees the no-permission state", async ({
@@ -123,7 +123,9 @@ test.describe("page", () => {
   }) => {
     await mockCredentials(page, newWorld(), { me: noAccessMe });
     await page.goto(BASE);
-    await expect(page.getByText("You can't view credentials")).toBeVisible();
+    await expect(
+      page.getByText("You can't view upstream credentials"),
+    ).toBeVisible();
   });
 
   test("a reader sees the list but every change is unavailable with its reason", async ({
@@ -133,7 +135,7 @@ test.describe("page", () => {
     await page.goto(BASE);
     await expect(rowFor(page, "hub-login")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Add credential" }),
+      page.getByRole("button", { name: "Add upstream credential" }),
     ).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -147,9 +149,11 @@ test.describe("page", () => {
       await expectNoAxeViolations(page);
 
       // The Add dialog.
-      await page.getByRole("button", { name: "Add credential" }).click();
+      await page
+        .getByRole("button", { name: "Add upstream credential" })
+        .click();
       await expect(
-        page.getByRole("dialog", { name: "Add credential" }),
+        page.getByRole("dialog", { name: "Add upstream credential" }),
       ).toBeVisible();
       await expectNoAxeViolations(page);
       await page.keyboard.press("Escape");
@@ -159,7 +163,9 @@ test.describe("page", () => {
       await expect(
         page.getByRole("complementary", { name: "hub-login" }),
       ).toBeVisible();
-      await expect(page.getByText("Extra index")).toBeVisible();
+      await expect(
+        page.getByRole("link", { name: "Extra index", exact: true }),
+      ).toBeVisible();
       await expectNoAxeViolations(page);
 
       // The Edit and Rotate dialogs.
@@ -170,7 +176,7 @@ test.describe("page", () => {
       await expectNoAxeViolations(page);
       await page.goto(`${BASE}?rotate=cr1`);
       await expect(
-        page.getByRole("dialog", { name: "Rotate the secret of hub-login" }),
+        page.getByRole("dialog", { name: "Rotate secret for hub-login" }),
       ).toBeVisible();
       await expectNoAxeViolations(page);
     });
@@ -187,7 +193,7 @@ test.describe("a credential's drawer", () => {
     await expect(page).toHaveURL(/credential=cr1/);
     const drawer = page.getByRole("complementary", { name: "hub-login" });
     await expect(drawer).toContainText("Docker Hub pulls");
-    await expect(drawer).toContainText("Write-only");
+    await expect(drawer).toContainText("The secret is write-only");
     await expect(drawer.getByRole("link", { name: "Corp npm" })).toBeVisible();
     await expect(drawer.locator("input")).toHaveCount(0);
     // The header X is the only close control: the footer carries actions only.
@@ -209,7 +215,9 @@ test.describe("a credential's drawer", () => {
     await expect(drawer).toBeVisible();
     await drawer.getByRole("heading", { name: "hub-login" }).click();
     await expect(drawer).toBeVisible();
-    await page.getByRole("heading", { level: 1, name: "Credentials" }).click();
+    await page
+      .getByRole("heading", { level: 1, name: "Upstream credentials" })
+      .click();
     await expect(drawer).toHaveCount(0);
     await expect(page).not.toHaveURL(/credential=/);
     await expect(link).toBeFocused();
@@ -229,7 +237,9 @@ test.describe("a credential's drawer", () => {
     await page.getByRole("link", { name: "hub-login", exact: true }).click();
     const drawer = page.getByRole("complementary", { name: "hub-login" });
     await expect(drawer).toBeVisible();
-    await drawer.getByRole("button", { name: "Edit credential" }).click();
+    await drawer
+      .getByRole("button", { name: "Edit upstream credential" })
+      .click();
     const dialog = page.getByRole("dialog", { name: "Edit hub-login" });
     await expect(dialog).toBeVisible();
     await dialog.getByRole("heading", { name: "Edit hub-login" }).click();
@@ -282,7 +292,7 @@ test.describe("a credential's drawer", () => {
   }) => {
     await mockCredentials(page, newWorld());
     await page.goto(`${BASE}?credential=nope`);
-    await expect(page.getByText("That credential doesn't exist")).toBeVisible();
+    await expect(page.getByText("Upstream credential not found")).toBeVisible();
   });
 });
 
@@ -293,9 +303,11 @@ test.describe("add, edit and rotate", () => {
     const world = newWorld();
     await mockCredentials(page, world);
     await page.goto(BASE);
-    await page.getByRole("button", { name: "Add credential" }).click();
+    await page.getByRole("button", { name: "Add upstream credential" }).click();
     await expect(page).toHaveURL(/new=add/);
-    const dialog = page.getByRole("dialog", { name: "Add credential" });
+    const dialog = page.getByRole("dialog", {
+      name: "Add upstream credential",
+    });
     await dialog.getByLabel(/^Name/).fill("npm-ci");
     await dialog.getByLabel(/^Description/).fill("CI token");
     await dialog
@@ -304,8 +316,12 @@ test.describe("add, edit and rotate", () => {
     const secret = dialog.locator('input[name="secret"]');
     await expect(secret).toHaveAttribute("type", "password");
     await secret.fill(SECRET);
-    await dialog.getByRole("button", { name: "Add credential" }).click();
-    await expect(page.getByText("Added npm-ci", { exact: true })).toBeVisible();
+    await dialog
+      .getByRole("button", { name: "Add upstream credential" })
+      .click();
+    await expect(
+      page.getByText("Upstream credential npm-ci added", { exact: true }),
+    ).toBeVisible();
     await expect(page).toHaveURL(/credential=cr-new/);
     expect(world.posts).toEqual([
       {
@@ -330,9 +346,11 @@ test.describe("add, edit and rotate", () => {
   }) => {
     await mockCredentials(page, newWorld());
     await page.goto(`${BASE}?new=add`);
-    const dialog = page.getByRole("dialog", { name: "Add credential" });
+    const dialog = page.getByRole("dialog", {
+      name: "Add upstream credential",
+    });
     await expect(dialog.getByLabel(/^Username/)).toHaveCount(0);
-    await dialog.getByRole("combobox", { name: /^Scheme/ }).click();
+    await dialog.getByRole("combobox", { name: /^Type/ }).click();
     await page.getByRole("option", { name: "Basic" }).click();
     await dialog.getByLabel(/^Name/).fill("hub-login");
     await dialog.getByLabel(/^Username/).fill("svc");
@@ -340,9 +358,15 @@ test.describe("add, edit and rotate", () => {
       .getByLabel(/^Allowed upstreams/)
       .fill("https://registry.example.com");
     await dialog.locator('input[name="secret"]').fill(SECRET);
-    await dialog.getByRole("button", { name: "Add credential" }).click();
+    await dialog
+      .getByRole("button", { name: "Add upstream credential" })
+      .click();
     await expect(
-      dialog.getByText("A credential with this name already exists.").first(),
+      dialog
+        .getByText(
+          "An upstream credential with this name already exists. Choose another name.",
+        )
+        .first(),
     ).toBeVisible();
     await expect(dialog).toBeVisible();
   });
@@ -355,7 +379,7 @@ test.describe("add, edit and rotate", () => {
     await dialog.getByLabel(/^Name/).fill("ghcr-prod");
     await dialog.getByRole("button", { name: "Save changes" }).click();
     await expect(
-      page.getByText("Saved ghcr-prod", { exact: true }),
+      page.getByText("ghcr-prod saved", { exact: true }),
     ).toBeVisible();
     expect(world.patches).toEqual([
       {
@@ -376,13 +400,13 @@ test.describe("add, edit and rotate", () => {
     await page.getByRole("menuitem", { name: "Rotate secret" }).click();
     await expect(page).toHaveURL(/rotate=cr1/);
     const dialog = page.getByRole("dialog", {
-      name: "Rotate the secret of hub-login",
+      name: "Rotate secret for hub-login",
     });
-    await expect(dialog).toContainText("3 mirrors");
+    await expect(dialog).toContainText("for 3 mirrors");
     await dialog.locator('input[name="secret"]').fill(SECRET2);
     await dialog.getByRole("button", { name: "Rotate secret" }).click();
     await expect(
-      page.getByText("Rotated the secret of hub-login", { exact: true }),
+      page.getByText("Secret rotated for hub-login", { exact: true }),
     ).toBeVisible();
     expect(world.patches).toEqual([
       {
@@ -421,16 +445,22 @@ test.describe("delete", () => {
     await mockCredentials(page, world);
     await page.goto(BASE);
     await page.getByRole("button", { name: "Actions for cargo-key" }).click();
-    await page.getByRole("menuitem", { name: "Delete credential" }).click();
+    await page
+      .getByRole("menuitem", { name: "Delete upstream credential" })
+      .click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("No mirror uses it");
+    await expect(dialog).toContainText(
+      "No mirror uses this upstream credential",
+    );
     await expect(
-      dialog.getByRole("button", { name: "Delete credential" }),
+      dialog.getByRole("button", { name: "Delete upstream credential" }),
     ).toHaveAttribute("aria-disabled", "true");
     await dialog.getByRole("textbox").fill("cargo-key");
-    await dialog.getByRole("button", { name: "Delete credential" }).click();
+    await dialog
+      .getByRole("button", { name: "Delete upstream credential" })
+      .click();
     await expect(
-      page.getByText("Deleted cargo-key", { exact: true }),
+      page.getByText("cargo-key deleted", { exact: true }),
     ).toBeVisible();
     expect(world.deletes).toEqual(["cr3"]);
     await expect(rowFor(page, "cargo-key")).toHaveCount(0);
@@ -443,9 +473,13 @@ test.describe("delete", () => {
     await mockCredentials(page, world);
     await page.goto(BASE);
     await page.getByRole("button", { name: "Actions for hub-login" }).click();
-    await page.getByRole("menuitem", { name: "Delete credential" }).click();
-    const dialog = page.getByRole("dialog", { name: "hub-login is in use" });
-    await expect(dialog).toContainText("3 mirrors use it");
+    await page
+      .getByRole("menuitem", { name: "Delete upstream credential" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "Can't delete hub-login" });
+    await expect(dialog).toContainText(
+      "3 mirrors still use this upstream credential",
+    );
     for (const [name, id] of [
       ["Docker Hub", "hub"],
       ["Corp npm", "corp"],
@@ -512,7 +546,7 @@ test.describe("usage, rotation and verify", () => {
     await mockCredentials(page, newWorld());
     await page.goto(`${BASE}?credential=cr1`);
     const drawer = page.getByRole("complementary", { name: "hub-login" });
-    await expect(drawer).toContainText("Secret rotated");
+    await expect(drawer).toContainText("Secret last set");
     await expect(drawer).toContainText("Last used");
     await expect(drawer).not.toContainText("Never used");
     await page.goto(`${BASE}?credential=cr3`);
@@ -528,11 +562,15 @@ test.describe("usage, rotation and verify", () => {
     await mockCredentials(page, world);
     await page.goto(`${BASE}?credential=cr1`);
     const drawer = page.getByRole("complementary", { name: "hub-login" });
-    const group = drawer.getByRole("radiogroup", { name: "Mirror to check" });
+    const group = drawer.getByRole("radiogroup", {
+      name: "Mirror to verify against",
+    });
     await group.getByRole("radio", { name: "Corp npm" }).check();
-    await drawer.getByRole("button", { name: "Verify credential" }).click();
+    await drawer
+      .getByRole("button", { name: "Verify upstream credential" })
+      .click();
     await expect(
-      drawer.getByText("The upstream accepted the credential", { exact: true }),
+      drawer.getByText("Upstream accepted the request", { exact: true }),
     ).toBeVisible();
     expect(world.verifies).toEqual([
       { id: "cr1", body: { registry_id: "corp" } },
@@ -552,11 +590,13 @@ test.describe("usage, rotation and verify", () => {
     await mockCredentials(page, world);
     await page.goto(`${BASE}?credential=cr1`);
     const drawer = page.getByRole("complementary", { name: "hub-login" });
-    await drawer.getByRole("button", { name: "Verify credential" }).click();
+    await drawer
+      .getByRole("button", { name: "Verify upstream credential" })
+      .click();
     await expect(
-      drawer.getByText("The upstream did not accept the credential"),
+      drawer.getByText("Upstream credential not confirmed"),
     ).toBeVisible();
-    await expect(drawer).toContainText("HTTP 401");
+    await expect(drawer).toContainText("HTTP status 401");
   });
 
   test("Verify is unavailable, with the permission named, for a reader", async ({
@@ -567,7 +607,7 @@ test.describe("usage, rotation and verify", () => {
     await expect(
       page
         .getByRole("complementary", { name: "hub-login" })
-        .getByRole("button", { name: "Verify credential" }),
+        .getByRole("button", { name: "Verify upstream credential" }),
     ).toHaveAttribute("aria-disabled", "true");
   });
 
@@ -578,10 +618,12 @@ test.describe("usage, rotation and verify", () => {
     await mockCredentials(page, world);
     await page.goto(BASE);
     await page.getByRole("button", { name: "Actions for hub-login" }).click();
-    await page.getByRole("menuitem", { name: "Delete credential" }).click();
+    await page
+      .getByRole("menuitem", { name: "Delete upstream credential" })
+      .click();
     await expect(
-      page.getByRole("dialog", { name: "hub-login is in use" }),
-    ).toContainText("3 mirrors use it");
+      page.getByRole("dialog", { name: "Can't delete hub-login" }),
+    ).toContainText("3 mirrors still use this upstream credential");
     expect(world.deletes).toEqual([]);
   });
 
@@ -594,11 +636,13 @@ test.describe("usage, rotation and verify", () => {
       await mockCredentials(page, newWorld());
       await page.goto(`${BASE}?credential=cr1`);
       const drawer = page.getByRole("complementary", { name: "hub-login" });
-      await expect(drawer).toContainText("Secret rotated");
+      await expect(drawer).toContainText("Secret last set");
       await expectNoAxeViolations(page);
-      await drawer.getByRole("button", { name: "Verify credential" }).click();
+      await drawer
+        .getByRole("button", { name: "Verify upstream credential" })
+        .click();
       await expect(
-        drawer.getByText("The upstream accepted the credential", {
+        drawer.getByText("Upstream accepted the request", {
           exact: true,
         }),
       ).toBeVisible();

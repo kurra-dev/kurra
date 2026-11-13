@@ -10,11 +10,14 @@ const box = async (page: Page, sel: string) => {
   return b;
 };
 
-// Content width of the harness vp container (stage width minus 32).
+// Content width of the harness vp container (stage width minus 32). A page banner spans the
+// viewport, so the cell spans every column of the harness grid instead of one 200px track.
 async function setVp(page: Page, vp: number) {
   await page.evaluate((w) => {
     (document.querySelector(".stage") as HTMLElement).style.width =
       `${w + 32}px`;
+    (document.querySelector(".state") as HTMLElement).style.gridColumn =
+      "1 / -1";
   }, vp);
 }
 

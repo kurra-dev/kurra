@@ -6,8 +6,7 @@ import { defineStates } from "@/gallery/types";
 
 import type { Announce } from "./live-region.store";
 
-// The specimen has no `.state` cells (one interactive demo), so there is no reference to
-// diff: these states are the gallery demo and the browser cases of e2e/components. See the handoff notes.
+// These states are the gallery demo and the browser cases of e2e/components.
 
 const btn =
   "inline-flex min-h-control items-center justify-start gap-2 rounded-control border border-border-strong bg-bg-surface px-pad text-left [font:500_14px/20px_var(--font-sans)] text-fg-default";

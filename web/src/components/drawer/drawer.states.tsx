@@ -34,19 +34,9 @@ import {
 // the overlay root (it declares `vp`, so the real narrow rule keys off its width) and the real DrawerSurface,
 // DrawerHeader, DrawerBody and DrawerFooter are drawn inside it. Fields are stand-ins (`field` is not composed).
 
-// Glyph interiors: the specimen draws its own sprite, so lucide glyphs are masked (sanctioned).
-const MASK = ["svg.lucide"];
 const AUTO = [360, 840, 1280];
 // Fixed frames are wider than the 328 px stage at 360, where they clamp; the specimen frames run at 840 and 1280.
 const WIDE = [840, 1280];
-
-// The specimen's `.k-btn` has no min-width (tokens: --btn-min-w 64), so its Block button is 61 px wide
-// where the real Button is 64 (BTN min-w-btn). Same pixels in every footer that holds one of them.
-const minBtn = {
-  reason:
-    "Specimen .k-btn has no min-width; the real Button keeps min-w-btn (64 px), so the short label Block sits a fraction of a pixel apart.",
-  specSelector: ".x-feedback-dlg-f .k-btn",
-};
 
 const scope = <Chip>Tenant platform-team</Chip>;
 const mono = "font-mono tabular-nums";
@@ -202,14 +192,6 @@ export const states = defineStates([
     label:
       "modal, auto: 480 wide, full width under 640 (resize with the simulator)",
     widths: AUTO,
-    mask: MASK,
-    knownSpecDefect: {
-      reason:
-        "At 360 the specimen leaks the Dialog sheet footer rules (.x-feedback-frame:not(.is-fixed) .x-feedback-dlg-f: column, buttons 100 percent) into the drawer footer, while its own 'narrow 360 x 520' state and the contract keep a row. At 840 and 1280 only the min-width of the Block button differs.",
-      specSelector: ".x-feedback-frame:not(.is-fixed) .x-feedback-dlg-f",
-      pixels: 62,
-      pixelsByWidth: { 360: 16800, 840: 62, 1280: 62 },
-    },
     render: () => (
       <Frame selected>
         <ReviewDrawer />
@@ -220,8 +202,6 @@ export const states = defineStates([
     id: "wide-720-x-420",
     label: "wide 720 x 420: drawer 480 over the dimmed list",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: { ...minBtn, pixels: 62 },
     render: () => (
       <Frame w={720} h={420} selected>
         <ReviewDrawer />
@@ -232,8 +212,6 @@ export const states = defineStates([
     id: "narrow-360-x-520",
     label: "narrow 360 x 520: full width, safe area",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: { ...minBtn, pixels: 62 },
     render: () => (
       <Frame w={360} h={520} selected safe="24px">
         <ReviewDrawer />
@@ -244,8 +222,6 @@ export const states = defineStates([
     id: "short-360-x-320",
     label: "short 360 x 320: compact header and footer, body scrolls",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: { ...minBtn, pixels: 62 },
     render: () => (
       <Frame w={360} h={320} rows={false} short>
         <ReviewDrawer />
@@ -257,8 +233,6 @@ export const states = defineStates([
     label:
       "inspector, non-modal (viewport 1280 and wider only): no scrim, list stays interactive",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: { ...minBtn, pixels: 62 },
     render: () => (
       <Frame w={720} h={380} selected scrim={false} topbar="0px">
         <ReviewDrawer variant="inspector" />
@@ -269,13 +243,6 @@ export const states = defineStates([
     id: "filters",
     label: "Filters drawer, 360 wide",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: {
-      reason:
-        "The specimen page decorates its native selects with a caret whose anti-aliasing the stand-in gradient cannot reproduce (two 4 to 5 px triangles).",
-      specSelector: ".x-feedback-field .k-input",
-      pixels: 10,
-    },
     render: () => (
       <Frame w={600} h={340}>
         <DrawerSurface aria-label="Filters" size="sm">

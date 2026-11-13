@@ -200,6 +200,10 @@
 /* type styles: whole-font shorthand, so never combine with font-weight or tabular-nums utilities */
 @utility text-page {
   font: var(--t-page);
+  letter-spacing: -0.015em;
+  /* a slight lean on the upright face, lighter than the italic face */
+  transform: skewX(-3deg);
+  transform-origin: left bottom;
 }
 @utility text-section {
   font: var(--t-section);

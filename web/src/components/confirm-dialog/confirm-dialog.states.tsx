@@ -15,7 +15,6 @@ import {
 
 // The specimen draws each dialog in flow inside a scrim box; the real panel is drawn the same way
 // (`ConfirmPanel` with `live` off). Cancel really has focus, as the specimen's `is-focus` shows.
-const MASK = ["svg.lucide"];
 // Static drawings are wider than 480, a 328px stage would clamp them into a sheet (see dialog).
 const WIDE = [840, 1280];
 
@@ -149,7 +148,6 @@ export const states = defineStates([
     label:
       "typed name, unmatched: confirm is aria-disabled, Cancel focused (delete an upstream, 1,204 items)",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <ScrimBox>
         <Panel {...upstream} initialTyped="npm" />
@@ -160,18 +158,6 @@ export const states = defineStates([
     id: "typed-matched",
     label: "typed name, matched: confirm enabled, solid danger",
     widths: WIDE,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 12988,
-      pixelsByCase: {
-        light: { 840: 10782, 1280: 12718 },
-        dark: { 840: 11003, 1280: 12988 },
-      },
-      allowSizeMismatch: true,
-      reason:
-        "specimen matched cell is 4px shorter than unmatched (.x-feedback-match has no margin-top, .x-feedback-help has mt-1); contradicts G-83 and confirm-dialog 5.2",
-      specSelector: ".x-feedback-match",
-    },
     render: () => (
       <ScrimBox>
         <Panel {...upstream} initialTyped="npmjs" />
@@ -182,7 +168,6 @@ export const states = defineStates([
     id: "one-click",
     label: "one-click: token unused for 40 days, single tenant",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <ScrimBox>
         <Panel
@@ -208,7 +193,6 @@ export const states = defineStates([
     id: "token-in-use",
     label: "revoke a token in use (used 2 hours ago): typed name",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <ScrimBox>
         <Panel
@@ -236,7 +220,6 @@ export const states = defineStates([
     id: "remove-member",
     label: "remove a member across 3 tenants: typed name",
     widths: WIDE,
-    mask: MASK,
     render: () => (
       <ScrimBox>
         <Panel
@@ -264,7 +247,6 @@ export const states = defineStates([
     id: "phone-360-x-560",
     label: "phone 360 x 560: sheet, Cancel above the confirm control",
     widths: WIDE,
-    mask: MASK,
     render: () => <Phone />,
   },
   {

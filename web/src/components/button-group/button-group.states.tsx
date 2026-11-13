@@ -12,8 +12,6 @@ import { Icon } from "@/components/icon";
 
 import { ButtonGroup } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding for the specimen's .x-actions-panel and .x-actions-row (a secondary sits on a surface, BTN-04).
@@ -87,7 +85,6 @@ export const states = defineStates([
   {
     id: "default",
     label: "default (attached, on surface); narrow becomes a menu button",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>
@@ -100,7 +97,6 @@ export const states = defineStates([
   {
     id: "hover-middle",
     label: "hover (middle)",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "hover",
     render: () => (
@@ -115,7 +111,6 @@ export const states = defineStates([
   {
     id: "focus-visible",
     label: "focus-visible (raised, not clipped)",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "focus-visible",
     render: () => (
@@ -130,7 +125,6 @@ export const states = defineStates([
   {
     id: "loading-one",
     label: "loading one segment",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Settled>
@@ -148,7 +142,6 @@ export const states = defineStates([
   {
     id: "spaced",
     label: "spaced variant",
-    mask: MASK,
     // Under 360 (vp) a spaced group stacks (contract 11); the specimen never stacks, so 360 is not compared.
     widths: [840, 1280],
     render: () => (

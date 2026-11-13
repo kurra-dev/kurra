@@ -28,14 +28,14 @@ test.describe("count-badge browser behavior", () => {
       "subtle-strip",
       "menu-item",
     ]) {
-      test(`P1 CNT-02 [visual]: ${stateId} is 18 high, at least 18 wide, pill radius (${theme})`, async ({
+      test(`P1 CNT-02 [visual]: ${stateId} is 18 high, at least 18 wide, control radius (${theme})`, async ({
         page,
       }) => {
         await openState(page, { slug: "count-badge", stateId, theme });
         const b = await box(page);
         expect(b.h).toBe(18);
         expect(b.w).toBeGreaterThanOrEqual(18);
-        expect(b.radius).toBeGreaterThanOrEqual(9);
+        expect(b.radius).toBe(4);
       });
     }
   }
@@ -175,7 +175,7 @@ test.describe("count-badge browser behavior", () => {
     expect(b!.height).toBe(7);
     await expect(badges(page).first().locator("svg")).toHaveCount(0);
     await expect(badges(page).first().locator(".sr-only")).toHaveText(
-      "5 need review",
+      "5 quarantined",
     );
   });
 

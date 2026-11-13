@@ -49,31 +49,7 @@ import type {
 } from "./shell.types";
 import { drawerPanelClass, drawerWidth } from "./shell.variants";
 
-// Glyph interiors: the specimen draws its own sprite, so lucide glyphs are masked (sanctioned).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
-
-// The specimen key cap (`.k-kbd`) is 5px padded; `kbd` is 4px (kbd contract, open question 7). Only the chip differs.
-const kbdDefect = {
-  pixels: 68,
-  pixelsByTheme: { dark: 66 },
-  reason:
-    "Specimen .k-kbd pads 5px, the real kbd 4px (KBD open question 7): the / chip is a fraction of a pixel narrower.",
-  specSelector: ".x-shell-search .k-kbd",
-} as const;
-
-// The specimen draws the footer as plain text "collapse [" (SHL contract); the real one renders the key as a kbd chip
-// with an accessible name (bracket text is not a key chip). Only the chip's border and fill differ, about 620 px.
-const collapseChipDefect = {
-  pixels: 690,
-  pixelsByTheme: { dark: 670 },
-  reason:
-    "Specimen footer draws `collapse [` as plain text; the real shell renders the [ shortcut as a kbd chip (about 620 px of border and fill).",
-  specSelector: '[data-slot="shell-menu-footer"] button',
-} as const;
-
-const topBarReason =
-  "The top bar draws real components where the specimen draws its own: the account button is the real AvatarButton (44px target around a 32px avatar with a 1px ring) against a 28px circle in a 32px button, and the Search trigger is the real SearchTrigger (400 weight label, own padding). The right cluster is offset by the wider button. The menu Search chip is the real kbd (4px against 5px padding), and the page rows are consumer scaffold with sub-pixel text width.";
 
 const BRACKET = { form: "key", key: { char: "[" } } as const;
 const SLASH = { form: "key", key: { char: "/" } } as const;
@@ -265,7 +241,7 @@ function RailCell() {
   );
 }
 
-// The scope popover is drawn in flow: the surface wears the real popover skin (an anchored popover, rounded-dialog on
+// The scope popover is drawn in flow: the surface wears the real popover skin (an anchored popover, rounded-panel on
 // bg-raised with the menu shadow) and holds the real lists.
 function ScopePopover() {
   const shellMessages = useShellMessages();
@@ -274,7 +250,7 @@ function ScopePopover() {
       role="dialog"
       aria-label={shellMessages.scopeTitle}
       data-density="comfortable"
-      className="w-[280px] max-w-full rounded-dialog border border-border-default bg-bg-raised p-2 text-small text-fg-default shadow-menu"
+      className="w-[280px] max-w-full rounded-panel border border-border-default bg-bg-raised p-2 text-small text-fg-default shadow-menu"
     >
       <ShellScopePanel scope={fixtureScope} onChange={() => {}} />
     </div>
@@ -376,7 +352,7 @@ function FlyoutSurface() {
       <div
         data-density="comfortable"
         style={{ left: 60, top: 48 + 148 }}
-        className="absolute z-menu w-flyout rounded-dialog border border-border-default bg-bg-raised p-2 text-body text-fg-default shadow-menu"
+        className="absolute z-menu w-flyout rounded-panel border border-border-default bg-bg-raised p-2 text-body text-fg-default shadow-menu"
       >
         <div className="flex h-control items-center gap-2 px-2 text-body-strong text-fg-default">
           <span className="grid shrink-0 place-items-center text-fg-muted">
@@ -508,14 +484,12 @@ export const states = defineStates([
     id: "sub-link-rest",
     label: "sub-link rest",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cells(<ShellNavLink item={findItem("registry.upstreams")} />),
   },
   {
     id: "sub-link-hover",
     label: "sub-link hover",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "hover",
     render: () =>
       cells(<ShellNavLink item={findItem("registry.upstreams")} />, {
@@ -526,7 +500,6 @@ export const states = defineStates([
     id: "sub-link-active",
     label: "sub-link active (paper chip)",
     widths: WIDTHS,
-    mask: MASK,
     render: () =>
       cells(<ShellNavLink item={findItem("access.tokens")} />, {
         current: "access.tokens",
@@ -536,7 +509,6 @@ export const states = defineStates([
     id: "sub-link-focus-visible",
     label: "sub-link focus-visible",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "focus-visible",
     render: () =>
       cells(<ShellNavLink item={findItem("access.members")} />, {
@@ -547,21 +519,18 @@ export const states = defineStates([
     id: "needs-attention",
     label: "needs attention",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cells(<ShellNavLink item={findItem("governance")} />),
   },
   {
     id: "heading-rest",
     label: "heading rest",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cells(<Heading id="registry" />),
   },
   {
     id: "heading-hover",
     label: "heading hover",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "hover",
     render: () => cells(<Heading id="registry" />, { target: "button" }),
   },
@@ -569,14 +538,12 @@ export const states = defineStates([
     id: "current-section",
     label: "current section (icon brand)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cells(<Heading id="access" />, { current: "access.tokens" }),
   },
   {
     id: "heading-focus-visible",
     label: "heading focus-visible",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "focus-visible",
     render: () => cells(<Heading id="access" />, { target: "button" }),
   },
@@ -584,39 +551,31 @@ export const states = defineStates([
     id: "collapsed-amber",
     label: "collapsed, amber count on heading",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cells(<Heading id="compliance" open={false} />),
   },
   {
     id: "search-rest",
-    knownSpecDefect: kbdDefect,
     label: "Search trigger rest",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cells(<ShellSearchLink />),
   },
   {
     id: "search-hover",
-    knownSpecDefect: kbdDefect,
     label: "Search trigger hover",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "hover",
     render: () => cells(<ShellSearchLink />, { target: "a" }),
   },
   {
     id: "search-current",
-    knownSpecDefect: kbdDefect,
     label: "Search trigger current",
     widths: WIDTHS,
-    mask: MASK,
     render: () => cells(<ShellSearchLink />, { searchCurrent: true }),
   },
   {
     id: "rail-items",
     label: "rail items: rest, hover, current, attention, focus",
     widths: WIDTHS,
-    mask: MASK,
     interaction: "hover",
     render: () => (
       <PartHost
@@ -629,10 +588,8 @@ export const states = defineStates([
   },
   {
     id: "permission-gating",
-    knownSpecDefect: collapseChipDefect,
     label: "permission gating: no governance:read",
     widths: WIDTHS,
-    mask: MASK,
     render: () =>
       cells(
         <>
@@ -650,7 +607,6 @@ export const states = defineStates([
     id: "scope-popover",
     label: "scope switcher popover (Organization, then Tenant)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <PartHost>
         <ScopePopover />
@@ -675,12 +631,6 @@ export const states = defineStates([
   // The specimen frame has no `.state` cell; the comparisons are in e2e/components/shell.spec.ts.
   {
     id: "frame-wide",
-    knownSpecDefect: {
-      pixels: 3450,
-      pixelsByCase: { light: { 1360: 3450 }, dark: { 1360: 3370 } },
-      reason: topBarReason,
-      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
-    },
     label: "frame, full menu",
     visual: false,
     widths: [1360],
@@ -688,12 +638,6 @@ export const states = defineStates([
   },
   {
     id: "frame-mid",
-    knownSpecDefect: {
-      pixels: 3020,
-      pixelsByCase: { light: { 840: 3020 }, dark: { 840: 2960 } },
-      reason: topBarReason,
-      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
-    },
     label: "frame, rail",
     visual: false,
     widths: [840],
@@ -701,14 +645,6 @@ export const states = defineStates([
   },
   {
     id: "frame-mid-flyout",
-    knownSpecDefect: {
-      pixels: 21000,
-      pixelsByCase: { light: { 840: 21000 }, dark: { 840: 3550 } },
-      reason:
-        topBarReason +
-        " The flyout uses the menu shadow (ANO-16, contract 6), the specimen the dialog shadow.",
-      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
-    },
     label: "frame, rail with flyout",
     visual: false,
     widths: [840],
@@ -716,12 +652,6 @@ export const states = defineStates([
   },
   {
     id: "frame-narrow",
-    knownSpecDefect: {
-      pixels: 1645,
-      pixelsByCase: { light: { 360: 1645 }, dark: { 360: 1600 } },
-      reason: topBarReason,
-      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
-    },
     label: "frame, phone",
     visual: false,
     widths: [360],
@@ -729,14 +659,6 @@ export const states = defineStates([
   },
   {
     id: "frame-narrow-drawer",
-    knownSpecDefect: {
-      pixels: 1190,
-      pixelsByCase: { light: { 360: 1190 }, dark: { 360: 790 } },
-      reason:
-        topBarReason +
-        " The drawer has no collapse control (the menu collapses at 1280 and up only), the specimen draws one.",
-      specSelector: ".x-shell-top .x-shell-icobtn, .x-shell-topsearch",
-    },
     label: "frame, phone with drawer",
     visual: false,
     widths: [360],

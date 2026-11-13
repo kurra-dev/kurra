@@ -1,20 +1,16 @@
 # web
 
-The kurra web console and design-system component library, plus the harness that proves each component is a pixel match of its
-specimen. 93 components plus the
-`hooks` module sit under `src/components/<slug>/`; they are router- and data-agnostic (no router, no query client, no
-API). The spec they implement is the `design-system/spec` branch (contracts, specimens, tokens), checked out beside this repo.
+The kurra web console and its component library, plus the gallery and harness that render every component state.
+93 components plus the `hooks` module sit under `src/components/<slug>/`; they are router- and data-agnostic (no router,
+no query client, no API). The console is its own design authority.
 
-Building a component: read [`CONTRIBUTING.md`](CONTRIBUTING.md). Where the spec disagrees with the code:
-the spec feedback notes. What the pixel harness lets through on purpose:
-the visual debt list. Per-component proof (rules, tests, visual class): the verification report.
+Building a component: read [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## Run it
 
 ```sh
 make webnew-install        # or: cd web && npm install; then: npx playwright install chromium
-export KURRA_DS_DIR=<path to kurra-design-system>/design-system   # default ../../kurra-design-system/design-system
-export KURRA_WEBNEW_PORT=5180                                      # dev server and Playwright (strictPort)
+export KURRA_WEBNEW_PORT=5180   # dev server and Playwright (strictPort)
 ```
 
 | Task                       | npm                                                                   | make (repo root)              |
@@ -24,34 +20,26 @@ export KURRA_WEBNEW_PORT=5180                                      # dev server 
 | Visual and browser suite   | `npm run test:visual -- <slug>`                                       | `make webnew-visual C=<slug>` |
 | Lint and typecheck         | `npm run lint`                                                        | `make webnew-lint`            |
 | Build                      | `npm run build`                                                       | `make webnew-build`           |
-| Visual debt report         | `npm run visual:debt`                                                 |                               |
-| Verification report        | `npm run verification`                                                |                               |
 
-`npm run e2e` runs all of Playwright and does not capture references. Do not run the whole visual suite casually: it is
-thousands of cases; run the suite of the component you touched.
+`npm run e2e` runs all of Playwright. Do not run the whole visual suite casually: it is thousands of cases; run the
+suite of the component you touched.
 
 ## Layout
 
-- `src/components/<slug>/`: `<slug>.tsx`, `.variants.ts`, `.messages.ts`, `.test.tsx`, `.states.tsx`, `index.ts`
-  (and the handoff notes where a component needed something outside its directory).
+- `src/components/<slug>/`: `<slug>.tsx`, `.variants.ts`, `.messages.ts`, `.test.tsx`, `.states.tsx`, `index.ts`.
 - `src/hooks/`: the shared layer-0 hooks (`useControllableState`, `useAnnounce`, `usePresentation`, ...).
 - `src/lib/`: `cn()`, shared types, `app-providers.tsx`. `src/styles.css` and `src/styles/tokens.css`: Tailwind 4 mapped
-  onto the design tokens (`tokens.css` is byte-identical to the spec's).
-- `src/gallery/`: the harness (registry, stage, compare page). `e2e/`: Playwright (`components/<slug>.spec.ts`,
-  `support/` for the pixel diff). `eslint-rules/`: the `kurra/*` lint rules. `scripts/`: manifest, reference capture,
-  debt and verification reports.
+  onto the design tokens.
+- `src/gallery/`: the harness (registry, stage). `e2e/`: Playwright (`components/<slug>.spec.ts`, `support/` for the
+  per-state suite). `eslint-rules/`: the `kurra/*` lint rules. `scripts/`: the state manifest and other generators.
 
 ## Harness concepts
 
-- **State** (`<slug>.states.tsx`): one renderable state per specimen `.state` cell; its `label` is the join key to the
-  specimen. The gallery, the visual suite and the unit smoke test all read the same list.
-- **Reference**: a screenshot of the specimen cell, captured from the built specimen page into `.visual/` (gitignored,
-  per worktree).
-- **Visual case**: state x theme x width, compared by pixelmatch against the reference and axe-scanned. `knownSpecDefect`
-  is a hard pixel ceiling for a specimen that is wrong; `mask` blanks a region in both images (only glyph interiors by
-  default); `visual: false` is a state with no specimen cell, proved by unit and browser cases.
-- **Browser case**: a hand-written Playwright test for what a screenshot cannot show (thresholds, coarse pointer, focus
-  order, contrast).
+- **State** (`<slug>.states.tsx`): one renderable state of a component. The gallery, the visual suite and the unit
+  smoke test all read the same list.
+- **Visual case**: state x theme x width, rendered in the harness and axe-scanned. `visual: false` keeps a state out of
+  the suite (it is proved by unit and browser cases).
+- **Browser case**: a hand-written Playwright test of behaviour (thresholds, coarse pointer, focus order, contrast).
 
 ## The console
 

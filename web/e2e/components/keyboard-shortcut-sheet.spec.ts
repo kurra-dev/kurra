@@ -168,7 +168,7 @@ test.describe("keyboard-shortcut-sheet browser behavior", () => {
     });
   }
 
-  test("P3 KSH-12 DLG-04 [viewport]: at 390x844 and 320x568 the sheet is a bottom sheet with 16px top corners and one column", async ({
+  test("P3 KSH-12 DLG-04 [viewport]: at 390x844 and 320x568 the sheet is a bottom sheet with 12px top corners and one column", async ({
     page,
   }) => {
     for (const viewport of [
@@ -187,7 +187,7 @@ test.describe("keyboard-shortcut-sheet browser behavior", () => {
           parseFloat(cs.borderBottomLeftRadius),
         ];
       });
-      expect(radius).toEqual([16, 0]);
+      expect(radius).toEqual([12, 0]);
       expect(await columnCount(page)).toBe(1);
       await page.keyboard.press("Escape");
       await expect(panel(page)).toHaveCount(0);
@@ -322,7 +322,7 @@ test.describe("keyboard-shortcut-sheet browser behavior", () => {
         await page.keyboard.press("Shift+Slash");
         await expect(panel(page)).toBeVisible();
         await expect(
-          page.getByText("Requires governance:write").first(),
+          page.getByText("Needs the governance:write permission.").first(),
         ).toBeVisible();
         shots.gated = await panel(page).screenshot();
         for (const [name, buffer] of Object.entries(shots)) {

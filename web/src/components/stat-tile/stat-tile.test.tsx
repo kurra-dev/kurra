@@ -80,7 +80,7 @@ describe("V1 CC-12 to CC-14, CC-20 root escape hatches", () => {
 });
 
 describe("V2 CC-15 asChild", () => {
-  it("V2 STT-08 [axe] a linked tile keeps one a, named by label plus value", async () => {
+  it("V2 STT-08 [axe] a linked tile keeps one a, named by its content (label, value, delta)", async () => {
     const { container } = renderWithProviders(
       <StatTile label="Blocked" value={37} verdict="blocked" asChild>
         <a href="/compliance/governance" />

@@ -8,8 +8,6 @@ import { BulkBar, type BulkAction, type BulkSelection } from "./index";
 
 // The table, its column header, rows and the frame are owned by `table` (not merged); they are re-drawn
 // here with utilities as scaffolding, matching the specimen's .x-blk-tbl inside .x-page-frame.
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide. The invisible idle spinner in a Button is not masked, so labels stay compared.
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const ROWS = [
   ["lodash-es 4.17.22", "flagged by typosquat heuristic", "2h ago"],
@@ -208,7 +206,7 @@ function LiveScene() {
           {count > 0 ? null : (
             <div
               data-fixture="header"
-              className={`${cell} border-b border-border-default bg-bg-subtle text-fg-muted [font:600_12px/16px_var(--font-sans)] @max-cq-md/x-table:hidden`}
+              className={`${cell} h-(--bulk-bar-h) shrink-0 border-b border-border-default bg-bg-subtle text-fg-muted [font:600_12px/16px_var(--font-sans)] @max-cq-md/x-table:hidden`}
             >
               <input
                 type="checkbox"
@@ -281,7 +279,6 @@ export const states = defineStates([
     id: "interactive-wide",
     label: "interactive: header replaced when rows are selected (wide 800px)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Scene
         width={800}
@@ -295,7 +292,6 @@ export const states = defineStates([
     id: "none-selected",
     label: "none selected: header returns",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Scene
         width={800}
@@ -309,7 +305,6 @@ export const states = defineStates([
     id: "page-selected",
     label: "page selected: select all across pages offered",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Scene width={800} caption="wide 800px" selection={page} selected={4} />
     ),
@@ -318,7 +313,6 @@ export const states = defineStates([
     id: "all-matching",
     label: "all matching selected",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Scene width={800} caption="wide 800px" selection={all} selected={4} />
     ),
@@ -327,7 +321,6 @@ export const states = defineStates([
     id: "bottom",
     label: "bottom bar (under 720px): safe-area inset, floating",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Scene
         width={340}
@@ -341,7 +334,6 @@ export const states = defineStates([
     id: "bottom-page",
     label: "bottom bar, page selected (second line)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Scene width={340} caption="narrow 340px" selection={page} selected={4} />
     ),
@@ -350,7 +342,6 @@ export const states = defineStates([
     id: "running",
     label: "action running",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Settled>
         <Scene

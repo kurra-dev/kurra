@@ -18,7 +18,7 @@ export const innerClass = [
   "pointer-coarse:py-0 pointer-coarse:min-h-[calc(var(--control-h)+2px)]",
   "transition-colors duration-fast ease-std",
   "surface-subtle:border-border-strong-subtle surface-inset:border-border-strong-subtle",
-  "hover:border-fg-muted has-[[role=combobox]:focus-visible]:border-brand focus-ring-within",
+  "hover:border-fg-muted focus-ring-within",
   "data-[invalid]:border-verdict-block data-[invalid]:hover:border-verdict-block",
   "data-[disabled]:cursor-not-allowed data-[disabled]:border-dashed data-[disabled]:border-border-disabled data-[disabled]:bg-bg-disabled data-[disabled]:text-fg-disabled data-[disabled]:hover:border-border-disabled",
 ].join(" ");
@@ -52,7 +52,7 @@ export const contentClass =
 
 export const searchWrapClass = "shrink-0 px-1 pt-1 [padding-bottom:6px]";
 export const searchClass =
-  "h-control w-full min-w-0 rounded-control border border-border-control bg-bg-surface px-pad text-input text-fg-default outline-none placeholder:text-fg-subtle focus-ring [--focus-offset:1px] focus-visible:border-brand hover:border-fg-muted";
+  "h-control w-full min-w-0 rounded-control border border-border-control bg-bg-surface px-pad text-input text-fg-default outline-none placeholder:text-fg-subtle focus-ring [--focus-offset:1px] hover:border-fg-muted";
 
 export const listClass =
   "min-h-0 shrink overflow-y-auto overscroll-contain text-body text-fg-default max-h-[calc(var(--control-h)*8)]";

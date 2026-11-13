@@ -29,7 +29,7 @@ export const scopedValue = `inline-flex items-center ${CHIP_PAD} bg-bg-surface t
 // Overflow trigger, count-badge shaped (24px target, 44px coarse).
 export const overflowTrigger = [
   "appearance-none border-0 items-center justify-center min-target pointer-coarse:min-target-touch pad-chip",
-  "rounded-pill bg-bg-subtle text-fg-muted cursor-pointer select-none",
+  "rounded-control bg-bg-subtle text-fg-muted cursor-pointer select-none",
   "text-small-strong-tabular",
   "hover:bg-bg-inset hover:text-fg-default focus-ring",
   "forced-colors:outline forced-colors:outline-1 forced-colors:outline-[ButtonBorder]",

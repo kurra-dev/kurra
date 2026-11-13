@@ -203,7 +203,7 @@ export function Card(props: CardProps) {
       <span className="grid min-w-0 flex-1 gap-[calc(var(--space-1)/2)]">
         <span data-slot="card-title" id={titleId} className={cardTitleClass}>
           {title}
-        </span>
+        </span>{" "}
         {line ? (
           <span
             data-slot="card-description"
@@ -236,16 +236,20 @@ export function Card(props: CardProps) {
     </CardNestingContext>
   );
 
-  const name =
+  // A choice is named by its title and described by its line; a link is named by all its visible text (WCAG 2.5.3).
+  const naming =
     ariaLabel === undefined && ariaLabelledby === undefined
-      ? { "aria-labelledby": titleId }
+      ? choice
+        ? { "aria-labelledby": titleId }
+        : {}
       : { "aria-label": ariaLabel, "aria-labelledby": ariaLabelledby };
   const common = {
     ...(rest as object),
-    ...name,
+    ...naming,
     "aria-describedby":
-      [ariaDescribedby, line ? lineId : undefined].filter(Boolean).join(" ") ||
-      undefined,
+      [ariaDescribedby, choice && line ? lineId : undefined]
+        .filter(Boolean)
+        .join(" ") || undefined,
     "data-slot": "card",
     "data-variant": variant,
     ...(selected ? { "data-selected": "" } : {}),

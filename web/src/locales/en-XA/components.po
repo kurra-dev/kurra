@@ -3991,7 +3991,7 @@ msgstr ""
 msgid "shell.scope-list-label"
 msgstr ""
 
-#. Accessible name of the button that shows the current organization and tenant and opens the switcher.
+#. Accessible name of the button that shows the current organization and tenant and opens the switcher. It starts with the two names because they are the button's visible text.
 #. js-lingui-explicit-id
 #: src/components/shell/shell.messages.ts
 msgid "shell.scope-name"

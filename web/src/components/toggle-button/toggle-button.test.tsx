@@ -317,9 +317,9 @@ describe("ToggleButton", () => {
     expect(slot().querySelector("svg")).not.toBeNull();
     expect(meaning()).not.toBe(unpressed);
     const cls = toggleButtonVariants();
-    expect(cls).toContain("data-[state=on]:bg-brand-tint");
+    expect(cls).toContain("data-[state=on]:bg-brand-row");
     expect(cls).toContain("data-[state=on]:border-brand");
-    expect(cls).toContain("data-[state=on]:text-brand");
+    expect(cls).toContain("data-[state=on]:text-fg-default");
   });
 
   it("V8 TGB-02 G-83 [unit] with no leading the 16px glyph slot is still there, empty while unpressed", () => {

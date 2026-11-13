@@ -75,7 +75,7 @@ test.describe("empty-state browser behavior", () => {
           .locator(ROOT)
           .evaluate((e) => getComputedStyle(e).paddingTop),
       ).toBe(narrow ? "32px" : "48px");
-      // The specimen's "full width" rule resolves against a shrink-wrapped row, so the button stays intrinsic (the handoff notes).
+      // The specimen's "full width" rule resolves against a shrink-wrapped row, so the button stays intrinsic.
       const button = await box(page, '[data-slot="button"]');
       expect(button.width).toBeLessThan(200);
       expect(

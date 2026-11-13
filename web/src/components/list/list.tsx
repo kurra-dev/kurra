@@ -664,7 +664,9 @@ export function List<TItem extends Id>(props: ListProps<TItem>) {
   const first = virtualItems[0];
   const last = virtualItems[virtualItems.length - 1];
   const before = first?.start ?? 0;
-  const after = last ? virtualizer.getTotalSize() - last.end : 0;
+  // An empty window still reserves the full height: the viewport is sized by its content, and at 0px
+  // the virtualizer would never mount a row.
+  const after = windowed ? virtualizer.getTotalSize() - (last?.end ?? 0) : 0;
   const Spacer = (isListbox ? "div" : "li") as "li";
 
   let body: ReactNode;

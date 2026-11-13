@@ -329,7 +329,8 @@ test.describe("add", () => {
     await mockRegistries(page, newWorld());
     await page.goto(`${BASE}?new=docker`);
     const dialog = formOf(page, "Add mirror");
-    await dialog.getByLabel(/^Slug/).fill("quay");
+    // A host-addressed ecosystem asks for the platform hostname in place of the slug.
+    await dialog.getByLabel(/^Platform hostname/).fill("quay");
     await expect(
       dialog.getByText(/https:\/\/quay\.<base domain>/),
     ).toBeVisible();
@@ -444,8 +445,7 @@ test.describe("delivery mode", () => {
     await expect(control(form)).toContainText(
       "Inherit from tenant (currently: Redirect to storage) (default)",
     );
-    await expect(form).toContainText("over https");
-    await expect(form).toContainText("recorded in the audit log");
+    await expect(form).toContainText("via the public endpoint");
     await form.getByLabel(/^Slug/).fill("corp-npm");
     await form.getByLabel(/^Upstream URL/).fill("https://npm.corp.example");
     await form.getByRole("button", { name: "Add mirror" }).click();
@@ -511,7 +511,7 @@ test.describe("delivery mode", () => {
     );
     await page.goto(`${BASE}?new=npm`);
     const form = formOf(page, "Add mirror");
-    await expect(form).toContainText("can't create presigned URLs");
+    await expect(form).toContainText("bucket has no public endpoint");
     await expect(
       form.getByRole("link", { name: "Open object storage" }),
     ).toHaveAttribute("href", "/dashboard/registry/storage");

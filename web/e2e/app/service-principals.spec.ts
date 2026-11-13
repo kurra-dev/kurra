@@ -108,7 +108,12 @@ test.describe("gates", () => {
         .getByRole("navigation", { name: "Primary" })
         .getByRole("link", { name: /^Service principals/ }),
     ).toHaveCount(0);
-    expect(paths.filter((p) => p.includes("service-principals"))).toEqual([]);
+    // API calls only: the dev server also serves the screen's own modules under paths that name it.
+    expect(
+      paths.filter(
+        (p) => p.startsWith("/api/") && p.includes("service-principals"),
+      ),
+    ).toEqual([]);
   });
 
   test("an auditor reads the list; changing anything is unavailable with the reason", async ({

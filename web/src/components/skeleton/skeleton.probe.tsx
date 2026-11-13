@@ -3,6 +3,8 @@
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 
+import { I18nProvider } from "@/lib/i18n";
+
 import { SkeletonPanel, SkeletonRegion, SkeletonTableRows } from "./index";
 
 // Browser-test probe, loaded by e2e/components/skeleton.spec.ts through Vite (not part of the public API).
@@ -75,13 +77,16 @@ function Probe({
 
 export function mountProbe(host: HTMLElement, kind: Kind) {
   const holder: { set: (v: Status) => void } = { set: () => {} };
+  // Its own root, so it gets none of the harness's providers; the shared ones are already mounted once.
   createRoot(host).render(
-    <Probe
-      kind={kind}
-      expose={(s) => {
-        holder.set = s;
-      }}
-    />,
+    <I18nProvider syncDocument={false}>
+      <Probe
+        kind={kind}
+        expose={(s) => {
+          holder.set = s;
+        }}
+      />
+    </I18nProvider>,
   );
   return holder;
 }

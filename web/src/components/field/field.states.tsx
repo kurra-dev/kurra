@@ -15,9 +15,6 @@ import {
   useFieldContext,
 } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
-
 // Scaffolding: the panel is the surface; the control is the real TextInput reading the Field (CC-26).
 const panel =
   "box-border w-full min-w-0 rounded-panel border border-border-default bg-bg-surface p-4";
@@ -41,7 +38,7 @@ function StandInInput({
 }
 
 // The specimen draws the validating spinner absolutely inside a 32px box; the real text-input suffix slot makes
-// the box 34px (see text-input HANDOFFS), so this one state stays a native stand-in.
+// the box 34px, so this one state stays a native stand-in.
 function SpecimenSpinnerInput() {
   const ctx = useFieldContext();
   return (
@@ -124,7 +121,6 @@ const specimenStates = defineStates([
   {
     id: "error-replaces-help",
     label: "error (replaces help)",
-    mask: MASK,
     widths: [360, 840, 1280],
     render: () => (
       <div className={panel}>
@@ -141,7 +137,6 @@ const specimenStates = defineStates([
   {
     id: "validating-async",
     label: "validating (async)",
-    mask: MASK,
     widths: [360, 840, 1280],
     render: () => (
       <div className={panel}>
@@ -175,7 +170,6 @@ const specimenStates = defineStates([
   {
     id: "read-only",
     label: "read-only",
-    mask: MASK,
     widths: [360, 840, 1280],
     render: () => (
       <div className={panel}>

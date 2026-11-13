@@ -10,7 +10,7 @@ export const textareaVariants = cva(
     "max-h-[calc(min(var(--x-textarea-max-rows),var(--x-textarea-cap,999))*1lh+2*var(--space-2)+2px)]",
     "[@media(max-height:639px)]:[--x-textarea-cap:6]",
     "transition-colors duration-fast ease-std [&:read-write]:hover:border-fg-muted",
-    "focus-visible:border-brand focus-visible:outline-solid focus-visible:outline-(length:--focus-w) focus-visible:outline-brand focus-visible:outline-offset-1",
+    "focus-visible:outline-solid focus-visible:outline-(length:--focus-w) focus-visible:outline-brand focus-visible:outline-offset-1",
     "read-only:cursor-default read-only:border-border-default read-only:bg-bg-subtle",
     "data-[unavailable]:border-dashed data-[unavailable]:border-border-disabled data-[unavailable]:bg-bg-disabled data-[unavailable]:text-fg-disabled",
     "disabled:cursor-not-allowed disabled:border-dashed disabled:border-border-disabled disabled:bg-bg-disabled disabled:text-fg-disabled disabled:placeholder:text-fg-disabled",

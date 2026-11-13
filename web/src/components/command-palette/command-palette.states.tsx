@@ -131,16 +131,6 @@ export const states = defineStates([
       "open, empty query (Recent, Go to, Actions; one action disabled by permission)",
     visual: false,
     widths: [360, 840, 1280],
-    knownSpecDefect: {
-      pixels: 4663,
-      pixelsByCase: {
-        light: { 360: 1885, 840: 4663, 1280: 4600 },
-        dark: { 360: 1097, 840: 2933, 1280: 2911 },
-      },
-      specSelector: ".k-kbd",
-      reason:
-        "The specimen key chips use .k-kbd: words up, down and enter, one chip for a chain (g r) and 5px padding; the real Kbd draws arrow glyphs, Enter, one chip per key with the word then, and 4px padding.",
-    },
     render: () => (
       <StaticPalette
         query=""
@@ -159,16 +149,6 @@ export const states = defineStates([
     label: "typing: package results with match highlight",
     visual: false,
     widths: [360, 840, 1280],
-    knownSpecDefect: {
-      pixels: 16868,
-      pixelsByCase: {
-        light: { 360: 13790, 840: 16813, 1280: 16868 },
-        dark: { 360: 13676, 840: 15753, 1280: 15810 },
-      },
-      specSelector: ".x-command-palette-row",
-      reason:
-        "The specimen files Packages before Go to (contract: Recent, Go to, Actions, Packages), draws plain npm Allowed text where the real EcosystemTile and VerdictPill are, sets package names in sans (CMD-08: mono) and hand-draws a fuzzy match highlight; its key chips differ as in open-empty.",
-    },
     render: () => (
       <StaticPalette
         query="lod"
@@ -187,16 +167,6 @@ export const states = defineStates([
     label: "loading package results",
     visual: false,
     widths: [360, 840, 1280],
-    knownSpecDefect: {
-      pixels: 3446,
-      pixelsByCase: {
-        light: { 360: 655, 840: 3446, 1280: 3441 },
-        dark: { 360: 618, 840: 2466, 1280: 2460 },
-      },
-      specSelector: ".k-kbd, .x-command-palette-list",
-      reason:
-        "The specimen key chips differ as in open-empty, and it files the search row under Go to where the contract (open question 5, additions Q1) makes it the first Actions row.",
-    },
     render: () => (
       <StaticPalette
         query="lodash"
@@ -214,16 +184,6 @@ export const states = defineStates([
     label: "no results",
     visual: false,
     widths: [360, 840, 1280],
-    knownSpecDefect: {
-      pixels: 3106,
-      pixelsByCase: {
-        light: { 360: 316, 840: 3106, 1280: 3100 },
-        dark: { 360: 291, 840: 2139, 1280: 2130 },
-      },
-      specSelector: ".k-kbd",
-      reason:
-        "The specimen key chips differ as in open-empty (words, one chip per chain, 5px padding).",
-    },
     render: () => (
       <StaticPalette query="lodashh" groups={empty} value="" status="ready" />
     ),
@@ -233,16 +193,6 @@ export const states = defineStates([
     label: "package search error",
     visual: false,
     widths: [360, 840, 1280],
-    knownSpecDefect: {
-      pixels: 32280,
-      pixelsByCase: {
-        light: { 360: 24777, 840: 31580, 1280: 32280 },
-        dark: { 360: 24908, 840: 30630, 1280: 31323 },
-      },
-      specSelector: ".x-command-palette-err",
-      reason:
-        "The specimen draws the error as a centered hand-made line with a warning glyph; the contract slot is the real InlineAlert tone error (bordered box, 2px taller).",
-    },
     render: () => (
       <StaticPalette
         query="lod"

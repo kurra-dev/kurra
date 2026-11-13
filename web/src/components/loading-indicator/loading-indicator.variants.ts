@@ -13,10 +13,10 @@ export const progressVariants = cva(
 );
 
 export const trackVariants = cva(
-  "relative box-border h-meter w-full min-w-40 overflow-hidden rounded-pill bg-bg-inset contrast-more:border contrast-more:border-border-strong forced-colors:border forced-colors:border-[CanvasText]",
+  "relative box-border h-meter w-full min-w-40 overflow-hidden rounded-sm bg-bg-inset contrast-more:border contrast-more:border-border-strong forced-colors:border forced-colors:border-[CanvasText]",
 );
 
-export const fillVariants = cva("absolute rounded-pill bg-brand", {
+export const fillVariants = cva("absolute rounded-sm bg-brand", {
   variants: {
     mode: {
       determinate:

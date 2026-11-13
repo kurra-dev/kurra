@@ -3,8 +3,6 @@ import { defineStates } from "@/gallery/types";
 
 import { InlineAlert, type InlineAlertTone } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const noop = () => {};
 
@@ -12,7 +10,6 @@ export const states = defineStates([
   {
     id: "info",
     label: "info",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <InlineAlert
@@ -27,7 +24,6 @@ export const states = defineStates([
   {
     id: "success",
     label: "success",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <InlineAlert
@@ -42,7 +38,6 @@ export const states = defineStates([
   {
     id: "warning",
     label: "warning",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <InlineAlert
@@ -58,7 +53,6 @@ export const states = defineStates([
   {
     id: "error-with-action",
     label: "error with action",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <InlineAlert
@@ -73,7 +67,6 @@ export const states = defineStates([
   {
     id: "error-summary",
     label: "error summary (3 or more form errors): one alert, links to fields",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <InlineAlert tone="error" title="3 fields need attention">
@@ -94,7 +87,6 @@ export const states = defineStates([
   {
     id: "narrow-360-forced",
     label: "narrow 360 (forced): action full width",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       // Scaffolding: the specimen forces the narrow tier with a class; a 360px named container does it here.

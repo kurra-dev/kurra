@@ -2,7 +2,7 @@
 
 Every dependency the component plan needs is installed up front (`package.json` plus the committed
 `package-lock.json`), so parallel component work never edits either file. If a component genuinely
-needs something else, put it in that component's the handoff notes; the coordinator adds it.
+needs something else, add it here with its purpose.
 
 Source of the list: the component dependency map (sections 2, 5, 6) and the frontend stack notes.
 Installed with plain `npm install` on Node 26.7 / npm 11.19. No `--force`,
@@ -64,9 +64,9 @@ Ranges are the floors; the lockfile pins what was resolved on 2026-09-29.
 | @testing-library/react, /jest-dom, /user-event                                | ^16.0.0, ^6.6.0, ^14.6.0  | 16.3.3, 6.9.1, 14.6.7                 |                                                                                               |
 | jest-axe, @types/jest-axe, axe-core                                           | ^11.0.0, ^3.5.9, ^4.13.0  | 11.0.0, 3.5.9, 4.13.0                 | Vitest integration via `expect.extend(toHaveNoViolations)` in `src/test/setup.ts`             |
 | @playwright/test, @axe-core/playwright                                        | ^1.62.1, ^4.13.0          | 1.63.0, 4.13.0                        | Chromium only (`npx playwright install chromium`)                                             |
-| pixelmatch, pngjs, @types/pngjs                                               | ^7.1.0, ^7.0.0, ^6.0.5    | 7.2.0, 7.0.0, 6.0.5                   | Visual diff                                                                                   |
+| pixelmatch, pngjs, @types/pngjs                                               | ^7.1.0, ^7.0.0, ^6.0.5    | 7.2.0, 7.0.0, 6.0.5                   | Screenshot pixel checks in a few browser cases                                                |
 | tsx                                                                           | ^4.19.0                   | 4.23.15                               | Runs `scripts/*.ts`                                                                           |
-| @fontsource/geist, @fontsource/geist-mono                                     | ^5.3.0                    | 5.3.0                                 | The pinned font files used by the harness AND the reference capture (see CONTRIBUTING, fonts) |
+| @fontsource/geist, @fontsource/geist-mono                                     | ^5.3.0                    | 5.3.0                                 | The pinned font files used by the harness (see CONTRIBUTING, fonts)                           |
 | @types/d3-scale, @types/d3-shape, @types/node, @types/react, @types/react-dom |                           | 4.0.9, 3.2.0, 22.20.4, 19.3.0, 19.3.0 |                                                                                               |
 
 `src/test/deps.smoke.test.ts` imports every runtime dependency and exercises the entry point the

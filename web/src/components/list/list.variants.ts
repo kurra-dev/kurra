@@ -1,8 +1,10 @@
 import { cva, type VariantProps } from "class-variance-authority";
 
+import { quietRowLinks } from "../link/link.variants";
+
 // Surface, container and windowing of the list root. Row rules live in `listItemVariants`.
 export const listVariants = cva(
-  "@container/x-list m-0 block w-full min-w-0 list-none rounded-panel border border-border-default bg-bg-surface p-0",
+  `@container/x-list m-0 block w-full min-w-0 list-none rounded-panel border border-border-default bg-bg-surface p-0 ${quietRowLinks}`,
   {
     variants: {
       variant: { "two-line": "", "single-line": "" },

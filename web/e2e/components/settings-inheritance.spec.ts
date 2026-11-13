@@ -1,30 +1,13 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import fs from "node:fs";
 import path from "node:path";
 
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
+import { COARSE_CONTEXT_OPTIONS } from "../support/chromium";
+import { VISUAL_DIR } from "../support/manifest";
+import { expectNoAxeViolations, openState } from "../support/visual";
 
-import {
-  COARSE_CONTEXT_OPTIONS,
-  CONTEXT_OPTIONS,
-  SCREENSHOT_OPTIONS,
-} from "../support/chromium";
-import { outPaths, readManifest, VISUAL_DIR } from "../support/manifest";
-import {
-  expectNoAxeViolations,
-  knownCeiling,
-  NOISE_FLOOR_PIXELS,
-  openState,
-  padToSize,
-  PIXEL_THRESHOLD,
-} from "../support/visual";
-
-// The specimen draws one live demo and no `.state` cell: every state is `visual: false`. Rows below prove the
-// contract in the real browser; the last block diffs the demo (`#c-settings-inheritance .x-sih`) with the
-// `specimen` state. The specimen still draws the earlier Override flow and comparison table (see HANDOFFS).
+// Every state is `visual: false`; the rows below prove the contract in the real browser.
 const SLUG = "settings-inheritance";
 type Theme = "light" | "dark";
 const THEMES: Theme[] = ["light", "dark"];
@@ -196,7 +179,7 @@ test.describe("settings-inheritance states", () => {
       );
     });
 
-    // P9 the pairs of contract 5.3 as built (settings-row draws the overridden chip subtle, see HANDOFFS).
+    // P9 the pairs of contract 5.3 as built (settings-row draws the overridden chip subtle).
     test(`P9 [contrast][${theme}]: chips, the organization minimum and the below-minimum warning reach 4.5`, async ({
       page,
     }) => {
@@ -366,184 +349,3 @@ test.describe("settings-inheritance flows", () => {
     await expect(page.getByText("Left the page")).toBeVisible();
   });
 });
-
-// ---------------------------------------------------------------------------------------------------------
-// Pixel comparison with the specimen demo (`#c-settings-inheritance .x-sih`), same approach as form-layout.
-const SPECIMEN = path.join(VISUAL_DIR, "ds", "dist", "component-spec.html");
-const FONTS = [
-  ["geist", ["400", "500", "600"]],
-  ["geist-mono", ["400", "500"]],
-] as const;
-const fontCss = () =>
-  FONTS.flatMap(([pkg, weights]) =>
-    weights.map((w) =>
-      fs
-        .readFileSync(
-          path.resolve("node_modules", "@fontsource", pkg, `${w}.css`),
-          "utf8",
-        )
-        .replaceAll("url(./files/", `url(/__fonts__/${pkg}/files/`),
-    ),
-  ).join("\n");
-
-const SETUP_CSS = `
-.hero,.ctl,.layout{display:none!important}
-#ref-root{margin:0;padding:0;width:max-content}
-#ref-root .cmp{padding:0!important;border:0!important;gap:0!important}
-#ref-root .cmp-h,#ref-root .viol,#ref-root .top-rules{display:none!important}
-#ref-root .stage-wrap{max-width:none!important;flex:none}
-.x-cef-bar,[data-sih-toast]{display:none!important}
-`;
-
-async function openSpecimen(page: Page, width: number, theme: string) {
-  await page.route("http://spec.local/**", async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/component-spec.html")
-      return route.fulfill({
-        path: SPECIMEN,
-        contentType: "text/html; charset=utf-8",
-      });
-    const m = /^\/__fonts__\/([^/]+)\/files\/([^/]+)$/.exec(url.pathname);
-    if (m?.[1] && m[2])
-      return route.fulfill({
-        path: path.resolve("node_modules", "@fontsource", m[1], "files", m[2]),
-        contentType: "font/woff2",
-      });
-    return route.abort();
-  });
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.addInitScript(
-    ({ w }) =>
-      localStorage.setItem(
-        "kurra-spec",
-        JSON.stringify({
-          theme: "light",
-          contrast: "normal",
-          density: "comfortable",
-          vp: "custom",
-          w,
-          h: 800,
-          viol: false,
-        }),
-      ),
-    { w: width },
-  );
-  await page.goto("http://spec.local/component-spec.html");
-  await page.addStyleTag({ content: fontCss() });
-  await page.evaluate(
-    ({ css, w, t }) => {
-      const st = document.createElement("style");
-      st.textContent = css;
-      document.head.appendChild(st);
-      const root = document.createElement("div");
-      root.id = "ref-root";
-      document.body.appendChild(root);
-      const art = document.getElementById("c-settings-inheritance")!;
-      root.appendChild(art);
-      art
-        .querySelectorAll<HTMLElement>(".stage-wrap")
-        .forEach((wrap) => (wrap.style.width = `${w + 2}px`));
-      window.dispatchEvent(new Event("resize"));
-      document.documentElement.setAttribute("data-theme", t);
-      document.body.setAttribute("data-density", "comfortable");
-    },
-    { css: SETUP_CSS, w: width, t: theme },
-  );
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise<void>((r) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => r())),
-    );
-  });
-}
-
-const PAIRS = [
-  {
-    id: "specimen",
-    compare: false,
-    selector:
-      ".x-sih-row, .x-sih-val, .x-sih-chip, .x-composite-panel, .x-composite-bar",
-    reason:
-      "specimen hand-draws the row (240px label column, chips after the control, 96px inputs, spans for values), its own panel header (font t-sub, 12px padding) and toggle; the real settings-row, panel, number-input, switch and chip are taller and place the chip beside the label",
-  },
-];
-const known = (id: string) => {
-  const d = readManifest()[SLUG]?.find((st) => st.id === id)?.knownSpecDefect;
-  if (!d) throw new Error(`${SLUG}/${id} has no knownSpecDefect`);
-  return d;
-};
-
-for (const pair of PAIRS) {
-  for (const theme of THEMES) {
-    for (const width of [360, 840, 1280]) {
-      test(`specimen demo pixel match ${pair.id} [${theme}, ${width}px]`, async ({
-        browser,
-      }) => {
-        test.setTimeout(120_000);
-        const ctx = await browser.newContext({
-          ...CONTEXT_OPTIONS,
-          viewport: { width: 1600, height: 1400 },
-        });
-        const spec = await ctx.newPage();
-        await openSpecimen(spec, width, theme);
-        const demo = spec.locator("#c-settings-inheritance .x-sih").first();
-        await demo.scrollIntoViewIfNeeded();
-        const b = (await demo.boundingBox())!;
-        const cw =
-          Math.abs(b.width - Math.round(b.width)) < 0.02
-            ? Math.round(b.width)
-            : Number(b.width.toFixed(3));
-        const refBuf = await demo.screenshot(SCREENSHOT_OPTIONS);
-        const ours = await ctx.newPage();
-        await ours.setViewportSize({ width: width + 64, height: 1800 });
-        await ours.goto(
-          `/?${new URLSearchParams({ c: SLUG, s: pair.id, theme, w: String(width), density: "comfortable", pointer: "fine", cw: String(cw) })}`,
-        );
-        await ours.waitForFunction(() => window.__KURRA_READY__ === true);
-        await ours.evaluate(() => document.fonts.ready);
-        const actBuf = await ours
-          .locator(".harness .state > :not(.lbl)")
-          .first()
-          .screenshot(SCREENSHOT_OPTIONS);
-        const out = outPaths(SLUG, pair.id, theme, width);
-        fs.mkdirSync(path.dirname(out.actual), { recursive: true });
-        fs.writeFileSync(out.actual, actBuf);
-        fs.writeFileSync(out.reference, refBuf);
-        const r0 = PNG.sync.read(refBuf);
-        const a0 = PNG.sync.read(actBuf);
-        const W = Math.max(r0.width, a0.width);
-        const H = Math.max(r0.height, a0.height);
-        const ref = padToSize(r0, W, H);
-        const act = padToSize(a0, W, H);
-        const diff = new PNG({ width: W, height: H });
-        const n = pixelmatch(ref.data, act.data, diff.data, W, H, {
-          threshold: PIXEL_THRESHOLD,
-          includeAA: true,
-        });
-        fs.writeFileSync(out.diff, PNG.sync.write(diff));
-        const ceiling = knownCeiling(known(pair.id), theme, width);
-        fs.writeFileSync(
-          out.json,
-          JSON.stringify(
-            {
-              diffPixels: n,
-              ceiling,
-              sizeSpec: [r0.width, r0.height],
-              sizeActual: [a0.width, a0.height],
-              reason: pair.reason,
-              specSelector: pair.selector,
-            },
-            null,
-            2,
-          ),
-        );
-        console.log(
-          `known spec defect ${SLUG}/${pair.id} ${theme} ${width}: ${n} px (ceiling ${ceiling}), spec ${r0.width}x${r0.height} vs ${a0.width}x${a0.height}`,
-        );
-        await ctx.close();
-        expect(r0.width).toBe(a0.width);
-        expect(n <= NOISE_FLOOR_PIXELS || n <= ceiling).toBe(true);
-      });
-    }
-  }
-}

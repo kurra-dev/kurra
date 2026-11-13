@@ -5,7 +5,6 @@ import { defineStates } from "@/gallery/types";
 
 import { NumberInput } from "./index";
 
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding: label, help and error text belong to `field`.
@@ -33,7 +32,6 @@ export const states = defineStates([
   {
     id: "plain-default",
     label: "plain, default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Cell label="Rate limit" htmlFor="x-text-n1">
@@ -54,7 +52,6 @@ export const states = defineStates([
   {
     id: "stepper-focus",
     label: "stepper, focus",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "focus",
     render: () => (
@@ -79,7 +76,6 @@ export const states = defineStates([
   {
     id: "stepper-at-max",
     label: "stepper at max",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Cell label="Token lifetime">
@@ -102,7 +98,6 @@ export const states = defineStates([
   {
     id: "formatted-on-blur",
     label: "formatted on blur",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Cell label="Rate limit">
@@ -123,7 +118,6 @@ export const states = defineStates([
   {
     id: "error-value-kept",
     label: "error (value kept)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Cell label="Token lifetime">
@@ -154,7 +148,6 @@ export const states = defineStates([
     label: "disabled",
     // G-17: a disabled unit is exempt from contrast.
     axeDisable: ["color-contrast"],
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Cell label="Rate limit">
