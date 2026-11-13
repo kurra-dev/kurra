@@ -29,6 +29,6 @@ export const collapseClass =
 
 export const skeletonClass = "inline-block h-[14px] w-[80px] align-baseline";
 
-export const menuClass = "mt-1 w-[200px] rounded-dialog p-1";
+export const menuClass = "mt-1 w-[200px] rounded-panel p-1";
 export const menuLinkClass =
   "h-8 min-h-0 w-full no-underline max-w-none px-2 text-fg-muted data-[highlighted]:text-fg-default pointer-coarse:h-menu-link";

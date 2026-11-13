@@ -2,7 +2,7 @@
 export const bulkBarBase =
   "flex items-center gap-3 border border-solid border-border-default border-t-2 border-t-brand bg-bg-surface px-3 text-fg-default forced-colors:shadow-none";
 
-export const bulkBarHeader = "min-h-row rounded-t-panel";
+export const bulkBarHeader = "h-(--bulk-bar-h) shrink-0 rounded-t-panel";
 
 export const bulkBarBottom =
   "bottom-2! mx-2 mt-auto mb-2 min-h-14 flex-wrap rounded-panel pt-2 pb-safe-2 shadow-menu forced-colors:border-t-2 animate-in fade-in-0 slide-in-from-bottom-2 duration-base ease-out motion-reduce:slide-in-from-bottom-0";

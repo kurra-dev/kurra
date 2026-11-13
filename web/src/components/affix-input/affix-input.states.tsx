@@ -5,8 +5,6 @@ import { defineStates } from "@/gallery/types";
 
 import { AffixInput } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding: label, help and error text belong to `field`.
@@ -34,7 +32,6 @@ export const states = defineStates([
   {
     id: "prefix-default",
     label: "prefix, default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Upstream URL" htmlFor="x-text-ap1">
@@ -56,7 +53,6 @@ export const states = defineStates([
   {
     id: "prefix-focus",
     label: "prefix, focus (group outline)",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "focus-visible",
     render: () => (
@@ -81,7 +77,6 @@ export const states = defineStates([
   {
     id: "suffix",
     label: "suffix",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Retention" htmlFor="x-text-ap3">
@@ -98,7 +93,6 @@ export const states = defineStates([
   {
     id: "icon-button-affix-copy",
     label: "icon-button affix (Copy)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Upstream URL" htmlFor="x-text-ap4">
@@ -118,7 +112,6 @@ export const states = defineStates([
   {
     id: "error",
     label: "error",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Field label="Upstream URL" htmlFor="x-text-ap5">
@@ -143,7 +136,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled",
-    mask: MASK,
     widths: WIDTHS,
     // G-17 exempts a disabled control from contrast.
     axeDisable: ["color-contrast"],

@@ -211,7 +211,7 @@ test.describe("results", () => {
     ]);
   });
 
-  test("landing: search sits directly above the centered pills, the group vertically centered", async ({
+  test("landing: search sits directly above the centered pills, the group about 40% down the page", async ({
     page,
   }) => {
     await mockApi(page);
@@ -230,10 +230,12 @@ test.describe("results", () => {
     expect(
       Math.abs(list.x + list.width / 2 - (m.x + m.width / 2)),
     ).toBeLessThan(4);
-    // Group is vertically centered within the page area (prompt line sits under it).
+    // The free space is split 2:3 around the group (the prompt line sits under it), so it sits above the middle.
     const top = s.y - m.y;
     const bottom = m.y + m.height - (list.y + list.height);
-    expect(Math.abs(top - bottom)).toBeLessThan(120);
+    expect(top).toBeLessThan(bottom);
+    expect(top / (top + bottom)).toBeGreaterThan(0.3);
+    expect(top / (top + bottom)).toBeLessThan(0.5);
     expect(top).toBeGreaterThan(80);
   });
 
@@ -243,7 +245,9 @@ test.describe("results", () => {
     await mockApi(page);
     await page.goto(`${BASE}?q=zzzz-none`);
     await expect(page.getByText("No matching packages")).toBeVisible();
-    await expect(page.getByText(/may not be cached yet/)).toBeVisible();
+    await expect(
+      page.getByText(/A package appears here after a client first requests it/),
+    ).toBeVisible();
     await page
       .getByRole("button", { name: "Clear search and filters" })
       .click();
@@ -253,16 +257,36 @@ test.describe("results", () => {
     ).toBeVisible();
   });
 
-  test("a failed search shows the error and Retry recovers", async ({
+  test("a failed search shows the error and Try again recovers", async ({
     page,
   }) => {
-    await mockApi(page, { artifactFailures: 2 });
+    // The search fails, through the app's own automatic retry, until the person asks again.
+    await mockApi(page);
+    let fail = true;
+    await page.route(
+      (url) => url.pathname.endsWith("/artifacts"),
+      (route) =>
+        fail
+          ? route.fulfill({
+              status: 500,
+              json: {
+                error: {
+                  code: "internal_error",
+                  message: "database unavailable",
+                },
+              },
+            })
+          : route.fallback(),
+    );
     await page.goto(`${BASE}?q=lodash`);
     await expect(
-      page.getByText(/Could not load packages\. Try again/),
+      page.getByText(
+        /Couldn't load packages Something went wrong on the server\. Try again\./,
+      ),
     ).toBeVisible({ timeout: 4_000 });
     await expect(page.getByText(/database unavailable/)).toHaveCount(0);
-    await page.getByRole("button", { name: "Retry" }).click();
+    fail = false;
+    await page.getByRole("button", { name: "Try again" }).click();
     await expect(option(page, /lodash/)).toBeVisible();
   });
 
@@ -279,7 +303,7 @@ test.describe("results", () => {
     await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
       0,
     );
-    await expect(page.getByText("All 60 packages shown")).toBeVisible();
+    await expect(page.getByText("Showing all 60 packages")).toBeVisible();
     expect(rec.artifacts.map((q) => q.get("cursor"))).toEqual([
       null,
       "25",

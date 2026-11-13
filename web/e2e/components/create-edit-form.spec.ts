@@ -515,7 +515,7 @@ test.describe("create-edit-form browser behavior", () => {
         );
       expect(tracks).toBe(columns);
       const form = page.locator("form[data-variant=page]");
-      // The unavailable primary's screen-reader-only description (tooltip) sits 1px past the form's edge (see HANDOFFS);
+      // The unavailable primary's screen-reader-only description (tooltip) sits 1px past the form's edge;
       // every visible box must stay inside it, and so must the document.
       expect(
         await form.evaluate((el) => {

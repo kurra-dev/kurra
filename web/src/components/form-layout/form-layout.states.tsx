@@ -444,19 +444,6 @@ export const states = defineStates([
     label: "Add upstream, 3 fields need attention",
     visual: false,
     widths: [360, 840, 1280],
-    // Compared by e2e/components/form-layout.spec.ts against the specimen demo panel (no .state cell).
-    knownSpecDefect: {
-      pixels: 85100,
-      pixelsByCase: {
-        light: { 360: 54200, 840: 72900, 1280: 85100 },
-        dark: { 360: 54200, 840: 72900, 1280: 85100 },
-      },
-      allowSizeMismatch: true,
-      specSelector:
-        ".x-actions-sum, .x-actions-fs+.x-actions-fs, .x-actions-two, .x-actions-foot",
-      reason:
-        "The specimen hand-draws the summary (.x-actions-sum, not inline-alert), spaces sections 16px not 32px (FRM-07), uses 2fr 1fr columns and stacks the footer under 480 (contract: equal columns, under 360).",
-    },
     render: () => <AddUpstream failed />,
   },
   {
@@ -464,18 +451,6 @@ export const states = defineStates([
     label: "Add upstream, 2 fields need attention (no summary)",
     visual: false,
     widths: [360, 840, 1280],
-    knownSpecDefect: {
-      pixels: 24200,
-      pixelsByCase: {
-        light: { 360: 6900, 840: 16900, 1280: 24200 },
-        dark: { 360: 6900, 840: 16900, 1280: 24200 },
-      },
-      allowSizeMismatch: true,
-      specSelector:
-        ".x-actions-fs+.x-actions-fs, .x-actions-two, .x-actions-foot",
-      reason:
-        "The specimen spaces sections 16px not 32px (FRM-07), uses 2fr 1fr columns and stacks the footer under 480 (contract: equal columns, under 360); its own summary is hidden in this comparison (scaffold).",
-    },
     render: () => <AddUpstream failed two />,
   },
   {

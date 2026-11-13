@@ -4,9 +4,6 @@ import { defineStates } from "@/gallery/types";
 
 import { Banner } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-// The busy slot of Button holds an invisible spinner: only visible glyphs are masked.
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const noop = () => undefined;
 
@@ -32,7 +29,6 @@ export const states = defineStates([
   {
     id: "info-dismissible",
     label: "info, dismissible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Banner
@@ -51,7 +47,6 @@ export const states = defineStates([
   {
     id: "warning-dismissible",
     label: "warning, dismissible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Banner
@@ -68,7 +63,6 @@ export const states = defineStates([
   {
     id: "critical-not-dismissible",
     label: "critical, not dismissible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Banner
@@ -85,7 +79,6 @@ export const states = defineStates([
     id: "action-hover-and-focus-visible",
     label: "action hover and focus-visible",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <FocusAction>
@@ -104,7 +97,6 @@ export const states = defineStates([
   {
     id: "narrow-360-forced",
     label: "narrow 360 (forced): action under the text, full width",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       // Scaffolding for the specimen's .x-feedback-w360: a 360px column that is its own vp container.
@@ -125,7 +117,6 @@ export const states = defineStates([
   {
     id: "auto-reflows-at-480",
     label: "auto: reflows at 480 with the simulator",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Banner
@@ -142,7 +133,6 @@ export const states = defineStates([
   {
     id: "merged",
     label: 'merged: highest severity wins, "+1 more"',
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Banner

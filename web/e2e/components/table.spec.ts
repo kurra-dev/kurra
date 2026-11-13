@@ -133,7 +133,7 @@ test.describe("table browser behavior", () => {
       else expect(got.line2, `${w} facts on line 2`).toBeGreaterThan(10);
       expect(got.facts, `${w} facts`).toBe(w >= 480 ? 3 : w >= 360 ? 2 : 1);
       expect(got.more, `${w} more`).toBe(w < 360);
-      if (w < 360) expect(got.moreText).toContain("+2");
+      if (w < 360) expect(got.moreText).toContain("2 more");
     }
   });
 
@@ -233,14 +233,14 @@ test.describe("table browser behavior", () => {
           document.querySelector('[data-slot="table-row"]') as HTMLElement
         ).getBoundingClientRect().height,
     );
-    expect(registry).toBe(44);
+    expect(registry).toBe(40);
     await expect(page.locator('[data-slot="table"]')).toHaveAttribute(
       "data-density",
       "comfortable",
     );
   });
 
-  test("P4 TBL-06 TBL-07 TBL-08 [visual]: numeric right aligned with tabular figures, header alignment equal, middle truncation with tooltip on focus, en dash", async ({
+  test("P4 TBL-06 TBL-07 TBL-08 [visual]: numeric right aligned with tabular figures, header alignment equal, middle truncation with tooltip on focus, blank empty cell", async ({
     page,
   }) => {
     await open(page, "packages-rest", { root: 1100 });
@@ -270,7 +270,9 @@ test.describe("table browser behavior", () => {
     expect(got.headAlign).toBe(got.cellAlign);
     expect(got.headJustify).toBe(got.cellJustify);
     expect(got.numeric).toContain("tabular-nums");
-    expect(got.dashCells).toContain("–");
+    // A missing value is a blank cell, not a dash.
+    expect(got.dashCells).toContain("");
+    expect(got.dashCells).not.toContain("–");
     const digest = page
       .locator('[data-slot="table-truncated"][tabindex="0"]')
       .first();

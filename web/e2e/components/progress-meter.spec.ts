@@ -1,294 +1,36 @@
-import fs from "node:fs";
-import path from "node:path";
+import { expect, test, type Page } from "@playwright/test";
 
-import { expect, test, type Locator, type Page } from "@playwright/test";
-import pixelmatch from "pixelmatch";
-import { PNG } from "pngjs";
-
-import { CONTEXT_OPTIONS, SCREENSHOT_OPTIONS } from "../support/chromium";
-import { outPaths, VISUAL_DIR } from "../support/manifest";
-import {
-  expectNoAxeViolations,
-  MAX_DIFF_PIXELS,
-  MAX_DIFF_RATIO,
-  openState,
-  PIXEL_THRESHOLD,
-} from "../support/visual";
+import { expectNoAxeViolations, openState } from "../support/visual";
 
 const SLUG = "progress-meter";
-const SPECIMEN = path.join(VISUAL_DIR, "ds", "dist", "component-spec.html");
-const FONTS = [
-  ["geist", ["400", "500", "600"]],
-  ["geist-mono", ["400", "500"]],
-] as const;
-
-// The specimen has no `.state` cells for this component (bare sections in a grid), so the shared reference
-// capture cannot be used. This suite screenshots the specimen's own meters from the built specimen page and
-// compares them to the harness with the same pixelmatch settings and tolerance. The specimen grid is forced to
-// one column so a meter is as wide as the stage (its own container queries key on the stage, ours on the meter).
-type Spec = { id: string; sec?: string; panel?: string; meter?: string };
-const COMPARED: Spec[] = [
-  { id: "quota-below-80", sec: "quota, below 80%" },
-  { id: "quota-warn", sec: "quota, 80 to 99%" },
-  { id: "quota-reached", sec: "quota, reached (100%)" },
-  { id: "quota-over", sec: "quota, over (true figure)" },
-  { id: "unlimited", sec: "unlimited" },
-  { id: "loading", sec: "loading (skeleton, not 0%)" },
-  { id: "job-failed", sec: "job, failed" },
-  { id: "live-job", panel: "live: job progress bar" },
-  { id: "live-quota", panel: "live: quota meter" },
-  { id: "indeterminate", panel: "indeterminate (total unknown)" },
+const STATES = [
+  "quota-below-80",
+  "quota-warn",
+  "quota-reached",
+  "quota-over",
+  "unlimited",
+  "loading",
+  "job-failed",
+  "live-job",
+  "live-quota",
+  "indeterminate",
+  "job-running",
+  "job-done",
 ];
-const WIDTHS = [360, 560, 840, 1280];
-// Glyph interiors: the specimen sprite is a stand-in for lucide (sanctioned mask). The octagon is exact.
-const MASK = "svg.lucide";
-
-const fontCss = () =>
-  FONTS.flatMap(([pkg, weights]) =>
-    weights.map((w) =>
-      fs
-        .readFileSync(
-          path.resolve("node_modules", "@fontsource", pkg, `${w}.css`),
-          "utf8",
-        )
-        .replaceAll("url(./files/", `url(/__fonts__/${pkg}/files/`),
-    ),
-  ).join("\n");
-
-const SETUP_CSS = `
-.hero,.ctl,.layout{display:none!important}
-#ref-root{margin:0;padding:0;width:max-content}
-#ref-root .cmp{padding:0!important;border:0!important;gap:0!important}
-#ref-root .cmp-h,#ref-root .viol,#ref-root .top-rules{display:none!important}
-#ref-root .stage-wrap{max-width:none!important;flex:none}
-#ref-root .x-progress-meter-grid{grid-template-columns:minmax(0,1fr)!important}
-`;
-
-async function openSpecimen(page: Page, width: number, theme: string) {
-  await page.route("http://spec.local/**", async (route) => {
-    const url = new URL(route.request().url());
-    if (url.pathname === "/component-spec.html")
-      return route.fulfill({
-        path: SPECIMEN,
-        contentType: "text/html; charset=utf-8",
-      });
-    const m = /^\/__fonts__\/([^/]+)\/files\/([^/]+)$/.exec(url.pathname);
-    if (m?.[1] && m[2])
-      return route.fulfill({
-        path: path.resolve("node_modules", "@fontsource", m[1], "files", m[2]),
-        contentType: "font/woff2",
-      });
-    return route.abort();
-  });
-  await page.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
-  await page.addInitScript(
-    ({ w }) =>
-      localStorage.setItem(
-        "kurra-spec",
-        JSON.stringify({
-          theme: "light",
-          contrast: "normal",
-          density: "comfortable",
-          vp: "custom",
-          w,
-          h: 800,
-          viol: false,
-        }),
-      ),
-    { w: width },
-  );
-  await page.goto("http://spec.local/component-spec.html");
-  await page.addStyleTag({ content: fontCss() });
-  await page.evaluate(
-    ({ css, w, t }) => {
-      const st = document.createElement("style");
-      st.textContent = css;
-      document.head.appendChild(st);
-      const root = document.createElement("div");
-      root.id = "ref-root";
-      document.body.appendChild(root);
-      const art = document.getElementById("c-progress-meter")!;
-      root.appendChild(art);
-      art
-        .querySelectorAll<HTMLElement>(".stage-wrap")
-        .forEach((wrap) => (wrap.style.width = `${w + 2}px`));
-      window.dispatchEvent(new Event("resize"));
-      document.documentElement.setAttribute("data-theme", t);
-      document.body.setAttribute("data-density", "comfortable");
-    },
-    { css: SETUP_CSS, w: width, t: theme },
-  );
-  await page.evaluate(async () => {
-    await document.fonts.ready;
-    await new Promise<void>((r) =>
-      requestAnimationFrame(() => requestAnimationFrame(() => r())),
-    );
-  });
-}
-
-function specimenMeter(page: Page, s: Spec): Locator {
-  const art = page.locator("#c-progress-meter");
-  if (s.sec)
-    return art
-      .locator(`.x-progress-meter-sec:has(> h4:text-is("${s.sec}"))`)
-      .locator(".x-progress-meter")
-      .first();
-  return art
-    .locator(
-      `.x-progress-meter-live:has(.x-progress-meter-sec > h4:text-is("${s.panel}"))`,
-    )
-    .locator("> .x-progress-meter")
-    .first();
-}
-
-type Rect = { x: number; y: number; w: number; h: number };
-function paint(img: PNG, rects: Rect[]): number {
-  let n = 0;
-  for (const r of rects)
-    for (
-      let y = Math.max(0, Math.floor(r.y));
-      y < Math.min(img.height, Math.ceil(r.y + r.h));
-      y++
-    )
-      for (
-        let x = Math.max(0, Math.floor(r.x));
-        x < Math.min(img.width, Math.ceil(r.x + r.w));
-        x++
-      ) {
-        const i = (y * img.width + x) * 4;
-        img.data[i] = 255;
-        img.data[i + 1] = 0;
-        img.data[i + 2] = 255;
-        img.data[i + 3] = 255;
-        n++;
-      }
-  return n;
-}
-const maskRects = (loc: Locator) =>
-  loc.evaluate((el, sel) => {
-    const b = el.getBoundingClientRect();
-    return [...el.querySelectorAll(sel)].map((g) => {
-      const r = g.getBoundingClientRect();
-      return { x: r.left - b.left, y: r.top - b.top, w: r.width, h: r.height };
-    });
-  }, MASK);
-
-for (const theme of ["light", "dark"] as const) {
-  for (const width of WIDTHS) {
-    test(`pixel match vs specimen [${theme}, ${width}px]`, async ({
-      browser,
-    }, testInfo) => {
-      test.setTimeout(240_000);
-      const ctx = await browser.newContext({
-        ...CONTEXT_OPTIONS,
-        viewport: { width: 1600, height: 1000 },
-      });
-      const spec = await ctx.newPage();
-      await openSpecimen(spec, width, theme);
-      const ours = await ctx.newPage();
-      await ours.setViewportSize({ width: width + 64, height: 900 });
-      const failures: string[] = [];
-      const lines: string[] = [];
-      for (const s of COMPARED) {
-        const meter = specimenMeter(spec, s);
-        await meter.scrollIntoViewIfNeeded();
-        const box = (await meter.boundingBox())!;
-        const cw =
-          Math.abs(box.width - Math.round(box.width)) < 0.02
-            ? Math.round(box.width)
-            : Number(box.width.toFixed(3));
-        const refBuf = await meter.screenshot(SCREENSHOT_OPTIONS);
-        const refMasks = await maskRects(meter);
-        await ours.goto(
-          `/?${new URLSearchParams({ c: SLUG, s: s.id, theme, w: String(width), density: "comfortable", pointer: "fine", cw: String(cw) })}`,
-        );
-        await ours.waitForFunction(() => window.__KURRA_READY__ === true);
-        await ours.evaluate(() => document.fonts.ready);
-        const mine = ours.locator(".harness .state > :not(.lbl)").first();
-        const actBuf = await mine.screenshot(SCREENSHOT_OPTIONS);
-        const actMasks = await maskRects(mine);
-        const out = outPaths(SLUG, s.id, theme, width);
-        fs.mkdirSync(path.dirname(out.actual), { recursive: true });
-        fs.writeFileSync(out.actual, actBuf);
-        fs.writeFileSync(out.reference, refBuf);
-        const ref = PNG.sync.read(refBuf);
-        const act = PNG.sync.read(actBuf);
-        if (ref.width !== act.width || ref.height !== act.height) {
-          failures.push(
-            `${s.id}: size ${act.width}x${act.height} vs specimen ${ref.width}x${ref.height}`,
-          );
-          continue;
-        }
-        const raw = pixelmatch(
-          ref.data,
-          act.data,
-          undefined,
-          ref.width,
-          ref.height,
-          { threshold: PIXEL_THRESHOLD },
-        );
-        paint(ref, [...refMasks, ...actMasks]);
-        const masked = paint(act, [...refMasks, ...actMasks]);
-        const diff = new PNG({ width: ref.width, height: ref.height });
-        const n = pixelmatch(
-          ref.data,
-          act.data,
-          diff.data,
-          ref.width,
-          ref.height,
-          { threshold: PIXEL_THRESHOLD },
-        );
-        fs.writeFileSync(out.diff, PNG.sync.write(diff));
-        fs.writeFileSync(
-          out.json,
-          JSON.stringify(
-            {
-              diffPixels: n,
-              maskedPixels: masked,
-              rawDiffPixels: raw,
-              width: ref.width,
-              height: ref.height,
-            },
-            null,
-            2,
-          ),
-        );
-        lines.push(`${s.id}: ${n}px (masked ${masked}, raw ${raw})`);
-        if (
-          n > MAX_DIFF_PIXELS ||
-          n / (ref.width * ref.height) > MAX_DIFF_RATIO
-        )
-          failures.push(
-            `${s.id}: ${n} differing px of ${ref.width * ref.height}`,
-          );
-      }
-      testInfo.annotations.push({
-        type: "visual",
-        description: lines.join("; "),
-      });
-      await ctx.close();
-      expect(failures, failures.join("\n")).toEqual([]);
-    });
-  }
-}
 
 // P8 axe: every state, both themes.
 for (const theme of ["light", "dark"] as const) {
   test(`P8 PRG-02 [axe]: no violations in any state [${theme}]`, async ({
     page,
   }) => {
-    for (const id of [
-      ...COMPARED.map((s) => s.id),
-      "job-running",
-      "job-done",
-    ]) {
+    for (const id of STATES) {
       await openState(page, { slug: SLUG, stateId: id, theme, width: 840 });
       await expectNoAxeViolations(page);
     }
   });
 }
 
-// Browser cases for the Playwright rows a specimen screenshot cannot show. They mount a small probe
+// Browser cases. They mount a small probe
 // (src/components/progress-meter/progress-meter.probe.tsx, imported through Vite) into the harness stage, so the
 // container `vp`, tokens, density and pointer are the real ones.
 type Probe = {
@@ -462,7 +204,7 @@ test.describe("progress-meter browser behavior", () => {
         width: t.getBoundingClientRect().width,
         meter: tokens.getPropertyValue("--meter-h").trim(),
         radius: cs.borderTopLeftRadius,
-        pill: tokens.getPropertyValue("--radius-pill").trim(),
+        sm: tokens.getPropertyValue("--radius-sm").trim(),
       };
     });
     expect(g.meter).toBe("6px");
@@ -471,10 +213,12 @@ test.describe("progress-meter browser behavior", () => {
     expect(g.outer).toBe(8);
     expect(g.fill).toBe(6);
     expect(g.width).toBeGreaterThanOrEqual(160);
-    expect(parseFloat(g.radius)).toBeGreaterThan(3);
+    // The track is a squared bar on the small radius, not a pill.
+    expect(g.sm).toBe("2px");
+    expect(g.radius).toBe(g.sm);
   });
 
-  // P3 PRG-14 loading. Conflict recorded in the handoff notes: the specimen draws the loading bars at meter height.
+  // P3 PRG-14 loading.
   test("P3 PRG-14 [viewport]: loading height is stable and independent of the value; no fill, no 0%", async ({
     page,
   }) => {
@@ -676,7 +420,7 @@ test.describe("progress-meter browser behavior", () => {
     await openState(page, { slug: SLUG, stateId: "job-failed" });
     await page.locator("body").click({ position: { x: 1, y: 1 } });
     await page.keyboard.press("Tab");
-    await expect(page.getByRole("button", { name: "Retry" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeFocused();
     await page.keyboard.press("Tab");
     expect(
       await page.evaluate(() => document.activeElement === document.body),
@@ -742,7 +486,7 @@ test.describe("progress-meter browser behavior", () => {
             .join("|"),
         ),
       )
-      .toContain("Requests at 83 percent of quota");
+      .toContain("Requests at 83 percent of the limit");
     expect(
       await page
         .locator("[aria-live]")

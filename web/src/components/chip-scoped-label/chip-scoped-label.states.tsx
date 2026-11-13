@@ -89,7 +89,6 @@ export const states = defineStates([
   {
     id: "inherited",
     label: "inherited chip and Override",
-    mask: ["svg.lucide"], // specimen glyph is a sprite stand-in for lucide
     render: () => (
       <div className={row}>
         <Chip variant="inherited" />
@@ -129,13 +128,6 @@ export const states = defineStates([
     // Chip `loading` shows its skeleton only after the 300 ms delay (CC-42), later than the
     // screenshot; the Skeleton box is drawn directly here and the Chip is proved in loading-chip.
     id: "loading",
-    knownSpecDefect: {
-      pixels: 336,
-      pixelsByTheme: { light: 237, dark: 336 },
-      reason:
-        "The specimen paints a shimmer gradient over every skeleton bar (.x-data1-sk::after, linear-gradient with --skeleton-shine at opacity .6), against SKL-04 (static fill, no shimmer, G-33) and the skeleton specimen. The real static Skeleton is rendered.",
-      specSelector: ".x-data1-sk::after",
-    },
     label: "loading",
     render: () => <Skeleton className="h-5 w-16" />,
   },

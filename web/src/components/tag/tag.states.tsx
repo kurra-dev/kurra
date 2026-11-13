@@ -8,8 +8,6 @@ import { defineStates } from "@/gallery/types";
 import { Settled } from "../button/settled";
 import { Tag, TagList } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const noop = () => {};
 
@@ -53,7 +51,6 @@ export const states = defineStates([
   {
     id: "tag-input-default",
     label: "tag input, default (type and press Enter; remove with the x)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={fld}>
@@ -74,7 +71,6 @@ export const states = defineStates([
   {
     id: "remove-hover",
     label: "remove hover, focus-visible, pressed",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "hover",
     render: () => (
@@ -100,7 +96,6 @@ export const states = defineStates([
   {
     id: "invalid",
     label: "invalid on commit (message below, never while typing)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={fld}>
@@ -121,7 +116,6 @@ export const states = defineStates([
   {
     id: "duplicate",
     label: "duplicate",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={fld}>
@@ -141,7 +135,6 @@ export const states = defineStates([
   {
     id: "disabled",
     label: "disabled (requires upstreams:write)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={fieldDisabled}>
@@ -165,7 +158,6 @@ export const states = defineStates([
   {
     id: "filter-tags",
     label: "filter tags",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <TagList
@@ -179,15 +171,7 @@ export const states = defineStates([
   },
   {
     id: "loading",
-    knownSpecDefect: {
-      pixels: 490,
-      pixelsByTheme: { light: 363, dark: 490 },
-      reason:
-        "The specimen paints a shimmer gradient over every skeleton bar (.x-data1-sk::after), against SKL-04 (static fill, no shimmer, G-33) and the skeleton specimen. The real static Skeleton is rendered.",
-      specSelector: ".x-data1-sk::after",
-    },
     label: "loading",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Settled>

@@ -88,8 +88,6 @@ export const states = defineStates([
     id: "error",
     label: "error",
     widths: WIDTHS,
-    // The specimen draws the warning glyph with its stand-in sprite; production uses lucide.
-    mask: ["svg.lucide"],
     render: () => (
       <>
         <RadioGroup

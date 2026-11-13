@@ -25,3 +25,7 @@ export type LinkVariants = VariantProps<typeof linkVariants>;
 export type LinkVariant = NonNullable<LinkVariants["variant"]>;
 
 export const linkTruncate = "inline-block max-w-full truncate align-bottom";
+
+// Inline links inside a table, grid or list row read as the row's name: default text, underline on hover and focus.
+export const quietRowLinks =
+  "[&_[data-slot=link][data-variant=inline]]:text-fg-default [&_[data-slot=link][data-variant=inline]]:no-underline [&_[data-slot=link][data-variant=inline]:hover]:text-fg-default [&_[data-slot=link][data-variant=inline]:hover]:underline [&_[data-slot=link][data-variant=inline]:focus-visible]:underline";

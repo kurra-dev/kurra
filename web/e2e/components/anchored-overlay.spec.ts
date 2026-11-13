@@ -274,7 +274,7 @@ test.describe("anchored-overlay browser behavior", () => {
           maxH: parseFloat(cs.maxHeight),
         };
       });
-      expect(css.radius).toBe("16px");
+      expect(css.radius).toBe("12px");
       expect(css.padBottom).toBeGreaterThanOrEqual(8);
       expect(css.maxH).toBeCloseTo(h * 0.6, 0);
       const options = sheet.getByRole("option");

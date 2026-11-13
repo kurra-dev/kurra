@@ -123,6 +123,8 @@ export function ShellNavLink({
     children: (
       <>
         <span>{item.label}</span>
+        {/* Separates the label from the count in the visible text (WCAG 2.5.3). */}
+        {attention || item.count ? " " : null}
         <MenuCount
           count={attention ? attention.count : item.count}
           attention={!!attention}

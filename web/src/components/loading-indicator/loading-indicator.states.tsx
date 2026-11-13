@@ -10,8 +10,6 @@ import {
 } from "./index";
 import { Settled } from "./settled";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 // Scaffolding: the button belongs to `button`. It reproduces the specimen's k-btn box.
@@ -135,7 +133,6 @@ export const states = defineStates([
   {
     id: "spinner-sizes",
     label: "spinner sizes 12, 16, 20",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Wrap>
@@ -151,7 +148,6 @@ export const states = defineStates([
     id: "button-busy",
     label:
       "button: idle, busy (label kept, width unchanged), busy secondary, focused",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Wrap>
@@ -168,7 +164,6 @@ export const states = defineStates([
   {
     id: "determinate",
     label: "determinate 0, 40, 100",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Wrap>
@@ -204,7 +199,6 @@ export const states = defineStates([
   {
     id: "indeterminate",
     label: "indeterminate (reduced motion: static half fill)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Wrap>
@@ -221,7 +215,6 @@ export const states = defineStates([
   {
     id: "refresh",
     label: "refresh: data stays, small spinner and timestamp",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Wrap>
@@ -269,7 +262,6 @@ export const states = defineStates([
     id: "button-busy-compact",
     label:
       "button: idle, busy (label kept, width unchanged), busy secondary, focused",
-    mask: MASK,
     widths: [840],
     density: "compact",
     render: () => (
@@ -287,7 +279,6 @@ export const states = defineStates([
   {
     id: "determinate-compact",
     label: "determinate 0, 40, 100",
-    mask: MASK,
     widths: [840],
     density: "compact",
     render: () => (
@@ -324,7 +315,6 @@ export const states = defineStates([
   {
     id: "indeterminate-compact",
     label: "indeterminate (reduced motion: static half fill)",
-    mask: MASK,
     widths: [840],
     density: "compact",
     render: () => (
@@ -342,7 +332,6 @@ export const states = defineStates([
   {
     id: "refresh-compact",
     label: "refresh: data stays, small spinner and timestamp",
-    mask: MASK,
     widths: [840],
     density: "compact",
     render: () => (

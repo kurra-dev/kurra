@@ -13,7 +13,7 @@ export const surfaceVariants = cva(
     variants: {
       variant: {
         list: "rounded-panel p-1",
-        content: "rounded-dialog",
+        content: "rounded-panel",
       },
       presentation: {
         popper: `max-w-(--x-anchored-overlay-max-w) max-h-(--x-anchored-overlay-max-h) ${surfaceMotion}`,

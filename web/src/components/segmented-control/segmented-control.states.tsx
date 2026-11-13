@@ -6,8 +6,6 @@ import { defineStates } from "@/gallery/types";
 import { SegmentedControl } from "./index";
 
 const WIDTHS = [360, 840, 1280];
-// Glyph interiors differ from the specimen's stand-in sprite by design (CONTRIBUTING, masking).
-const GLYPH_MASK = ["svg.lucide"];
 
 const verdicts = [
   { value: "all", label: "All" },
@@ -97,7 +95,6 @@ export const states = defineStates([
     id: "icon-only-2-segments",
     label: "icon only, 2 segments",
     widths: WIDTHS,
-    mask: GLYPH_MASK,
     render: () => (
       <SegmentedControl
         variant="icon"

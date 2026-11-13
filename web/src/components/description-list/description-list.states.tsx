@@ -14,7 +14,6 @@ import {
 } from "./index";
 
 // The specimen puts the list in a full-width container box; the harness cell shrinks to fit.
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 const DIGEST =
   "sha256:9f2c41d07a3b58e6c1f04a92d7b3e58f60c1a4d92e7b35f8a06c1d94b27e41a";
@@ -114,7 +113,6 @@ export const states = defineStates([
   {
     id: "inline-comfortable",
     label: "inline, comfortable (package sidebar)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <Sidebar />,
   },
@@ -122,25 +120,12 @@ export const states = defineStates([
     id: "compact-copy-hover-focus",
     label: "compact, copy hover and focus",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 53208,
-      pixelsByCase: {
-        light: { 360: 45953, 840: 53208, 1280: 42964 },
-        dark: { 360: 45795, 840: 53049, 1280: 42806 },
-      },
-      allowSizeMismatch: true,
-      specSelector: '.x-data1-dl[data-density="compact"] .x-data1-dr',
-      reason:
-        "The specimen compact rows stay inline at any width: .x-data1-dl[data-density=compact] .x-data1-dr (0,3,0) outranks the container rule that stacks under 480 (0,2,0), against DSC-05. The real list stacks, so heights differ.",
-    },
     interaction: "hover",
     render: () => <CompactTokens />,
   },
   {
     id: "stacked-360",
     label: "stacked at 360px container",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className="w-[min(360px,100%)] min-w-0">
@@ -162,7 +147,6 @@ export const states = defineStates([
   {
     id: "grid",
     label: "grid variant (row detail)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className="w-full min-w-0">
@@ -179,15 +163,6 @@ export const states = defineStates([
   {
     id: "loading",
     label: "loading",
-    mask: MASK,
-    // Specimen .x-data1-sk::after draws a shimmer gradient on the bars; SKL-04 forbids it (static bars).
-    knownSpecDefect: {
-      pixels: 1725,
-      pixelsByTheme: { light: 1235 },
-      reason:
-        "The specimen draws a shimmer gradient over each skeleton bar; skeleton (SKL-04) is static, so only the gradient pixels differ.",
-      specSelector: ".x-data1-sk::after",
-    },
     widths: WIDTHS,
     render: () => (
       <div className="w-full min-w-0">

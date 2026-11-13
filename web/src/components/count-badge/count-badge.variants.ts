@@ -5,7 +5,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 export const countBadgeVariants = cva(
   [
     "inline-flex shrink-0 items-center justify-center whitespace-nowrap",
-    "h-count min-w-count rounded-pill text-count",
+    "h-count min-w-count rounded-control text-count",
     "pill-border",
   ],
   {

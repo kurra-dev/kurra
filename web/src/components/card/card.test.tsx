@@ -159,7 +159,7 @@ describe("card", () => {
     expect(radios()[0]).toHaveAttribute("aria-checked", "true");
   });
 
-  it("V3 CRD-04 [axe] link card is one link named by its title", async () => {
+  it("V3 CRD-04 [axe] link card is one link named by its visible text, title first", async () => {
     const { container } = renderWithProviders(
       <Card
         href="/registry/upstreams/new"
@@ -168,10 +168,12 @@ describe("card", () => {
         leading={<EcosystemTile ecosystem="npm" size="lg" variant="glyph" />}
       />,
     );
-    const link = screen.getByRole("link", { name: "npm" });
+    const link = screen.getByRole("link", {
+      name: "npm Pull-through and publish",
+    });
     expect(link).toHaveAttribute("href", "/registry/upstreams/new");
     expect(screen.getAllByRole("link")).toHaveLength(1);
-    expect(link).toHaveAccessibleDescription("Pull-through and publish");
+    expect(link).not.toHaveAttribute("aria-describedby");
     expect(await axe(container)).toHaveNoViolations();
   });
 
@@ -232,7 +234,9 @@ describe("card", () => {
         <a href="/onboarding" data-router="1" />
       </Card>,
     );
-    const a = screen.getByRole("link", { name: "Set up onboarding" });
+    const a = screen.getByRole("link", {
+      name: "Set up onboarding Three steps",
+    });
     expect(a.tagName).toBe("A");
     expect(a).toHaveAttribute("href", "/onboarding");
     expect(a).toHaveAttribute("data-router", "1");
@@ -365,7 +369,7 @@ describe("card", () => {
         locked={{ feature: "SAML mapping" }}
       />,
     );
-    const a = screen.getByRole("link", { name: "SAML mapping" });
+    const a = screen.getByRole("link", { name: /^SAML mapping/ });
     expect(a).toHaveTextContent("Requires Enterprise");
     expect(a).toHaveAttribute("aria-disabled", "true");
     expect(a.querySelector("svg")).toBeTruthy();

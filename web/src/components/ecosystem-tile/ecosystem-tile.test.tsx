@@ -155,14 +155,12 @@ describe("EcosystemTile", () => {
     expect(seen.size).toBe(15);
   });
 
-  it("V6 entry 6: selected and an ancestor data-selected set the selected style hook", () => {
+  it("V6 entry 6: selected sets the hook and the mark stays neutral, alone or in a selected ancestor", () => {
     const { container, rerender, unmount } = renderWithProviders(
       <EcosystemTile ecosystem="go" selected />,
     );
     expect(root(container)).toHaveAttribute("data-selected");
-    expect(mark(container).className).toContain(
-      "in-data-[selected]:bg-brand-tint",
-    );
+    expect(mark(container).className).not.toContain("brand");
     rerender(<EcosystemTile ecosystem="go" />);
     expect(root(container)).not.toHaveAttribute("data-selected");
     unmount();
@@ -172,9 +170,7 @@ describe("EcosystemTile", () => {
       </div>,
     );
     expect(mark(host.container).closest("[data-selected]")).not.toBeNull();
-    expect(mark(host.container).className).toContain(
-      "in-data-[selected]:text-brand",
-    );
+    expect(mark(host.container).className).not.toContain("brand");
   });
 
   it("V6 entry 6: disabled drops the selected classes and uses the disabled fill", () => {

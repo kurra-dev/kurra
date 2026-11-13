@@ -170,7 +170,7 @@ test.describe("copy-control browser behavior", () => {
     const label = page.locator(
       `${probe("labelled")} [data-slot="copy-control-label"] span:not(.invisible)`,
     );
-    await expect(label).toHaveText("Copied");
+    await expect(label).toHaveAttribute("data-text", "Copied");
     const glyph = page.locator(`${probe("labelled")} svg`).nth(1);
     expect(
       await glyph.evaluate((el) => {

@@ -1,8 +1,10 @@
 import { cva } from "class-variance-authority";
 
+import { quietRowLinks } from "../link/link.variants";
+
 // Base: bordered panel that clips its corners without becoming a scroller (sticky headers stay page-level).
 export const tableVariants = cva(
-  "@container/x-table relative w-full min-w-0 overflow-clip rounded-panel border border-border-default bg-bg-surface text-body text-fg-default",
+  `@container/x-table relative w-full min-w-0 overflow-clip rounded-panel border border-border-default bg-bg-surface text-body text-fg-default ${quietRowLinks}`,
   {
     variants: {
       variant: { ledger: "", registry: "" },
@@ -32,7 +34,7 @@ export const sortArrowClasses =
 
 export const rowClasses = [
   "group/row border-b border-border-default bg-bg-surface text-body",
-  "hover:bg-bg-row-hover aria-selected:bg-brand-row",
+  "hover:bg-bg-row-hover aria-selected:bg-brand-row aria-selected:shadow-[inset_2px_0_0_var(--brand)]",
   "focus-ring-inset transition-colors duration-fast",
   "fc-selected data-[selected]:forced-colors:border-s-[Highlight]",
 ].join(" ");

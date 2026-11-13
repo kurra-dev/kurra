@@ -6,14 +6,6 @@ import { CacheStateIcon, EcosystemGlyph, Icon, VerdictIcon } from "./index";
 
 // The specimen wraps these glyphs in hosts owned by other components (verdict pill, ecosystem
 // tile, icon button). Those hosts are re-drawn here with utilities, only as scaffolding.
-//
-// mask: ["svg.lucide"]. The specimen's UI, verdict and section glyphs are a hand-drawn 16-unit sprite
-// that the specimen itself calls "a stand-in" for lucide-react (ICN section 5.1). The production
-// component uses lucide, so the pixels inside those glyphs differ by design: their boxes are
-// blanked in BOTH images (layout, spacing and color of the host stay compared; the raw unmasked
-// diff is reported). Cache-state and ecosystem glyphs are geometrically identical to the sprite
-// (same path data) and are NOT masked.
-const MASK = ["svg.lucide"];
 
 const mono = "text-kbd text-fg-subtle";
 const row = "flex min-h-6 items-center gap-2 text-fg-default";
@@ -42,7 +34,6 @@ function Tile({ children, name }: { children: ReactNode; name: string }) {
 export const states = defineStates([
   {
     id: "sizes",
-    mask: MASK,
     label:
       "the five sizes (sprite scales stroke with size; the real components hold 1.5px)",
     render: () => (
@@ -62,7 +53,6 @@ export const states = defineStates([
   },
   {
     id: "text-alignment",
-    mask: MASK,
     label: "size to text alignment: icon centered on the text line, 8px gap",
     render: () => (
       <div className="grid w-full gap-2">
@@ -88,7 +78,6 @@ export const states = defineStates([
   },
   {
     id: "families",
-    mask: MASK,
     label: "special families: every state glyph pairs with text",
     render: () => (
       <div className="grid w-full gap-2">
@@ -161,7 +150,6 @@ export const states = defineStates([
   },
   {
     id: "decorative",
-    mask: MASK,
     label: "decorative (aria-hidden) beside text",
     render: () => (
       <div className={`${row} text-body`}>
@@ -172,7 +160,6 @@ export const states = defineStates([
   },
   {
     id: "icon-only-control",
-    mask: MASK,
     label: "meaningful: icon-only control named on the control",
     render: () => (
       <button
@@ -186,7 +173,6 @@ export const states = defineStates([
   },
   {
     id: "color-from-parent",
-    mask: MASK,
     // The disabled sample is a plain span: its low contrast is exempt (G-17) but axe only knows that for real disabled controls.
     axeDisable: ["color-contrast"],
     label: "color comes from the parent: default, selected, disabled",
@@ -215,7 +201,6 @@ export const states = defineStates([
   },
   {
     id: "empty-state",
-    mask: MASK,
     label: "empty state: the 48px line glyph, once",
     render: () => (
       <div className="grid w-full justify-items-center gap-2 bg-bg-canvas p-4 text-center">

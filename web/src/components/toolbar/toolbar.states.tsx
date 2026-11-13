@@ -31,9 +31,6 @@ import {
   type FilterValue,
 } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-// The idle spinner inside a button is invisible and overlaps its label, so it is not masked (bulk-bar does the same).
-const MASK = [":not(.invisible) > svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const SLASH = { form: "key", key: { char: "/" } } as const;
@@ -411,43 +408,19 @@ function StickyScene() {
   );
 }
 
-const REASON =
-  "The specimen's five frames hand-draw three controls that other components own: the view control (.x-tlb-seg: 62 x 32, 28px squares on a subtle fill, pressed = surface, versus segmented-control icon variant 83 x 32 with 40px segments, brand-tint pressed, strong edge), the applied chips (.k-chip: weight 400, 1px edge, 124px, versus tag filter: weight 500, no edge, 126px) and the search glyph and text offsets (.x-tlb-search: icon at 10px, text at 32px, raw .k-kbd 18.6px, versus search-field: icon at 12px, text at 36px, kbd 18px). The 21px wider view control also moves every control right of the search 10px (the search is 200px based, so it shrinks by 12px more; TLB-12). With the view control forced to 62px the same frames differ by 4.4 to 5.1 thousand px, all in those three controls; buttons, Sort, Export, More, count and Clear all match to the pixel.";
-const SELECTOR =
-  ".x-tlb-seg, .x-tlb-app .k-chip, .x-tlb-search .k-input, .x-tlb-search .k-kbd";
-
 export const states = defineStates([
   {
     id: "reflow",
     label: "reflow: four widths",
     widths: WIDTHS,
-    mask: MASK,
     // The specimen shows five toolbars on one page, so five unnamed search landmarks; a page has one (SRC-01).
     axeDisable: ["landmark-unique"],
-    knownSpecDefect: {
-      pixels: 43200,
-      pixelsByCase: {
-        light: { 360: 22400, 840: 36200, 1280: 43200 },
-        dark: { 360: 22100, 840: 36600, 1280: 42300 },
-      },
-      reason: REASON,
-      specSelector: SELECTOR,
-    },
     render: () => <Frames />,
   },
   {
     id: "frames",
     label: "reflow: each frame whole (custom comparison)",
     visual: false,
-    knownSpecDefect: {
-      pixels: 11940,
-      pixelsByCase: {
-        light: { 340: 5590, 600: 7760, 840: 8980, 1080: 11320, 1320: 11940 },
-        dark: { 340: 5520, 600: 7670, 840: 8890, 1080: 11230, 1320: 11860 },
-      },
-      reason: REASON,
-      specSelector: SELECTOR,
-    },
     render: () => <Frames />,
   },
   {

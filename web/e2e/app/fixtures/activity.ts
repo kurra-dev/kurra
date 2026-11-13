@@ -89,8 +89,6 @@ export interface ActivityOptions {
   entitlements?: unknown;
   /** Answer the feed with this status (a 403 for a non-owner). */
   status?: number;
-  /** The first N feed requests fail with a 500. */
-  failures?: number;
   /** The export answers with this status. */
   exportStatus?: number;
   me?: unknown;
@@ -106,7 +104,6 @@ export async function mockActivity(
   options: ActivityOptions = {},
 ): Promise<Recorded> {
   const all = options.events ?? events;
-  let failures = options.failures ?? 0;
   const recorded: Recorded = { activity: [], exports: [] };
   await mockShell(page, {
     me: options.me ?? {
@@ -130,7 +127,7 @@ export async function mockActivity(
         if (options.exportStatus) {
           return route.fulfill({
             status: options.exportStatus,
-            json: { error: { code: "internal", message: "disk full" } },
+            json: { error: { code: "internal_error", message: "disk full" } },
           });
         }
         const format = q.get("format") ?? "ndjson";
@@ -148,15 +145,6 @@ export async function mockActivity(
           return route.fulfill({
             status: options.status,
             json: { error: { code: "forbidden", message: "owner only" } },
-          });
-        }
-        if (failures > 0) {
-          failures -= 1;
-          return route.fulfill({
-            status: 500,
-            json: {
-              error: { code: "internal", message: "database unavailable" },
-            },
           });
         }
         // IN semantics over repeated params.

@@ -13,8 +13,6 @@ import { cn } from "@/lib/utils";
 
 import { CopyControl, SecretCopyScope } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const DIGEST =
@@ -240,7 +238,6 @@ export const states = defineStates([
   {
     id: "default",
     label: "default",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <DigestLine />,
   },
@@ -248,7 +245,6 @@ export const states = defineStates([
     id: "hover",
     label: "hover",
     interaction: "hover",
-    mask: MASK,
     widths: WIDTHS,
     // The real tooltip is portaled and delayed: the specimen's static tip is redrawn and the real one held shut.
     render: () => (
@@ -264,7 +260,6 @@ export const states = defineStates([
     id: "focus-visible",
     label: "focus-visible",
     interaction: "focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <NoFocusTip>
@@ -276,7 +271,6 @@ export const states = defineStates([
     id: "active",
     label: "active",
     interaction: "active",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <TooltipProvider delayDuration={3_600_000}>
@@ -287,7 +281,6 @@ export const states = defineStates([
   {
     id: "copied",
     label: "copied (1.6s)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Drive mode="copied">
@@ -301,14 +294,12 @@ export const states = defineStates([
   {
     id: "failed",
     label: "failed",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <FailedLine />,
   },
   {
     id: "labelled",
     label: "icon with label: default, copied",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={cn(line, "gap-2")}>
@@ -353,7 +344,6 @@ export const states = defineStates([
   {
     id: "description-list",
     label: "description list: hostname and token prefix (inline)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <dl className="m-0 grid w-full grid-cols-[120px_minmax(0,1fr)] rounded-panel border border-border-default bg-bg-surface @max-cq-xs/vp:grid-cols-[96px_minmax(0,1fr)]">
@@ -378,7 +368,6 @@ export const states = defineStates([
     id: "code-block-header",
     label:
       "code block header: labelled ghost button copies the command without its prompt",
-    mask: MASK,
     widths: WIDTHS,
     render: () => <CodeHeader />,
   },
@@ -386,7 +375,6 @@ export const states = defineStates([
     id: "table-digest-cell",
     label:
       "table digest cell: full value copied, cell shows the middle-truncated form; row 36px, control 24px",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className="w-full overflow-hidden rounded-panel border border-border-default bg-bg-surface">
@@ -404,7 +392,6 @@ export const states = defineStates([
     id: "creation-dialog",
     label:
       "creation dialog: the only place a secret may be copied (value on screen, once)",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <div className={panel}>

@@ -4,8 +4,6 @@ import { CountBadge, CountBadgeSkeleton } from "./index";
 
 // The tab row and the strip are hosts owned by other components (tabs, panel header); they are
 // re-drawn here with utilities as scaffolding, matching the specimen's .x-data1-tabs and .x-data1-strip.
-// mask: the attention glyph is the specimen's hand-drawn stand-in; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 const tabs =
@@ -50,7 +48,6 @@ export const states = defineStates([
     id: "attention",
     label: "attention (needs review)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => <CountBadge variant="attention" count={5} />,
   },
   {
@@ -79,7 +76,6 @@ export const states = defineStates([
     id: "menu-item",
     label: "menu item, Governance",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <div className={`${strip} !bg-bg-canvas`}>
         Governance <CountBadge variant="attention" count={5} />

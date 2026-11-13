@@ -48,7 +48,7 @@ import {
 const resultGap = "gap-pill-header";
 const DIGEST = /^[a-z0-9_+.-]+:[0-9a-f]{16,}$/i;
 const TRUNCATE_AT = 24;
-// The specimen draws six rows; the contract says eight. The variable keeps eight as the default (HANDOFFS).
+// The specimen draws six rows; the contract says eight. The variable keeps eight as the default.
 const MIN_ROWS_STYLE = {
   "--x-textarea-min-rows": "var(--x-code-input-min-rows, 8)",
 } as CSSProperties;

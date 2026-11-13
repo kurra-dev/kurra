@@ -3991,11 +3991,11 @@ msgstr "Switched to tenant {tenant}"
 msgid "shell.scope-list-label"
 msgstr "Tenants"
 
-#. Accessible name of the button that shows the current organization and tenant and opens the switcher.
+#. Accessible name of the button that shows the current organization and tenant and opens the switcher. It starts with the two names because they are the button's visible text.
 #. js-lingui-explicit-id
 #: src/components/shell/shell.messages.ts
 msgid "shell.scope-name"
-msgstr "Organization {organization}, tenant {tenant}"
+msgstr "{organization}, {tenant}: switch organization or tenant"
 
 #. Accessible name of the popover for choosing which organization and tenant the console shows.
 #. js-lingui-explicit-id

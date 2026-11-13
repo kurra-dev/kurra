@@ -40,6 +40,6 @@ export const condensedClass =
 export const condensedTitleClass =
   "min-w-0 truncate text-section text-fg-default";
 
-// The specimen sets the trail on a 20px line; breadcrumbs draws a 24px target (see HANDOFFS, Spec feedback).
+// The specimen sets the trail on a 20px line; breadcrumbs draws a 24px target.
 export const crumbsClass =
   "flex [&_a]:min-h-5 [&_a]:py-0 [&_[data-slot=breadcrumbs-collapse]]:min-h-5 [&_[data-slot=breadcrumbs-parent]_svg]:size-4 [&_li[data-selected]]:before:[font-weight:600]";

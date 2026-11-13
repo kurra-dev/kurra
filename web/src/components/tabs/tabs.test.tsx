@@ -290,13 +290,13 @@ describe("Tabs", () => {
     expect(nav).toHaveAttribute("data-overflowing");
     expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual([
       "Settings",
-      "Tenants4",
+      "Tenants 4",
       "Activity",
     ]);
     ro.fire(nav, { width: 359 });
     expect(screen.getAllByRole("link").map((a) => a.textContent)).toEqual([
       "Settings",
-      "Tenants4",
+      "Tenants 4",
     ]);
     expect(screen.getByRole("button", { name: "More, 2 tabs" })).toBeVisible();
     rerender(<Tabs aria-label="Organization" items={org} current="usage" />);

@@ -28,8 +28,6 @@ import {
 } from "./index";
 
 const WIDTHS = [360, 840, 1280];
-// mask: the specimen draws glyphs with its 16-unit stand-in sprite (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 
 const tabs: readonly TabItem[] = [
   { id: "versions", label: "Versions", href: "#versions", count: 84 },
@@ -211,7 +209,6 @@ export const states = defineStates([
     id: "reflow",
     label: "reflow: narrow, mid, wide (package detail)",
     widths: WIDTHS,
-    mask: MASK,
     // Three copies of the same page side by side: the repeated landmarks are the specimen's, not a defect.
     axeDisable: [
       "landmark-no-duplicate-banner",
@@ -220,17 +217,6 @@ export const states = defineStates([
       "landmark-complementary-is-top-level",
       "duplicate-id",
     ],
-    knownSpecDefect: {
-      pixels: 546000,
-      pixelsByCase: {
-        light: { 360: 210500, 840: 404500, 1280: 546000 },
-        dark: { 360: 210000, 840: 403500, 1280: 545000 },
-      },
-      allowSizeMismatch: true,
-      reason:
-        "The specimen draws a hand-made header (.x-dtl-hd), tab bar (.x-dtl-tab) and sidebar panels (.x-dtl-p) instead of the real page-header, tabs, panel and description-list, and its grid is minmax(240px,min(30%,420px)) with the gap outside the 30 percent where the contract (DTL-01, R-21) takes 3/10 of the width minus the gap.",
-      specSelector: ".x-dtl-hd, .x-dtl-tabs, .x-dtl-p, .x-dtl-grid",
-    },
     render: () => (
       <div className="grid min-w-0 gap-4">
         <Frame

@@ -12,11 +12,7 @@ import {
   type TabItem,
 } from "./index";
 
-// mask: the specimen draws the lock, chevron and quarantine glyphs with its stand-in sprite;
-// production uses lucide. Only glyph interiors are blanked.
-const MASK = ["svg.lucide"];
-// 360 is not checked: the specimen cell is 362px wide there (min-content of its demos), wider than the stage,
-// and its reference is scrolled; see the handoff notes. Narrow behavior is proven by the box-* browser cases.
+// 360 is not a visual width: narrow behavior is proven by the box-* browser cases.
 const WIDTHS = [840, 1280];
 
 // The specimen's single-tab cells size the bar to its content (fit-content in a grid cell). The
@@ -262,7 +258,6 @@ export const states = defineStates([
     id: "locked-licence",
     label: "locked (licence)",
     widths: WIDTHS,
-    mask: MASK,
     render: () =>
       cell("Locked", { id: "roles", label: "Roles", href, locked: {} }),
   },
@@ -270,7 +265,6 @@ export const states = defineStates([
     id: "attention-count",
     label: "attention count (Governance only)",
     widths: WIDTHS,
-    mask: MASK,
     render: () =>
       cell(
         "Attention",

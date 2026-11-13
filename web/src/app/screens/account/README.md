@@ -145,7 +145,7 @@ stuck at header 1's height and header 3 at both, instead of at the top. A header
 scrolled through the gap above it. Organization > Activity has one table, so it never showed. Fix here: each table is its own
 `scroll="self"` region with its own `StickyScope`, so its header is at the top of its own region. The e2e measures it (header top
 equals region top before and after the region and the page scroll; the header is the element hit at its own centre). The shared
-store is unchanged; see HANDOFFS for the follow-up it needs.
+store is unchanged.
 
 ## Row detail
 

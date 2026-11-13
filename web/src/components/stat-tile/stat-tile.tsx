@@ -381,7 +381,7 @@ export function StatTile(props: StatTileProps) {
           </span>
         ) : null}
         {label}
-      </span>
+      </span>{" "}
       {exactText ? (
         <Tooltip>
           <TooltipTrigger>{valueNode}</TooltipTrigger>
@@ -389,11 +389,10 @@ export function StatTile(props: StatTileProps) {
         </Tooltip>
       ) : (
         valueNode
-      )}
+      )}{" "}
       {variant !== "plain" && (
         <span data-slot="stat-tile-delta" className={cn(rowClass, "min-h-4")}>
-          {deltaNode}
-          {updatedNode}
+          {deltaNode} {updatedNode}
         </span>
       )}
       {variant === "sparkline" && (
@@ -410,12 +409,8 @@ export function StatTile(props: StatTileProps) {
 
   if (asChild) {
     return (
-      <StatTileShell
-        asChild
-        {...shared}
-        aria-labelledby={`${labelId} ${valueId}`}
-        className={className}
-      >
+      // Named by its content, so the name holds all visible text (WCAG 2.5.3).
+      <StatTileShell asChild {...shared} className={className}>
         <Slottable>{children}</Slottable>
         {content}
       </StatTileShell>

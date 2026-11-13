@@ -40,10 +40,10 @@ export const inputLast = "min-w-24 flex-1";
 export const inputMiddle = "field-sizing-content min-w-1 max-w-full flex-none";
 export const inputSection = "[font-size:16px]!";
 
-// Chip: a filter, so a brand tint edge-to-edge (G-11 non-status brand use); wraps, never truncates.
+// Chip: a filter, neutral like other chips (the accent is kept for action, checked, focus and selection); wraps, never truncates.
 export const chipClass = [
   "h-auto min-h-[var(--target-min)] min-w-0 max-w-full shrink whitespace-normal [overflow-wrap:anywhere]",
-  "border border-border-default bg-brand-tint pad-chip [padding-inline-end:0]",
+  "border border-border-default bg-bg-subtle pad-chip [padding-inline-end:0]",
   "data-[invalid]:bg-bg-surface",
   "[&_[data-slot=tag-label]]:min-w-0 [&_[data-slot=tag-remove]]:-my-px [&_[data-slot=tag-remove]]:shrink-0",
 ].join(" ");

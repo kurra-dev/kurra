@@ -106,7 +106,6 @@ export const states = defineStates([
     id: "below-start",
     label: "below, start, 4px gap",
     widths: [360, 840, 1280],
-    mask: ["svg.lucide"],
     render: () => (
       <Mini edge>
         <Trigger style={{ left: 24, top: 24 }} chevron="chevron-down">
@@ -121,7 +120,6 @@ export const states = defineStates([
     id: "below-end",
     label: "below, end (trailing edge)",
     widths: [360, 840, 1280],
-    mask: ["svg.lucide"],
     render: () => (
       <Mini edge>
         <Trigger style={{ right: 24, top: 24 }} chevron="chevron-down">
@@ -136,7 +134,6 @@ export const states = defineStates([
     id: "flipped",
     label: "flipped: below under 200px",
     widths: [360, 840, 1280],
-    mask: ["svg.lucide"],
     render: () => (
       <Mini edge>
         <Trigger style={{ left: 24, bottom: 16 }} chevron="chevron-up">
@@ -154,7 +151,6 @@ export const states = defineStates([
     id: "shifted",
     label: "shifted: 8px from the edge",
     widths: [360, 840, 1280],
-    mask: ["svg.lucide"],
     render: () => (
       <Mini edge>
         <Trigger style={{ right: 6, top: 24 }}>Cache states</Trigger>
@@ -167,7 +163,6 @@ export const states = defineStates([
     id: "scope-dark",
     label: "theme from trigger scope",
     widths: [360, 840, 1280],
-    mask: ["svg.lucide"],
     render: () => (
       <Mini scope="dark">
         <Trigger style={{ left: 24, top: 24 }} chevron="chevron-down" scoped>

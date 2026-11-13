@@ -431,6 +431,6 @@ test.describe("code-block browser behavior", () => {
     await expect(page.getByRole("button", { name: /Copy/ })).toHaveCount(0);
     expect(await page.locator("[data-slot=skeleton]").count()).toBe(3);
     await open(page, "error");
-    await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible();
   });
 });

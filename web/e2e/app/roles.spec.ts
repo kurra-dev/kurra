@@ -55,21 +55,22 @@ test.describe("page", () => {
     await expect(
       list.getByRole("option", { name: /Deploy bot/ }),
     ).toContainText("Custom");
+    // System roles show by their display names.
     await expect(
-      list.getByRole("option", { name: /^publisher/ }),
+      list.getByRole("option", { name: /^Publisher/ }),
     ).toContainText("2 members");
     // The first role is open: its permissions are grouped by resource, and it is read-only.
     await expect(
-      detail(page).getByRole("heading", { name: /^admin/ }),
+      detail(page).getByRole("heading", { name: /^Admin/ }),
     ).toBeVisible();
     await expect(
-      detail(page).getByRole("heading", { level: 3, name: /^Upstreams/ }),
+      detail(page).getByRole("heading", { level: 3, name: /^Registries/ }),
     ).toBeVisible();
     await expect(
-      detail(page).getByRole("button", { name: "Edit" }),
+      detail(page).getByRole("button", { name: "Edit role" }),
     ).toHaveCount(0);
     await expect(
-      detail(page).getByRole("button", { name: "Duplicate" }),
+      detail(page).getByRole("button", { name: "Duplicate role" }),
     ).toBeVisible();
   });
 
@@ -118,18 +119,22 @@ test.describe("create, edit, delete", () => {
     await mockRoles(page, world);
     await page.goto(`${BASE}?role=r-publisher`);
     await page.getByRole("button", { name: "Duplicate" }).click();
-    await expect(page.getByText(/Compared with publisher/)).toBeVisible();
+    await expect(
+      page.getByText(/No differences from Publisher\./),
+    ).toBeVisible();
     await page.getByLabel(/^Name/).fill("Publisher plus");
     await page
       .getByRole("button", {
-        name: "Select every Identity & access permission shown",
+        name: "Select all shown permissions in Identity and access",
       })
       .click();
-    await expect(page.getByText(/2 added/)).toBeVisible();
+    await expect(
+      page.getByText(/1 added compared with Publisher\./),
+    ).toBeVisible();
     await expect(page.getByText("Unsaved changes")).toBeVisible();
     await page.getByRole("button", { name: "Create role" }).click();
     await expect(
-      page.getByText("Created role Publisher plus", { exact: true }),
+      page.getByText("Role Publisher plus created", { exact: true }),
     ).toBeVisible();
     expect(world.posts).toEqual([
       {
@@ -156,9 +161,7 @@ test.describe("create, edit, delete", () => {
     await page.goto(`${BASE}?form=new`);
     await page.getByLabel(/^Name/).fill("Admin");
     await page.getByRole("button", { name: "Create role" }).click();
-    await expect(
-      page.getByText(/Another role already uses this name/).first(),
-    ).toBeVisible();
+    await expect(page.getByText(/already has this name/).first()).toBeVisible();
     expect(world.posts).toHaveLength(0);
   });
 
@@ -168,9 +171,9 @@ test.describe("create, edit, delete", () => {
     const world = newWorld();
     await mockRoles(page, world);
     await page.goto(`${BASE}?role=c-bot`);
-    await page.getByRole("button", { name: "Edit" }).click();
+    await page.getByRole("button", { name: "Edit role" }).click();
     await expect(
-      page.getByRole("button", { name: "Save changes" }),
+      page.getByRole("button", { name: "Save role" }),
     ).toHaveAttribute("aria-disabled", "true");
     await page.getByRole("checkbox", { name: /registries:read/ }).click();
     await page.getByRole("button", { name: "Cancel" }).click();
@@ -178,9 +181,9 @@ test.describe("create, edit, delete", () => {
       page.getByRole("alertdialog").or(page.getByRole("dialog")),
     ).toContainText("Discard changes?");
     await page.getByRole("button", { name: "Keep editing" }).click();
-    await page.getByRole("button", { name: "Save changes" }).click();
+    await page.getByRole("button", { name: "Save role" }).click();
     await expect(
-      page.getByText("Saved role Deploy bot", { exact: true }),
+      page.getByText("Role Deploy bot saved", { exact: true }),
     ).toBeVisible();
     expect(world.puts).toHaveLength(1);
     expect(world.puts[0]).toMatchObject({
@@ -201,7 +204,10 @@ test.describe("create, edit, delete", () => {
     await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("menuitem", { name: "Delete role" }).click();
     const dialog = page.getByRole("alertdialog");
-    await expect(dialog).toContainText("Delete Spare?");
+    await expect(
+      dialog.getByRole("heading", { name: "Delete role?" }),
+    ).toBeVisible();
+    await expect(dialog).toContainText("deletes the role Spare");
     await expectNoAxeViolations(page);
     await dialog.getByRole("button", { name: "Cancel" }).click();
     expect(world.deletes).toHaveLength(0);
@@ -212,7 +218,7 @@ test.describe("create, edit, delete", () => {
       .getByRole("button", { name: "Delete role" })
       .click();
     await expect(
-      page.getByText("Deleted role Spare", { exact: true }),
+      page.getByText("Role Spare deleted", { exact: true }),
     ).toBeVisible();
     expect(world.deletes).toEqual(["c-spare"]);
     await expect(page.getByRole("option", { name: /Spare/ })).toHaveCount(0);
@@ -236,7 +242,7 @@ test.describe("counts and error mapping", () => {
     const item = page.getByRole("menuitem", { name: "Delete role" });
     await expect(item).toHaveAttribute("aria-disabled", "true");
     await item.hover();
-    await expect(page.getByText(/3 tokens hold this role/)).toBeVisible();
+    await expect(page.getByText(/3 tokens have this role/)).toBeVisible();
     await page.keyboard.press("Escape");
     // A role nobody holds can still be deleted.
     await page.getByRole("option", { name: /Spare/ }).click();
@@ -263,12 +269,19 @@ test.describe("counts and error mapping", () => {
     await page.getByRole("checkbox", { name: /tokens:write/ }).click();
     await page.getByRole("button", { name: "Create role" }).click();
     const picker = page.locator('[data-slot="role-form-permissions"], form');
-    await expect(
-      picker.getByText(/The server refused tokens:write/),
-    ).toBeVisible();
+    const refusal = picker.getByText(
+      "You can't grant permissions you don't have",
+    );
+    await expect(refusal).toBeVisible();
+    // The refused key is listed in code font, from the error's details.
+    await expect(refusal.locator("..").locator("code")).toHaveText(
+      "tokens:write",
+    );
     await expectNoAxeViolations(page);
     await page.getByRole("checkbox", { name: /tokens:write/ }).click();
-    await expect(page.getByText(/The server refused/)).toHaveCount(0);
+    await expect(
+      page.getByText("You can't grant permissions you don't have"),
+    ).toHaveCount(0);
 
     world.postError = {
       status: 409,
@@ -281,9 +294,7 @@ test.describe("counts and error mapping", () => {
       "aria-invalid",
       "true",
     );
-    await expect(
-      page.getByText(/Another role already uses this name/).first(),
-    ).toBeVisible();
+    await expect(page.getByText(/already has this name/).first()).toBeVisible();
   });
 });
 
@@ -301,7 +312,7 @@ test.describe("permission picker layout", () => {
       await page.setViewportSize({ width, height: 900 });
       await mockRoles(page, newWorld());
       await page.goto(`${BASE}?form=new`);
-      const input = page.getByRole("searchbox", { name: "Filter the catalog" });
+      const input = page.getByRole("searchbox", { name: "Filter permissions" });
       const box = page.locator(
         '[data-slot="permission-picker"] [data-slot="text-input"]',
       );
@@ -348,7 +359,9 @@ test.describe("permission picker layout", () => {
   }) => {
     await mockRoles(page, newWorld());
     await page.goto(`${BASE}?form=new`);
-    const group = page.getByRole("group", { name: /^Upstreams & credentials/ });
+    const group = page.getByRole("group", {
+      name: /^Registries and upstream credentials/,
+    });
     await expect(group).toBeVisible();
     const g = await rect(group);
     const legend = await rect(group.locator("legend"));
@@ -356,7 +369,7 @@ test.describe("permission picker layout", () => {
     expect(legend.y).toBeLessThanOrEqual(g.y + 1);
     expect(legend.y + legend.height).toBeGreaterThanOrEqual(g.y);
     await expect(
-      page.getByRole("group", { name: /^Identity & access/ }),
+      page.getByRole("group", { name: /^Identity and access/ }),
     ).toBeVisible();
     const rows = group.locator("li");
     const a = await rect(rows.nth(0));
@@ -364,7 +377,7 @@ test.describe("permission picker layout", () => {
     expect(Math.abs(a.y - b.y)).toBeLessThan(2);
     expect(b.x).toBeGreaterThan(a.x + a.width / 2);
     // The group select sits on the legend line, at the end.
-    const select = group.getByRole("button", { name: /Select every/ });
+    const select = group.getByRole("button", { name: /^Select all/ });
     const s = await rect(select);
     expect(s.x).toBeGreaterThan(g.x + g.width / 2);
     expect(
@@ -425,8 +438,16 @@ test.describe("states", () => {
       await theme(page, mode);
       await mockRoles(page, newWorld(), { entitlements: entitlementsCore });
       await page.goto(BASE);
-      await expect(page.getByText("Roles aren't in your plan")).toBeVisible();
-      await expect(page.getByRole("option")).toHaveCount(0);
+      await expect(
+        page.getByText("Custom roles aren't in your plan"),
+      ).toBeVisible();
+      // The system roles still show; only creating custom roles is licensed.
+      await expect(
+        page.getByRole("listbox", { name: "System roles" }).getByRole("option"),
+      ).not.toHaveCount(0);
+      await expect(
+        page.getByRole("button", { name: "Create role" }),
+      ).toHaveCount(0);
       await expectNoAxeViolations(page);
     });
   }

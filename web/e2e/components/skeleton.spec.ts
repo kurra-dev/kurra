@@ -88,7 +88,7 @@ test.describe("skeleton browser behavior", () => {
       await mount(page, "table");
       await showSkeleton(page);
       const [h] = await rowHeights(page);
-      expect(h).toBe(twoLine ? 64 : 44);
+      expect(h).toBe(twoLine ? 60 : 40);
       const p3Visible = await page
         .locator('[data-slot="skeleton-row"]')
         .first()

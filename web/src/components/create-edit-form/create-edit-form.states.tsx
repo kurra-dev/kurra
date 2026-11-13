@@ -26,12 +26,7 @@ import {
 } from "./create-edit-form.demo";
 import type { FormErrors } from "./create-edit-form.logic";
 
-// Specimen cells (`.x-composite-dlg`, `.x-cef-page`) are hand drawn: 16px gutters, a bare summary, a stand-in
-// select. The states render the REAL pattern (dialog surface, form-layout, field, inline-alert) and record the
-// difference as `knownSpecDefect` with a measured ceiling (see the handoff notes, "Spec feedback").
-
 const WIDTHS = [360, 840, 1280];
-const MASK = ["svg.lucide"];
 
 // Scaffold of `.x-composite-dlg`: a dialog drawn in flow, centered, its body not scrolling.
 const flow =
@@ -254,18 +249,6 @@ const visualStates = defineStates([
     id: "dialog-add-upstream",
     label: "dialog form: Add upstream (4 fields)",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 54876,
-      allowSizeMismatch: true,
-      pixelsByCase: {
-        dark: { "1280": 41198, "360": 54876, "840": 40806 },
-        light: { "1280": 29951, "360": 35811, "840": 29681 },
-      },
-      reason:
-        "Specimen `.x-composite-dlg` is a hand-drawn dialog: 16px gutters and a 16px header (real dialog: 24px, DLG), a `Required` text on every label (real Field marks Optional only), a stand-in select caret, a drawn focus ring on Name (the static drawing has none), and mono text in the URL input only. The real pattern (dialog, form-layout, field, text-input, select) is rendered; the size differs (real 406 x 507 at 840, specimen 396 x 501).",
-      specSelector: ".x-composite-dlg",
-    },
     render: () => (
       <StaticDialog
         title="Add upstream"
@@ -281,18 +264,6 @@ const visualStates = defineStates([
     id: "dialog-three-errors",
     label: "submit with 3 errors: summary, focus on first",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 107645,
-      allowSizeMismatch: true,
-      pixelsByCase: {
-        dark: { "1280": 107645, "360": 94567, "840": 105456 },
-        light: { "1280": 77020, "360": 71324, "840": 75756 },
-      },
-      reason:
-        "Specimen summary `.x-cef-summary` is a bare tinted box with a red title and a bullet list, and its cell omits the Ecosystem field; the real summary is `inline-alert` (bordered, default-colour title), the real form keeps all four fields, the same 24px dialog gutters as above.",
-      specSelector: ".x-cef-summary",
-    },
     render: () => (
       <StaticDialog
         title="Add upstream"
@@ -312,18 +283,6 @@ const visualStates = defineStates([
     id: "dialog-guard",
     label: "dirty dialog: guard strip inside, no second dialog",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 80424,
-      allowSizeMismatch: true,
-      pixelsByCase: {
-        dark: { "1280": 80424, "360": 71625, "840": 78605 },
-        light: { "1280": 70981, "360": 57704, "840": 69438 },
-      },
-      reason:
-        "Specimen guard is a full-width footer band (`--verdict-quarantine-bg`, warn glyph, 'Discard your changes?', Keep editing then Discard changes danger); the real guard is `form-layout`'s `FormLayoutGuard` (bordered card, 'Discard changes?', description, Discard changes then Keep editing primary), plus the 24px gutters and Required text.",
-      specSelector: ".x-cef-guard-row",
-    },
     render: () => (
       <StaticDialog
         title="Create token"
@@ -341,18 +300,6 @@ const visualStates = defineStates([
     id: "page-tenant-settings",
     label: "page form: 6 or more fields (Tenant settings), sticky action bar",
     widths: WIDTHS,
-    mask: MASK,
-    knownSpecDefect: {
-      pixels: 256260,
-      allowSizeMismatch: true,
-      pixelsByCase: {
-        dark: { "1280": 256036, "360": 140134, "840": 225007 },
-        light: { "1280": 256260, "360": 139791, "840": 225364 },
-      },
-      reason:
-        "Specimen page cell has no scope chip (contract CEF-08 requires one), a bordered radius action bar with 'Discard changes' (contract: a top-bordered bar with Cancel), `.x-cef-pair` 1fr 1fr with 24px gap against form-layout's row, a Panel header 48px and a Required-less label; the real pattern follows the contract.",
-      specSelector: ".x-cef-page, .x-cef-bar",
-    },
     render: () => (
       // Scaffold: the specimen cell spans the stage (`grid-column: 1 / -1`), the harness cell shrinks to fit.
       <StickyScope className="w-full">

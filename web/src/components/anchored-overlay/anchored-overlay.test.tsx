@@ -1136,7 +1136,7 @@ describe("layers, first placement and skin", () => {
 
   it.each([
     ["list", "rounded-panel", "p-1"],
-    ["content", "rounded-dialog", ""],
+    ["content", "rounded-panel", ""],
   ] as const)(
     "V16 ANO-16 ANO-17 [unit]: %s skin, no arrow, motion classes with reduced-motion removal",
     async (variant, radius, pad) => {

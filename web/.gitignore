@@ -6,8 +6,7 @@ dist-ssr
 /playwright-report/
 /blob-report/
 /playwright/.cache/
-# Visual-diff artifacts (see CONTRIBUTING.md): reference PNGs captured from the
-# spec by `npm run spec:reference`, and per-run actual/diff output.
+# The state manifest (`scripts/build-manifest.ts`) and screenshots some browser cases write.
 /.visual/
 
 # The app (/dashboard/): dist-app/index.html is a tracked placeholder so a Go //go:embed compiles

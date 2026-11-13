@@ -4,7 +4,7 @@ import { cva, type VariantProps } from "class-variance-authority";
 const trigger = [
   "relative inline-flex items-center h-control w-full min-w-44 max-w-form rounded-control border border-border-control bg-bg-surface",
   "px-pad pe-8 text-input text-fg-default text-start cursor-pointer appearance-none [--focus-offset:1px]",
-  "focus-ring focus-visible:border-brand",
+  "focus-ring",
   "enabled:not-aria-disabled:not-aria-invalid:hover:border-fg-muted",
   "data-[placeholder]:text-fg-subtle",
   "aria-invalid:border-verdict-block aria-invalid:data-[placeholder]:text-fg-default",

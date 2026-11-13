@@ -6,8 +6,6 @@ import { defineStates } from "@/gallery/types";
 
 import { SearchField, SearchHighlight, SearchTrigger } from "./index";
 
-// mask: the specimen draws glyphs with its stand-in sprite; production uses lucide (see icon.states.tsx).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 // The specimen hides every field hint under a 480px viewport (a legacy rule); the owner-decided rule is
 // the field container at 240px (SRC-04), so the cells that show a hint at 360 are compared at 840 and 1280.
@@ -62,14 +60,7 @@ const btn =
 export const states = defineStates([
   {
     id: "section-default",
-    knownSpecDefect: {
-      pixels: 68,
-      reason:
-        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
-      specSelector: ".x-text-sbox .k-kbd",
-    },
     label: "section field, default",
-    mask: MASK,
     widths: WIDE,
     render: () => (
       <Host>
@@ -84,7 +75,6 @@ export const states = defineStates([
   {
     id: "section-filled-focus",
     label: "section field, filled + focus",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "focus",
     render: () => (
@@ -100,14 +90,7 @@ export const states = defineStates([
   },
   {
     id: "hover",
-    knownSpecDefect: {
-      pixels: 68,
-      reason:
-        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
-      specSelector: ".x-text-sbox .k-kbd",
-    },
     label: "hover",
-    mask: MASK,
     widths: WIDE,
     interaction: "hover",
     render: () => (
@@ -124,7 +107,6 @@ export const states = defineStates([
   {
     id: "searching",
     label: "searching",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Host>
@@ -141,14 +123,7 @@ export const states = defineStates([
   },
   {
     id: "top-bar-trigger",
-    knownSpecDefect: {
-      pixels: 68,
-      reason:
-        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
-      specSelector: ".x-text-sbox .k-kbd",
-    },
     label: "top-bar trigger",
-    mask: MASK,
     widths: WIDTHS,
     render: () => (
       <Host>
@@ -158,14 +133,7 @@ export const states = defineStates([
   },
   {
     id: "trigger-focus-visible",
-    knownSpecDefect: {
-      pixels: 68,
-      reason:
-        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
-      specSelector: ".x-text-sbox .k-kbd",
-    },
     label: "trigger, focus-visible",
-    mask: MASK,
     widths: WIDTHS,
     interaction: "focus-visible",
     render: () => (
@@ -176,14 +144,7 @@ export const states = defineStates([
   },
   {
     id: "filter-bar",
-    knownSpecDefect: {
-      pixels: 68,
-      reason:
-        "The specimen draws the / hint with a raw .k-kbd (5px padding, no min-width: 18.6 x 18) where the kbd component and its own specimen give 18 x 18; 0.6 px of width.",
-      specSelector: ".x-text-sbox .k-kbd",
-    },
     label: "filter bar (reflows at 720 and 480)",
-    mask: MASK,
     widths: WIDE,
     render: () => (
       <Host>
@@ -209,7 +170,7 @@ export const states = defineStates([
             <span className={`${btn} hidden @max-cq-md/vp:inline-flex`}>
               <Icon name="filter" size={16} />
               Filters
-              <span className="inline-block h-count min-w-count rounded-pill bg-bg-subtle pad-chip text-center text-count text-fg-muted">
+              <span className="inline-block h-count min-w-count rounded-control bg-bg-subtle pad-chip text-center text-count text-fg-muted">
                 2
               </span>
             </span>

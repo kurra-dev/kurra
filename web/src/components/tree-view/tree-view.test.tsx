@@ -428,8 +428,8 @@ describe("tree-view", () => {
     const { container } = renderWithProviders(
       <Tree aria-label="o" nodes={org} defaultExpanded={["acme"]} />,
     );
-    expect(container).toHaveTextContent("4tenants");
-    expect(container).toHaveTextContent("6upstreams");
+    expect(container).toHaveTextContent("4 tenants");
+    expect(container).toHaveTextContent("6 upstreams");
     const text = container.querySelector('[data-slot="tree-item-text"]')!;
     expect(text.className).not.toMatch(/verdict/);
   });

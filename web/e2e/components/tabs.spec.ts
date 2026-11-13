@@ -124,7 +124,7 @@ test.describe("tabs browser behavior", () => {
     await openState(page, { slug: SLUG, stateId: "box-479-usage" });
     expect(await labels(page)).toEqual([
       "Settings",
-      "Tenants4",
+      "Tenants 4",
       "Usage & entitlements",
     ]);
     await expect(links(page).last()).toHaveAttribute("aria-current", "page");

@@ -13,8 +13,6 @@ import {
   type SettingsRowInheritance,
 } from "./index";
 
-// mask: lucide glyph interiors only. The specimen switch and inherited input are known spec defects (see states).
-const MASK = ["svg.lucide"];
 const WIDTHS = [360, 840, 1280];
 
 type Mode = "local" | "inherited" | "overridden";
@@ -286,16 +284,8 @@ export const states = defineStates([
   })),
   {
     id: "reflow",
-    knownSpecDefect: {
-      pixels: 1809,
-      pixelsByWidth: { 360: 894 },
-      reason:
-        "The specimen row draws a hand-drawn 36x20 switch (.x-set-sw, 14px thumb, dashed disabled look) where the real Switch is 32x20, and the inherited control as input.k-input[disabled] (dashed edge, --fg-disabled text, no lock) where the contract (SET-02, TXT-10) says a read-only unavailable TextInput with a lock, --bg-subtle and a solid --border-default edge.",
-      specSelector: ".x-set-sw, .x-set-c input.k-input[disabled]",
-    },
     label: "reflow: wide and narrow (click Override and Reset to inherited)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <div className="grid min-w-0 gap-4">
         <Frame label="wide 800px: two columns" width={800}>
@@ -311,7 +301,6 @@ export const states = defineStates([
     id: "error",
     label: "error",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Frame label="wide 800px" width={800}>
         <ErrorRow />
@@ -320,16 +309,8 @@ export const states = defineStates([
   },
   {
     id: "permission-limited",
-    knownSpecDefect: {
-      pixels: 187,
-      pixelsByWidth: { 360: 0 },
-      reason:
-        "The specimen row draws a hand-drawn 36x20 switch (.x-set-sw, 14px thumb, dashed disabled look) where the real Switch is 32x20, and the inherited control as input.k-input[disabled] (dashed edge, --fg-disabled text, no lock) where the contract (SET-02, TXT-10) says a read-only unavailable TextInput with a lock, --bg-subtle and a solid --border-default edge.",
-      specSelector: ".x-set-sw, .x-set-c input.k-input[disabled]",
-    },
     label: "permission-limited (Requires settings:write)",
     widths: WIDTHS,
-    mask: MASK,
     render: () => (
       <Frame label="wide 800px" width={800}>
         <SwitchRow

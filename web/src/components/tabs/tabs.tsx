@@ -130,6 +130,8 @@ function TabBody({
     <>
       {locked ? <Icon name="lock" size={12} /> : null}
       {children}
+      {/* Separates the label from the count in the visible text (WCAG 2.5.3). */}
+      {typeof count === "number" && count > 0 ? " " : null}
       <TabCount count={count} attention={attention} />
     </>
   );
